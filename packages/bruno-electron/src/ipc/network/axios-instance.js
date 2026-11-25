@@ -11,7 +11,7 @@ const { createFormData } = require('../../utils/form-data');
 const {
   getSentHeaders,
   applyOmitConnectionToAxiosConfig,
-  allowContentLengthWithTransferEncoding,
+  applyContentLengthWithTransferEncodingMode,
   handleNtlmRedirect,
   readCurrentTime,
   measureTimeSince,
@@ -122,7 +122,7 @@ function makeAxiosInstance({
   interpolationOptions = {},
   followRedirects = true,
   forwardAuthorizationHeader = true,
-  acceptContentLengthWithTransferEncoding = false
+  contentLengthWithTransferEncodingMode = 'strict'
 } = {}) {
   /** @type {axios.AxiosInstance} */
   const instance = axios.create({
@@ -249,10 +249,8 @@ function makeAxiosInstance({
       applyOmitConnectionToAxiosConfig(config);
     }
 
-    // Read a response that has both Content-Length and Transfer-Encoding instead of failing with a parse error
-    if (acceptContentLengthWithTransferEncoding) {
-      allowContentLengthWithTransferEncoding(config);
-    }
+    // How to read a response that has both Content-Length and Transfer-Encoding; 'strict' keeps Node's parse error
+    applyContentLengthWithTransferEncodingMode(config, contentLengthWithTransferEncodingMode);
 
     config.metadata.timeline = timeline;
     const preparationTime = measureTimeSince(preparationStartTime);

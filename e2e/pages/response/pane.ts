@@ -20,6 +20,7 @@ export const buildResponseLocators = (page: Page) => ({
   cancelRequestButton: () => page.getByRole('button', { name: 'Cancel Request' }),
   pane: () => page.locator('.response-pane'),
   errorMessage: () => page.getByTestId('response-pane').locator('.error'),
+  contentLengthWithTransferEncodingWarning: () => page.getByTestId('content-length-with-transfer-encoding-warning'),
   copyButton: () => page.locator('button[title="Copy response to clipboard"]'),
   body: () => page.locator('.response-pane'),
   tabContent: () => page.getByTestId('response-tab-content'),

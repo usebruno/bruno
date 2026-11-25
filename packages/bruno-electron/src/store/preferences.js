@@ -438,6 +438,10 @@ const preferencesUtil = {
   isBetaFeatureEnabled: (featureName) => {
     return get(getPreferences(), `beta.${featureName}`, false);
   },
+  getContentLengthWithTransferEncodingMode: () => {
+    const mode = get(getPreferences(), 'beta.content-length-with-transfer-encoding');
+    return ['insecure-parser', 'narrow-flag', 'rewrite'].includes(mode) ? mode : 'strict';
+  },
   getZoomPercentage: () => {
     return get(getPreferences(), 'display.zoomPercentage', 100);
   },

@@ -1,11 +1,7 @@
-const http = require('node:http');
-const https = require('node:https');
-
-// Need to add test case for this
+import { wrapTransport } from './wrap-transport';
 
 // Property set on a ClientRequest to opt that one request in; read by the patched parser setup
 const ALLOW_BOTH_HEADERS_MARKER = '__allowContentLengthWithTransferEncoding';
-const TRANSPORT_WRAPPED_MARKER = '__contentLengthWithTransferEncodingTransport';
 
 let isParserPatched = false;
 
@@ -55,21 +51,11 @@ const patchHttpParser = () => {
   return true;
 };
 
-// Node's strict parser rejects a response with both headers (#1680); curl reads it using Transfer-Encoding, so opt this request into that
-export const allowContentLengthWithTransferEncoding = (config) => {
-  if (!patchHttpParser() || config.transport?.[TRANSPORT_WRAPPED_MARKER]) {
+export const applyNarrowFlag = (config) => {
+  if (!patchHttpParser()) {
     return;
   }
-
-  // Wraps the existing transport so it composes with omit-connection
-  const existingTransport = config.transport;
-  config.transport = {
-    [TRANSPORT_WRAPPED_MARKER]: true,
-    request(options, callback) {
-      const nodeTransport = options?.protocol === 'https:' ? https : http;
-      const clientRequest = (existingTransport || nodeTransport).request(options, callback);
-      clientRequest[ALLOW_BOTH_HEADERS_MARKER] = true;
-      return clientRequest;
-    }
-  };
+  wrapTransport(config, (clientRequest) => {
+    clientRequest[ALLOW_BOTH_HEADERS_MARKER] = true;
+  });
 };
