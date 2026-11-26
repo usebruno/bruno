@@ -9,10 +9,14 @@ const {
   copilotBrunoModelId,
   getCopilotCatalog,
   findCopilotModel,
-  createCopilotSdk
+  createCopilotSdk,
+  createCopilotLanguageModel
 } = require('./copilot');
+const { createStatelessResponsesModel } = require('./stateless-responses');
 
 const OPENAI_COMPATIBLE_PREFIX = 'openai-compatible:';
+
+const API_FORMATS = ['chat-completions', 'responses'];
 
 const isOpenAiCompatibleProviderId = (id) =>
   typeof id === 'string' && id.startsWith(OPENAI_COMPATIBLE_PREFIX);
@@ -214,7 +218,8 @@ const resolveModelDefinition = (modelId, aiPreferences) => {
       providerId: COPILOT_PROVIDER_ID,
       sdkModelId: copilotModel.modelId,
       label: copilotModel.label,
-      baseURL: getCopilotCatalog().apiEndpoint
+      baseURL: getCopilotCatalog().apiEndpoint,
+      apiFormat: copilotModel.apiFormat
     };
   }
 
@@ -280,14 +285,17 @@ const getModel = (modelId, { aiPreferences, getApiKey, apiFormatOverride }) => {
 
   const sdk = getSdk({ providerId: def.providerId, apiKey, baseURL: def.baseURL });
 
-  if (isCopilot) return sdk.chat(def.sdkModelId);
+  if (isCopilot) return createCopilotLanguageModel(sdk, { modelId: def.sdkModelId, apiFormat: def.apiFormat });
 
   // Built-in providers keep the SDK default; only custom (OpenAI-compatible)
   // endpoints let the user pick between Chat Completions and the Responses API.
   if (!isCompat) return sdk(def.sdkModelId);
 
   const format = apiFormatOverride || def.apiFormat;
-  if (format === 'responses') return sdk.responses(def.sdkModelId);
+  if (!API_FORMATS.includes(format)) {
+    throw new Error(`Unsupported API format "${format}"`);
+  }
+  if (format === 'responses') return createStatelessResponsesModel(sdk.responses(def.sdkModelId));
   return sdk.chat(def.sdkModelId);
 };
 
@@ -349,6 +357,7 @@ module.exports = {
   PROVIDERS,
   MODEL_DEFINITIONS,
   OPENAI_COMPATIBLE_PREFIX,
+  API_FORMATS,
   listProviders,
   listModels,
   getModel,
