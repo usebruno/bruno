@@ -3,7 +3,7 @@ import { test, expect } from '../../playwright';
 import { activeTabIsInStrip, buildCommonLocators, closeAllTabs } from '../../pages';
 import {
   buildApiSpecPanelLocators,
-  middleClickCloseApiSpecTab,
+  closeApiSpecTab,
   openApiSpecFromDialog,
   openApiSpecSidebarItem,
   removeAllApiSpecsFromWorkspace
@@ -44,7 +44,7 @@ test.describe('API spec opened from the sidebar', () => {
       await openApiSpecFromDialog(page, electronApp, SPEC_PATH);
       await expect(sidebarRow(SPEC.name)).toBeVisible();
       await expect(specTab).toBeVisible();
-      await middleClickCloseApiSpecTab(page, SPEC.file);
+      await closeApiSpecTab(page, SPEC.file);
       await expect(specTab).toHaveCount(0);
     });
 
