@@ -9,7 +9,7 @@ import {
   openCollectionsFromModal,
   switchToCollection
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { selectOpenCollections } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { selectHomePath, selectOpenCollections } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import ChooseFolderHint from '../../components/ChooseFolderHint';
 import CollectionList from '../../components/CollectionList';
@@ -21,6 +21,7 @@ const RecentsPage = () => {
   const dispatch = useDispatch();
   const { status, items, error } = useSelector((state) => state.openCollectionModal.recents);
   const openCollections = useSelector(selectOpenCollections, isSameOpenCollections);
+  const homePath = useSelector(selectHomePath);
   const { collections, openPathKeys, unrecordedPathKeys } = useMemo(
     () => mergeOpenCollections(items, openCollections),
     [items, openCollections]
@@ -86,6 +87,7 @@ const RecentsPage = () => {
     <CollectionList
       collections={collections}
       openPathKeys={openPathKeys}
+      homePath={homePath}
       hiddenPathKeys={unrecordedPathKeys}
       getMeta={describeLastUse}
       noMatchText="Recents only lists collections you have opened before. If it lives somewhere else, choose its folder."

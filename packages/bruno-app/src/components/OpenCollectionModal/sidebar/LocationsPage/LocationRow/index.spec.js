@@ -16,7 +16,7 @@ const renderRow = (row) => {
   const onRemove = jest.fn();
   render(
     <ThemeProvider>
-      <LocationRow row={row} onRemove={onRemove} />
+      <LocationRow row={row} homePath="/Users/me" onRemove={onRemove} />
       <button type="button">Add folder</button>
     </ThemeProvider>
   );
@@ -54,6 +54,12 @@ describe('LocationRow', () => {
     expect(label().textContent).toBe('~/projects/api');
     expect(label()).toHaveClass('is-path');
     expect(label()).toHaveAttribute('title', '/Users/me/projects/api');
+  });
+
+  it('shows an added folder in another person’s home folder by its full path', () => {
+    renderRow({ ...addedFolder, id: '/Users/sam/api', path: '/Users/sam/api', title: '/Users/sam/api' });
+
+    expect(label().textContent).toBe('/Users/sam/api');
   });
 
   it.each([

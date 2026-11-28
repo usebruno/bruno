@@ -54,6 +54,7 @@ const renderPage = ({ locations = searchedLocations, error = null, searchWholeCo
         ...closedState,
         isOpen: true,
         page: OPEN_COLLECTION_SUB_PAGE.LOCATIONS,
+        homePath: '/Users/me',
         myComputer: { ...closedState.myComputer, status: 'done', scanId: 'scan-1', locations, error }
       }
     }

@@ -69,6 +69,7 @@ const START_SCAN = 'renderer:collection-scan:start';
 const CANCEL_SCAN = 'renderer:collection-scan:cancel';
 const SAVE_SEARCH_FOLDERS = 'renderer:save-search-folders';
 const SAVE_SEARCH_WHOLE_COMPUTER = 'renderer:save-search-whole-computer';
+const GET_HOME_PATH = 'renderer:get-home-path';
 
 const workspace = { uid: 'workspace-1', collections: [{ path: '/work/open' }, { path: '/work/open-too' }] };
 const openCollectionInRedux = {
@@ -254,6 +255,30 @@ describe('open collection modal actions', () => {
 
       expect(modalState(store).chooseFolder.result).toEqual({ ...messageResult, note: null });
       expect(browseDirectories).not.toHaveBeenCalled();
+    });
+
+    it('asks for the home folder on the first open and keeps it for the next ones', async () => {
+      callIpc.mockImplementation((channel) => Promise.resolve(channel === GET_HOME_PATH ? '/Users/me' : undefined));
+      const { store } = createStore();
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
+      await flushPromises();
+      store.dispatch(closeOpenCollectionModal());
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
+      await flushPromises();
+
+      expect(modalState(store).homePath).toBe('/Users/me');
+      expect(callsTo(GET_HOME_PATH)).toHaveLength(1);
+    });
+
+    it('opens without the home folder when Bruno cannot read it', async () => {
+      callIpc.mockImplementation((channel) => (channel === GET_HOME_PATH ? Promise.reject(new Error('no home')) : Promise.resolve()));
+      const { store } = createStore();
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
+      await flushPromises();
+
+      expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.RECENTS, homePath: null });
     });
   });
 

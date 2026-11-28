@@ -18,6 +18,7 @@ const initialState = {
   openingId: null,
   importLoadId: null,
   importRequest: null,
+  homePath: null,
   chooseFolder: {
     status: 'idle',
     searchId: null,
@@ -48,6 +49,9 @@ export const openCollectionModalSlice = createSlice({
       state.isOpen = true;
       showPage(state, action.payload);
     },
+    homePathLoaded: (state, action) => {
+      state.homePath = action.payload;
+    },
     showOpenCollectionPage: (state, action) => {
       if (state.page !== action.payload) {
         state.importLoadId = null;
@@ -57,7 +61,7 @@ export const openCollectionModalSlice = createSlice({
         state.chooseFolder.result.note = null;
       }
     },
-    hideOpenCollectionModal: (state) => ({ ...initialState, lastPage: state.lastPage }),
+    hideOpenCollectionModal: (state) => ({ ...initialState, lastPage: state.lastPage, homePath: state.homePath }),
     folderPickStarted: (state) => {
       state.chooseFolder.status = 'picking';
     },
@@ -186,6 +190,7 @@ export const openCollectionModalSlice = createSlice({
 
 export const {
   showOpenCollectionModal,
+  homePathLoaded,
   showOpenCollectionPage,
   hideOpenCollectionModal,
   folderPickStarted,

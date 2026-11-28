@@ -9,7 +9,7 @@ import {
   switchToCollection
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
-import { selectOpenCollectionPathKeys } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { selectHomePath, selectOpenCollectionPathKeys } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import BusyOverlay from '../../components/BusyOverlay';
 import CollectionList from '../../components/CollectionList';
@@ -24,6 +24,7 @@ const ChooseFolderPage = () => {
   const { status, searchLabel, result } = useSelector((state) => state.openCollectionModal.chooseFolder);
   const openPathKeyList = useSelector(selectOpenCollectionPathKeys, shallowEqual);
   const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
+  const homePath = useSelector(selectHomePath);
   const chooseFolderShortcut = useKeybindingDisplayText()('openCollection');
   const foundCollections = useMemo(() => (result?.type === 'list' ? [...result.collections].sort(byPath) : []), [result]);
 
@@ -38,6 +39,7 @@ const ChooseFolderPage = () => {
             key={result.id}
             collections={foundCollections}
             openPathKeys={openPathKeys}
+            homePath={homePath}
             hiddenPathKeys={openPathKeys}
             initialSelectedPaths={result.preselect}
             searchPlaceholder={`Search ${countOf(foundCollections.length, 'collection')}`}

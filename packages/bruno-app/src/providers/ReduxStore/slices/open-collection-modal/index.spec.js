@@ -6,6 +6,7 @@ import reducer, {
   importRequested,
   importRequestTaken,
   hideOpenCollectionModal,
+  homePathLoaded,
   folderPickStarted,
   folderSearchStarted,
   folderSearchFinished,
@@ -53,6 +54,7 @@ describe('openCollectionModal slice', () => {
       openingId: null,
       importLoadId: null,
       importRequest: null,
+      homePath: null,
       chooseFolder: { status: 'idle', searchId: null, searchLabel: null, result: null },
       recents: { status: 'idle', loadId: null, items: [], error: null },
       myComputer: { status: 'idle', scanId: null, locations: null, collections: [], previousCollections: [], error: null }
@@ -468,5 +470,15 @@ describe('openCollectionModal slice', () => {
     ]);
 
     expect(reducer(busy, hideOpenCollectionModal())).toEqual(initialState);
+  });
+
+  it('keeps the home folder when the modal closes', () => {
+    const closed = applyActions([
+      showOpenCollectionModal(OPEN_COLLECTION_PAGE.RECENTS),
+      homePathLoaded('/Users/me'),
+      hideOpenCollectionModal()
+    ]);
+
+    expect(closed).toEqual({ ...initialState, lastPage: OPEN_COLLECTION_PAGE.RECENTS, homePath: '/Users/me' });
   });
 });

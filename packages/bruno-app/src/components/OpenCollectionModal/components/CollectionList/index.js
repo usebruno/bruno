@@ -5,6 +5,7 @@ import { IconFolder, IconSearch, IconX } from '@tabler/icons';
 import ActionIcon from 'ui/ActionIcon';
 import Button from 'ui/Button';
 import Checkbox from 'ui/Checkbox';
+import { normalizePath } from 'utils/common/path';
 import { toPathKey, toRowPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import NoMatch from '../NoMatch';
@@ -13,8 +14,12 @@ import { tildify } from '../../utils/collection-location';
 import { focusWhenFocusIsLost } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
 
-const matchesSearch = (collection, query) =>
-  [collection.name, collection.path, tildify(collection.path)].some((text) => text.toLowerCase().includes(query));
+const matchesSearch = (collection, query, homePath) => {
+  const pathQuery = query.replace(/\\/g, '/');
+  return collection.name.toLowerCase().includes(query)
+    || tildify(collection.path, homePath).toLowerCase().includes(pathQuery)
+    || (pathQuery.includes('/') && normalizePath(collection.path).toLowerCase().includes(pathQuery));
+};
 
 const ListItem = ({ children, item, context, ...props }) => (
   <div {...props} className={classnames('collection-list-item', { 'is-last': props['data-index'] === context.lastIndex })}>
@@ -40,6 +45,7 @@ const describeHiddenCollections = (hiddenCount, showHidden) => {
 const CollectionList = ({
   collections,
   openPathKeys,
+  homePath = null,
   hiddenPathKeys = NO_PATH_KEYS,
   initialSelectedPaths = [],
   getMeta = () => null,
@@ -72,8 +78,8 @@ const CollectionList = ({
   const query = searchText.trim().toLowerCase();
 
   const matches = useMemo(
-    () => (query ? collections.filter((collection) => matchesSearch(collection, query)) : collections),
-    [collections, query]
+    () => (query ? collections.filter((collection) => matchesSearch(collection, query, homePath)) : collections),
+    [collections, query, homePath]
   );
   const hiddenCount = useMemo(
     () => (hiddenPathKeys.size > 0 ? matches.filter(isHidden).length : 0),
@@ -267,6 +273,7 @@ const CollectionList = ({
           itemContent={(index, collection) => (
             <CollectionListRow
               collection={collection}
+              homePath={homePath}
               meta={getMeta(collection)}
               isOpen={isOpen(collection)}
               isSelected={selectedKeys.has(toRowPathKey(collection))}

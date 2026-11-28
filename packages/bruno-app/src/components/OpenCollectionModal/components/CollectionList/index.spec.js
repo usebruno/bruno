@@ -34,6 +34,7 @@ const renderList = (props = {}, preferences = {}) => {
           <CollectionList
             collections={collections}
             openPathKeys={new Set()}
+            homePath="/Users/me"
             hiddenPathKeys={new Set()}
             getMeta={(collection) => collection.meta}
             noMatchText="Only collections you have opened before are listed."
@@ -338,6 +339,14 @@ describe('CollectionList', () => {
 
     search('~/work/');
     expect(rowNames()).toEqual(['payments', 'Billing', 'Accounts']);
+  });
+
+  it('finds collections by what their rows show, not by the home folder hidden behind ~', () => {
+    renderList({ collections: [...collections, { path: '/Users/sam/api', name: 'api', meta: null }] });
+
+    search('users');
+
+    expect(rowNames()).toEqual(['api']);
   });
 
   it('keeps rows ticked while the search hides them and opens them with the rest', () => {

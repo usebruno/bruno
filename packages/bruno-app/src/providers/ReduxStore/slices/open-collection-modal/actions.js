@@ -12,6 +12,7 @@ import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { openWorkspaceAtPath } from 'providers/ReduxStore/slices/workspaces/actions';
 import {
   showOpenCollectionModal,
+  homePathLoaded,
   showOpenCollectionPage,
   hideOpenCollectionModal,
   folderPickStarted,
@@ -369,13 +370,25 @@ export const addFolderResultToSearch = () => async (dispatch, getState) => {
   }
 };
 
+const loadHomePath = () => async (dispatch) => {
+  try {
+    const homePath = await callIpc('renderer:get-home-path');
+    if (homePath) {
+      dispatch(homePathLoaded(homePath));
+    }
+  } catch (error) {}
+};
+
 export const openCollectionModal = (page, { pickFolders = false } = {}) => (dispatch, getState) => {
-  const { isOpen, chooseFolder, myComputer } = getState().openCollectionModal;
+  const { isOpen, chooseFolder, myComputer, homePath } = getState().openCollectionModal;
   const isFirstMyComputerVisit = page === OPEN_COLLECTION_PAGE.MY_COMPUTER && myComputer.status === 'idle';
   if (page !== OPEN_COLLECTION_PAGE.CHOOSE_FOLDER && chooseFolder.searchId) {
     dispatch(cancelCollectionSearch());
   }
   dispatch(isOpen ? showOpenCollectionPage(page) : showOpenCollectionModal(page));
+  if (!homePath) {
+    dispatch(loadHomePath());
+  }
   if (!isOpen || page === OPEN_COLLECTION_PAGE.RECENTS || isFirstMyComputerVisit) {
     dispatch(loadRecentCollections());
   }

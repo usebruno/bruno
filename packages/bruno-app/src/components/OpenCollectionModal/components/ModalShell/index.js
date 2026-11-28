@@ -12,6 +12,7 @@ import {
   openWorkspaceFromModal
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
+import { selectHomePath } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import { findOpenCollectionPage } from '../../sidebar/pages';
 import BusyOverlay from '../BusyOverlay';
@@ -58,6 +59,7 @@ const ModalShell = () => {
     const { result } = state.openCollectionModal.chooseFolder;
     return result?.type === 'list' ? result : null;
   });
+  const homePath = useSelector(selectHomePath);
   const isNoteOverList = folderList !== null;
   const foldersToAdd = useSelector((state) => {
     const { result } = state.openCollectionModal.chooseFolder;
@@ -102,7 +104,7 @@ const ModalShell = () => {
     ? {
         title: folderList.folders.length === 1 ? 'Selected folder' : 'Selected folders',
         description: `${countOf(folderList.collections.length, 'collection')} found in ${
-          folderList.folders.length === 1 ? tildify(folderList.folders[0]) : countOf(folderList.folders.length, 'folder')
+          folderList.folders.length === 1 ? tildify(folderList.folders[0], homePath) : countOf(folderList.folders.length, 'folder')
         }`,
         onBack: () => dispatch(folderResultCleared())
       }

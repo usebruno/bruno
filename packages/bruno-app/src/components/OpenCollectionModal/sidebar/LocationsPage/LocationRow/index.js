@@ -12,7 +12,7 @@ const LOCATION_LABELS = {
   'workspace': 'All open workspace folders'
 };
 
-const LocationRow = ({ row, onRemove }) => {
+const LocationRow = ({ row, homePath, onRemove }) => {
   const isUserFolder = row.kind === 'user';
   const status = describeLocationStatus(row);
 
@@ -25,7 +25,7 @@ const LocationRow = ({ row, onRemove }) => {
     <StyledWrapper data-testid="locations-row">
       <IconFolder size={15} strokeWidth={1.6} aria-hidden="true" />
       <span className={classnames('location-row-label', { 'is-path': isUserFolder })} title={row.title} data-testid="locations-row-label">
-        {isUserFolder ? tildify(row.path) : LOCATION_LABELS[row.kind]}
+        {isUserFolder ? tildify(row.path, homePath) : LOCATION_LABELS[row.kind]}
       </span>
       <span className={classnames('location-row-status', { 'is-problem': status.isProblem })} data-testid="locations-row-status">
         {status.text}

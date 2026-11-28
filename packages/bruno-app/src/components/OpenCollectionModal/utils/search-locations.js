@@ -14,20 +14,20 @@ export const countSearchLocations = (locations) => {
   return separateCount + (locations.some(isWorkspace) ? 1 : 0) + (searchesWholeComputer(locations) ? 1 : 0);
 };
 
-const toWorkspaceGroupRow = (workspaces) => ({
+const toWorkspaceGroupRow = (workspaces, homePath) => ({
   id: 'all-workspaces',
   kind: 'workspace',
   path: null,
-  title: workspaces.map((workspace) => tildify(workspace.path)).join('\n'),
+  title: workspaces.map((workspace) => tildify(workspace.path, homePath)).join('\n'),
   status: GROUP_STATUS_PRECEDENCE.find((status) => workspaces.some((workspace) => workspace.status === status)) || 'done',
   found: workspaces.reduce((sum, workspace) => sum + workspace.found, 0)
 });
 
-export const toLocationRows = (locations) => {
+export const toLocationRows = (locations, homePath) => {
   const workspaces = locations.filter(isWorkspace);
   return locations
     .filter((location) => !isWholeComputer(location) && (!isWorkspace(location) || location === workspaces[0]))
-    .map((location) => (isWorkspace(location) ? toWorkspaceGroupRow(workspaces) : { ...location, title: location.path }));
+    .map((location) => (isWorkspace(location) ? toWorkspaceGroupRow(workspaces, homePath) : { ...location, title: location.path }));
 };
 
 export const describeLocationStatus = ({ status, found }) => {

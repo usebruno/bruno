@@ -77,6 +77,7 @@ const registerCollectionScanIpc = (mainWindow) => {
   });
   ipcMain.handle('renderer:collection-scan:start', (_event, request) => startCollectionScan(request));
   ipcMain.handle('renderer:collection-scan:cancel', (_event, request) => cancelCollectionScan(request));
+  ipcMain.handle('renderer:get-home-path', () => readHomePath());
   mainWindow.webContents.on('did-navigate', stopCollectionScan);
   mainWindow.webContents.on('render-process-gone', stopCollectionScan);
 };

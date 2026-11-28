@@ -12,6 +12,7 @@ import {
 import { toPathKey, toRowPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import {
+  selectHomePath,
   selectMyComputerCollections,
   selectOpenCollectionPathKeys,
   selectSearchWholeComputer
@@ -38,6 +39,7 @@ const MyComputerPage = () => {
   const collections = useSelector(selectMyComputerCollections);
   const recentItems = useSelector((state) => state.openCollectionModal.recents.items);
   const searchWholeComputer = useSelector(selectSearchWholeComputer);
+  const homePath = useSelector(selectHomePath);
   const openPathKeyList = useSelector(selectOpenCollectionPathKeys, shallowEqual);
   const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
   const recentsByKey = useMemo(() => new Map(recentItems.map((item) => [toPathKey(item.path), item])), [recentItems]);
@@ -138,6 +140,7 @@ const MyComputerPage = () => {
     <CollectionList
       collections={openLastCollections}
       openPathKeys={openPathKeys}
+      homePath={homePath}
       getMeta={getMeta}
       searchPlaceholder={`Search ${countOf(collections.length, 'collection')}`}
       banner={searchWholeComputer ? null : <SearchLocationsBanner onManage={() => showPage(OPEN_COLLECTION_SUB_PAGE.LOCATIONS)} />}

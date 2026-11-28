@@ -25,3 +25,5 @@ export const selectMyComputerCollections = createSelector(
 );
 
 export const selectSearchWholeComputer = (state) => state.app.preferences.openCollection?.searchWholeComputer === true;
+
+export const selectHomePath = (state) => state.openCollectionModal.homePath;

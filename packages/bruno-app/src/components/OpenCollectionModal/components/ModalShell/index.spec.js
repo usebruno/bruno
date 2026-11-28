@@ -365,7 +365,12 @@ describe('ModalShell', () => {
   describe('the header of a found list on Choose folder', () => {
     const renderFoundList = ({ collections, folders }) => {
       const result = { id: 'search-1', type: 'list', collections, folders, preselect: [], note: null };
-      const store = createStore({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, chooseFolder: { ...closedState.chooseFolder, result } });
+      const store = createStore({
+        isOpen: true,
+        page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER,
+        homePath: '/Users/me',
+        chooseFolder: { ...closedState.chooseFolder, result }
+      });
       renderWithStore(<ModalShell />, store);
       return store;
     };
@@ -401,6 +406,12 @@ describe('ModalShell', () => {
       renderFoundList({ collections: [{ path: '/Users/me/work/orders', name: 'Orders' }], folders: ['/Users/me/work'] });
 
       expect(screen.getByText('1 collection found in ~/work')).toBeInTheDocument();
+    });
+
+    it('shows a folder in another person’s home folder in full', () => {
+      renderFoundList({ collections: [{ path: '/Users/sam/work/orders', name: 'Orders' }], folders: ['/Users/sam/work'] });
+
+      expect(screen.getByText('1 collection found in /Users/sam/work')).toBeInTheDocument();
     });
   });
 
