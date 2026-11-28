@@ -167,8 +167,8 @@ export const createApiSpecFromCollection = async (
 
 export const openApiSpecSidebarItem = async (page: Page, name: string): Promise<void> => {
   await test.step(`Open API spec sidebar item "${name}"`, async () => {
-    const { sidebarRow } = buildApiSpecPanelLocators(page);
-    await sidebarRow(name).click();
+    const { sidebarItem } = buildApiSpecPanelLocators(page);
+    await sidebarItem(name).click();
   });
 };
 

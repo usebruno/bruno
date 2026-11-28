@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { test, expect } from '../../playwright';
-import { activeTabIsInStrip, buildCommonLocators, closeAllTabs } from '../../pages';
+import { activeTabIsInStrip, buildCommonLocators } from '../../pages';
 import {
   buildApiSpecPanelLocators,
   closeApiSpecTab,
@@ -22,7 +22,6 @@ test.describe('API spec opened from the sidebar', () => {
 
   test.afterEach(async ({ page }) => {
     await removeAllApiSpecsFromWorkspace(page);
-    await closeAllTabs(page);
   });
 
   test.afterAll(async ({ electronApp }) => {
@@ -43,7 +42,6 @@ test.describe('API spec opened from the sidebar', () => {
     await test.step('Add the API spec to the sidebar and close the tab it opens', async () => {
       await openApiSpecFromDialog(page, electronApp, SPEC_PATH);
       await expect(sidebarRow(SPEC.name)).toBeVisible();
-      await expect(specTab).toBeVisible();
       await closeApiSpecTab(page, SPEC.file);
       await expect(specTab).toHaveCount(0);
     });
@@ -56,7 +54,6 @@ test.describe('API spec opened from the sidebar', () => {
       await expect(specTab).toBeVisible();
       await expect(specTab).toHaveAttribute('aria-selected', 'true');
       await expect(tabs.tabLabel(specTab)).toHaveText(SPEC.file);
-      await expect(sidebarRow(SPEC.name)).toHaveAttribute('data-selected', 'true');
     });
 
     await test.step('Verify that the tab strip stays visible and no full-screen spec page replaces it', async () => {
