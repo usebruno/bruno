@@ -31,8 +31,10 @@ export const loadImportText = async (page: Page, text: string) => {
   });
 };
 
-export const pasteIntoImportText = async (page: Page, text: string) => {
-  const isHandledByPage = await buildImportPageLocators(page).textInput().evaluate((input, value) => {
+export const pasteAtImportCursor = async (page: Page, text: string) => {
+  const textInput = buildImportPageLocators(page).textInput();
+  await textInput.focus();
+  const isHandledByPage = await textInput.evaluate((input, value) => {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', value);
     return !input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
@@ -45,7 +47,7 @@ export const pasteIntoImportText = async (page: Page, text: string) => {
 export const pasteImportText = async (page: Page, text: string) => {
   await test.step('Paste a URL or text on the Import page', async () => {
     await showOpenCollectionModal(page, 'import');
-    await pasteIntoImportText(page, text);
+    await pasteAtImportCursor(page, text);
   });
 };
 

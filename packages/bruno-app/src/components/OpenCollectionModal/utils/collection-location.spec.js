@@ -22,7 +22,7 @@ describe('tildify', () => {
     ['/', '/Users/me', '/'],
     ['/Users/me/work', null, '/Users/me/work'],
     ['/Users/me/work', '/', '/Users/me/work']
-  ])('shows %s as %s home gives %s', (pathname, homePath, shown) => {
+  ])('shows %s with the home folder %s as %s', (pathname, homePath, shown) => {
     expect(tildify(pathname, homePath)).toBe(shown);
   });
 

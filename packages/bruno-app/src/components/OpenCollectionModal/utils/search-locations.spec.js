@@ -75,7 +75,8 @@ describe('toLocationRows', () => {
     ['scanning', ['done', 'denied', 'scanning']],
     ['denied', ['missing', 'denied', 'idle']],
     ['missing', ['idle', 'missing', 'done']],
-    ['idle', ['done', 'idle']],
+    ['idle', ['idle', 'idle']],
+    ['done', ['done', 'idle']],
     ['done', ['done', 'done']]
   ])('shows the workspace row as %s when its folders are %j', (groupStatus, statuses) => {
     const workspaces = statuses.map((status, index) => location('workspace', `/Users/me/workspace-${index}`, { status }));

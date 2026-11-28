@@ -337,6 +337,12 @@ describe('CollectionList', () => {
     search('/users/me/shop');
     expect(rowNames()).toEqual(['Orders']);
 
+    search('me\\shop');
+    expect(rowNames()).toEqual(['Orders']);
+
+    search('"/users/me/shop"');
+    expect(rowNames()).toEqual(['Orders']);
+
     search('~/work/');
     expect(rowNames()).toEqual(['payments', 'Billing', 'Accounts']);
   });

@@ -153,7 +153,7 @@ export const openCollectionModalSlice = createSlice({
       const locationIds = new Set(action.payload.locations.map((location) => location.id));
       const removedIds = new Set((myComputer.locations || []).map((location) => location.id).filter((id) => !locationIds.has(id)));
       myComputer.previousCollections = original(myComputer.previousCollections).filter((collection) => !removedIds.has(collection.locationId));
-      myComputer.locations = action.payload.locations.map((location) => ({ ...location, status: 'scanning', found: 0 }));
+      myComputer.locations = action.payload.locations.map((location) => ({ ...location, status: location.status || 'scanning', found: 0 }));
     },
     myComputerCollectionsFound: (state, action) => {
       const { myComputer } = state;
@@ -190,6 +190,14 @@ export const openCollectionModalSlice = createSlice({
       const { myComputer } = state;
       const goneKeys = new Set(action.payload.map(toPathKey));
       const isGone = (row) => goneKeys.has(toRowPathKey(row));
+      mergeFoundCollections(original(myComputer.previousCollections), original(myComputer.collections))
+        .filter(isGone)
+        .forEach(({ locationId }) => {
+          const location = (myComputer.locations || []).find((item) => item.id === locationId);
+          if (location && location.found > 0) {
+            location.found -= 1;
+          }
+        });
       ['collections', 'previousCollections'].forEach((key) => {
         const rows = original(myComputer[key]);
         if (rows.some(isGone)) {

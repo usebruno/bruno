@@ -15,7 +15,7 @@ import { focusWhenFocusIsLost } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
 
 const matchesSearch = (collection, query, homePath) => {
-  const pathQuery = query.replace(/\\/g, '/');
+  const pathQuery = query.replace(/^"(.+)"$/, '$1').replace(/\\/g, '/');
   return collection.name.toLowerCase().includes(query)
     || tildify(collection.path, homePath).toLowerCase().includes(pathQuery)
     || (pathQuery.includes('/') && normalizePath(collection.path).toLowerCase().includes(pathQuery));

@@ -299,6 +299,16 @@ describe('openCollectionModal slice', () => {
       expect(answered.locations).toEqual([withStatus('scanning')(workLocation), withStatus('scanning')(shopLocation)]);
     });
 
+    it('keeps the status the answer gives a location the scan never reads', () => {
+      const share = { id: '\\\\server\\share', path: '\\\\server\\share', kind: 'user' };
+      const answered = myComputer([
+        myComputerScanStarted('scan-1'),
+        myComputerLocationsReceived({ scanId: 'scan-1', locations: [workLocation, { ...share, status: 'idle' }] })
+      ]);
+
+      expect(answered.locations).toEqual([withStatus('scanning')(workLocation), withStatus('idle')(share)]);
+    });
+
     it('keeps the rows and locations on screen when a new scan starts, and starts its own rows empty', () => {
       expect(myComputer(secondScanStarted)).toEqual({
         status: 'scanning',
@@ -473,6 +483,16 @@ describe('openCollectionModal slice', () => {
       expect(rescanning.collections).toEqual([]);
       expect(rescanning.previousCollections).toEqual([notes]);
       expect(scanned.collections).toEqual([api, orders]);
+    });
+
+    it('takes a gone collection off the count of the location that found it, once', () => {
+      const rescanning = myComputer([
+        ...secondScanStarted,
+        myComputerCollectionsFound({ scanId: 'scan-2', collections: [api] }),
+        myComputerCollectionsGone(['/work/api'])
+      ]);
+
+      expect(rescanning.locations).toEqual([withStatus('done', 0)(workLocation), withStatus('done', 1)(shopLocation)]);
     });
 
     it('keeps the lists as they are when none of the gone folders is listed', () => {

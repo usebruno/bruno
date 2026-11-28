@@ -1,6 +1,6 @@
 import { tildify } from './collection-location';
 
-const GROUP_STATUS_PRECEDENCE = ['scanning', 'denied', 'missing', 'idle'];
+const GROUP_STATUS_PRECEDENCE = ['scanning', 'denied', 'missing'];
 const WHOLE_COMPUTER_KINDS = new Set(['home', 'computer']);
 
 const isWorkspace = (location) => location.kind === 'workspace';
@@ -14,12 +14,20 @@ export const countSearchLocations = (locations) => {
   return separateCount + (locations.some(isWorkspace) ? 1 : 0) + (searchesWholeComputer(locations) ? 1 : 0);
 };
 
+const toWorkspaceGroupStatus = (workspaces) => {
+  const status = GROUP_STATUS_PRECEDENCE.find((candidate) => workspaces.some((workspace) => workspace.status === candidate));
+  if (status) {
+    return status;
+  }
+  return workspaces.every((workspace) => workspace.status === 'idle') ? 'idle' : 'done';
+};
+
 const toWorkspaceGroupRow = (workspaces, homePath) => ({
   id: 'all-workspaces',
   kind: 'workspace',
   path: null,
   title: workspaces.map((workspace) => tildify(workspace.path, homePath)).join('\n'),
-  status: GROUP_STATUS_PRECEDENCE.find((status) => workspaces.some((workspace) => workspace.status === status)) || 'done',
+  status: toWorkspaceGroupStatus(workspaces),
   found: workspaces.reduce((sum, workspace) => sum + workspace.found, 0)
 });
 

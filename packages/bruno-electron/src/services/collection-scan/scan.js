@@ -6,6 +6,7 @@ const { readMountTable, skippedMountPointsOf } = require('../collection-search/m
 const { findCloudFolders, isDatalessFile, findCloudOnlyFiles } = require('./cloud-folders');
 const { readCollectionName } = require('./collection-name');
 const { createFolderQueue } = require('./folder-queue');
+const { isUncPath } = require('./locations');
 const { planWholeComputer } = require('./whole-computer');
 
 const MAX_FOLDER_DEPTH = 32;
@@ -26,8 +27,6 @@ const HOME_PACKAGE_FOLDERS = [
 ];
 
 const DRIVE_ROOT = /^[A-Za-z]:\\$/;
-
-const isUncPath = (folderPath, platform) => platform === 'win32' && folderPath.startsWith('\\\\');
 
 const toRootStatus = (error) => (error.code === 'EACCES' || error.code === 'EPERM' ? 'denied' : 'missing');
 
