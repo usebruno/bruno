@@ -63,7 +63,10 @@ const createScriptConsole = (onConsoleLog) => {
   const formatDuration = (startedAt) => parseFloat((performance.now() - startedAt).toFixed(3));
 
   return {
-    assert: (condition = true, ...args) => {
+    // No default for `condition`: Node logs an assertion error when the
+    // condition is falsy or omitted, so console.assert() must fail like
+    // console.assert(false) instead of silently passing.
+    assert: (condition, ...args) => {
       if (condition) {
         return;
       }

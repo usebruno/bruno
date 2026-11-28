@@ -97,9 +97,17 @@ function wrapConsoleWithSerializers(originalConsole) {
         // console.assert's first argument is a condition, not a value to log:
         // transforming it would change its truthiness (a boxed empty string is
         // truthy, the primitive it would become is not).
-        const transformedArgs = args.map((arg, index) =>
-          method === 'assert' && index === 0 ? arg : transformValue(arg)
-        );
+        // A truthy condition also makes the call a no-op, so its message
+        // arguments must not be serialized either: transformValue runs getters
+        // (Object.entries) that a passing assertion never triggers, which would
+        // throw before the host console checks the condition. Only a failed
+        // assertion has its message serialized.
+        const passingAssert = method === 'assert' && args[0];
+        const transformedArgs = passingAssert
+          ? args
+          : args.map((arg, index) =>
+              method === 'assert' && index === 0 ? arg : transformValue(arg)
+            );
         originalConsole[method](...transformedArgs);
       };
     }

@@ -129,9 +129,24 @@ describe.each(RUNTIMES)('script console (%s runtime)', (runtime) => {
     const { logs } = await runScript(runtime, script);
 
     expect(logs.map((l) => l.args)).toEqual([
+      ['Assertion failed'],
       ['Assertion failed: with message'],
       ['Assertion failed'],
       ['Assertion failed: with extra', { a: 1 }]
+    ]);
+  });
+
+  it('should treat an omitted console.assert condition as a failure', async () => {
+    const script = `
+      console.assert();
+      console.assert(undefined, 'missing');
+    `;
+
+    const { logs } = await runScript(runtime, script);
+
+    expect(logs.map((l) => l.args)).toEqual([
+      ['Assertion failed'],
+      ['Assertion failed: missing']
     ]);
   });
 
@@ -307,5 +322,29 @@ describe('wrapConsoleWithSerializers', () => {
 
     expect(wrapped.Console).toBe(host.Console);
     expect(wrapped.context).toBe(host.context);
+  });
+
+  it('does not serialize the message of a passing console.assert', () => {
+    const calls = [];
+    const host = { assert: (...args) => calls.push(args), log: () => {} };
+    const wrapped = wrapConsoleWithSerializers(host);
+
+    const message = {
+      get detail() {
+        throw new Error('unexpected access');
+      }
+    };
+    expect(() => wrapped.assert(true, message)).not.toThrow();
+    expect(calls).toEqual([[true, message]]);
+  });
+
+  it('still serializes the message of a failed console.assert', () => {
+    const calls = [];
+    const host = { assert: (...args) => calls.push(args), log: () => {} };
+    const wrapped = wrapConsoleWithSerializers(host);
+
+    wrapped.assert(false, new Map([['a', 1]]));
+
+    expect(calls).toEqual([[false, { __brunoType: 'Map', __brunoValue: [['a', 1]] }]]);
   });
 });
