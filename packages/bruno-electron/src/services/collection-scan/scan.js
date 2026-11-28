@@ -173,7 +173,7 @@ const scanLocations = async ({
   const startRoot = async (root) => {
     const { locationId, path: rootPath, reportsStatus } = root;
     if (isUncPath(rootPath, platform)) {
-      setRootStatus(root, 'missing');
+      setRootStatus(root, 'idle');
       return;
     }
     let realPath;

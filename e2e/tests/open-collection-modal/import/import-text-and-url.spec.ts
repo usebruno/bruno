@@ -9,7 +9,7 @@ import {
   closeOpenCollectionModal,
   showOpenCollectionModal
 } from '../../../pages/open-collection-modal/shell';
-import { buildImportPageLocators, loadImportText, pasteImportText } from '../../../pages/open-collection-modal/import-page';
+import { buildImportPageLocators, loadImportText, pasteImportText, pasteIntoImportText } from '../../../pages/open-collection-modal/import-page';
 import { startLocalServer } from '../../../servers';
 import { importFixturePath } from './helpers';
 
@@ -25,7 +25,10 @@ const servedFiles: Record<string, string> = {
   '/plain': postmanCollection
 };
 
+const requestedUrls: string[] = [];
+
 const serveImportFiles: RequestListener = (request, response) => {
+  requestedUrls.push(request.url ?? '');
   if (request.url === '/slow.json') {
     return;
   }
@@ -122,6 +125,16 @@ test.describe('Open collection modal: importing text and URLs', () => {
       await expect(importPage.textInput()).toBeEditable();
       await expect(openCollectionModal.pageView('import')).toBeVisible();
       await expect(importLocators.locationModal()).toBeHidden();
+    });
+
+    await test.step('Load the URL of a Postman collection in its place', async () => {
+      await importPage.textInput().fill(`${server.url}/postman.json`);
+      await importPage.textInput().press('Enter');
+    });
+
+    await test.step('Verify the Postman collection loads and the ZIP was never fetched', async () => {
+      await expect(importLocators.locationModal()).toContainText('Sample Postman Collection');
+      expect(requestedUrls).not.toContain('/collection.zip');
     });
   });
 
@@ -235,9 +248,8 @@ test.describe('Open collection modal: importing text and URLs', () => {
     });
 
     await test.step('Paste the second half at the end of the field', async () => {
-      await page.evaluate((text) => navigator.clipboard.writeText(text), collectionJson.slice(typedLength));
       await importPage.textInput().press('ControlOrMeta+End');
-      await importPage.textInput().press('ControlOrMeta+V');
+      await pasteIntoImportText(page, collectionJson.slice(typedLength));
     });
 
     await test.step('Verify the field holds the whole collection and nothing is loaded yet', async () => {
@@ -266,9 +278,8 @@ test.describe('Open collection modal: importing text and URLs', () => {
     });
 
     await test.step('Select all of it and paste the URL of a Postman collection over it', async () => {
-      await page.evaluate((text) => navigator.clipboard.writeText(text), `${server.url}/postman.json`);
       await importPage.textInput().press('ControlOrMeta+A');
-      await importPage.textInput().press('ControlOrMeta+V');
+      await pasteIntoImportText(page, `${server.url}/postman.json`);
     });
 
     await test.step('Verify the location modal opens for the collection', async () => {

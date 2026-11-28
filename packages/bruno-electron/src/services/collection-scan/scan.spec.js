@@ -364,14 +364,14 @@ describe('scanLocations', () => {
     }
   });
 
-  it('reports a Windows network share as missing without reading it', async () => {
+  it('reports a Windows network share as not scanned without reading it', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
     const readdir = jest.spyOn(fsPromises, 'readdir');
     const realpath = jest.spyOn(fsPromises, 'realpath');
 
     const { statuses } = await scan({ locations: [{ id: 'share', path: '\\\\server\\share' }] });
 
-    expect(statuses).toEqual([{ id: 'share', status: 'missing', found: 0 }]);
+    expect(statuses).toEqual([{ id: 'share', status: 'idle', found: 0 }]);
     expect(readdir).not.toHaveBeenCalled();
     expect(realpath).not.toHaveBeenCalled();
   });

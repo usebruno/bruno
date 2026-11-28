@@ -31,14 +31,21 @@ export const loadImportText = async (page: Page, text: string) => {
   });
 };
 
+export const pasteIntoImportText = async (page: Page, text: string) => {
+  const isHandledByPage = await buildImportPageLocators(page).textInput().evaluate((input, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', value);
+    return !input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, text);
+  if (!isHandledByPage) {
+    await page.keyboard.insertText(text);
+  }
+};
+
 export const pasteImportText = async (page: Page, text: string) => {
   await test.step('Paste a URL or text on the Import page', async () => {
     await showOpenCollectionModal(page, 'import');
-    await buildImportPageLocators(page).textInput().evaluate((input, value) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', value);
-      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-    }, text);
+    await pasteIntoImportText(page, text);
   });
 };
 
