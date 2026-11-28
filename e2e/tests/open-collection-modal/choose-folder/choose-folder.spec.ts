@@ -276,8 +276,8 @@ test.describe('Choose folder', () => {
       await chooseFolder.openToggle().click();
     });
 
-    await test.step('Verify Parent Alpha is listed in path order with Switch and no checkbox', async () => {
-      await expect(chooseFolder.rowNames()).toHaveText(['Parent Alpha', 'Parent Beta']);
+    await test.step('Verify Parent Alpha is listed last with Switch and no checkbox', async () => {
+      await expect(chooseFolder.rowNames()).toHaveText(['Parent Beta', 'Parent Alpha']);
       await expect(chooseFolder.rowSwitchButton('Parent Alpha')).toHaveText('Switch');
       await expect(chooseFolder.rowCheckbox('Parent Alpha')).toHaveCount(0);
     });

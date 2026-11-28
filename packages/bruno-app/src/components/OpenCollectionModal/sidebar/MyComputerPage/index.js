@@ -21,6 +21,7 @@ import { OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/con
 import ChooseFolderHint from '../../components/ChooseFolderHint';
 import CollectionList from '../../components/CollectionList';
 import EmptyState from '../../components/EmptyState';
+import { putOpenCollectionsLast } from '../../utils/collection-order';
 import { describeLastUse, formatRelativeTime } from '../../utils/relative-time';
 import { countSearchLocations, searchesWholeComputer } from '../../utils/search-locations';
 import SearchLocationsBanner from './SearchLocationsBanner';
@@ -43,17 +44,7 @@ const MyComputerPage = () => {
   const openPathKeyList = useSelector(selectOpenCollectionPathKeys, shallowEqual);
   const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
   const recentsByKey = useMemo(() => new Map(recentItems.map((item) => [toPathKey(item.path), item])), [recentItems]);
-  const openLastCollections = useMemo(() => {
-    if (openPathKeys.size === 0) {
-      return collections;
-    }
-    const closed = [];
-    const open = [];
-    collections.forEach((collection) => {
-      (openPathKeys.has(toRowPathKey(collection)) ? open : closed).push(collection);
-    });
-    return open.length === 0 ? collections : [...closed, ...open];
-  }, [collections, openPathKeys]);
+  const openLastCollections = useMemo(() => putOpenCollectionsLast(collections, openPathKeys), [collections, openPathKeys]);
 
   const showPage = (page) => dispatch(openCollectionModal(page));
   const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));

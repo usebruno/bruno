@@ -14,6 +14,7 @@ import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import BusyOverlay from '../../components/BusyOverlay';
 import CollectionList from '../../components/CollectionList';
 import DropZone from '../../components/DropZone';
+import { putOpenCollectionsLast } from '../../utils/collection-order';
 import { focusWhenFocusIsLost } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
 
@@ -26,7 +27,10 @@ const ChooseFolderPage = () => {
   const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
   const homePath = useSelector(selectHomePath);
   const chooseFolderShortcut = useKeybindingDisplayText()('openCollection');
-  const foundCollections = useMemo(() => (result?.type === 'list' ? [...result.collections].sort(byPath) : []), [result]);
+  const foundCollections = useMemo(
+    () => (result?.type === 'list' ? putOpenCollectionsLast([...result.collections].sort(byPath), openPathKeys) : []),
+    [result, openPathKeys]
+  );
 
   const pickFolders = () => dispatch(pickCollectionFolders());
   const isSearching = status === 'searching';

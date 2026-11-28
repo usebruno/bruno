@@ -10,6 +10,7 @@ import openCollectionModalReducer, {
   showOpenCollectionModal,
   myComputerScanStarted,
   myComputerLocationsReceived,
+  myComputerCollectionsFound,
   myComputerScanFinished
 } from './index';
 import { readImportableFiles, readImportFiles, readImportText } from 'utils/importers/import-sources';
@@ -864,6 +865,22 @@ describe('open collection modal actions', () => {
       expect(toast.success).toHaveBeenCalledWith('Collection added to workspace');
       expect(toast.error).toHaveBeenCalledWith('Failed to open gone. The folder doesn’t exist anymore.');
       expect(modalState(store).isOpen).toBe(false);
+    });
+
+    it('removes a collection whose folder no longer exists from My computer, which stays open', async () => {
+      openingReturns(Promise.resolve({ opened: [], failed: [], invalid: ['/work/gone'] }));
+      const found = [
+        { path: '/work/api', name: 'API', mtime: 1, locationId: '/work' },
+        { path: '/work/gone', name: 'Gone', mtime: 1, locationId: '/work' }
+      ];
+      const modal = openCollectionModalReducer(scanningOnMyComputer, myComputerCollectionsFound({ scanId: 'scan-0', collections: found }));
+      const { store } = createStore({ modal });
+
+      await store.dispatch(openCollectionsFromModal(['/work/gone']));
+
+      expect(toast.error).toHaveBeenCalledWith('Failed to open gone. The folder doesn’t exist anymore.');
+      expect(modalState(store).myComputer.collections).toEqual([found[0]]);
+      expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.MY_COMPUTER, openingId: null });
     });
 
     it('counts the failures in one toast when several collections fail to open', async () => {

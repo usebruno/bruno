@@ -144,17 +144,17 @@ describe('ChooseFolderPage', () => {
     expect(screen.queryByTestId('choose-folder-open-selected')).not.toBeInTheDocument();
   });
 
-  it('keeps the collections already open behind Show, and offers to switch to them once shown', () => {
-    renderPage({ chooseFolder: { result: listResult }, openCollectionPaths: ['/work/billing'] });
+  it('keeps the collections already open behind Show, and once shown lists them last and offers to switch to them', () => {
+    renderPage({ chooseFolder: { result: listResult }, openCollectionPaths: ['/work/api'] });
 
-    expect(rowNames()).toEqual(['API']);
+    expect(rowNames()).toEqual(['Billing']);
     expect(screen.getByTestId('choose-folder-open-line')).toHaveTextContent('1 collection already open in this workspace isn’t shown. Show');
 
     fireEvent.click(screen.getByTestId('choose-folder-open-toggle'));
 
-    expect(rowNames()).toEqual(['API', 'Billing']);
-    expect(within(rowFor('Billing')).getByTestId('choose-folder-row-switch')).toHaveTextContent('Switch');
-    expect(within(rowFor('Billing')).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(rowNames()).toEqual(['Billing', 'API']);
+    expect(within(rowFor('API')).getByTestId('choose-folder-row-switch')).toHaveTextContent('Switch');
+    expect(within(rowFor('API')).queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('opens the selected collections', () => {
