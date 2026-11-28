@@ -72,7 +72,8 @@ describe('workspace detection', () => {
       ['a collection export', { 'bruno.json': '{}', 'ping.bru': '' }],
       ['a workspace.yml deeper than its only top folder', { 'exports/Petstore/workspace.yml': WORKSPACE_YML }],
       ['a workspace.yml in one of several top folders', { 'Petstore/workspace.yml': WORKSPACE_YML, '__MACOSX/Petstore/._workspace.yml': '' }],
-      ['a workspace.yml of another tool', { 'workspace.yml': 'name: build\nsteps: []\n' }]
+      ['a workspace.yml of another tool', { 'workspace.yml': 'name: build\nsteps: []\n' }],
+      ['a valid workspace.yml over 1 MB', { 'workspace.yml': `${WORKSPACE_YML}#${'x'.repeat(1024 * 1024)}\n` }]
     ])('does not treat %s as a workspace export', (_description, entries) => {
       expect(isWorkspaceZip(writeZip(entries))).toBe(false);
     });

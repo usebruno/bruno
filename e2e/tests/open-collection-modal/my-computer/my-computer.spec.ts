@@ -150,6 +150,10 @@ test.describe('My computer', () => {
 
     await showMyComputer(page);
 
+    await test.step('Make the folder picker pick nothing, as if it was cancelled', async () => {
+      await mockBrowseFiles(electronApp, []);
+    });
+
     await test.step('Search for "Beta API"', async () => {
       await myComputer.searchInput().fill('Beta API');
     });

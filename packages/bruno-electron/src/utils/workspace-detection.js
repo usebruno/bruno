@@ -6,6 +6,7 @@ const { isGitMetadataName } = require('./filesystem');
 const { getUnopenableWorkspaceCollections, getWorkspaceCollections, validateWorkspaceConfig } = require('./workspace-config');
 
 const WORKSPACE_FILE_NAME = 'workspace.yml';
+const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;
 
 const isWorkspaceFolder = async (folderPath) => {
   try {
@@ -41,7 +42,9 @@ const findWorkspaceFileEntry = (entries) => {
 const isWorkspaceExport = (zip) => {
   try {
     const workspaceFileEntry = findWorkspaceFileEntry(zip.getEntries());
-    return Boolean(workspaceFileEntry) && validateWorkspaceConfig(yaml.load(zip.readAsText(workspaceFileEntry)));
+    return Boolean(workspaceFileEntry)
+      && workspaceFileEntry.header.size <= MAX_WORKSPACE_FILE_BYTES
+      && validateWorkspaceConfig(yaml.load(zip.readAsText(workspaceFileEntry)));
   } catch (error) {
     return false;
   }

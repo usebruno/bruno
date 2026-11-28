@@ -499,6 +499,44 @@ describe('scanLocations', () => {
     expect(withComputer).toEqual([{ path: recent, name: 'Stored name', mtime: mtimeOf(recent), locationId: 'recents' }]);
   });
 
+  it('does not read a recent outside every location while the whole computer is not searched', async () => {
+    const recent = makeBruCollection('Manifest name', 'elsewhere', 'api');
+    makeFolder('work');
+    const readdir = jest.spyOn(fsPromises, 'readdir');
+
+    await scan({ locations: [location('work', 'work')], recents: [{ path: recent, name: 'Stored name' }] });
+
+    expect(readdir.mock.calls.map(([target]) => target)).not.toContain(recent);
+  });
+
+  it('never touches a recent on a Windows network share', async () => {
+    const share = '\\\\server\\share\\api';
+    const readdir = jest.spyOn(fsPromises, 'readdir');
+    const realpath = jest.spyOn(fsPromises, 'realpath');
+
+    const { collections } = await scan({ locations: [computerAt('system')], recents: [{ path: share, name: 'Shared API' }], platform: 'win32' });
+
+    expect(collections).toEqual([]);
+    expect([...readdir.mock.calls, ...realpath.mock.calls].map(([target]) => target)).not.toContain(share);
+  });
+
+  it('skips a recent on a network mount, unless a listed location there holds it', async () => {
+    const nas = makeFolder('nas');
+    const outside = makeBruCollection('Outside', 'nas', 'api');
+    const inside = makeBruCollection('Inside', 'nas', 'team', '.archive', 'api');
+    readMountTable.mockResolvedValue([{ path: nas, kind: 'network' }]);
+    const readdir = jest.spyOn(fsPromises, 'readdir');
+
+    const { collections } = await scan({
+      locations: [location('team', 'nas', 'team'), computerAt('system')],
+      recents: [{ path: outside, name: 'Outside' }, { path: inside, name: 'Inside' }],
+      platform: 'linux'
+    });
+
+    expect(foundPaths(collections)).toEqual([inside]);
+    expect(readdir.mock.calls.map(([target]) => target)).not.toContain(outside);
+  });
+
   it('credits a recent that the walk skips to the innermost location that holds it', async () => {
     const recent = makeBruCollection('Manifest name', 'work', '.archive', 'api');
 
@@ -596,7 +634,7 @@ describe('scanLocations', () => {
     const recents = Array.from({ length: 10 }, (_value, index) => ({ path: makeFolder(`recent-${index}`), name: `Recent ${index}` }));
     const reads = trackReadsInFlight();
 
-    await scan({ locations: [], recents });
+    await scan({ locations: [computerAt('system')], recents });
 
     expect(reads.mostInFlight).toBe(4);
   });

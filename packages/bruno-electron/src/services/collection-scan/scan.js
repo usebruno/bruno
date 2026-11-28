@@ -14,6 +14,7 @@ const RECENTS_CONCURRENCY = 4;
 const CLOUD_CHECK_BATCH_SIZE = 25;
 const RECENTS_LOCATION_ID = 'recents';
 const WHOLE_COMPUTER_KINDS = new Set(['home', 'computer']);
+const REMOTE_MOUNT_KINDS = new Set(['network', 'cloud']);
 const PACKAGE_FOLDER_NAMES = new Set(['site-packages', 'steamapps']);
 const HOME_PACKAGE_FOLDERS = [
   ['go', 'pkg', 'mod'],
@@ -111,6 +112,7 @@ const scanLocations = async ({
   const skippedMountPoints = new Set(mounts
     .filter((mount) => mount.kind !== 'local' && chooseFolderSkippedMountPoints.has(mount.path))
     .map((mount) => mount.path));
+  const remoteMountKeys = mounts.filter((mount) => REMOTE_MOUNT_KINDS.has(mount.kind)).map((mount) => toResolvedPathKey(mount.path));
   const excludedKeys = await Promise.all(
     excludedPaths.map(async (excludedPath) => toPathKey(await getRealPath(excludedPath).catch(() => excludedPath)))
   );
@@ -345,7 +347,25 @@ const scanLocations = async ({
     pump();
   });
 
+  const isOnRemoteMount = (folderPath) => remoteMountKeys.some((mountKey) => isSameOrInside(mountKey, toResolvedPathKey(folderPath)));
+
+  const shouldReadRecent = async (recentPath) => {
+    if (isUncPath(recentPath, platform)) {
+      return false;
+    }
+    if (innermostLocationOf(listedLocations, recentPath)) {
+      return true;
+    }
+    if (isOnRemoteMount(recentPath)) {
+      return false;
+    }
+    return searchesComputer || Boolean(innermostLocationOf(listedLocations, await getRealPath(recentPath).catch(() => recentPath)));
+  };
+
   const checkRecent = async ({ path: recentPath, name }) => {
+    if (!(await shouldReadRecent(recentPath))) {
+      return;
+    }
     let entries;
     try {
       entries = await fs.readdir(recentPath, { withFileTypes: true });
