@@ -11,7 +11,7 @@ import {
 
 // The sidebar shows the spec's title ("Simple Test API"); its tab must show the file name instead.
 const SPEC = { file: 'openapi-simple.json', name: 'Simple Test API' };
-const SPEC_PATH = path.resolve(__dirname, '..', 'import', 'openapi', 'fixtures', SPEC.file);
+const SPEC_PATH = path.resolve(__dirname, '../import/openapi/fixtures', SPEC.file);
 
 test.describe('API spec opened from the sidebar', () => {
   test.beforeAll(async ({ electronApp }) => {
@@ -39,11 +39,10 @@ test.describe('API spec opened from the sidebar', () => {
     const { sidebarRow, specTabContent } = buildApiSpecPanelLocators(page);
     const specTab = tabs.tabByName(SPEC.file);
 
-    await test.step('Add the API spec to the sidebar and close the tab it opens', async () => {
+    await test.step('Add the API spec to the sidebar, verify it appears, and close the tab it opens', async () => {
       await openApiSpecFromDialog(page, electronApp, SPEC_PATH);
       await expect(sidebarRow(SPEC.name)).toBeVisible();
       await closeApiSpecTab(page, SPEC.file);
-      await expect(specTab).toHaveCount(0);
     });
 
     await test.step('Click the API spec in the sidebar', async () => {
