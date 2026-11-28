@@ -213,12 +213,6 @@ export const closeApiSpecTab = async (page: Page, tabLabel: string): Promise<voi
   });
 };
 
-export const middleClickCloseApiSpecTab = async (page: Page, tabLabel: string): Promise<void> => {
-  await test.step(`Middle-click the "${tabLabel}" tab to close it`, async () => {
-    await buildApiSpecPanelLocators(page).specTab(tabLabel).click({ button: 'middle' });
-  });
-};
-
 const openRowActionsMenu = async (page: Page, row: Locator): Promise<void> => {
   await row.focus();
   await row.getByTestId('api-spec-actions').click();
