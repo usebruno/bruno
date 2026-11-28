@@ -18,6 +18,7 @@ export const buildApiSpecPanelLocators = (page: Page) => ({
   sidebarItems: () => page.locator('.api-spec-item'),
   sidebarItem: (name: string) => page.locator('.api-spec-item').filter({ hasText: name }),
   specEditor: () => page.locator('.api-spec-left-pane .CodeMirror'),
+  specTabContent: () => page.getByTestId('api-spec-tab'),
   specTab: (tabLabel: string) => page.locator('.request-tab').filter({ hasText: tabLabel }),
   tabUnsavedMarker: (tabLabel: string) =>
     page.locator('.request-tab').filter({ hasText: tabLabel }).locator('.close-gradient'),
@@ -166,8 +167,8 @@ export const createApiSpecFromCollection = async (
 
 export const openApiSpecSidebarItem = async (page: Page, name: string): Promise<void> => {
   await test.step(`Open API spec sidebar item "${name}"`, async () => {
-    const { sidebarItem } = buildApiSpecPanelLocators(page);
-    await sidebarItem(name).click();
+    const { sidebarRow } = buildApiSpecPanelLocators(page);
+    await sidebarRow(name).click();
   });
 };
 
@@ -209,6 +210,12 @@ export const closeApiSpecTab = async (page: Page, tabLabel: string): Promise<voi
     const tab = specTab(tabLabel);
     await tab.hover();
     await tab.getByTestId('request-tab-close-icon').click();
+  });
+};
+
+export const middleClickCloseApiSpecTab = async (page: Page, tabLabel: string): Promise<void> => {
+  await test.step(`Middle-click the "${tabLabel}" tab to close it`, async () => {
+    await buildApiSpecPanelLocators(page).specTab(tabLabel).click({ button: 'middle' });
   });
 };
 
