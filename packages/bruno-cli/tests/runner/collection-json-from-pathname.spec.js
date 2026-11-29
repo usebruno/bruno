@@ -1,5 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { describe, it, expect } = require('@jest/globals');
 const constants = require('../../src/constants');
 const { createCollectionJsonFromPathname, getCollectionFormat, FORMAT_CONFIG } = require('../../src/utils/collection');
@@ -213,19 +214,22 @@ describe('create collection json from pathname', () => {
   });
 
   it('skips folders and files listed in the ignore config', () => {
-    const collectionPathname = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bruno-ignore-'));
+    const collectionPathname = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-ignore-'));
     fs.writeFileSync(path.join(collectionPathname, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Ignore\nextensions:\n  bruno:\n    ignore:\n      - ci\n      - .gitlab-ci.yml\n');
     fs.mkdirSync(path.join(collectionPathname, 'ci'));
     fs.writeFileSync(path.join(collectionPathname, 'ci', 'pipeline.yml'), 'stages: [build]\n');
     fs.writeFileSync(path.join(collectionPathname, '.gitlab-ci.yml'), 'stages: [build]\n');
 
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
-    const c = createCollectionJsonFromPathname(collectionPathname);
+    try {
+      const c = createCollectionJsonFromPathname(collectionPathname);
 
-    expect(c.items).toEqual([]);
-    expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
-    fs.rmSync(collectionPathname, { recursive: true, force: true });
+      expect(c.items).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      jest.restoreAllMocks();
+      fs.rmSync(collectionPathname, { recursive: true, force: true });
+    }
   });
 });
 
