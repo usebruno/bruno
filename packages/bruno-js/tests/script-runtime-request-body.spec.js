@@ -134,6 +134,22 @@ describe.each(['nodevm', 'quickjs'])('req.setBody() in a pre-request script on %
     expect(request.data).toStrictEqual(Buffer.from(BINARY_BYTES));
   });
 
+  it('sends the bytes a Uint8Array held when req.setBody was called', async () => {
+    const request = makeRequest();
+
+    await runRequestScript(runtime, `const body = new Uint8Array([1]); req.setBody(body); body[0] = 2`, request);
+
+    expect(request.data).toStrictEqual(Buffer.from([1]));
+  });
+
+  it('sends the bytes an ArrayBuffer held when req.setBody was called', async () => {
+    const request = makeRequest();
+
+    await runRequestScript(runtime, `const body = new ArrayBuffer(1); req.setBody(body); new Uint8Array(body)[0] = 2`, request);
+
+    expect(request.data).toStrictEqual(Buffer.from([0]));
+  });
+
   it('keeps a string body unchanged', async () => {
     const request = makeRequest();
 

@@ -361,11 +361,12 @@ class BrunoRequest {
    * @category Body
    */
   setBody(data, options = {}) {
+    // Copy the bytes, as Safe Mode does, so later changes in the script don't change the body
     if (ArrayBuffer.isView(data) && !Buffer.isBuffer(data)) {
-      data = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      data = Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     } else if (isArrayBuffer(data)) {
       // Not `instanceof ArrayBuffer`: in Developer Mode the script's ArrayBuffer comes from the VM's own realm
-      data = Buffer.from(data);
+      data = Buffer.from(new Uint8Array(data));
     }
 
     if (options.raw || Buffer.isBuffer(data)) {
