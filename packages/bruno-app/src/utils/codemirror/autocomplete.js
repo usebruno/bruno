@@ -801,21 +801,56 @@ const renderApiHint = (element, data, completion) => {
 };
 
 const DETAILS_GAP_PX = 4;
+const DETAILS_MIN_STACKED_HEIGHT_PX = 96;
+
+const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
 /**
- * Places the detail panel beside the hint list, on the right when it fits, level with the row.
+ * Places the detail panel right or left of the hint list, else past the list's far edge from the
+ * cursor, else on the cursor's other side (height capped so it scrolls), so it never covers the
+ * line being typed. Ignores the panel's height so placement stays consistent.
  * @param {HTMLElement} panel
  * @param {HTMLElement} row - The highlighted hint row
+ * @param {{ top: number, bottom: number }} cursor - The cursor's box, in viewport coordinates
  */
-const positionDetailsPanel = (panel, row) => {
+const positionDetailsPanel = (panel, row, cursor) => {
   const list = row.parentNode.getBoundingClientRect();
   const rowBox = row.getBoundingClientRect();
-  const fitsRight = list.right + DETAILS_GAP_PX + panel.offsetWidth <= window.innerWidth;
-  const left = fitsRight ? list.right + DETAILS_GAP_PX : list.left - DETAILS_GAP_PX - panel.offsetWidth;
-  const top = Math.min(rowBox.top, window.innerHeight - panel.offsetHeight - DETAILS_GAP_PX);
+  const { innerWidth, innerHeight } = window;
+  const width = panel.offsetWidth;
+  const height = panel.offsetHeight;
 
-  panel.style.left = `${Math.max(0, left)}px`;
-  panel.style.top = `${Math.max(0, top)}px`;
+  const spaceRight = innerWidth - list.right - 2 * DETAILS_GAP_PX;
+  const spaceLeft = list.left - 2 * DETAILS_GAP_PX;
+  const fitsBeside = width <= spaceRight || width <= spaceLeft;
+
+  // show-hint opens the list below the cursor, or above it when the list doesn't fit below.
+  const listBelow = list.top >= cursor.top;
+  const spacePastList = listBelow ? innerHeight - list.bottom - 2 * DETAILS_GAP_PX : list.top - 2 * DETAILS_GAP_PX;
+  const spaceAcrossCursor = listBelow ? cursor.top - 2 * DETAILS_GAP_PX : innerHeight - cursor.bottom - 2 * DETAILS_GAP_PX;
+  const stacked = spacePastList >= DETAILS_MIN_STACKED_HEIGHT_PX
+    ? { edge: listBelow ? list.bottom : list.top, downward: listBelow, space: spacePastList }
+    : { edge: listBelow ? cursor.top : cursor.bottom, downward: !listBelow, space: spaceAcrossCursor };
+
+  if (!fitsBeside && stacked.space >= DETAILS_MIN_STACKED_HEIGHT_PX) {
+    const top = stacked.downward
+      ? stacked.edge + DETAILS_GAP_PX
+      : stacked.edge - DETAILS_GAP_PX - Math.min(height, stacked.space);
+
+    panel.style.maxHeight = `${stacked.space}px`;
+    panel.style.left = `${clamp(list.left, DETAILS_GAP_PX, innerWidth - width - DETAILS_GAP_PX)}px`;
+    panel.style.top = `${Math.max(DETAILS_GAP_PX, top)}px`;
+    return;
+  }
+
+  const onRight = width <= spaceRight || (width > spaceLeft && spaceRight >= spaceLeft);
+  const left = onRight ? list.right + DETAILS_GAP_PX : list.left - DETAILS_GAP_PX - width;
+  const maxHeight = innerHeight - 2 * DETAILS_GAP_PX;
+  const top = clamp(rowBox.top, DETAILS_GAP_PX, innerHeight - Math.min(height, maxHeight) - DETAILS_GAP_PX);
+
+  panel.style.maxHeight = `${maxHeight}px`;
+  panel.style.left = `${clamp(left, DETAILS_GAP_PX, innerWidth - width - DETAILS_GAP_PX)}px`;
+  panel.style.top = `${top}px`;
 };
 
 /**
@@ -823,8 +858,9 @@ const positionDetailsPanel = (panel, row) => {
  * list is open. A mousedown on the panel keeps the editor focused, so show-hint doesn't close the
  * list, and the panel with it, before a click on its docs link lands.
  * @param {Object} hintResult - The `{ list, from, to }` object handed to `showHint`
+ * @param {Object} cm - CodeMirror instance
  */
-const attachApiDetailsPanel = (hintResult) => {
+const attachApiDetailsPanel = (hintResult, cm) => {
   let panel = null;
 
   const hidePanel = () => {
@@ -842,7 +878,7 @@ const attachApiDetailsPanel = (hintResult) => {
     panel.addEventListener('mousedown', (event) => event.preventDefault());
     panel.appendChild(renderApiDoc(completion.entry));
     document.body.appendChild(panel);
-    positionDetailsPanel(panel, row);
+    positionDetailsPanel(panel, row, cm.cursorCoords(null, 'window'));
   });
   CodeMirror.on(hintResult, 'close', hidePanel);
 };
@@ -856,9 +892,10 @@ const attachApiDetailsPanel = (hintResult) => {
  * @param {Object} to - End position
  * @param {string[]} showHintsFor - Allowed hint types
  * @param {string} scriptType - The editor's script
+ * @param {Object} cm - CodeMirror instance
  * @returns {Object} Hint object with list and positions
  */
-const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptType) => {
+const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptType, cm) => {
   const entriesByHint = new Map(
     getApiEntries(showHintsFor, scriptType).flatMap((entry) => getHintTexts(entry).map((hint) => [hint, entry]))
   );
@@ -870,7 +907,7 @@ const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptTy
   });
 
   const hintResult = { list, from, to };
-  attachApiDetailsPanel(hintResult);
+  attachApiDetailsPanel(hintResult, cm);
   return hintResult;
 };
 
@@ -982,7 +1019,7 @@ export const getAutoCompleteHints = (cm, allVariables = {}, anywordAutocompleteH
   }
 
   if (context === 'api') {
-    return createApiHintList(filteredHints, word, from, to, showHintsFor, options.scriptType);
+    return createApiHintList(filteredHints, word, from, to, showHintsFor, options.scriptType, cm);
   }
 
   return createStandardHintList(filteredHints, from, to);
