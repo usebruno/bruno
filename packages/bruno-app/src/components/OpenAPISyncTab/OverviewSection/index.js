@@ -125,7 +125,7 @@ const OverviewSection = ({ collection, storedSpec, collectionDrift, specDrift, r
     { label: 'Folder Grouping', value: capitalize(groupBy) },
     {
       label: 'Request Naming',
-      labelTooltip: 'Requests are named using the field you pick. If a request doesn\'t have it, Bruno tries the next one in this order: Summary → Operation ID → Description → URL path.',
+      labelTooltip: 'Requests are named using the field you pick. If a request doesn\'t have it, Bruno tries the others in this order: Summary → OperationId → Description → Path.',
       value: requestNameSourceLabels[requestNameSource]
     },
     {

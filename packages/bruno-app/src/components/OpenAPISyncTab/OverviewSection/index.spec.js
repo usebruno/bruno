@@ -46,7 +46,7 @@ describe('OverviewSection', () => {
 
     fireEvent.mouseEnter(getByTestId('openapi-sync-detail-request-naming-label-help'));
 
-    expect(getByText('Requests are named using the field you pick. If a request doesn\'t have it, Bruno tries the next one in this order: Summary → Operation ID → Description → URL path.')).toBeInTheDocument();
+    expect(getByText('Requests are named using the field you pick. If a request doesn\'t have it, Bruno tries the others in this order: Summary → OperationId → Description → Path.')).toBeInTheDocument();
   });
 
   it.each([
@@ -81,7 +81,7 @@ describe('OverviewSection', () => {
     const { getByText, getByTestId } = renderOverview(syncConfig);
 
     fireEvent.mouseEnter(getByTestId('openapi-sync-detail-request-naming-label-help'));
-    expect(getByText('Requests are named using the field you pick. If a request doesn\'t have it, Bruno tries the next one in this order: Summary → Operation ID → Description → URL path.')).toBeInTheDocument();
+    expect(getByText('Requests are named using the field you pick. If a request doesn\'t have it, Bruno tries the others in this order: Summary → OperationId → Description → Path.')).toBeInTheDocument();
 
     fireEvent.mouseEnter(getByTestId('openapi-sync-detail-auth-placement-help'));
     expect(getByText('Authentication is set separately on each request.')).toBeInTheDocument();
