@@ -48,6 +48,11 @@ const createCollectionJsonFromPathname = (collectionPath) => {
   const { brunoConfig, collectionRoot } = getCollectionConfig(collectionPath, format);
   const { ext, collectionFile, folderFile } = FORMAT_CONFIG[format];
   const environmentsPath = path.join(collectionPath, 'environments');
+  const ignores = (brunoConfig?.ignore || []).map((pattern) => pattern.replace(/\\/g, '/')).filter(Boolean);
+  const isIgnored = (filePath) => {
+    const relativePath = path.relative(collectionPath, filePath).split(path.sep).join('/');
+    return ignores.some((pattern) => relativePath === pattern || relativePath.startsWith(`${pattern}/`));
+  };
 
   const traverse = (currentPath) => {
     if (currentPath.includes('node_modules')) return [];
@@ -55,6 +60,7 @@ const createCollectionJsonFromPathname = (collectionPath) => {
 
     for (const file of fs.readdirSync(currentPath)) {
       const filePath = path.join(currentPath, file);
+      if (isIgnored(filePath)) continue;
       const stats = fs.lstatSync(filePath);
 
       if (stats.isDirectory()) {

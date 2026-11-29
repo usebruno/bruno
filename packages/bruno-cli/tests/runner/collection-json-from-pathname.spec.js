@@ -211,6 +211,22 @@ describe('create collection json from pathname', () => {
     expect(getUsersReq).toHaveProperty('request.url', 'https://api.example.com/users');
     expect(getUsersReq.pathname).toContain('get-users.yml');
   });
+
+  it('skips folders and files listed in the ignore config', () => {
+    const collectionPathname = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bruno-ignore-'));
+    fs.writeFileSync(path.join(collectionPathname, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Ignore\nextensions:\n  bruno:\n    ignore:\n      - ci\n      - .gitlab-ci.yml\n');
+    fs.mkdirSync(path.join(collectionPathname, 'ci'));
+    fs.writeFileSync(path.join(collectionPathname, 'ci', 'pipeline.yml'), 'stages: [build]\n');
+    fs.writeFileSync(path.join(collectionPathname, '.gitlab-ci.yml'), 'stages: [build]\n');
+
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
+    const c = createCollectionJsonFromPathname(collectionPathname);
+
+    expect(c.items).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    fs.rmSync(collectionPathname, { recursive: true, force: true });
+  });
 });
 
 describe('getCollectionFormat', () => {
