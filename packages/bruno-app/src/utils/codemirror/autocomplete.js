@@ -822,9 +822,10 @@ const positionDetailsPanel = (panel, row) => {
  * Shows the docs of the highlighted API hint in a panel beside the hint list, for as long as the
  * list is open. A mousedown on the panel keeps the editor focused, so show-hint doesn't close the
  * list, and the panel with it, before a click on its docs link lands.
+ * @param {Object} cm - CodeMirror instance
  * @param {Object} hintResult - The `{ list, from, to }` object handed to `showHint`
  */
-const attachApiDetailsPanel = (hintResult) => {
+const attachApiDetailsPanel = (cm, hintResult) => {
   let panel = null;
 
   const hidePanel = () => {
@@ -844,12 +845,27 @@ const attachApiDetailsPanel = (hintResult) => {
     document.body.appendChild(panel);
     positionDetailsPanel(panel, row);
   });
+  CodeMirror.on(hintResult, 'shown', () => {
+    const widget = cm.state.completionActive?.widget;
+    if (!widget) return;
+
+    let pointer = null;
+    widget.hints.addEventListener('mousemove', (event) => {
+      const moved = pointer && (event.screenX !== pointer.x || event.screenY !== pointer.y);
+      pointer = { x: event.screenX, y: event.screenY };
+      if (!moved) return;
+
+      const row = event.target.closest('.CodeMirror-hint');
+      if (row) widget.changeActive(row.hintId);
+    });
+  });
   CodeMirror.on(hintResult, 'close', hidePanel);
 };
 
 /**
  * Create the hint list for the API context. A hint that names a documented member is rendered with
  * its summary, and its docs show beside the list while it is highlighted.
+ * @param {Object} cm - CodeMirror instance
  * @param {string[]} filteredHints - Filtered hints: segments after `word`'s last dot, or whole hints
  * @param {string} word - The word being completed
  * @param {Object} from - Start position
@@ -858,7 +874,7 @@ const attachApiDetailsPanel = (hintResult) => {
  * @param {string} scriptType - The editor's script
  * @returns {Object} Hint object with list and positions
  */
-const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptType) => {
+const createApiHintList = (cm, filteredHints, word, from, to, showHintsFor, scriptType) => {
   const entriesByHint = new Map(
     getApiEntries(showHintsFor, scriptType).flatMap((entry) => getHintTexts(entry).map((hint) => [hint, entry]))
   );
@@ -870,7 +886,7 @@ const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptTy
   });
 
   const hintResult = { list, from, to };
-  attachApiDetailsPanel(hintResult);
+  attachApiDetailsPanel(cm, hintResult);
   return hintResult;
 };
 
@@ -981,7 +997,7 @@ export const getAutoCompleteHints = (cm, allVariables = {}, anywordAutocompleteH
   }
 
   if (context === 'api') {
-    return createApiHintList(filteredHints, word, from, to, showHintsFor, options.scriptType);
+    return createApiHintList(cm, filteredHints, word, from, to, showHintsFor, options.scriptType);
   }
 
   return createStandardHintList(filteredHints, from, to);

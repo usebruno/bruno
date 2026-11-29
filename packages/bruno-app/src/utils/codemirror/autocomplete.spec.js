@@ -1054,6 +1054,51 @@ describe('Bruno Autocomplete', () => {
         signal(result, 'close');
         list.remove();
       });
+
+      describe('hovering a hint', () => {
+        let hints;
+        let name;
+        let widget;
+
+        const move = (target, screenX, screenY) =>
+          target.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, screenX, screenY }));
+
+        beforeEach(() => {
+          const { signal } = jest.requireActual('codemirror');
+          const result = apiHints('bru.setEnv', ['bru']);
+          hints = document.createElement('ul');
+          const row = document.createElement('li');
+          row.className = 'CodeMirror-hint';
+          row.hintId = 1;
+          name = document.createElement('span');
+          row.appendChild(name);
+          hints.appendChild(row);
+          widget = { hints, changeActive: jest.fn() };
+          mockedCodemirror.state.completionActive = { widget };
+          signal(result, 'shown');
+        });
+
+        afterEach(() => {
+          delete mockedCodemirror.state.completionActive;
+        });
+
+        it('highlights the hovered hint, so its docs show', () => {
+          move(name, 10, 10);
+          move(name, 10, 12);
+          move(hints, 10, 14);
+
+          expect(widget.changeActive).toHaveBeenCalledTimes(1);
+          expect(widget.changeActive).toHaveBeenCalledWith(1);
+        });
+
+        it('leaves the highlight alone when a row moves under a resting pointer', () => {
+          move(name, 10, 10);
+          move(name, 10, 10);
+          name.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, screenX: 10, screenY: 10 }));
+
+          expect(widget.changeActive).not.toHaveBeenCalled();
+        });
+      });
     });
 
     describe('gRPC hook context', () => {
