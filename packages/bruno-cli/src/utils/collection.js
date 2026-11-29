@@ -48,7 +48,7 @@ const createCollectionJsonFromPathname = (collectionPath) => {
   const { brunoConfig, collectionRoot } = getCollectionConfig(collectionPath, format);
   const { ext, collectionFile, folderFile } = FORMAT_CONFIG[format];
   const environmentsPath = path.join(collectionPath, 'environments');
-  const ignores = (brunoConfig?.ignore || []).map((pattern) => pattern.replace(/\\/g, '/')).filter(Boolean);
+  const ignores = (brunoConfig?.ignore || []).filter((pattern) => typeof pattern === 'string').map((pattern) => pattern.replace(/\\/g, '/')).filter(Boolean);
   const isIgnored = (filePath) => {
     const relativePath = path.relative(collectionPath, filePath).split(path.sep).join('/');
     return ignores.some((pattern) => relativePath === pattern || relativePath.startsWith(`${pattern}/`));
@@ -66,7 +66,7 @@ const createCollectionJsonFromPathname = (collectionPath) => {
       if (stats.isDirectory()) {
         if (filePath === environmentsPath || file === '.git' || file === 'node_modules') continue;
         const folderItem = { name: file, pathname: filePath, type: 'folder', items: traverse(filePath) };
-        const folderRoot = getFolderRoot(filePath, format);
+        const folderRoot = isIgnored(path.join(filePath, folderFile)) ? null : getFolderRoot(filePath, format);
         if (folderRoot) {
           folderItem.root = folderRoot;
           folderItem.seq = folderRoot.meta?.seq;

@@ -215,16 +215,20 @@ describe('create collection json from pathname', () => {
 
   it('skips folders and files listed in the ignore config', () => {
     const collectionPathname = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-ignore-'));
-    fs.writeFileSync(path.join(collectionPathname, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Ignore\nextensions:\n  bruno:\n    ignore:\n      - ci\n      - .gitlab-ci.yml\n');
+    fs.writeFileSync(path.join(collectionPathname, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Ignore\nextensions:\n  bruno:\n    ignore:\n      - ci\n      - .gitlab-ci.yml\n      - 123\n      - docs/folder.yml\n');
     fs.mkdirSync(path.join(collectionPathname, 'ci'));
     fs.writeFileSync(path.join(collectionPathname, 'ci', 'pipeline.yml'), 'stages: [build]\n');
     fs.writeFileSync(path.join(collectionPathname, '.gitlab-ci.yml'), 'stages: [build]\n');
+    fs.mkdirSync(path.join(collectionPathname, 'docs'));
+    fs.writeFileSync(path.join(collectionPathname, 'docs', 'folder.yml'), 'info: [unclosed\n');
 
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
     try {
       const c = createCollectionJsonFromPathname(collectionPathname);
 
-      expect(c.items).toEqual([]);
+      expect(c.items).toHaveLength(1);
+      expect(c.items[0]).toMatchObject({ name: 'docs', items: [] });
+      expect(c.items[0].root).toBeUndefined();
       expect(warn).not.toHaveBeenCalled();
     } finally {
       jest.restoreAllMocks();
