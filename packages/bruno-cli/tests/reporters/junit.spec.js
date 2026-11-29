@@ -284,19 +284,197 @@ describe('makeJUnitOutput', () => {
 
     expect(suites.length).toBe(4);
 
-    expect(suites[0]).toMatchObject({ '@name': '1st API', '@failures': 0, '@skipped': 1, '@tests': 0 });
+    expect(suites[0]).toMatchObject({
+      '@name': '1st API',
+      '@failures': 0,
+      '@skipped': 1,
+      '@tests': 0
+    });
     expect(suites[0].skipped[0]['@message']).toBe('Request Skipped');
     expect(suites[0].testcase.length).toBe(0);
 
-    expect(suites[1]).toMatchObject({ '@name': '2nd API', '@failures': 0, '@skipped': 0, '@tests': 1 });
+    expect(suites[1]).toMatchObject({
+      '@name': '2nd API',
+      '@failures': 0,
+      '@skipped': 0,
+      '@tests': 1
+    });
     expect(suites[1].skipped).toBeUndefined();
     expect(suites[1].testcase.length).toBe(1);
 
-    expect(suites[2]).toMatchObject({ '@name': '3rd API', '@failures': 1, '@skipped': 0, '@tests': 1 });
+    expect(suites[2]).toMatchObject({
+      '@name': '3rd API',
+      '@failures': 1,
+      '@skipped': 0,
+      '@tests': 1
+    });
     expect(suites[2].skipped).toBeUndefined();
 
-    expect(suites[3]).toMatchObject({ '@name': '4th API', '@failures': 0, '@skipped': 1, '@tests': 0 });
-    expect(suites[3].skipped[0]['@message']).toBe('Request skipped due to bail');
+    expect(suites[3]).toMatchObject({
+      '@name': '4th API',
+      '@failures': 0,
+      '@skipped': 1,
+      '@tests': 0
+    });
+    expect(suites[3].skipped[0]['@message']).toBe(
+      'Request skipped due to bail'
+    );
     expect(suites[3].testcase.length).toBe(0);
+  });
+
+  it('should Split time if no reporterJunitTestcaseTime is provided', () => {
+    const results = [
+      {
+        request: {
+          method: 'GET',
+          url: 'https://imanother.test'
+        },
+        name: 'Tests/Suite B',
+        test: {
+          filename: 'Tests/Suite B.bru'
+        },
+        testResults: [
+          {
+            lhsExpr: 'res.status',
+            rhsExpr: 'eq 200',
+            description: 'A test that passes',
+            status: 'pass'
+          },
+          {
+            description: 'A test that fails',
+            status: 'fail',
+            error: 'expected 200 to not equal 200',
+            status: 'fail'
+          }
+        ],
+        runDuration: 2.3456789
+      }
+    ];
+
+    makeJUnitOutput(results, '/tmp/testfile.yml');
+
+    const junit = xmlbuilder.create.mock.calls[0][0];
+    const testcase = junit.testsuites.testsuite[0].testcase;
+
+    expect(testcase[0]['@time']).toBe('1.173');
+    expect(testcase[1]['@time']).toBe('1.173');
+  });
+
+  it('should show total request time if request is provided', () => {
+    const results = [
+      {
+        request: {
+          method: 'GET',
+          url: 'https://imanother.test'
+        },
+        name: 'Tests/Suite B',
+        test: {
+          filename: 'Tests/Suite B.bru'
+        },
+        testResults: [
+          {
+            lhsExpr: 'res.status',
+            rhsExpr: 'eq 200',
+            description: 'A test that passes',
+            status: 'pass'
+          },
+          {
+            description: 'A test that fails',
+            status: 'fail',
+            error: 'expected 200 to not equal 200',
+            status: 'fail'
+          }
+        ],
+        runDuration: 2.3456789
+      }
+    ];
+
+    makeJUnitOutput(results, '/tmp/testfile.yml', 'request');
+
+    const junit = xmlbuilder.create.mock.calls[0][0];
+    const testcase = junit.testsuites.testsuite[0].testcase;
+
+    expect(testcase[0]['@time']).toBe('2.346');
+    expect(testcase[1]['@time']).toBe('2.346');
+  });
+
+  it('should split total request time if split is provided', () => {
+    const results = [
+      {
+        request: {
+          method: 'GET',
+          url: 'https://imanother.test'
+        },
+        name: 'Tests/Suite B',
+        test: {
+          filename: 'Tests/Suite B.bru'
+        },
+        testResults: [
+          {
+            lhsExpr: 'res.status',
+            rhsExpr: 'eq 200',
+            description: 'A test that passes',
+            status: 'pass'
+          },
+          {
+            description: 'A test that fails',
+            status: 'fail',
+            error: 'expected 200 to not equal 200',
+            status: 'fail'
+          }
+        ],
+        runDuration: 2.3456789
+      }
+    ];
+
+    makeJUnitOutput(results, '/tmp/testfile.yml', 'split');
+
+    const junit = xmlbuilder.create.mock.calls[0][0];
+    const testcase = junit.testsuites.testsuite[0].testcase;
+
+    expect(testcase[0]['@time']).toBe('1.173');
+    expect(testcase[1]['@time']).toBe('1.173');
+  });
+
+  it('suite time remains intact despite selected mode', () => {
+    const results = [
+      {
+        request: {
+          method: 'GET',
+          url: 'https://imanother.test'
+        },
+        name: 'Tests/Suite B',
+        test: {
+          filename: 'Tests/Suite B.bru'
+        },
+        testResults: [
+          {
+            lhsExpr: 'res.status',
+            rhsExpr: 'eq 200',
+            description: 'A test that passes',
+            status: 'pass'
+          },
+          {
+            description: 'A test that fails',
+            status: 'fail',
+            error: 'expected 200 to not equal 200',
+            status: 'fail'
+          }
+        ],
+        runDuration: 2.3456789
+      }
+    ];
+
+    makeJUnitOutput(results, '/tmp/testfile.yml', 'request');
+    makeJUnitOutput(results, '/tmp/testfile.yml', 'split');
+
+    const junitRequest = xmlbuilder.create.mock.calls[0][0];
+    const junitSplit = xmlbuilder.create.mock.calls[1][0];
+
+    const requestSuite = junitRequest.testsuites.testsuite[0];
+    const splitSuite = junitSplit.testsuites.testsuite[0];
+
+    expect(requestSuite['@time']).toBe('2.346');
+    expect(splitSuite['@time']).toBe('2.346');
   });
 });

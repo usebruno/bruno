@@ -3,7 +3,11 @@ const fs = require('fs');
 const xmlbuilder = require('xmlbuilder');
 const { stripExtension } = require('../utils/filesystem');
 
-const makeJUnitOutput = async (results, outputPath) => {
+const makeJUnitOutput = async (
+  results,
+  outputPath,
+  reporterJunitTestcaseTime = 'split'
+) => {
   const output = {
     testsuites: {
       testsuite: []
@@ -11,11 +15,21 @@ const makeJUnitOutput = async (results, outputPath) => {
   };
 
   results.forEach((result) => {
-    const assertionTestCount = result.assertionResults ? result.assertionResults.length : 0;
-    const preRequestTestCount = result.preRequestTestResults ? result.preRequestTestResults.length : 0;
+    const assertionTestCount = result.assertionResults
+      ? result.assertionResults.length
+      : 0;
+    const preRequestTestCount = result.preRequestTestResults
+      ? result.preRequestTestResults.length
+      : 0;
     const testCount = result.testResults ? result.testResults.length : 0;
-    const postResponseTestCount = result.postResponseTestResults ? result.postResponseTestResults.length : 0;
-    const totalTests = assertionTestCount + preRequestTestCount + testCount + postResponseTestCount;
+    const postResponseTestCount = result.postResponseTestResults
+      ? result.postResponseTestResults.length
+      : 0;
+    const totalTests
+      = assertionTestCount
+        + preRequestTestCount
+        + testCount
+        + postResponseTestCount;
     const classname = stripExtension(result.path);
 
     const suite = {
@@ -37,13 +51,18 @@ const makeJUnitOutput = async (results, outputPath) => {
         '@name': `${assertion.lhsExpr} ${assertion.rhsExpr}`,
         '@status': assertion.status,
         '@classname': classname,
-        '@time': (result.runDuration / totalTests).toFixed(3)
+        '@time':
+            reporterJunitTestcaseTime === 'split'
+              ? (result.runDuration / totalTests).toFixed(3)
+              : result.runDuration.toFixed(3)
       };
 
       if (assertion.status === 'fail') {
         suite['@failures']++;
 
-        testcase.failure = [{ '@type': 'failure', '@message': assertion.error }];
+        testcase.failure = [
+          { '@type': 'failure', '@message': assertion.error }
+        ];
       }
 
       suite.testcase.push(testcase);
@@ -55,7 +74,10 @@ const makeJUnitOutput = async (results, outputPath) => {
         '@name': test.description,
         '@status': test.status,
         '@classname': classname,
-        '@time': (result.runDuration / totalTests).toFixed(3)
+        '@time':
+            reporterJunitTestcaseTime === 'split'
+              ? (result.runDuration / totalTests).toFixed(3)
+              : result.runDuration.toFixed(3)
       };
 
       if (test.status === 'fail') {
@@ -73,7 +95,10 @@ const makeJUnitOutput = async (results, outputPath) => {
         '@name': test.description,
         '@status': test.status,
         '@classname': classname,
-        '@time': (result.runDuration / totalTests).toFixed(3)
+        '@time':
+            reporterJunitTestcaseTime === 'split'
+              ? (result.runDuration / totalTests).toFixed(3)
+              : result.runDuration.toFixed(3)
       };
 
       if (test.status === 'fail') {
@@ -91,7 +116,10 @@ const makeJUnitOutput = async (results, outputPath) => {
         '@name': test.description,
         '@status': test.status,
         '@classname': classname,
-        '@time': (result.runDuration / totalTests).toFixed(3)
+        '@time':
+            reporterJunitTestcaseTime === 'split'
+              ? (result.runDuration / totalTests).toFixed(3)
+              : result.runDuration.toFixed(3)
       };
 
       if (test.status === 'fail') {
@@ -105,7 +133,14 @@ const makeJUnitOutput = async (results, outputPath) => {
 
     if (result?.skipped) {
       suite['@skipped'] = 1;
-      suite.skipped = [{ '@message': result.skipReason === 'bail' ? 'Request skipped due to bail' : 'Request Skipped' }];
+      suite.skipped = [
+        {
+          '@message':
+            result.skipReason === 'bail'
+              ? 'Request skipped due to bail'
+              : 'Request Skipped'
+        }
+      ];
     } else if (result.error) {
       suite['@errors'] = 1;
       suite['@tests'] = 1;
