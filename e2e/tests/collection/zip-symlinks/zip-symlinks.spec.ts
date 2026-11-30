@@ -2,7 +2,7 @@ import { test, expect } from '../../../playwright';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { buildCommonLocators, closeAllCollections, importCollection } from '../../utils/page';
+import { buildCommonLocators, buildImportCollectionLocators, closeAllCollections, importCollection } from '../../../pages';
 
 const ESCAPING_SYMLINK_ZIP = path.join(__dirname, 'fixtures', 'Escaping Symlink.zip');
 const INSIDE_SYMLINK_COLLECTION = 'Inside Symlink';
@@ -51,7 +51,7 @@ test.describe('Collection ZIP import with symlinks', () => {
     });
 
     await test.step('The location dialog stays open and Cancel closes it', async () => {
-      const locationModal = buildCommonLocators(page).import.locationModal();
+      const locationModal = buildImportCollectionLocators(page).locationModal();
       await expect(locationModal).toBeVisible();
       await locationModal.getByRole('button', { name: 'Cancel' }).click();
       await expect(locationModal).toBeHidden();
