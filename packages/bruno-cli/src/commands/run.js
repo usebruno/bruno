@@ -4,7 +4,11 @@ const chalk = require('chalk');
 const path = require('path');
 const { forOwn, cloneDeep } = require('lodash');
 const { getRunnerSummary } = require('@usebruno/common/runner');
-const { exists, stripExtension, isSafeFileName } = require('../utils/filesystem');
+const {
+  exists,
+  stripExtension,
+  isSafeFileName
+} = require('../utils/filesystem');
 const { runSingleRequest } = require('../runner/run-single-request');
 const { isRequestTagsIncluded } = require('@usebruno/common');
 const makeJUnitOutput = require('../reporters/junit');
@@ -13,7 +17,13 @@ const { getOptions } = require('../utils/bru');
 const { parseDotEnv } = require('@usebruno/filestore');
 const constants = require('../constants');
 const Table = require('cli-table3');
-const { findItemInCollection, createCollectionJsonFromPathname, getCallStack, getEffectiveTagsByPathname, FORMAT_CONFIG } = require('../utils/collection');
+const {
+  findItemInCollection,
+  createCollectionJsonFromPathname,
+  getCallStack,
+  getEffectiveTagsByPathname,
+  FORMAT_CONFIG
+} = require('../utils/collection');
 const { hasExecutableTestInScript } = require('../utils/request');
 const { createSkippedFileResults } = require('../utils/run');
 const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
@@ -25,7 +35,8 @@ const desc = 'Run one or more requests/folders';
 const formatRequestsCellFromSummary = (summary) => {
   const total = summary.totalRequests || 0;
   const passed = summary.passedRequests || 0;
-  const failedOrErrored = (summary.failedRequests || 0) + (summary.errorRequests || 0);
+  const failedOrErrored
+    = (summary.failedRequests || 0) + (summary.errorRequests || 0);
   const totalSkipped = summary.skippedRequests || 0;
   const skippedByBail = summary.skippedByBail || 0;
   const skippedByUser = Math.max(totalSkipped - skippedByBail, 0);
@@ -34,29 +45,39 @@ const formatRequestsCellFromSummary = (summary) => {
   if (passed > 0) parts.push(chalk.green(`${passed} Passed`));
   if (failedOrErrored > 0) parts.push(chalk.red(`${failedOrErrored} Failed`));
   if (skippedByUser > 0) parts.push(chalk.magenta(`${skippedByUser} Skipped`));
-  if (skippedByBail > 0) parts.push(chalk.hex(constants.COLORS.ORANGE)(`${skippedByBail} Skipped (Bail)`));
+  if (skippedByBail > 0)
+    parts.push(
+      chalk.hex(constants.COLORS.ORANGE)(`${skippedByBail} Skipped (Bail)`)
+    );
 
   return parts.length ? `${total} (${parts.join(', ')})` : `${total}`;
 };
 
 const printGenericTable = (headers, rows, title) => {
   const colAligns = headers.map((_, idx) => (idx === 0 ? 'left' : 'center'));
-  const table = new Table({ head: headers, style: { head: [], border: [] }, colAligns });
+  const table = new Table({
+    head: headers,
+    style: { head: [], border: [] },
+    colAligns
+  });
   rows.forEach((row) => table.push(row));
   console.log('\n' + chalk.bold(title));
   console.log(table.toString());
 };
 
-const UNSUPPORTED_REQUESTS_MESSAGE = 'WebSocket and gRPC requests are not supported in CLI';
+const UNSUPPORTED_REQUESTS_MESSAGE
+  = 'WebSocket and gRPC requests are not supported in CLI';
 const UNSUPPORTED_REQUEST_TYPES = ['grpc-request', 'ws-request'];
 
-const isUnsupportedRequest = (item) => UNSUPPORTED_REQUEST_TYPES.includes(item.type);
+const isUnsupportedRequest = (item) =>
+  UNSUPPORTED_REQUEST_TYPES.includes(item.type);
 
 const printRunSummary = (results, { unsupportedCount = 0 } = {}) => {
   const summary = getRunnerSummary(results);
 
   if (!results.length) {
-    const message = unsupportedCount > 0 ? UNSUPPORTED_REQUESTS_MESSAGE : 'No requests found';
+    const message
+      = unsupportedCount > 0 ? UNSUPPORTED_REQUESTS_MESSAGE : 'No requests found';
     console.log('\n' + chalk.yellow(message) + '\n');
     return summary;
   }
@@ -65,9 +86,18 @@ const printRunSummary = (results, { unsupportedCount = 0 } = {}) => {
     results.reduce((acc, res) => acc + (res.runDuration || 0), 0) * 1000
   );
 
-  const totalTests = summary.totalTests + summary.totalPreRequestTests + summary.totalPostResponseTests;
-  const passedTests = summary.passedTests + summary.passedPreRequestTests + summary.passedPostResponseTests;
-  const failedTests = summary.failedTests + summary.failedPreRequestTests + summary.failedPostResponseTests;
+  const totalTests
+    = summary.totalTests
+      + summary.totalPreRequestTests
+      + summary.totalPostResponseTests;
+  const passedTests
+    = summary.passedTests
+      + summary.passedPreRequestTests
+      + summary.passedPostResponseTests;
+  const failedTests
+    = summary.failedTests
+      + summary.failedPreRequestTests
+      + summary.failedPostResponseTests;
 
   const hasFailures
     = summary.failedRequests > 0
@@ -96,7 +126,11 @@ const printRunSummary = (results, { unsupportedCount = 0 } = {}) => {
 
   if (unsupportedCount > 0) {
     const noun = unsupportedCount === 1 ? 'request' : 'requests';
-    console.log(chalk.yellow(`Ignored ${unsupportedCount} ${noun}. ${UNSUPPORTED_REQUESTS_MESSAGE}\n`));
+    console.log(
+      chalk.yellow(
+        `Ignored ${unsupportedCount} ${noun}. ${UNSUPPORTED_REQUESTS_MESSAGE}\n`
+      )
+    );
   }
 
   return summary;
@@ -133,11 +167,13 @@ const builder = async (yargs) => {
       type: 'string'
     })
     .option('env-file', {
-      describe: 'Path to environment file (.bru or .json) - absolute or relative',
+      describe:
+        'Path to environment file (.bru or .json) - absolute or relative',
       type: 'string'
     })
     .option('global-env', {
-      describe: 'Global environment name (requires collection to be in a workspace)',
+      describe:
+        'Global environment name (requires collection to be in a workspace)',
       type: 'string'
     })
     .option('workspace-path', {
@@ -145,15 +181,18 @@ const builder = async (yargs) => {
       type: 'string'
     })
     .option('env-var', {
-      describe: 'Overwrite a single environment variable, multiple usages possible',
+      describe:
+        'Overwrite a single environment variable, multiple usages possible',
       type: 'string'
     })
     .option('global-env-var', {
-      describe: 'Overwrite a single global environment variable, multiple usages possible',
+      describe:
+        'Overwrite a single global environment variable, multiple usages possible',
       type: 'string'
     })
     .option('sandbox', {
-      describe: 'Javascript sandbox to use; available sandboxes are "safe" (default) or "developer"',
+      describe:
+        'Javascript sandbox to use; available sandboxes are "safe" (default) or "developer"',
       default: 'safe',
       type: 'string'
     })
@@ -175,7 +214,8 @@ const builder = async (yargs) => {
     })
     .option('format', {
       alias: 'f',
-      describe: 'Format of the file results; available formats are "json" (default), "junit" or "html"',
+      describe:
+        'Format of the file results; available formats are "json" (default), "junit" or "html"',
       default: 'json',
       type: 'string'
     })
@@ -187,6 +227,14 @@ const builder = async (yargs) => {
       describe: 'Path to write junit file results to',
       type: 'string'
     })
+    .option('reporter-junit-testcase-time', {
+      describe:
+        'JUnit test case duration mode: split request duration among test cases or assign the full request duration to each.',
+      type: 'string',
+      choices: ['split', 'request'],
+      default: 'split'
+    })
+    .strict()
     .option('reporter-html', {
       describe: 'Path to write html file results to',
       type: 'string'
@@ -201,7 +249,8 @@ const builder = async (yargs) => {
     })
     .option('bail', {
       type: 'boolean',
-      description: 'Stop execution after a failure of a request, test, or assertion'
+      description:
+        'Stop execution after a failure of a request, test, or assertion'
     })
     .option('reporter-skip-all-headers', {
       type: 'boolean',
@@ -225,21 +274,25 @@ const builder = async (yargs) => {
     })
     .option('reporter-skip-body', {
       type: 'boolean',
-      description: 'Omit both request and response bodies from the reporter output',
+      description:
+        'Omit both request and response bodies from the reporter output',
       default: false
     })
     .option('client-cert-config', {
       type: 'string',
-      description: 'Path to the Client certificate config file used for securing the connection in the request'
+      description:
+        'Path to the Client certificate config file used for securing the connection in the request'
     })
     .option('noproxy', {
       type: 'boolean',
-      description: 'Disable all proxy settings (both collection-defined and system proxies)',
+      description:
+        'Disable all proxy settings (both collection-defined and system proxies)',
       default: false
     })
     .option('cache-ssl-session', {
       type: 'boolean',
-      description: 'Enable SSL session caching — reuses TLS sessions across requests for faster handshakes',
+      description:
+        'Enable SSL session caching — reuses TLS sessions across requests for faster handshakes',
       default: false
     })
     .option('delay', {
@@ -248,26 +301,49 @@ const builder = async (yargs) => {
     })
     .option('tags', {
       type: 'string',
-      description: 'Tags to include in the run, matched against a request\'s own tags and its folders\' tags'
+      description:
+        'Tags to include in the run, matched against a request\'s own tags and its folders\' tags'
     })
     .option('exclude-tags', {
       type: 'string',
-      description: 'Tags to exclude from the run, matched against a request\'s own tags and its folders\' tags'
+      description:
+        'Tags to exclude from the run, matched against a request\'s own tags and its folders\' tags'
     })
     .option('verbose', {
       type: 'boolean',
       description: 'Allow verbose output for debugging purposes'
     })
     .example('$0 run request.bru', 'Run a request')
-    .example('$0 run request.bru --env local', 'Run a request with the environment set to local')
-    .example('$0 run request.bru --env-file env.bru', 'Run a request with the environment from env.bru file')
+    .example(
+      '$0 run request.bru --env local',
+      'Run a request with the environment set to local'
+    )
+    .example(
+      '$0 run request.bru --env-file env.bru',
+      'Run a request with the environment from env.bru file'
+    )
     .example('$0 run folder', 'Run all requests in a folder')
     .example('$0 run folder -r', 'Run all requests in a folder recursively')
-    .example('$0 run request.bru folder', 'Run a request and all requests in a folder')
-    .example('$0 run --reporter-skip-all-headers', 'Run all requests in a folder recursively with omitted headers from the reporter output')
-    .example('$0 run --reporter-skip-request-body', 'Run all requests with request bodies omitted from the reporter output')
-    .example('$0 run --reporter-skip-response-body', 'Run all requests with response bodies omitted from the reporter output')
-    .example('$0 run --reporter-skip-body', 'Run all requests with both request and response bodies omitted from the reporter output')
+    .example(
+      '$0 run request.bru folder',
+      'Run a request and all requests in a folder'
+    )
+    .example(
+      '$0 run --reporter-skip-all-headers',
+      'Run all requests in a folder recursively with omitted headers from the reporter output'
+    )
+    .example(
+      '$0 run --reporter-skip-request-body',
+      'Run all requests with request bodies omitted from the reporter output'
+    )
+    .example(
+      '$0 run --reporter-skip-response-body',
+      'Run all requests with response bodies omitted from the reporter output'
+    )
+    .example(
+      '$0 run --reporter-skip-body',
+      'Run all requests with both request and response bodies omitted from the reporter output'
+    )
     .example(
       '$0 run --reporter-skip-headers "Authorization"',
       'Run all requests in a folder recursively with skipped headers from the reporter output'
@@ -292,7 +368,14 @@ const builder = async (yargs) => {
       '$0 run request.bru --reporter-junit results.xml --reporter-html results.html',
       'Run a request and write the results to results.html in html format and results.xml in junit format in the current directory'
     )
-    .example('$0 run request.bru --tests-only', 'Run all requests that have a test')
+    .example(
+      '$0 run --reporter-junit results.xml --reporter-junit-testcase-time request',
+      'Generate a JUnit report with the full request duration assigned to each test case'
+    )
+    .example(
+      '$0 run request.bru --tests-only',
+      'Run all requests that have a test'
+    )
     .example(
       '$0 run request.bru --cacert myCustomCA.pem',
       'Use a custom CA certificate in combination with the default truststore when validating the peer of this request.'
@@ -301,8 +384,14 @@ const builder = async (yargs) => {
       '$0 run folder --cacert myCustomCA.pem --ignore-truststore',
       'Use a custom CA certificate exclusively when validating the peers of the requests in the specified folder.'
     )
-    .example('$0 run --client-cert-config client-cert-config.json', 'Run a request with Client certificate configurations')
-    .example('$0 run folder --delay delayInMs', 'Run a folder with given miliseconds delay between each requests.')
+    .example(
+      '$0 run --client-cert-config client-cert-config.json',
+      'Run a request with Client certificate configurations'
+    )
+    .example(
+      '$0 run folder --delay delayInMs',
+      'Run a folder with given miliseconds delay between each requests.'
+    )
     .example('$0 run --noproxy', 'Run requests with system proxy disabled')
     .example(
       '$0 run folder --tags=hello,world --exclude-tags=skip',
@@ -341,6 +430,7 @@ const handler = async function (argv) {
       format,
       reporterJson,
       reporterJunit,
+      reporterJunitTestcaseTime,
       reporterHtml,
       sandbox,
       cacheModules: cacheModulesFlag,
@@ -369,29 +459,51 @@ const handler = async function (argv) {
       try {
         const clientCertConfigExists = await exists(clientCertConfig);
         if (!clientCertConfigExists) {
-          console.error(chalk.red(`Client Certificate Config file "${clientCertConfig}" does not exist.`));
+          console.error(
+            chalk.red(
+              `Client Certificate Config file "${clientCertConfig}" does not exist.`
+            )
+          );
           process.exit(constants.EXIT_STATUS.ERROR_FILE_NOT_FOUND);
         }
 
-        const clientCertConfigFileContent = fs.readFileSync(clientCertConfig, 'utf8');
+        const clientCertConfigFileContent = fs.readFileSync(
+          clientCertConfig,
+          'utf8'
+        );
         let clientCertConfigJson;
 
         try {
           clientCertConfigJson = JSON.parse(clientCertConfigFileContent);
         } catch (err) {
-          console.error(chalk.red(`Failed to parse Client Certificate Config JSON: ${err.message}`));
+          console.error(
+            chalk.red(
+              `Failed to parse Client Certificate Config JSON: ${err.message}`
+            )
+          );
           process.exit(constants.EXIT_STATUS.ERROR_INVALID_FILE);
         }
 
-        if (clientCertConfigJson?.enabled && Array.isArray(clientCertConfigJson?.certs)) {
+        if (
+          clientCertConfigJson?.enabled
+          && Array.isArray(clientCertConfigJson?.certs)
+        ) {
           if (brunoConfig.clientCertificates) {
-            brunoConfig.clientCertificates.certs.push(...clientCertConfigJson.certs);
+            brunoConfig.clientCertificates.certs.push(
+              ...clientCertConfigJson.certs
+            );
           } else {
-            brunoConfig.clientCertificates = { certs: clientCertConfigJson.certs };
+            brunoConfig.clientCertificates = {
+              certs: clientCertConfigJson.certs
+            };
           }
           console.log(chalk.green(`Client certificates has been added`));
         } else {
-          console.warn(chalk.yellow(`Client certificate configuration is enabled, but it either contains no valid "certs" array or the added configuration has been set to false`));
+          console.warn(
+            chalk.yellow(
+              `Client certificate configuration is enabled, but it either contains no valid "certs" array or the added configuration has been set to false`
+            )
+          );
         }
       } catch (err) {
         console.error(chalk.red(`Unexpected error: ${err.message}`));
@@ -428,16 +540,19 @@ const handler = async function (argv) {
     if (envFile) {
       const envFilePath = path.resolve(collectionPath, envFile);
       if (!(await exists(envFilePath))) {
-        console.error(chalk.red(`Environment file not found: `) + chalk.dim(envFile));
+        console.error(
+          chalk.red(`Environment file not found: `) + chalk.dim(envFile)
+        );
         process.exit(constants.EXIT_STATUS.ERROR_ENV_NOT_FOUND);
       }
       try {
         // An `--env-file` is loaded exactly as the file reads: its `extends` chain is left
         // unresolved, even when the path points at one of the collection's own environments.
-        const { variables: environmentVariables, ownVariables } = loadEnvironmentFromFile({
-          filePath: envFilePath,
-          resolveInheritance: false
-        });
+        const { variables: environmentVariables, ownVariables }
+          = loadEnvironmentFromFile({
+            filePath: envFilePath,
+            resolveInheritance: false
+          });
         envVars = environmentVariables;
         envFileVariables = ownVariables;
         envFileDescriptor = {
@@ -445,7 +560,9 @@ const handler = async function (argv) {
           format: resolveEnvFileFormat(envFilePath)
         };
       } catch (err) {
-        console.error(chalk.red(`Failed to parse environment file: ${err.message}`));
+        console.error(
+          chalk.red(`Failed to parse environment file: ${err.message}`)
+        );
         process.exit(constants.EXIT_STATUS.ERROR_INVALID_FILE);
       }
     }
@@ -460,23 +577,40 @@ const handler = async function (argv) {
       // traversal) can't load a file outside environments/.
       if (!isSafeFileName(defaultEnvironment)) {
         console.warn(
-          chalk.yellow(`Ignoring invalid default environment name: `) + chalk.dim(defaultEnvironment)
+          chalk.yellow(`Ignoring invalid default environment name: `)
+          + chalk.dim(defaultEnvironment)
         );
       } else {
         const envExt = FORMAT_CONFIG[collection.format].ext;
-        const defaultEnvFilePath = path.join(collectionPath, 'environments', `${defaultEnvironment}${envExt}`);
+        const defaultEnvFilePath = path.join(
+          collectionPath,
+          'environments',
+          `${defaultEnvironment}${envExt}`
+        );
         if (await exists(defaultEnvFilePath)) {
           try {
-            const { variables: environmentVariables, inheritedVariables: inheritedEnvironmentVariables } = loadEnvironmentFromFile({ filePath: defaultEnvFilePath, name: defaultEnvironment });
+            const {
+              variables: environmentVariables,
+              inheritedVariables: inheritedEnvironmentVariables
+            } = loadEnvironmentFromFile({
+              filePath: defaultEnvFilePath,
+              name: defaultEnvironment
+            });
             envVars = { ...envVars, ...environmentVariables };
             envFileDescriptor = {
               path: defaultEnvFilePath,
               format: collection.format,
               inheritedEnvironmentVariables
             };
-            console.log(chalk.dim(`Using default environment: ${defaultEnvironment}`));
+            console.log(
+              chalk.dim(`Using default environment: ${defaultEnvironment}`)
+            );
           } catch (err) {
-            console.error(chalk.red(`Failed to parse default environment file: ${err.message}`));
+            console.error(
+              chalk.red(
+                `Failed to parse default environment file: ${err.message}`
+              )
+            );
             process.exit(constants.EXIT_STATUS.ERROR_INVALID_FILE);
           }
         } else {
@@ -491,13 +625,26 @@ const handler = async function (argv) {
     // Load --env and merge (collection env takes precedence)
     if (env) {
       const envExt = FORMAT_CONFIG[collection.format].ext;
-      const collectionEnvFilePath = path.join(collectionPath, 'environments', `${env}${envExt}`);
+      const collectionEnvFilePath = path.join(
+        collectionPath,
+        'environments',
+        `${env}${envExt}`
+      );
       if (!(await exists(collectionEnvFilePath))) {
-        console.error(chalk.red(`Environment file not found: `) + chalk.dim(`environments/${env}${envExt}`));
+        console.error(
+          chalk.red(`Environment file not found: `)
+          + chalk.dim(`environments/${env}${envExt}`)
+        );
         process.exit(constants.EXIT_STATUS.ERROR_ENV_NOT_FOUND);
       }
       try {
-        const { variables: environmentVariables, inheritedVariables: inheritedEnvironmentVariables } = loadEnvironmentFromFile({ filePath: collectionEnvFilePath, name: env });
+        const {
+          variables: environmentVariables,
+          inheritedVariables: inheritedEnvironmentVariables
+        } = loadEnvironmentFromFile({
+          filePath: collectionEnvFilePath,
+          name: env
+        });
         envVars = { ...envVars, ...environmentVariables };
         envFileDescriptor = {
           path: collectionEnvFilePath,
@@ -506,7 +653,9 @@ const handler = async function (argv) {
           envFileVariables
         };
       } catch (err) {
-        console.error(chalk.red(`Failed to parse Environment file: ${err.message}`));
+        console.error(
+          chalk.red(`Failed to parse Environment file: ${err.message}`)
+        );
         process.exit(constants.EXIT_STATUS.ERROR_INVALID_FILE);
       }
     }
@@ -529,33 +678,55 @@ const handler = async function (argv) {
       }
 
       if (!workspacePath) {
-        console.error(chalk.red(`Workspace not found. Please specify a workspace path using --workspace-path or ensure the collection is inside a workspace directory.`));
+        console.error(
+          chalk.red(
+            `Workspace not found. Please specify a workspace path using --workspace-path or ensure the collection is inside a workspace directory.`
+          )
+        );
         process.exit(constants.EXIT_STATUS.ERROR_GLOBAL_ENV_REQUIRES_WORKSPACE);
       }
 
       const workspaceExists = await exists(workspacePath);
       if (!workspaceExists) {
-        console.error(chalk.red(`Workspace path not found: `) + chalk.dim(workspacePath));
+        console.error(
+          chalk.red(`Workspace path not found: `) + chalk.dim(workspacePath)
+        );
         process.exit(constants.EXIT_STATUS.ERROR_WORKSPACE_NOT_FOUND);
       }
 
       const workspaceYmlPath = path.join(workspacePath, 'workspace.yml');
       const workspaceYmlExists = await exists(workspaceYmlPath);
       if (!workspaceYmlExists) {
-        console.error(chalk.red(`Invalid workspace: workspace.yml not found in `) + chalk.dim(workspacePath));
+        console.error(
+          chalk.red(`Invalid workspace: workspace.yml not found in `)
+          + chalk.dim(workspacePath)
+        );
         process.exit(constants.EXIT_STATUS.ERROR_WORKSPACE_NOT_FOUND);
       }
 
-      const globalEnvFilePath = path.join(workspacePath, 'environments', `${globalEnv}.yml`);
+      const globalEnvFilePath = path.join(
+        workspacePath,
+        'environments',
+        `${globalEnv}.yml`
+      );
       const globalEnvFileExists = await exists(globalEnvFilePath);
       if (!globalEnvFileExists) {
-        console.error(chalk.red(`Global environment not found: `) + chalk.dim(`environments/${globalEnv}.yml`));
+        console.error(
+          chalk.red(`Global environment not found: `)
+          + chalk.dim(`environments/${globalEnv}.yml`)
+        );
         console.error(chalk.dim(`Workspace: ${workspacePath}`));
         process.exit(constants.EXIT_STATUS.ERROR_GLOBAL_ENV_NOT_FOUND);
       }
 
       try {
-        const { variables: environmentVariables, inheritedVariables: inheritedEnvironmentVariables } = loadEnvironmentFromFile({ filePath: globalEnvFilePath, name: globalEnv });
+        const {
+          variables: environmentVariables,
+          inheritedVariables: inheritedEnvironmentVariables
+        } = loadEnvironmentFromFile({
+          filePath: globalEnvFilePath,
+          name: globalEnv
+        });
         globalEnvVars = environmentVariables;
         globalEnvFileDescriptor = {
           path: globalEnvFilePath,
@@ -563,7 +734,9 @@ const handler = async function (argv) {
           inheritedEnvironmentVariables
         };
       } catch (err) {
-        console.error(chalk.red(`Failed to parse global environment: ${err.message}`));
+        console.error(
+          chalk.red(`Failed to parse global environment: ${err.message}`)
+        );
         process.exit(constants.EXIT_STATUS.ERROR_INVALID_FILE);
       }
     }
@@ -575,7 +748,11 @@ const handler = async function (argv) {
       } else if (typeof envVar === 'object' && Array.isArray(envVar)) {
         processVars = envVar;
       } else {
-        console.error(chalk.red(`overridable environment variables not parsable: use name=value`));
+        console.error(
+          chalk.red(
+            `overridable environment variables not parsable: use name=value`
+          )
+        );
         process.exit(constants.EXIT_STATUS.ERROR_MALFORMED_ENV_OVERRIDE);
       }
       if (processVars && Array.isArray(processVars)) {
@@ -584,8 +761,9 @@ const handler = async function (argv) {
           const match = value.match(/^([^=]+)=(.*)$/);
           if (!match) {
             console.error(
-              chalk.red(`Overridable environment variable not correct: use name=value - presented: `)
-              + chalk.dim(`${value}`)
+              chalk.red(
+                `Overridable environment variable not correct: use name=value - presented: `
+              ) + chalk.dim(`${value}`)
             );
             process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_ENV_OVERRIDE);
           }
@@ -599,10 +777,17 @@ const handler = async function (argv) {
       let processVars;
       if (typeof globalEnvVar === 'string') {
         processVars = [globalEnvVar];
-      } else if (typeof globalEnvVar === 'object' && Array.isArray(globalEnvVar)) {
+      } else if (
+        typeof globalEnvVar === 'object'
+        && Array.isArray(globalEnvVar)
+      ) {
         processVars = globalEnvVar;
       } else {
-        console.error(chalk.red(`overridable global environment variables not parsable: use name=value`));
+        console.error(
+          chalk.red(
+            `overridable global environment variables not parsable: use name=value`
+          )
+        );
         process.exit(constants.EXIT_STATUS.ERROR_MALFORMED_ENV_OVERRIDE);
       }
       if (processVars && Array.isArray(processVars)) {
@@ -611,8 +796,9 @@ const handler = async function (argv) {
           const match = value.match(/^([^=]+)=(.*)$/);
           if (!match) {
             console.error(
-              chalk.red(`Overridable global environment variable not correct: use name=value - presented: `)
-              + chalk.dim(`${value}`)
+              chalk.red(
+                `Overridable global environment variable not correct: use name=value - presented: `
+              ) + chalk.dim(`${value}`)
             );
             process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_ENV_OVERRIDE);
           }
@@ -642,16 +828,29 @@ const handler = async function (argv) {
       options['verbose'] = true;
     }
     if (experimentalCacheModules) {
-      console.warn(chalk.yellow('--experimental-cache-modules is deprecated and will be removed in a future release; use --cache-modules instead'));
+      console.warn(
+        chalk.yellow(
+          '--experimental-cache-modules is deprecated and will be removed in a future release; use --cache-modules instead'
+        )
+      );
     }
-    const cacheModules = cacheModulesFlag === true || experimentalCacheModules === true;
+    const cacheModules
+      = cacheModulesFlag === true || experimentalCacheModules === true;
     if (cacheModules && sandbox !== 'developer') {
-      console.warn(chalk.yellow('--cache-modules requires --sandbox developer; ignoring flag'));
+      console.warn(
+        chalk.yellow(
+          '--cache-modules requires --sandbox developer; ignoring flag'
+        )
+      );
     }
     options['cacheModules'] = sandbox === 'developer' && cacheModules;
     if (cacert && cacert.length) {
       if (insecure) {
-        console.error(chalk.red(`Ignoring the cacert option since insecure connections are enabled`));
+        console.error(
+          chalk.red(
+            `Ignoring the cacert option since insecure connections are enabled`
+          )
+        );
       } else {
         const pathExists = await exists(cacert);
         if (pathExists) {
@@ -667,7 +866,9 @@ const handler = async function (argv) {
     excludeTags = excludeTags ? excludeTags.split(',') : [];
 
     if (['json', 'junit', 'html'].indexOf(format) === -1) {
-      console.error(chalk.red(`Format must be one of "json", "junit or "html"`));
+      console.error(
+        chalk.red(`Format must be one of "json", "junit or "html"`)
+      );
       process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_OUTPUT_FORMAT);
     }
 
@@ -728,22 +929,34 @@ const handler = async function (argv) {
     if (testsOnly) {
       requestItems = requestItems.filter((item) => {
         const requestHasTests = hasExecutableTestInScript(item.request?.tests);
-        const requestHasActiveAsserts = item.request?.assertions.some((x) => x.enabled) || false;
+        const requestHasActiveAsserts
+          = item.request?.assertions.some((x) => x.enabled) || false;
 
         const preRequestScript = item.request?.script?.req;
-        const requestHasPreRequestTests = hasExecutableTestInScript(preRequestScript);
+        const requestHasPreRequestTests
+          = hasExecutableTestInScript(preRequestScript);
 
         const postResponseScript = item.request?.script?.res;
-        const requestHasPostResponseTests = hasExecutableTestInScript(postResponseScript);
+        const requestHasPostResponseTests
+          = hasExecutableTestInScript(postResponseScript);
 
-        return requestHasTests || requestHasActiveAsserts || requestHasPreRequestTests || requestHasPostResponseTests;
+        return (
+          requestHasTests
+          || requestHasActiveAsserts
+          || requestHasPreRequestTests
+          || requestHasPostResponseTests
+        );
       });
     }
 
     if (includeTags.length || excludeTags.length) {
       const effectiveTagsByPathname = getEffectiveTagsByPathname(collection);
       requestItems = requestItems.filter((item) => {
-        return isRequestTagsIncluded(effectiveTagsByPathname.get(item.pathname) || [], includeTags, excludeTags);
+        return isRequestTagsIncluded(
+          effectiveTagsByPathname.get(item.pathname) || [],
+          includeTags,
+          excludeTags
+        );
       });
     }
 
@@ -753,7 +966,8 @@ const handler = async function (argv) {
 
     const runtime = getJsSandboxRuntime(sandbox);
 
-    const collectionRootFile = collection.format === 'yml' ? 'opencollection.yml' : 'collection.bru';
+    const collectionRootFile
+      = collection.format === 'yml' ? 'opencollection.yml' : 'collection.bru';
     const collectionRootPath = path.join(collectionPath, collectionRootFile);
     const persistPaths = {
       envFile: envFileDescriptor,
@@ -768,7 +982,11 @@ const handler = async function (argv) {
       try {
         options['cachedSystemProxy'] = await getSystemProxy();
       } catch (error) {
-        console.warn(chalk.yellow('Failed to detect system proxy, continuing without system proxy'));
+        console.warn(
+          chalk.yellow(
+            'Failed to detect system proxy, continuing without system proxy'
+          )
+        );
       }
     }
 
@@ -776,8 +994,18 @@ const handler = async function (argv) {
       const relativePath = path.relative(collectionPath, requestItem.pathname);
       return {
         test: { filename: relativePath },
-        request: { method: requestItem.request?.method || null, url: requestItem.request?.url || null, headers: null, data: null },
-        response: { status: 'skipped', statusText: null, data: null, responseTime: 0 },
+        request: {
+          method: requestItem.request?.method || null,
+          url: requestItem.request?.url || null,
+          headers: null,
+          data: null
+        },
+        response: {
+          status: 'skipped',
+          statusText: null,
+          data: null,
+          responseTime: 0
+        },
         status: 'skipped',
         skipped: true,
         skipReason,
@@ -827,7 +1055,9 @@ const handler = async function (argv) {
         if (itemPathname && !itemPathname?.endsWith(ext)) {
           itemPathname = `${itemPathname}${ext}`;
         }
-        const requestItem = cloneDeep(findItemInCollection(collection, itemPathname));
+        const requestItem = cloneDeep(
+          findItemInCollection(collection, itemPathname)
+        );
         if (requestItem) {
           if (isUnsupportedRequest(requestItem)) {
             resolve({ status: 'skipped' });
@@ -862,12 +1092,22 @@ const handler = async function (argv) {
     const isValidDelay = !Number.isNaN(delay) && delay > 0;
     while (currentRequestIndex < requestItems.length) {
       if (!isFirstRequest && isValidDelay && !runAbortSignal.aborted) {
-        console.log(chalk.yellow(`Waiting for ${delay}ms or ${(delay / 1000).toFixed(3)}s before next request.`));
-        await setTimeout(delay, undefined, { signal: runAbortSignal }).catch(() => {});
+        console.log(
+          chalk.yellow(
+            `Waiting for ${delay}ms or ${(delay / 1000).toFixed(
+              3
+            )}s before next request.`
+          )
+        );
+        await setTimeout(delay, undefined, { signal: runAbortSignal }).catch(
+          () => {}
+        );
       }
 
       if (!isFirstRequest && Number.isNaN(delay)) {
-        console.log(chalk.red(`Ignoring delay because it's not a valid number.`));
+        console.log(
+          chalk.red(`Ignoring delay because it's not a valid number.`)
+        );
       }
       isFirstRequest = false;
 
@@ -909,17 +1149,33 @@ const handler = async function (argv) {
       // bail if option is set and there is a failure
       if (bail) {
         const requestFailure = result?.error && !result?.skipped;
-        const testFailure = result?.testResults?.find((iter) => iter.status === 'fail');
-        const assertionFailure = result?.assertionResults?.find((iter) => iter.status === 'fail');
-        const preRequestTestFailure = result?.preRequestTestResults?.find((iter) => iter.status === 'fail');
-        const postResponseTestFailure = result?.postResponseTestResults?.find((iter) => iter.status === 'fail');
-        if (requestFailure || testFailure || assertionFailure || preRequestTestFailure || postResponseTestFailure) {
+        const testFailure = result?.testResults?.find(
+          (iter) => iter.status === 'fail'
+        );
+        const assertionFailure = result?.assertionResults?.find(
+          (iter) => iter.status === 'fail'
+        );
+        const preRequestTestFailure = result?.preRequestTestResults?.find(
+          (iter) => iter.status === 'fail'
+        );
+        const postResponseTestFailure = result?.postResponseTestResults?.find(
+          (iter) => iter.status === 'fail'
+        );
+        if (
+          requestFailure
+          || testFailure
+          || assertionFailure
+          || preRequestTestFailure
+          || postResponseTestFailure
+        ) {
           // Pick the most specific reason for the user-facing message
           let bailReason;
           if (requestFailure) bailReason = 'request failure';
           else if (assertionFailure) bailReason = 'assertion failure';
-          else if (preRequestTestFailure) bailReason = 'pre-request test failure';
-          else if (postResponseTestFailure) bailReason = 'post-response test failure';
+          else if (preRequestTestFailure)
+            bailReason = 'pre-request test failure';
+          else if (postResponseTestFailure)
+            bailReason = 'post-response test failure';
           else bailReason = 'test failure';
 
           const remainingItems = requestItems.slice(currentRequestIndex + 1);
@@ -931,10 +1187,15 @@ const handler = async function (argv) {
             results.push(createSkippedResult(request, 'bail'));
           }
 
-          haltRun('bail', { haltedAtRequest: name, haltedReason: bailReason, remainingRequests: remainingItems.length });
+          haltRun('bail', {
+            haltedAtRequest: name,
+            haltedReason: bailReason,
+            remainingRequests: remainingItems.length
+          });
 
           console.log(
-            '\n' + chalk.hex(constants.COLORS.ORANGE)(
+            '\n'
+            + chalk.hex(constants.COLORS.ORANGE)(
               `Bail: Stopping run, ${bailReason} in "${name}". Remaining ${remainingItems.length} request(s) skipped.`
             )
           );
@@ -970,11 +1231,15 @@ const handler = async function (argv) {
         if (nextRequestName === null) {
           break;
         }
-        const nextRequestIdx = requestItems.findIndex((iter) => iter.name === nextRequestName);
+        const nextRequestIdx = requestItems.findIndex(
+          (iter) => iter.name === nextRequestName
+        );
         if (nextRequestIdx >= 0) {
           currentRequestIndex = nextRequestIdx;
         } else {
-          console.error('Could not find request with name \'' + nextRequestName + '\'');
+          console.error(
+            'Could not find request with name \'' + nextRequestName + '\''
+          );
           currentRequestIndex++;
         }
       } else {
@@ -982,12 +1247,18 @@ const handler = async function (argv) {
       }
     }
 
-    const skippedFileResults = createSkippedFileResults(global.brunoSkippedFiles || [], collectionPath);
+    const skippedFileResults = createSkippedFileResults(
+      global.brunoSkippedFiles || [],
+      collectionPath
+    );
     results.push(...skippedFileResults);
 
     const summary = printRunSummary(results, { unsupportedCount });
     const runCompletionTime = new Date().toISOString();
-    const totalTime = results.reduce((acc, res) => acc + res.response.responseTime, 0);
+    const totalTime = results.reduce(
+      (acc, res) => acc + res.response.responseTime,
+      0
+    );
     if (results.length) {
       console.log(chalk.dim(chalk.grey(`Ran all requests - ${totalTime} ms`)));
     }
@@ -1003,9 +1274,16 @@ const handler = async function (argv) {
       };
 
       const reporters = {
-        json: (path) => fs.writeFileSync(path, JSON.stringify(outputJson, null, 2)),
-        junit: (path) => makeJUnitOutput(results, path),
-        html: (path) => makeHtmlOutput(outputJson, path, { runStartTime, runCompletionTime, environment: environmentName })
+        json: (path) =>
+          fs.writeFileSync(path, JSON.stringify(outputJson, null, 2)),
+        junit: (path) =>
+          makeJUnitOutput(results, path, reporterJunitTestcaseTime),
+        html: (path) =>
+          makeHtmlOutput(outputJson, path, {
+            runStartTime,
+            runCompletionTime,
+            environment: environmentName
+          })
       };
 
       for (const formatter of Object.keys(formats)) {
@@ -1020,7 +1298,9 @@ const handler = async function (argv) {
         const outputDir = path.dirname(reportPath);
         const outputDirExists = await exists(outputDir);
         if (!outputDirExists) {
-          console.error(chalk.red(`Output directory ${outputDir} does not exist`));
+          console.error(
+            chalk.red(`Output directory ${outputDir} does not exist`)
+          );
           process.exit(constants.EXIT_STATUS.ERROR_MISSING_OUTPUT_DIR);
         }
 
@@ -1031,11 +1311,21 @@ const handler = async function (argv) {
 
         reporter(reportPath);
 
-        console.log(chalk.dim(chalk.grey(`Wrote ${formatter} results to ${reportPath}`)));
+        console.log(
+          chalk.dim(chalk.grey(`Wrote ${formatter} results to ${reportPath}`))
+        );
       }
     }
 
-    if ((summary.failedAssertions + summary.failedTests + summary.failedPreRequestTests + summary.failedPostResponseTests + summary.failedRequests > 0) || (summary?.errorRequests > 0)) {
+    if (
+      summary.failedAssertions
+      + summary.failedTests
+      + summary.failedPreRequestTests
+      + summary.failedPostResponseTests
+      + summary.failedRequests
+      > 0
+      || summary?.errorRequests > 0
+    ) {
       process.exit(constants.EXIT_STATUS.ERROR_FAILED_COLLECTION);
     }
   } catch (err) {
