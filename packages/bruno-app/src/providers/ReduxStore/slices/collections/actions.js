@@ -13,7 +13,6 @@ import trim from 'lodash/trim';
 import path, { normalizePath, isPathExternalToBasePath } from 'utils/common/path';
 import { insertTaskIntoQueue } from 'providers/ReduxStore/slices/app';
 import toast from 'react-hot-toast';
-import IpcErrorModal from 'components/Errors/IpcErrorModal/index';
 import SaveFileErrorModal from 'components/Errors/SaveFileErrorModal/index';
 import {
   findCollectionByUid,
@@ -3781,18 +3780,12 @@ export const deleteDotEnvFile = (collectionUid, filename = '.env') => (dispatch,
 
 export const cloneGitRepository = (data) => (dispatch, getState) => {
   const { ipcRenderer } = window;
-  return new Promise((resolve, reject) => {
-    ipcRenderer
-      .invoke('renderer:clone-git-repository', data)
-      .then((res) => {
-        console.log('clone done', res);
-      })
-      .then(resolve)
-      .catch((err) => {
-        toast.custom(<IpcErrorModal error={err?.message} />);
-        reject();
-      });
-  });
+  return ipcRenderer.invoke('renderer:clone-git-repository', data);
+};
+
+export const listSshKeys = () => (dispatch, getState) => {
+  const { ipcRenderer } = window;
+  return ipcRenderer.invoke('renderer:list-ssh-keys');
 };
 
 export const fetchBranchesForRepositoryUrl = (url) => (dispatch, getState) => {

@@ -19,7 +19,7 @@ const StyledWrapper = styled.div`
     overflow-y: auto;
   }
 
-  .branch-select {
+  .clone-select {
     .input-wrapper-label {
       font-size: ${(props) => props.theme.font.size.base};
       font-weight: 600;
