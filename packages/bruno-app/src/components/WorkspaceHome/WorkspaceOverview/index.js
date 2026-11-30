@@ -66,7 +66,7 @@ const WorkspaceOverview = ({ workspace }) => {
             </div>
           </div>
 
-          <div className="quick-actions-section">
+          <div className="quick-actions-section" data-testid="workspace-quick-actions">
             <div className="section-title">Quick Actions</div>
             <div className="quick-actions-buttons">
               <Button
