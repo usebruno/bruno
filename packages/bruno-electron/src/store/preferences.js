@@ -1,6 +1,7 @@
 const Yup = require('yup');
 const Store = require('electron-store');
 const { get, merge } = require('lodash');
+const { DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 
 /**
  * The preferences are stored in the electron store 'preferences.json'.
@@ -106,6 +107,9 @@ const defaultPreferences = {
       customRedactedHeaders: [],
       customRedactedVariables: []
     }
+  },
+  response: {
+    maxPreviewSizeMB: DEFAULT_MAX_PREVIEW_SIZE_MB
   }
 };
 
@@ -372,7 +376,12 @@ class PreferencesStore {
       this.store.set('preferences', preferences);
     }
 
-    return merge({}, defaultPreferences, preferences);
+    const merged = merge({}, defaultPreferences, preferences);
+    const maxPreviewSizeMB = Number(merged.response.maxPreviewSizeMB);
+    merged.response.maxPreviewSizeMB = Number.isFinite(maxPreviewSizeMB) && maxPreviewSizeMB > 0
+      ? Math.min(maxPreviewSizeMB, MAX_PREVIEW_SIZE_LIMIT_MB)
+      : DEFAULT_MAX_PREVIEW_SIZE_MB;
+    return merged;
   }
 
   savePreferences(newPreferences) {

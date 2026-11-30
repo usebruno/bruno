@@ -1,4 +1,6 @@
 const { ipcMain } = require('electron');
+const { MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
+const { getPreferences } = require('../store/preferences');
 const { getStatements } = require('../services/sqlite');
 const { readRunnerExchange, clearRunnerResponses } = require('../services/runner-exchange');
 
@@ -8,6 +10,10 @@ const requireUid = (value, name) => {
   }
   return value;
 };
+
+const resolveMaxPreviewSizeMB = (value) => (Number.isFinite(value) && value > 0
+  ? Math.min(value, MAX_PREVIEW_SIZE_LIMIT_MB)
+  : getPreferences().response.maxPreviewSizeMB);
 
 const registerSqliteIpc = () => {
   ipcMain.handle('datastore:file-index:file_index_size', () => {
@@ -20,7 +26,7 @@ const registerSqliteIpc = () => {
 
   ipcMain.handle('datastore:runner_responses:get_runner_response', (_event, params) => {
     const request_uid = requireUid(params?.request_uid, 'request_uid');
-    return readRunnerExchange(request_uid);
+    return readRunnerExchange(request_uid, resolveMaxPreviewSizeMB(params.max_preview_size_mb));
   });
 
   ipcMain.handle('datastore:runner_responses:delete_runner_responses_for_collection', (_event, params) => {

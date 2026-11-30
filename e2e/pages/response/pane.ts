@@ -35,6 +35,13 @@ export const buildResponseLocators = (page: Page) => ({
   // every still-collapsed node regardless of depth.
   xmlCollapsedNodeToggles: () => page.getByTestId('xml-tree').locator('button[aria-expanded="false"]'),
   previewErrorBanner: () => page.getByTestId('response-preview-container').getByTestId('error-banner'),
+  largeResponseWarning: {
+    container: () => page.getByTestId('large-response-warning'),
+    viewButton: () => page.getByTestId('large-response-view'),
+    downloadButton: () => page.getByTestId('large-response-download'),
+    copyButton: () => page.getByTestId('large-response-copy'),
+    preferencesLink: () => page.getByTestId('large-response-open-preferences')
+  },
   tabsOverflowButton: () => page.getByTestId('response-pane').getByTestId('responsive-tabs-more'),
   tabsOverflowItem: (tabName: string) => page.locator('.tippy-box .dropdown-item').filter({ hasText: tabName }),
   testSummary: (section: 'preRequest' | 'postResponse' | 'tests' | 'assertions' = 'tests') =>
