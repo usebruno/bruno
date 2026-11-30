@@ -3,7 +3,7 @@ import {
   buildCommonLocators,
   closeAllCollections,
   openRequest,
-  pressFindInFileMode,
+  searchInFileMode,
   switchToFileMode
 } from '../../../pages';
 
@@ -21,8 +21,7 @@ test.describe('File mode - Cmd/Ctrl+F search', () => {
       await openRequest(page, `file-mode-${format}`, REQUEST_NAME);
       await switchToFileMode(page);
 
-      await fileMode.editor().click();
-      await pressFindInFileMode(page);
+      await searchInFileMode(page);
 
       await test.step(`[${format}] Verify the search input is focused`, async () => {
         await expect(fileMode.search.input()).toBeFocused();
@@ -32,9 +31,10 @@ test.describe('File mode - Cmd/Ctrl+F search', () => {
         await test.step(`[${format}] Attempt ${attempt}: click back into the file, search bar stays open`, async () => {
           await fileMode.editor().click();
           await expect(fileMode.search.input()).not.toBeFocused();
+          await expect(fileMode.search.bar()).toBeVisible();
         });
 
-        await pressFindInFileMode(page);
+        await searchInFileMode(page);
 
         await test.step(`[${format}] Attempt ${attempt}: verify the search input is focused again`, async () => {
           await expect(fileMode.search.input()).toBeFocused();
