@@ -169,7 +169,7 @@ const Wrapper = styled.div`
     &.collapsed {
       left: 4px;
       right: auto;
-      width: 8px;
+      width: 4px;
       z-index: 10;
 
       div.drag-request-border,
