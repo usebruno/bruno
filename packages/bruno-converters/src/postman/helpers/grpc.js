@@ -1,4 +1,3 @@
-import { FileDescriptorSet } from 'protobufjs/ext/descriptor';
 import { ensureString } from './values';
 
 const splitMethodPath = (methodPath) => {
@@ -14,7 +13,7 @@ export const toBrunoGrpcMethod = (methodPath) => {
   return service ? `/${service}/${method}` : method;
 };
 
-export const readGrpcMethodType = (methodDescriptor, methodPath) => {
+const readGrpcMethodType = (FileDescriptorSet, methodDescriptor, methodPath) => {
   if (typeof methodDescriptor !== 'string' || !methodDescriptor) return '';
 
   try {
@@ -35,5 +34,14 @@ export const readGrpcMethodType = (methodDescriptor, methodPath) => {
     return 'unary';
   } catch {
     return '';
+  }
+};
+
+export const createGrpcMethodTypeReader = async () => {
+  try {
+    const { default: { FileDescriptorSet } } = await import('protobufjs/ext/descriptor/index.js');
+    return (methodDescriptor, methodPath) => readGrpcMethodType(FileDescriptorSet, methodDescriptor, methodPath);
+  } catch {
+    return () => '';
   }
 };

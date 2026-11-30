@@ -1,6 +1,5 @@
-import { describe, it, expect } from '@jest/globals';
-import { FileDescriptorSet } from 'protobufjs/ext/descriptor';
-import { readGrpcMethodType, toBrunoGrpcMethod } from '../../../src/postman/helpers/grpc';
+import { describe, it, expect, beforeAll } from '@jest/globals';
+import { createGrpcMethodTypeReader, toBrunoGrpcMethod } from '../../../src/postman/helpers/grpc';
 import { V3_GRPC_METHOD_DESCRIPTORS } from '../../common/postman-collection';
 
 describe('toBrunoGrpcMethod', () => {
@@ -18,7 +17,13 @@ describe('toBrunoGrpcMethod', () => {
   });
 });
 
-describe('readGrpcMethodType', () => {
+describe('createGrpcMethodTypeReader', () => {
+  let readGrpcMethodType;
+
+  beforeAll(async () => {
+    readGrpcMethodType = await createGrpcMethodTypeReader();
+  });
+
   it.each([
     ['hello.HelloService.SayHello', 'unary'],
     ['hello.HelloService.LotsOfReplies', 'server-streaming'],

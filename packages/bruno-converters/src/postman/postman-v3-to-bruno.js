@@ -3,7 +3,7 @@ import { extractPackagesFromScript } from './postman-package-detector';
 import { emptyAuth, isSupportedAuthType, toBrunoAuth } from './helpers/auth';
 import { emptyBody, toBrunoFileBody, toBrunoFormUrlEncodedBody, toBrunoMultipartBody, toBrunoRawBody } from './helpers/body';
 import { getResponseBodyType, toExampleName } from './helpers/examples';
-import { readGrpcMethodType, toBrunoGrpcMethod } from './helpers/grpc';
+import { createGrpcMethodTypeReader, toBrunoGrpcMethod } from './helpers/grpc';
 import { toBrunoHeaders, toBrunoPathParams, toBrunoQueryParams } from './helpers/key-values';
 import { createScriptTranslator, toWorkerEvents, translateScriptsInWorkers } from './helpers/scripts';
 import { toBrunoRequestSettings } from './helpers/settings';
@@ -33,13 +33,19 @@ const GRPC_SCRIPT_PHASES = {
   afterResponse: 'afterCallEnd'
 };
 
-// Bruno Supported GRPC Auth
 const GRPC_AUTH_TYPES = new Set(['noauth', 'basic', 'bearer', 'apikey', 'oauth2']);
 
 const DEFAULT_GRPC_MESSAGE = '{}';
 
 export const isPostmanV3Collection = (collection) => {
   return collection?.$kind === ITEM_KINDS.FOLDER && Array.isArray(collection.items);
+};
+
+const hasGrpcRequest = (items) => {
+  return (Array.isArray(items) ? items : []).some((item) => {
+    if (item?.$kind === ITEM_KINDS.GRPC) return true;
+    return item?.$kind === ITEM_KINDS.FOLDER && hasGrpcRequest(item.items);
+  });
 };
 
 const joinPath = (parentPath, name) => (parentPath ? `${parentPath} / ${name}` : name);
@@ -150,7 +156,7 @@ const toBrunoExample = (example, index, { itemUid, method, issues, path }) => {
   };
 };
 
-const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap }) => {
+const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, readGrpcMethodType }) => {
   const issues = [];
   const scriptUsages = [];
   const protoPaths = new Set();
@@ -332,7 +338,8 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap }) 
 
 export const importPostmanV3Collection = async (collection, { useWorkers = false, preserveScripts = false, logTranslationFailures = true }) => {
   const scriptMap = useWorkers && !preserveScripts ? new Map() : null;
-  const { issues, scriptUsages, protoPaths, importItems, importCollectionRoot } = createImporter({ preserveScripts, logTranslationFailures, scriptMap });
+  const readGrpcMethodType = hasGrpcRequest(collection.items) ? await createGrpcMethodTypeReader() : null;
+  const { issues, scriptUsages, protoPaths, importItems, importCollectionRoot } = createImporter({ preserveScripts, logTranslationFailures, scriptMap, readGrpcMethodType });
 
   const name = collection.name || 'Untitled Collection';
   const brunoCollection = {

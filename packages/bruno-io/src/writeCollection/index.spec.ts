@@ -123,6 +123,53 @@ describe('writeCollection methods', () => {
       expect(wsRequest).toHaveProperty('request.url', 'wss://echo.example.com');
     });
 
+    it('round-trips the grpc proto path, method type, metadata and scripts', async () => {
+      await write(collectionWith({
+        items: [
+          {
+            type: 'grpc-request',
+            name: 'Lots Of Replies',
+            seq: 1,
+            request: {
+              url: 'grpcb.in:9001',
+              method: '/hello.HelloService/LotsOfReplies',
+              methodType: 'server-streaming',
+              protoPath: 'protos/hello.proto',
+              headers: [{ name: 'x-trace-id', value: '{{traceId}}', enabled: true }],
+              auth: { mode: 'inherit' },
+              body: { mode: 'grpc', grpc: [{ name: 'message 1', content: '{"greeting": "hi"}' }] },
+              script: {
+                beforeCallStart: 'console.log("before call");',
+                afterMessageReceive: 'console.log("message");',
+                afterCallEnd: 'console.log("after call");'
+              },
+              docs: 'Streams replies'
+            }
+          }
+        ]
+      }));
+
+      const grpcRequest = readRequest(`Lots Of Replies.${format}`);
+
+      expect(grpcRequest).toMatchObject({
+        type: 'grpc-request',
+        request: {
+          url: 'grpcb.in:9001',
+          method: '/hello.HelloService/LotsOfReplies',
+          methodType: 'server-streaming',
+          protoPath: 'protos/hello.proto',
+          headers: [{ name: 'x-trace-id', value: '{{traceId}}', enabled: true }],
+          body: { mode: 'grpc', grpc: [{ name: 'message 1', content: '{"greeting": "hi"}' }] },
+          script: {
+            beforeCallStart: 'console.log("before call");',
+            afterMessageReceive: 'console.log("message");',
+            afterCallEnd: 'console.log("after call");'
+          },
+          docs: 'Streams replies'
+        }
+      });
+    });
+
     it('writes a folder file and nested requests, carrying the folder seq', async () => {
       await write(collectionWith({
         items: [

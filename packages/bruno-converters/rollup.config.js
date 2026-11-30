@@ -30,7 +30,7 @@ const externalDeps = [
   'markdown-it',
   'mime-types',
   'nanoid',
-  'protobufjs/ext/descriptor',
+  'protobufjs/ext/descriptor/index.js',
   'xml2js',
   // Node built-ins
   'path',
