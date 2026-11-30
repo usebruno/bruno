@@ -8,6 +8,6 @@ export const buildWorkspaceOverviewLocators = (page: Page) => {
     collectionCard,
     collectionCardMenu: (collectionName: string) => collectionCard(collectionName).locator('.collection-menu'),
     collectionCardMenuItems: (collectionName: string) => collectionCard(collectionName).locator('.dropdown-item'),
-    quickAction: (name: string) => page.getByRole('button', { name, exact: true })
+    quickAction: (name: string) => page.locator('.quick-actions-section').getByRole('button', { name, exact: true })
   };
 };
