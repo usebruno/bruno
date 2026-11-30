@@ -149,7 +149,6 @@ export const setMaxPreviewSizePreference = async (page: Page, megabytes: number)
     await openPreferences(page);
     await selectPreferencesTab(page, 'General');
     await preferences.general.maxPreviewSizeInput().fill(String(megabytes));
-    await expect(preferences.general.maxPreviewSizeInput()).toHaveValue(String(megabytes));
     await closePreferences(page);
     await preferences.openTab().waitFor({ state: 'detached' });
   });

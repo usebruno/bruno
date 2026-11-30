@@ -7,9 +7,10 @@ import {
   openRequest,
   openRunnerResult,
   runCollection,
-  sendRequest
+  sendRequest,
+  buildPreferencesLocators,
+  setMaxPreviewSizePreference
 } from '../../pages';
-import { buildPreferencesLocators, setMaxPreviewSizePreference } from '../../pages/app-shell/preferences';
 
 const MB = 1024 * 1024;
 const largePayloadUrl = (bytes: number) => `http://localhost:8081/api/large-payload?size=${bytes}`;
