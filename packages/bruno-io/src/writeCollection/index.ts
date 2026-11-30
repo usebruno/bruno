@@ -83,10 +83,11 @@ const writeCollectionInFormat = async (
   }
 
   const brunoConfig: Record<string, unknown> = {
-    version: '1',
-    name: collection.name,
     type: 'collection',
-    ignore: ['node_modules', '.git']
+    ignore: ['node_modules', '.git'],
+    ...collection.brunoConfig,
+    version: '1',
+    name: collection.name
   };
   if (format === 'yml') {
     brunoConfig.opencollection = '1.0.0';

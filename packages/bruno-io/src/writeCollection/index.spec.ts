@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseRequest, parseFolder, parseEnvironment, type CollectionFormat } from '@usebruno/filestore';
+import { parseRequest, parseFolder, parseEnvironment, parseCollection, type CollectionFormat } from '@usebruno/filestore';
 import { writeCollection, writeCollectionLegacy } from './index';
 
 const FORMATS: CollectionFormat[] = ['bru', 'yml'];
@@ -285,6 +285,37 @@ describe('writeCollection methods', () => {
       type: 'collection',
       ignore: ['node_modules', '.git']
     });
+  });
+
+  it('keeps the converter config in bruno.json, with the collection name and format version', async () => {
+    await writeCollectionLegacy(collectionWith({
+      name: 'Renamed',
+      brunoConfig: {
+        version: '2.0.0',
+        name: 'Converted',
+        type: 'collection',
+        ignore: ['node_modules'],
+        protobuf: { protoFiles: [{ path: '/protos/hello.proto', type: 'file' }] }
+      }
+    }), outputDir, { format: 'bru' });
+
+    expect(JSON.parse(read('bruno.json'))).toEqual({
+      version: '1',
+      name: 'Renamed',
+      type: 'collection',
+      ignore: ['node_modules'],
+      protobuf: { protoFiles: [{ path: '/protos/hello.proto', type: 'file' }] }
+    });
+  });
+
+  it('writes the converter proto files to opencollection.yml', async () => {
+    await writeCollectionLegacy(collectionWith({
+      brunoConfig: { protobuf: { protoFiles: [{ path: '/protos/hello.proto', type: 'file' }] } }
+    }), outputDir, { format: 'yml' });
+
+    const { brunoConfig } = parseCollection(read('opencollection.yml'), { format: 'yml' });
+    expect(brunoConfig).toHaveProperty('name', 'Imported Collection');
+    expect(brunoConfig).toHaveProperty('protobuf.protoFiles', [expect.objectContaining({ path: '/protos/hello.proto' })]);
   });
 
   it('embeds the opencollection version in opencollection.yml', async () => {
