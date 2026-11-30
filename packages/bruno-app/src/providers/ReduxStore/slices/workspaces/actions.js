@@ -1206,7 +1206,7 @@ export const closeWorkspaceAction = (workspaceUid, { deleteFiles = false } = {})
 
       if (folderDeleteError) {
         console.error(`Could not fully delete workspace folder ${workspace.pathname}:`, folderDeleteError);
-        toast.error(`Removed "${workspace.name}", but some of its files couldn't be deleted`);
+        toast.error(`Removed "${workspace.name}", but its folder couldn't be moved to the trash`);
         return { filesLeftOnDisk: true };
       }
     } catch (error) {

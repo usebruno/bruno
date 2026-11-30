@@ -152,7 +152,7 @@ describe('closeWorkspaceAction with deleteFiles', () => {
     expect(invokedChannels()).toEqual(['renderer:delete-workspace']);
   });
 
-  it('still removes the workspace and its collections when the folder is only partly deleted', async () => {
+  it('still removes the workspace and its collections when the folder cannot be moved to the trash', async () => {
     window.ipcRenderer.invoke.mockResolvedValueOnce({ success: false, error: 'EBUSY: resource busy', detachedPaths: ['/team/collections/api'] });
     const toast = require('react-hot-toast').default;
     const collections = [{ uid: 'inner', pathname: '/team/collections/api' }];
@@ -164,7 +164,7 @@ describe('closeWorkspaceAction with deleteFiles', () => {
     expect(finalWorkspaces().workspaces.map((w) => w.uid)).toEqual(['default']);
     expect(dispatch).toHaveBeenCalledWith(closeTabs({ tabUids: ['inner-tab'], reopenable: false }));
     expect(dispatch).toHaveBeenCalledWith(removeCollection({ collectionUid: 'inner' }));
-    expect(toast.error).toHaveBeenCalledWith('Removed "Team WS", but some of its files couldn\'t be deleted');
+    expect(toast.error).toHaveBeenCalledWith('Removed "Team WS", but its folder couldn\'t be moved to the trash');
   });
 
   it('removes exactly the collections the main process detached', async () => {

@@ -11,7 +11,7 @@ const DeleteWorkspaceFolder = ({ workspace, onClose }) => {
     try {
       const result = await dispatch(closeWorkspaceAction(workspace.uid, { deleteFiles: true }));
       if (!result?.filesLeftOnDisk) {
-        toast.success(`Deleted "${workspace.name}" workspace`);
+        toast.success(`Moved "${workspace.name}" workspace to the trash`);
       }
       onClose();
     } catch {}
@@ -22,7 +22,7 @@ const DeleteWorkspaceFolder = ({ workspace, onClose }) => {
       title="Delete Workspace"
       name={workspace.name}
       pathname={workspace.pathname}
-      warning="This action cannot be undone. The whole workspace folder will be permanently deleted from disk, including every file in it and any collections stored inside it. Collections stored outside the folder are not affected."
+      warning="The whole workspace folder will be moved to the trash, including every file in it and any collections stored inside it. Collections stored outside the folder are not affected."
       onConfirm={onConfirm}
       onClose={onClose}
       dataTestId="delete-workspace-modal"

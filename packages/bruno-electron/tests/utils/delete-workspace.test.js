@@ -15,12 +15,14 @@ describe('deleteWorkspaceFolder', () => {
   let defaultWorkspace;
   let team;
   let beforeDelete;
+  let moveToTrash;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'delete-workspace-'));
     defaultWorkspace = makeWorkspace(root, 'default-workspace');
     team = makeWorkspace(root, 'team');
     beforeDelete = jest.fn();
+    moveToTrash = jest.fn((folderPath) => fs.promises.rm(folderPath, { recursive: true }));
   });
 
   afterEach(() => {
@@ -29,13 +31,30 @@ describe('deleteWorkspaceFolder', () => {
   });
 
   const run = (workspacePath, openWorkspacePaths = [team]) =>
-    deleteWorkspaceFolder({ workspacePath, openWorkspacePaths, defaultWorkspacePath: defaultWorkspace, beforeDelete });
+    deleteWorkspaceFolder({ workspacePath, openWorkspacePaths, defaultWorkspacePath: defaultWorkspace, beforeDelete, moveToTrash });
 
-  it('deletes an open workspace folder', async () => {
+  it('moves an open workspace folder to the trash', async () => {
+    const realTeam = fs.realpathSync.native(team);
     beforeDelete.mockResolvedValue(['/team/collections/api']);
     await expect(run(team)).resolves.toEqual({ success: true, detachedPaths: ['/team/collections/api'] });
+    expect(moveToTrash).toHaveBeenCalledWith(realTeam);
     expect(fs.existsSync(team)).toBe(false);
     expect(beforeDelete).toHaveBeenCalled();
+  });
+
+  it('refuses when another open workspace is inside the folder, and names it', async () => {
+    const nested = makeWorkspace(team, 'payments');
+
+    await expect(run(team, [team, nested])).rejects.toThrow(fs.realpathSync.native(nested));
+    expect(fs.existsSync(path.join(nested, 'workspace.yml'))).toBe(true);
+    expect(beforeDelete).not.toHaveBeenCalled();
+  });
+
+  it('deletes a folder that only sits next to another open workspace', async () => {
+    const sibling = makeWorkspace(root, 'team-payments');
+
+    await expect(run(team, [team, sibling])).resolves.toMatchObject({ success: true });
+    expect(fs.existsSync(sibling)).toBe(true);
   });
 
   it('refuses the default workspace even when spelled with a trailing separator', async () => {
@@ -59,9 +78,10 @@ describe('deleteWorkspaceFolder', () => {
     expect(fs.existsSync(path.join(other, 'workspace.yml'))).toBe(true);
   });
 
-  it('reports failure instead of throwing when the folder cannot be removed', async () => {
-    jest.spyOn(fs.promises, 'rm').mockRejectedValue(new Error('EBUSY: resource busy'));
+  it('reports failure and leaves the folder in place when it cannot be moved to the trash', async () => {
+    moveToTrash.mockRejectedValue(new Error('Failed to move item to trash'));
     beforeDelete.mockResolvedValue(['/team/collections/api']);
-    await expect(run(team)).resolves.toEqual({ success: false, error: 'EBUSY: resource busy', detachedPaths: ['/team/collections/api'] });
+    await expect(run(team)).resolves.toEqual({ success: false, error: 'Failed to move item to trash', detachedPaths: ['/team/collections/api'] });
+    expect(fs.existsSync(path.join(team, 'workspace.yml'))).toBe(true);
   });
 });

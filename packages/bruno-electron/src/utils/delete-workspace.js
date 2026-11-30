@@ -1,10 +1,10 @@
 const fs = require('fs');
 const { promisify } = require('util');
-const { validateWorkspacePath } = require('./workspace-config');
+const { validateWorkspacePath, isPathInsideFolder } = require('./workspace-config');
 
 const realpath = promisify(fs.realpath.native);
 
-const deleteWorkspaceFolder = async ({ workspacePath, openWorkspacePaths, defaultWorkspacePath, beforeDelete }) => {
+const deleteWorkspaceFolder = async ({ workspacePath, openWorkspacePaths, defaultWorkspacePath, beforeDelete, moveToTrash }) => {
   if (!workspacePath) {
     throw new Error('Workspace path is required');
   }
@@ -20,12 +20,16 @@ const deleteWorkspaceFolder = async ({ workspacePath, openWorkspacePaths, defaul
   if (!realOpenWorkspacePaths.includes(realWorkspacePath)) {
     throw new Error('Only an open workspace can be deleted');
   }
+  const nestedWorkspacePath = realOpenWorkspacePaths.find((p) => p !== realWorkspacePath && isPathInsideFolder(realWorkspacePath, p));
+  if (nestedWorkspacePath) {
+    throw new Error(`Another open workspace is inside this folder: ${nestedWorkspacePath}. Remove it first.`);
+  }
   validateWorkspacePath(realWorkspacePath);
 
   const detachedPaths = await beforeDelete();
 
   try {
-    await fs.promises.rm(realWorkspacePath, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await moveToTrash(realWorkspacePath);
   } catch (error) {
     return { success: false, error: error.message, detachedPaths };
   }

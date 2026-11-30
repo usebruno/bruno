@@ -3,7 +3,7 @@ const path = require('path');
 const fsExtra = require('fs-extra');
 const archiver = require('archiver');
 const extractZip = require('extract-zip');
-const { ipcMain, dialog } = require('electron');
+const { ipcMain, dialog, shell } = require('electron');
 const isDev = require('electron-is-dev');
 const { createDirectory, isDirectory, mkdirUnique, sanitizeName, writeFile, DEFAULT_GITIGNORE, removeGitMetadata } = require('../utils/filesystem');
 const yaml = require('js-yaml');
@@ -313,6 +313,7 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
     workspacePath,
     openWorkspacePaths: lastOpenedWorkspaces.getAll(),
     defaultWorkspacePath: defaultWorkspaceManager.getDefaultWorkspacePath(),
+    moveToTrash: (folderPath) => shell.trashItem(folderPath),
     beforeDelete: async () => {
       const collectionPaths = [...new Set([
         ...getWorkspaceCollectionPathsInsideFolder(workspacePath),
