@@ -878,9 +878,10 @@ const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptTy
  * Show root-level API hints when the editor is empty
  * @param {Object} cm - CodeMirror instance
  * @param {string[]} showHintsFor - Array of hint groups to show (e.g., ['req', 'res', 'bru'])
+ * @param {string} scriptType - The editor's script
  * @returns {boolean} True if hints were shown, false otherwise
  */
-export const showRootHints = (cm, showHintsFor = []) => {
+export const showRootHints = (cm, showHintsFor = [], scriptType) => {
   const wordInfo = getCurrentWordWithContext(cm);
   // If user is currently typing a word, let handleKeyupForAutocomplete
   // handle it instead of showing root hints.
@@ -893,7 +894,7 @@ export const showRootHints = (cm, showHintsFor = []) => {
   if (hints.length === 0) return false;
 
   const cursor = cm.getCursor();
-  const hintList = createStandardHintList(hints, cursor, cursor);
+  const hintList = createApiHintList(hints, '', cursor, cursor, showHintsFor, scriptType);
 
   cm.showHint({
     hint: () => hintList,
