@@ -1,39 +1,28 @@
 import fs from 'fs';
 import path from 'path';
 import { ElectronApplication, expect, Page, test, waitForReadyPage } from '../../../playwright';
-import { buildCommonLocators, selectContentLengthWithTransferEncodingMode } from '../../../pages';
-
-export type ContentLengthWithTransferEncodingMode = 'strict' | 'insecure-parser' | 'narrow-flag' | 'rewrite';
+import { buildCommonLocators } from '../../../pages';
 
 type LaunchFixtures = {
-  launchElectronApp: (options?: { initUserDataPath?: string; userDataPath?: string; templateVars?: Record<string, string> }) => Promise<ElectronApplication>;
+  launchElectronApp: (options?: { initUserDataPath?: string; templateVars?: Record<string, string> }) => Promise<ElectronApplication>;
   createTmpDir: (tag?: string) => Promise<string>;
 };
 
-const initUserDataPath = path.join(__dirname, 'init-user-data');
+const defaultInitUserDataPath = path.join(__dirname, 'init-user-data');
 const fixtureCollectionPath = path.join(__dirname, 'fixtures', 'collection');
 const COLLECTION_NAME = 'content-length-with-transfer-encoding';
 
-const readSavedMode = async (userDataPath: string) => {
-  const saved = JSON.parse(await fs.promises.readFile(path.join(userDataPath, 'preferences.json'), 'utf-8'));
-  return saved?.preferences?.beta?.['content-length-with-transfer-encoding'] ?? 'strict';
-};
-
 /**
- * Launches an app with its own user data and a copy of the fixture collection, selects the mode in
- * Preferences > Beta, waits until the main process has saved it, and opens the collection.
+ * Launches an app with a copy of the fixture collection and opens the collection.
  */
-export const launchWithMode = async ({ launchElectronApp, createTmpDir }: LaunchFixtures, mode: ContentLengthWithTransferEncodingMode) => {
-  const collectionPath = await createTmpDir(`content-length-with-transfer-encoding-${mode}`);
+export const launchWithCollection = async (
+  { launchElectronApp, createTmpDir }: LaunchFixtures,
+  { initUserDataPath = defaultInitUserDataPath }: { initUserDataPath?: string } = {}
+) => {
+  const collectionPath = await createTmpDir('content-length-with-transfer-encoding');
   await fs.promises.cp(fixtureCollectionPath, collectionPath, { recursive: true });
-  const userDataPath = await createTmpDir(`content-length-with-transfer-encoding-userdata-${mode}`);
-  const app = await launchElectronApp({ initUserDataPath, userDataPath, templateVars: { collectionPath } });
+  const app = await launchElectronApp({ initUserDataPath, templateVars: { collectionPath } });
   const page = await waitForReadyPage(app);
-
-  await test.step(`Select the "${mode}" mode and wait for it to be saved`, async () => {
-    await selectContentLengthWithTransferEncodingMode(page, mode);
-    await expect.poll(() => readSavedMode(userDataPath)).toBe(mode);
-  });
 
   await test.step('Open the collection', async () => {
     const { sidebar } = buildCommonLocators(page);
@@ -48,6 +37,25 @@ const sendFromSidebar = async (page: Page, requestName: string) => {
   const { sidebar, request } = buildCommonLocators(page);
   await sidebar.request(requestName).click();
   await request.sendButton().click();
+};
+
+/**
+ * Sends a `connection-*` request and returns which server connection served it. Waits for a request number
+ * above the previous one, so a repeated connection id is never read from an earlier response.
+ */
+export const sendAndReadConnection = async (page: Page, requestName: string, previousRequestNumber: number) => {
+  return test.step(`Send "${requestName}" and read which connection served it`, async () => {
+    const { response } = buildCommonLocators(page);
+    await sendFromSidebar(page, requestName);
+    const readReport = async () => {
+      const text = await response.pane().innerText();
+      const connection = /"connection":\s*(\d+)/.exec(text);
+      const request = /"request":\s*(\d+)/.exec(text);
+      return { connection: connection ? Number(connection[1]) : 0, request: request ? Number(request[1]) : 0 };
+    };
+    await expect.poll(async () => (await readReport()).request, { timeout: 15000 }).toBeGreaterThan(previousRequestNumber);
+    return readReport();
+  });
 };
 
 export const expectParseError = async (page: Page, requestName: string) => {

@@ -24,7 +24,7 @@ export type { PacWrapper, GetPacResolverParams } from './utils/pac-resolver';
 
 export * as scripting from './scripting';
 
-export { applyContentLengthWithTransferEncodingMode } from './network/content-length-with-transfer-encoding';
+export { allowContentLengthWithTransferEncoding } from './network/content-length-with-transfer-encoding';
 
 export {
   makeAxiosInstance,

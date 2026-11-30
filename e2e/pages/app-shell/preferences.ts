@@ -31,14 +31,7 @@ export const buildPreferencesLocators = (page: Page) => ({
   openTabCloseIcon: () => page.locator('.request-tab').filter({ hasText: 'Preferences' }).locator('.close-icon'),
 
   /** Locators for the System Proxy panel */
-  systemProxy: buildSystemProxyModeLocators(page),
-
-  /** Locators on the Beta tab */
-  beta: {
-    /** Radio for a "Responses with both Content-Length and Transfer-Encoding" mode (e.g. `narrow-flag`) */
-    contentLengthWithTransferEncodingMode: (mode: string) =>
-      page.getByTestId(`content-length-with-transfer-encoding-${mode}`).locator('input[type="radio"]')
-  }
+  systemProxy: buildSystemProxyModeLocators(page)
 
 });
 
@@ -82,21 +75,6 @@ export const closePreferences = async (page: Page) => {
     const tab = preferences.requestTab();
     await tab.hover();
     await tab.locator('.close-icon').click({ force: true });
-  });
-};
-
-/**
- * Pick how responses with both Content-Length and Transfer-Encoding are read (Beta tab), then close Preferences.
- * The radio updates before the main process saves, so callers that send requests next should wait for the save.
- */
-export const selectContentLengthWithTransferEncodingMode = async (page: Page, mode: string) => {
-  await test.step(`Select Content-Length with Transfer-Encoding mode "${mode}"`, async () => {
-    const preferences = buildPreferencesLocators(page);
-    await openPreferences(page);
-    await selectPreferencesTab(page, 'Beta');
-    await preferences.beta.contentLengthWithTransferEncodingMode(mode).click();
-    await expect(preferences.beta.contentLengthWithTransferEncodingMode(mode)).toBeChecked();
-    await closePreferences(page);
   });
 };
 

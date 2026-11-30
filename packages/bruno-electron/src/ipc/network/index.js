@@ -174,7 +174,7 @@ const configureRequest = async (
     interpolationOptions,
     followRedirects,
     forwardAuthorizationHeader,
-    contentLengthWithTransferEncodingMode: preferencesUtil.getContentLengthWithTransferEncodingMode()
+    acceptContentLengthWithTransferEncoding: true
   });
 
   if (request.ntlmConfig) {

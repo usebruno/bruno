@@ -13,7 +13,6 @@ import { IconArrowRight, IconExternalLink } from '@tabler/icons';
 import ToggleSwitch from 'components/ToggleSwitch';
 import ConfirmRequestClose from 'components/RequestTabs/RequestTab/ConfirmRequestClose';
 import useMockServerBetaToggle from './useMockServerBetaToggle';
-import ContentLengthWithTransferEncoding from './ContentLengthWithTransferEncoding';
 
 import { BETA_FEATURES as BETA_FEATURE_IDS } from 'utils/beta-features';
 import { getDocsUrlWithVersion } from 'utils/url';
@@ -244,7 +243,6 @@ const Beta = ({ close }) => {
               )}
             </div>
           ))}
-          <ContentLengthWithTransferEncoding />
         </div>
 
         {!hasAnyBetaFeatures && (

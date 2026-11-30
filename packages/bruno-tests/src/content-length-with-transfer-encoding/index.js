@@ -4,10 +4,37 @@ const router = express.Router();
 const body = '{"hello":"world"}';
 const chunkedBody = `${body.length.toString(16)}\r\n${body}\r\n0\r\n\r\n`;
 
-// Express never sends both headers, so each route writes the raw response bytes straight to the socket
+// Writes exact response bytes (header order, casing, 1xx, bare line endings) and closes the connection
 const sendRaw = (raw) => (req, res) => {
   req.socket.end(raw);
 };
+
+let nextConnectionId = 1;
+let nextRequestNumber = 1;
+const connectionIds = new WeakMap();
+
+// Body names the connection that served the request, so a client can tell a reused connection from a new one
+const connectionReport = (req) => {
+  if (!connectionIds.has(req.socket)) {
+    connectionIds.set(req.socket, nextConnectionId++);
+  }
+  return JSON.stringify({ connection: connectionIds.get(req.socket), request: nextRequestNumber++ });
+};
+
+router.get('/connection-id', (req, res) => {
+  res.type('application/json').send(connectionReport(req));
+});
+
+// Keeps the connection open, unlike the raw routes, so connection reuse after this response can be tested
+router.get('/connection-id-both-headers', (req, res) => {
+  const report = connectionReport(req);
+  res.writeHead(200, {
+    'Content-Type': 'application/json',
+    'Content-Length': Buffer.byteLength(report),
+    'Transfer-Encoding': 'chunked'
+  });
+  res.end(report);
+});
 
 router.get('/transfer-encoding-first', sendRaw(
   `HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nContent-Length: ${body.length}\r\n\r\n${chunkedBody}`

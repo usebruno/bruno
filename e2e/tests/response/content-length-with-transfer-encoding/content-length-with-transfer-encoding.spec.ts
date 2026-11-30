@@ -1,12 +1,12 @@
 import { closeElectronApp, ElectronApplication, Page, test } from '../../../playwright';
-import { expectParseError, expectResponse, launchWithMode } from './helpers';
+import { expectParseError, expectResponse, launchWithCollection } from './helpers';
 
-test.describe.serial('Content-Length with Transfer-Encoding: "narrow-flag" mode', () => {
+test.describe.serial('Responses with both Content-Length and Transfer-Encoding', () => {
   let app: ElectronApplication;
   let page: Page;
 
   test.beforeAll(async ({ launchElectronApp, createTmpDir }) => {
-    ({ app, page } = await launchWithMode({ launchElectronApp, createTmpDir }, 'narrow-flag'));
+    ({ app, page } = await launchWithCollection({ launchElectronApp, createTmpDir }));
   });
 
   test.afterAll(async () => {
