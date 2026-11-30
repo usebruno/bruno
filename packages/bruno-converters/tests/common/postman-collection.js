@@ -96,6 +96,26 @@ export const makeV3Request = (name, overrides = {}) => ({
 });
 
 /**
+ * Builds a v3 GraphQL request item, shaped like `postman collection get <id> --json` emits one.
+ *
+ * @param {string} name - The request name, also used as the issue path in import warnings.
+ * @param {Object} [overrides] - Fields merged over the request (e.g. `query`, `variables`, `auth`, `scripts`).
+ * @returns {Object} A request item for {@link makeV3Collection} or {@link makeV3Folder}.
+ */
+export const makeV3GraphqlRequest = (name, overrides = {}) => ({
+  name,
+  $kind: 'graphql-request',
+  url: 'https://example.com/graphql',
+  query: 'query { me { id } }',
+  variables: '',
+  headers: [],
+  schema: { source: 'none' },
+  scripts: [],
+  settings: {},
+  ...overrides
+});
+
+/**
  * Builds a v3 gRPC request item, shaped like `postman collection get <id> --json` emits one that
  * has no method selected yet.
  *

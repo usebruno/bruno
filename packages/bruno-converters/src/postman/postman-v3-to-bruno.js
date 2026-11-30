@@ -1,10 +1,10 @@
 import { uuid } from '../common';
 import { extractPackagesFromScript } from './postman-package-detector';
 import { emptyAuth, isSupportedAuthType, toBrunoAuth } from './helpers/auth';
-import { emptyBody, toBrunoFileBody, toBrunoFormUrlEncodedBody, toBrunoMultipartBody, toBrunoRawBody } from './helpers/body';
+import { emptyBody, toBrunoFileBody, toBrunoFormUrlEncodedBody, toBrunoGraphqlBody, toBrunoMultipartBody, toBrunoRawBody } from './helpers/body';
 import { getResponseBodyType, toExampleName } from './helpers/examples';
 import { createGrpcMethodTypeReader, toBrunoGrpcMethod } from './helpers/grpc';
-import { toBrunoHeaders, toBrunoPathParams, toBrunoQueryParams } from './helpers/key-values';
+import { toBrunoHeaders, toBrunoPathParams, toBrunoQueryParams, toBrunoUrlQueryParams } from './helpers/key-values';
 import { createScriptTranslator, toWorkerEvents, translateScriptsInWorkers } from './helpers/scripts';
 import { toBrunoRequestSettings } from './helpers/settings';
 import { toBrunoRequestVars } from './helpers/variables';
@@ -13,6 +13,7 @@ import { createUniqueNamer, ensureString, stripUrlFragment, toKeyValueObject, tr
 const ITEM_KINDS = Object.freeze({
   FOLDER: 'collection',
   HTTP: 'http-request',
+  GRAPHQL: 'graphql-request',
   GRPC: 'grpc-request'
 });
 
@@ -24,6 +25,18 @@ const HTTP_SCRIPT_PHASES = {
   'http:beforeRequest': 'req',
   'afterResponse': 'res',
   'http:afterResponse': 'res'
+};
+
+// Bruno runs one collection or folder script for every request type, so Postman's GraphQL ones are appended to the HTTP ones.
+const DEFINITION_SCRIPT_PHASES = {
+  ...HTTP_SCRIPT_PHASES,
+  'graphql:beforeQuery': 'req',
+  'graphql:afterResponse': 'res'
+};
+
+const GRAPHQL_SCRIPT_PHASES = {
+  beforeQuery: 'req',
+  afterResponse: 'res'
 };
 
 // TODO: `grpc:`-prefixed collection and folder types should be added when bruno supports them
@@ -109,6 +122,7 @@ const toBrunoBody = (body, { issues, path }) => {
   if (type === 'formdata') return toBrunoMultipartBody(content);
   if (type === 'urlencoded') return toBrunoFormUrlEncodedBody(content);
   if (type === 'file') return toBrunoFileBody(content?.src);
+  if (type === 'graphql') return toBrunoGraphqlBody(content?.query, content?.variables);
 
   issues.push({ path, severity: 'warning', message: `Unsupported body type "${type}", imported without a body` });
   return emptyBody();
@@ -162,8 +176,8 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
   const protoPaths = new Set();
   const translate = createScriptTranslator({ preserveScripts, logTranslationFailures, issues, scriptUsages });
 
-  const importScripts = (scripts, brunoUid, request, path) => {
-    const { req, res } = readScripts(scripts, HTTP_SCRIPT_PHASES, { issues, path });
+  const importScripts = (scripts, phases, brunoUid, request, path) => {
+    const { req, res } = readScripts(scripts, phases, { issues, path });
     if (!req && !res) return;
 
     if (scriptMap) {
@@ -190,25 +204,52 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
       docs: transformDescription(item.description)
     };
 
-    importScripts(item.scripts, uid, request, path);
+    importScripts(item.scripts, HTTP_SCRIPT_PHASES, uid, request, path);
 
+    const isGraphql = request.body.mode === 'graphql';
     const brunoItem = {
       uid,
       name,
       filename,
-      type: 'http-request',
+      type: isGraphql ? 'graphql-request' : 'http-request',
       seq,
       request,
       settings: toBrunoRequestSettings(item.settings, (message) => issues.push({ path, severity: 'warning', message }))
     };
 
-    if (Array.isArray(item.examples)) {
+    if (!isGraphql && Array.isArray(item.examples)) {
       brunoItem.examples = item.examples
         .filter((example) => example && typeof example === 'object')
         .map((example, index) => toBrunoExample(example, index, { itemUid: uid, method, issues, path }));
     }
 
     return brunoItem;
+  };
+
+  const importGraphqlRequest = (item, { name, filename, seq, path }) => {
+    const uid = uuid();
+    const url = stripUrlFragment(item.url);
+    const request = {
+      url,
+      method: 'POST',
+      auth: importAuth(item.auth, 'inherit', { issues, path }),
+      headers: toBrunoHeaders(item.headers),
+      params: toBrunoUrlQueryParams(url),
+      body: toBrunoGraphqlBody(item.query, item.variables),
+      docs: transformDescription(item.description)
+    };
+
+    importScripts(item.scripts, GRAPHQL_SCRIPT_PHASES, uid, request, path);
+
+    return {
+      uid,
+      name,
+      filename,
+      type: 'graphql-request',
+      seq,
+      request,
+      settings: toBrunoRequestSettings(item.settings, (message) => issues.push({ path, severity: 'warning', message }))
+    };
   };
 
   const importGrpcRequest = (item, { name, filename, seq, path }) => {
@@ -253,7 +294,7 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
       vars: {}
     };
 
-    importScripts(item.scripts, uid, request, path);
+    importScripts(item.scripts, DEFINITION_SCRIPT_PHASES, uid, request, path);
 
     return {
       uid,
@@ -293,6 +334,9 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
         } else if (item.$kind === ITEM_KINDS.HTTP) {
           const name = item.name || 'Untitled Request';
           brunoItems.push(importRequest(item, { name, filename: nameRequest(name), seq, path }));
+        } else if (item.$kind === ITEM_KINDS.GRAPHQL) {
+          const name = item.name || 'Untitled Request';
+          brunoItems.push(importGraphqlRequest(item, { name, filename: nameRequest(name), seq, path }));
         } else if (item.$kind === ITEM_KINDS.GRPC) {
           const name = item.name || 'Untitled Request';
           brunoItems.push(importGrpcRequest(item, { name, filename: nameRequest(name), seq, path }));
@@ -318,7 +362,7 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
     };
 
     // Collection scripts are always translated inline; the worker only handles folders and requests.
-    const { req, res } = readScripts(collection.scripts, HTTP_SCRIPT_PHASES, { issues, path });
+    const { req, res } = readScripts(collection.scripts, DEFINITION_SCRIPT_PHASES, { issues, path });
     if (req) request.script.req = translate(req, path);
     if (res) request.script.res = translate(res, path);
 
