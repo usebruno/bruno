@@ -468,7 +468,7 @@ const catppuccinMochaTheme = {
     transition: 'all 0.1s ease'
   },
   infoTip: {
-    bg: lighten(0.03, colors.BASE),
+    bg: colors.SURFACE0,
     border: rgba(colors.SURFACE1, 0.5),
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
