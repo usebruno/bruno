@@ -104,6 +104,7 @@ test.describe('Open collection modal: workspace folders and exports', () => {
   });
 
   test('hands a workspace export zip on Import to the Import Workspace dialog', async ({ createTmpDir }) => {
+    const { toast } = buildCommonLocators(page);
     const importWorkspace = buildImportWorkspaceModalLocators(page);
     const zipPath = createWorkspaceZip(await createTmpDir('workspace-zip'), 'Zipped WS');
     const extractLocation = await createTmpDir('workspace-zip-location');
@@ -123,7 +124,7 @@ test.describe('Open collection modal: workspace folders and exports', () => {
     });
 
     await test.step('Verify the workspace is imported and open', async () => {
-      await expect(page.getByText('Workspace imported successfully!')).toBeVisible();
+      await expect(toast.byMessage('Workspace imported successfully!')).toBeVisible();
       await expect(buildTitleBarLocators(page).activeWorkspaceName()).toHaveText('Zipped WS');
     });
   });
