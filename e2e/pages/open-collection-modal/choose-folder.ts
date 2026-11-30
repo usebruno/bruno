@@ -45,6 +45,6 @@ export const openListedCollection = async (page: Page, collectionName: string) =
   await test.step(`Open "${collectionName}" from its row in the Choose folder list`, async () => {
     const chooseFolder = buildChooseFolderLocators(page);
     await chooseFolder.row(collectionName).hover();
-    await chooseFolder.rowOpenButton(collectionName).click({ force: true });
+    await chooseFolder.rowOpenButton(collectionName).click();
   });
 };

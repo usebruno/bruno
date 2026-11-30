@@ -25,7 +25,7 @@ export const openRecentCollection = async (page: Page, name: string) => {
   await test.step(`Open "${name}" from its Recents row`, async () => {
     const recents = buildRecentsLocators(page);
     await recents.row(name).hover();
-    await recents.rowOpenButton(name).click({ force: true });
+    await recents.rowOpenButton(name).click();
   });
 };
 
@@ -33,6 +33,6 @@ export const switchToRecentCollection = async (page: Page, name: string) => {
   await test.step(`Switch to "${name}" from its Recents row`, async () => {
     const recents = buildRecentsLocators(page);
     await recents.row(name).hover();
-    await recents.rowSwitchButton(name).click({ force: true });
+    await recents.rowSwitchButton(name).click();
   });
 };

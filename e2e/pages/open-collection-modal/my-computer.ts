@@ -69,7 +69,7 @@ export const openMyComputerCollection = async (page: Page, name: string) => {
   await test.step(`Open "${name}" from its My computer row`, async () => {
     const myComputer = buildMyComputerLocators(page);
     await myComputer.row(name).hover();
-    await myComputer.rowOpenButton(name).click({ force: true });
+    await myComputer.rowOpenButton(name).click();
   });
 };
 
@@ -77,7 +77,7 @@ export const switchToMyComputerCollection = async (page: Page, name: string) => 
   await test.step(`Switch to "${name}" from its My computer row`, async () => {
     const myComputer = buildMyComputerLocators(page);
     await myComputer.row(name).hover();
-    await myComputer.rowSwitchButton(name).click({ force: true });
+    await myComputer.rowSwitchButton(name).click();
   });
 };
 
