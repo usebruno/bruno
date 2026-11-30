@@ -7,6 +7,7 @@ const { readWorkspaceConfig, resolveWorkspaceCollectionPaths, validateWorkspaceC
 
 const WORKSPACE_FILE_NAME = 'workspace.yml';
 const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;
+const MAX_WORKSPACE_ZIP_BYTES = 20 * 1024 * 1024;
 
 const getPathApi = () => (process.platform === 'win32' ? path.win32 : path.posix);
 
@@ -23,8 +24,12 @@ const isShareOutsideFolder = (folderPath, collectionPath) => {
 };
 
 const isWorkspaceFolder = async (folderPath) => {
+  const workspaceFilePath = path.join(folderPath, WORKSPACE_FILE_NAME);
   try {
-    return validateWorkspaceConfig(yaml.load(await fs.readFile(path.join(folderPath, WORKSPACE_FILE_NAME), 'utf8')));
+    if ((await fs.stat(workspaceFilePath)).size > MAX_WORKSPACE_FILE_BYTES) {
+      return false;
+    }
+    return validateWorkspaceConfig(yaml.load(await fs.readFile(workspaceFilePath, 'utf8')));
   } catch (error) {
     return false;
   }
@@ -65,9 +70,12 @@ const isWorkspaceExport = (zip) => {
   }
 };
 
-const isWorkspaceZip = (zipFilePath) => {
+const isWorkspaceZip = async (zipFilePath) => {
   try {
-    return isWorkspaceExport(new AdmZip(zipFilePath));
+    if ((await fs.stat(zipFilePath)).size > MAX_WORKSPACE_ZIP_BYTES) {
+      return false;
+    }
+    return isWorkspaceExport(new AdmZip(await fs.readFile(zipFilePath)));
   } catch (error) {
     return false;
   }
