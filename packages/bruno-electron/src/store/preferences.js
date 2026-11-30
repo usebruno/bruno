@@ -2,7 +2,7 @@ const path = require('node:path');
 const Yup = require('yup');
 const Store = require('electron-store');
 const { get, isPlainObject, merge, uniqBy } = require('lodash');
-const { toPathKey } = require('../services/collection-search/walk');
+const { toPathKey } = require('../utils/path-keys');
 
 /**
  * The preferences are stored in the electron store 'preferences.json'.
@@ -497,6 +497,8 @@ const preferencesUtil = {
   }
 };
 
+// Writes only this key: savePreferences validates and rewrites every preference, so an unrelated saved
+// value that no longer fits the schema would block it. The callers check the value against the schema's rules.
 const saveOpenCollectionSetting = async (key, value) => {
   if (preferencesStore.hasSavedPreferences()) {
     preferencesStore.saveOpenCollectionSetting(key, value);

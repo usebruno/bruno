@@ -1,7 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { SEARCH_LOCATION_KINDS } = require('@usebruno/common');
-const { getRealPath, toPathKey, isSameOrInside, isPrunedFolderName, hasCollectionConfig } = require('../collection-search/walk');
+const { toPathKey, isSameOrInside } = require('../../utils/path-keys');
+const { getRealPath, isPrunedFolderName, hasCollectionConfig } = require('../collection-search/walk');
 const { isRealFolder } = require('../collection-search/entry-kind');
 const { readMountTable, skippedMountPointsOf } = require('../collection-search/mount-points');
 const { findCloudFolders, isDatalessFile, findCloudOnlyFiles } = require('./cloud-folders');

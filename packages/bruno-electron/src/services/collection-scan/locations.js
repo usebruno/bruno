@@ -1,6 +1,6 @@
 const path = require('node:path');
 const { SEARCH_LOCATION_KINDS } = require('@usebruno/common');
-const { toPathKey } = require('../collection-search/walk');
+const { toPathKey } = require('../../utils/path-keys');
 
 const FOLDER_CHECKED_KINDS = new Set([SEARCH_LOCATION_KINDS.DEFAULT_LOCATION, SEARCH_LOCATION_KINDS.DOCUMENTS, SEARCH_LOCATION_KINDS.WORKSPACE]);
 
