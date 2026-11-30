@@ -22,7 +22,6 @@ import {
   refreshUidsInItem,
   isItemARequest,
   getAllVariables,
-  getEnvironmentVariables,
   transformRequestToSaveToFilesystem,
   transformCollectionRootToSave,
   resolveEnabledVariable,
@@ -1914,11 +1913,8 @@ export const tryResponseExample = ({ itemUid, collectionUid, exampleUid }) => (d
 
   // Transient requests are written outside the source request's folders, so the
   // send-time variable merge cannot see folder vars. Carry the enabled vars those
-  // folders would have contributed, except names the environment already provides
-  // because env vars normally win over folder vars. Enabled vars saved on the example win.
-  const environmentVariables = getEnvironmentVariables(collection);
-  const inheritedFolderVars = getEnabledFolderVarsFromTreePath(getTreePathFromCollectionToItem(collection, item))
-    .filter((_var) => !(_var.name in environmentVariables));
+  // folders would have contributed, while letting enabled vars saved on the example win.
+  const inheritedFolderVars = getEnabledFolderVarsFromTreePath(getTreePathFromCollectionToItem(collection, item));
   const exampleRequestVars = get(exampleRequest, 'vars.req', []);
   const requestVarsByName = new Map();
   each([...inheritedFolderVars, ...exampleRequestVars], (_var) => {

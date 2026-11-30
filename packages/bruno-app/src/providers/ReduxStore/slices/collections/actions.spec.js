@@ -450,10 +450,10 @@ describe('collection actions', () => {
       ]);
       expect(requestVars).toEqual(expect.arrayContaining([
         expect.objectContaining({ name: 'outerOnly', value: 'outer' }),
-        expect.objectContaining({ name: 'innerOnly', value: 'inner' })
+        expect.objectContaining({ name: 'innerOnly', value: 'inner' }),
+        expect.objectContaining({ name: 'shadowedByEnv', value: 'folder' })
       ]));
       expect(requestVars.some((variable) => variable.name === 'disabledVar')).toBe(false);
-      expect(requestVars.some((variable) => variable.name === 'shadowedByEnv')).toBe(false);
     });
 
     it('keeps enabled request-level vars of the example ahead of inherited folder vars', async () => {
