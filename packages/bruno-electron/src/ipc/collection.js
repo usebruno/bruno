@@ -94,7 +94,8 @@ const {
   validateWorkspacePath,
   normalizeCollectionEntry,
   addCollectionToWorkspace,
-  removeCollectionFromWorkspace
+  removeCollectionFromWorkspace,
+  isCollectionInAnyOpenWorkspace
 } = require('../utils/workspace-config');
 
 const environmentSecretsStore = new EnvironmentSecretsStore();
@@ -369,6 +370,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         watcher.removeWatcher(collectionPath, mainWindow, collectionUid);
         getWsClient()?.closeForCollection(collectionUid);
       }
+      await require('./mount').unmount(collectionUid).catch(() => {});
 
       // move the collection directory into the workspace
       try {
@@ -394,6 +396,12 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
       } catch (error) {
         console.error('Error remapping request uids after move:', error);
+      }
+
+      try {
+        require('./mount').moveCollectionIndex(collectionPath, newPath);
+      } catch (error) {
+        console.error('Error moving the file cache after move:', error);
       }
 
       // Register the collection at its new path in workspace.yml
@@ -1399,6 +1407,14 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       } catch (error) {
         console.error('Error removing collection from workspace.yml:', error);
       }
+    }
+
+    try {
+      if (!isCollectionInAnyOpenWorkspace(collectionPath)) {
+        require('./mount').clearCollectionIndex(collectionPath);
+      }
+    } catch (error) {
+      console.error('Error clearing the file cache for removed collection:', error);
     }
 
     // Clean up AppData spec files for this collection
