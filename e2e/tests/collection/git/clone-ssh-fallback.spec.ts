@@ -34,6 +34,7 @@ const createHomeWithSshKeys = async (createTmpDir: (tag?: string) => Promise<str
 // Makes the HTTPS clone fail on missing credentials, the error that brings up the SSH fallback
 const gitWithoutCredentials = (homePath: string) => ({
   HOME: homePath,
+  GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_TERMINAL_PROMPT: '0',
   GIT_ASKPASS: '',
   SSH_ASKPASS: ''
