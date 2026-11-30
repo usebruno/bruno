@@ -8,7 +8,7 @@ const { resolveDefaultLocation } = require('../utils/default-location');
 const onboardUser = require('../app/onboarding');
 const LastOpenedCollections = require('../store/last-opened-collections');
 const WindowStateStore = require('../store/window-state');
-const { clearAgentCache, clearPacCache, closeAllSessions: closeAllHttp2Sessions } = require('@usebruno/requests');
+const { clearAgentCache, clearPacCache, clearAlpnCache, closeAllSessions: closeAllHttp2Sessions } = require('@usebruno/requests');
 const mockServer = require('../app/mock-server/mock-server');
 
 const registerPreferencesIpc = (mainWindow) => {
@@ -68,6 +68,7 @@ const registerPreferencesIpc = (mainWindow) => {
     try {
       clearAgentCache();
       closeAllHttp2Sessions();
+      clearAlpnCache();
     } catch (error) {
       return Promise.reject(error);
     }
@@ -78,6 +79,7 @@ const registerPreferencesIpc = (mainWindow) => {
       clearPacCache();
       clearAgentCache();
       closeAllHttp2Sessions();
+      clearAlpnCache();
     } catch (error) {
       return Promise.reject(error);
     }
@@ -101,6 +103,7 @@ const registerPreferencesIpc = (mainWindow) => {
     clearPacCache();
     clearAgentCache();
     closeAllHttp2Sessions();
+    clearAlpnCache();
     return variables;
   });
 };

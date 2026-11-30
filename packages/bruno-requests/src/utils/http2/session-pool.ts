@@ -10,7 +10,7 @@ import { HttpVersionMode } from '@usebruno/common';
 import type { LookupFunction } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { getAgentCacheKey } from '../agent-cache';
-import { buildTlsConnectOptions, pickTlsFields } from './tls-connect-options';
+import { buildTlsConnectOptions, pickTlsFields, wrapLookup } from './tls-connect-options';
 
 export type SessionState = 'CONNECTING' | 'ACTIVE' | 'DRAINING' | 'CLOSED';
 
@@ -247,9 +247,14 @@ export function acquireSession(params: AcquireSessionParams): AcquireResult {
     throw error;
   }
 
-  const options: http2.SecureClientSessionOptions = url.protocol === 'https:'
-    ? buildTlsConnectOptions({ hostname, port, tlsOptions, mode: HttpVersionMode.Http2, lookup })
-    : {};
+  let options: http2.SecureClientSessionOptions;
+  if (url.protocol === 'https:') {
+    options = buildTlsConnectOptions({ hostname, port, tlsOptions, mode: HttpVersionMode.Http2, lookup });
+  } else if (lookup) {
+    options = { lookup: wrapLookup(lookup) };
+  } else {
+    options = {};
+  }
 
   // tell node to use an existing socket from a proxy tunnel
   // instead of opening a new connection.
