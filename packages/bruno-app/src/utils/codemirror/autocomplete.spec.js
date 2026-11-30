@@ -1174,15 +1174,15 @@ describe('Bruno Autocomplete', () => {
           expect(style.maxHeight).toBe('700px');
         });
 
-        it('overlaps beside the list when neither the list nor the cursor leaves room to stack', () => {
-          const style = placePanel({
-            viewportWidth: 600,
-            listBox: { left: 100, right: 500, top: 100, bottom: 700 },
-            rowTop: 150,
-            cursorTop: 76
-          });
+        it('narrows beside the list, without covering it, when neither the list nor the cursor leaves room to stack', () => {
+          const listBox = { left: 100, right: 500, top: 100, bottom: 700 };
+          const style = placePanel({ viewportWidth: 600, listBox, rowTop: 150, cursorTop: 76 });
 
-          expect(style.left).toBe('296px');
+          const left = parseFloat(style.left);
+          const right = left + parseFloat(style.width);
+          expect(left >= listBox.right || right <= listBox.left).toBe(true);
+          expect(style.left).toBe('504px');
+          expect(style.width).toBe('92px');
           expect(style.top).toBe('150px');
         });
       });
