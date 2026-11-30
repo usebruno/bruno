@@ -1,12 +1,11 @@
 import { collectionSchema, environmentSchema, itemSchema } from '@usebruno/schema';
-import { parseQueryParams, extractPromptVariables, getDataTypeFromValue, nextCopyName, resolveEnvironmentInheritance } from '@usebruno/common/utils';
+import { parseQueryParams, extractPromptVariables, getDataTypeFromValue, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { DEFAULT_HTTP_ITEM_SETTINGS } from '@usebruno/common';
 import { REQUEST_TYPES, DEFAULT_COLLECTION_FORMAT, VARIABLE_ADD_SCOPES } from 'utils/common/constants';
 import cloneDeep from 'lodash/cloneDeep';
 import filter from 'lodash/filter';
 import find from 'lodash/find';
 import get from 'lodash/get';
-import map from 'lodash/map';
 import set from 'lodash/set';
 import trim from 'lodash/trim';
 import path, { normalizePath, isPathExternalToBasePath } from 'utils/common/path';
@@ -109,6 +108,7 @@ import {
   isPathOrDescendant,
   isCollectionItemCollapsed
 } from 'utils/collections/index';
+import { reserveCopyName } from 'utils/collections/copyNameReservations';
 import { sanitizeName } from 'utils/common/regex';
 import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPLICATE_SECRET_NAMES_ERROR } from 'utils/environments';
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';
@@ -955,7 +955,7 @@ export const cloneItem = (newName, newFilename, itemUid, collectionUid) => (disp
               itemPathname: result?.pathname || fullPathname
             })
           );
-          resolve();
+          resolve(result);
         })
         .catch(reject);
     } else {
@@ -977,7 +977,7 @@ export const cloneItem = (newName, newFilename, itemUid, collectionUid) => (disp
               itemPathname: result?.pathname || fullName
             })
           );
-          resolve();
+          resolve(result);
         })
         .catch(reject);
     }
@@ -1026,7 +1026,8 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
         if (isItemAFolder(copiedItem)) {
           // Display name takes the next free copy slot in the destination; electron resolves the
           // filesystem name uniqueness silently.
-          const newName = nextCopyName(copiedItem.name, map(existingItems, (i) => i.name));
+          const copyName = reserveCopyName(targetParentPathname, copiedItem.name, existingItems);
+          const newName = copyName.name;
           const newFilename = sanitizeName(newName);
 
           set(copiedItem, 'name', newName);
@@ -1037,11 +1038,18 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
           const fullPathname = path.join(targetParentPathname, newFilename);
           const { ipcRenderer } = window;
 
-          await ipcRenderer.invoke('renderer:clone-folder', copiedItem, fullPathname, targetCollection.pathname);
+          try {
+            const result = await ipcRenderer.invoke('renderer:clone-folder', copiedItem, fullPathname, targetCollection.pathname);
+            copyName.settle(result.pathname);
+          } catch (error) {
+            copyName.release();
+            throw error;
+          }
         } else {
           // Handle request pasting — display name takes the next free copy slot in the destination;
           // electron resolves the filename uniqueness and returns the path actually used.
-          const newName = nextCopyName(copiedItem.name, map(existingItems, (i) => i.name));
+          const copyName = reserveCopyName(targetParentPathname, copiedItem.name, existingItems);
+          const newName = copyName.name;
           const newFilename = sanitizeName(newName);
 
           const filename = resolveRequestFilename(newFilename, targetCollection.format);
@@ -1054,8 +1062,15 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
           const requestItems = filter(existingItems, (i) => i.type !== 'folder');
           itemToSave.seq = requestItems ? requestItems.length + 1 : 1;
 
-          const validatedItem = await itemSchema.validate(itemToSave);
-          const result = await ipcRenderer.invoke('renderer:new-request', fullPathname, validatedItem, targetCollection.format);
+          let result;
+          try {
+            const validatedItem = await itemSchema.validate(itemToSave);
+            result = await ipcRenderer.invoke('renderer:new-request', fullPathname, validatedItem, targetCollection.format);
+            copyName.settle(result.pathname);
+          } catch (error) {
+            copyName.release();
+            throw error;
+          }
 
           dispatch(insertTaskIntoQueue({
             uid: uuid(),

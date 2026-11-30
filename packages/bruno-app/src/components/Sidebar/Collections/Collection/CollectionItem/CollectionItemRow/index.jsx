@@ -52,10 +52,10 @@ import {
   isTabForItemActive as isTabForItemActiveSelector
 } from 'src/selectors/tab';
 import { selectCollectionByUid } from 'src/selectors/collections';
+import { reserveCopyName } from 'utils/collections/copyNameReservations';
 import {
   canCollectionItemBeDropped,
   determineCollectionItemDrop,
-  getCloneDisplayName,
   getInitialExampleName,
   findParentItemInCollection,
   getSortedDraggedItems,
@@ -665,10 +665,18 @@ const CollectionItemRow = ({
   // name uniqueness is resolved silently by electron.
   const handleCloneItem = () => {
     if (!isCloneable) return;
-    const newName = getCloneDisplayName(selectCollectionByUid(store.getState(), collectionUid), item);
-    dispatch(cloneItem(newName, sanitizeName(newName), item.uid, collectionUid))
-      .then(() => toast.success(`${getItemTypeLabel(item)} cloned!`))
-      .catch((err) => toast.error(formatIpcError(err) || `An error occurred while cloning the ${getItemTypeLabel(item).toLowerCase()}`));
+    const collection = selectCollectionByUid(store.getState(), collectionUid);
+    const parent = findParentItemInCollection(collection, item.uid) || collection;
+    const copyName = reserveCopyName(parent.pathname, item.name, parent.items);
+    dispatch(cloneItem(copyName.name, sanitizeName(copyName.name), item.uid, collectionUid))
+      .then((result) => {
+        copyName.settle(result.pathname);
+        toast.success(`${getItemTypeLabel(item)} cloned!`);
+      })
+      .catch((err) => {
+        copyName.release();
+        toast.error(formatIpcError(err) || `An error occurred while cloning the ${getItemTypeLabel(item).toLowerCase()}`);
+      });
   };
 
   const handlePasteItem = () => {
