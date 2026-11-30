@@ -192,8 +192,10 @@ test.describe('Clone Git Repository branch selection', () => {
       await closeElectronApp(app);
     }
   });
+});
 
-  test('TC-114: Imports a collection by cloning from a Git repository', { tag: '@sanity' }, async ({ launchElectronApp, createTmpDir }) => {
+test.describe('Clone a collection from its git row', () => {
+  test('TC-114: Clones a collection from its git row in the sidebar and opens it', { tag: '@sanity' }, async ({ launchElectronApp, createTmpDir }) => {
     const workspacePath = await createWorkspace(createTmpDir, 'clone-and-open');
     const collectionTempDir = await createTmpDir('git-repository-import');
 
