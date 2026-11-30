@@ -1475,6 +1475,16 @@ describe('mergeSpecIntoRequest (restoring the spec\'s types)', () => {
     expect(merged.body).toMatchObject({ mode: 'json', json: '{"name":"Fido"}', text: 'Saved text' });
   });
 
+  it('gives an empty JSON block left beside the text the user is using the same result as no block when the spec\'s types are restored', () => {
+    const reset = (body, specBody) => helpers.mergeSpecIntoRequest(item(body), item(specBody), { restoreSpecTypes: true }).request.body;
+    const jsonSpec = { mode: 'json', json: JSON.stringify({ name: '' }, null, 2) };
+    const textSpec = { mode: 'text', text: 'Example text' };
+
+    expect(reset({ mode: 'text', text: 'Saved text', json: '{}' }, jsonSpec)).toEqual(reset({ mode: 'text', text: 'Saved text' }, jsonSpec));
+    expect(reset({ mode: 'text', text: 'Saved text', json: '{}' }, jsonSpec)).toMatchObject({ mode: 'json', json: jsonSpec.json, text: 'Saved text' });
+    expect(reset({ mode: 'text', text: 'Saved text', json: '{}' }, textSpec)).toMatchObject({ mode: 'text', text: 'Saved text' });
+  });
+
   it('keeps the JSON text as written when restoring the spec\'s types changes no value', () => {
     const json = '{\n    "owner": { "id": 9007199254740993 },\n    "name": "Fido",\n    "price": 19.90\n}';
     const user = item({ mode: 'json', json });
