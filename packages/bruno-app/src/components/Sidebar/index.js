@@ -18,7 +18,7 @@ import { Tooltip } from 'react-tooltip';
 import useKeybinding from 'hooks/useKeybinding';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import useClearSidebarSelectionOnEscape from 'hooks/useClearSidebarSelectionOnEscape';
-import { useBetaFeature, BETA_FEATURES } from 'utils/beta-features';
+import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
 
 const MIN_LEFT_SIDEBAR_WIDTH = 220;
 const MAX_LEFT_SIDEBAR_WIDTH = 600;
@@ -28,7 +28,7 @@ const COLLAPSE_THRESHOLD = 150;
 const MIN_DRAG_DISTANCE = 3;
 
 const Sidebar = () => {
-  const isMockServerEnabled = useBetaFeature(BETA_FEATURES.MOCK_SERVER);
+  const isMockServerEnabled = useIsMockServerEnabled();
   const sidebarSections = useMemo(() => {
     const sections = [
       {

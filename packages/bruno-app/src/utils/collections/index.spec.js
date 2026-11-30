@@ -8,6 +8,7 @@ import {
   isVariableSecret,
   getAvailableAddToScopes,
   getGlobalEnvironmentVariablesMasked,
+  getGlobalEnvironmentName,
   getEnvironmentVariablesMasked,
   resolveEnabledVariable,
   getEnvironmentVariables,
@@ -18,7 +19,9 @@ import {
   getCollectionVersion,
   isCollectionItemCollapsed,
   getVariableNamesWithScope,
-  getWorkspaceCollections
+  getWorkspaceCollections,
+  getTreePathFromCollectionToItem,
+  getCloneDisplayName
 } from './index';
 import * as platformUtils from 'utils/common/platform';
 
@@ -247,6 +250,42 @@ describe('getVariableScope — global environment secrets', () => {
 
     expect(scopeInfo.data.variable).toEqual(variable);
     expect(isVariableSecret(scopeInfo)).toBe(false);
+  });
+});
+
+describe('getVariableScope — ignoreVariableUid', () => {
+  const request = {
+    uid: 'request-1',
+    type: 'http-request',
+    request: { vars: { req: [{ uid: 'request-token', name: 'token', value: 'request', enabled: true }], res: [] } }
+  };
+  const collection = {
+    items: [request],
+    root: { request: { vars: { req: [{ uid: 'collection-token', name: 'token', value: 'collection', enabled: true }], res: [] } } }
+  };
+
+  it('skips the ignored row and returns the next scope that has the name', () => {
+    const scopeInfo = getVariableScope('token', collection, request, { ignoreVariableUid: 'request-token' });
+
+    expect(scopeInfo.type).toBe('collection');
+    expect(scopeInfo.value).toBe('collection');
+  });
+});
+
+describe('getVariableScope — folder item', () => {
+  const folder = {
+    uid: 'folder-1',
+    type: 'folder',
+    root: { request: { vars: { req: [{ uid: 'folder-var', name: 'folderVar', value: 'folder', enabled: true }], res: [] } } },
+    items: []
+  };
+  const collection = { items: [folder], root: {} };
+
+  it('returns folder scope for a variable defined on the same folder', () => {
+    const scopeInfo = getVariableScope('folderVar', collection, folder);
+
+    expect(scopeInfo.type).toBe('folder');
+    expect(scopeInfo.data.folder).toBe(folder);
   });
 });
 
@@ -516,6 +555,29 @@ describe('getGlobalEnvironmentVariablesMasked', () => {
 
   it('returns an empty array when there is no active global environment', () => {
     expect(getGlobalEnvironmentVariablesMasked({ globalEnvironments: [], activeGlobalEnvironmentUid: null })).toEqual([]);
+  });
+});
+
+describe('getGlobalEnvironmentName', () => {
+  const globalEnvironments = [
+    { uid: 'genv-1', name: 'Production', variables: [] },
+    { uid: 'genv-2', name: 'Staging', variables: [] }
+  ];
+
+  it('returns the name of the active global environment', () => {
+    expect(getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid: 'genv-2' })).toBe('Staging');
+  });
+
+  it('returns undefined when no global environment is active', () => {
+    expect(getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid: null })).toBeUndefined();
+  });
+
+  it('returns undefined when the active uid matches no environment', () => {
+    expect(getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid: 'genv-9' })).toBeUndefined();
+  });
+
+  it('returns undefined when there are no global environments', () => {
+    expect(getGlobalEnvironmentName({ activeGlobalEnvironmentUid: 'genv-1' })).toBeUndefined();
   });
 });
 
@@ -1127,5 +1189,88 @@ describe('getWorkspaceCollections', () => {
 
       expect(listFor()).toEqual([]);
     });
+  });
+});
+
+describe('getTreePathFromCollectionToItem', () => {
+  const collection = {
+    uid: 'col',
+    items: [
+      { uid: 'root-req', type: 'http-request' },
+      {
+        uid: 'folder-a',
+        type: 'folder',
+        items: [
+          { uid: 'nested-req', type: 'http-request' },
+          { uid: 'folder-b', type: 'folder', items: [{ uid: 'deep-req', type: 'http-request' }] }
+        ]
+      }
+    ]
+  };
+
+  it('returns the root-first ancestor chain ending with the item', () => {
+    const path = getTreePathFromCollectionToItem(collection, { uid: 'deep-req' });
+    expect(path.map((node) => node.uid)).toEqual(['folder-a', 'folder-b', 'deep-req']);
+  });
+
+  it('returns a single entry for a root-level item', () => {
+    expect(getTreePathFromCollectionToItem(collection, { uid: 'root-req' }).map((n) => n.uid)).toEqual(['root-req']);
+  });
+
+  it('returns live item objects from the collection, not the argument', () => {
+    const [folderA] = getTreePathFromCollectionToItem(collection, { uid: 'nested-req' });
+    expect(folderA).toBe(collection.items[1]);
+  });
+
+  it('returns an empty path for an unknown item, a missing uid, or an empty collection', () => {
+    expect(getTreePathFromCollectionToItem(collection, { uid: 'nope' })).toEqual([]);
+    expect(getTreePathFromCollectionToItem(collection, {})).toEqual([]);
+    expect(getTreePathFromCollectionToItem({ uid: 'empty' }, { uid: 'deep-req' })).toEqual([]);
+  });
+});
+
+describe('getCloneDisplayName', () => {
+  const collection = {
+    uid: 'c1',
+    items: [
+      { uid: 'req-1', name: 'login', type: 'http-request' },
+      { uid: 'req-2', name: 'login copy', type: 'http-request' },
+      {
+        uid: 'folder-1',
+        name: 'Users',
+        type: 'folder',
+        items: [
+          { uid: 'nested-1', name: 'profile', type: 'http-request' },
+          { uid: 'nested-2', name: 'profile copy', type: 'http-request' }
+        ]
+      }
+    ]
+  };
+
+  it('takes the next free slot among root-level siblings', () => {
+    expect(getCloneDisplayName(collection, collection.items[0])).toBe('login copy 2');
+  });
+
+  it('gives a clone of a copy the same base name as a clone of the original', () => {
+    expect(getCloneDisplayName(collection, collection.items[1])).toBe('login copy 2');
+  });
+
+  it('scopes the counter to the item\'s own folder', () => {
+    const nested = collection.items[2].items[0];
+    expect(getCloneDisplayName(collection, nested)).toBe('profile copy 2');
+  });
+
+  it('counts folders and requests alike as siblings', () => {
+    expect(getCloneDisplayName(collection, collection.items[2])).toBe('Users copy');
+  });
+
+  it('ignores copies of the same name outside the item\'s folder', () => {
+    const collectionWithRootCopy = {
+      ...collection,
+      items: [...collection.items, { uid: 'req-3', name: 'profile copy 2', type: 'http-request' }]
+    };
+    const nested = collectionWithRootCopy.items[2].items[0];
+
+    expect(getCloneDisplayName(collectionWithRootCopy, nested)).toBe('profile copy 2');
   });
 });
