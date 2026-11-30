@@ -568,11 +568,11 @@ export const openRequestInFolder = async (page: Page, folderName: string, reques
  * known state.
  */
 export const getSearchIndexSize = (page: Page) =>
-  page.evaluate(() => window.ipcRenderer.invoke('renderer:get-search-index-size'));
+  page.evaluate(() => window.ipcRenderer.invoke('datastore:search-index:search_index_size'));
 
 export const clearSearchIndex = async (page: Page) => {
   await test.step('Clear the search index', async () => {
-    await page.evaluate(() => window.ipcRenderer.invoke('renderer:clear-search-index'));
+    await page.evaluate(() => window.ipcRenderer.invoke('datastore:search-index:search_index_clear'));
     await expect.poll(() => getSearchIndexSize(page)).toBe(0);
   });
 };
