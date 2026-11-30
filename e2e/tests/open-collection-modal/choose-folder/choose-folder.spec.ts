@@ -11,9 +11,11 @@ import {
 import {
   buildChooseFolderLocators,
   chooseFolders,
+  dropFolders,
   openListedCollection,
   selectListedCollections
 } from '../../../pages/open-collection-modal/choose-folder';
+import { initBruCollection } from '../../../utils';
 import { writeZip } from '../import/helpers';
 
 const chooseFolderShortcut = process.platform === 'darwin' ? '⇧ ⌘ O' : 'Ctrl+Shift+O';
@@ -494,6 +496,73 @@ test.describe('Choose folder', () => {
       await expect(chooseFolder.rowNames()).toHaveText(['Parent Alpha', 'Parent Beta']);
       await expect(chooseFolder.rowCheckbox('Parent Alpha')).toBeChecked();
       await expect(openCollectionModal.note()).toHaveCount(0);
+    });
+  });
+
+  test('lists the collections inside a folder dropped on the modal', async ({ pageWithUserData: page, collectionFixturePath }) => {
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const chooseFolder = buildChooseFolderLocators(page);
+
+    await showOpenCollectionModal(page, 'import');
+    await dropFolders(page, [path.join(collectionFixturePath!, 'parent')]);
+
+    await test.step('Verify the modal switches to Choose folder and lists the collections inside the dropped folder', async () => {
+      await expect(openCollectionModal.pageTitle()).toHaveText('Selected folder');
+      await expect(chooseFolder.rowNames()).toHaveText(['Parent Alpha', 'Parent Beta']);
+    });
+  });
+
+  test('opens every collection folder dropped on the modal at once', async ({ pageWithUserData: page, collectionFixturePath }) => {
+    const { sidebar, toast } = buildCommonLocators(page);
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+    await showOpenCollectionModal(page, 'choose-folder');
+    await dropFolders(page, [path.join(collectionFixturePath!, 'direct-one'), path.join(collectionFixturePath!, 'direct-two')]);
+
+    await test.step('Verify both collections open and the modal closes', async () => {
+      await expect(toast.byMessage('Collections added to workspace')).toBeVisible();
+      await expect(openCollectionModal.root()).toBeHidden();
+      await expect(sidebar.collection('Direct One')).toBeVisible();
+      await expect(sidebar.collection('Direct Two')).toBeVisible();
+    });
+  });
+
+  test('starts from its start page when the modal is opened again', async ({ pageWithUserData: page, collectionFixturePath }) => {
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const chooseFolder = buildChooseFolderLocators(page);
+
+    await chooseFolders(page, electronApp, [path.join(collectionFixturePath!, 'parent')]);
+
+    await test.step('Verify the parent folder is listed', async () => {
+      await expect(chooseFolder.rowNames()).toHaveText(['Parent Alpha', 'Parent Beta']);
+    });
+
+    await closeOpenCollectionModal(page);
+    await showOpenCollectionModal(page, 'choose-folder');
+
+    await test.step('Verify Choose folder shows its start page without the earlier list', async () => {
+      await expect(openCollectionModal.pageTitle()).toHaveText('Choose folder');
+      await expect(chooseFolder.dropZone()).toBeVisible();
+      await expect(chooseFolder.list()).toHaveCount(0);
+    });
+  });
+
+  test('skips a collection whose config cannot be read and lists the rest', async ({ pageWithUserData: page, createTmpDir }) => {
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const chooseFolder = buildChooseFolderLocators(page);
+    const parentFolder = await createTmpDir('choose-folder-broken-config');
+
+    await test.step('Create a working collection and one whose bruno.json is not valid JSON', async () => {
+      initBruCollection(path.join(parentFolder, 'working'), 'Working API');
+      fs.mkdirSync(path.join(parentFolder, 'broken'), { recursive: true });
+      fs.writeFileSync(path.join(parentFolder, 'broken', 'bruno.json'), '{ "name": ');
+    });
+
+    await chooseFolders(page, electronApp, [parentFolder]);
+
+    await test.step('Verify only the working collection is listed and the note says one was skipped', async () => {
+      await expect(chooseFolder.rowNames()).toHaveText(['Working API']);
+      await expect(openCollectionModal.note()).toContainText('1 collection was skipped because its config can’t be read.');
     });
   });
 

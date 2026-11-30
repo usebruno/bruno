@@ -366,6 +366,56 @@ test.describe('My computer', () => {
       await expect(myComputer.row('Zeta API')).toBeVisible();
     });
   });
+
+  test('drops a collection deleted on disk when Rescan is clicked', async ({ pageWithUserData: page }) => {
+    const myComputer = buildMyComputerLocators(page);
+
+    await test.step('Add Zeta API to search-a on disk', async () => {
+      initBruCollection(path.join(fixtureRoot, 'search-a', 'zeta'), 'Zeta API');
+    });
+
+    await showMyComputer(page);
+
+    await test.step('Verify Zeta API is listed', async () => {
+      await expect(myComputer.row('Zeta API')).toBeVisible();
+    });
+
+    await test.step('Delete the Zeta API folder on disk', async () => {
+      await fs.promises.rm(path.join(fixtureRoot, 'search-a', 'zeta'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
+
+    await rescanMyComputer(page);
+
+    await test.step('Verify Zeta API is no longer listed', async () => {
+      await expect(myComputer.row('Zeta API')).toHaveCount(0);
+      await expect(myComputer.row('Alpha API')).toBeVisible();
+    });
+  });
+
+  test('a collection whose folder is gone fails to open and leaves the list', async ({ pageWithUserData: page }) => {
+    const { toast } = buildCommonLocators(page);
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const myComputer = buildMyComputerLocators(page);
+
+    await test.step('Add Zeta API to search-a on disk', async () => {
+      initBruCollection(path.join(fixtureRoot, 'search-a', 'zeta'), 'Zeta API');
+    });
+
+    await showMyComputer(page);
+
+    await test.step('Verify Zeta API is listed, then delete its folder on disk', async () => {
+      await expect(myComputer.row('Zeta API')).toBeVisible();
+      await fs.promises.rm(path.join(fixtureRoot, 'search-a', 'zeta'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
+
+    await openMyComputerCollection(page, 'Zeta API');
+
+    await test.step('Verify opening fails, the modal stays on My computer and Zeta API leaves the list', async () => {
+      await expect(toast.byMessage('Failed to open zeta. The folder doesn’t exist anymore.')).toBeVisible();
+      await expect(openCollectionModal.pageView('my-computer')).toBeVisible();
+      await expect(myComputer.row('Zeta API')).toHaveCount(0);
+    });
+  });
 });
 
 test.describe('My computer without collections', () => {
