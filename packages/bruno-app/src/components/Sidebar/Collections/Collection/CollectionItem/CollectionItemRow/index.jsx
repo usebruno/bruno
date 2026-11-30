@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons';
 import { useSelector, useDispatch, useStore } from 'react-redux';
 import { addTab, focusTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
-import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar } from 'providers/ReduxStore/slices/collections/actions';
+import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName } from 'providers/ReduxStore/slices/collections/actions';
 import { sanitizeName } from 'utils/common/regex';
 import { formatIpcError } from 'utils/common/error';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
@@ -60,7 +60,6 @@ import { makeSelectInvalidItemCountForFolder, selectCollectionByUid } from 'src/
 import {
   canCollectionItemBeDropped,
   determineCollectionItemDrop,
-  getCloneDisplayName,
   getInitialExampleName,
   findParentItemInCollection,
   getSortedDraggedItems,
@@ -697,10 +696,18 @@ const CollectionItemRow = ({
   // name uniqueness is resolved silently by electron.
   const handleCloneItem = () => {
     if (!isCloneable) return;
-    const newName = getCloneDisplayName(selectCollectionByUid(store.getState(), collectionUid), item);
-    dispatch(cloneItem(newName, sanitizeName(newName), item.uid, collectionUid))
-      .then(() => toast.success(`${getItemTypeLabel(item)} cloned!`))
-      .catch((err) => toast.error(formatIpcError(err) || `An error occurred while cloning the ${getItemTypeLabel(item).toLowerCase()}`));
+    const collection = selectCollectionByUid(store.getState(), collectionUid);
+    const parent = findParentItemInCollection(collection, item.uid) || collection;
+    const copyName = dispatch(reserveCopyName(collectionUid, parent.pathname, item.name, parent.items));
+    dispatch(cloneItem(copyName.name, sanitizeName(copyName.name), item.uid, collectionUid))
+      .then((result) => {
+        copyName.settle(result.pathname);
+        toast.success(`${getItemTypeLabel(item)} cloned!`);
+      })
+      .catch((err) => {
+        copyName.release();
+        toast.error(formatIpcError(err) || `An error occurred while cloning the ${getItemTypeLabel(item).toLowerCase()}`);
+      });
   };
 
   const handlePasteItem = () => {
