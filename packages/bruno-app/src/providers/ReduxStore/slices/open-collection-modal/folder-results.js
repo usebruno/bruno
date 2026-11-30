@@ -54,6 +54,12 @@ const describeDroppedFiles = (count) => {
   return `${countOf(count, 'dropped file')} ${isOne ? 'wasn’t' : 'weren’t'} opened. Use Import file or URL to import ${isOne ? 'it' : 'them'}.`;
 };
 
+const describeSkippedZips = (zipFiles) => {
+  const isOne = zipFiles.length === 1;
+  return zipFiles.length > 0
+    && `${zipFiles.map((file) => file.name).join(', ')} ${isOne ? 'wasn’t' : 'weren’t'} imported. Use Import file or URL to import ${isOne ? 'it' : 'them'}.`;
+};
+
 const decideOutcome = (searchResult, openPathKeys) => {
   const { folders, collections, brokenCollectionPaths, unreadableFolderCount, stoppedEarly } = searchResult;
   const isOpen = (collectionPath) => openPathKeys.has(toPathKey(collectionPath));
@@ -103,7 +109,8 @@ const decideOutcome = (searchResult, openPathKeys) => {
       }
       const exportFiles = folder.importableFiles.filter((file) => file.format !== 'zip');
       if (exportFiles.length > 0) {
-        return { type: 'import', files: exportFiles, skippedText: describeMissing(name) };
+        const zipFiles = folder.importableFiles.filter((file) => file.format === 'zip');
+        return { type: 'import', files: exportFiles, skippedText: sentences(describeSkippedZips(zipFiles), describeMissing(name)) };
       }
       const tone = missingText ? 'warning' : 'info';
       if (folder.importableFiles.length > 0) {

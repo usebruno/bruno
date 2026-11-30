@@ -174,13 +174,24 @@ describe('getFolderSearchOutcome with one folder', () => {
     expect(outcome).toEqual({ type: 'import', files: [file], skippedText: '' });
   });
 
-  it('imports every export file of a folder and leaves its ZIPs out', () => {
+  it('imports every export file of a folder and says which ZIPs it left out', () => {
     const postman = { path: '/work/exports/orders.json', name: 'orders.json', format: 'postman' };
     const zip = { path: '/work/exports/backup.zip', name: 'backup.zip', format: 'zip' };
     const openApi = { path: '/work/exports/openapi.yaml', name: 'openapi.yaml', format: 'openapi' };
     const outcome = getFolderSearchOutcome(searchResult({ folders: [folder('/work/exports', 'folder', [], [postman, zip, openApi])] }), nothingOpen);
 
-    expect(outcome).toEqual({ type: 'import', files: [postman, openApi], skippedText: '' });
+    expect(outcome).toEqual({ type: 'import', files: [postman, openApi], skippedText: 'backup.zip wasn’t imported. Use Import file or URL to import it.' });
+  });
+
+  it('names every ZIP it left out next to the folders inside that could not be read', () => {
+    const openApi = { path: '/work/exports/openapi.yaml', name: 'openapi.yaml', format: 'openapi' };
+    const zips = [{ path: '/work/exports/a.zip', name: 'a.zip', format: 'zip' }, { path: '/work/exports/b.zip', name: 'b.zip', format: 'zip' }];
+    const outcome = getFolderSearchOutcome(
+      searchResult({ folders: [folder('/work/exports', 'folder', [], [openApi, ...zips])], unreadableFolderCount: 1 }),
+      nothingOpen
+    );
+
+    expect(outcome.skippedText).toBe('a.zip, b.zip weren’t imported. Use Import file or URL to import them. Bruno couldn’t read 1 folder inside exports.');
   });
 
   it('says which folders inside could not be read when it imports a folder', () => {

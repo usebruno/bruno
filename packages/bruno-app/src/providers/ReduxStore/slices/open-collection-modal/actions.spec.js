@@ -456,7 +456,8 @@ describe('open collection modal actions', () => {
         importRequest: { files: [exportFile] },
         chooseFolder: { status: 'idle', searchId: null, result: null }
       });
-      expect(toast).not.toHaveBeenCalled();
+      expect(toast).toHaveBeenCalledTimes(1);
+      expect(toast).toHaveBeenCalledWith('orders.zip wasn’t imported. Use Import file or URL to import it.');
     });
 
     it('brings back the last list when the next search is cancelled', () => {
