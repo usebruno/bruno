@@ -14,7 +14,7 @@ const renderInButton = (preferences = {}) => {
   render(
     <Provider store={store}>
       <ThemeProvider>
-        <button type="button">
+        <button type="button" aria-describedby="choose-folder-hint-text">
           Choose folder
           <ChooseFolderHint id="choose-folder-hint" />
         </button>
@@ -44,5 +44,17 @@ describe('ChooseFolderHint', () => {
     renderInButton();
 
     expect(screen.getByRole('button', { name: 'Choose folder' })).toBeInTheDocument();
+  });
+
+  it('gives the hint and its shortcut to a button that is described by it, without hovering', () => {
+    renderInButton();
+
+    expect(screen.getByRole('button', { name: 'Choose folder' })).toHaveAccessibleDescription(/^Select a Bruno collection folder manually \(.*(Shift|⇧).*O\)$/);
+  });
+
+  it('describes the button without a shortcut when keyboard shortcuts are turned off', () => {
+    renderInButton({ keybindingsEnabled: false });
+
+    expect(screen.getByRole('button', { name: 'Choose folder' })).toHaveAccessibleDescription('Select a Bruno collection folder manually');
   });
 });

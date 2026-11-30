@@ -58,7 +58,7 @@ const MyComputerPage = () => {
   };
 
   const openFolderButton = (
-    <Button color="primary" fullWidth onClick={chooseFolders} data-testid="my-computer-open-folder">
+    <Button color="primary" fullWidth onClick={chooseFolders} data-testid="my-computer-open-folder" aria-describedby="my-computer-open-folder-hint-text">
       Open a collection folder…
       <ChooseFolderHint id="my-computer-open-folder-hint" />
     </Button>

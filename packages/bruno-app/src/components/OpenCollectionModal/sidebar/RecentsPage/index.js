@@ -30,7 +30,7 @@ const RecentsPage = () => {
   const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
 
   const openFolderButton = (
-    <Button color="primary" onClick={chooseFolders} data-testid="recents-open-folder">
+    <Button color="primary" onClick={chooseFolders} data-testid="recents-open-folder" aria-describedby="recents-open-folder-hint-text">
       Open a collection folder…
       <ChooseFolderHint id="recents-open-folder-hint" />
     </Button>
