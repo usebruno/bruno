@@ -12,7 +12,7 @@ const { HttpVersionMode, HTTP_VERSION_MODES, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PR
 const defaultPreferences = {
   request: {
     sslVerification: true,
-    httpVersion: HttpVersionMode.Http1,
+    httpVersion: HttpVersionMode.Auto,
     customCaCertificate: {
       enabled: false,
       filePath: null
@@ -413,7 +413,7 @@ const savePreferences = async (newPreferences) => {
 
 const preferencesUtil = {
   getHttpVersion: () => {
-    return get(getPreferences(), 'request.httpVersion', HttpVersionMode.Http1);
+    return get(getPreferences(), 'request.httpVersion', HttpVersionMode.Auto);
   },
   shouldVerifyTls: () => {
     return get(getPreferences(), 'request.sslVerification', true);

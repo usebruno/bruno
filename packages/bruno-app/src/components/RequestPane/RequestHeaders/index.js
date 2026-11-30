@@ -164,13 +164,13 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
     [collection, isHttpRequest, item, requestHeaderNames]
   );
 
-  const appHttpVersion = useSelector((state) => get(state, 'app.preferences.request.httpVersion', 'http1'));
+  const appHttpVersion = useSelector((state) => get(state, 'app.preferences.request.httpVersion', 'auto'));
   const collectionHttpVersion = collection?.draft?.brunoConfig
     ? get(collection, 'draft.brunoConfig.http.version', 'inherit')
     : get(collection, 'brunoConfig.http.version', 'inherit');
   const isExplicitVersion = (version) => Boolean(version) && version !== 'inherit';
   const effectiveHttpVersion
-    = [collectionHttpVersion, appHttpVersion].find(isExplicitVersion) || 'http1';
+    = [collectionHttpVersion, appHttpVersion].find(isExplicitVersion) || 'auto';
 
   const HTTP_VERSION_PREVIEW = { http1: '1.1', http2: '2', auto: 'auto' };
   const httpVersion = HTTP_VERSION_PREVIEW[effectiveHttpVersion] || '1.1';
