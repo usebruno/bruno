@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, closeElectronApp, ElectronApplication, Page } from '../../../playwright';
-import { buildCommonLocators, closeAllCollections, mockBrowseFiles } from '../../../pages';
+import { buildCommonLocators, closeAllCollections, mockBrowseFiles, wasBrowseFilesMockUsed } from '../../../pages';
 import { initBruCollection, restoreDocumentsPath, stubDocumentsPath, waitForReadyPage } from '../../../utils';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, pressOpenCollectionShortcut } from '../../../pages/open-collection-modal/shell';
 import { buildImportPageLocators } from '../../../pages/open-collection-modal/import-page';
@@ -138,6 +138,10 @@ test.describe('My computer', () => {
       await myComputer.noMatchChooseFolderButton().click();
     });
 
+    await test.step('Verify the folder picker opened', async () => {
+      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
+    });
+
     await test.step('Verify the modal shows Choose folder', async () => {
       await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
       await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
@@ -163,6 +167,10 @@ test.describe('My computer', () => {
     });
 
     await pressOpenCollectionShortcut(page, 'choose-folder', { keepFocus: true });
+
+    await test.step('Verify the folder picker opened', async () => {
+      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
+    });
 
     await test.step('Verify the modal shows Choose folder', async () => {
       await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
@@ -464,6 +472,10 @@ test.describe('My computer without collections', () => {
 
     await test.step('Click Open a collection folder…', async () => {
       await myComputer.openFolderButton().click();
+    });
+
+    await test.step('Verify the folder picker opened', async () => {
+      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
     });
 
     await test.step('Verify the modal shows Choose folder', async () => {

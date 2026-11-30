@@ -1,5 +1,5 @@
 import { test, expect, ElectronApplication } from '../../../playwright';
-import { buildCommonLocators, mockBrowseFiles } from '../../../pages';
+import { buildCommonLocators, mockBrowseFiles, wasBrowseFilesMockUsed } from '../../../pages';
 import { restoreDocumentsPath, stubDocumentsPath } from '../../../utils';
 import { clickApplicationMenuItem, clickTitleBarMenuItem } from '../../../pages/app-shell/title-bar';
 import {
@@ -42,6 +42,10 @@ test.describe('Open collection modal entry points', () => {
     });
 
     await pressOpenCollectionShortcut(page, 'choose-folder');
+
+    await test.step('Verify the folder picker opened', async () => {
+      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
+    });
 
     await test.step('Verify the modal shows Choose folder and marks it in the menu', async () => {
       await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
