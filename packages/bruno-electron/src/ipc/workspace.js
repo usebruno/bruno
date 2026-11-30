@@ -31,7 +31,8 @@ const {
   normalizeCollectionEntry,
   validateWorkspacePath,
   validateWorkspaceDirectory,
-  getWorkspaceUid
+  getWorkspaceUid,
+  isCollectionInAnyOpenWorkspace
 } = require('../utils/workspace-config');
 
 const DEFAULT_WORKSPACE_NAME = 'My Workspace';
@@ -569,7 +570,13 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher) => {
         const collectionWatcher = require('../app/collection-watcher');
         collectionWatcher.removeWatcher(collectionPath, mainWindow, collectionUid);
         await require('./mount').unmount(collectionUid).catch(() => {});
-        require('./mount').clearCollectionIndex(collectionPath);
+        try {
+          if (deleteFiles || !isCollectionInAnyOpenWorkspace(collectionPath)) {
+            require('./mount').clearCollectionIndex(collectionPath);
+          }
+        } catch (error) {
+          console.error('Error clearing the file cache for removed collection:', error);
+        }
         require('../store/bruno-config').clearBrunoConfig(collectionUid);
         require('../cache/requestUids').clearRequestUidsForCollection(collectionPath);
       }
