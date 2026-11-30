@@ -650,17 +650,6 @@ const importPostmanV2CollectionItem = (brunoParent, item, { preserveScripts = fa
           }
         }
 
-        const protocolVersion = i.protocolProfileBehavior?.protocolVersion;
-        if (['http1', 'http2', 'auto'].includes(protocolVersion)) {
-          settings.httpVersion = protocolVersion;
-        } else if (protocolVersion !== undefined) {
-          issues.push({
-            path: itemPath,
-            severity: 'warning',
-            message: `Unsupported protocolVersion "${protocolVersion}", ignored (expected http1, http2, or auto)`
-          });
-        }
-
         brunoRequestItem.settings = settings;
 
         if (i.event) {

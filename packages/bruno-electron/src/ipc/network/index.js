@@ -170,7 +170,6 @@ const configureRequest = async (
   // Resolve the HTTP version. collection setting (bruno.json http.version) overrides the app preference.
   const brunoConfig = getBrunoConfig(collectionUid, collection);
   const httpVersionMode = resolveHttpVersion(
-    get(request, 'settings.httpVersion'),
     get(brunoConfig, 'http.version'),
     preferencesUtil.getHttpVersion()
   );

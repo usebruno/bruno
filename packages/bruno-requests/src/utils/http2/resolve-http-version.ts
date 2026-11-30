@@ -1,18 +1,13 @@
 import { HttpVersionMode, isHttpVersionMode } from '@usebruno/common';
 
 /**
- * Resolve the HTTP version in order: request, collection, then app preference.
+ * Resolve the HTTP version in order: collection, then app preference.
  * Skip inherited or invalid values. Default to HTTP/1 if none is set.
  */
 export const resolveHttpVersion = (
-  requestHttpVersion?: string | null,
   collectionHttpVersion?: string | null,
   fallback?: string | null
 ): HttpVersionMode => {
-  if (isHttpVersionMode(requestHttpVersion)) {
-    return requestHttpVersion;
-  }
-
   if (isHttpVersionMode(collectionHttpVersion)) {
     return collectionHttpVersion;
   }
