@@ -4,6 +4,8 @@ import { IconPlus, IconFolder, IconDownload } from '@tabler/icons';
 import { importCollection, importCollectionFromZip } from 'providers/ReduxStore/slices/collections/actions';
 import { setIsOpeningCollection } from 'providers/ReduxStore/slices/app';
 import useCreateCollectionInWorkspace from 'hooks/useCreateCollectionInWorkspace';
+import { formatIpcError } from 'utils/common/error';
+import toast from 'react-hot-toast';
 import ImportCollection from 'components/Sidebar/ImportCollection';
 import ImportCollectionLocation from 'components/Sidebar/ImportCollectionLocation';
 import BulkImportCollectionLocation from 'components/Sidebar/BulkImportCollectionLocation';
@@ -63,6 +65,9 @@ const WorkspaceOverview = ({ workspace }) => {
         setImportCollectionLocationModalOpen(false);
         setImportData(null);
         handleImportResolved(convertedCollection, importedItem);
+      })
+      .catch((err) => {
+        toast.error(formatIpcError(err) || 'Failed to import collection');
       });
   };
 

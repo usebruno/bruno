@@ -1,10 +1,4 @@
-jest.mock('electron', () => ({
-  BrowserWindow: {
-    getAllWindows: jest.fn(() => [])
-  }
-}));
-
-const { findParameterizedMatch } = require('../src/app/mock-server/mock-server');
+const { findParameterizedMatch } = require('../src/mock-server');
 
 describe('findParameterizedMatch', () => {
   const todoExamples = [{ responseUid: 'todo' }];

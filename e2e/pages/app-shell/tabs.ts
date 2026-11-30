@@ -7,6 +7,8 @@ import {
 import { buildModalLocators } from '../shared-ui/modal';
 import { buildUnsavedChangesModalLocators } from './unsaved-changes-modal';
 
+const tabDraftIndicator = (tab: Locator) => tab.locator('.has-changes-icon');
+
 /**
  * Locators for the request tab strip (request, folder and collection settings tabs).
  */
@@ -33,7 +35,9 @@ export const buildRequestTabsLocators = (page: Page) => ({
   closeTabIcon: (tab: Locator) => tab.getByTestId('request-tab-close-icon'),
   draftIndicator: () => page.locator('.request-tab.active .has-changes-icon'),
   activeTabDirty: () => page.locator('.request-tab.active .close-gradient.has-changes'),
-  tabDraftIndicator: (tab: Locator) => tab.locator('.has-changes-icon'),
+  tabDraftIndicator,
+  requestTabDraftIndicator: (requestName: string) =>
+    tabDraftIndicator(page.locator('.request-tab').filter({ hasText: requestName })),
   tabCloseGradient: (tab: Locator) => tab.locator('.close-gradient'),
   tabLabel: (tab: Locator) => tab.locator('.tab-label')
 });
@@ -119,18 +123,6 @@ export const closeAllTabs = async (page: Page) => {
     if (await unsavedChangesModal.root().isVisible({ timeout: 2000 }).catch(() => false)) {
       await unsavedChangesModal.button('Don\'t Save').click();
       await expect(unsavedChangesModal.root()).toBeHidden();
-    }
-
-    // Handle "Unsaved Transient Requests" modal if it appears
-    const discardAllButton = page.getByRole('button', { name: 'Discard All' });
-    if (await discardAllButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await discardAllButton.click();
-    }
-
-    const saveTransientModal = page.getByTestId('save-transient-request-modal');
-    if (await saveTransientModal.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await saveTransientModal.getByRole('button', { name: 'Cancel' }).click();
-      await expect(saveTransientModal).toBeHidden();
     }
   });
 };

@@ -652,7 +652,7 @@ const getWorkspaceApiSpecs = (workspacePath) => {
 
 // Windows ignores letter case in file paths: C:\Specs\API.yaml and c:\specs\api.yaml are
 // the same file, so they must match the same workspace entry.
-const specPathKey = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+const pathKey = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
 
 const hasWorkspaceFile = (workspacePath) =>
   Boolean(workspacePath) && fs.existsSync(path.join(workspacePath, 'workspace.yml'));
@@ -665,7 +665,7 @@ const isSameApiSpecEntry = (workspacePath, entry, apiSpecPath) => {
     ? specPathFromYml
     : path.resolve(workspacePath, specPathFromYml);
 
-  return specPathKey(path.normalize(absoluteSpecPath)) === specPathKey(path.normalize(apiSpecPath));
+  return pathKey(path.normalize(absoluteSpecPath)) === pathKey(path.normalize(apiSpecPath));
 };
 
 const findApiSpecEntry = (workspacePath, apiSpecPath) => {
@@ -769,6 +769,33 @@ const removeApiSpecFromWorkspace = async (workspacePath, apiSpecPath) => {
   });
 };
 
+const isCollectionInAnyWorkspace = (workspacePaths, collectionPath) => {
+  const target = pathKey(path.normalize(collectionPath));
+
+  for (const workspacePath of workspacePaths) {
+    if (!hasWorkspaceFile(workspacePath)) continue;
+
+    let collections;
+    try {
+      collections = readWorkspaceConfig(workspacePath).collections;
+    } catch (error) {
+      return true;
+    }
+
+    const listed = resolveWorkspaceCollectionPaths(workspacePath, collections);
+    if (listed.some((collection) => pathKey(path.normalize(collection.path)) === target)) return true;
+  }
+
+  return false;
+};
+
+const isCollectionInAnyOpenWorkspace = (collectionPath) => {
+  const { defaultWorkspaceManager } = require('../store/default-workspace');
+  const LastOpenedWorkspaces = require('../store/last-opened-workspaces');
+  const workspacePaths = [defaultWorkspaceManager.getDefaultWorkspacePath(), ...new LastOpenedWorkspaces().getAll()];
+  return isCollectionInAnyWorkspace(workspacePaths, collectionPath);
+};
+
 const getWorkspaceUid = (workspacePath) => {
   const { defaultWorkspaceManager } = require('../store/default-workspace');
   const defaultWorkspacePath = defaultWorkspaceManager.getDefaultWorkspacePath();
@@ -809,6 +836,8 @@ module.exports = {
   hasWorkspaceFile,
   generateYamlContent,
   getWorkspaceUid,
+  isCollectionInAnyWorkspace,
+  isCollectionInAnyOpenWorkspace,
   writeWorkspaceFileAtomic,
   isValidCollectionEntry,
   isValidSpecEntry

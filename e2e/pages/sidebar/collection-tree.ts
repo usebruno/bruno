@@ -54,6 +54,7 @@ export const buildSidebarLocators = (page: Page) => {
     },
     collectionsActionsMenu: () => page.getByTestId('collections-header-actions-menu'),
     closeAllCollectionsButton: () => page.getByTestId('collections-header-actions-menu-close-all'),
+    saveAllButton: () => page.getByTestId('collections-header-actions-menu-save-all'),
     // Shown in place of the collections tree when no collection is open.
     noCollectionsMessage: () => page.getByTestId('collections').getByText('No collections found.', { exact: true }),
     noCollectionsCreateLink: () => page.getByTestId('collections').getByText('Create', { exact: true }),
@@ -106,6 +107,7 @@ export const buildSidebarLocators = (page: Page) => {
       return this.collectionScope(collectionName).locator('.item-name').and(page.getByTitle(itemName, { exact: true }));
     },
     dragHandle: () => page.getByTestId('sidebar-drag-handle'),
+    dragHandleTooltip: () => page.getByTestId('sidebar-drag-handle-tooltip-title'),
     toggleSidebarButton: () => page.getByTestId('toggle-sidebar-button'),
     sidebarContainer: () => page.getByTestId('sidebar'),
     searchToggle: () => page.getByTestId('sidebar-search-toggle'),
@@ -234,6 +236,93 @@ export const ignoreFolder = async (page: Page, collectionName: string, folderNam
 export const MIN_SIDEBAR_WIDTH = 220;
 export const MAX_SIDEBAR_WIDTH = 600;
 
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'bruno.sidebarCollapsed';
+
+// Grab the left edge because the main pane overlaps the handle.
+const HANDLE_EDGE_POSITION = { x: 1, y: 10 };
+
+/** Get the sidebar width in pixels (0 when collapsed). */
+export const getSidebarWidth = async (page: Page): Promise<number> => {
+  return buildSidebarLocators(page).sidebarContainer().evaluate((node: HTMLElement) => node.offsetWidth);
+};
+
+/** Get the saved collapsed state ('true', 'false', or null). */
+export const getStoredSidebarState = async (page: Page): Promise<string | null> => {
+  return page.evaluate((key) => window.localStorage.getItem(key), SIDEBAR_COLLAPSED_STORAGE_KEY);
+};
+
+/** Expand the sidebar if collapsed and wait for it to finish opening. */
+export const expandSidebar = async (page: Page) => {
+  await test.step('Expand sidebar', async () => {
+    if ((await getSidebarWidth(page)) === 0) {
+      await buildSidebarLocators(page).toggleSidebarButton().click();
+    }
+
+    // Wait for the sidebar animation to finish so we get its final width.
+    await page.waitForFunction(async () => {
+      const node = document.querySelector('[data-testid="sidebar"]') as HTMLElement | null;
+      if (!node) return false;
+
+      const readWidth = () => node.getBoundingClientRect().width;
+      const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+      const first = readWidth();
+      if (first === 0) return false;
+
+      await nextFrame();
+      const second = readWidth();
+      await nextFrame();
+      const third = readWidth();
+
+      return first === second && second === third;
+    });
+  });
+};
+
+/** Drag the sidebar handle to a horizontal screen position. */
+export const dragSidebarTo = async (page: Page, x: number) => {
+  await test.step(`Drag sidebar to x=${x}`, async () => {
+    const handle = buildSidebarLocators(page).dragHandle();
+    await handle.waitFor({ state: 'visible' });
+
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('Sidebar drag handle has no bounding box');
+
+    const y = box.y + box.height / 2;
+
+    await page.mouse.move(box.x + HANDLE_EDGE_POSITION.x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 5 });
+    await page.mouse.up();
+  });
+};
+
+/** Move the handle by dx pixels to test small pointer movements. */
+export const dragSidebarBy = async (page: Page, dx: number) => {
+  await test.step(`Move sidebar handle by ${dx}px`, async () => {
+    const handle = buildSidebarLocators(page).dragHandle();
+    await handle.waitFor({ state: 'visible' });
+
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('Sidebar drag handle has no bounding box');
+
+    const y = box.y + box.height / 2;
+    const startX = box.x + HANDLE_EDGE_POSITION.x;
+
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    await page.mouse.move(startX + dx, y);
+    await page.mouse.up();
+  });
+};
+
+/** Hover over the sidebar resize handle. */
+export const hoverSidebarHandle = async (page: Page) => {
+  await test.step('Hover sidebar handle', async () => {
+    await buildSidebarLocators(page).dragHandle().hover({ position: HANDLE_EDGE_POSITION });
+  });
+};
+
 /**
  * Drags the sidebar's edge until the sidebar is `width` wide, and waits until the layout has
  * settled at that width. The sidebar ignores drags of under 3px, so `width` must be at least that
@@ -244,16 +333,8 @@ export const MAX_SIDEBAR_WIDTH = 600;
  */
 export const dragSidebarToWidth = async (page: Page, width: number) => {
   const locators = buildSidebarLocators(page);
-  const handleBox = await locators.dragHandle().boundingBox();
-  expect(handleBox).not.toBeNull();
-
-  // The main pane overlaps the handle's right side, so grab it at its left edge.
-  const y = handleBox!.y + handleBox!.height / 2;
-  await page.mouse.move(handleBox!.x + 1, y);
-  await page.mouse.down();
   // The sidebar sets its width to the pointer's x plus 2px.
-  await page.mouse.move(width - 2, y, { steps: 5 });
-  await page.mouse.up();
+  await dragSidebarTo(page, width - 2);
 
   await expect.poll(() => locators.sidebarContainer().evaluate((node: HTMLElement) => node.offsetWidth)).toBe(width);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -289,6 +370,45 @@ export const clickEmptySidebarSpace = async (page: Page) => {
     throw new Error('collectionsContainer boundingBox is null');
   }
   await page.mouse.click(listBox.x + 10, listBox.y + listBox.height - 10);
+};
+
+/**
+ * Opens the Collections header "more actions" menu.
+ * @param page - The page object
+ * @returns void
+ */
+export const openCollectionsMenu = async (page: Page) => {
+  await test.step('Open the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await sidebar.collectionsActionsMenu().click();
+    await sidebar.saveAllButton().waitFor({ state: 'visible' });
+  });
+};
+
+/**
+ * Closes the Collections header "more actions" menu.
+ * @param page - The page object
+ * @returns void
+ */
+export const closeCollectionsMenu = async (page: Page) => {
+  await test.step('Close the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await sidebar.collectionsActionsMenu().click();
+    await sidebar.saveAllButton().waitFor({ state: 'hidden' });
+  });
+};
+
+/**
+ * Clicks "Save all" in the Collections header menu once it is enabled.
+ * @param page - The page object
+ * @returns void
+ */
+export const saveAllFromCollectionsMenu = async (page: Page) => {
+  await test.step('Save all from the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await openCollectionsMenu(page);
+    await sidebar.saveAllButton().click();
+  });
 };
 
 // sidebar is virtualized, opening a request lower in the list scrolls the collection header
