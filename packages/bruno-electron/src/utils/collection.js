@@ -587,6 +587,7 @@ const parseYmlFileMeta = (data) => {
       http: 'http-request',
       graphql: 'graphql-request',
       grpc: 'grpc-request',
+      ws: 'ws-request',
       websocket: 'ws-request'
     };
     requestType = typeMap[requestType] || 'http-request';

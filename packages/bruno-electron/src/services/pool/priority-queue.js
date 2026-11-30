@@ -9,81 +9,69 @@ const DEFAULT_AGING_MS = 1000;
 const priorityOf = (task) => task.options?.metadata?.priority ?? JobPriority.mount;
 
 /**
- * workerpool custom queueStrategy — lower metadata.priority runs first, and every agingMs a task waits
- * lowers its effective priority by one so lower-priority work is never starved.
+ * workerpool custom `queueStrategy` based on the official priorityQueue example.
  * @see https://github.com/josdejong/workerpool/blob/master/examples/priorityQueue.js
+ *
+ * Extended with aging (avoids starving lower-priority mount work) and `remove`
+ * (queued job cancel / reprioritize for sidebar search).
  */
-class PriorityQueue {
-  #now;
-  #agingMs;
-  #buckets = new Map();
-  #count = 0;
-  #sequence = 0;
-
-  constructor({ now = Date.now, agingMs = DEFAULT_AGING_MS } = {}) {
-    this.#now = now;
-    this.#agingMs = agingMs;
-  }
-
-  push(task) {
-    const priority = priorityOf(task);
-    let bucket = this.#buckets.get(priority);
-    if (!bucket) {
-      bucket = [];
-      this.#buckets.set(priority, bucket);
-    }
-    bucket.push({ task, enqueuedAt: this.#now(), sequence: this.#sequence++ });
-    this.#count += 1;
-  }
-
-  pop() {
-    const now = this.#now();
-    let best = null;
-    for (const [priority, bucket] of this.#buckets) {
-      const head = bucket[0];
-      if (!head) continue;
-      const effective = priority - (now - head.enqueuedAt) / this.#agingMs;
-      if (
-        !best
-        || effective < best.effective
-        || (effective === best.effective && head.sequence < best.head.sequence)
-      ) {
-        best = { bucket, head, effective };
-      }
-    }
-    if (!best) return undefined;
-    best.bucket.shift();
-    this.#count -= 1;
-    return best.head.task;
-  }
-
-  size() {
-    return this.#count;
-  }
-
-  contains(task) {
-    for (const bucket of this.#buckets.values()) {
-      if (bucket.some((entry) => entry.task === task)) return true;
-    }
-    return false;
-  }
-
-  clear() {
-    this.#buckets.clear();
-    this.#count = 0;
-  }
-
-  // Removes and returns the queued (not yet started) tasks matching the predicate
-  remove(predicate) {
-    const removed = [];
-    for (const [priority, bucket] of this.#buckets) {
-      const kept = [];
-      for (const entry of bucket) (predicate(entry.task) ? removed : kept).push(entry);
-      this.#buckets.set(priority, kept);
-    }
-    this.#count -= removed.length;
-    return removed.map((entry) => entry.task);
-  }
+function PriorityQueue({ now = Date.now, agingMs = DEFAULT_AGING_MS } = {}) {
+  this._now = now;
+  this._agingMs = agingMs;
+  this._entries = [];
+  this._sequence = 0;
 }
+
+PriorityQueue.prototype.push = function (task) {
+  this._entries.push({
+    task,
+    enqueuedAt: this._now(),
+    sequence: this._sequence++
+  });
+};
+
+PriorityQueue.prototype.pop = function () {
+  if (!this._entries.length) return undefined;
+
+  const now = this._now();
+  let bestIndex = 0;
+  let bestScore = Infinity;
+
+  for (let index = 0; index < this._entries.length; index += 1) {
+    const entry = this._entries[index];
+    const priority = priorityOf(entry.task);
+    const effective = priority - (now - entry.enqueuedAt) / this._agingMs;
+    const score = effective * 1e6 + entry.sequence;
+    if (score < bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  }
+
+  const [entry] = this._entries.splice(bestIndex, 1);
+  return entry.task;
+};
+
+PriorityQueue.prototype.size = function () {
+  return this._entries.length;
+};
+
+PriorityQueue.prototype.contains = function (task) {
+  return this._entries.some((entry) => entry.task === task);
+};
+
+PriorityQueue.prototype.clear = function () {
+  this._entries.length = 0;
+};
+
+PriorityQueue.prototype.remove = function (predicate) {
+  const removed = [];
+  const kept = [];
+  for (const entry of this._entries) {
+    (predicate(entry.task) ? removed : kept).push(entry);
+  }
+  this._entries = kept;
+  return removed.map((entry) => entry.task);
+};
 
 module.exports = { PriorityQueue, JobPriority };

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const identity = (value) => value;
-
 // Size of a main-process cache, read on mount and again after clearing
-const useCacheSize = ({ sizeChannel, clearChannel, toSize = identity }) => {
+const useCacheSize = ({ sizeChannel, clearChannel, toSize = (value) => value }) => {
   const [size, setSize] = useState(null);
 
   const refreshSize = useCallback(() => {
