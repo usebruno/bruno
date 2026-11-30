@@ -4,6 +4,7 @@ const StyledWrapper = styled.div`
   /* Cap the list width so inline controls stay close to their labels on wide panes */
   .request-settings-list {
     max-width: 600px;
+    padding-bottom: 24px;
   }
 
   .tags-field {
