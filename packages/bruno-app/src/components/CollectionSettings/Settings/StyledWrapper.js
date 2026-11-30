@@ -42,7 +42,6 @@ const StyledWrapper = styled.div`
       color: ${(props) => props.theme.colors.text.subtext2};
     }
 
-    /* No flex-grow, so the change dot sits right after the text */
     .settings-item-label {
       min-width: 0;
       white-space: nowrap;
@@ -50,9 +49,12 @@ const StyledWrapper = styled.div`
       text-overflow: ellipsis;
     }
 
-    /* Change dot: pull it in from the 8px row gap so it hugs the text, as on the tabs */
     > sup {
-      margin-left: -6px;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      margin-left: auto;
+      top: 0;
     }
 
     &:hover {
