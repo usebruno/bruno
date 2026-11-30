@@ -1,14 +1,18 @@
 import {
+  ElectronApplication,
   Locator,
   Page,
   expect,
   test
 } from '../../playwright';
+import { stubOpenDirectoryDialog } from '../../utils/stubs';
+import { waitForPredicate } from '../../utils/wait';
 import { buildRequestTabsLocators } from '../app-shell/tabs';
 import { buildOpenCollectionPickerLocators } from '../collection/open-collection-picker';
 import { buildToastLocators } from '../app-shell/toast';
 import { buildCodeMirrorLocators } from '../shared-ui/code-editor';
 import { collectionSlug } from '../../../packages/bruno-app/src/utils/collections/collectionSlug';
+import { buildFileModeLocators } from '../shared-ui/file-mode';
 
 export type EmptyStateRequestType = 'http' | 'graphql' | 'grpc' | 'websocket';
 
@@ -26,6 +30,8 @@ export const buildSidebarLocators = (page: Page) => {
   const collectionScope = (name: string) => page.locator(`[data-collection-id="${collectionSlug(name)}"]`);
   const folderScope = (folderName: string) => page.locator(`[data-parent-name="${folderName}"]`);
   const inlineCollectionCreatorRoot = () => page.getByTestId('inline-collection-creator');
+  const saveModal = buildFileModeLocators(page).transientSaveModal;
+  const newCollectionItem = () => saveModal.card().locator('.new-collection-item');
 
   return {
     inlineCollectionCreator: {
@@ -48,6 +54,7 @@ export const buildSidebarLocators = (page: Page) => {
     },
     collectionsActionsMenu: () => page.getByTestId('collections-header-actions-menu'),
     closeAllCollectionsButton: () => page.getByTestId('collections-header-actions-menu-close-all'),
+    saveAllButton: () => page.getByTestId('collections-header-actions-menu-save-all'),
     // Shown in place of the collections tree when no collection is open.
     noCollectionsMessage: () => page.getByTestId('collections').getByText('No collections found.', { exact: true }),
     noCollectionsCreateLink: () => page.getByTestId('collections').getByText('Create', { exact: true }),
@@ -136,7 +143,14 @@ export const buildSidebarLocators = (page: Page) => {
 
     saveRequestModal: {
       modal: (): Locator => page.locator('.bruno-modal-card').filter({ hasText: 'Save Request' }),
-      nameInput: (): Locator => page.locator('#request-name')
+      nameInput: (): Locator => page.locator('#request-name'),
+      root: saveModal.card,
+      emptyState: (): Locator => saveModal.card().getByText('No Collections Yet'),
+      newCollectionButton: (): Locator => saveModal.card().getByRole('button', { name: 'New collection' }),
+      collectionNameInput: (): Locator => newCollectionItem().getByPlaceholder('Enter collection name'),
+      locationInput: (): Locator => newCollectionItem().getByPlaceholder('Select location'),
+      browseButton: (): Locator => newCollectionItem().getByRole('button', { name: 'Browse' }),
+      createCollectionButton: (): Locator => newCollectionItem().getByRole('button', { name: 'Create', exact: true })
     },
 
     filesystemName: {
@@ -269,7 +283,7 @@ const buildLocators = (page: Page) => ({
  * @param page - The page object
  * @returns void
  */
-export const clickEmptySidebarSpace = async (page) => {
+export const clickEmptySidebarSpace = async (page: Page) => {
   const locators = buildLocators(page);
   if (!(await locators.sidebar.collectionsContainer().isVisible())) return;
   const listBox = await locators.sidebar.collectionsContainer().boundingBox();
@@ -279,6 +293,45 @@ export const clickEmptySidebarSpace = async (page) => {
   await page.mouse.click(listBox.x + 10, listBox.y + listBox.height - 10);
 };
 
+/**
+ * Opens the Collections header "more actions" menu.
+ * @param page - The page object
+ * @returns void
+ */
+export const openCollectionsMenu = async (page: Page) => {
+  await test.step('Open the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await sidebar.collectionsActionsMenu().click();
+    await sidebar.saveAllButton().waitFor({ state: 'visible' });
+  });
+};
+
+/**
+ * Closes the Collections header "more actions" menu.
+ * @param page - The page object
+ * @returns void
+ */
+export const closeCollectionsMenu = async (page: Page) => {
+  await test.step('Close the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await sidebar.collectionsActionsMenu().click();
+    await sidebar.saveAllButton().waitFor({ state: 'hidden' });
+  });
+};
+
+/**
+ * Clicks "Save all" in the Collections header menu once it is enabled.
+ * @param page - The page object
+ * @returns void
+ */
+export const saveAllFromCollectionsMenu = async (page: Page) => {
+  await test.step('Save all from the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await openCollectionsMenu(page);
+    await sidebar.saveAllButton().click();
+  });
+};
+
 // sidebar is virtualized, opening a request lower in the list scrolls the collection header
 // out of the viewport, and Virtuoso unmounts it once it passes the overscan.
 // Reset the list to the top so the header row is rendered before we locate it.
@@ -286,6 +339,34 @@ export const revealCollectionsTop = async (page: Page) => {
   const scroller = page.getByTestId('sidebar-collections-scroller');
   if (!(await scroller.count())) return;
   await scroller.evaluate((el) => el.scrollTo({ top: 0 }));
+};
+
+export const createCollectionInSaveModal = async (
+  page: Page,
+  app: ElectronApplication,
+  collectionName: string,
+  collectionLocation: string
+) => {
+  await test.step(`Create collection "${collectionName}" from the save modal`, async () => {
+    const { saveRequestModal } = buildSidebarLocators(page);
+
+    await saveRequestModal.newCollectionButton().click();
+    await saveRequestModal.collectionNameInput().fill(collectionName);
+
+    await stubOpenDirectoryDialog(app, [collectionLocation]);
+    await saveRequestModal.browseButton().click();
+    const locationSet = await waitForPredicate(
+      async () => (await saveRequestModal.locationInput().inputValue()) === collectionLocation,
+      { tries: 20 }
+    );
+    if (!locationSet) {
+      throw new Error(`Save modal location was not set to "${collectionLocation}"`);
+    }
+
+    await saveRequestModal.createCollectionButton().click();
+    // The form closes once the collection is created
+    await saveRequestModal.createCollectionButton().waitFor({ state: 'hidden' });
+  });
 };
 
 export const toggleOpenCollectionItem = async (page: Page, name: string) => {
