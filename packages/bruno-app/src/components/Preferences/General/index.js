@@ -64,6 +64,7 @@ const General = () => {
     defaultLocation: Yup.string().max(1024),
     response: Yup.object({
       maxPreviewSizeMB: Yup.number()
+        .transform((value, originalValue) => (originalValue === '' ? undefined : value))
         .typeError('Max response size must be a number')
         .positive('Number must be greater than 0')
         .max(MAX_PREVIEW_SIZE_LIMIT_MB, `Max response size must be ${MAX_PREVIEW_SIZE_LIMIT_MB} MB or less`)
@@ -135,7 +136,7 @@ const General = () => {
           defaultLocation: newPreferences.defaultLocation
         },
         response: {
-          maxPreviewSizeMB: newPreferences.response.maxPreviewSizeMB
+          maxPreviewSizeMB: newPreferences.response.maxPreviewSizeMB ?? preferences.response.maxPreviewSizeMB
         }
       }))
       .catch((err) => console.log(err) && toast.error('Failed to update preferences'));

@@ -18,7 +18,9 @@ export const buildPreferencesLocators = (page: Page) => ({
     autoSaveInterval: () => page.locator('#autoSaveInterval'),
     /** The "Request Timeout (in ms)" field on the General tab */
     requestTimeoutInput: () => page.locator('input[name="timeout"]'),
-    maxPreviewSizeInput: () => page.locator('#maxPreviewSizeMB')
+    maxPreviewSizeInput: () => page.locator('#maxPreviewSizeMB'),
+    /** Validation message under the "Max Response Size (in MB)" field */
+    maxPreviewSizeError: () => page.getByTestId('maxPreviewSizeMB-error')
   },
   /** Locators on the Keybindings tab, each takes the action id (e.g. `triggerAutocomplete`) */
   keybindings: {
