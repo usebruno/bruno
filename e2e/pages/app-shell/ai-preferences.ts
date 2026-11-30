@@ -32,8 +32,23 @@ export const buildAiPreferencesLocators = (page: Page) => ({
     noModelsNotice: () => page.getByTestId('ai-copilot-no-models'),
     /** The error shown inside the Copilot card */
     error: () => page.getByTestId('ai-provider-github-copilot').getByRole('alert')
+  },
+  security: {
+    pane: () => page.getByTestId('ai-security-pane'),
+    customHeadersSection: () => page.getByTestId('ai-security-custom-headers'),
+    customHeaderInput: () => page.getByTestId('ai-security-custom-header-input'),
+    customHeader: (name: string) => page.getByTestId(`ai-security-custom-header-chip-${name}`)
   }
 });
+
+export const addCustomRedactedHeader = async (page: Page, name: string) => {
+  const { security } = buildAiPreferencesLocators(page);
+  const input = security.customHeaderInput();
+  await input.waitFor({ state: 'visible' });
+  await input.fill(name);
+  await input.press('Enter');
+  await security.customHeader(name).waitFor({ state: 'visible' });
+};
 
 /**
  * Open the AI pane of the Preferences dialog, optionally landing on a
