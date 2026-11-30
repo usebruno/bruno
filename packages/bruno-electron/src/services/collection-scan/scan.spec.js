@@ -811,6 +811,7 @@ describe('scanLocations', () => {
 
     it('builds the Windows prunes from the drive letters of the locations, without reading the mount table', async () => {
       const env = { SystemRoot: 'C:\\Windows' };
+      jest.spyOn(fsPromises, 'readdir').mockResolvedValue([]);
 
       await scan({
         locations: [{ id: 'c-drive', path: 'C:\\' }, { id: 'work', path: 'D:\\work' }, { id: 'more-work', path: 'D:\\more' }, { id: 'share', path: '\\\\server\\share' }],

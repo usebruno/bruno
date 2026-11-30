@@ -5,6 +5,7 @@ const AdmZip = require('adm-zip');
 const { readWorkspaceCollections, isWorkspaceZip } = require('./workspace-detection');
 
 const WORKSPACE_YML = 'opencollection: 1.0.0\ninfo:\n  name: Petstore\n  type: workspace\ncollections:\n';
+const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
 
 describe('workspace detection', () => {
   let tempDir;
@@ -14,6 +15,7 @@ describe('workspace detection', () => {
   });
 
   afterEach(() => {
+    Object.defineProperty(process, 'platform', originalPlatform);
     fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
@@ -30,6 +32,16 @@ describe('workspace detection', () => {
       const folderPath = folderWithWorkspaceFile(`${WORKSPACE_YML}  - name: Orders\n    path: collections/orders\n  - name: Gone\n    path: collections/gone\n`);
 
       expect(await readWorkspaceCollections(folderPath)).toEqual({ collectionPaths: [ordersPath], missingCollectionCount: 1 });
+    });
+
+    it('gives a collection path that workspace.yml stores with forward slashes in its Windows form on Windows', async () => {
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      const authPath = path.join(tempDir, 'shared', 'auth');
+      fs.mkdirSync(authPath, { recursive: true });
+      fs.writeFileSync(path.join(authPath, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Auth\n');
+      const folderPath = folderWithWorkspaceFile(`${WORKSPACE_YML}  - name: Auth\n    path: ${JSON.stringify(authPath.split(path.sep).join('/'))}\n`);
+
+      expect(await readWorkspaceCollections(folderPath)).toEqual({ collectionPaths: [path.win32.normalize(authPath)], missingCollectionCount: 0 });
     });
 
     it('treats a workspace whose collections cannot be listed as one without collections', async () => {

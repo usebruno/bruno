@@ -8,6 +8,8 @@ const { getUnopenableWorkspaceCollections, getWorkspaceCollections, validateWork
 const WORKSPACE_FILE_NAME = 'workspace.yml';
 const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;
 
+const getPathApi = () => (process.platform === 'win32' ? path.win32 : path.posix);
+
 const isWorkspaceFolder = async (folderPath) => {
   try {
     return validateWorkspaceConfig(yaml.load(await fs.readFile(path.join(folderPath, WORKSPACE_FILE_NAME), 'utf8')));
@@ -22,7 +24,7 @@ const readWorkspaceCollections = async (folderPath) => {
   }
   try {
     const workspaceCollections = getWorkspaceCollections(folderPath);
-    const collectionPaths = workspaceCollections.filter((collection) => !collection.notFoundLocally).map((collection) => collection.path);
+    const collectionPaths = workspaceCollections.filter((collection) => !collection.notFoundLocally).map((collection) => getPathApi().normalize(collection.path));
     const notClonedCount = workspaceCollections.length - collectionPaths.length;
     return { collectionPaths, missingCollectionCount: notClonedCount + getUnopenableWorkspaceCollections(folderPath).length };
   } catch (error) {
