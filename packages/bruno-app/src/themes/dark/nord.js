@@ -474,7 +474,7 @@ const nordTheme = {
   infoTip: {
     bg: colors.NORD1,
     border: colors.NORD3,
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)'
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {

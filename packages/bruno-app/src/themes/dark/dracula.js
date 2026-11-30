@@ -470,7 +470,7 @@ const draculaTheme = {
   infoTip: {
     bg: colors.BG_DARKER,
     border: colors.CURRENT_LINE,
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)'
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {
