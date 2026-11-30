@@ -8,6 +8,7 @@ import StyledTooltip from './StyledWrapper';
  * <Tooltip content="Save" shortcut="Cmd + S"><button>Save</button></Tooltip>
  * <Tooltip anchorId={inputId} content={error} delayShow={0} />
  * <Tooltip variant="rich" clickable content={<a href="#">Learn more</a>} />
+ * <Tooltip id="drag-handle" float arrow={false} content="Drag to resize" /> // follows the cursor
  */
 const Tooltip = ({
   children,
@@ -26,6 +27,7 @@ const Tooltip = ({
   hidden = false,
   isOpen,
   clickable = false,
+  float = false,
   className,
   'data-testid': dataTestId
 }) => {
@@ -68,6 +70,7 @@ const Tooltip = ({
           hidden={hidden}
           isOpen={isOpen}
           clickable={clickable}
+          float={float}
           positionStrategy="fixed"
           noArrow={!arrow}
           opacity={1}

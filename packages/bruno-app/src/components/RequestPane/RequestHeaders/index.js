@@ -337,7 +337,7 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
         : `collection “${sourceName}”`;
 
       return (
-        <Tooltip content={`Open headers in ${sourceLabel}`} className="inherited-header-source" place="top-end">
+        <Tooltip content={`Open headers in ${sourceLabel}`} className="inherited-header-source" place="top-end" offset={8}>
           <button
             type="button"
             aria-label={`Open headers in ${sourceLabel}`}
@@ -362,6 +362,8 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
         className="default-header-info"
         data-testid={`default-header-info-${row.name.toLowerCase()}`}
         place="top-end"
+        // The button has 4px padding around the icon, so this lands 8px from the icon, matching the inherited row.
+        offset={4}
       >
         <button
           type="button"

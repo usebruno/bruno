@@ -36,7 +36,7 @@ const StyledTooltip = styled(ReactTooltip)`
     color: ${(props) => props.theme.text};
     background-color: ${(props) => props.theme.infoTip.bg};
     border-radius: ${(props) => props.theme.border.radius.base};
-    box-shadow: ${(props) => props.theme.infoTip.boxShadow};
+    filter: ${(props) => (props.theme.infoTip.boxShadow === 'none' ? 'none' : `drop-shadow(${props.theme.infoTip.boxShadow})`)};
     ${(props) => variantStyles[props.$variant]}
   }
 
