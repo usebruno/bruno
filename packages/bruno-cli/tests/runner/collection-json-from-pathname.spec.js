@@ -235,6 +235,20 @@ describe('create collection json from pathname', () => {
       fs.rmSync(collectionPathname, { recursive: true, force: true });
     }
   });
+
+  it('does not read collection.bru when it is listed in the ignore config', () => {
+    const collectionPathname = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-ignore-'));
+    fs.writeFileSync(path.join(collectionPathname, 'bruno.json'), JSON.stringify({ version: '1', name: 'Ignore', type: 'collection', ignore: ['collection.bru'] }));
+    fs.writeFileSync(path.join(collectionPathname, 'collection.bru'), 'headers {\n  x-ignored: true\n}\n');
+
+    try {
+      const c = createCollectionJsonFromPathname(collectionPathname);
+
+      expect(c.root).toEqual({});
+    } finally {
+      fs.rmSync(collectionPathname, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('getCollectionFormat', () => {

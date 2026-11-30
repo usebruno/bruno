@@ -18,6 +18,14 @@ const getCollectionFormat = (collectionPath) => {
   return null;
 };
 
+const createIgnoreMatcher = (collectionPath, brunoConfig) => {
+  const ignores = (brunoConfig?.ignore || []).filter((pattern) => typeof pattern === 'string').map((pattern) => pattern.replace(/\\/g, '/').replace(/\/+$/, '')).filter(Boolean);
+  return (filePath) => {
+    const relativePath = path.relative(collectionPath, filePath).split(path.sep).join('/');
+    return ignores.some((pattern) => relativePath === pattern || relativePath.startsWith(`${pattern}/`));
+  };
+};
+
 const getCollectionConfig = (collectionPath, format) => {
   if (format === 'yml') {
     const content = fs.readFileSync(path.join(collectionPath, 'opencollection.yml'), 'utf8');
@@ -26,7 +34,8 @@ const getCollectionConfig = (collectionPath, format) => {
   }
   const brunoConfig = JSON.parse(fs.readFileSync(path.join(collectionPath, 'bruno.json'), 'utf8'));
   const collectionBruPath = path.join(collectionPath, 'collection.bru');
-  const collectionRoot = fs.existsSync(collectionBruPath)
+  const isIgnored = createIgnoreMatcher(collectionPath, brunoConfig);
+  const collectionRoot = fs.existsSync(collectionBruPath) && !isIgnored(collectionBruPath)
     ? parseCollection(fs.readFileSync(collectionBruPath, 'utf8'), { format: 'bru' })
     : {};
   return { brunoConfig, collectionRoot };
@@ -48,11 +57,7 @@ const createCollectionJsonFromPathname = (collectionPath) => {
   const { brunoConfig, collectionRoot } = getCollectionConfig(collectionPath, format);
   const { ext, collectionFile, folderFile } = FORMAT_CONFIG[format];
   const environmentsPath = path.join(collectionPath, 'environments');
-  const ignores = (brunoConfig?.ignore || []).filter((pattern) => typeof pattern === 'string').map((pattern) => pattern.replace(/\\/g, '/').replace(/\/+$/, '')).filter(Boolean);
-  const isIgnored = (filePath) => {
-    const relativePath = path.relative(collectionPath, filePath).split(path.sep).join('/');
-    return ignores.some((pattern) => relativePath === pattern || relativePath.startsWith(`${pattern}/`));
-  };
+  const isIgnored = createIgnoreMatcher(collectionPath, brunoConfig);
 
   const traverse = (currentPath) => {
     if (currentPath.includes('node_modules')) return [];
