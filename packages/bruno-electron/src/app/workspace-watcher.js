@@ -16,7 +16,7 @@ const {
   getMockServerUid,
   invalidateMockServerFile,
   removeMockServerFileFromCache
-} = require('@usebruno/mock');
+} = require('@usebruno/mock-server');
 
 const environmentSecretsStore = new EnvironmentSecretsStore();
 

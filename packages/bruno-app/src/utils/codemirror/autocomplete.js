@@ -1,195 +1,9 @@
 import { mockDataFunctions } from '@usebruno/common';
-import { GRPC_API_HINTS } from 'utils/codemirror/grpcAutocompleteHints';
 import { AUTOCOMPLETE_SCOPES, AUTOCOMPLETE_TRIGGER, SCOPE_LABEL } from 'utils/common/constants';
 import { SCOPE_ICON } from 'utils/codemirror/scopeIcons';
+import { HINT_ROOTS, getApiEntries, getHintTexts, isEmptyCallBefore, renderApiDoc } from 'utils/codemirror/scriptApi';
 
 const CodeMirror = require('codemirror');
-
-// Static API hints - Bruno JavaScript API (subgrouped by category)
-const STATIC_API_HINTS = {
-  req: [
-    'req',
-    'req.url',
-    'req.method',
-    'req.headers',
-    'req.body',
-    'req.timeout',
-    'req.getUrl()',
-    'req.setUrl(url)',
-    'req.getHost()',
-    'req.getPath()',
-    'req.getQueryString()',
-    'req.getMethod()',
-    'req.getAuthMode()',
-    'req.setMethod(method)',
-    'req.getHeader(name)',
-    'req.getHeaders()',
-    'req.setHeader(name, value)',
-    'req.setHeaders(data)',
-    'req.deleteHeader(name)',
-    'req.deleteHeaders(data)',
-    'req.getBody()',
-    'req.setBody(data)',
-    'req.setMaxRedirects(maxRedirects)',
-    'req.getTimeout()',
-    'req.setTimeout(timeout)',
-    'req.getExecutionMode()',
-    'req.getName()',
-    'req.getPathParams()',
-    'req.getTags()',
-    'req.disableParsingResponseJson()',
-    'req.onFail(function(err) {})',
-    'req.headerList',
-    'req.headerList.get(name)',
-    'req.headerList.one(name)',
-    'req.headerList.all()',
-    'req.headerList.count()',
-    'req.headerList.has(name)',
-    'req.headerList.has(name, value)',
-    'req.headerList.find(fn)',
-    'req.headerList.filter(fn)',
-    'req.headerList.indexOf(item)',
-    'req.headerList.each(fn)',
-    'req.headerList.map(fn)',
-    'req.headerList.reduce(fn, initialValue)',
-    'req.headerList.toObject()',
-    'req.headerList.toString()',
-    'req.headerList.toJSON()',
-    'req.headerList.add(headerObj)',
-    'req.headerList.upsert(headerObj)',
-    'req.headerList.remove(predicate)',
-    'req.headerList.clear()',
-    'req.headerList.populate(items)',
-    'req.headerList.repopulate(items)',
-    'req.headerList.assimilate(source, prune)'
-  ],
-  res: [
-    'res',
-    'res.status',
-    'res.statusText',
-    'res.headers',
-    'res.body',
-    'res.responseTime',
-    'res.url',
-    'res.getStatus()',
-    'res.getStatusText()',
-    'res.getHeader(name)',
-    'res.getHeaders()',
-    'res.getBody()',
-    'res.setBody(data)',
-    'res.getResponseTime()',
-    'res.getSize()',
-    'res.getSize().header',
-    'res.getSize().body',
-    'res.getSize().total',
-    'res.getUrl()',
-    'res.headerList',
-    'res.headerList.get(name)',
-    'res.headerList.one(name)',
-    'res.headerList.all()',
-    'res.headerList.count()',
-    'res.headerList.has(name)',
-    'res.headerList.has(name, value)',
-    'res.headerList.find(fn)',
-    'res.headerList.filter(fn)',
-    'res.headerList.indexOf(item)',
-    'res.headerList.each(fn)',
-    'res.headerList.map(fn)',
-    'res.headerList.reduce(fn, initialValue)',
-    'res.headerList.toObject()',
-    'res.headerList.toString()',
-    'res.headerList.toJSON()'
-  ],
-  bru: [
-    'bru',
-    'bru.cwd()',
-    'bru.getEnvName()',
-    'bru.getProcessEnv(key)',
-    'bru.hasEnvVar(key)',
-    'bru.getEnvVar(key)',
-    'bru.getFolderVar(key)',
-    'bru.getCollectionVar(key)',
-    'bru.setCollectionVar(key, value)',
-    'bru.hasCollectionVar(key)',
-    'bru.deleteCollectionVar(key)',
-    'bru.deleteAllCollectionVars()',
-    'bru.getAllCollectionVars()',
-    'bru.setEnvVar(key, value)',
-    'bru.deleteEnvVar(key)',
-    'bru.getAllEnvVars()',
-    'bru.deleteAllEnvVars()',
-    'bru.hasVar(key)',
-    'bru.getVar(key)',
-    'bru.setVar(key,value)',
-    'bru.deleteVar(key)',
-    'bru.deleteAllVars()',
-    'bru.getAllVars()',
-    'bru.setNextRequest(requestName)',
-    'bru.getRequestVar(key)',
-    'bru.runRequest(requestPathName)',
-    'bru.sendRequest(requestConfig)',
-    'bru.sendRequest(requestConfig, callback)',
-    'bru.getAssertionResults()',
-    'bru.getTestResults()',
-    'bru.sleep(ms)',
-    'bru.getCollectionName()',
-    'bru.isSafeMode()',
-    'bru.getOauth2CredentialVar(key)',
-    'bru.hasGlobalEnvVar(key)',
-    'bru.getGlobalEnvVar(key)',
-    'bru.setGlobalEnvVar(key, value)',
-    'bru.deleteGlobalEnvVar(key)',
-    'bru.getAllGlobalEnvVars()',
-    'bru.deleteAllGlobalEnvVars()',
-    'bru.runner',
-    'bru.runner.setNextRequest(requestName)',
-    'bru.runner.skipRequest()',
-    'bru.runner.stopExecution()',
-    'bru.interpolate(str)',
-    'bru.cookies',
-    'bru.cookies.get(name)',
-    'bru.cookies.has(name)',
-    'bru.cookies.has(name, value)',
-    'bru.cookies.one(name)',
-    'bru.cookies.all()',
-    'bru.cookies.count()',
-    'bru.cookies.idx(index)',
-    'bru.cookies.indexOf(item)',
-    'bru.cookies.find(fn)',
-    'bru.cookies.filter(fn)',
-    'bru.cookies.each(fn)',
-    'bru.cookies.map(fn)',
-    'bru.cookies.reduce(fn, initialValue)',
-    'bru.cookies.toObject()',
-    'bru.cookies.toString()',
-    'bru.cookies.add(cookieObj)',
-    'bru.cookies.upsert(cookieObj)',
-    'bru.cookies.remove(name)',
-    'bru.cookies.delete(name)',
-    'bru.cookies.clear()',
-    'bru.cookies.jar()',
-    'bru.cookies.jar().getCookie(url, name, callback)',
-    'bru.cookies.jar().getCookies(url, callback)',
-    'bru.cookies.jar().setCookie(url, name, value, callback)',
-    'bru.cookies.jar().setCookie(url, cookieObject, callback)',
-    'bru.cookies.jar().setCookies(url, cookiesArray, callback)',
-    'bru.cookies.jar().clear(callback)',
-    'bru.cookies.jar().deleteCookies(url, callback)',
-    'bru.cookies.jar().deleteCookie(url, name, callback)',
-    'bru.cookies.jar().hasCookie(url, name, callback)',
-    'bru.utils',
-    'bru.utils.minifyJson(json)',
-    'bru.utils.minifyXml(xml)',
-    'bru.resetOauth2Credential(credentialId)'
-  ],
-  ...GRPC_API_HINTS
-};
-
-// The values `showHintsFor` accepts.
-const HINT_GROUPS = Object.keys(STATIC_API_HINTS);
-
-// The globals every hint starts with.
-const HINT_ROOTS = ['bru', 'req', 'res'];
 
 // Mock data functions - prefixed with $
 const MOCK_DATA_HINTS = Object.keys(mockDataFunctions).map((key) => `$${key}`);
@@ -219,8 +33,8 @@ const VARIABLE_SCOPE_DISPLAY_ORDER = [
   AUTOCOMPLETE_SCOPES.REQUEST,
   AUTOCOMPLETE_SCOPES.RUNTIME,
   AUTOCOMPLETE_SCOPES.PROCESS_ENV,
-  AUTOCOMPLETE_SCOPES.DYNAMIC,
-  AUTOCOMPLETE_SCOPES.OAUTH2
+  AUTOCOMPLETE_SCOPES.OAUTH2,
+  AUTOCOMPLETE_SCOPES.DYNAMIC
 ];
 
 /**
@@ -331,14 +145,13 @@ const transformScopedVariablesToHints = (scopedVariables = []) => {
  * Add API hints to categorized hints based on showHintsFor configuration
  * @param {Set} apiHints - Set to add API hints to
  * @param {string[]} showHintsFor - Array of hint groups to show
+ * @param {string} scriptType - The editor's script
  */
-const addApiHintsToSet = (apiHints, showHintsFor) => {
-  HINT_GROUPS.forEach((group) => {
-    if (showHintsFor.includes(group)) {
-      STATIC_API_HINTS[group].forEach((hint) => {
-        generateProgressiveHints(hint).forEach((h) => apiHints.add(h));
-      });
-    }
+const addApiHintsToSet = (apiHints, showHintsFor, scriptType) => {
+  getApiEntries(showHintsFor, scriptType).forEach((entry) => {
+    getHintTexts(entry).forEach((hint) => {
+      generateProgressiveHints(hint).forEach((h) => apiHints.add(h));
+    });
   });
 };
 
@@ -405,7 +218,7 @@ const buildCategorizedHintsList = (allVariables = {}, anywordAutocompleteHints =
   const showHintsFor = options.showHintsFor || [];
 
   // Add different types of hints
-  addApiHintsToSet(categorizedHints.api, showHintsFor);
+  addApiHintsToSet(categorizedHints.api, showHintsFor, options.scriptType);
   addVariableHintsToSet(categorizedHints.variables, allVariables, variableScopes);
   addCustomHintsToSet(categorizedHints.anyword, anywordAutocompleteHints);
 
@@ -512,7 +325,8 @@ const determineWordContext = (word) => {
 };
 
 /**
- * Extract word from current line with boundaries
+ * Extract word from current line with boundaries. Zero-argument calls stay in the word
+ * (`bru.cookies.jar().get`), so members of a call's result complete from its API root.
  * @param {string} currentLine - The current line content
  * @param {number} cursorPosition - Current cursor position
  * @returns {Object|null} Word information or null if no word found
@@ -524,8 +338,10 @@ const extractWordFromLine = (currentLine, cursorPosition) => {
   while (end < currentLine.length && WORD_PATTERN.test(currentLine.charAt(end))) {
     ++end;
   }
-  while (start && WORD_PATTERN.test(currentLine.charAt(start - 1))) {
-    --start;
+  while (start) {
+    if (WORD_PATTERN.test(currentLine.charAt(start - 1))) --start;
+    else if (isEmptyCallBefore(currentLine, start)) start -= 2;
+    else break;
   }
 
   if (start === end) {
@@ -714,7 +530,7 @@ const getAllowedHintsByContext = (categorizedHints, context, showHintsFor) => {
   if (context === 'variables' && showHintsFor.includes('variables')) {
     allowedHints = [...categorizedHints.variables];
   } else if (context === 'api') {
-    const hasApiHints = showHintsFor.some((group) => HINT_GROUPS.includes(group));
+    const hasApiHints = showHintsFor.some((group) => HINT_ROOTS.includes(group));
     if (hasApiHints) {
       allowedHints = [...categorizedHints.api];
     }
@@ -755,21 +571,6 @@ const filterHintsByContext = (categorizedHints, currentWord, context, showHintsF
   return hintParts.slice(0, 50);
 };
 
-// truncate after this length
-const MAX_HINT_LABEL_CHARS = 46;
-
-/**
- * @param {string} text - The full hint label
- * @returns {string} `text` unchanged if it already fits, otherwise cut down
- *   and suffixed with a literal "..." so a truncated name is unambiguous.
- */
-const truncateHintLabel = (text) => {
-  if (!text || text.length <= MAX_HINT_LABEL_CHARS) {
-    return text;
-  }
-  return `${text.slice(0, MAX_HINT_LABEL_CHARS - 3)}...`;
-};
-
 /**
  * @param {HTMLLIElement} li - hint's list item element, provided by CodeMirror
  * @param {Object} self - show-hint widget instance (unused here)
@@ -787,11 +588,16 @@ const renderVariableHint = (li, self, completion) => {
   const label = document.createElement('span');
   label.className = 'CodeMirror-hint-variable-name';
   label.setAttribute('data-testid', 'autocomplete-variable-name');
-  label.textContent = truncateHintLabel(fullName);
-  // Only when cut off: a title on the label would otherwise cover the row-level scope tooltip below.
-  if (label.textContent !== fullName) {
-    label.title = fullName;
-  }
+  label.textContent = fullName;
+  // Show the full name on hover only when the label is cut off
+  label.addEventListener('mouseenter', () => {
+    // An empty title would also hide the row-level scope tooltip, so remove the attribute instead
+    if (label.scrollWidth > label.clientWidth) {
+      label.title = fullName;
+    } else {
+      label.removeAttribute('title');
+    }
+  });
 
   li.innerHTML = '';
   li.classList.add('CodeMirror-hint-variable');
@@ -814,22 +620,28 @@ const renderVariableHint = (li, self, completion) => {
  * @param {string} hint - The segment being suggested, e.g. `FOO`
  * @param {string} pathPrefix - The path typed so far, including the last dot, e.g. `process.env.`
  * @param {Object} variableScopes - Maps variable names to their scopes
- * @param {string} closingSuffix - Any closing braces that still need to be added
+ * @param {string} closingBraces - Any closing braces that still need to be added after a final name
  * @returns {Object|null} The hint object, or null if this isn't part of a `process.env` path
  */
-const createProcessEnvSegmentHint = (hint, pathPrefix, variableScopes, closingSuffix) => {
+const createProcessEnvSegmentHint = (hint, pathPrefix, variableScopes, closingBraces) => {
   const fullPath = `${pathPrefix}${hint}`;
 
   // This is an actual environment variable, e.g. `process.env.FOO`.
   // Complete it and add any missing closing braces.
   if (variableScopes[fullPath] === AUTOCOMPLETE_SCOPES.PROCESS_ENV) {
-    return { text: `${hint}${closingSuffix}`, displayText: hint, scope: AUTOCOMPLETE_SCOPES.PROCESS_ENV, render: renderVariableHint };
+    return { text: `${hint}${closingBraces}`, displayText: hint, scope: AUTOCOMPLETE_SCOPES.PROCESS_ENV, render: renderVariableHint };
   }
 
   // `process` and `process.env` are just intermediate parts of the path.
-  // Don't add closing braces yet, since the user still needs to continue typing.
+  // Don't add closing braces, add the dot and keep the list open for the next segment.
   if (isProcessEnvPath(fullPath)) {
-    return { text: hint, displayText: hint, scope: AUTOCOMPLETE_SCOPES.PROCESS_ENV, render: renderVariableHint };
+    return {
+      text: `${hint}.`,
+      displayText: hint,
+      scope: AUTOCOMPLETE_SCOPES.PROCESS_ENV,
+      render: renderVariableHint,
+      hasMoreSegments: true
+    };
   }
 
   return null;
@@ -846,16 +658,22 @@ const createProcessEnvSegmentHint = (hint, pathPrefix, variableScopes, closingSu
  * @returns {Object} Hint object with list and positions
  */
 const createVariableHintList = (filteredHints, from, to, variableScopes = {}, textAfterCursor = '', word = '') => {
-  const closingSuffix = '}'.repeat(countMissingClosingBraces(textAfterCursor));
+  const closingBracesAtCursor = '}'.repeat(countMissingClosingBraces(textAfterCursor));
 
   const wordStart = { line: to.line, ch: to.ch - word.length };
 
-  // The cursor can sit in the middle of a name (`{{my.ap|i.host}}`). A hint that replaces the whole
-  // word must also swallow the rest of that name, otherwise `i.host}}` is left behind after the
-  // inserted text. Closing braces are then counted from what follows the name, not the cursor.
-  const nameTail = (textAfterCursor || '').match(NAME_TAIL_PATTERN)[0];
-  const nameEnd = { line: to.line, ch: to.ch + nameTail.length };
-  const fullReplaceSuffix = '}'.repeat(countMissingClosingBraces((textAfterCursor || '').slice(nameTail.length)));
+  // When the cursor is inside a variable (e.g. `{{my.ap|i.host}}`), replace the
+  // remaining name to avoid leaving trailing characters behind.
+  // Only replace names followed by `}}`; otherwise, leave the text untouched.
+
+  const remainingName = textAfterCursor.match(NAME_TAIL_PATTERN)[0];
+  const hasClosingBraces = textAfterCursor.startsWith('}}', remainingName.length);
+  const nameToReplace = hasClosingBraces ? remainingName : '';
+
+  const replaceEnd = { line: to.line, ch: to.ch + nameToReplace.length };
+
+  // Counted after the replaced name: only braces that follow the name being overwritten are reusable.
+  const closingBracesAfterName = '}'.repeat(countMissingClosingBraces(textAfterCursor.slice(nameToReplace.length)));
 
   const lowerWord = word.toLowerCase();
   const containsWord = (name) => name.toLowerCase().includes(lowerWord);
@@ -866,8 +684,10 @@ const createVariableHintList = (filteredHints, from, to, variableScopes = {}, te
     const scope = variableScopes[hint];
 
     if (!scope) {
-      const processEnvHint = createProcessEnvSegmentHint(hint, pathPrefix, variableScopes, closingSuffix);
+      const processEnvHint = createProcessEnvSegmentHint(hint, pathPrefix, variableScopes, closingBracesAfterName);
       if (processEnvHint) {
+        processEnvHint.from = from;
+        processEnvHint.to = replaceEnd;
         return processEnvHint;
       }
     }
@@ -877,7 +697,7 @@ const createVariableHintList = (filteredHints, from, to, variableScopes = {}, te
     }
 
     const hintObject = {
-      text: `${hint}${closingSuffix}`,
+      text: `${hint}${closingBracesAtCursor}`,
       displayText: hint,
       scope,
       render: renderVariableHint
@@ -885,9 +705,9 @@ const createVariableHintList = (filteredHints, from, to, variableScopes = {}, te
 
     // If the current word is a substring of the hint, replace the entire word with the hint.
     if (containsWord(hint)) {
-      hintObject.text = `${hint}${fullReplaceSuffix}`;
+      hintObject.text = `${hint}${closingBracesAfterName}`;
       hintObject.from = wordStart;
-      hintObject.to = nameEnd;
+      hintObject.to = replaceEnd;
     }
 
     return hintObject;
@@ -914,7 +734,13 @@ const createSingleBraceVariableHintList = (filteredHints, from, to, variableScop
   const hintList = filteredHints.map((hint) => {
     const scope = variableScopes[hint];
     if (!scope && isProcessEnvPath(hint)) {
-      return { text: `{${hint}`, displayText: hint, scope: AUTOCOMPLETE_SCOPES.PROCESS_ENV, render: renderVariableHint };
+      return {
+        text: `{${hint}.`,
+        displayText: hint,
+        scope: AUTOCOMPLETE_SCOPES.PROCESS_ENV,
+        render: renderVariableHint,
+        hasMoreSegments: true
+      };
     }
     if (!scope || !SCOPE_ICON[scope]) {
       return { text: `{${hint}`, displayText: hint };
@@ -947,6 +773,105 @@ const createStandardHintList = (filteredHints, from, to) => {
     from,
     to
   };
+};
+
+/**
+ * Renders an API hint row: the hint text, then the member's summary.
+ * @param {HTMLElement} element - The row
+ * @param {Object} data - The hint list
+ * @param {Object} completion - The hint
+ */
+const renderApiHint = (element, data, completion) => {
+  element.classList.add('CodeMirror-hint-api');
+  element.setAttribute('data-testid', 'autocomplete-api-item');
+
+  const name = document.createElement('span');
+  name.className = 'CodeMirror-hint-api-name';
+  name.setAttribute('data-testid', 'autocomplete-api-name');
+  name.textContent = completion.displayText;
+  element.appendChild(name);
+
+  if (completion.entry.summary) {
+    const summary = document.createElement('span');
+    summary.className = 'CodeMirror-hint-api-summary';
+    summary.setAttribute('data-testid', 'autocomplete-api-summary');
+    summary.textContent = completion.entry.summary;
+    element.appendChild(summary);
+  }
+};
+
+const DETAILS_GAP_PX = 4;
+
+/**
+ * Places the detail panel beside the hint list, on the right when it fits, level with the row.
+ * @param {HTMLElement} panel
+ * @param {HTMLElement} row - The highlighted hint row
+ */
+const positionDetailsPanel = (panel, row) => {
+  const list = row.parentNode.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  const fitsRight = list.right + DETAILS_GAP_PX + panel.offsetWidth <= window.innerWidth;
+  const left = fitsRight ? list.right + DETAILS_GAP_PX : list.left - DETAILS_GAP_PX - panel.offsetWidth;
+  const top = Math.min(rowBox.top, window.innerHeight - panel.offsetHeight - DETAILS_GAP_PX);
+
+  panel.style.left = `${Math.max(0, left)}px`;
+  panel.style.top = `${Math.max(0, top)}px`;
+};
+
+/**
+ * Shows the docs of the highlighted API hint in a panel beside the hint list, for as long as the
+ * list is open. A mousedown on the panel keeps the editor focused, so show-hint doesn't close the
+ * list, and the panel with it, before a click on its docs link lands.
+ * @param {Object} hintResult - The `{ list, from, to }` object handed to `showHint`
+ */
+const attachApiDetailsPanel = (hintResult) => {
+  let panel = null;
+
+  const hidePanel = () => {
+    panel?.remove();
+    panel = null;
+  };
+
+  CodeMirror.on(hintResult, 'select', (completion, row) => {
+    hidePanel();
+    if (!completion?.entry || !row?.parentNode) return;
+
+    panel = document.createElement('div');
+    panel.className = 'CodeMirror-hint-details';
+    panel.setAttribute('data-testid', 'autocomplete-hint-details');
+    panel.addEventListener('mousedown', (event) => event.preventDefault());
+    panel.appendChild(renderApiDoc(completion.entry));
+    document.body.appendChild(panel);
+    positionDetailsPanel(panel, row);
+  });
+  CodeMirror.on(hintResult, 'close', hidePanel);
+};
+
+/**
+ * Create the hint list for the API context. A hint that names a documented member is rendered with
+ * its summary, and its docs show beside the list while it is highlighted.
+ * @param {string[]} filteredHints - Filtered hints: segments after `word`'s last dot, or whole hints
+ * @param {string} word - The word being completed
+ * @param {Object} from - Start position
+ * @param {Object} to - End position
+ * @param {string[]} showHintsFor - Allowed hint types
+ * @param {string} scriptType - The editor's script
+ * @returns {Object} Hint object with list and positions
+ */
+const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptType) => {
+  const entriesByHint = new Map(
+    getApiEntries(showHintsFor, scriptType).flatMap((entry) => getHintTexts(entry).map((hint) => [hint, entry]))
+  );
+  const prefix = word.slice(0, word.lastIndexOf('.') + 1);
+
+  const list = filteredHints.map((hint) => {
+    const entry = entriesByHint.get(hint) || entriesByHint.get(`${prefix}${hint}`);
+    return entry ? { text: hint, displayText: hint, entry, render: renderApiHint } : hint;
+  });
+
+  const hintResult = { list, from, to };
+  attachApiDetailsPanel(hintResult);
+  return hintResult;
 };
 
 /**
@@ -1005,7 +930,7 @@ export const getAutoCompleteHints = (cm, allVariables = {}, anywordAutocompleteH
     return null;
   }
 
-  // OFF: typing never opens the variable list (Ctrl+Space forces SINGLE_BRACE, so it still does)
+  // OFF: typing never opens the variable list (the Trigger Autocomplete shortcut forces SINGLE_BRACE, so it still does)
   if (context === 'variables' && getTriggerMode(options) === AUTOCOMPLETE_TRIGGER.OFF) {
     return null;
   }
@@ -1024,10 +949,39 @@ export const getAutoCompleteHints = (cm, allVariables = {}, anywordAutocompleteH
     const cursor = cm.getCursor();
     const textAfterCursor = cm.getLine(cursor.line).slice(cursor.ch);
 
-    if (isSingleBrace) {
-      return createSingleBraceVariableHintList(filteredHints, from, to, categorizedHints.variableScopes, textAfterCursor);
-    }
-    return createVariableHintList(filteredHints, from, to, categorizedHints.variableScopes, textAfterCursor, word);
+    const hintList = isSingleBrace
+      ? createSingleBraceVariableHintList(filteredHints, from, to, categorizedHints.variableScopes, textAfterCursor)
+      : createVariableHintList(filteredHints, from, to, categorizedHints.variableScopes, textAfterCursor, word);
+
+    // Reopen autocomplete for incomplete variable names (e.g. `process` → `process.`)
+    // so users can continue selecting the next segment.
+    CodeMirror.on(hintList, 'pick', (completion) => {
+      if (!completion.hasMoreSegments) {
+        return;
+      }
+
+      // Preserve the current popup's closing characters.
+      const closeCharacters = cm.state.completionActive?.options.closeCharacters;
+
+      // Wait for show-hint to close the current popup before opening the next one.
+      setTimeout(() => {
+        const nextHints = getAutoCompleteHints(cm, allVariables, anywordAutocompleteHints, options);
+        if (!nextHints) {
+          return;
+        }
+
+        cm.showHint({ hint: () => nextHints, completeSingle: false, closeCharacters });
+
+        // Prevent the keyup handler from reopening autocomplete for the same change.
+        cm._brunoLastAutocompleteChangeGeneration = cm.changeGeneration();
+      }, 0);
+    });
+
+    return hintList;
+  }
+
+  if (context === 'api') {
+    return createApiHintList(filteredHints, word, from, to, showHintsFor, options.scriptType);
   }
 
   return createStandardHintList(filteredHints, from, to);
@@ -1050,7 +1004,7 @@ const handleClickForAutocomplete = (cm, options) => {
   let allHints = [];
 
   // Add API hints if enabled
-  const hasApiHints = showHintsFor.some((group) => HINT_GROUPS.includes(group));
+  const hasApiHints = showHintsFor.some((group) => HINT_ROOTS.includes(group));
   if (hasApiHints) {
     allHints = [...allHints, ...categorizedHints.api];
   }
@@ -1100,8 +1054,8 @@ const handleKeyupForAutocomplete = (cm, event, options) => {
   }
 
   const changeGeneration = cm.changeGeneration();
-  // Ctrl+Space shortcut fires our manual trigger on keydown, but releasing those two physical keys
-  // fires the keyup event. Skip for those.
+  // The Trigger Autocomplete shortcut fires our manual trigger on keydown, but releasing its two physical
+  // keys fires the keyup event. Skip for those.
   if (changeGeneration === cm._brunoLastAutocompleteChangeGeneration) {
     return;
   }
@@ -1129,7 +1083,7 @@ const TRIGGER_CLOSE_CHARACTERS = /[\s()\[\];:>,]/;
 
 /**
  * Manually (re)trigger autocomplete at the current caret position. invoked by the
- * Ctrl+Space shortcut (HotkeysProvider).
+ * Trigger Autocomplete shortcut (HotkeysProvider): Option+Space on macOS, Ctrl+Space elsewhere.
  *
  * @param {Object} cm - CodeMirror editor instance
  * @param {Object} options - The same options object passed to setupAutoComplete
@@ -1208,6 +1162,15 @@ export const setupAutoComplete = (editor, options = {}) => {
 
   editor.on('keyup', keyupHandler);
 
+  const keydownHandler = (cm, event) => {
+    if (event.key === 'Escape' && cm.state.completionActive) {
+      event.stopPropagation();
+      cm.state.completionActive.close();
+    }
+  };
+
+  editor.on('keydown', keydownHandler);
+
   const clickHandler = (cm) => {
     // Only show hints on click if the option is enabled and there's no active completion
     if (options.showHintsOnClick) {
@@ -1220,20 +1183,24 @@ export const setupAutoComplete = (editor, options = {}) => {
     editor.on('mousedown', clickHandler);
   }
 
-  // Manual trigger, invoked by the global Ctrl+Space shortcut (HotkeysProvider).
+  // Manual trigger, invoked by the global Trigger Autocomplete shortcut (HotkeysProvider).
   editor.brunoTriggerAutocomplete = () => triggerAutocompleteAtCaret(editor, options);
 
   return () => {
     editor.off('keyup', keyupHandler);
+    editor.off('keydown', keydownHandler);
     if (options.showHintsOnClick) {
       editor.off('mousedown', clickHandler);
     }
+    // The dropdown is on `document.body`, outside the editor, and normally closes when the editor blurs.
+    // editor that is unmounted while focused (e.g. a modal closing) never blurs, so close it here.
+    editor.state.completionActive?.close();
     delete editor.brunoTriggerAutocomplete;
   };
 };
 
 // Exported for testing
-export { extractNextSegmentSuggestions, WORD_PATTERN, buildSingleBraceInsertText, truncateHintLabel };
+export { extractNextSegmentSuggestions, WORD_PATTERN, buildSingleBraceInsertText };
 
 // Initialize autocomplete command if not already present
 if (!CodeMirror.commands.autocomplete) {

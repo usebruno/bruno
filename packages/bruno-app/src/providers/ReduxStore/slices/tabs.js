@@ -5,6 +5,7 @@ import last from 'lodash/last';
 import { uuid } from 'utils/common';
 import { isActiveTab as checkIsActiveTab, deserializeTab } from 'utils/snapshot';
 import { API_SPEC_TAB_TYPE, isApiSpecTabForPathname } from 'utils/api-specs';
+import { normalizeMockTabType } from 'utils/mock-server/mock-tab-type';
 
 // todo: errors should be tracked in each slice and displayed as toasts
 
@@ -25,10 +26,6 @@ const initialState = {
   recentlyClosedTabs: [], // LIFO stack of closed tabs, grouped by collection
   sidebarRevealRequest: null
 };
-
-const normalizeMockTabType = (type) => (
-  type === 'mock-server-dashboard' || type === 'mocker' ? 'mock-server' : type
-);
 
 const findMockServerTab = (tabs, mockServerUid) => find(tabs, (tab) => (
   normalizeMockTabType(tab.type) === 'mock-server' && tab.mockServerUid === mockServerUid
@@ -206,6 +203,7 @@ export const tabsSlice = createSlice({
         tableColumnWidths: {},
         scriptPaneTab: null,
         docsEditing: false,
+        docsMarkdownMode: false,
         ...(uid ? { folderUid: uid } : {}),
         preview: preview !== undefined
           ? preview
@@ -334,6 +332,13 @@ export const tabsSlice = createSlice({
 
       if (tab) {
         tab.docsEditing = action.payload.docsEditing;
+      }
+    },
+    updateDocsMarkdownMode: (state, action) => {
+      const tab = find(state.tabs, (t) => t.uid === action.payload.uid);
+
+      if (tab) {
+        tab.docsMarkdownMode = action.payload.docsMarkdownMode;
       }
     },
     updateGqlDocsOpen: (state, action) => {
@@ -499,12 +504,25 @@ export const tabsSlice = createSlice({
         console.error('Tab not found!');
       }
     },
-    // One-shot "just created" flag for response-example tabs — cleared after ResponseExample mounts.
-    clearOpenInEditMode: (state, action) => {
-      const tab = find(state.tabs, (t) => t.uid === action.payload.uid);
+    // `openInEditMode` on a response-example tab is the live edit-mode state of that example.
+    setExampleEditMode: (state, action) => {
+      const { uid, editMode } = action.payload;
+      const tab = find(state.tabs, (t) => t.uid === uid);
       if (tab) {
-        delete tab.openInEditMode;
+        if (editMode) {
+          tab.openInEditMode = true;
+        } else {
+          delete tab.openInEditMode;
+        }
       }
+    },
+    clearExampleEditModesForItems: (state, action) => {
+      const { itemUids } = action.payload;
+      state.tabs.forEach((tab) => {
+        if (tab.openInEditMode && itemUids.includes(tab.itemUid)) {
+          delete tab.openInEditMode;
+        }
+      });
     },
     collapseRequestPane: (state, action) => {
       const tab = find(state.tabs, (t) => t.uid === action.payload.uid);
@@ -661,6 +679,10 @@ export const tabsSlice = createSlice({
 
       state.tabs.push(tab);
       state.activeTabUid = tab.uid;
+    },
+    removeRecentlyClosedTabs: (state, action) => {
+      const { tabUids } = action.payload;
+      state.recentlyClosedTabs = state.recentlyClosedTabs.filter((tab) => !tabUids.includes(tab.uid));
     }
   }
 });
@@ -680,6 +702,7 @@ export const {
   updateResponseFilter,
   updateResponseFilterExpanded,
   updateDocsEditing,
+  updateDocsMarkdownMode,
   updateGqlDocsOpen,
   updateTableColumnWidths,
   updateScriptPaneTab,
@@ -691,7 +714,8 @@ export const {
   closeTabs,
   closeAllCollectionTabs,
   makeTabPermanent,
-  clearOpenInEditMode,
+  setExampleEditMode,
+  clearExampleEditModesForItems,
   collapseRequestPane,
   collapseResponsePane,
   expandRequestPane,
@@ -702,6 +726,7 @@ export const {
   updateTabState,
   setTabAppPreview,
   reopenLastClosedTab,
+  removeRecentlyClosedTabs,
   updateQueryBuilderOpen,
   updateQueryBuilderWidth,
   updateVariablesPaneOpen,

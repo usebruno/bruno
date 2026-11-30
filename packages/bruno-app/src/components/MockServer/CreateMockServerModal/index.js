@@ -9,7 +9,8 @@ import Modal from 'components/Modal';
 import Button from 'ui/Button';
 import { normalizePath } from 'utils/common/path';
 import { areItemsLoading, getWorkspaceCollections } from 'utils/collections';
-import { matchLoadedApiSpecs } from 'components/Sidebar/ApiSpecs/matchLoadedApiSpecs';
+import useWorkspaceApiSpecs from 'hooks/useWorkspaceApiSpecs';
+import { getSpecLabel } from 'utils/api-specs';
 import { mountCollection } from 'providers/ReduxStore/slices/collections/actions';
 import {
   generateMockResponsesFromSpec,
@@ -31,7 +32,6 @@ import {
   getMockServerPortRangeError,
   getMockServerNameError,
   openMockServerDashboard,
-  resolveTabCollectionUid,
   saveMockServerInstance,
   suggestAvailableMockServerPort,
   updateMockServerTabName,
@@ -50,9 +50,9 @@ const resolveSelectedSpecUid = (editingInstance, apiSpecs) => {
   return matchingSpec?.uid || '';
 };
 
-const toSpecOption = (spec, fallbackName = null) => ({
+const toSpecOption = (spec) => ({
   uid: spec.uid,
-  name: spec.name || spec.filename || fallbackName || spec.pathname,
+  name: getSpecLabel(spec),
   pathname: spec.pathname
 });
 
@@ -165,7 +165,8 @@ const CreateMockServerModal = ({
   onDelete,
   editingInstance = null,
   defaultCollectionUid = null,
-  defaultSourceType = 'collection'
+  defaultSourceType = 'collection',
+  defaultApiSpecUid = null
 }) => {
   const dispatch = useDispatch();
   const inputRef = useRef();
@@ -187,13 +188,7 @@ const CreateMockServerModal = ({
     getWorkspaceCollections({ collections, workspaces, activeWorkspace })
   ), [activeWorkspace, collections, workspaces]);
 
-  const workspaceApiSpecs = useMemo(() => {
-    if (!activeWorkspace) {
-      return [];
-    }
-
-    return matchLoadedApiSpecs(activeWorkspace.apiSpecs, apiSpecs);
-  }, [activeWorkspace, apiSpecs]);
+  const workspaceApiSpecs = useWorkspaceApiSpecs();
 
   const specSelectOptions = useMemo(() => (
     buildSpecSelectOptions(workspaceApiSpecs, editingInstance)
@@ -212,10 +207,13 @@ const CreateMockServerModal = ({
   const configuredInstances = useSelector((state) => getMockServerInstances(state), shallowEqual);
   const hasCollectionOptions = collectionSelectOptions.length > 0;
   const hasSpecOptions = specSelectOptions.length > 0;
+  const defaultSpecUid = defaultApiSpecUid && specSelectOptions.some((option) => option.uid === defaultApiSpecUid)
+    ? defaultApiSpecUid
+    : '';
   const initialCollectionUid = editingInstance?.collectionUid || defaultCollection?.uid || '';
   const initialSpecUid = editingInstance
     ? (resolveSelectedSpecUid(editingInstance, workspaceApiSpecs) || editingInstance.specPath || '')
-    : '';
+    : defaultSpecUid;
 
   const initialSourceType = (() => {
     if (editingInstance) {
@@ -402,17 +400,10 @@ const CreateMockServerModal = ({
           }
         }
 
-        const tabCollectionUid = resolveTabCollectionUid({
-          sourceType: resolvedSourceType,
-          collectionUid: values.collectionUid,
-          activeWorkspace,
-          workspaceCollections
-        });
-
         if (isEditing) {
           dispatch(updateMockServerTabName(savedInstance));
         } else {
-          dispatch(openMockServerDashboard(savedInstance, tabCollectionUid));
+          dispatch(openMockServerDashboard(savedInstance));
         }
 
         if (syncError) {
