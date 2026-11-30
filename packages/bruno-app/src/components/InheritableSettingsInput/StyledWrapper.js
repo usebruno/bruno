@@ -47,7 +47,22 @@ const StyledWrapper = styled.div`
   .inheritable-info {
     display: inline-flex;
     align-items: center;
+  }
+
+  .inheritable-info-button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
     cursor: default;
+
+    &:focus-visible {
+      outline: 2px solid ${(props) => props.theme.textLink};
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
   }
 
   .inheritable-source {

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Tooltip } from 'react-tooltip';
 import { IconInfoCircle } from '@tabler/icons';
@@ -25,6 +25,8 @@ const InheritableSettingsInput = ({
   inheritTooltip
 }) => {
   const inputRef = useRef(null);
+  const [isSourceHovered, setIsSourceHovered] = useState(false);
+  const [isSourceFocused, setIsSourceFocused] = useState(false);
   const descriptionId = description ? `${id}-description` : undefined;
   const statusId = `${id}-status`;
 
@@ -34,6 +36,20 @@ const InheritableSettingsInput = ({
       onInherit();
     } else if (/^\d+$/.test(next)) {
       onValueChange(parseInt(next, 10));
+    }
+  };
+
+  const handleSourceBlur = (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setIsSourceFocused(false);
+    }
+  };
+
+  const handleSourceKeyDown = (e) => {
+    if (e.key === 'Escape' && (isSourceHovered || isSourceFocused)) {
+      e.stopPropagation();
+      setIsSourceHovered(false);
+      setIsSourceFocused(false);
     }
   };
 
@@ -84,22 +100,42 @@ const InheritableSettingsInput = ({
                 >
                   Override
                 </button>
-                <span id={statusId} className="inheritable-info" data-testid={`${id}-inherited`}>
-                  <IconInfoCircle size={14} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="sr-only">Inherited from {sourceName}</span>
-                </span>
-                <Tooltip anchorId={statusId} className="tooltip-mod font-normal" place="bottom" clickable>
-                  Inherited from{' '}
+                <span
+                  className="inheritable-info"
+                  onFocus={() => setIsSourceFocused(true)}
+                  onBlur={handleSourceBlur}
+                  onKeyDown={handleSourceKeyDown}
+                >
                   <button
+                    id={statusId}
                     type="button"
-                    className="inheritable-source"
-                    onClick={onSourceClick}
-                    aria-label={sourceLinkLabel}
-                    data-testid={`${id}-source`}
+                    className="inheritable-info-button"
+                    onClick={() => setIsSourceFocused(true)}
+                    data-testid={`${id}-inherited`}
                   >
-                    {sourceName}
+                    <IconInfoCircle size={14} strokeWidth={1.5} aria-hidden="true" />
+                    <span className="sr-only">Inherited from {sourceName}</span>
                   </button>
-                </Tooltip>
+                  <Tooltip
+                    anchorId={statusId}
+                    className="tooltip-mod font-normal"
+                    place="bottom"
+                    clickable
+                    isOpen={isSourceHovered || isSourceFocused}
+                    setIsOpen={setIsSourceHovered}
+                  >
+                    Inherited from{' '}
+                    <button
+                      type="button"
+                      className="inheritable-source"
+                      onClick={onSourceClick}
+                      aria-label={sourceLinkLabel}
+                      data-testid={`${id}-source`}
+                    >
+                      {sourceName}
+                    </button>
+                  </Tooltip>
+                </span>
               </>
             ) : (
               <>
