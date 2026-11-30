@@ -20,6 +20,7 @@ const ITEM_KINDS = Object.freeze({
 const RAW_BODY_TYPES = new Set(['json', 'xml', 'text', 'html', 'javascript']);
 
 // Collection and folder scripts carry a protocol prefix (`http:beforeRequest`); request scripts do not.
+// TODO: `graphql:`- and `grpc:`-prefixed collection and folder types should be added when bruno supports them
 const HTTP_SCRIPT_PHASES = {
   'beforeRequest': 'req',
   'http:beforeRequest': 'req',
@@ -27,19 +28,11 @@ const HTTP_SCRIPT_PHASES = {
   'http:afterResponse': 'res'
 };
 
-// Bruno runs one collection or folder script for every request type, so Postman's GraphQL ones are appended to the HTTP ones.
-const COLLECTION_SCRIPT_PHASES = {
-  ...HTTP_SCRIPT_PHASES,
-  'graphql:beforeQuery': 'req',
-  'graphql:afterResponse': 'res'
-};
-
 const GRAPHQL_SCRIPT_PHASES = {
   beforeQuery: 'req',
   afterResponse: 'res'
 };
 
-// TODO: `grpc:`-prefixed collection and folder types should be added when bruno supports them
 const GRPC_SCRIPT_PHASES = {
   beforeInvoke: 'beforeCallStart',
   onIncomingMessage: 'afterMessageReceive',
@@ -294,7 +287,7 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
       vars: {}
     };
 
-    importScripts(item.scripts, COLLECTION_SCRIPT_PHASES, uid, request, path);
+    importScripts(item.scripts, HTTP_SCRIPT_PHASES, uid, request, path);
 
     return {
       uid,
@@ -362,7 +355,7 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
     };
 
     // Collection scripts are always translated inline; the worker only handles folders and requests.
-    const { req, res } = readScripts(collection.scripts, COLLECTION_SCRIPT_PHASES, { issues, path });
+    const { req, res } = readScripts(collection.scripts, HTTP_SCRIPT_PHASES, { issues, path });
     if (req) request.script.req = translate(req, path);
     if (res) request.script.res = translate(res, path);
 

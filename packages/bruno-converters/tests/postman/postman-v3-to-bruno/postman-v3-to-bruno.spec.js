@@ -707,7 +707,7 @@ describe('postmanToBruno with a v3 collection', () => {
       });
     });
 
-    it('appends collection and folder GraphQL scripts to the HTTP ones', async () => {
+    it('drops collection and folder GraphQL scripts and reports them', async () => {
       const definitionScripts = (scope) => [
         { type: 'http:beforeRequest', code: `console.log("${scope} http pre")` },
         { type: 'http:afterResponse', code: `console.log("${scope} http post")` },
@@ -719,15 +719,20 @@ describe('postmanToBruno with a v3 collection', () => {
         makeV3Folder('Folder', [makeV3GraphqlRequest('Query')], { scripts: definitionScripts('folder') })
       ], { scripts: definitionScripts('collection') }));
 
-      expect(issues).toEqual([]);
       expect(collection.root.request.script).toEqual({
-        req: 'console.log("collection http pre")\nconsole.log("collection gql pre")',
-        res: 'console.log("collection http post")\nconsole.log("collection gql post")'
+        req: 'console.log("collection http pre")',
+        res: 'console.log("collection http post")'
       });
       expect(collection.items[0].root.request.script).toEqual({
-        req: 'console.log("folder http pre")\nconsole.log("folder gql pre")',
-        res: 'console.log("folder http post")\nconsole.log("folder gql post")'
+        req: 'console.log("folder http pre")',
+        res: 'console.log("folder http post")'
       });
+      expect(issues).toEqual([
+        { path: 'Collection', severity: 'warning', message: 'Unsupported script type "graphql:beforeQuery", not imported' },
+        { path: 'Collection', severity: 'warning', message: 'Unsupported script type "graphql:afterResponse", not imported' },
+        { path: 'Folder', severity: 'warning', message: 'Unsupported script type "graphql:beforeQuery", not imported' },
+        { path: 'Folder', severity: 'warning', message: 'Unsupported script type "graphql:afterResponse", not imported' }
+      ]);
     });
 
     it('drops saved examples without reporting them', async () => {
