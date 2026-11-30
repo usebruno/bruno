@@ -879,7 +879,7 @@ export const showRootHints = (cm, showHintsFor = [], scriptType) => {
   if (hints.length === 0) return false;
 
   const cursor = cm.getCursor();
-  const hintList = createApiHintList(hints, '', cursor, cursor, showHintsFor, scriptType);
+  const hintList = createApiHintList(hints, '', cursor, cursor, showHintsFor, scriptType, cm);
 
   cm.showHint({
     hint: () => hintList,
