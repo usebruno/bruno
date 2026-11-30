@@ -371,6 +371,138 @@ describe('collection actions', () => {
       );
     });
 
+    it('passes enabled folder variables from the source request folders to the transient request', async () => {
+      const getState = () => ({
+        collections: {
+          tempDirectories: { 'collection-uid': '/tmp/transient/collection' },
+          collections: [
+            {
+              uid: 'collection-uid',
+              pathname: '/bruno/collection',
+              format: 'yml',
+              activeEnvironmentUid: 'env-uid',
+              environments: [
+                {
+                  uid: 'env-uid',
+                  variables: [{ uid: 'env-shadowed', name: 'shadowedByEnv', value: 'env', enabled: true }]
+                }
+              ],
+              items: [
+                {
+                  uid: 'outer-folder-uid',
+                  type: 'folder',
+                  name: 'api',
+                  pathname: '/bruno/collection/api',
+                  root: {
+                    request: {
+                      vars: {
+                        req: [
+                          { uid: 'outer-base-url', name: 'baseUrl', value: 'https://outer.example.com', enabled: true },
+                          { uid: 'outer-only', name: 'outerOnly', value: 'outer', enabled: true },
+                          { uid: 'folder-shadowed', name: 'shadowedByEnv', value: 'folder', enabled: true }
+                        ]
+                      }
+                    }
+                  },
+                  items: [
+                    {
+                      uid: 'inner-folder-uid',
+                      type: 'folder',
+                      name: 'v1',
+                      pathname: '/bruno/collection/api/v1',
+                      root: {
+                        request: {
+                          vars: {
+                            req: [
+                              { uid: 'inner-base-url', name: 'baseUrl', value: 'https://inner.example.com', enabled: true },
+                              { uid: 'inner-only', name: 'innerOnly', value: 'inner', enabled: true },
+                              { uid: 'disabled-var', name: 'disabledVar', value: 'disabled', enabled: false }
+                            ]
+                          }
+                        }
+                      },
+                      items: [
+                        {
+                          uid: 'item-uid',
+                          type: 'http-request',
+                          name: 'Get User',
+                          pathname: '/bruno/collection/api/v1/get-user.yml',
+                          request: { method: 'GET', url: '{{baseUrl}}/users' },
+                          examples: [{ uid: 'example-uid', name: 'Success', type: 'http-request', request: exampleRequest }]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      });
+      const dispatch = jest.fn((action) => (typeof action === 'function' ? action(dispatch, getState) : action));
+
+      await tryResponseExample({ itemUid: 'item-uid', collectionUid: 'collection-uid', exampleUid: 'example-uid' })(dispatch, getState);
+
+      const transientRequest = window.ipcRenderer.invoke.mock.calls.find(([channel]) => channel === 'renderer:new-request')[2];
+      const requestVars = transientRequest.request.vars.req;
+      expect(requestVars.filter((variable) => variable.name === 'baseUrl')).toEqual([
+        expect.objectContaining({ value: 'https://inner.example.com' })
+      ]);
+      expect(requestVars).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'outerOnly', value: 'outer' }),
+        expect.objectContaining({ name: 'innerOnly', value: 'inner' })
+      ]));
+      expect(requestVars.some((variable) => variable.name === 'disabledVar')).toBe(false);
+      expect(requestVars.some((variable) => variable.name === 'shadowedByEnv')).toBe(false);
+    });
+
+    it('keeps enabled request-level vars of the example ahead of inherited folder vars', async () => {
+      const base = buildState();
+      base.collections.collections[0].items = [
+        {
+          uid: 'folder-uid',
+          type: 'folder',
+          name: 'api',
+          pathname: '/bruno/collection/api',
+          root: {
+            request: {
+              vars: {
+                req: [{ uid: 'folder-base-url', name: 'baseUrl', value: 'https://folder.example.com', enabled: true }]
+              }
+            }
+          },
+          items: [
+            {
+              ...base.collections.collections[0].items[0],
+              pathname: '/bruno/collection/api/get-user.yml',
+              examples: [
+                {
+                  uid: 'example-uid',
+                  name: 'Success',
+                  type: 'http-request',
+                  request: {
+                    ...exampleRequest,
+                    vars: {
+                      req: [{ uid: 'example-base-url', name: 'baseUrl', value: 'https://example.example.com', enabled: true }]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ];
+      const getState = () => base;
+      const dispatch = jest.fn((action) => (typeof action === 'function' ? action(dispatch, getState) : action));
+
+      await tryResponseExample({ itemUid: 'item-uid', collectionUid: 'collection-uid', exampleUid: 'example-uid' })(dispatch, getState);
+
+      const transientRequest = window.ipcRenderer.invoke.mock.calls.find(([channel]) => channel === 'renderer:new-request')[2];
+      expect(transientRequest.request.vars.req.filter((variable) => variable.name === 'baseUrl')).toEqual([
+        expect.objectContaining({ value: 'https://example.example.com' })
+      ]);
+    });
+
     it('numbers the request after the transient requests already open', async () => {
       const getState = () => buildState({ transientNames: ['Untitled 1', 'Untitled 2'] });
       const dispatch = jest.fn((action) => (typeof action === 'function' ? action(dispatch, getState) : action));
