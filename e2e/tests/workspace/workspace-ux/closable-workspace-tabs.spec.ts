@@ -25,7 +25,9 @@ test.describe('Closable workspace tabs', () => {
         await openWorkspaceEnvironmentsTab(page);
         await expect(tabs.closeTabIcon(environmentsTab)).toHaveCount(1);
 
-        await tabs.closeTabIcon(environmentsTab).click({ force: true });
+        await environmentsTab.hover();
+
+        await tabs.closeTabIcon(environmentsTab).click();
 
         await expect(environmentsTab).toHaveCount(0);
         await expect(tabs.activeRequestTab()).toContainText('Overview');

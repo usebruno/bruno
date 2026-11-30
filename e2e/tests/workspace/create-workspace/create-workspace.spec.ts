@@ -758,7 +758,7 @@ test.describe('Create Workspace', () => {
         await collectionHeader.workspaceActionsItem('rename').click();
 
         // Inline rename input should appear
-        await expect(page.locator('.workspace-name-input')).toBeVisible({ timeout: 5000 });
+        await expect(collectionHeader.workspaceNameInput()).toBeVisible({ timeout: 5000 });
 
         // Cog button should NOT be visible for existing workspace rename
         await expect(page.locator('.cog-btn')).not.toBeVisible();

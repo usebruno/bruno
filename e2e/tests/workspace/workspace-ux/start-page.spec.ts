@@ -14,7 +14,8 @@ test.describe('Start page', () => {
     const overviewTab = tabs.workspaceTab('workspaceOverview');
 
     const closeOverview = async () => {
-      await tabs.closeTabIcon(overviewTab).click({ force: true });
+      await overviewTab.hover();
+      await tabs.closeTabIcon(overviewTab).click();
       await expect(startPage.root()).toBeVisible();
     };
 

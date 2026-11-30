@@ -41,7 +41,8 @@ test.describe('Workspace header', () => {
 
       await test.step('"Workspace Overview" reopens a closed Overview', async () => {
         await openWorkspaceEnvironmentsTab(page);
-        await tabs.closeTabIcon(overviewTab).click({ force: true });
+        await overviewTab.hover();
+        await tabs.closeTabIcon(overviewTab).click();
         await expect(overviewTab).toHaveCount(0);
 
         await collectionHeader.workspaceActionsTrigger().click();
