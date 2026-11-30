@@ -10,10 +10,12 @@ import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import { IconTrash, IconUpload } from '@tabler/icons';
 import path from 'utils/common/path';
+import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
 import { SettingsGroup, CheckboxSetting, SettingsField } from '../SettingsLayout';
 
 const General = () => {
   const preferences = useSelector((state) => state.app.preferences);
+  const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
   const dispatch = useDispatch();
   // The file input is hidden; the visible button forwards its click here.
   const inputFileCaCertificateRef = useRef();
@@ -59,7 +61,13 @@ const General = () => {
     oauth2: Yup.object({
       useSystemBrowser: Yup.boolean()
     }),
-    defaultLocation: Yup.string().max(1024)
+    defaultLocation: Yup.string().max(1024),
+    response: Yup.object({
+      maxPreviewSizeMB: Yup.number()
+        .typeError('Max response size must be a number')
+        .positive('Number must be greater than 0')
+        .max(MAX_PREVIEW_SIZE_LIMIT_MB, `Max response size must be ${MAX_PREVIEW_SIZE_LIMIT_MB} MB or less`)
+    })
   });
 
   const formik = useFormik({
@@ -82,7 +90,10 @@ const General = () => {
       oauth2: {
         useSystemBrowser: get(preferences, 'request.oauth2.useSystemBrowser', false)
       },
-      defaultLocation: get(preferences, 'general.defaultLocation', '')
+      defaultLocation: get(preferences, 'general.defaultLocation', ''),
+      response: {
+        maxPreviewSizeMB
+      }
     },
     validationSchema: preferencesSchema,
     onSubmit: async (values) => {
@@ -122,6 +133,9 @@ const General = () => {
         },
         general: {
           defaultLocation: newPreferences.defaultLocation
+        },
+        response: {
+          maxPreviewSizeMB: newPreferences.response.maxPreviewSizeMB
         }
       }))
       .catch((err) => console.log(err) && toast.error('Failed to update preferences'));
@@ -185,6 +199,7 @@ const General = () => {
   const autoSaveIntervalTouched = get(formik.touched, 'autoSave.interval', false);
   const autoSaveError = autoSaveIntervalTouched ? formik.errors.autoSave?.interval : undefined;
   const timeoutError = formik.touched.timeout ? formik.errors.timeout : undefined;
+  const maxPreviewSizeError = formik.touched.response?.maxPreviewSizeMB ? formik.errors.response?.maxPreviewSizeMB : undefined;
 
   return (
     <StyledWrapper className="w-full">
@@ -324,6 +339,24 @@ const General = () => {
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.timeout}
+            />
+          </SettingsField>
+        </SettingsGroup>
+
+        <SettingsGroup title="Response">
+          <SettingsField label="Max Response Size (in MB)" htmlFor="maxPreviewSizeMB" error={maxPreviewSizeError}>
+            <input
+              id="maxPreviewSizeMB"
+              type="text"
+              name="response.maxPreviewSizeMB"
+              className="textbox numeric-input"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              value={formik.values.response.maxPreviewSizeMB}
             />
           </SettingsField>
         </SettingsGroup>

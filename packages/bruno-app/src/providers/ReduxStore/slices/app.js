@@ -1,4 +1,5 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { DEFAULT_MAX_PREVIEW_SIZE_MB } from '@usebruno/common';
 import filter from 'lodash/filter';
 import brunoClipboard from 'utils/bruno-clipboard';
 import { normalizePath } from 'utils/common/path';
@@ -95,6 +96,9 @@ const initialState = {
         customRedactedHeaders: [],
         customRedactedVariables: []
       }
+    },
+    response: {
+      maxPreviewSizeMB: DEFAULT_MAX_PREVIEW_SIZE_MB
     }
   },
   generateCode: {
