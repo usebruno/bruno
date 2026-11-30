@@ -5,6 +5,7 @@ jest.mock('electron', () => ({
 jest.mock('../services/sqlite', () => ({ getStatements: jest.fn() }));
 jest.mock('../services/runner-exchange', () => ({ readRunnerExchange: jest.fn(), clearRunnerResponses: jest.fn() }));
 jest.mock('../services/recent-collections', () => ({ list: jest.fn() }));
+jest.mock('../store/preferences', () => ({ getPreferences: () => ({ response: { maxPreviewSizeMB: 10 } }) }));
 
 const { ipcMain } = require('electron');
 const { getStatements } = require('../services/sqlite');
@@ -73,7 +74,22 @@ describe('registerSqliteIpc', () => {
 
     it('returns the exchange rebuilt from the row and its files', async () => {
       expect(await invoke(channel, { request_uid: 'run-1', extra: 'ignored' })).toBe('exchange');
-      expect(readRunnerExchange).toHaveBeenCalledWith('run-1');
+      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 10);
+    });
+
+    it('forwards the max preview size the renderer asks for', async () => {
+      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: 3 });
+      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 3);
+    });
+
+    it('caps the max preview size at 500 MB', async () => {
+      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: 2048 });
+      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 500);
+    });
+
+    it.each([undefined, null, '5', 'abc', 0, -1, NaN, Infinity])('uses the stored preference when the renderer sends %p', async (size) => {
+      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: size });
+      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 10);
     });
 
     it.each([undefined, {}, { request_uid: '' }, { request_uid: 42 }, { request_uid: { id: 'x' } }])(

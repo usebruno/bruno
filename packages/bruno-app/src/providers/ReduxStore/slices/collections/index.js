@@ -1,7 +1,7 @@
 import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
 import { find, map, concat, filter, each, cloneDeep, get, set, pick, isEqual } from 'lodash';
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, current } from '@reduxjs/toolkit';
 import { hexy as hexdump } from 'hexy';
 import {
   areItemsTheSameExceptSeqUpdate,
@@ -13,6 +13,7 @@ import {
   findEnvironmentInCollection,
   findItemInCollection,
   findItemInCollectionByPathname,
+  flattenItems,
   isItemAFolder,
   isItemARequest
 } from 'utils/collections';
@@ -195,6 +196,11 @@ const mergeRequestWithPreservedUids = (existingRequest, newRequest) =>
 const mergeRootWithPreservedUids = (existingRoot, newRoot) =>
   preserveUidsAtPaths(existingRoot, newRoot, ROOT_UID_PATHS);
 
+const removeCopyNameReservations = (collection, shouldRemove) => {
+  if (!collection.copyNameReservations) return;
+  collection.copyNameReservations = collection.copyNameReservations.filter((reservation) => !shouldRemove(reservation));
+};
+
 const initialState = {
   collections: [],
   collectionSortOrder: 'default',
@@ -252,6 +258,23 @@ const applyDataType = (variable, dataType) => {
   }
 
   return variable;
+};
+
+const acknowledgeSavedDraft = (item, savedDraft) => {
+  if (!item || !item.draft || !savedDraft) {
+    return;
+  }
+
+  item.request = savedDraft.request;
+  if (savedDraft.settings) {
+    item.settings = savedDraft.settings;
+  }
+  if (savedDraft.app) {
+    item.app = savedDraft.app;
+  }
+  if (isEqual(current(item.draft), savedDraft)) {
+    item.draft = null;
+  }
 };
 
 export const collectionsSlice = createSlice({
@@ -978,21 +1001,24 @@ export const collectionsSlice = createSlice({
       }
     },
     saveRequest: (state, action) => {
-      const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
+      const { collectionUid, itemUid, savedDraft } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        const item = findItemInCollection(collection, action.payload.itemUid);
+        acknowledgeSavedDraft(findItemInCollection(collection, itemUid), savedDraft);
+      }
+    },
+    saveRequests: (state, action) => {
+      const { collectionUid, savedDrafts } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
 
-        if (item && item.draft) {
-          item.request = item.draft.request;
-          if (item.draft.settings) {
-            item.settings = item.draft.settings;
+      if (collection) {
+        const savedDraftsByItemUid = new Map(savedDrafts.map(({ itemUid, savedDraft }) => [itemUid, savedDraft]));
+        flattenItems(collection.items).forEach((item) => {
+          if (savedDraftsByItemUid.has(item.uid)) {
+            acknowledgeSavedDraft(item, savedDraftsByItemUid.get(item.uid));
           }
-          if (item.draft.app) {
-            item.app = item.draft.app;
-          }
-          item.draft = null;
-        }
+        });
       }
     },
     deleteRequestDraft: (state, action) => {
@@ -3086,11 +3112,43 @@ export const collectionsSlice = createSlice({
       delete collection._scriptEnvBaseline;
       delete collection._scriptCollVarBaseline;
     },
+    addCopyNameReservation: (state, action) => {
+      const { collectionUid, reservation } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      collection.copyNameReservations = [...(collection.copyNameReservations || []), reservation];
+    },
+    settleCopyNameReservation: (state, action) => {
+      const { collectionUid, reservationUid, pathname } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      if (findItemInCollectionByPathname(collection, pathname)) {
+        removeCopyNameReservations(collection, (reservation) => reservation.uid === reservationUid);
+        return;
+      }
+
+      const reservation = find(collection.copyNameReservations, { uid: reservationUid });
+      if (reservation) {
+        reservation.pathname = pathname;
+      }
+    },
+    removeCopyNameReservation: (state, action) => {
+      const { collectionUid, reservationUid } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      removeCopyNameReservations(collection, (reservation) => reservation.uid === reservationUid);
+    },
     collectionAddFileEvent: (state, action) => {
       const file = action.payload.file;
       const isCollectionRoot = file.meta.collectionRoot ? true : false;
       const isFolderRoot = file.meta.folderRoot ? true : false;
       const collection = findCollectionByUid(state.collections, file.meta.collectionUid);
+      if (collection) {
+        removeCopyNameReservations(collection, (reservation) => reservation.pathname === file.meta.pathname);
+      }
       if (isCollectionRoot) {
         if (collection) {
           collection.root = mergeRootWithPreservedUids(collection.root, file.data);
@@ -3195,6 +3253,8 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, dir.meta.collectionUid);
 
       if (collection) {
+        removeCopyNameReservations(collection, (reservation) => reservation.pathname === dir.meta.pathname);
+
         // Check if this directory is in a temp directory (transient request)
         const tempDirectory = state.tempDirectories?.[dir.meta.collectionUid];
         const isTransientDir = tempDirectory && dir.meta.pathname.startsWith(tempDirectory);
@@ -4324,6 +4384,9 @@ export const collectionsSlice = createSlice({
 });
 
 export const {
+  addCopyNameReservation,
+  settleCopyNameReservation,
+  removeCopyNameReservation,
   createCollection,
   updateCollectionMountStatus,
   updateCollectionLoadingState,
@@ -4364,6 +4427,7 @@ export const {
   clearTimeline,
   clearRequestTimeline,
   saveRequest,
+  saveRequests,
   deleteRequestDraft,
   saveCollectionDraft,
   saveFolderDraft,

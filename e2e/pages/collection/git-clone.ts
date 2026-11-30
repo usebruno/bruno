@@ -13,6 +13,8 @@ export const buildCloneGitRepositoryLocators = (page: Page) => {
     page
       .locator('.bruno-modal-card')
       .filter({ has: page.locator('.bruno-modal-header-title', { hasText: 'Clone Git Repository' }) });
+  const errorModal = (): Locator =>
+    page.getByRole('dialog').filter({ has: page.getByTestId('modal-title').getByText('Error', { exact: true }) });
   const branchOptions = (): Locator => page.getByRole('listbox').locator('.dropdown-item');
   const collectionItem = (name: string): Locator =>
     modal().getByTestId('selection-list').getByRole('listitem').filter({
@@ -32,7 +34,20 @@ export const buildCloneGitRepositoryLocators = (page: Page) => {
     branchOption: (branchName: string): Locator => branchOptions().filter({ hasText: branchName }),
     noBranchesFound: (): Locator => page.getByText('No branches match your search'),
     branchListingFailed: (): Locator => modal().getByText('Branches could not be listed for this repository'),
-    button: (name: string): Locator => modal().getByRole('button', { name })
+    button: (name: string): Locator => modal().getByRole('button', { name }),
+    backButton: (): Locator => modal().getByTestId('clone-git-repository-modal-back-btn'),
+    sshFallback: {
+      panel: (): Locator => modal().getByTestId('clone-git-repository-ssh-fallback'),
+      title: (): Locator => modal().getByTestId('clone-git-repository-ssh-fallback-title'),
+      keySelect: (): Locator => modal().getByTestId('clone-git-repository-ssh-key-select'),
+      urlInput: (): Locator => modal().getByTestId('clone-git-repository-ssh-url'),
+      detailsToggle: (): Locator => modal().getByTestId('clone-git-repository-ssh-fallback-details-toggle'),
+      details: (): Locator => modal().getByTestId('clone-git-repository-ssh-fallback-details')
+    },
+    errorModal: {
+      modal: errorModal,
+      closeButton: (): Locator => errorModal().getByTestId('modal-close-button')
+    }
   };
 };
 
