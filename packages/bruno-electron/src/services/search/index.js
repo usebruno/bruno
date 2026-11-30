@@ -263,6 +263,7 @@ class SearchService {
   async resolveWindow({ id, collectionPath, relativePaths }) {
     const active = this.#active;
     if (!active || id !== active.id) return { stale: true };
+    collectionPath = path.resolve(collectionPath);
     if (!active.roots.some((root) => path.resolve(root) === collectionPath)) {
       throw new Error('Collection path is not part of the active search');
     }
