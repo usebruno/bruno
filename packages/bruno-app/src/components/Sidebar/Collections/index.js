@@ -87,6 +87,8 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     }),
     [renderedSidebarEntries, debouncedSearchText, searchCollapsedCollectionUids]
   );
+  // Syncs the rows into the search store, which lives outside React, before paint so the scroll range
+  // it searches never lags the rendered list. Doing this in the useMemo above would be a render-time side effect.
   useLayoutEffect(() => {
     setSearchContext({ rows });
   }, [rows, setSearchContext]);

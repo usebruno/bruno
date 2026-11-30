@@ -7,6 +7,7 @@ const { getPool, JobType, JobPriority } = require('../pool');
 const { getSearchIndex } = require('../search-index');
 const { ingestBatch } = require('../search-index/ingest');
 const { getRequestUid } = require('../../cache/requestUids');
+const { prioritizeSearchHits, clearSearchHits } = require('../mount/parse-queue');
 
 const RIPGREP_PROCESS_FILE = path.join(__dirname, 'ripgrep-process.js');
 const STATUS_INTERVAL_MS = 150;
@@ -78,6 +79,7 @@ class SearchService {
       if (!active || message.id !== active.id) return;
       if (message.type === 'batch') {
         active.onMessage(message);
+        prioritizeSearchHits(message.root, message.paths);
         this.#backfill(active, message.root, message.paths);
         return;
       }
@@ -172,6 +174,7 @@ class SearchService {
     const active = this.#active;
     if (!active) return;
     this.#active = null;
+    clearSearchHits();
     const queued = [...active.jobs.values()].map((job) => job.promise);
     if (queued.length) getPool().cancelQueued(queued);
   }
@@ -260,6 +263,9 @@ class SearchService {
   async resolveWindow({ id, collectionPath, relativePaths }) {
     const active = this.#active;
     if (!active || id !== active.id) return { stale: true };
+    if (!active.roots.some((root) => path.resolve(root) === collectionPath)) {
+      throw new Error('Collection path is not part of the active search');
+    }
     this.#flushIngest();
     let collection = active.windows.get(collectionPath);
     if (!collection) {

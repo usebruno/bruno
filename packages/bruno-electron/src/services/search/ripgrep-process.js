@@ -1,13 +1,18 @@
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { rgPath } = require('@vscode/ripgrep-universal');
+const { binPathFor } = require('@vscode/ripgrep-universal');
 const escapeRegExp = require('lodash/escapeRegExp');
 const { defaultClassify, DENY_DIRS, isDenied, posixifyPath, resolveDenylist } = require('../../utils/mount');
 
-const RG_PATH = rgPath.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+// binPathFor ignores the npm_config_arch env override that the package's own rgPath export honours
+const RG_PATH = binPathFor({ os: process.platform, arch: process.arch }).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const BATCH_SIZE = 200;
 const NARROW_LIMIT = 2000;
 const HISTORY_SIZE = 10;
+// Narrowing reuses an earlier result as the file list for a longer query, so files created or edited
+// since then would be missed. Bounding the result's age keeps that window short without a watcher,
+// which collections that are not mounted do not have.
+const NARROW_MAX_AGE_MS = 2000;
 const ARGS_LENGTH_LIMIT = 30000;
 const RG_ARGS = [
   '--files-with-matches',
@@ -52,29 +57,47 @@ const chunkPaths = (relativePaths) => {
 
 const patternsKey = (patterns) => (patterns || []).join('\0');
 
-const findNarrowing = (entries = [], query, key) => {
+const findNarrowing = (entries = [], query, key, now = Date.now()) => {
   const needle = query.toLowerCase();
   let best = null;
   for (const entry of entries) {
     if (entry.patternsKey !== key || !needle.includes(entry.query.toLowerCase())) continue;
+    if (now - entry.searchedAt > NARROW_MAX_AGE_MS) continue;
     if (!best || entry.paths.length < best.paths.length) best = entry;
   }
   return best;
 };
 
-const remember = (root, query, paths, key) => {
+// searchedAt is when the files were last read from disk, so a result narrowed from an earlier one
+// keeps that earlier time instead of looking fresh.
+const remember = (root, query, paths, key, searchedAt) => {
   if (paths.length > NARROW_LIMIT) return;
-  history.set(root, [{ query, paths, patternsKey: key }, ...(history.get(root) || [])].slice(0, HISTORY_SIZE));
+  history.set(root, [{ query, paths, patternsKey: key, searchedAt }, ...(history.get(root) || [])].slice(0, HISTORY_SIZE));
 };
 
 const isExcluded = (relativePosix, denylist) => relativePosix === 'mocks'
   || relativePosix.startsWith('mocks/')
   || isDenied(relativePosix, denylist);
 
-const searchRoot = (id, root, query, targets, narrowed, patterns) => new Promise((resolve) => {
+const NAME_LINE = '(?m)^[ \\t]*name[ \\t]*:';
+
+// A file with no name line is listed under a fallback name, so it is matched on that rather than on
+// its content: the directory name for folders, the file name for .bru requests, and the filestore
+// parser's placeholder for .yml requests.
+const YML_REQUEST_FALLBACK_NAME = 'Untitled Request';
+
+const fallbackNameOf = (relativePath) => {
+  if (defaultClassify(relativePath)?.type === 'folder') return path.basename(path.dirname(relativePath));
+  return /\.ya?ml$/i.test(relativePath) ? YML_REQUEST_FALLBACK_NAME : path.basename(relativePath);
+};
+
+const searchRoot = (id, root, query, targets, narrowed, patterns, { nameless = false, seen = new Set() } = {}) => new Promise((resolve) => {
   const denylist = resolveDenylist(patterns);
-  const pattern = `(?m)^[ \\t]*(?:name|url)[ \\t]*:[^\\r\\n]*?${escapeRegExp(query)}`;
-  const child = spawn(RG_PATH, [...RG_ARGS, '--regexp', pattern, '--', ...targets], {
+  const needle = query.toLowerCase();
+  const args = nameless
+    ? [...RG_ARGS, '--files-without-match', '--regexp', NAME_LINE]
+    : [...RG_ARGS, '--regexp', `(?m)^[ \\t]*(?:name|url)[ \\t]*:[^\\r\\n]*?${escapeRegExp(query)}`];
+  const child = spawn(RG_PATH, [...args, '--', ...targets], {
     cwd: narrowed ? root : undefined,
     stdio: ['ignore', 'pipe', 'ignore']
   });
@@ -94,6 +117,9 @@ const searchRoot = (id, root, query, targets, narrowed, patterns) => new Promise
     const relativePath = path.relative(root, path.resolve(root, line));
     const type = defaultClassify(relativePath)?.type;
     if ((type !== 'request' && type !== 'folder') || isExcluded(posixifyPath(relativePath), denylist)) return;
+    if (nameless && !fallbackNameOf(relativePath).toLowerCase().includes(needle)) return;
+    if (seen.has(relativePath)) return;
+    seen.add(relativePath);
     paths.push(relativePath);
     if (matched.length <= NARROW_LIMIT) matched.push(relativePath);
     if (paths.length >= BATCH_SIZE) flush();
@@ -125,17 +151,21 @@ const search = async ({ id, roots, query, ignore }) => {
   for (const root of query ? roots : []) {
     const patterns = ignore?.[root];
     const key = patternsKey(patterns);
-    const prior = findNarrowing(history.get(root), query, key);
+    const startedAt = Date.now();
+    const prior = findNarrowing(history.get(root), query, key, startedAt);
     const rootMatches = [];
+    const seen = new Set();
     let failed = false;
     for (const targets of prior ? chunkPaths(prior.paths) : [[root]]) {
-      const result = await searchRoot(id, root, query, targets, Boolean(prior), patterns);
-      if (!isCurrent(id)) return;
-      if (rootMatches.length <= NARROW_LIMIT) rootMatches.push(...result.matched);
-      failed = failed || result.failed;
+      for (const nameless of [false, true]) {
+        const result = await searchRoot(id, root, query, targets, Boolean(prior), patterns, { nameless, seen });
+        if (!isCurrent(id)) return;
+        if (rootMatches.length <= NARROW_LIMIT) rootMatches.push(...result.matched);
+        failed = failed || result.failed;
+      }
     }
     if (failed) history.delete(root);
-    else remember(root, query, rootMatches, key);
+    else remember(root, query, rootMatches, key, prior ? prior.searchedAt : startedAt);
   }
 
   if (isCurrent(id)) {

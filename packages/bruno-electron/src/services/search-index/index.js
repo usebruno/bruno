@@ -52,7 +52,7 @@ class SearchIndex {
   }
 
   collectionNameFor(collectionPath) {
-    const row = this.#execute('search_index_collection_name', { collection_path: collectionPath });
+    const row = this.#execute('search_index_collection_naming', { collection_path: collectionPath });
     return row?.collectionName ?? null;
   }
 

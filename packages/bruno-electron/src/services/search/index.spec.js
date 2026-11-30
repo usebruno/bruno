@@ -186,6 +186,13 @@ describe('SearchService', () => {
     expect(result.items).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Hit' })]));
   });
 
+  it('rejects a window for a collection that is not part of the active search', async () => {
+    const service = new SearchService();
+    const id = service.search({ roots: [collectionPath], query: 'a' }, jest.fn());
+    await expect(service.resolveWindow({ id, collectionPath: path.join(collectionPath, '..', 'elsewhere'), relativePaths: ['hit.bru'] }))
+      .rejects.toThrow('not part of the active search');
+  });
+
   it('returns stale for a window whose search was superseded', async () => {
     const service = new SearchService();
     const id = service.search({ roots: [collectionPath], query: 'a' }, jest.fn());

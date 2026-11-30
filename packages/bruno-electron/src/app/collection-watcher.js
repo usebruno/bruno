@@ -12,7 +12,6 @@ const {
 const {
   parseEnvironment,
   parseRequest,
-  parseRequestViaWorker,
   parseCollection,
   parseFolder
 } = require('@usebruno/filestore');
@@ -29,6 +28,7 @@ const { parseLargeRequestWithRedaction } = require('../utils/parse');
 const { transformBrunoConfigAfterRead } = require('../utils/transformBrunoConfig');
 const dotEnvWatcher = require('./dotenv-watcher');
 const { checkpoint } = require('../utils/benchmark');
+const parseQueue = require('../services/mount/parse-queue');
 const { stageParsedToSearchIndex, removeFromSearchIndexPath } = require('../services/search-index/watcher-stage');
 
 const MAX_FILE_SIZE = 2.5 * 1024 * 1024;
@@ -74,7 +74,7 @@ const flushTreeUpdates = (collectionUid) => {
   if (!batch.events.length) return;
   const events = batch.events;
   batch.events = [];
-  if (batch.win.isDestroyed?.()) return;
+  if (batch.win.isDestroyed()) return;
   batch.win.webContents.send('main:collection-tree-updated', 'addBatch', events);
 };
 
@@ -415,6 +415,7 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
         file.error = {
           message: error?.message
         };
+        stageParsedToSearchIndex(collectionPath, pathname, file.data, error);
         file.partial = true;
         file.loading = false;
         file.size = sizeInMB(fileStats?.size);
@@ -452,11 +453,12 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
         sendTreeUpdate(win, 'addFile', file);
 
         // This is to update the file info in the UI
-        file.data = await parseRequestViaWorker(content, {
-          format,
-          filename: pathname,
-          priority: watcher.prioritizedPathnames[collectionUid] === pathname ? -1 : undefined
-        });
+        const parsed = await parseQueue.parseFile(
+          { collectionPath, relativePath: path.relative(collectionPath, pathname), format, type: 'request' },
+          { prioritize: watcher.prioritizedPathnames[collectionUid] === pathname }
+        );
+        if (parsed.error) throw new Error(parsed.error.message);
+        file.data = parsed.data;
         stageToCache(collectionPath, pathname, file.data);
         file.partial = false;
         file.loading = false;
@@ -472,6 +474,7 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
       file.error = {
         message: error?.message
       };
+      stageParsedToSearchIndex(collectionPath, pathname, file.data, error);
       file.partial = true;
       file.loading = false;
       file.size = sizeInMB(fileStats?.size);
@@ -890,6 +893,7 @@ class CollectionWatcher {
 
     // Always ignore node_modules and .git, regardless of user config
     // This prevents infinite loops with symlinked directories (e.g., npm workspaces)
+    // Keep in sync with `ALWAYS_IGNORED` in bruno-app's useCollectionsSearch hook.
     const defaultIgnores = ['node_modules', '.git'];
 
     const watcher = chokidar.watch(watchPath, {

@@ -32,11 +32,6 @@ SELECT path AS requestPath, mtime, hash
 FROM search_index
 WHERE collection_path = @collection_path AND entity = 'request';
 
--- name: search_index_collection_name :one
-SELECT name AS collectionName
-FROM search_index
-WHERE collection_path = @collection_path AND path = '';
-
 -- name: search_index_rows_for_collection :many
 SELECT path AS requestPath, name AS requestName,
        method AS requestType, url AS requestUrl,

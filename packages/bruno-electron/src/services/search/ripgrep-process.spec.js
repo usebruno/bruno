@@ -2,16 +2,15 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-// Jest cannot load this ESM package. Point spawn at the same binary the package exports.
+// Jest cannot load this ESM package. Mirror its binPathFor so spawn targets the same binary.
 jest.mock('@vscode/ripgrep-universal', () => {
   const path = require('node:path');
-  const binary = process.platform === 'win32' ? 'rg.exe' : 'rg';
   return {
-    rgPath: path.join(
+    binPathFor: ({ os, arch }) => path.join(
       path.resolve(__dirname, '../../../../../node_modules/@vscode/ripgrep-universal'),
       'bin',
-      `${process.platform}-${process.env.npm_config_arch || process.arch}`,
-      binary
+      `${os}-${arch}`,
+      os === 'win32' ? 'rg.exe' : 'rg'
     )
   };
 });
@@ -98,5 +97,49 @@ describe('ripgrep process', () => {
     const paths = await search({});
 
     expect(paths).toEqual([path.join('accounts', 'folder.bru')]);
+  });
+  it('lists a request without a name by its file name', async () => {
+    fs.writeFileSync(path.join(root, 'hit-unnamed.bru'), 'meta {\n  type: http\n}\n\nget {\n  url: https://example.com\n}\n');
+    fs.writeFileSync(path.join(root, 'other-unnamed.bru'), 'meta {\n  type: http\n}\n');
+    writeRequest(root, 'named.bru', 'named');
+
+    const paths = await search({});
+
+    expect(paths).toEqual(['hit-unnamed.bru']);
+  });
+
+  it('lists a folder without a name by its directory name', async () => {
+    fs.mkdirSync(path.join(root, 'hit-folder'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'hit-folder', 'folder.bru'), 'meta {\n  seq: 1\n}\n');
+
+    const paths = await search({});
+
+    expect(paths).toEqual([path.join('hit-folder', 'folder.bru')]);
+  });
+
+  it('reports a file only once when both its content and its fallback name match', async () => {
+    fs.writeFileSync(path.join(root, 'hit-unnamed.bru'), 'meta {\n  type: http\n}\n\nget {\n  url: https://hit.example.com\n}\n');
+
+    const paths = await search({});
+
+    expect(paths).toEqual(['hit-unnamed.bru']);
+  });
+
+  describe('narrowing a longer query', () => {
+    it('reuses a recent result, then searches the disk again once it is too old', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+      writeRequest(root, 'hit-one.bru', 'hit-one');
+      await search({ id: 1, query: 'hit' });
+
+      writeRequest(root, 'hit-two.bru', 'hit-two');
+      messages.length = 0;
+      now.mockReturnValue(1500);
+      expect(await search({ id: 2, query: 'hit-t' })).toEqual([]);
+
+      messages.length = 0;
+      now.mockReturnValue(1000 + 2001);
+      expect(await search({ id: 3, query: 'hit-tw' })).toEqual(['hit-two.bru']);
+      now.mockRestore();
+    });
   });
 });

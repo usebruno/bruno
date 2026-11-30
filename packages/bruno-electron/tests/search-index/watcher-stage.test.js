@@ -56,6 +56,15 @@ describe('watcher-stage search index', () => {
     }));
   });
 
+  it('stages a file that failed to parse with its error', () => {
+    const error = new Error('bad yaml');
+    stageParsedToSearchIndex(collectionPath, requestPath, { name: 'req.bru', type: 'http-request' }, error);
+
+    expect(mockIngest).toHaveBeenCalledWith(expect.objectContaining({
+      result: expect.objectContaining({ relativePath: 'req.bru', error })
+    }));
+  });
+
   it('removes search_index rows on unlink', () => {
     removeFromSearchIndexPath(collectionPath, requestPath);
     expect(mockRemove).toHaveBeenCalledWith({

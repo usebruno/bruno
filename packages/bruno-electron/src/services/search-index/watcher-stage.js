@@ -5,8 +5,9 @@ const { ingestParsedFile, removeFromSearchIndex } = require('./ingest');
 
 const INDEXED_TYPES = new Set(['request', 'folder', 'collection', 'config']);
 
+// A file that failed to parse is staged with its error so the index stops matching its previous name/url.
 // Returns the { mtime, hash } it read so the file cache can stage the same version without re-hashing
-const stageParsedToSearchIndex = (collectionPath, pathname, data) => {
+const stageParsedToSearchIndex = (collectionPath, pathname, data, error) => {
   const relativePath = relativePathWithin(collectionPath, pathname);
   if (!relativePath || !INDEXED_TYPES.has(defaultClassify(relativePath)?.type)) return null;
   try {
@@ -14,7 +15,7 @@ const stageParsedToSearchIndex = (collectionPath, pathname, data) => {
     ingestParsedFile({
       searchIndex: getSearchIndex(),
       collectionPath,
-      result: { relativePath, ...version, data }
+      result: { relativePath, ...version, data, error }
     });
     return version;
   } catch (err) {

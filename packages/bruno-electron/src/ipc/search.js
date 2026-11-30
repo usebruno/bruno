@@ -1,3 +1,4 @@
+const fs = require('node:fs');
 const path = require('node:path');
 const { ipcMain, BrowserWindow } = require('electron');
 const { SearchService } = require('../services/search');
@@ -14,10 +15,17 @@ const isSearchablePath = (relativePath) => {
   return type === 'request' || type === 'folder';
 };
 
+const COLLECTION_CONFIG_FILES = ['bruno.json', 'opencollection.yml'];
+
+const isCollectionRoot = (root) => COLLECTION_CONFIG_FILES.some((file) => fs.existsSync(path.join(root, file)));
+
 const searchCollections = (event, { roots, query, ignore, id } = {}) => {
   if (typeof query !== 'string') throw new Error('Search query must be a string');
   if (!Array.isArray(roots) || !roots.every((root) => typeof root === 'string' && path.isAbsolute(root))) {
     throw new Error('Search roots must be absolute collection paths');
+  }
+  if (!roots.every(isCollectionRoot)) {
+    throw new Error('Search roots must be Bruno collection folders');
   }
   if (id !== undefined && !(Number.isInteger(id) && id > 0)) {
     throw new Error('Search id must be a positive integer');
@@ -46,8 +54,8 @@ const registerSearchIpc = () => {
   ipcMain.handle('renderer:search-collections', searchCollections);
   ipcMain.handle('renderer:search-window', resolveSearchWindow);
   ipcMain.handle('renderer:search-cancel', () => service.cancel());
-  ipcMain.handle('renderer:get-search-index-size', () => getSearchIndex().size());
-  ipcMain.handle('renderer:clear-search-index', () => getSearchIndex().clear());
+  ipcMain.handle('datastore:search-index:search_index_size', () => getSearchIndex().size());
+  ipcMain.handle('datastore:search-index:search_index_clear', () => getSearchIndex().clear());
 };
 
 const shutdown = () => service.shutdown();

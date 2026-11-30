@@ -24,6 +24,7 @@ const toRow = (collectionPath, { relativePath, mtime, hash, data, error }) => ({
   requestPath: relativePath,
   requestName: data?.name || path.basename(relativePath),
   requestType: data?.request?.method || null,
+  // stored as written, since the sidebar filters on the URL; "Clear search cache" in Preferences wipes it
   requestUrl: data?.request?.url || null,
   requestProtocol: data?.type || 'http-request',
   requestSeq: Number.isFinite(data?.seq) ? data.seq : null,

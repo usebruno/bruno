@@ -6,7 +6,7 @@ const isFolder = (item) => item?.type === 'folder';
 
 const findMatchingItem = (items, needle) => {
   for (const item of items ?? []) {
-    if (isItemARequest(item) && !item.isTransient && (matchesNeedle(item?.name, needle) || matchesNeedle(item?.request?.url, needle))) {
+    if (isItemARequest(item) && !item.isTransient && (matchesNeedle(item.name, needle) || matchesNeedle(item.request?.url, needle))) {
       return item;
     }
     if (isFolder(item) && !item.isTransient) {
