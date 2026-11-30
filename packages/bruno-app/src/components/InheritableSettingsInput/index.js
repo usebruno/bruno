@@ -1,5 +1,7 @@
 import React, { useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { Tooltip } from 'react-tooltip';
+import { IconInfoCircle } from '@tabler/icons';
 import FormField from 'ui/patterns/FormField';
 import StyledWrapper from './StyledWrapper';
 
@@ -36,25 +38,16 @@ const InheritableSettingsInput = ({
   };
 
   const handleOverride = () => {
-    onOverride();
+    flushSync(() => onOverride());
     inputRef.current?.focus();
+    inputRef.current?.select();
   };
 
   return (
     <StyledWrapper>
       <FormField
         layout="inline"
-        label={(
-          <span className="inheritable-label">
-            {label}
-            {/* Visual only: screen readers get "Inherited" from the status line the input points to */}
-            {isInherited && (
-              <span className="inheritable-tag" aria-hidden="true" data-testid={`${id}-inherited-tag`}>
-                Inherited
-              </span>
-            )}
-          </span>
-        )}
+        label={label}
         description={description}
         htmlFor={id}
         descriptionId={descriptionId}
@@ -72,6 +65,7 @@ const InheritableSettingsInput = ({
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck="false"
+            disabled={isInherited}
             placeholder={isInherited ? (inheritedPlaceholder ?? String(inheritedValue)) : undefined}
             value={isInherited ? '' : String(value)}
             onChange={handleChange}
@@ -81,20 +75,6 @@ const InheritableSettingsInput = ({
           <div className="inheritable-status">
             {isInherited ? (
               <>
-                <span id={statusId} data-testid={`${id}-inherited`}>
-                  <span className="sr-only">Inherited </span>
-                  From{' '}
-                  <button
-                    type="button"
-                    className="inheritable-source"
-                    onClick={onSourceClick}
-                    aria-label={sourceLinkLabel}
-                    data-testid={`${id}-source`}
-                  >
-                    {sourceName}
-                  </button>
-                </span>
-                <span className="inheritable-separator" aria-hidden="true">·</span>
                 <button
                   type="button"
                   className="inheritable-link"
@@ -104,6 +84,22 @@ const InheritableSettingsInput = ({
                 >
                   Override
                 </button>
+                <span id={statusId} className="inheritable-info" data-testid={`${id}-inherited`}>
+                  <IconInfoCircle size={14} strokeWidth={1.5} aria-hidden="true" />
+                  <span className="sr-only">Inherited from {sourceName}</span>
+                </span>
+                <Tooltip anchorId={statusId} className="tooltip-mod font-normal" place="bottom" clickable>
+                  Inherited from{' '}
+                  <button
+                    type="button"
+                    className="inheritable-source"
+                    onClick={onSourceClick}
+                    aria-label={sourceLinkLabel}
+                    data-testid={`${id}-source`}
+                  >
+                    {sourceName}
+                  </button>
+                </Tooltip>
               </>
             ) : (
               <>

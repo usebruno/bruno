@@ -5,7 +5,6 @@ import { buildSidebarLocators } from '../sidebar/collection-tree';
 
 /**
  * Locators for the request "Settings" tab — specifically the inheritable
- * Timeout control (always-visible input plus its "Inherited · Override" / "Inherit" status line).
  */
 export const buildRequestSettingsLocators = (page: Page) => ({
   timeoutInput: () => page.getByTestId('timeout-input'),
