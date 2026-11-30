@@ -28,7 +28,7 @@ const HTTP_SCRIPT_PHASES = {
 };
 
 // Bruno runs one collection or folder script for every request type, so Postman's GraphQL ones are appended to the HTTP ones.
-const DEFINITION_SCRIPT_PHASES = {
+const COLLECTION_SCRIPT_PHASES = {
   ...HTTP_SCRIPT_PHASES,
   'graphql:beforeQuery': 'req',
   'graphql:afterResponse': 'res'
@@ -294,7 +294,7 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
       vars: {}
     };
 
-    importScripts(item.scripts, DEFINITION_SCRIPT_PHASES, uid, request, path);
+    importScripts(item.scripts, COLLECTION_SCRIPT_PHASES, uid, request, path);
 
     return {
       uid,
@@ -362,7 +362,7 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, re
     };
 
     // Collection scripts are always translated inline; the worker only handles folders and requests.
-    const { req, res } = readScripts(collection.scripts, DEFINITION_SCRIPT_PHASES, { issues, path });
+    const { req, res } = readScripts(collection.scripts, COLLECTION_SCRIPT_PHASES, { issues, path });
     if (req) request.script.req = translate(req, path);
     if (res) request.script.res = translate(res, path);
 
