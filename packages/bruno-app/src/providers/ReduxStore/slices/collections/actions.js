@@ -7,7 +7,6 @@ import filter from 'lodash/filter';
 import find from 'lodash/find';
 import get from 'lodash/get';
 import isEqual from 'lodash/isEqual';
-import map from 'lodash/map';
 import set from 'lodash/set';
 import trim from 'lodash/trim';
 import path, { normalizePath, isPathExternalToBasePath } from 'utils/common/path';
@@ -86,7 +85,10 @@ import {
   toggleCollection,
   expandCollection,
   expandItem,
-  setSidebarSelection
+  setSidebarSelection,
+  addCopyNameReservation,
+  settleCopyNameReservation,
+  removeCopyNameReservation
 } from './index';
 
 import { each } from 'lodash';
@@ -1047,7 +1049,7 @@ export const cloneItem = (newName, newFilename, itemUid, collectionUid) => (disp
               itemPathname: result?.pathname || fullPathname
             })
           );
-          resolve();
+          resolve(result);
         })
         .catch(reject);
     } else {
@@ -1069,11 +1071,26 @@ export const cloneItem = (newName, newFilename, itemUid, collectionUid) => (disp
               itemPathname: result?.pathname || fullName
             })
           );
-          resolve();
+          resolve(result);
         })
         .catch(reject);
     }
   });
+};
+
+export const reserveCopyName = (collectionUid, directory, sourceName, siblings = []) => (dispatch, getState) => {
+  const collection = findCollectionByUid(getState().collections.collections, collectionUid);
+  const pendingNames = filter(collection.copyNameReservations, { directory }).map((reservation) => reservation.name);
+  const name = nextCopyName(sourceName, [...siblings.map((sibling) => sibling.name), ...pendingNames]);
+  const reservationUid = uuid();
+
+  dispatch(addCopyNameReservation({ collectionUid, reservation: { uid: reservationUid, directory, name, pathname: null } }));
+
+  return {
+    name,
+    settle: (pathname) => dispatch(settleCopyNameReservation({ collectionUid, reservationUid, pathname })),
+    release: () => dispatch(removeCopyNameReservation({ collectionUid, reservationUid }))
+  };
 };
 
 export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatch, getState) => {
@@ -1118,7 +1135,8 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
         if (isItemAFolder(copiedItem)) {
           // Display name takes the next free copy slot in the destination; electron resolves the
           // filesystem name uniqueness silently.
-          const newName = nextCopyName(copiedItem.name, map(existingItems, (i) => i.name));
+          const copyName = dispatch(reserveCopyName(targetCollectionUid, targetParentPathname, copiedItem.name, existingItems));
+          const newName = copyName.name;
           const newFilename = sanitizeName(newName);
 
           set(copiedItem, 'name', newName);
@@ -1129,11 +1147,18 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
           const fullPathname = path.join(targetParentPathname, newFilename);
           const { ipcRenderer } = window;
 
-          await ipcRenderer.invoke('renderer:clone-folder', copiedItem, fullPathname, targetCollection.pathname);
+          try {
+            const result = await ipcRenderer.invoke('renderer:clone-folder', copiedItem, fullPathname, targetCollection.pathname);
+            copyName.settle(result.pathname);
+          } catch (error) {
+            copyName.release();
+            throw error;
+          }
         } else {
           // Handle request pasting — display name takes the next free copy slot in the destination;
           // electron resolves the filename uniqueness and returns the path actually used.
-          const newName = nextCopyName(copiedItem.name, map(existingItems, (i) => i.name));
+          const copyName = dispatch(reserveCopyName(targetCollectionUid, targetParentPathname, copiedItem.name, existingItems));
+          const newName = copyName.name;
           const newFilename = sanitizeName(newName);
 
           const filename = resolveRequestFilename(newFilename, targetCollection.format);
@@ -1146,8 +1171,15 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
           const requestItems = filter(existingItems, (i) => i.type !== 'folder');
           itemToSave.seq = requestItems ? requestItems.length + 1 : 1;
 
-          const validatedItem = await itemSchema.validate(itemToSave);
-          const result = await ipcRenderer.invoke('renderer:new-request', fullPathname, validatedItem, targetCollection.format);
+          let result;
+          try {
+            const validatedItem = await itemSchema.validate(itemToSave);
+            result = await ipcRenderer.invoke('renderer:new-request', fullPathname, validatedItem, targetCollection.format);
+            copyName.settle(result.pathname);
+          } catch (error) {
+            copyName.release();
+            throw error;
+          }
 
           dispatch(insertTaskIntoQueue({
             uid: uuid(),
