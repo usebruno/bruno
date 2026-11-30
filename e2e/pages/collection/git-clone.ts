@@ -14,7 +14,7 @@ export const buildCloneGitRepositoryLocators = (page: Page) => {
       .locator('.bruno-modal-card')
       .filter({ has: page.locator('.bruno-modal-header-title', { hasText: 'Clone Git Repository' }) });
   const errorModal = (): Locator =>
-    page.locator('.bruno-modal-card').filter({ has: page.getByTestId('modal-title').getByText('Error', { exact: true }) });
+    page.getByRole('dialog').filter({ has: page.getByTestId('modal-title').getByText('Error', { exact: true }) });
   const branchOptions = (): Locator => page.getByRole('listbox').locator('.dropdown-item');
   const collectionItem = (name: string): Locator =>
     modal().getByTestId('selection-list').getByRole('listitem').filter({

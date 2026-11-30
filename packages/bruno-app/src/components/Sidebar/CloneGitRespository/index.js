@@ -164,7 +164,7 @@ const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null 
 
     if (!sshKeys.length) {
       cloneError();
-      toast.custom(<IpcErrorModal error={err?.message} />);
+      toast.custom(<IpcErrorModal error={rawError} />);
       console.error(err);
       return;
     }
