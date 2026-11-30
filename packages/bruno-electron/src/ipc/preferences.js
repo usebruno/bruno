@@ -9,7 +9,7 @@ const onboardUser = require('../app/onboarding');
 const LastOpenedCollections = require('../store/last-opened-collections');
 const WindowStateStore = require('../store/window-state');
 const { clearAgentCache, clearPacCache, clearAlpnCache, closeAllSessions: closeAllHttp2Sessions } = require('@usebruno/requests');
-const mockServer = require('../app/mock-server/mock-server');
+const { mockServer } = require('@usebruno/mock-server');
 
 const registerPreferencesIpc = (mainWindow) => {
   const lastOpenedCollections = new LastOpenedCollections();

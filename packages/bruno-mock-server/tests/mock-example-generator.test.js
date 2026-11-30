@@ -1,4 +1,4 @@
-const { schemaToExample } = require('../src/app/mock-server/mock-example-generator');
+const { schemaToExample } = require('../src/mock-example-generator');
 
 describe('schemaToExample numeric bounds', () => {
   it('honours a minimum above the default maximum', () => {
@@ -15,7 +15,7 @@ describe('schemaToExample numeric bounds', () => {
       jest.doMock('@faker-js/faker', () => {
         throw new Error('Cannot find module');
       });
-      const { schemaToExample: withoutFaker } = require('../src/app/mock-server/mock-example-generator');
+      const { schemaToExample: withoutFaker } = require('../src/mock-example-generator');
 
       expect(withoutFaker({ type: 'integer', minimum: 1000 })).toBe(1000);
       expect(withoutFaker({ type: 'number', minimum: 1000 })).toBe(1000);
