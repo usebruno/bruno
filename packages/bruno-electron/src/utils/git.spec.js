@@ -3,8 +3,12 @@ jest.mock('simple-git', () => jest.fn(() => ({
   clone: jest.fn((_url, _path, _options, callback) => callback(null, 'cloned'))
 })));
 
+const fs = require('fs');
+const os = require('os');
 const simpleGit = require('simple-git');
-const { parseRemoteBranches, cloneGitRepository } = require('./git');
+const { parseRemoteBranches, cloneGitRepository, listSshPrivateKeys } = require('./git');
+
+const sshDirectoryFile = (name, isFile = true) => ({ name, isFile: () => isFile });
 
 describe('parseRemoteBranches', () => {
   it('reads the branch names and the default branch out of ls-remote output', () => {
@@ -58,5 +62,67 @@ describe('cloneGitRepository', () => {
     await cloneGitRepository(win, { url: 'https://example.com/repo.git', path: '/collections/repo', processUid: 'p1' });
 
     expect(simpleGit).toHaveBeenCalledWith({ baseDir: '/collections/repo', config: ['core.longpaths=true'] });
+  });
+
+  describe('with an SSH key', () => {
+    beforeEach(() => {
+      simpleGit.mockClear();
+      jest.spyOn(os, 'homedir').mockReturnValue('/home/user');
+      jest.spyOn(fs.promises, 'readdir').mockResolvedValue([sshDirectoryFile('id_ed25519'), sshDirectoryFile('id_ed25519.pub')]);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('pins the chosen key through core.sshCommand, quoting the key path', async () => {
+      await cloneGitRepository(win, {
+        url: 'git@github.com:org/repo.git',
+        path: '/collections/ssh-repo',
+        processUid: 'p2',
+        sshKeyName: 'id_ed25519'
+      });
+
+      const [, , cloneOptions] = simpleGit.mock.results[0].value.clone.mock.calls[0];
+      expect(cloneOptions).toEqual([
+        '--progress',
+        '--config',
+        'core.sshCommand=ssh -i \'/home/user/.ssh/id_ed25519\' -o IdentitiesOnly=yes'
+      ]);
+    });
+
+    it('rejects a key name that is not one of the discovered keys', async () => {
+      await expect(cloneGitRepository(win, {
+        url: 'git@github.com:org/repo.git',
+        path: '/collections/other-repo',
+        processUid: 'p3',
+        sshKeyName: '../../etc/passwd'
+      })).rejects.toThrow('SSH key "../../etc/passwd" was not found');
+    });
+  });
+});
+
+describe('listSshPrivateKeys', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('lists the private keys that have a matching public key, sorted by name', async () => {
+    jest.spyOn(fs.promises, 'readdir').mockResolvedValue([
+      sshDirectoryFile('id_rsa'),
+      sshDirectoryFile('id_rsa.pub'),
+      sshDirectoryFile('id_ed25519.pub'),
+      sshDirectoryFile('id_ed25519'),
+      sshDirectoryFile('known_hosts'),
+      sshDirectoryFile('config'),
+      sshDirectoryFile('orphan.pub'),
+      sshDirectoryFile('work key'),
+      sshDirectoryFile('work key.pub'),
+      sshDirectoryFile('sockets', false)
+    ]);
+
+    await expect(listSshPrivateKeys()).resolves.toEqual(['id_ed25519', 'id_rsa']);
+  });
+
+  it('returns no keys when the ssh directory cannot be read', async () => {
+    jest.spyOn(fs.promises, 'readdir').mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }));
+
+    await expect(listSshPrivateKeys()).resolves.toEqual([]);
   });
 });
