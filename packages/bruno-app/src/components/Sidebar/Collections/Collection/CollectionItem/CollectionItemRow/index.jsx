@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons';
 import { useSelector, useDispatch, useStore } from 'react-redux';
 import { addTab, focusTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
-import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem } from 'providers/ReduxStore/slices/collections/actions';
+import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, reserveCopyName } from 'providers/ReduxStore/slices/collections/actions';
 import { sanitizeName } from 'utils/common/regex';
 import { formatIpcError } from 'utils/common/error';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
@@ -52,7 +52,6 @@ import {
   isTabForItemActive as isTabForItemActiveSelector
 } from 'src/selectors/tab';
 import { makeSelectInvalidItemCountForFolder, selectCollectionByUid } from 'src/selectors/collections';
-import { reserveCopyName } from 'utils/collections/copyNameReservations';
 import {
   canCollectionItemBeDropped,
   determineCollectionItemDrop,
@@ -669,7 +668,7 @@ const CollectionItemRow = ({
     if (!isCloneable) return;
     const collection = selectCollectionByUid(store.getState(), collectionUid);
     const parent = findParentItemInCollection(collection, item.uid) || collection;
-    const copyName = reserveCopyName(parent.pathname, item.name, parent.items);
+    const copyName = dispatch(reserveCopyName(collectionUid, parent.pathname, item.name, parent.items));
     dispatch(cloneItem(copyName.name, sanitizeName(copyName.name), item.uid, collectionUid))
       .then((result) => {
         copyName.settle(result.pathname);

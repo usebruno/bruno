@@ -1,5 +1,5 @@
 import { collectionSchema, environmentSchema, itemSchema } from '@usebruno/schema';
-import { parseQueryParams, extractPromptVariables, getDataTypeFromValue, resolveEnvironmentInheritance } from '@usebruno/common/utils';
+import { parseQueryParams, extractPromptVariables, getDataTypeFromValue, nextCopyName, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { DEFAULT_HTTP_ITEM_SETTINGS } from '@usebruno/common';
 import { REQUEST_TYPES, DEFAULT_COLLECTION_FORMAT, VARIABLE_ADD_SCOPES } from 'utils/common/constants';
 import cloneDeep from 'lodash/cloneDeep';
@@ -85,7 +85,10 @@ import {
   toggleCollection,
   expandCollection,
   expandItem,
-  setSidebarSelection
+  setSidebarSelection,
+  addCopyNameReservation,
+  settleCopyNameReservation,
+  removeCopyNameReservation
 } from './index';
 
 import { each } from 'lodash';
@@ -112,7 +115,6 @@ import {
   getWorkspaceDrafts,
   flattenItems
 } from 'utils/collections/index';
-import { reserveCopyName } from 'utils/collections/copyNameReservations';
 import { sanitizeName } from 'utils/common/regex';
 import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPLICATE_SECRET_NAMES_ERROR, isEnvironmentValidationError } from 'utils/environments';
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';
@@ -1076,6 +1078,21 @@ export const cloneItem = (newName, newFilename, itemUid, collectionUid) => (disp
   });
 };
 
+export const reserveCopyName = (collectionUid, directory, sourceName, siblings = []) => (dispatch, getState) => {
+  const collection = findCollectionByUid(getState().collections.collections, collectionUid);
+  const pendingNames = filter(collection.copyNameReservations, { directory }).map((reservation) => reservation.name);
+  const name = nextCopyName(sourceName, [...siblings.map((sibling) => sibling.name), ...pendingNames]);
+  const reservationUid = uuid();
+
+  dispatch(addCopyNameReservation({ collectionUid, reservation: { uid: reservationUid, directory, name, pathname: null } }));
+
+  return {
+    name,
+    settle: (pathname) => dispatch(settleCopyNameReservation({ collectionUid, reservationUid, pathname })),
+    release: () => dispatch(removeCopyNameReservation({ collectionUid, reservationUid }))
+  };
+};
+
 export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatch, getState) => {
   const state = getState();
 
@@ -1118,7 +1135,7 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
         if (isItemAFolder(copiedItem)) {
           // Display name takes the next free copy slot in the destination; electron resolves the
           // filesystem name uniqueness silently.
-          const copyName = reserveCopyName(targetParentPathname, copiedItem.name, existingItems);
+          const copyName = dispatch(reserveCopyName(targetCollectionUid, targetParentPathname, copiedItem.name, existingItems));
           const newName = copyName.name;
           const newFilename = sanitizeName(newName);
 
@@ -1140,7 +1157,7 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
         } else {
           // Handle request pasting — display name takes the next free copy slot in the destination;
           // electron resolves the filename uniqueness and returns the path actually used.
-          const copyName = reserveCopyName(targetParentPathname, copiedItem.name, existingItems);
+          const copyName = dispatch(reserveCopyName(targetCollectionUid, targetParentPathname, copiedItem.name, existingItems));
           const newName = copyName.name;
           const newFilename = sanitizeName(newName);
 
