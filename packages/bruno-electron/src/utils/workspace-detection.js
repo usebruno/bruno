@@ -2,13 +2,25 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
 const yaml = require('js-yaml');
-const { isGitMetadataName } = require('./filesystem');
-const { getUnopenableWorkspaceCollections, getWorkspaceCollections, validateWorkspaceConfig } = require('./workspace-config');
+const { isGitMetadataName, isValidCollectionDirectory } = require('./filesystem');
+const { readWorkspaceConfig, resolveWorkspaceCollectionPaths, validateWorkspaceConfig } = require('./workspace-config');
 
 const WORKSPACE_FILE_NAME = 'workspace.yml';
 const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;
 
 const getPathApi = () => (process.platform === 'win32' ? path.win32 : path.posix);
+
+const isShareOutsideFolder = (folderPath, collectionPath) => {
+  if (process.platform !== 'win32') {
+    return false;
+  }
+  const windowsPath = path.win32.normalize(collectionPath);
+  if (!windowsPath.startsWith('\\\\')) {
+    return false;
+  }
+  const relativePath = path.win32.relative(folderPath, windowsPath);
+  return relativePath === '..' || relativePath.startsWith('..\\') || path.win32.isAbsolute(relativePath);
+};
 
 const isWorkspaceFolder = async (folderPath) => {
   try {
@@ -23,10 +35,11 @@ const readWorkspaceCollections = async (folderPath) => {
     return null;
   }
   try {
-    const workspaceCollections = getWorkspaceCollections(folderPath);
-    const collectionPaths = workspaceCollections.filter((collection) => !collection.notFoundLocally).map((collection) => getPathApi().normalize(collection.path));
-    const notClonedCount = workspaceCollections.length - collectionPaths.length;
-    return { collectionPaths, missingCollectionCount: notClonedCount + getUnopenableWorkspaceCollections(folderPath).length };
+    const workspaceCollections = resolveWorkspaceCollectionPaths(folderPath, readWorkspaceConfig(folderPath).collections);
+    const collectionPaths = workspaceCollections
+      .filter((collection) => !isShareOutsideFolder(folderPath, collection.path) && isValidCollectionDirectory(collection.path))
+      .map((collection) => getPathApi().normalize(collection.path));
+    return { collectionPaths, missingCollectionCount: workspaceCollections.length - collectionPaths.length };
   } catch (error) {
     return { collectionPaths: [], missingCollectionCount: 0 };
   }

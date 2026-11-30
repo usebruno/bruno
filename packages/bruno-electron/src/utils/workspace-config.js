@@ -785,6 +785,7 @@ module.exports = {
   reorderWorkspaceCollections,
   getWorkspaceCollections,
   getUnopenableWorkspaceCollections,
+  resolveWorkspaceCollectionPaths,
   resolveAndFilterWorkspaceCollections,
   getWorkspaceApiSpecs,
   addApiSpecToWorkspace,

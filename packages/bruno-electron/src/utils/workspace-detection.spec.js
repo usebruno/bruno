@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const fsExtra = require('fs-extra');
 const os = require('node:os');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
@@ -42,6 +43,22 @@ describe('workspace detection', () => {
       const folderPath = folderWithWorkspaceFile(`${WORKSPACE_YML}  - name: Auth\n    path: ${JSON.stringify(authPath.split(path.sep).join('/'))}\n`);
 
       expect(await readWorkspaceCollections(folderPath)).toEqual({ collectionPaths: [path.win32.normalize(authPath)], missingCollectionCount: 0 });
+    });
+
+    it('counts a network share that workspace.yml names outside the picked folder as missing on Windows, without touching it', async () => {
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      const ordersPath = path.join(tempDir, 'collections', 'orders');
+      fs.mkdirSync(ordersPath, { recursive: true });
+      fs.writeFileSync(path.join(ordersPath, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Orders\n');
+      const folderPath = folderWithWorkspaceFile(`${WORKSPACE_YML}  - name: Orders\n    path: collections/orders\n  - name: Api\n    path: '\\\\some-host\\share\\api'\n  - name: Docs\n    path: //some-host/share/docs\n`);
+      const checkedPaths = jest.spyOn(fsExtra, 'existsSync');
+
+      const result = await readWorkspaceCollections(folderPath);
+      const shareChecks = checkedPaths.mock.calls.filter(([checkedPath]) => String(checkedPath).includes('some-host'));
+      checkedPaths.mockRestore();
+
+      expect(result).toEqual({ collectionPaths: [path.win32.normalize(ordersPath)], missingCollectionCount: 2 });
+      expect(shareChecks).toEqual([]);
     });
 
     it('treats a workspace whose collections cannot be listed as one without collections', async () => {
