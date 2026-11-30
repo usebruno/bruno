@@ -1,5 +1,6 @@
 import { mockDataFunctions } from '@usebruno/common';
 import { AUTOCOMPLETE_SCOPES, AUTOCOMPLETE_TRIGGER, SCOPE_LABEL } from 'utils/common/constants';
+import { positionDetailsPanel } from 'utils/codemirror/autocompleteDetailsPanel';
 import { SCOPE_ICON } from 'utils/codemirror/scopeIcons';
 import { HINT_ROOTS, getApiEntries, getHintTexts, isEmptyCallBefore, renderApiDoc } from 'utils/codemirror/scriptApi';
 
@@ -798,67 +799,6 @@ const renderApiHint = (element, data, completion) => {
     summary.textContent = completion.entry.summary;
     element.appendChild(summary);
   }
-};
-
-const DETAILS_GAP_PX = 4;
-const DETAILS_MIN_STACKED_HEIGHT_PX = 96;
-
-const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
-
-/**
- * Places the detail panel right or left of the hint list, else past the list's far edge from the
- * cursor, else on the cursor's other side (height capped so it scrolls), so it never covers the
- * line being typed. Ignores the panel's height so placement stays consistent.
- * @param {HTMLElement} panel
- * @param {HTMLElement} row - The highlighted hint row
- * @param {{ top: number, bottom: number }} cursor - The cursor's box, in viewport coordinates
- */
-const positionDetailsPanel = (panel, row, cursor) => {
-  const list = row.parentNode.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  const { innerWidth, innerHeight } = window;
-  const width = panel.offsetWidth;
-  const maxHeight = innerHeight - 2 * DETAILS_GAP_PX;
-
-  const spaceRight = innerWidth - list.right - 2 * DETAILS_GAP_PX;
-  const spaceLeft = list.left - 2 * DETAILS_GAP_PX;
-  const spaceBeside = Math.max(spaceRight, spaceLeft);
-  const fitsBeside = width <= spaceBeside;
-
-  // show-hint opens the list below the cursor, or above it when the list doesn't fit below.
-  const listBelow = list.top >= cursor.top;
-  const spacePastList = listBelow ? innerHeight - list.bottom - 2 * DETAILS_GAP_PX : list.top - 2 * DETAILS_GAP_PX;
-  const spaceAcrossCursor = listBelow ? cursor.top - 2 * DETAILS_GAP_PX : innerHeight - cursor.bottom - 2 * DETAILS_GAP_PX;
-  const stacked = spacePastList >= DETAILS_MIN_STACKED_HEIGHT_PX || spacePastList >= spaceAcrossCursor
-    ? { edge: listBelow ? list.bottom : list.top, downward: listBelow, space: spacePastList }
-    : { edge: listBelow ? cursor.top : cursor.bottom, downward: !listBelow, space: spaceAcrossCursor };
-  const stackShowsMore = stacked.space >= DETAILS_MIN_STACKED_HEIGHT_PX || stacked.space * width > spaceBeside * maxHeight;
-
-  if (!fitsBeside && stackShowsMore) {
-    const height = panel.offsetHeight;
-    const top = stacked.downward
-      ? stacked.edge + DETAILS_GAP_PX
-      : stacked.edge - DETAILS_GAP_PX - Math.min(height, stacked.space);
-
-    panel.style.maxHeight = `${stacked.space}px`;
-    panel.style.left = `${clamp(list.left, DETAILS_GAP_PX, innerWidth - width - DETAILS_GAP_PX)}px`;
-    panel.style.top = `${Math.max(DETAILS_GAP_PX, top)}px`;
-    return;
-  }
-
-  const onRight = width <= spaceRight || (width > spaceLeft && spaceRight >= spaceLeft);
-  const panelWidth = Math.min(width, onRight ? spaceRight : spaceLeft);
-  if (panelWidth < width) {
-    panel.style.width = `${panelWidth}px`;
-  }
-  // Read after narrowing, since the docs wrap taller in a narrower panel.
-  const height = panel.offsetHeight;
-  const left = onRight ? list.right + DETAILS_GAP_PX : list.left - DETAILS_GAP_PX - panelWidth;
-  const top = clamp(rowBox.top, DETAILS_GAP_PX, innerHeight - Math.min(height, maxHeight) - DETAILS_GAP_PX);
-
-  panel.style.maxHeight = `${maxHeight}px`;
-  panel.style.left = `${clamp(left, DETAILS_GAP_PX, innerWidth - panelWidth - DETAILS_GAP_PX)}px`;
-  panel.style.top = `${top}px`;
 };
 
 /**
