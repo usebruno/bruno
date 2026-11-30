@@ -28,7 +28,8 @@ import {
   recentsLoadFailed,
   myComputerScanStarted,
   myComputerLocationsReceived,
-  myComputerScanFailed
+  myComputerScanFailed,
+  myComputerCollectionsGone
 } from './index';
 import { selectAutoOpenFolderPicker, selectOpenCollectionPathKeys } from './selectors';
 import { countOf, getFolderSearchOutcome } from './folder-results';
@@ -106,6 +107,9 @@ export const openCollectionsFromModal = (collectionPaths) => async (dispatch, ge
   }
   if (failures.length > 0) {
     toast.error(describeOpenFailures(failures));
+  }
+  if (result.invalid.length > 0) {
+    dispatch(myComputerCollectionsGone(result.invalid));
   }
 
   dispatch(collectionsOpeningEnded(openingId));

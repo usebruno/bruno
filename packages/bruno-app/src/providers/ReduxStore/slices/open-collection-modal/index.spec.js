@@ -20,7 +20,8 @@ import reducer, {
   myComputerLocationsReceived,
   myComputerCollectionsFound,
   myComputerScanFinished,
-  myComputerScanFailed
+  myComputerScanFailed,
+  myComputerCollectionsGone
 } from 'providers/ReduxStore/slices/open-collection-modal';
 import { DEFAULT_OPEN_COLLECTION_PAGE, OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
 
@@ -403,6 +404,35 @@ describe('openCollectionModal slice', () => {
 
     it('forgets the scan when the modal closes', () => {
       expect(reducer(scannedModal(secondScanStarted), hideOpenCollectionModal()).myComputer).toEqual(initialState.myComputer);
+    });
+
+    it('removes a collection whose folder is gone from the found and the previous collections', () => {
+      const rescanning = myComputer([
+        ...secondScanStarted,
+        myComputerCollectionsFound({ scanId: 'scan-2', collections: [api] }),
+        myComputerCollectionsGone(['/work/api', '/shop/orders'])
+      ]);
+      const scanned = myComputer([...firstScan, myComputerCollectionsGone(['/elsewhere/notes'])]);
+
+      expect(rescanning.collections).toEqual([]);
+      expect(rescanning.previousCollections).toEqual([notes]);
+      expect(scanned.collections).toEqual([api, orders]);
+    });
+
+    it('takes a gone collection off the count of the location that found it, once', () => {
+      const rescanning = myComputer([
+        ...secondScanStarted,
+        myComputerCollectionsFound({ scanId: 'scan-2', collections: [api] }),
+        myComputerCollectionsGone(['/work/api'])
+      ]);
+
+      expect(rescanning.locations).toEqual([withStatus('done', 0)(workLocation), withStatus('done', 1)(shopLocation)]);
+    });
+
+    it('keeps the lists as they are when none of the gone folders is listed', () => {
+      const scanned = scannedModal(firstScan);
+
+      expect(reducer(scanned, myComputerCollectionsGone(['/work/elsewhere'])).myComputer).toBe(scanned.myComputer);
     });
   });
 

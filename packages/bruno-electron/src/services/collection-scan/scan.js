@@ -12,6 +12,8 @@ const CONCURRENCY = 16;
 const RECENTS_CONCURRENCY = 4;
 const CLOUD_CHECK_BATCH_SIZE = 25;
 const RECENTS_LOCATION_ID = 'recents';
+const WHOLE_COMPUTER_KINDS = new Set(['home', 'computer']);
+const REMOTE_MOUNT_KINDS = new Set(['network', 'cloud']);
 
 const DRIVE_ROOT = /^[A-Za-z]:\\$/;
 
@@ -37,6 +39,8 @@ const toFolderDepth = (realPath) => path.relative(path.parse(realPath).root, rea
 const withTrailingSeparator = (folderPath) => (folderPath.endsWith(path.sep) ? folderPath : `${folderPath}${path.sep}`);
 
 const isComputerLocation = (location) => location.kind === 'computer';
+
+const isWholeComputerLocation = (location) => WHOLE_COMPUTER_KINDS.has(location.kind);
 
 const isCollectionManifest = (entry) => hasCollectionConfig([entry]);
 
@@ -96,6 +100,7 @@ const scanLocations = async ({
   const skippedMountPoints = new Set(mounts
     .filter((mount) => mount.kind !== 'local' && chooseFolderSkippedMountPoints.has(mount.path))
     .map((mount) => mount.path));
+  const remoteMountKeys = mounts.filter((mount) => REMOTE_MOUNT_KINDS.has(mount.kind)).map((mount) => toResolvedPathKey(mount.path));
   const excludedKeys = await Promise.all(
     excludedPaths.map(async (excludedPath) => toPathKey(await getRealPath(excludedPath).catch(() => excludedPath)))
   );
@@ -301,7 +306,17 @@ const scanLocations = async ({
     pump();
   });
 
+  const listedLocations = locations.filter((location) => !isWholeComputerLocation(location));
+
+  const isOnRemoteMount = (folderPath) => remoteMountKeys.some((mountKey) => isSameOrInside(mountKey, toResolvedPathKey(folderPath)));
+
+  const shouldReadRecent = (recentPath) =>
+    !isUncPath(recentPath, platform) && (!isOnRemoteMount(recentPath) || Boolean(innermostLocationOf(listedLocations, recentPath)));
+
   const checkRecent = async ({ path: recentPath, name }) => {
+    if (!shouldReadRecent(recentPath)) {
+      return;
+    }
     let entries;
     try {
       entries = await fs.readdir(recentPath, { withFileTypes: true });

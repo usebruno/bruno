@@ -1,5 +1,6 @@
 import { createSlice } from '@reduxjs/toolkit';
 import { DEFAULT_OPEN_COLLECTION_PAGE, OPEN_COLLECTION_PAGE } from 'utils/common/constants';
+import { toPathKey } from './collection-paths';
 import { mergeFoundCollections } from './found-collections';
 
 const MENU_PAGES = Object.values(OPEN_COLLECTION_PAGE);
@@ -171,6 +172,24 @@ export const openCollectionModalSlice = createSlice({
       }
       myComputer.status = 'error';
       myComputer.error = action.payload.error;
+    },
+    myComputerCollectionsGone: (state, action) => {
+      const { myComputer } = state;
+      const goneKeys = new Set(action.payload.map(toPathKey));
+      const isGone = (row) => goneKeys.has(toPathKey(row.path));
+      mergeFoundCollections(myComputer.previousCollections, myComputer.collections)
+        .filter(isGone)
+        .forEach(({ locationId }) => {
+          const location = (myComputer.locations || []).find((item) => item.id === locationId);
+          if (location && location.found > 0) {
+            location.found -= 1;
+          }
+        });
+      ['collections', 'previousCollections'].forEach((key) => {
+        if (myComputer[key].some(isGone)) {
+          myComputer[key] = myComputer[key].filter((row) => !isGone(row));
+        }
+      });
     }
   }
 });
@@ -197,7 +216,8 @@ export const {
   myComputerLocationsReceived,
   myComputerCollectionsFound,
   myComputerScanFinished,
-  myComputerScanFailed
+  myComputerScanFailed,
+  myComputerCollectionsGone
 } = openCollectionModalSlice.actions;
 
 export default openCollectionModalSlice.reducer;
