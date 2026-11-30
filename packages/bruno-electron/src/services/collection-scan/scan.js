@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { SEARCH_LOCATION_KINDS } = require('@usebruno/common');
 const { getRealPath, toPathKey, isSameOrInside, isPrunedFolderName, hasCollectionConfig } = require('../collection-search/walk');
 const { isRealFolder } = require('../collection-search/entry-kind');
 const { readMountTable, skippedMountPointsOf } = require('../collection-search/mount-points');
@@ -12,7 +13,7 @@ const CONCURRENCY = 16;
 const RECENTS_CONCURRENCY = 4;
 const CLOUD_CHECK_BATCH_SIZE = 25;
 const RECENTS_LOCATION_ID = 'recents';
-const WHOLE_COMPUTER_KINDS = new Set(['home', 'computer']);
+const WHOLE_COMPUTER_KINDS = new Set([SEARCH_LOCATION_KINDS.HOME, SEARCH_LOCATION_KINDS.COMPUTER]);
 const REMOTE_MOUNT_KINDS = new Set(['network', 'cloud']);
 
 const DRIVE_ROOT = /^[A-Za-z]:\\$/;
@@ -38,7 +39,7 @@ const toFolderDepth = (realPath) => path.relative(path.parse(realPath).root, rea
 
 const withTrailingSeparator = (folderPath) => (folderPath.endsWith(path.sep) ? folderPath : `${folderPath}${path.sep}`);
 
-const isComputerLocation = (location) => location.kind === 'computer';
+const isComputerLocation = (location) => location.kind === SEARCH_LOCATION_KINDS.COMPUTER;
 
 const isWholeComputerLocation = (location) => WHOLE_COMPUTER_KINDS.has(location.kind);
 

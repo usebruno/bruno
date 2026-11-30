@@ -1,9 +1,10 @@
+import { SEARCH_LOCATION_KINDS } from '@usebruno/common';
 import { tildify } from './collection-location';
 
 const GROUP_STATUS_PRECEDENCE = ['scanning', 'denied', 'missing', 'idle'];
-const WHOLE_COMPUTER_KINDS = new Set(['home', 'computer']);
+const WHOLE_COMPUTER_KINDS = new Set([SEARCH_LOCATION_KINDS.HOME, SEARCH_LOCATION_KINDS.COMPUTER]);
 
-const isWorkspace = (location) => location.kind === 'workspace';
+const isWorkspace = (location) => location.kind === SEARCH_LOCATION_KINDS.WORKSPACE;
 
 const isWholeComputer = (location) => WHOLE_COMPUTER_KINDS.has(location.kind);
 
@@ -16,7 +17,7 @@ export const countSearchLocations = (locations) => {
 
 const toWorkspaceGroupRow = (workspaces) => ({
   id: 'all-workspaces',
-  kind: 'workspace',
+  kind: SEARCH_LOCATION_KINDS.WORKSPACE,
   path: null,
   title: workspaces.map((workspace) => tildify(workspace.path)).join('\n'),
   status: GROUP_STATUS_PRECEDENCE.find((status) => workspaces.some((workspace) => workspace.status === status)) || 'done',
