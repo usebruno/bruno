@@ -138,4 +138,5 @@ erDiagram
 **Indexes**
 
 - `idx_search_index_folders` on (`collection_path`, `path`, `name`, `seq`)
+- `idx_search_index_naming_source` on (`collection_path`, `source_path`)
 - `idx_search_index_request_folders` on (`collection_path`, `folder_path`)
