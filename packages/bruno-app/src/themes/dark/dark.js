@@ -495,8 +495,8 @@ const darkTheme = {
   },
   infoTip: {
     bg: palette.background.MANTLE,
-    border: '#333333',
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)'
+    border: palette.border.BORDER1,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {

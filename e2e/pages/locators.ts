@@ -62,6 +62,11 @@ import { buildRunnerResultsLocators } from './runner';
 import { buildVarsPanelLocators } from './request/vars';
 
 export const buildCommonLocators = (page: Page) => ({
+  // Open tooltips only: a closing one stays in the DOM at opacity 0, which Playwright counts as visible.
+  tooltip: (text?: string) => {
+    const open = page.getByRole('tooltip').and(page.locator('.react-tooltip__show'));
+    return text ? open.filter({ hasText: text }) : open;
+  },
   titleBar: buildTitleBarLocators(page),
   collectionHeader: buildCollectionHeaderLocators(page),
   collectionApp: buildCollectionAppLocators(page),

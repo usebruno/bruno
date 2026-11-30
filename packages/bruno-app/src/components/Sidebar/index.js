@@ -14,7 +14,7 @@ import { setLocalStorageValue, SIDEBAR_WIDTH_KEY, SIDEBAR_COLLAPSED_KEY } from '
 import CollectionsSection from './Sections/CollectionsSection/index';
 import ApiSpecsSection from './Sections/ApiSpecsSection/index';
 import MockServersSection from './Sections/MockServersSection/index';
-import { Tooltip } from 'react-tooltip';
+import Tooltip from 'ui/Tooltip';
 import useKeybinding from 'hooks/useKeybinding';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import useClearSidebarSelectionOnEscape from 'hooks/useClearSidebarSelectionOnEscape';
@@ -182,21 +182,21 @@ const Sidebar = () => {
         {isCollapsed && !dragging && (
           <Tooltip
             id="sidebar-drag-handle-tooltip"
-            className="tooltip-mod sidebar-handle-tooltip"
             place="right"
-            positionStrategy="fixed"
             float
             offset={14}
             delayShow={300}
-            noArrow
-            opacity={1}
-          >
-            <div className="flex items-center justify-between gap-6" data-testid="sidebar-drag-handle-tooltip-title">
-              <span>Show sidebar</span>
-              <span className="shortcut">{getKeybindingDisplayText('collapseSidebar')}</span>
-            </div>
-            <div className="hint">Drag to resize</div>
-          </Tooltip>
+            arrow={false}
+            content={(
+              <>
+                <div className="flex items-center justify-between gap-6" data-testid="sidebar-drag-handle-tooltip-title">
+                  <span>Show sidebar</span>
+                  <span className="opacity-60">{getKeybindingDisplayText('collapseSidebar')}</span>
+                </div>
+                <div className="mt-0.5 opacity-70">Drag to resize</div>
+              </>
+            )}
+          />
         )}
       </StyledWrapper>
     </SidebarAccordionProvider>
