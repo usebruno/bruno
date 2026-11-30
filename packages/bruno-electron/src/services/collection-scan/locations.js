@@ -23,9 +23,12 @@ const buildScanLocations = async ({ preferences, documentsPath, defaultWorkspace
     .forEach((candidate) => {
       const resolvedPath = path.resolve(candidate.path);
       const id = toPathKey(resolvedPath);
-      if (!locations.has(id)) {
-        locations.set(id, { id, path: resolvedPath, kind: candidate.kind });
+      const existing = locations.get(id);
+      if (existing && (candidate.kind !== 'user' || existing.kind === 'user')) {
+        return;
       }
+      locations.delete(id);
+      locations.set(id, { id, path: resolvedPath, kind: candidate.kind });
     });
   const computer = searchWholeComputer ? [{ id: 'computer', path: systemRoot, kind: 'computer' }] : [];
   return [...locations.values(), ...computer];

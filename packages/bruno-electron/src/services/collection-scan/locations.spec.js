@@ -122,15 +122,26 @@ describe('buildScanLocations', () => {
     ]);
   });
 
-  it('folds Documents and a search folder that match the default location into the default row', async () => {
-    const locations = await buildLocations({
-      documentsPath: at(),
-      searchFolders: [at('bruno')]
-    });
+  it('folds Documents that match the default location into the default row', async () => {
+    const locations = await buildLocations({ documentsPath: at() });
 
     expect(pathsAndKinds(locations)).toEqual([
       [at('bruno'), 'default-location'],
       [at('workspaces', 'default'), 'workspace']
+    ]);
+  });
+
+  it('shows a search folder that matches a default location or a workspace as the user’s own row, so it can be removed', async () => {
+    const locations = await buildLocations({
+      lastOpenedWorkspacePaths: [at('workspaces', 'team')],
+      searchFolders: [at('workspaces', 'team'), at('bruno')]
+    });
+
+    expect(pathsAndKinds(locations)).toEqual([
+      [at('documents', 'bruno'), 'documents'],
+      [at('workspaces', 'default'), 'workspace'],
+      [at('workspaces', 'team'), 'user'],
+      [at('bruno'), 'user']
     ]);
   });
 
