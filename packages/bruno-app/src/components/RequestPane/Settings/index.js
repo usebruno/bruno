@@ -31,7 +31,7 @@ const Settings = ({ item, collection }) => {
   const getPropertyFromDraftOrRequest = (propertyKey) =>
     item.draft ? get(item, `draft.${propertyKey}`, {}) : get(item, propertyKey, {});
 
-  const rawSettings = getPropertyFromDraftOrRequest('settings');
+  const rawSettings = getPropertyFromDraftOrRequest('settings') || {};
   const settings = { ...DEFAULT_SETTINGS, ...rawSettings };
   const { encodeUrl, followRedirects, maxRedirects, timeout, forwardAuthorizationHeader } = settings;
   const enableApp = getPropertyFromDraftOrRequest('app.enabled') === true;
