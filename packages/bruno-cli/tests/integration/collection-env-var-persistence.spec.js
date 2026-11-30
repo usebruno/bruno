@@ -1,10 +1,10 @@
 const { describe, it, expect, beforeAll, afterAll, afterEach } = require('@jest/globals');
 const fs = require('fs');
 const path = require('path');
+const { startLocalServer } = require('./helpers/local-server');
+const { createFixtureSeeder } = require('./helpers/tmp-dir');
+const { runCollection } = require('./helpers/run-cli');
 const {
-  startLocalServer,
-  createFixtureSeeder,
-  runCollection,
   readEnvironment,
   variableNames,
   findVariable,
@@ -15,7 +15,7 @@ const {
 const COLLECTION_FIXTURE_DIR = path.resolve(
   __dirname,
   '..', '..', '..', '..',
-  'tests', 'environments', 'api-setEnvVar-secret', 'fixtures', 'collections', 'yml'
+  'e2e', 'tests', 'environments', 'api-setEnvVar-secret', 'fixtures', 'collections', 'yml'
 );
 
 const RUN_TIMEOUT = 60_000;
