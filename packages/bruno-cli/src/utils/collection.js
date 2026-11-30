@@ -48,7 +48,7 @@ const createCollectionJsonFromPathname = (collectionPath) => {
   const { brunoConfig, collectionRoot } = getCollectionConfig(collectionPath, format);
   const { ext, collectionFile, folderFile } = FORMAT_CONFIG[format];
   const environmentsPath = path.join(collectionPath, 'environments');
-  const ignores = (brunoConfig?.ignore || []).filter((pattern) => typeof pattern === 'string').map((pattern) => pattern.replace(/\\/g, '/')).filter(Boolean);
+  const ignores = (brunoConfig?.ignore || []).filter((pattern) => typeof pattern === 'string').map((pattern) => pattern.replace(/\\/g, '/').replace(/\/+$/, '')).filter(Boolean);
   const isIgnored = (filePath) => {
     const relativePath = path.relative(collectionPath, filePath).split(path.sep).join('/');
     return ignores.some((pattern) => relativePath === pattern || relativePath.startsWith(`${pattern}/`));

@@ -215,7 +215,7 @@ describe('create collection json from pathname', () => {
 
   it('skips folders and files listed in the ignore config', () => {
     const collectionPathname = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-ignore-'));
-    fs.writeFileSync(path.join(collectionPathname, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Ignore\nextensions:\n  bruno:\n    ignore:\n      - ci\n      - .gitlab-ci.yml\n      - 123\n      - docs/folder.yml\n');
+    fs.writeFileSync(path.join(collectionPathname, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Ignore\nextensions:\n  bruno:\n    ignore:\n      - ci/\n      - .gitlab-ci.yml\n      - 123\n      - docs/folder.yml\n');
     fs.mkdirSync(path.join(collectionPathname, 'ci'));
     fs.writeFileSync(path.join(collectionPathname, 'ci', 'pipeline.yml'), 'stages: [build]\n');
     fs.writeFileSync(path.join(collectionPathname, '.gitlab-ci.yml'), 'stages: [build]\n');
