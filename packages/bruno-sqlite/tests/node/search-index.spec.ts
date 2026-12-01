@@ -6,16 +6,18 @@ import { createDatabase } from '../../src/node/index';
 type Statements = ReturnType<typeof createDatabase>['statements'];
 
 describe('search_index statements', () => {
+  let dir: string;
   let db: ReturnType<typeof createDatabase>['db'];
   let statements: Statements;
 
   beforeEach(() => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-si-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-si-'));
     ({ db, statements } = createDatabase(path.join(dir, 'bruno.db')));
   });
 
   afterEach(() => {
     db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   const upsertRequest = (entry: { collection_path: string; collection_name: string; request_path: string; [key: string]: unknown }) =>
