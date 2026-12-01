@@ -358,6 +358,10 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
           resolve();
         });
 
+        output.on('error', (err) => {
+          reject(err);
+        });
+
         archive.on('error', (err) => {
           reject(err);
         });
