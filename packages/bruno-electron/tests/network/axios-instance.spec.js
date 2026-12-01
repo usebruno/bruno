@@ -881,6 +881,44 @@ describe('axios-instance: method case normalization', () => {
     expect(secondHopConfig.method).toBe('HEAD');
   });
 
+  test('reconstructs consumed FormData while preserving HEAD on 301/302/303 redirects', async () => {
+    const FormData = require('form-data');
+    const { createFormData } = require('../../src/utils/form-data');
+    const initialForm = new FormData();
+    initialForm.append('field', 'value');
+    const recreatedForm = new FormData();
+    recreatedForm.setBoundary(initialForm.getBoundary());
+    recreatedForm.append('field', 'value');
+    createFormData.mockReturnValueOnce(recreatedForm);
+
+    const originalMultipartData = [{ name: 'field', type: 'text', value: 'value' }];
+    let secondHopConfig = null;
+    const redirectAdapter = (config) => {
+      if (config.url === START_URL) {
+        config.data._released = true;
+        const response = { status: 302, statusText: 'Found', headers: { location: TARGET_URL }, data: {} };
+        return Promise.reject(Object.assign(new Error('Redirect 302'), { config, response }));
+      }
+      secondHopConfig = config;
+      return Promise.resolve({ data: {}, status: 200, statusText: 'OK', headers: {}, config });
+    };
+
+    const instance = makeAxiosInstance({ followRedirects: true });
+    await instance({
+      url: START_URL,
+      method: 'head',
+      data: initialForm,
+      _originalMultipartData: originalMultipartData,
+      collectionPath: '/tmp/collection',
+      adapter: redirectAdapter
+    });
+
+    expect(createFormData).toHaveBeenCalledWith(originalMultipartData, '/tmp/collection', initialForm.getBoundary());
+    expect(secondHopConfig).not.toBeNull();
+    expect(secondHopConfig.method).toBe('HEAD');
+    expect(secondHopConfig.data).toBe(recreatedForm);
+  });
+
   test('preserves Axios default Content-Type for POST while respecting null suppression', async () => {
     const defaultStub = createStubAdapter();
     const suppressedStub = createStubAdapter();
@@ -904,4 +942,3 @@ describe('axios-instance: method case normalization', () => {
     expect(suppressedStub.getConfig().headers.getContentType()).toBeNull();
   });
 });
-

@@ -43,21 +43,20 @@ const createRedirectConfig = (error, redirectUrl) => {
   const originalMethod = (error.config.method || 'get').toLowerCase();
 
   // For 301, 302, 303: change method to GET unless it was HEAD
-  if (METHOD_CHANGING_REDIRECTS.includes(statusCode)) {
-    if (originalMethod !== 'head') {
-      requestConfig.method = 'GET';
-      requestConfig.data = undefined;
+  if (METHOD_CHANGING_REDIRECTS.includes(statusCode) && originalMethod !== 'head') {
+    requestConfig.method = 'GET';
+    requestConfig.data = undefined;
 
-      // Clean up headers that are no longer relevant
-      delete requestConfig.headers['content-length'];
-      delete requestConfig.headers['Content-Length'];
-      delete requestConfig.headers['content-type'];
-      delete requestConfig.headers['Content-Type'];
-    } else {
+    // Clean up headers that are no longer relevant
+    delete requestConfig.headers['content-length'];
+    delete requestConfig.headers['Content-Length'];
+    delete requestConfig.headers['content-type'];
+    delete requestConfig.headers['Content-Type'];
+  } else {
+    if (originalMethod === 'head') {
       requestConfig.method = 'HEAD';
     }
-  } else {
-    // For 307, 308 and other status codes: preserve method and body
+    // For 307, 308 and other status codes (or HEAD on 301/302/303): preserve method and body
     if (requestConfig.data && typeof requestConfig.data === 'object'
       && requestConfig.data.constructor && requestConfig.data.constructor.name === 'FormData') {
       const formData = requestConfig.data;

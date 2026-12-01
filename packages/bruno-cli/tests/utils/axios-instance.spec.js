@@ -431,6 +431,46 @@ describe('makeAxiosInstance', () => {
       expect(redirectMethod).toBe('HEAD');
     });
 
+    it('reconstructs consumed FormData while preserving HEAD on 301/302/303 redirects', async () => {
+      const FormData = require('form-data');
+      const initialForm = new FormData();
+      initialForm.append('field', 'value');
+
+      const hops = [];
+      const stubAdapter = (config) => {
+        hops.push({ method: config.method, data: config.data });
+        if (hops.length === 1) {
+          config.data._released = true;
+          const err = new Error('Redirect 302');
+          err.config = config;
+          err.response = {
+            status: 302,
+            statusText: 'Found',
+            headers: { location: 'https://api.example.com/target' },
+            data: {}
+          };
+          return Promise.reject(err);
+        }
+        return Promise.resolve({ data: {}, status: 200, statusText: 'OK', headers: {}, config });
+      };
+
+      const instance = makeAxiosInstance({ followRedirects: true });
+      await instance({
+        url: 'https://api.example.com/start',
+        method: 'head',
+        data: initialForm,
+        _originalMultipartData: [{ name: 'field', type: 'text', value: 'value' }],
+        collectionPath: '/tmp/collection',
+        adapter: stubAdapter
+      });
+
+      expect(hops.length).toBe(2);
+      expect(hops[1].method).toBe('HEAD');
+      expect(hops[1].data).toBeInstanceOf(FormData);
+      expect(hops[1].data).not.toBe(initialForm);
+      expect(hops[1].data.getBoundary()).toBe(initialForm.getBoundary());
+    });
+
     it('preserves Axios default Content-Type for POST while respecting null suppression', async () => {
       const capturedContentTypes = [];
       const stubAdapter = (config) => {
