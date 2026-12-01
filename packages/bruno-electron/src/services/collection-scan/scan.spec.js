@@ -630,6 +630,34 @@ describe('scanLocations', () => {
     expect(statuses).toEqual([{ id: 'work', status: 'done', found: 1 }]);
   });
 
+  it('never touches a recent on a Windows network share', async () => {
+    const share = '\\\\server\\share\\api';
+    const readdir = jest.spyOn(fsPromises, 'readdir');
+    const realpath = jest.spyOn(fsPromises, 'realpath');
+
+    const { collections } = await scan({ locations: [], recents: [{ path: share, name: 'Shared API' }], platform: 'win32' });
+
+    expect(collections).toEqual([]);
+    expect([...readdir.mock.calls, ...realpath.mock.calls].map(([target]) => target)).not.toContain(share);
+  });
+
+  it('skips a recent on a network mount, unless a listed location there holds it', async () => {
+    const nas = makeFolder('nas');
+    const outside = makeBruCollection('Outside', 'nas', 'api');
+    const inside = makeBruCollection('Inside', 'nas', 'team', '.archive', 'api');
+    readMountTable.mockResolvedValue([{ path: nas, kind: 'network' }]);
+    const readdir = jest.spyOn(fsPromises, 'readdir');
+
+    const { collections } = await scan({
+      locations: [location('team', 'nas', 'team'), computerAt('system')],
+      recents: [{ path: outside, name: 'Outside' }, { path: inside, name: 'Inside' }],
+      platform: 'linux'
+    });
+
+    expect(foundPaths(collections)).toEqual([inside]);
+    expect(readdir.mock.calls.map(([target]) => target)).not.toContain(outside);
+  });
+
   it('checks at most four recents at a time', async () => {
     const recents = Array.from({ length: 10 }, (_value, index) => ({ path: makeFolder(`recent-${index}`), name: `Recent ${index}` }));
     const reads = trackReadsInFlight();

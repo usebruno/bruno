@@ -1,5 +1,6 @@
 import classnames from 'classnames';
 import { IconFolder, IconX } from '@tabler/icons';
+import { SEARCH_LOCATION_KINDS } from '@usebruno/common';
 import ActionIcon from 'ui/ActionIcon';
 import { tildify } from '../../../utils/collection-location';
 import { focusNextTabbable } from '../../../utils/focus';
@@ -7,13 +8,13 @@ import { describeLocationStatus } from '../../../utils/search-locations';
 import StyledWrapper from './StyledWrapper';
 
 const LOCATION_LABELS = {
-  'default-location': 'Default collection location',
-  'documents': 'Documents/bruno',
-  'workspace': 'All open workspace folders'
+  [SEARCH_LOCATION_KINDS.DEFAULT_LOCATION]: 'Default collection location',
+  [SEARCH_LOCATION_KINDS.DOCUMENTS]: 'Documents/bruno',
+  [SEARCH_LOCATION_KINDS.WORKSPACE]: 'All open workspace folders'
 };
 
 const LocationRow = ({ row, homePath, onRemove }) => {
-  const isUserFolder = row.kind === 'user';
+  const isUserFolder = row.kind === SEARCH_LOCATION_KINDS.USER;
   const status = describeLocationStatus(row);
 
   const remove = (event) => {

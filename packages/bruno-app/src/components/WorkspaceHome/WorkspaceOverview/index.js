@@ -1,10 +1,8 @@
 import { useSelector, useDispatch } from 'react-redux';
 import { IconPlus, IconFolder, IconDownload } from '@tabler/icons';
-import { setIsCreatingCollection, toggleSidebarCollapse } from 'providers/ReduxStore/slices/app';
 import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { setLocalStorageValue, SIDEBAR_COLLAPSED_KEY } from 'utils/common/localStorage';
+import useCreateCollectionInWorkspace from 'hooks/useCreateCollectionInWorkspace';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
-import toast from 'react-hot-toast';
 import Button from 'ui/Button';
 import CollectionsList from './CollectionsList';
 import WorkspaceDocs from '../WorkspaceDocs';
@@ -13,35 +11,12 @@ import StyledWrapper from './StyledWrapper';
 const WorkspaceOverview = ({ workspace }) => {
   const dispatch = useDispatch();
   const { globalEnvironments } = useSelector((state) => state.globalEnvironments);
-  const { sidebarCollapsed, isCreatingCollection } = useSelector((state) => state.app);
 
   const workspaceCollectionsCount = workspace?.collections?.length || 0;
 
   const workspaceEnvironmentsCount = globalEnvironments?.length || 0;
 
-  const handleCreateCollection = async () => {
-    if (isCreatingCollection) {
-      return;
-    }
-
-    if (!workspace?.pathname) {
-      toast.error('Workspace path not found');
-      return;
-    }
-
-    try {
-      const { ipcRenderer } = window;
-      await ipcRenderer.invoke('renderer:ensure-collections-folder', workspace.pathname);
-      if (sidebarCollapsed) {
-        dispatch(toggleSidebarCollapse());
-        setLocalStorageValue(SIDEBAR_COLLAPSED_KEY, false);
-      }
-      dispatch(setIsCreatingCollection(true));
-    } catch (error) {
-      console.error('Error ensuring collections folder exists:', error);
-      toast.error('Error preparing workspace for collection creation');
-    }
-  };
+  const { createCollection: handleCreateCollection, isCreatingCollection } = useCreateCollectionInWorkspace(workspace);
 
   const handleOpenCollection = () => {
     dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));

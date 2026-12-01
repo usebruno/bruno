@@ -11,14 +11,15 @@ import {
   IconSortDescendingLetters,
   IconSquareX,
   IconBox,
+  IconChecks,
   IconTerminal2
 } from '@tabler/icons';
 
-import { newHttpRequest } from 'providers/ReduxStore/slices/collections/actions';
+import { newHttpRequest, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
 import { sortCollections } from 'providers/ReduxStore/slices/collections/index';
 import { savePreferences, setIsCreatingCollection, toggleSidebarSearch } from 'providers/ReduxStore/slices/app';
 import { openCollectionModal, openCollectionModalOnLastPage } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { flattenItems, isItemTransientRequest, getWorkspaceCollections } from 'utils/collections';
+import { flattenItems, isItemTransientRequest, getWorkspaceCollections, hasWorkspaceDrafts } from 'utils/collections';
 import { selectCollections, selectCollectionSortOrder, selectActiveWorkspace } from 'src/selectors/collections';
 import { sanitizeName } from 'utils/common/regex';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
@@ -42,6 +43,15 @@ const CollectionsSection = () => {
   const showSearch = useSelector((state) => state.app.showSidebarSearch);
 
   const activeWorkspace = useSelector(selectActiveWorkspace);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const hasUnsavedChanges = useSelector((state) =>
+    actionsMenuOpen
+    && hasWorkspaceDrafts({
+      collections: selectCollections(state),
+      workspaces: state.workspaces.workspaces,
+      activeWorkspace: selectActiveWorkspace(state)
+    })
+  );
 
   const store = useStore();
   const collectionSortOrder = useSelector(selectCollectionSortOrder);
@@ -51,7 +61,6 @@ const CollectionsSection = () => {
 
   const [createCollectionModalOpen, setCreateCollectionModalOpen] = useState(false);
   const [advancedCreateName, setAdvancedCreateName] = useState('');
-  const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
 
   // Import collection shortcut
   useKeybinding('importCollection', () => {
@@ -221,6 +230,16 @@ const CollectionsSection = () => {
       onClick: () => {
         openDevtoolsAndSwitchToTerminal(dispatch, activeWorkspace?.pathname);
       }
+    },
+    {
+      id: 'save-all',
+      leftSection: IconChecks,
+      label: 'Save all',
+      shortcut: getKeybindingDisplayText('saveAllWorkspace'),
+      disabled: !hasUnsavedChanges,
+      onClick: () => {
+        dispatch(saveAllWorkspaceDrafts());
+      }
     }
   ];
 
@@ -268,14 +287,14 @@ const CollectionsSection = () => {
         place="bottom"
         positionStrategy="fixed"
         className="flex"
-        hidden={isActionsMenuOpen}
+        hidden={actionsMenuOpen}
       >
         <MenuDropdown
           data-testid="collections-header-actions-menu"
           items={actionsDropdownItems}
           placement="bottom-end"
-          opened={isActionsMenuOpen}
-          onChange={setIsActionsMenuOpen}
+          opened={actionsMenuOpen}
+          onChange={setActionsMenuOpen}
         >
           <ActionIcon aria-label="More actions">
             <IconDotsVertical size={14} stroke={1.5} aria-hidden="true" />

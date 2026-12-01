@@ -1,8 +1,8 @@
 const fs = require('node:fs/promises');
-const os = require('node:os');
 const path = require('node:path');
 const recentCollections = require('../services/recent-collections');
 const { isDirectory } = require('../utils/filesystem');
+const { getHomePath } = require('../utils/home-path');
 const { openCollection } = require('./collections');
 
 const VOLUME_ROOT_PATTERNS = {
@@ -13,6 +13,8 @@ const VOLUME_ROOT_PATTERNS = {
 const MOUNT_FOLDERS = {
   linux: ['/media', '/run/media', '/mnt']
 };
+
+const COLLECTION_CONFIG_FILES = ['opencollection.yml', 'bruno.json'];
 
 let _mainWindow = null;
 let isChangeQueued = false;
@@ -36,6 +38,8 @@ const sendIfChanged = (hasChanged) => {
   }
 };
 
+// Only opens the user starts are recorded, so each such open path calls this itself.
+// Opens Bruno makes on its own are left out on purpose: restoring the last session, loading a workspace and the onboarding sample.
 const recordRecentCollections = (collections, lastEvent) => sendIfChanged(recentCollections.record(collections, lastEvent));
 
 const forgetRecentCollections = (paths) => sendIfChanged(recentCollections.forget(paths));
@@ -53,12 +57,12 @@ const recordRecentCollectionClose = async (collectionPath, name) => {
 
 const isMissingPathError = (error) => ['ENOENT', 'ENOTDIR'].includes(error.code);
 
-const isNearestFolderInUse = async (folderPath) => {
+const isNearestFolderNonEmpty = async (folderPath) => {
   try {
     return (await fs.readdir(folderPath)).length > 0;
   } catch (error) {
     const parentPath = path.dirname(folderPath);
-    return isMissingPathError(error) && parentPath !== folderPath && isNearestFolderInUse(parentPath);
+    return isMissingPathError(error) && parentPath !== folderPath && isNearestFolderNonEmpty(parentPath);
   }
 };
 
@@ -103,7 +107,7 @@ const toRealPath = async (folderPath) => {
 
 const getHomeFolder = async () => {
   try {
-    return await fs.realpath(process.env.SNAP_REAL_HOME || os.homedir());
+    return await fs.realpath(getHomePath());
   } catch {
     return null;
   }
@@ -127,22 +131,29 @@ const isVolumeReachable = async (collectionPath) => {
       return await isMountedBelow(mountFolder, path.dirname(realPath));
     }
     const homeFolder = await getHomeFolder();
-    return await isNearestFolderInUse(homeFolder && isInsideFolder(realPath, homeFolder) ? homeFolder : path.dirname(realPath));
+    return await isNearestFolderNonEmpty(homeFolder && isInsideFolder(realPath, homeFolder) ? homeFolder : path.dirname(realPath));
   } catch {
     return false;
   }
 };
 
-const isFolderGone = async (collectionPath) => {
+const isConfigFileMissing = (collectionPath, fileName) =>
+  fs.lstat(path.join(collectionPath, fileName)).then(() => false, isMissingPathError);
+
+const isCollectionGone = async (collectionPath) => {
   try {
-    return !(await fs.lstat(collectionPath)).isDirectory();
+    if (!(await fs.lstat(collectionPath)).isDirectory()) {
+      return true;
+    }
+    const missing = await Promise.all(COLLECTION_CONFIG_FILES.map((fileName) => isConfigFileMissing(collectionPath, fileName)));
+    return missing.every(Boolean);
   } catch (error) {
     return isMissingPathError(error) && isVolumeReachable(collectionPath);
   }
 };
 
 const forgetMissingRecentCollections = async (paths) => {
-  const gone = await Promise.all(paths.map(isFolderGone));
+  const gone = await Promise.all(paths.map(isCollectionGone));
   forgetRecentCollections(paths.filter((_collectionPath, index) => gone[index]));
 };
 

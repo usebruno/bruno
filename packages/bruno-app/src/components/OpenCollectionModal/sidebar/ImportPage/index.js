@@ -86,7 +86,7 @@ const ImportPage = () => {
         />
         {isLoading ? (
           <span className="import-text-status" role="status" aria-label="Loading" data-testid="import-page-loading">
-            <IconLoader2 size={14} strokeWidth={2} className="import-text-spinner" aria-hidden="true" />
+            <IconLoader2 size={14} strokeWidth={2} className="animate-spin" aria-hidden="true" />
           </span>
         ) : null}
       </div>

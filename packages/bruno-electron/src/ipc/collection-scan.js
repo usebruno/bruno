@@ -1,5 +1,4 @@
 const fs = require('node:fs/promises');
-const os = require('node:os');
 const { app, ipcMain, utilityProcess } = require('electron');
 const { getPreferences } = require('../store/preferences');
 const { defaultWorkspaceManager } = require('../store/default-workspace');
@@ -8,6 +7,7 @@ const recentCollections = require('../services/recent-collections');
 const { transientManager } = require('../services/transient');
 const { CollectionScanner } = require('../services/collection-scan');
 const { buildScanLocations } = require('../services/collection-scan/locations');
+const { getHomePath } = require('../utils/home-path');
 
 const MAX_SCAN_ID_LENGTH = 100;
 const KNOWN_FOLDER_NAMES = ['desktop', 'documents', 'downloads'];
@@ -18,8 +18,6 @@ const isScanId = (scanId) => typeof scanId === 'string' && scanId.length > 0 && 
 
 const isFolder = (folderPath) => fs.stat(folderPath).then((stats) => stats.isDirectory(), () => false);
 
-const readHomePath = () => (process.platform === 'linux' && process.env.SNAP_REAL_HOME) || os.homedir();
-
 const readKnownFolders = () => KNOWN_FOLDER_NAMES.map((name) => app.getPath(name));
 
 const readSystemRoot = () => (process.platform === 'win32' ? `${process.env.SystemDrive || 'C:'}\\` : '/');
@@ -29,7 +27,7 @@ const readScanLocations = () => buildScanLocations({
   documentsPath: app.getPath('documents'),
   defaultWorkspacePath: defaultWorkspaceManager.getDefaultWorkspacePath(),
   lastOpenedWorkspacePaths: new LastOpenedWorkspaces().getAll(),
-  homePath: readHomePath(),
+  homePath: getHomePath(),
   systemRoot: readSystemRoot(),
   isFolder
 });
@@ -72,12 +70,12 @@ const registerCollectionScanIpc = (mainWindow) => {
     readLocations: readScanLocations,
     readRecents,
     readExcludedPaths,
-    readHomePath,
+    readHomePath: getHomePath,
     readKnownFolders
   });
   ipcMain.handle('renderer:collection-scan:start', (_event, request) => startCollectionScan(request));
   ipcMain.handle('renderer:collection-scan:cancel', (_event, request) => cancelCollectionScan(request));
-  ipcMain.handle('renderer:get-home-path', () => readHomePath());
+  ipcMain.handle('renderer:get-home-path', () => getHomePath());
   mainWindow.webContents.on('did-navigate', stopCollectionScan);
   mainWindow.webContents.on('render-process-gone', stopCollectionScan);
 };

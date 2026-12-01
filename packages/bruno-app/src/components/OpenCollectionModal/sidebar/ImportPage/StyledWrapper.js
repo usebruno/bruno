@@ -1,6 +1,5 @@
 import styled from 'styled-components';
 import iconInputStyles from '../../components/IconInputStyles';
-import spinnerStyles from '../../components/SpinnerStyles';
 
 const StyledWrapper = styled.div`
   flex: 1;
@@ -39,10 +38,6 @@ const StyledWrapper = styled.div`
     right: 0.625rem;
     display: flex;
     color: ${(props) => props.theme.colors.text.muted};
-  }
-
-  .import-text-spinner {
-    ${spinnerStyles}
   }
 
   .import-zip-warning {
