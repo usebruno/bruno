@@ -297,4 +297,41 @@ describe('proxy-util', () => {
     expect(getOrCreateHttpsAgent).toHaveBeenCalledWith(expect.objectContaining({ proxyUri: null }));
     expect(redirectTimeline.some((t) => t.type === 'info' && /Proxy skipped: HTTPS traffic/.test(t.message))).toBe(true);
   });
+
+  test('resolveHttpHttpsAgents: manual proxy respects targetProtocols', async () => {
+    setupMocks();
+    jest.doMock('../src/store/preferences', () => ({
+      preferencesUtil: {
+        shouldVerifyTls: () => false,
+        shouldUseCustomCaCertificate: () => false,
+        shouldKeepDefaultCaCertificates: () => true,
+        isSslSessionCachingEnabled: () => false,
+        getGlobalProxyConfig: () => ({
+          disabled: false,
+          source: 'manual',
+          config: {
+            protocol: 'http',
+            targetProtocols: { http: false, https: true },
+            hostname: '127.0.0.1',
+            port: 8080,
+            auth: { disabled: true, username: '', password: '' },
+            bypassProxy: ''
+          }
+        })
+      }
+    }));
+
+    const http = require('http');
+    const { resolveHttpHttpsAgents } = require('../src/utils/proxy-util');
+    const { getOrCreateHttpAgent, getOrCreateHttpsAgent } = require('@usebruno/requests');
+
+    const httpResult = await resolveHttpHttpsAgents('http://localhost:11434/v1/chat');
+    expect(httpResult.proxyUri).toBeNull();
+    expect(getOrCreateHttpAgent).toHaveBeenCalledWith(expect.objectContaining({ AgentClass: http.Agent, hostname: 'localhost' }));
+    expect(getOrCreateHttpAgent).not.toHaveBeenCalledWith(expect.objectContaining({ proxyUri: expect.anything() }));
+
+    const httpsResult = await resolveHttpHttpsAgents('https://api.openai.com/v1/chat');
+    expect(httpsResult.proxyUri).toBe('http://127.0.0.1:8080');
+    expect(getOrCreateHttpsAgent).toHaveBeenCalledWith(expect.objectContaining({ proxyUri: 'http://127.0.0.1:8080' }));
+  });
 });

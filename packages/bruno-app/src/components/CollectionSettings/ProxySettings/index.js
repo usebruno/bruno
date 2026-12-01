@@ -8,6 +8,7 @@ import { useDispatch } from 'react-redux';
 import { updateCollectionProxy } from 'providers/ReduxStore/slices/collections';
 import { saveCollectionSettings } from 'providers/ReduxStore/slices/collections/actions';
 import { get } from 'lodash';
+import { normalizeProxyTargetProtocols, serializeProxyTargetProtocols } from '@usebruno/common';
 import toast from 'react-hot-toast';
 import Button from 'ui/Button';
 import SegmentedControl from 'ui/SegmentedControl';
@@ -218,10 +219,7 @@ const ProxySettings = ({ collection }) => {
   const enabledValue = disabled ? 'false' : (inherit ? 'inherit' : 'true');
 
   const selectedProtocol = currentProxyConfig.config?.protocol || 'http';
-  const targetProtocols = {
-    http: currentProxyConfig.config?.targetProtocols?.http !== false,
-    https: currentProxyConfig.config?.targetProtocols?.https !== false
-  };
+  const targetProtocols = normalizeProxyTargetProtocols(currentProxyConfig.config?.targetProtocols);
   const hasSelectedTargetProtocol = targetProtocols.http || targetProtocols.https;
   const targetProtocolsError = enabledValue === 'true' && !hasSelectedTargetProtocol
     ? 'Select at least one protocol to proxy'
@@ -233,18 +231,18 @@ const ProxySettings = ({ collection }) => {
   };
 
   const handleTargetProtocolChange = (protocolKey) => (e) => {
-    const nextTargetProtocols = {
-      ...targetProtocols,
-      [protocolKey]: e.target.checked
-    };
     const nextConfig = {
       ...currentProxyConfig.config
     };
+    const serializedTargetProtocols = serializeProxyTargetProtocols({
+      ...targetProtocols,
+      [protocolKey]: e.target.checked
+    });
 
-    if (nextTargetProtocols.http && nextTargetProtocols.https) {
-      delete nextConfig.targetProtocols;
+    if (serializedTargetProtocols) {
+      nextConfig.targetProtocols = serializedTargetProtocols;
     } else {
-      nextConfig.targetProtocols = nextTargetProtocols;
+      delete nextConfig.targetProtocols;
     }
 
     updateProxy({ config: nextConfig });

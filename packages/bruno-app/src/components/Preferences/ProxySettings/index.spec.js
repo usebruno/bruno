@@ -218,4 +218,32 @@ describe('Preferences ProxySettings - targetProtocols', () => {
     expect(store.getState().app.preferences.proxy.config.targetProtocols).toBeUndefined();
     unmount();
   });
+
+  it('saves restored targetProtocols selection back after an intervening save', async () => {
+    const user = userEvent.setup();
+    const { store, unmount } = renderProxySettings({
+      config: {
+        targetProtocols: { http: false, https: true }
+      }
+    });
+
+    const httpCheckbox = screen.getByTestId('preferences-proxy-protocol-http');
+    expect(httpCheckbox).not.toBeChecked();
+
+    await user.click(httpCheckbox);
+    await waitFor(() => {
+      expect(mockSavePreferences).toHaveBeenCalledTimes(1);
+    }, { timeout: 1500 });
+    expect('targetProtocols' in store.getState().app.preferences.proxy.config).toBe(false);
+
+    await user.click(httpCheckbox);
+    await waitFor(() => {
+      expect(mockSavePreferences).toHaveBeenCalledTimes(2);
+    }, { timeout: 1500 });
+    expect(store.getState().app.preferences.proxy.config.targetProtocols).toEqual({
+      http: false,
+      https: true
+    });
+    unmount();
+  });
 });

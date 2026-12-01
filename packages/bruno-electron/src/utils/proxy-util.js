@@ -346,7 +346,9 @@ const resolveHttpHttpsAgents = async (url, options = {}) => {
 
   if (proxyMode === 'on') {
     const hasProxyHostname = !options.skipProxyWithoutHostname || Boolean(get(globalProxyConfigData, 'hostname'));
-    const shouldProxy = hasProxyHostname && shouldUseProxy(url, get(globalProxyConfigData, 'bypassProxy', ''));
+    const shouldProxy = hasProxyHostname
+      && shouldUseProxy(url, get(globalProxyConfigData, 'bypassProxy', ''))
+      && isProxyEnabledForUrl(get(globalProxyConfigData, 'targetProtocols'), url);
     if (shouldProxy) {
       const proxyProtocol = get(globalProxyConfigData, 'protocol');
       const proxyHostname = get(globalProxyConfigData, 'hostname');

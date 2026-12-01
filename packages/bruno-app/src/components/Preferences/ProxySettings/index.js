@@ -2,7 +2,9 @@ import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import debounce from 'lodash/debounce';
+import isEqual from 'lodash/isEqual';
 import toast from 'react-hot-toast';
+import { normalizeProxyTargetProtocols, serializeProxyTargetProtocols } from '@usebruno/common';
 import { savePreferences, refreshPacCache } from 'providers/ReduxStore/slices/app';
 
 import StyledWrapper from './StyledWrapper';
@@ -87,39 +89,30 @@ const ProxySettings = ({ close }) => {
     return true;
   });
 
-  const initialTargetProtocols = preferences.proxy.config?.targetProtocols;
-  const hasCustomTargetProtocols = Boolean(
-    initialTargetProtocols
-    && (initialTargetProtocols.http === false || initialTargetProtocols.https === false)
-  );
+  const initialTargetProtocols = serializeProxyTargetProtocols(preferences.proxy.config?.targetProtocols);
+  const initialValues = {
+    disabled: preferences.proxy.disabled || false,
+    source: preferences.proxy.source || 'manual',
+    pac: {
+      source: preferences.proxy.pac?.source || ''
+    },
+    config: {
+      protocol: preferences.proxy.config?.protocol || 'http',
+      ...(initialTargetProtocols ? { targetProtocols: initialTargetProtocols } : {}),
+      hostname: preferences.proxy.config?.hostname || '',
+      port: preferences.proxy.config?.port || 0,
+      auth: {
+        disabled: preferences.proxy.config?.auth?.disabled || false,
+        username: preferences.proxy.config?.auth?.username || '',
+        password: preferences.proxy.config?.auth?.password || ''
+      },
+      bypassProxy: preferences.proxy.config?.bypassProxy || ''
+    }
+  };
+  const lastSavedValuesRef = useRef(initialValues);
 
   const formik = useFormik({
-    initialValues: {
-      disabled: preferences.proxy.disabled || false,
-      source: preferences.proxy.source || 'manual',
-      pac: {
-        source: preferences.proxy.pac?.source || ''
-      },
-      config: {
-        protocol: preferences.proxy.config?.protocol || 'http',
-        ...(hasCustomTargetProtocols
-          ? {
-              targetProtocols: {
-                http: initialTargetProtocols.http !== false,
-                https: initialTargetProtocols.https !== false
-              }
-            }
-          : {}),
-        hostname: preferences.proxy.config?.hostname || '',
-        port: preferences.proxy.config?.port || 0,
-        auth: {
-          disabled: preferences.proxy.config?.auth?.disabled || false,
-          username: preferences.proxy.config?.auth?.username || '',
-          password: preferences.proxy.config?.auth?.password || ''
-        },
-        bypassProxy: preferences.proxy.config?.bypassProxy || ''
-      }
-    },
+    initialValues,
     validationSchema: proxySchema,
     onSubmit: (values) => {
       onUpdate(values);
@@ -131,14 +124,14 @@ const ProxySettings = ({ close }) => {
       .validate(values, { abortEarly: true })
       .then((validatedProxy) => {
         const nextConfig = { ...validatedProxy.config };
-        const hasValidTargetProtocols = nextConfig.targetProtocols?.http !== false || nextConfig.targetProtocols?.https !== false;
-        if (!hasValidTargetProtocols || (nextConfig.targetProtocols?.http !== false && nextConfig.targetProtocols?.https !== false)) {
+        const normalizedTargetProtocols = normalizeProxyTargetProtocols(nextConfig.targetProtocols);
+        const serializedTargetProtocols = (normalizedTargetProtocols.http || normalizedTargetProtocols.https)
+          ? serializeProxyTargetProtocols(normalizedTargetProtocols)
+          : undefined;
+        if (serializedTargetProtocols) {
+          nextConfig.targetProtocols = serializedTargetProtocols;
+        } else {
           delete nextConfig.targetProtocols;
-        } else if (nextConfig.targetProtocols) {
-          nextConfig.targetProtocols = {
-            http: nextConfig.targetProtocols.http !== false,
-            https: nextConfig.targetProtocols.https !== false
-          };
         }
 
         dispatch(
@@ -149,9 +142,13 @@ const ProxySettings = ({ close }) => {
               config: nextConfig
             }
           })
-        ).catch(() => {
-          toast.error('Failed to save preferences');
-        });
+        )
+          .then(() => {
+            lastSavedValuesRef.current = values;
+          })
+          .catch(() => {
+            toast.error('Failed to save preferences');
+          });
       })
       .catch((error) => {
       });
@@ -196,7 +193,7 @@ const ProxySettings = ({ close }) => {
   };
 
   useEffect(() => {
-    if (formik.dirty && formik.isValid) {
+    if (!isEqual(formik.values, lastSavedValuesRef.current) && formik.isValid) {
       // Don't auto-save PAC mode until a URL or file is actually selected.
       if (proxyMode === 'pac' && !formik.values.pac.source) return;
       debouncedSave(formik.values);
@@ -204,14 +201,11 @@ const ProxySettings = ({ close }) => {
     return () => {
       debouncedSave.flush();
     };
-  }, [formik.values, formik.dirty, formik.isValid, debouncedSave, proxyMode]);
+  }, [formik.values, formik.isValid, debouncedSave, proxyMode]);
 
   const fieldError = (touched, error) => (touched && error ? error : undefined);
   const protocol = formik.values.config.protocol;
-  const targetProtocols = {
-    http: formik.values.config.targetProtocols?.http !== false,
-    https: formik.values.config.targetProtocols?.https !== false
-  };
+  const targetProtocols = normalizeProxyTargetProtocols(formik.values.config.targetProtocols);
   const targetProtocolsError = typeof formik.errors.config?.targetProtocols === 'string'
     ? (fieldError(formik.touched.config?.targetProtocols, formik.errors.config?.targetProtocols)
       || formik.errors.config?.targetProtocols)
