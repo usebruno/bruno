@@ -1,0 +1,28 @@
+{
+  "lastOpenedCollections": ["{{collectionPath}}"],
+  "preferences": {
+    "ai": {
+      "enabled": true,
+      "defaultModel": "mock-chat",
+      "providers": {
+        "openai-compatible:e2e-mock": {
+          "enabled": true
+        }
+      },
+      "openaiCompatibleEndpoints": [
+        {
+          "id": "e2e-mock",
+          "name": "E2E Mock",
+          "baseURL": "http://127.0.0.1:18923/v1",
+          "models": [
+            {
+              "id": "mock-chat",
+              "label": "Mock Chat",
+              "modelId": "mock-chat"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
