@@ -24,7 +24,7 @@ const ScopeTable = ({
       readOnly: true,
       width: '40%',
       render: ({ row }) => (
-        <span className="variable-name" title={row.locations?.join(', ') || row.name}>{row.name}</span>
+        <span className="variable-name" title={row.name}>{row.name}</span>
       )
     },
     {

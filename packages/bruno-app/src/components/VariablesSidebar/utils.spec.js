@@ -155,11 +155,11 @@ describe('getRequestReferences', () => {
   const references = getRequestReferences(collection, request);
 
   it('collects references from every part of the request', () => {
-    expect(references.get('tenant_id')).toEqual(['Params']);
-    expect(references.get('api_token')).toEqual(['Headers']);
-    expect(references.get('expected_status')).toEqual(['Assertions']);
-    expect(references.get('next_cursor')).toEqual(['Post Response Vars']);
-    expect(references.get('limit')).toEqual(['Pre Request Vars']);
+    expect(references.has('tenant_id')).toBe(true);
+    expect(references.has('api_token')).toBe(true);
+    expect(references.has('expected_status')).toBe(true);
+    expect(references.has('next_cursor')).toBe(true);
+    expect(references.has('limit')).toBe(true);
   });
 
   it('skips disabled rows and prompt variables', () => {
@@ -181,8 +181,8 @@ describe('getRequestReferences', () => {
       }
     };
     const akamaiReferences = getRequestReferences({ ...collection, items: [akamaiRequest] }, akamaiRequest);
-    expect(akamaiReferences.get('akamai_access')).toEqual(['Auth']);
-    expect(akamaiReferences.get('akamai_client')).toEqual(['Auth']);
+    expect(akamaiReferences.has('akamai_access')).toBe(true);
+    expect(akamaiReferences.has('akamai_client')).toBe(true);
   });
 });
 

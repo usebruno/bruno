@@ -150,54 +150,48 @@ export const getSidebarSections = ({ collection, item, globalEnvironments, activ
 
 const SKIPPED_REFERENCE_KEYS = new Set(['uid', 'description', 'enabled', 'type', 'contentType']);
 
-const addReference = (found, name, location) => {
-  const locations = found.get(name) || [];
-  if (!locations.includes(location)) locations.push(location);
-  found.set(name, locations);
-};
-
-const collectReferences = (value, location, found) => {
+const collectReferences = (value, found) => {
   if (typeof value === 'string') {
     extractSensitiveVarNames(value)
       .filter((name) => !name.startsWith('?'))
-      .forEach((name) => addReference(found, name, location));
+      .forEach((name) => found.add(name));
     return;
   }
   if (Array.isArray(value)) {
     value
       .filter((entry) => entry?.enabled !== false)
-      .forEach((entry) => collectReferences(entry, location, found));
+      .forEach((entry) => collectReferences(entry, found));
     return;
   }
   if (value && typeof value === 'object') {
     Object.entries(value)
       .filter(([key]) => !SKIPPED_REFERENCE_KEYS.has(key))
-      .forEach(([, entry]) => collectReferences(entry, location, found));
+      .forEach(([, entry]) => collectReferences(entry, found));
   }
 };
 
-const collectDefinedNames = (variables, location, found) => {
+const collectDefinedNames = (variables, found) => {
   (variables || [])
     .filter((variable) => variable.enabled && variable.name)
-    .forEach((variable) => addReference(found, variable.name, location));
+    .forEach((variable) => found.add(variable.name));
 };
 
 export const getRequestReferences = (collection, item) => {
   const request = item.draft?.request ?? item.request ?? {};
   const headers = mergeHeaders(collection, request, getTreePathFromCollectionToItem(collection, item));
   const { auth } = resolveInheritedAuth(item, collection);
-  const found = new Map();
+  const found = new Set();
 
-  collectReferences(request.url, 'URL', found);
-  collectReferences(request.params, 'Params', found);
-  collectReferences(headers, 'Headers', found);
-  collectReferences(request.body?.[request.body?.mode], 'Body', found);
-  collectReferences(auth?.[getAuthContentKey(auth?.mode)], 'Auth', found);
-  collectReferences(request.assertions, 'Assertions', found);
-  collectDefinedNames(request.vars?.req, 'Pre Request Vars', found);
-  collectReferences(request.vars?.req, 'Pre Request Vars', found);
-  collectDefinedNames(request.vars?.res, 'Post Response Vars', found);
-  collectReferences(request.vars?.res, 'Post Response Vars', found);
+  collectReferences(request.url, found);
+  collectReferences(request.params, found);
+  collectReferences(headers, found);
+  collectReferences(request.body?.[request.body?.mode], found);
+  collectReferences(auth?.[getAuthContentKey(auth?.mode)], found);
+  collectReferences(request.assertions, found);
+  collectDefinedNames(request.vars?.req, found);
+  collectReferences(request.vars?.req, found);
+  collectDefinedNames(request.vars?.res, found);
+  collectReferences(request.vars?.res, found);
 
   return found;
 };
@@ -229,20 +223,19 @@ export const getUsedSections = ({ collection, item, sections }) => {
   const undefinedRows = [];
   const usedRowsByName = new Map();
 
-  const addUsed = (name, locations, ancestors) => {
+  const addUsed = (name, ancestors) => {
     if (usedRowsByName.has(name)) return usedRowsByName.get(name);
     if (isDynamicVariable(name)) return null;
     usedRowsByName.set(name, null);
 
     const match = findWinningRow(sections, name);
     if (!match) {
-      undefinedRows.push({ uid: `undefined::${name}`, name, reference: name, locations, value: undefined, rawValue: '', secret: false });
+      undefinedRows.push({ uid: `undefined::${name}`, name, reference: name, value: undefined, rawValue: '', secret: false });
       return null;
     }
 
     const usedRow = {
       ...match.row,
-      locations,
       value: typeof match.row.value === 'string' && holdsVariableReference(match.row.value)
         ? interpolate(match.row.value, allVariables)
         : match.row.value
@@ -254,14 +247,14 @@ export const getUsedSections = ({ collection, item, sections }) => {
 
     if (typeof match.row.rawValue === 'string' && !ancestors.includes(name)) {
       extractSensitiveVarNames(match.row.rawValue).forEach((childName) => {
-        const childRow = addUsed(childName, [`Used by ${name}`], [...ancestors, name]);
+        const childRow = addUsed(childName, [...ancestors, name]);
         if (childRow?.secret) usedRow.secret = true;
       });
     }
     return usedRow;
   };
 
-  getRequestReferences(collection, item).forEach((locations, name) => addUsed(name, locations, []));
+  getRequestReferences(collection, item).forEach((name) => addUsed(name, []));
 
   const used = sections
     .filter((entry) => usedRowsBySection.has(entry.key))
