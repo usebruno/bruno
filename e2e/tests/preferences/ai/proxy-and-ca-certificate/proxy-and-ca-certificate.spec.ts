@@ -1,5 +1,4 @@
 import fs from 'fs';
-import http from 'http';
 import https from 'https';
 import net from 'net';
 import path from 'path';
@@ -12,6 +11,7 @@ import {
   openAiPreferences,
   testCompatEndpointConnection
 } from '../../../../pages';
+import { startLocalServer } from '../../../../servers';
 import { waitForReadyPage } from '../../../../utils';
 
 const ENDPOINT_ID = 'private-gateway';
@@ -37,7 +37,7 @@ test.describe('AI provider requests, the proxy and the custom CA certificate', (
 
   let endpointServer: https.Server;
   let endpointPort: number;
-  let proxy: http.Server;
+  let proxy: Awaited<ReturnType<typeof startLocalServer>>;
   let proxyPort: number;
   const requests = { modelList: 0 };
   const proxyTunnels = { opened: [] as string[], refused: [] as string[] };
@@ -67,8 +67,8 @@ test.describe('AI provider requests, the proxy and the custom CA certificate', (
       }
     );
 
-    proxy = http.createServer();
-    proxy.on('connect', (req, clientSocket: net.Socket, head) => {
+    proxy = await startLocalServer();
+    proxy.server.on('connect', (req, clientSocket: net.Socket, head) => {
       const target = String(req.url);
       const [host, port] = target.split(':');
       tunnelSockets.add(clientSocket);
@@ -92,21 +92,16 @@ test.describe('AI provider requests, the proxy and the custom CA certificate', (
       clientSocket.on('error', () => upstream.destroy());
     });
 
-    await Promise.all([
-      new Promise<void>((resolve) => endpointServer.listen(0, '127.0.0.1', resolve)),
-      new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
-    ]);
+    await new Promise<void>((resolve) => endpointServer.listen(0, '127.0.0.1', resolve));
     endpointPort = (endpointServer.address() as net.AddressInfo).port;
-    proxyPort = (proxy.address() as net.AddressInfo).port;
+    proxyPort = Number(new URL(proxy.url).port);
   });
 
   test.afterAll(async () => {
     endpointServer?.closeAllConnections();
     tunnelSockets.forEach((socket) => socket.destroy());
-    await Promise.all([
-      new Promise((resolve) => (endpointServer ? endpointServer.close(resolve) : resolve(undefined))),
-      new Promise((resolve) => (proxy ? proxy.close(resolve) : resolve(undefined)))
-    ]);
+    proxy?.close();
+    await new Promise((resolve) => (endpointServer ? endpointServer.close(resolve) : resolve(undefined)));
   });
 
   test.beforeEach(() => {
@@ -139,7 +134,6 @@ test.describe('AI provider requests, the proxy and the custom CA certificate', (
       pacDir
     }: LaunchOptions
   ) => {
-    const proxyUrl = `http://127.0.0.1:${proxyPort}`;
     const pacUrl = proxyMode === 'pac' && pacDir ? await writePacFile(pacDir) : UNUSED_PAC_URL;
     const proxySource = { off: 'manual', manual: 'manual', pac: 'pac', system: 'inherit' }[proxyMode];
 
@@ -159,10 +153,10 @@ test.describe('AI provider requests, the proxy and the custom CA certificate', (
       dotEnv:
         proxyMode === 'system'
           ? {
-              HTTPS_PROXY: proxyUrl,
-              https_proxy: proxyUrl,
-              HTTP_PROXY: proxyUrl,
-              http_proxy: proxyUrl,
+              HTTPS_PROXY: proxy.url,
+              https_proxy: proxy.url,
+              HTTP_PROXY: proxy.url,
+              http_proxy: proxy.url,
               NO_PROXY: NO_PROXY_BYPASS,
               no_proxy: NO_PROXY_BYPASS
             }
