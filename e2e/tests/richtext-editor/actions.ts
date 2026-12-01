@@ -105,6 +105,15 @@ export const pasteIntoRichTextEditor = async (locators: DocsLocators, text: stri
   }, text);
 };
 
+// Selects `length` characters to the right of the caret (Shift+ArrowRight).
+export const selectRight = async (page: Page, length: number) => {
+  await page.keyboard.down('Shift');
+  for (let i = 0; i < length; i++) {
+    await page.keyboard.press('ArrowRight');
+  }
+  await page.keyboard.up('Shift');
+};
+
 export const clickDocsToolbarBtn = async (locators: DocsLocators, label: string) => {
   const btn = locators.docs.toolbarBtn(label);
   const overflowMenuTrigger = locators.docs.overflowMenuTrigger();
