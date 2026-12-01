@@ -1,19 +1,13 @@
-const http = require('node:http');
-const https = require('node:https');
-
-// Need to add test case for this
-
-// Property set on a ClientRequest to opt that one request in; read by the patched parser setup
-const ALLOW_BOTH_HEADERS_MARKER = '__allowContentLengthWithTransferEncoding';
-const TRANSPORT_WRAPPED_MARKER = '__contentLengthWithTransferEncodingTransport';
+// Agents whose responses may have both Content-Length and Transfer-Encoding
+const lenientAgents = new WeakSet();
 
 let isParserPatched = false;
 
 /**
- * Lets Node's HTTP parser accept Content-Length together with Transfer-Encoding, for marked requests only.
+ * Lets Node's HTTP parser accept Content-Length together with Transfer-Encoding, for requests on marked agents only.
  * Node builds a parser for every response with a bitmask of "lenient" flags and has no public option to turn on
  * just this one (insecureHTTPParser turns on all of them), so we wrap HTTPParser.prototype.initialize from the
- * internal _http_common and add the kLenientChunkedLength bit when the request carries our marker.
+ * internal _http_common and add the kLenientChunkedLength bit when the request's agent is marked.
  * Runs once per process; returns false, leaving every request strict, if this Node version lacks what we need.
  */
 const patchHttpParser = () => {
@@ -43,8 +37,8 @@ const patchHttpParser = () => {
 
   const originalInitialize = HTTPParser.prototype.initialize;
   HTTPParser.prototype.initialize = function (type, resource, maxHeaderSize, lenientFlags, ...rest) {
-    const isMarkedRequest = resource?.req?.[ALLOW_BOTH_HEADERS_MARKER] === true;
-    // Marked requests also accept Content-Length with Transfer-Encoding; every other flag is unchanged
+    const isMarkedRequest = lenientAgents.has(resource?.req?.agent);
+    // Requests on marked agents also accept Content-Length with Transfer-Encoding; every other flag is unchanged
     const flagsForRequest = isMarkedRequest && typeof lenientFlags === 'number'
       ? lenientFlags | HTTPParser.kLenientChunkedLength
       : lenientFlags;
@@ -55,27 +49,29 @@ const patchHttpParser = () => {
   return true;
 };
 
-// Node's strict parser rejects a response with both headers (#1680); curl reads it using Transfer-Encoding, so opt this request into that
-export const allowContentLengthWithTransferEncoding = (config) => {
-  if (!patchHttpParser() || config.transport?.[TRANSPORT_WRAPPED_MARKER]) {
+const hasContentLengthWithTransferEncoding = (response) =>
+  response?.headers?.['content-length'] !== undefined && response.headers['transfer-encoding'] !== undefined;
+
+// Node's strict parser rejects a response with both headers (#1680); curl reads it using Transfer-Encoding, so we do too.
+// agent-cache calls this for every agent it builds.
+export const markAgentLenient = (agent) => {
+  if (!agent || !patchHttpParser()) {
     return;
   }
+  lenientAgents.add(agent);
 
-  // Wraps the existing transport so it composes with omit-connection
-  const existingTransport = config.transport;
-  config.transport = {
-    [TRANSPORT_WRAPPED_MARKER]: true,
-    request(options, callback) {
-      const nodeTransport = options?.protocol === 'https:' ? https : http;
-      const clientRequest = (existingTransport || nodeTransport).request(options, callback);
-      clientRequest[ALLOW_BOTH_HEADERS_MARKER] = true;
-      // RFC 9112 6.3: a response with both headers "ought to be handled as an error", so close its connection instead of reusing it
-      clientRequest.once('response', (response) => {
-        if (response.headers['content-length'] !== undefined && response.headers['transfer-encoding'] !== undefined) {
-          clientRequest.shouldKeepAlive = false;
-        }
-      });
-      return clientRequest;
-    }
-  };
+  /*
+   * RFC 9112 6.3: a response with both headers "ought to be handled as an error", so its connection is closed instead
+   * of going back to the keep-alive pool. keepSocketAlive is the Agent hook for that decision; socket._httpMessage is
+   * the request whose response just ended.
+   */
+  if (typeof agent.keepSocketAlive === 'function') {
+    const keepSocketAlive = agent.keepSocketAlive;
+    agent.keepSocketAlive = function (socket) {
+      if (hasContentLengthWithTransferEncoding(socket?._httpMessage?.res)) {
+        return false;
+      }
+      return keepSocketAlive.call(this, socket);
+    };
+  }
 };
