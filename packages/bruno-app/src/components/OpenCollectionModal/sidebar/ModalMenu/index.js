@@ -2,8 +2,8 @@ import classnames from 'classnames';
 import { IconLoader2 } from '@tabler/icons';
 import { useDispatch, useSelector } from 'react-redux';
 import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import { OPEN_COLLECTION_PAGES } from '../pages';
-import { GIT_PAGE_ID } from '../GitPage/constants';
 import StyledWrapper from './StyledWrapper';
 
 const SOURCES_LABEL_ID = 'open-collection-sources-label';
@@ -30,7 +30,7 @@ const ModalMenu = ({ titleId, activePageId }) => {
 
   const renderItem = ({ id, label, icon: Icon }) => {
     const isActive = id === activePageId;
-    const isWorking = id === GIT_PAGE_ID && isPageBusy;
+    const isWorking = id === OPEN_COLLECTION_PAGE.GIT && isPageBusy;
     return (
       <button
         key={id}

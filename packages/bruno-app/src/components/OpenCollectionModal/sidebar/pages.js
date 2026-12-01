@@ -7,12 +7,14 @@ import {
   IconDownload,
   IconFolder
 } from '@tabler/icons';
+import { DEFAULT_OPEN_COLLECTION_PAGE, OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
 import ChooseFolderPage from './ChooseFolderPage';
 import ImportPage from './ImportPage';
 import RecentsPage from './RecentsPage';
 import MyComputerPage from './MyComputerPage';
+import MyComputerSubtitle from './MyComputerPage/MyComputerSubtitle';
 import GitPage from './GitPage';
-import { GIT_PAGE_ID } from './GitPage/constants';
+import LocationsPage from './LocationsPage';
 import RegistryPage from './RegistryPage';
 import ApiCatalogPage from './ApiCatalogPage';
 
@@ -23,7 +25,8 @@ import ApiCatalogPage from './ApiCatalogPage';
  * @property {string} id - Stable id, stored as the current page and used in test ids.
  * @property {string} label - Menu item text.
  * @property {string} title - Page header title.
- * @property {string} description - Page header description.
+ * @property {string} [description] - Page header description.
+ * @property {React.ComponentType} [subtitle] - Shown in the page header instead of the description. It takes no props.
  * @property {React.ComponentType} icon - Tabler icon shown in the menu.
  * @property {'sources'} [group] - Pages in the group are listed under the Sources heading.
  * @property {React.ComponentType} component - Page body. It takes no props.
@@ -33,7 +36,7 @@ import ApiCatalogPage from './ApiCatalogPage';
 /** @type {OpenCollectionPage[]} */
 export const OPEN_COLLECTION_PAGES = [
   {
-    id: 'choose-folder',
+    id: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER,
     label: 'Choose folder…',
     title: 'Choose folder',
     description: 'Pick one or more collection folders to open them in the current workspace.',
@@ -41,7 +44,7 @@ export const OPEN_COLLECTION_PAGES = [
     component: ChooseFolderPage
   },
   {
-    id: 'import',
+    id: OPEN_COLLECTION_PAGE.IMPORT,
     label: 'Import file or URL',
     title: 'Import',
     description: 'From Postman, Insomnia, OpenAPI, WSDL or a Bruno export file',
@@ -49,7 +52,7 @@ export const OPEN_COLLECTION_PAGES = [
     component: ImportPage
   },
   {
-    id: 'recents',
+    id: OPEN_COLLECTION_PAGE.RECENTS,
     label: 'Recents',
     title: 'Recents',
     description: 'Collections you opened recently, including ones you closed',
@@ -57,16 +60,16 @@ export const OPEN_COLLECTION_PAGES = [
     component: RecentsPage
   },
   {
-    id: 'my-computer',
+    id: OPEN_COLLECTION_PAGE.MY_COMPUTER,
     label: 'My computer',
     title: 'My computer',
-    description: 'Collections Bruno found on your computer',
+    subtitle: MyComputerSubtitle,
     icon: IconDeviceLaptop,
     group: 'sources',
     component: MyComputerPage
   },
   {
-    id: GIT_PAGE_ID,
+    id: OPEN_COLLECTION_PAGE.GIT,
     label: 'Git',
     title: 'Git',
     description: 'Clone a Git repository and open its collections',
@@ -76,7 +79,7 @@ export const OPEN_COLLECTION_PAGES = [
     keepMounted: true
   },
   {
-    id: 'registry',
+    id: OPEN_COLLECTION_PAGE.REGISTRY,
     label: 'Registry',
     title: 'Registry',
     description: 'Collections published to your team’s private registry',
@@ -85,7 +88,7 @@ export const OPEN_COLLECTION_PAGES = [
     component: RegistryPage
   },
   {
-    id: 'api-catalog',
+    id: OPEN_COLLECTION_PAGE.API_CATALOG,
     label: 'API Catalog',
     title: 'API Catalog',
     description: 'Every public Bruno collection indexed from GitHub',
@@ -94,3 +97,27 @@ export const OPEN_COLLECTION_PAGES = [
     component: ApiCatalogPage
   }
 ];
+
+/**
+ * Pages opened from a menu page. The menu does not list them and keeps their parent marked.
+ *
+ * @typedef {Object} OpenCollectionSubPage
+ * @property {string} id - Stable id, stored as the current page and used in test ids.
+ * @property {string} parent - Id of the menu page it belongs to. Back returns there.
+ * @property {string} title - Page header title.
+ * @property {React.ComponentType} component - Page body. It takes no props.
+ */
+
+/** @type {OpenCollectionSubPage[]} */
+const OPEN_COLLECTION_SUB_PAGES = [
+  {
+    id: OPEN_COLLECTION_SUB_PAGE.LOCATIONS,
+    parent: OPEN_COLLECTION_PAGE.MY_COMPUTER,
+    title: 'Locations',
+    component: LocationsPage
+  }
+];
+
+const findPage = (pageId) => [...OPEN_COLLECTION_PAGES, ...OPEN_COLLECTION_SUB_PAGES].find(({ id }) => id === pageId);
+
+export const findOpenCollectionPage = (pageId) => findPage(pageId) || findPage(DEFAULT_OPEN_COLLECTION_PAGE);

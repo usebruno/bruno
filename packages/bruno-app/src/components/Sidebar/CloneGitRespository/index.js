@@ -7,6 +7,7 @@ import {
   browseDirectory,
   cloneGitRepository,
   findCollectionsInClonedRepository,
+  listSshKeys,
   openMultipleCollections
 } from 'providers/ReduxStore/slices/collections/actions';
 import { removeGitOperationProgress } from 'providers/ReduxStore/slices/app';
@@ -22,10 +23,21 @@ import StyledWrapper from './StyledWrapper';
 import SelectionList from 'components/SelectionList';
 import Button from 'ui/Button';
 import Select from 'ui/Select';
-import { getRepoNameFromUrl, hasUrlCredentials, isGitRepositoryUrl, isPasteIntoUrlHost } from 'utils/git';
+import {
+  getMissingHttpsCredentialsReason,
+  getRepoNameFromUrl,
+  hasUrlCredentials,
+  isGitRepositoryUrl,
+  isPasteIntoUrlHost,
+  toSshRepositoryUrl
+} from 'utils/git';
+import { isWindowsOS } from 'utils/common/platform';
+import { formatIpcError } from 'utils/common/error';
 import GitNotFoundModal from 'components/Git/GitNotFoundModal/index';
 import GitNotFoundMessage from 'components/Git/GitNotFoundMessage';
+import IpcErrorModal from 'components/Errors/IpcErrorModal/index';
 import SkippedPathsWarning from 'components/SkippedPathsWarning';
+import SshFallbackPanel from './SshFallbackPanel';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 
@@ -37,6 +49,8 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
   const [steps, setSteps] = useState([]);
   const [view, setView] = useState('form');
   const [hostPasteUrl, setHostPasteUrl] = useState(null);
+  const [sshFallback, setSshFallback] = useState(null);
+  const isSshFallbackView = view === 'ssh-fallback';
 
   const progressData = useSelector((state) => state.app.gitOperationProgress[processUid]);
   const { gitVersion } = useSelector((state) => state.app);
@@ -156,36 +170,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
         .nullable()
         .test('location-required', 'Location is required', (value) => Boolean(value === null ? defaultLocation : value))
     }),
-    onSubmit: async (values) => {
-      onBusyChange(true);
-      try {
-        setView('progress');
-        cloneInProgress();
-        const repositoryUrl = values.repositoryUrl.trim();
-        const repoName = getRepoNameFromUrl(repositoryUrl);
-        const targetPath = path.join(values.collectionLocation ?? defaultLocation, repoName);
-
-        await dispatch(
-          cloneGitRepository({
-            url: repositoryUrl,
-            path: targetPath,
-            processUid,
-            branch: values.branch || activeBranchListing.defaultBranch
-          })
-        );
-
-        cloneFinished();
-        dispatch(removeGitOperationProgress(processUid));
-
-        await findClonedCollections(targetPath);
-      } catch (err) {
-        cloneError();
-        dispatch(removeGitOperationProgress(processUid));
-        console.error(err);
-      } finally {
-        onBusyChange(false);
-      }
-    }
+    onSubmit: (values) => cloneAndScan({ url: values.repositoryUrl.trim() })
   });
 
   const collectionLocation = formik.values.collectionLocation ?? defaultLocation;
@@ -207,6 +192,59 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
         ? `${value.slice(0, selectionStart)}${pastedText}${value.slice(selectionEnd)}`.trim()
         : null
     );
+  };
+
+  const handleCloneFailure = async (url, err) => {
+    const rawError = formatIpcError(err);
+    const sshRepositoryUrl = toSshRepositoryUrl(url);
+    const failureReason = getMissingHttpsCredentialsReason(rawError);
+    const sshKeys = !isWindowsOS() && sshRepositoryUrl && failureReason
+      ? await dispatch(listSshKeys()).catch(() => [])
+      : [];
+
+    if (!sshKeys.length) {
+      cloneError();
+      toast.custom(<IpcErrorModal error={rawError} />);
+      console.error(err);
+      return;
+    }
+
+    setSshFallback({
+      failureReason,
+      rawError,
+      sshKeys,
+      sshKeyName: sshKeys[0],
+      repositoryUrl: sshRepositoryUrl
+    });
+    setSteps([]);
+    setView('ssh-fallback');
+  };
+
+  const cloneAndScan = async ({ url, sshKeyName }) => {
+    onBusyChange(true);
+    setView('progress');
+    cloneInProgress();
+
+    const targetPath = path.join(collectionLocation, getRepoNameFromUrl(url));
+    try {
+      await dispatch(
+        cloneGitRepository({
+          url,
+          path: targetPath,
+          processUid,
+          branch: formik.values.branch || activeBranchListing.defaultBranch,
+          sshKeyName
+        })
+      );
+      cloneFinished();
+      dispatch(removeGitOperationProgress(processUid));
+      await findClonedCollections(targetPath);
+    } catch (err) {
+      dispatch(removeGitOperationProgress(processUid));
+      await handleCloneFailure(url, err);
+    } finally {
+      onBusyChange(false);
+    }
   };
 
   const browse = () => {
@@ -240,20 +278,31 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
 
   const isScanCompleted = () => steps.some((step) => step.step === 'scan' && step.completed && !step.error);
 
-  const isConfirmDisabled = () => isScanCompleted() && collectionPaths.length > 0 && selectedCollectionPaths.length === 0;
+  const isConfirmDisabled = () => {
+    if (isSshFallbackView) {
+      return !sshFallback.repositoryUrl.trim();
+    }
+    return isScanCompleted() && collectionPaths?.length > 0 && selectedCollectionPaths?.length === 0;
+  };
 
   const isFooterHidden = () => steps.some((step) => !step.completed);
 
   const isError = () => steps.some((step) => step.error);
 
   const handleBackButtonClick = () => {
+    if (view === 'progress' && sshFallback) {
+      setView('ssh-fallback');
+      setSteps([]);
+      return;
+    }
     setView('form');
     setSteps([]);
     setSelectedCollectionPaths([]);
+    setSshFallback(null);
   };
 
   const renderFooterLeft = () => {
-    if (isError()) {
+    if (isError() || isSshFallbackView) {
       return (
         <Button
           type="button"
@@ -280,7 +329,11 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     const buttonText = getConfirmText();
     switch (buttonText) {
       case 'Clone':
-        formik.handleSubmit();
+        if (isSshFallbackView) {
+          cloneAndScan({ url: sshFallback.repositoryUrl.trim(), sshKeyName: sshFallback.sshKeyName });
+        } else {
+          formik.handleSubmit();
+        }
         break;
       case 'Close':
         onClose();
@@ -288,7 +341,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
       case 'Open':
         if (collectionPaths.length > 0 && selectedCollectionPaths.length > 0) {
           if (onOpenCollections) return onOpenCollections(selectedCollectionPaths);
-          dispatch(openMultipleCollections(selectedCollectionPaths));
+          dispatch(openMultipleCollections(selectedCollectionPaths, { recordRecent: true }));
           onClose();
           onFinish();
         }
@@ -412,7 +465,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   </span>
                 </div>
                 <Select
-                  className="branch-select mt-5"
+                  className="clone-select mt-5"
                   label="Branch"
                   data={activeBranchListing.branches}
                   value={formik.values.branch || activeBranchListing.defaultBranch}
@@ -434,6 +487,17 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                 )}
               </div>
             </form>
+          )}
+          {isSshFallbackView && (
+            <SshFallbackPanel
+              failureReason={sshFallback.failureReason}
+              rawError={sshFallback.rawError}
+              sshKeys={sshFallback.sshKeys}
+              sshKeyName={sshFallback.sshKeyName}
+              onSshKeyNameChange={(sshKeyName) => setSshFallback((prev) => ({ ...prev, sshKeyName }))}
+              repositoryUrl={sshFallback.repositoryUrl}
+              onRepositoryUrlChange={(repositoryUrl) => setSshFallback((prev) => ({ ...prev, repositoryUrl }))}
+            />
           )}
           {view === 'progress' && (
             <>

@@ -20,7 +20,7 @@ const StyledWrapper = styled.div`
     overflow-y: auto;
   }
 
-  .branch-select {
+  .clone-select {
     .input-wrapper-label {
       font-size: ${(props) => props.theme.font.size.base};
       font-weight: 600;
@@ -42,7 +42,7 @@ const StyledWrapper = styled.div`
       padding-left: 0.625rem;
     }
 
-    .branch-select .select-trigger.textbox {
+    .clone-select .select-trigger.textbox {
       height: 2rem;
       padding-top: 0;
       padding-bottom: 0;

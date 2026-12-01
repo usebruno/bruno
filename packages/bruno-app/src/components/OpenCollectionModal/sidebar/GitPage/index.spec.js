@@ -241,7 +241,7 @@ describe('GitPage', () => {
     });
 
     expect(openMultipleCollections).toHaveBeenCalledTimes(1);
-    expect(openMultipleCollections).toHaveBeenCalledWith([collection.pathname], { silent: true, dontSendDisplayErrors: true });
+    expect(openMultipleCollections).toHaveBeenCalledWith([collection.pathname], { silent: true, dontSendDisplayErrors: true, recordRecent: true });
     expect(store.getState().openCollectionModal.isOpen).toBe(false);
     expect(store.getState().actionTypes.filter((type) => type === hideOpenCollectionModal.type)).toHaveLength(1);
   });

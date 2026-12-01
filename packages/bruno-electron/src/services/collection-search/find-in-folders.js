@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
-const { CollectionWalker, getRealPath, toPathKey, isSameOrInside } = require('./walk');
+const { toPathKey, isSameOrInside } = require('../../utils/path-keys');
+const { CollectionWalker, getRealPath } = require('./walk');
 const { getSkippedMountPoints } = require('./mount-points');
 const { findImportableFiles } = require('./importable-files');
 const { readCollectionConfig } = require('./collection-name');

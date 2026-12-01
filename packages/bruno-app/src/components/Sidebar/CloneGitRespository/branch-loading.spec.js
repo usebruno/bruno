@@ -341,7 +341,7 @@ describe('CloneGitRepository branch loading', () => {
       await advance(500);
       fireEvent.click(screen.getByTestId('clone-git-repository-branch-select'));
       await act(async () => {});
-      const search = screen.getByRole('listbox').closest('.branch-select').querySelector('input');
+      const search = screen.getByRole('listbox').closest('.clone-select').querySelector('input');
 
       await act(async () => {
         fireEvent.keyDown(search, { key: 'ArrowDown' });
@@ -739,7 +739,7 @@ describe('CloneGitRepository branch loading', () => {
       fireEvent.click(screen.getByText('Orders API'));
       fireEvent.click(screen.getByRole('button', { name: 'Open' }));
 
-      expect(openMultipleCollections).toHaveBeenCalledWith([ORDERS.path]);
+      expect(openMultipleCollections).toHaveBeenCalledWith([ORDERS.path], { recordRecent: true });
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(onFinish).toHaveBeenCalledTimes(1);
     });
@@ -765,7 +765,7 @@ describe('CloneGitRepository branch loading', () => {
       const listbox = await openBranchList();
 
       expect(container).toContainElement(listbox);
-      expect(screen.getByTestId('clone-git-repository-branch-select').closest('.branch-select')).toContainElement(listbox);
+      expect(screen.getByTestId('clone-git-repository-branch-select').closest('.clone-select')).toContainElement(listbox);
     });
 
     it('keeps the branch list next to its trigger in the modal variant', async () => {
@@ -773,7 +773,7 @@ describe('CloneGitRepository branch loading', () => {
 
       const listbox = await openBranchList();
 
-      expect(screen.getByTestId('clone-git-repository-branch-select').closest('.branch-select')).toContainElement(listbox);
+      expect(screen.getByTestId('clone-git-repository-branch-select').closest('.clone-select')).toContainElement(listbox);
     });
 
     it('caps the branch list to the window space below its trigger in the inline variant', async () => {
