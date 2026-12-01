@@ -78,6 +78,12 @@ const StyledWrapper = styled.section`
     color: ${(props) => props.theme.status.danger.text};
   }
 
+  .section-action {
+    display: flex;
+    flex-shrink: 0;
+    margin: -1px 0;
+  }
+
   .section-chevron {
     display: flex;
     flex-shrink: 0;

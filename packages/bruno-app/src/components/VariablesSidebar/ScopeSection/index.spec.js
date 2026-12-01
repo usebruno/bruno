@@ -5,7 +5,7 @@ import { IconBox } from '@tabler/icons';
 import themes from 'themes/index';
 import ScopeSection from './index';
 
-const renderSection = () => {
+const renderSection = ({ action } = {}) => {
   const onToggle = jest.fn();
   const onTitleClick = jest.fn();
   render(
@@ -17,6 +17,7 @@ const renderSection = () => {
         expanded
         onToggle={onToggle}
         onTitleClick={onTitleClick}
+        action={action}
         testId="section"
       >
         <div />
@@ -47,5 +48,13 @@ describe('ScopeSection', () => {
     renderSection();
     expect(screen.getByTestId('section-header')).not.toHaveAttribute('role');
     expect(screen.getByTestId('section-title').closest('button, [role="button"]')).toBe(screen.getByTestId('section-title'));
+  });
+
+  it('runs the header action without toggling', () => {
+    const onAction = jest.fn();
+    const { onToggle } = renderSection({ action: <button type="button" onClick={onAction} data-testid="section-clear" /> });
+    fireEvent.click(screen.getByTestId('section-clear'));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onToggle).not.toHaveBeenCalled();
   });
 });
