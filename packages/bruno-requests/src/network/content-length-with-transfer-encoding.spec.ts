@@ -53,8 +53,8 @@ const get = (url: string, agent: http.Agent): Promise<Result> => new Promise((re
   }).on('error', (err: Error & { code?: string }) => resolve({ errorCode: err.code }));
 });
 
-const cachedAgent = ({ disableCache = false, keepAlive = false } = {}) =>
-  getOrCreateHttpAgent({ AgentClass: http.Agent, options: { keepAlive }, timeline: null, disableCache }) as http.Agent;
+const cachedAgent = ({ disableCache = false, keepAlive = false, timeline = null as any[] | null } = {}) =>
+  getOrCreateHttpAgent({ AgentClass: http.Agent, options: { keepAlive }, timeline, disableCache }) as http.Agent;
 
 describe('responses with both Content-Length and Transfer-Encoding', () => {
   let server: RawServer;
@@ -102,9 +102,12 @@ describe('responses with both Content-Length and Transfer-Encoding', () => {
     expect(response.headers['content-length']).toBe(String(BODY.length));
   });
 
-  it('closes the connection after a response with both headers and reuses it otherwise', async () => {
+  it.each<[string, any[] | null]>([
+    ['a plain agent', null],
+    ['a timeline agent, as the app uses', []]
+  ])('closes the connection after a response with both headers and reuses it otherwise, on %s', async (_label, timeline) => {
     server = await startRawServer((path) => (path === '/both' ? bothHeaders() : CONTENT_LENGTH_ONLY), { keepOpen: true });
-    const agent = cachedAgent({ keepAlive: true });
+    const agent = cachedAgent({ keepAlive: true, timeline });
     const connectionsAfter: number[] = [];
 
     for (const path of ['/normal', '/normal', '/both', '/normal', '/normal']) {
