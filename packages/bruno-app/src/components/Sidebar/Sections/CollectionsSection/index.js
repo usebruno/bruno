@@ -13,15 +13,17 @@ import {
   IconSortDescendingLetters,
   IconSquareX,
   IconBox,
+  IconChecks,
   IconTerminal2
 } from '@tabler/icons';
 
-import { importCollection, importCollectionFromZip, newHttpRequest } from 'providers/ReduxStore/slices/collections/actions';
+import { importCollection, importCollectionFromZip, newHttpRequest, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
 import { sortCollections } from 'providers/ReduxStore/slices/collections/index';
-import { savePreferences, setIsCreatingCollection, setIsOpeningCollection, toggleSidebarSearch } from 'providers/ReduxStore/slices/app';
-import { flattenItems, isItemTransientRequest, getWorkspaceCollections } from 'utils/collections';
+import { savePreferences, setIsCreatingCollection, setIsImportingCollection, setIsOpeningCollection, toggleSidebarSearch } from 'providers/ReduxStore/slices/app';
+import { flattenItems, isItemTransientRequest, getWorkspaceCollections, hasWorkspaceDrafts } from 'utils/collections';
 import { selectCollections, selectCollectionSortOrder, selectActiveWorkspace } from 'src/selectors/collections';
 import { sanitizeName } from 'utils/common/regex';
+import { formatIpcError } from 'utils/common/error';
 import filter from 'lodash/filter';
 
 import MenuDropdown from 'ui/MenuDropdown';
@@ -46,25 +48,36 @@ const CollectionsSection = () => {
   const showSearch = useSelector((state) => state.app.showSidebarSearch);
 
   const activeWorkspace = useSelector(selectActiveWorkspace);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const hasUnsavedChanges = useSelector((state) =>
+    actionsMenuOpen
+    && hasWorkspaceDrafts({
+      collections: selectCollections(state),
+      workspaces: state.workspaces.workspaces,
+      activeWorkspace: selectActiveWorkspace(state)
+    })
+  );
 
   const store = useStore();
   const collectionSortOrder = useSelector(selectCollectionSortOrder);
   const isCreatingCollection = useSelector((state) => state.app.isCreatingCollection);
+  const isImportingCollection = useSelector((state) => state.app.isImportingCollection);
   const preferences = useSelector((state) => state.app.preferences);
   const [collectionsToClose, setCollectionsToClose] = useState([]);
 
   const [importData, setImportData] = useState(null);
   const [createCollectionModalOpen, setCreateCollectionModalOpen] = useState(false);
   const [advancedCreateName, setAdvancedCreateName] = useState('');
-  const [importCollectionModalOpen, setImportCollectionModalOpen] = useState(false);
   const [importCollectionLocationModalOpen, setImportCollectionLocationModalOpen] = useState(false);
   const [showCloneGitModal, setShowCloneGitModal] = useState(false);
   const [gitRepositoryUrl, setGitRepositoryUrl] = useState(null);
   const { postmanPackagePrompt, clearPostmanPackagePrompt, handleImportResolved } = usePostmanPackagePrompt();
 
+  const closeImportCollectionModal = () => dispatch(setIsImportingCollection(false));
+
   // Import collection shortcut
   useKeybinding('importCollection', () => {
-    setImportCollectionModalOpen(true);
+    dispatch(setIsImportingCollection(true));
     return false;
   });
   const getKeybindingDisplayText = useKeybindingDisplayText();
@@ -99,7 +112,7 @@ const CollectionsSection = () => {
   };
 
   const handleImportCollection = ({ rawData, type, repositoryUrl, ...rest }) => {
-    setImportCollectionModalOpen(false);
+    closeImportCollectionModal();
 
     if (type === 'git-repository') {
       setGitRepositoryUrl(repositoryUrl);
@@ -121,6 +134,9 @@ const CollectionsSection = () => {
         setImportCollectionLocationModalOpen(false);
         setImportData(null);
         handleImportResolved(convertedCollection, importedItem);
+      })
+      .catch((err) => {
+        toast.error(formatIpcError(err) || 'Failed to import collection');
       });
   };
 
@@ -259,7 +275,7 @@ const CollectionsSection = () => {
       label: 'Import collection',
       shortcut: getKeybindingDisplayText('importCollection'),
       onClick: () => {
-        setImportCollectionModalOpen(true);
+        dispatch(setIsImportingCollection(true));
       }
     }
   ];
@@ -287,6 +303,16 @@ const CollectionsSection = () => {
       label: 'Open in Terminal',
       onClick: () => {
         openDevtoolsAndSwitchToTerminal(dispatch, activeWorkspace?.pathname);
+      }
+    },
+    {
+      id: 'save-all',
+      leftSection: IconChecks,
+      label: 'Save all',
+      shortcut: getKeybindingDisplayText('saveAllWorkspace'),
+      disabled: !hasUnsavedChanges,
+      onClick: () => {
+        dispatch(saveAllWorkspaceDrafts());
       }
     }
   ];
@@ -317,6 +343,8 @@ const CollectionsSection = () => {
         data-testid="collections-header-actions-menu"
         items={actionsDropdownItems}
         placement="bottom-end"
+        opened={actionsMenuOpen}
+        onChange={setActionsMenuOpen}
       >
         <ActionIcon
           label="More actions"
@@ -338,7 +366,7 @@ const CollectionsSection = () => {
           onDismiss={handleDismissWelcomeModal}
           onImportCollection={() => {
             handleDismissWelcomeModal();
-            setImportCollectionModalOpen(true);
+            dispatch(setIsImportingCollection(true));
           }}
           onCreateCollection={() => {
             handleDismissWelcomeModal();
@@ -363,9 +391,9 @@ const CollectionsSection = () => {
           initialCollectionName={advancedCreateName}
         />
       )}
-      {importCollectionModalOpen && (
+      {isImportingCollection && (
         <ImportCollection
-          onClose={() => setImportCollectionModalOpen(false)}
+          onClose={closeImportCollectionModal}
           handleSubmit={handleImportCollection}
         />
       )}

@@ -13,7 +13,8 @@ jest.mock('electron', () => ({
 
 jest.mock('../sqlite', () => ({ getStatements: jest.fn(), getFiles: jest.fn(), withSecureDelete: jest.fn((callback) => callback()) }));
 
-const { MAX_RENDERABLE_RESPONSE_BYTES } = require('./index');
+const MAX_PREVIEW_SIZE_MB = 10;
+const MAX_PREVIEW_SIZE_BYTES = MAX_PREVIEW_SIZE_MB * 1024 * 1024;
 
 const EVENT_DATA = { collectionUid: 'col-1', itemUid: 'item-1' };
 
@@ -157,18 +158,25 @@ describe('runner-exchange service', () => {
     };
 
     it('returns a body that is large but still renderable on demand', async () => {
-      await storeWithBodySize(20 * 1024 * 1024);
+      await storeWithBodySize(5 * 1024 * 1024);
 
-      const { responseReceived } = await readRunnerExchange('run-1');
+      const { responseReceived } = await readRunnerExchange('run-1', MAX_PREVIEW_SIZE_MB);
 
       expect(responseReceived.dataBuffer).toBe(Buffer.from(body).toString('base64'));
       expect(responseReceived.data).toEqual(JSON.parse(body));
     });
 
-    it('returns a body right at the renderable limit', async () => {
-      await storeWithBodySize(MAX_RENDERABLE_RESPONSE_BYTES);
+    it('returns a body right at the max preview size', async () => {
+      await storeWithBodySize(MAX_PREVIEW_SIZE_BYTES);
 
-      expect((await readRunnerExchange('run-1')).responseReceived.dataBuffer).toBe(Buffer.from(body).toString('base64'));
+      expect((await readRunnerExchange('run-1', MAX_PREVIEW_SIZE_MB)).responseReceived.dataBuffer).toBe(Buffer.from(body).toString('base64'));
+    });
+
+    it('holds back a body over the max preview size the caller passes', async () => {
+      await storeWithBodySize(20 * 1024 * 1024);
+
+      expect((await readRunnerExchange('run-1', 10)).responseReceived.dataBuffer).toBeNull();
+      expect((await readRunnerExchange('run-1', 30)).responseReceived.dataBuffer).toBe(Buffer.from(body).toString('base64'));
     });
   });
 
@@ -178,12 +186,12 @@ describe('runner-exchange service', () => {
     beforeEach(async () => {
       await roundTrip({ requestSent: REQUEST_SENT, responseReceived: responseWithBody(body) });
       const { stat } = opened.files;
-      jest.spyOn(opened.files, 'stat').mockImplementation((id) => ({ ...stat.call(opened.files, id), size: MAX_RENDERABLE_RESPONSE_BYTES + 1 }));
+      jest.spyOn(opened.files, 'stat').mockImplementation((id) => ({ ...stat.call(opened.files, id), size: MAX_PREVIEW_SIZE_BYTES + 1 }));
       jest.spyOn(opened.files, 'read');
     });
 
     it('returns the metadata without the body', async () => {
-      const { responseReceived } = await readRunnerExchange('run-1');
+      const { responseReceived } = await readRunnerExchange('run-1', MAX_PREVIEW_SIZE_MB);
 
       expect(responseReceived).toMatchObject({ status: 200, statusText: 'OK', size: body.length });
       expect(responseReceived.data).toBeNull();
@@ -194,17 +202,17 @@ describe('runner-exchange service', () => {
     it('never reads the body file', async () => {
       const row = opened.statements.execute('get_runner_response', { request_uid: 'run-1' });
 
-      await readRunnerExchange('run-1');
+      await readRunnerExchange('run-1', MAX_PREVIEW_SIZE_MB);
 
       expect(opened.files.read).not.toHaveBeenCalledWith(row.body_file_id);
     });
 
     it('still returns the request', async () => {
-      expect((await readRunnerExchange('run-1')).requestSent).toEqual(REQUEST_SENT);
+      expect((await readRunnerExchange('run-1', MAX_PREVIEW_SIZE_MB)).requestSent).toEqual(REQUEST_SENT);
     });
 
     it('still saves the body via the stored request uid', async () => {
-      const { responseReceived } = await readRunnerExchange('run-1');
+      const { responseReceived } = await readRunnerExchange('run-1', MAX_PREVIEW_SIZE_MB);
       const destination = path.join(filesDir, 'saved', 'oversize.json');
       fs.mkdirSync(path.dirname(destination));
 
@@ -330,9 +338,9 @@ describe('runner-exchange service', () => {
       const body = JSON.stringify({ items: Array.from({ length: 20 }, (_, i) => ({ id: i })) });
       await roundTrip({ requestSent: REQUEST_SENT, responseReceived: responseWithBody(body) });
       const { stat } = opened.files;
-      jest.spyOn(opened.files, 'stat').mockImplementation((id) => ({ ...stat.call(opened.files, id), size: MAX_RENDERABLE_RESPONSE_BYTES + 1 }));
+      jest.spyOn(opened.files, 'stat').mockImplementation((id) => ({ ...stat.call(opened.files, id), size: MAX_PREVIEW_SIZE_BYTES + 1 }));
 
-      expect((await readRunnerExchange('run-1')).responseReceived.storedRequestUid).toBe('run-1');
+      expect((await readRunnerExchange('run-1', MAX_PREVIEW_SIZE_MB)).responseReceived.storedRequestUid).toBe('run-1');
 
       await clearAllRunnerResponses();
 

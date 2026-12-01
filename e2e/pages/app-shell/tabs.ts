@@ -4,17 +4,23 @@ import {
   Page,
   Locator
 } from '../../playwright';
+import { buildModalLocators } from '../shared-ui/modal';
+import { buildUnsavedChangesModalLocators } from './unsaved-changes-modal';
+
+const tabDraftIndicator = (tab: Locator) => tab.locator('.has-changes-icon');
 
 /**
  * Locators for the request tab strip (request, folder and collection settings tabs).
  */
 export const buildRequestTabsLocators = (page: Page) => ({
   allRequestTabs: () => page.locator('.request-tab'),
+  tabByName: (name: string) => page.locator('.request-tab').filter({ has: page.getByText(name, { exact: true }) }),
   requestTab: (requestName: string) => page.locator('.request-tab .tab-label').filter({ hasText: requestName }),
   folderTab: (folderName: string) => page.locator('.request-tab .tab-label').filter({ hasText: folderName }),
   collectionSettingsTab: () =>
     page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) }),
   activeRequestTab: () => page.locator('.request-tab.active'),
+  workspaceTab: (type: 'workspaceOverview' | 'workspaceEnvironments') => page.getByTestId(`request-tab-${type}`),
   leftChevron: () => page.getByLabel('Left Chevron'),
   scrollContainer: () => page.locator('.tabs-scroll-container'),
   activeRequestTabLabel: () => page.locator('.request-tab.active').getByTestId('request-tab-label'),
@@ -22,11 +28,18 @@ export const buildRequestTabsLocators = (page: Page) => ({
   requestTabMenuItem: (key: string) => page.getByTestId(`menu-dropdown-${key}`),
   activeRequestTabMethod: () => page.locator('.request-tab.active .tab-method'),
   closeTab: (requestName: string) => page.locator('.request-tab').filter({ hasText: requestName }).getByTestId('request-tab-close-icon'),
-  closableTabs: () => page.locator('.request-tab').filter({ has: page.getByTestId('request-tab-close-icon') }),
+  // Workspace tabs (Overview, Environments) are closable but not part of a collection's tabs
+  closableTabs: () => page.locator('.request-tab')
+    .filter({ has: page.getByTestId('request-tab-close-icon') })
+    .filter({ hasNot: page.getByTestId('request-tab-workspaceOverview').or(page.getByTestId('request-tab-workspaceEnvironments')) }),
   closeTabIcon: (tab: Locator) => tab.getByTestId('request-tab-close-icon'),
   draftIndicator: () => page.locator('.request-tab.active .has-changes-icon'),
   activeTabDirty: () => page.locator('.request-tab.active .close-gradient.has-changes'),
-  tabDraftIndicator: (tab: Locator) => tab.locator('.has-changes-icon')
+  tabDraftIndicator,
+  requestTabDraftIndicator: (requestName: string) =>
+    tabDraftIndicator(page.locator('.request-tab').filter({ hasText: requestName })),
+  tabCloseGradient: (tab: Locator) => tab.locator('.close-gradient'),
+  tabLabel: (tab: Locator) => tab.locator('.tab-label')
 });
 
 const buildLocators = (page: Page) => ({
@@ -64,6 +77,32 @@ export const closeAllOpenTabs = async (page: Page, saveChanges = false) => {
   });
 };
 
+// Aim at the label's left edge: on a short tab name the close-gradient overlay covers its centre.
+const clickTabContextMenuItem = async (page: Page, tabLabel: Locator, itemId: string) => {
+  await tabLabel.click({ button: 'right', position: { x: 5, y: 5 } });
+
+  const dropdown = page.locator('.tippy-box.dropdown');
+  await dropdown.waitFor({ state: 'visible', timeout: 5000 });
+  await dropdown.locator(`[role="menuitem"][data-item-id="${itemId}"]`).click();
+};
+
+/**
+ * Close a request tab that has unsaved changes, discarding them in the confirmation modal.
+ * @param page - The page object
+ * @param requestName - The name shown on the request tab
+ * @returns void
+ */
+export const closeRequestTabDiscardingChanges = async (page: Page, requestName: string) => {
+  await test.step(`Close tab "${requestName}" without saving`, async () => {
+    const locators = buildLocators(page);
+    const tabLabel = locators.tabs.requestTab(requestName);
+    await tabLabel.hover();
+    await locators.tabs.closeTab(requestName).click();
+    await buildModalLocators(page).byTitle('Unsaved changes').getByRole('button', { name: 'Don\'t Save' }).click();
+    await expect(tabLabel).toHaveCount(0);
+  });
+};
+
 /**
  * Close all open request tabs using the right-click context menu
  * @param page - The page object
@@ -77,35 +116,35 @@ export const closeAllTabs = async (page: Page) => {
       return; // No request tabs to close
     }
 
-    // Right-click on the tab label to open context menu. Aim at its left edge
-    // on a short tab name the close-gradient overlay covers the label's centre.
-    await requestTabLabel.click({ button: 'right', position: { x: 5, y: 5 } });
+    await clickTabContextMenuItem(page, requestTabLabel, 'close-all');
 
-    // Wait for the dropdown menu to appear
-    const dropdown = page.locator('.tippy-box.dropdown');
-    await dropdown.waitFor({ state: 'visible', timeout: 5000 });
-
-    // Click "Close All" menu item
-    await dropdown.locator('[role="menuitem"][data-item-id="close-all"]').click();
-
-    // Handle "Unsaved Transient Requests" modal if it appears
-    const discardAllButton = page.getByRole('button', { name: 'Discard All' });
-    if (await discardAllButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await discardAllButton.click();
+    // Bulk close asks what to do with unsaved work; cleanup throws it away.
+    const unsavedChangesModal = buildUnsavedChangesModalLocators(page);
+    if (await unsavedChangesModal.root().isVisible({ timeout: 2000 }).catch(() => false)) {
+      await unsavedChangesModal.button('Don\'t Save').click();
+      await expect(unsavedChangesModal.root()).toBeHidden();
     }
+  });
+};
 
-    const saveTransientModal = page.getByTestId('save-transient-request-modal');
-    if (await saveTransientModal.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await saveTransientModal.getByRole('button', { name: 'Cancel' }).click();
-      await expect(saveTransientModal).toBeHidden();
-    }
+/**
+ * Pick an entry from a request tab's right-click menu (e.g. "close-others", "close-left").
+ * @param page - The page object
+ * @param tabName - Exact label of the tab to right-click
+ * @param itemId - The menu item's data-item-id
+ */
+export const selectTabContextMenuItem = async (page: Page, tabName: string, itemId: string) => {
+  await test.step(`Select "${itemId}" from the "${tabName}" tab menu`, async () => {
+    const { tabs } = buildLocators(page);
+    await clickTabContextMenuItem(page, tabs.tabLabel(tabs.tabByName(tabName)), itemId);
   });
 };
 
 // Switch to an already-open request tab by its label (e.g. transient tabs are "Untitled N").
 export const switchToOpenTab = async (page: Page, label: string) => {
   await test.step(`Switch to tab "${label}"`, async () => {
-    const tab = page.getByTestId('request-tab').filter({ has: page.getByText(label, { exact: true }) });
+    const { tabs } = buildLocators(page);
+    const tab = tabs.tabByName(label);
     await tab.click();
     await expect(tab).toHaveAttribute('aria-selected', 'true');
   });
