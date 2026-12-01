@@ -4,30 +4,33 @@ import { buildPaneTabsLocators } from '../shared-ui/pane-tabs';
 import { buildTableLocator } from '../shared-ui/table';
 import { buildCollectionSettingsPanelLocators, openCollectionSettings, selectCollectionPaneTab } from './settings';
 
-/**
- * Locators for the collection settings Headers tab.
- */
 export const buildCollectionSettingsHeadersLocators = (page: Page) => {
   const content = buildPaneTabsLocators(page).collectionSettingsContent;
   const headersTable = buildTableLocator(page)('collection-headers');
   const codeMirror = buildCodeMirrorLocators(page);
-  const columnHeader = (name: string) => headersTable.container().locator('thead').getByText(name, { exact: true });
+  const columnHeader = (key: 'name' | 'value') => headersTable.container().getByTestId(`column-header-${key}`);
   const nameCell = (row: Locator) => row.getByTestId('column-name');
   const valueCell = (row: Locator) => row.getByTestId('column-value');
+  const nameEditor = (row: Locator) => codeMirror.within(nameCell(row));
+  const valueEditor = (row: Locator) => codeMirror.within(valueCell(row));
+  const bulkEditor = () => codeMirror.within(content());
 
   return {
     table: headersTable.container,
     rows: headersTable.allRows,
     rowByName: headersTable.rowByName,
-    nameColumnHeader: () => columnHeader('Name'),
-    valueColumnHeader: () => columnHeader('Value'),
+    nameColumnHeader: () => columnHeader('name'),
+    valueColumnHeader: () => columnHeader('value'),
     nameCell,
     valueCell,
-    nameEditor: (row: Locator) => codeMirror.within(nameCell(row)),
-    valueEditor: (row: Locator) => codeMirror.within(valueCell(row)),
+    nameEditor,
+    valueEditor,
+    nameEditorLines: (row: Locator) => nameEditor(row).locator('.CodeMirror-line'),
+    valueEditorLines: (row: Locator) => valueEditor(row).locator('.CodeMirror-line'),
     bulkEditToggle: buildCollectionSettingsPanelLocators(page).headersBulkEditToggle,
     keyValueEditToggle: () => content().getByTestId('key-value-edit-toggle'),
-    bulkEditor: () => codeMirror.within(content()),
+    bulkEditor,
+    bulkEditorLines: () => bulkEditor().locator('.CodeMirror-line'),
     saveButton: () => content().getByRole('button', { name: 'Save', exact: true })
   };
 };
@@ -38,7 +41,7 @@ export const buildCollectionSettingsHeadersLocators = (page: Page) => {
  * @param collectionName - The name of the collection
  */
 export const openCollectionHeadersTab = async (page: Page, collectionName: string) => {
-  await test.step(`Open the Headers tab of "${collectionName}"`, async () => {
+  await test.step(`Open the Headers tab of Collection: "${collectionName}"`, async () => {
     await openCollectionSettings(page, collectionName);
     await selectCollectionPaneTab(page, 'headers');
   });
