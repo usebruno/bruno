@@ -93,3 +93,28 @@ export const startRowPoller = (scroller: Locator, itemName: string, collectionNa
 }, { name: itemName, collectionName });
 
 export const stopRowPoller = (page: Page): Promise<RowSample[]> => page.evaluate(() => (window as any).__stopRowPoller());
+
+const REQUEST_TAB_PANEL_LOADING_TEST_ID = 'request-tab-panel-loading';
+const REQUEST_NOT_FOUND_MESSAGE = 'Request no longer exists';
+
+export type RequestTabPanelSeen = { loader: boolean; notFound: boolean };
+
+/**
+ * Tracks whether the request-tab loading panel or "Request not found" UI appeared at any point.
+ * Uses a MutationObserver because the loader can flash for less than one Playwright poll interval.
+ */
+export const startRequestTabPanelSeenTracker = async (page: Page) => {
+  await page.evaluate(({ loadingTestId, notFoundText }) => {
+    const seen = { loader: false, notFound: false };
+    const check = () => {
+      if (document.querySelector(`[data-testid="${loadingTestId}"]`)) seen.loader = true;
+      if (document.body.textContent?.includes(notFoundText)) seen.notFound = true;
+    };
+    check();
+    new MutationObserver(check).observe(document.body, { childList: true, subtree: true, characterData: true });
+    (window as any).__panelSeen = seen;
+  }, { loadingTestId: REQUEST_TAB_PANEL_LOADING_TEST_ID, notFoundText: REQUEST_NOT_FOUND_MESSAGE });
+};
+
+export const readRequestTabPanelSeen = (page: Page): Promise<RequestTabPanelSeen> =>
+  page.evaluate(() => (window as any).__panelSeen);

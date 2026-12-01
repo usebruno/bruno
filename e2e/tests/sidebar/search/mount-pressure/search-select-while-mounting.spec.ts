@@ -3,7 +3,7 @@ import { buildCommonLocators, clearSearchIndex, waitForCollectionSpinner, buildR
 import {
   waitForReadyPage
 } from '../../../../utils';
-import { buildSearchLocators } from '../../../../pages/sidebar/search';
+import { buildSearchLocators, readRequestTabPanelSeen, startRequestTabPanelSeenTracker } from '../../../../pages/sidebar/search';
 import { buildPressureCollections, PRESSURE_CACHE_MODES, writePreferences } from '../helpers';
 
 const SEARCH_RESULT_TIMEOUT_MS = 30_000;
@@ -133,33 +133,23 @@ for (const cacheMode of PRESSURE_CACHE_MODES) {
     const page = await waitForReadyPage(app);
     await clearSearchIndex(page);
     const sidebar = buildSidebarLocators(page);
-    const loader = page.getByTestId('request-tab-panel-loading');
+    const request = buildRequestLocators(page);
 
     try {
       await sidebar.searchToggle().click();
       await sidebar.searchInput().fill('needle-alpha');
       await expect(sidebar.itemRowIn('PressureA', 'needle-alpha-unique')).toBeVisible({ timeout: SEARCH_RESULT_TIMEOUT_MS });
 
-      // The loader can be on screen for less than a polling interval, so record every DOM mutation
-      // from the click onwards instead of asserting on a single snapshot.
-      await page.evaluate(() => {
-        const seen = { loader: false, notFound: false };
-        const check = () => {
-          if (document.querySelector('[data-testid="request-tab-panel-loading"]')) seen.loader = true;
-          if (document.body.textContent?.includes('Request no longer exists')) seen.notFound = true;
-        };
-        new MutationObserver(check).observe(document.body, { childList: true, subtree: true, characterData: true });
-        (window as any).__panelSeen = seen;
-      });
+      await startRequestTabPanelSeenTracker(page);
       await sidebar.itemRowIn('PressureA', 'needle-alpha-unique').click();
 
       await test.step('the request opens once the collection has mounted', async () => {
-        await expect(buildRequestLocators(page).urlLine()).toContainText('https://needle-alpha.unique.example/resource', { timeout: MOUNT_TIMEOUT_MS });
-        await expect(loader).toHaveCount(0);
+        await expect(request.urlLine()).toContainText('https://needle-alpha.unique.example/resource', { timeout: MOUNT_TIMEOUT_MS });
+        await expect(request.tabPanelLoading()).toHaveCount(0);
       });
 
       await test.step('the loader was shown while mounting, and "Request not found" never was', async () => {
-        const seen = await page.evaluate(() => (window as any).__panelSeen);
+        const seen = await readRequestTabPanelSeen(page);
         expect(seen.notFound).toBe(false);
         expect(seen.loader).toBe(true);
       });
