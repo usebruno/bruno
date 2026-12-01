@@ -109,12 +109,12 @@ test.describe('Open collection modal reopens on the last page', () => {
     });
   });
 
-  test('reopens on Registry after a backdrop click closed it there', async ({ pageWithUserData: page }) => {
+  test('reopens on Import after a backdrop click closed it there', async ({ pageWithUserData: page }) => {
     const { sidebar } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
-    await test.step('Show Registry and close the modal with a backdrop click', async () => {
-      await showOpenCollectionModal(page, 'registry');
+    await test.step('Show Import and close the modal with a backdrop click', async () => {
+      await showOpenCollectionModal(page, 'import');
       await clickOutsideOpenCollectionModal(page);
       await expect(openCollectionModal.root()).toBeHidden();
     });
@@ -123,29 +123,9 @@ test.describe('Open collection modal reopens on the last page', () => {
       await sidebar.openCollectionButton().click();
     });
 
-    await test.step('Verify the modal reopens on Registry', async () => {
-      await expect(openCollectionModal.pageView('registry')).toBeVisible();
-      await expect(openCollectionModal.menuItem('registry')).toHaveAttribute('aria-current', 'page');
-    });
-  });
-
-  test('reopens on API Catalog after Escape closed it there', async ({ pageWithUserData: page }) => {
-    const { sidebar } = buildCommonLocators(page);
-    const openCollectionModal = buildOpenCollectionModalLocators(page);
-
-    await test.step('Show API Catalog and close the modal with Escape', async () => {
-      await showOpenCollectionModal(page, 'api-catalog');
-      await page.keyboard.press('Escape');
-      await expect(openCollectionModal.root()).toBeHidden();
-    });
-
-    await test.step('Click the folder icon in the sidebar header', async () => {
-      await sidebar.openCollectionButton().click();
-    });
-
-    await test.step('Verify the modal reopens on API Catalog', async () => {
-      await expect(openCollectionModal.pageView('api-catalog')).toBeVisible();
-      await expect(openCollectionModal.menuItem('api-catalog')).toHaveAttribute('aria-current', 'page');
+    await test.step('Verify the modal reopens on Import', async () => {
+      await expect(openCollectionModal.pageView('import')).toBeVisible();
+      await expect(openCollectionModal.menuItem('import')).toHaveAttribute('aria-current', 'page');
     });
   });
 

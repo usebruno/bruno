@@ -1,7 +1,5 @@
 import {
-  IconBrandSafari,
   IconClock,
-  IconDatabase,
   IconDeviceLaptop,
   IconDownload,
   IconFolder
@@ -13,8 +11,6 @@ import RecentsPage from './RecentsPage';
 import MyComputerPage from './MyComputerPage';
 import MyComputerSubtitle from './MyComputerPage/MyComputerSubtitle';
 import LocationsPage from './LocationsPage';
-import RegistryPage from './RegistryPage';
-import ApiCatalogPage from './ApiCatalogPage';
 
 /**
  * Pages of the Open collection modal, in menu order.
@@ -64,24 +60,6 @@ export const OPEN_COLLECTION_PAGES = [
     icon: IconDeviceLaptop,
     group: 'sources',
     component: MyComputerPage
-  },
-  {
-    id: OPEN_COLLECTION_PAGE.REGISTRY,
-    label: 'Registry',
-    title: 'Registry',
-    description: 'Collections published to your team’s private registry',
-    icon: IconDatabase,
-    group: 'sources',
-    component: RegistryPage
-  },
-  {
-    id: OPEN_COLLECTION_PAGE.API_CATALOG,
-    label: 'API Catalog',
-    title: 'API Catalog',
-    description: 'Collections listed in Bruno’s public API catalog',
-    icon: IconBrandSafari,
-    group: 'sources',
-    component: ApiCatalogPage
   }
 ];
 

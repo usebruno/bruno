@@ -41,18 +41,6 @@ const MENU_PAGES: MenuPage[] = [
     id: 'my-computer',
     label: 'My computer',
     title: 'My computer'
-  },
-  {
-    id: 'registry',
-    label: 'Registry',
-    title: 'Registry',
-    description: 'Collections published to your team’s private registry'
-  },
-  {
-    id: 'api-catalog',
-    label: 'API Catalog',
-    title: 'API Catalog',
-    description: 'Collections listed in Bruno’s public API catalog'
   }
 ];
 
@@ -95,8 +83,8 @@ test.describe('Open collection modal shell', () => {
       await expect(openCollectionModal.menuItems()).toHaveText(MENU_PAGES.map(({ label }) => label));
     });
 
-    await test.step('Verify My computer, Registry and API Catalog sit in the Sources group', async () => {
-      await expect(openCollectionModal.menuSourceItems()).toHaveText(['My computer', 'Registry', 'API Catalog']);
+    await test.step('Verify My computer sits in the Sources group', async () => {
+      await expect(openCollectionModal.menuSourceItems()).toHaveText(['My computer']);
     });
   });
 
@@ -236,8 +224,8 @@ test.describe('Open collection modal shell', () => {
       await page.keyboard.press('ArrowUp');
     });
 
-    await test.step('Verify focus wrapped to API Catalog', async () => {
-      await expect(openCollectionModal.menuItem('api-catalog')).toBeFocused();
+    await test.step('Verify focus wrapped to My computer', async () => {
+      await expect(openCollectionModal.menuItem('my-computer')).toBeFocused();
     });
 
     await test.step('Press ArrowDown', async () => {

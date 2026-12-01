@@ -1,7 +1,7 @@
 import { test, Page } from '../../playwright';
 import { buildSidebarLocators } from '../sidebar/collection-tree';
 
-export type OpenCollectionPageId = 'choose-folder' | 'import' | 'recents' | 'my-computer' | 'registry' | 'api-catalog';
+export type OpenCollectionPageId = 'choose-folder' | 'import' | 'recents' | 'my-computer';
 
 export const buildOpenCollectionModalLocators = (page: Page) => {
   const root = () => page.getByTestId('open-collection-modal');
