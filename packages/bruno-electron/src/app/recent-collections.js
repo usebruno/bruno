@@ -1,8 +1,8 @@
 const fs = require('node:fs/promises');
-const os = require('node:os');
 const path = require('node:path');
 const recentCollections = require('../services/recent-collections');
 const { isDirectory } = require('../utils/filesystem');
+const { getHomePath } = require('../utils/home-path');
 const { openCollection } = require('./collections');
 
 const VOLUME_ROOT_PATTERNS = {
@@ -107,7 +107,7 @@ const toRealPath = async (folderPath) => {
 
 const getHomeFolder = async () => {
   try {
-    return await fs.realpath(process.env.SNAP_REAL_HOME || os.homedir());
+    return await fs.realpath(getHomePath());
   } catch {
     return null;
   }

@@ -1,7 +1,7 @@
 const path = require('node:path');
 const { getStatements, transaction } = require('../sqlite');
 const { transientManager } = require('../transient');
-const { toPathKey } = require('../collection-search/walk');
+const { toPathKey } = require('../../utils/path-keys');
 
 const MAX_ROWS = 50;
 const MAX_NAME_LENGTH = 256;
