@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import React from 'react';
+import React, { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from 'styled-components';
@@ -78,5 +78,55 @@ describe('InheritableSettingsInput (inherited)', () => {
 
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByTestId('timeout-source')).not.toBeInTheDocument());
+  });
+});
+
+describe('InheritableSettingsInput (overridden)', () => {
+  const ControlledInput = ({ onInherit, onValueChange }) => {
+    const [value, setValue] = useState(5000);
+    return (
+      <ThemeProvider theme={theme}>
+        <InheritableSettingsInput
+          id="timeout"
+          label="Timeout (ms)"
+          value={value}
+          inheritedValue={1000}
+          sourceName="Preferences"
+          sourceLinkLabel="Open Preferences"
+          onSourceClick={() => {}}
+          isInherited={false}
+          onValueChange={(v) => {
+            onValueChange(v);
+            setValue(v);
+          }}
+          onOverride={() => {}}
+          onInherit={onInherit}
+        />
+        <button type="button">after</button>
+      </ThemeProvider>
+    );
+  };
+
+  it('does not switch to inherit when the input is cleared, and resets to 0', async () => {
+    const user = userEvent.setup();
+    const onInherit = jest.fn();
+    const onValueChange = jest.fn();
+    render(<ControlledInput onInherit={onInherit} onValueChange={onValueChange} />);
+
+    const input = screen.getByTestId('timeout-input');
+    await user.clear(input);
+
+    expect(onInherit).not.toHaveBeenCalled();
+    expect(onValueChange).toHaveBeenLastCalledWith(0);
+    expect(input).toHaveValue('0');
+  });
+
+  it('switches to inherit only when the Inherit button is clicked', async () => {
+    const user = userEvent.setup();
+    const onInherit = jest.fn();
+    render(<ControlledInput onInherit={onInherit} onValueChange={() => {}} />);
+
+    await user.click(screen.getByTestId('timeout-inherit'));
+    expect(onInherit).toHaveBeenCalledTimes(1);
   });
 });
