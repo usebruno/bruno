@@ -1,4 +1,5 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { DEFAULT_MAX_PREVIEW_SIZE_MB } from '@usebruno/common';
 import filter from 'lodash/filter';
 import brunoClipboard from 'utils/bruno-clipboard';
 import { normalizePath } from 'utils/common/path';
@@ -95,6 +96,9 @@ const initialState = {
         customRedactedHeaders: [],
         customRedactedVariables: []
       }
+    },
+    response: {
+      maxPreviewSizeMB: DEFAULT_MAX_PREVIEW_SIZE_MB
     }
   },
   generateCode: {
@@ -121,6 +125,7 @@ const initialState = {
       secrets: { query: '', expanded: false }
     }
   },
+  isImportingCollection: false,
   isCreatingCollection: false,
   isOpeningCollection: false
 };
@@ -269,6 +274,9 @@ export const appSlice = createSlice({
       if (!state.envVarSearch[context]?.[tab]) return;
       state.envVarSearch[context][tab].expanded = expanded;
     },
+    setIsImportingCollection: (state, action) => {
+      state.isImportingCollection = action.payload;
+    },
     setIsCreatingCollection: (state, action) => {
       state.isCreatingCollection = action.payload;
     },
@@ -322,6 +330,7 @@ export const {
   setClipboard,
   setEnvVarSearchQuery,
   setEnvVarSearchExpanded,
+  setIsImportingCollection,
   setIsCreatingCollection,
   setIsOpeningCollection
 } = appSlice.actions;
