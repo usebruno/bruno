@@ -84,6 +84,12 @@ describe('handleCloneGitRepository', () => {
     });
   });
 
+  it('passes the picked SSH key to the clone', async () => {
+    await handleCloneGitRepository({}, { url: 'git@github.com:org/repo.git', path: '/tmp/repo', processUid: 'p1', sshKeyName: 'id_ed25519' });
+
+    expect(cloneGitRepository.mock.calls[0][1]).toHaveProperty('sshKeyName', 'id_ed25519');
+  });
+
   it('removes the created folder when the clone fails', async () => {
     cloneGitRepository.mockRejectedValue(new Error('clone failed'));
 

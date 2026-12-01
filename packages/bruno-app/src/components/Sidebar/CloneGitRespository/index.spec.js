@@ -117,6 +117,68 @@ describe('CloneGitRepository', () => {
       );
       expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument();
     });
+
+    it('clones the SSH URL when Enter is pressed in its field', async () => {
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.keyDown(screen.getByTestId('clone-git-repository-ssh-url'), { key: 'Enter', code: 'Enter', keyCode: 13 });
+
+      await waitFor(() => expect(cloneGitRepository).toHaveBeenCalledTimes(2));
+      expect(cloneGitRepository).toHaveBeenLastCalledWith(expect.objectContaining({ url: SSH_URL, sshKeyName: 'id_ed25519' }));
+    });
+
+    it('goes back from the SSH offer to the form with the typed URL kept', async () => {
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.click(screen.getByTestId('clone-git-repository-modal-back-btn'));
+
+      expect(screen.queryByTestId('clone-git-repository-ssh-fallback')).toBeNull();
+      expect(screen.getByLabelText('Repository URL')).toHaveValue(HTTPS_URL);
+    });
+
+    it('goes back to the SSH offer after the SSH clone fails', async () => {
+      cloneGitRepository.mockReturnValueOnce(() => Promise.reject(new Error('git@github.com: Permission denied (publickey).')));
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.click(screen.getByRole('button', { name: 'Clone' }));
+      expect(await screen.findByText('Cloning failed')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('clone-git-repository-modal-back-btn'));
+
+      expect(screen.getByTestId('clone-git-repository-ssh-url')).toHaveValue(SSH_URL);
+    });
+
+    it('shows the clone error when the SSH URL is edited into something that is not a Git URL', async () => {
+      const onBusyChange = jest.fn();
+      renderClone({ ...props, onBusyChange });
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.change(screen.getByTestId('clone-git-repository-ssh-url'), { target: { value: 'not a url' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Clone' }));
+
+      expect(await screen.findByText('Cloning failed')).toBeInTheDocument();
+      expect(toast.custom).toHaveBeenCalledTimes(1);
+      expect(cloneGitRepository).toHaveBeenCalledTimes(1);
+      expect(onBusyChange.mock.calls).toEqual([[true], [false], [true], [false]]);
+    });
+  });
+
+  it('gives the SSH key picker the same height as the SSH URL field on the Git page', async () => {
+    cloneGitRepository.mockReturnValueOnce(() => Promise.reject(NO_CREDENTIALS_ERROR));
+    listSshKeys.mockReturnValue(() => Promise.resolve(['id_ed25519']));
+    renderClone({ variant: 'inline' });
+
+    typeUrlAndClone();
+    await screen.findByTestId('clone-git-repository-ssh-fallback');
+
+    expect(getComputedStyle(screen.getByTestId('clone-git-repository-ssh-key-select')).height)
+      .toBe(getComputedStyle(screen.getByTestId('clone-git-repository-ssh-url')).height);
   });
 
   it('frees the Git page while the SSH offer is shown, and marks it busy again for the SSH clone', async () => {

@@ -225,8 +225,8 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     setView('progress');
     cloneInProgress();
 
-    const targetPath = path.join(collectionLocation, getRepoNameFromUrl(url));
     try {
+      const targetPath = path.join(collectionLocation, getRepoNameFromUrl(url));
       await dispatch(
         cloneGitRepository({
           url,
@@ -465,7 +465,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   </span>
                 </div>
                 <Select
-                  className="clone-select mt-5"
+                  className="clone-select branch-select mt-5"
                   label="Branch"
                   data={activeBranchListing.branches}
                   value={formik.values.branch || activeBranchListing.defaultBranch}
@@ -489,15 +489,17 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
             </form>
           )}
           {isSshFallbackView && (
-            <SshFallbackPanel
-              failureReason={sshFallback.failureReason}
-              rawError={sshFallback.rawError}
-              sshKeys={sshFallback.sshKeys}
-              sshKeyName={sshFallback.sshKeyName}
-              onSshKeyNameChange={(sshKeyName) => setSshFallback((prev) => ({ ...prev, sshKeyName }))}
-              repositoryUrl={sshFallback.repositoryUrl}
-              onRepositoryUrlChange={(repositoryUrl) => setSshFallback((prev) => ({ ...prev, repositoryUrl }))}
-            />
+            <div onKeyDown={isInline ? handleInlineEnter : undefined}>
+              <SshFallbackPanel
+                failureReason={sshFallback.failureReason}
+                rawError={sshFallback.rawError}
+                sshKeys={sshFallback.sshKeys}
+                sshKeyName={sshFallback.sshKeyName}
+                onSshKeyNameChange={(sshKeyName) => setSshFallback((prev) => ({ ...prev, sshKeyName }))}
+                repositoryUrl={sshFallback.repositoryUrl}
+                onRepositoryUrlChange={(repositoryUrl) => setSshFallback((prev) => ({ ...prev, repositoryUrl }))}
+              />
+            </div>
           )}
           {view === 'progress' && (
             <>

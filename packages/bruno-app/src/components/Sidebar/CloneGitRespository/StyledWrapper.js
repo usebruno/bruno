@@ -42,7 +42,7 @@ const StyledWrapper = styled.div`
       padding-left: 0.625rem;
     }
 
-    .clone-select .select-trigger.textbox {
+    .branch-select .select-trigger.textbox {
       height: 2rem;
       padding-top: 0;
       padding-bottom: 0;
