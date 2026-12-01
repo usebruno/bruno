@@ -9,6 +9,10 @@ const StyledWrapper = styled.div`
   .proxy-settings {
     max-width: 500px;
     font-size: ${(props) => props.theme.font.size.base};
+
+    .form-field-label {
+      font-size: ${(props) => props.theme.font.size.sm};
+    }
   }
 
   .textbox {
