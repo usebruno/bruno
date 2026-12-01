@@ -3,6 +3,7 @@ import path from 'path';
 import { test, expect, Page } from '../../playwright';
 import {
   buildCommonLocators,
+  chooseDefineScope,
   clearVariablesSidebarPreferences,
   clickVariableRowAction,
   closeAllCollections,
@@ -93,6 +94,27 @@ test.describe('Variables sidebar', () => {
       await expect(variablesSidebar.row('undefined', 'missing_var')).toHaveCount(0);
       await expect(variablesSidebar.row('request', 'missing_var')).toBeVisible();
       await expect.poll(() => readVariableValue(page, 'request', 'missing_var')).toBe('"search-term"');
+      await expect.poll(() => readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).toContain('search-term');
+    });
+  });
+
+  test('defines into the first available scope once the chosen scope is no longer available', async ({ page, collectionFixturePath }) => {
+    const { variablesSidebar } = buildCommonLocators(page);
+
+    await test.step('Open the used variables of a request with an undefined variable', async () => {
+      await openFolderRequest(page, COLLECTION_NAME, FOLDER_NAME, 'list-users');
+      await selectEnvironment(page, 'Local');
+      await openVariablesSidebar(page);
+      await selectVariablesView(page, 'used');
+    });
+
+    await chooseDefineScope(page, 'missing_var', 'environment');
+    await selectEnvironment(page, 'No Environment');
+    await defineVariable(page, 'missing_var', 'search-term');
+
+    await test.step('The variable is defined in the request instead of being dropped', async () => {
+      await expect(variablesSidebar.row('undefined', 'missing_var')).toHaveCount(0);
+      await expect(variablesSidebar.row('request', 'missing_var')).toBeVisible();
       await expect.poll(() => readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).toContain('search-term');
     });
   });

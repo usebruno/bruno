@@ -14,12 +14,14 @@ const DefineVariableEditor = ({ name, collection, item, addToScopes, onDefine })
   const containerRef = useRef(null);
   const editorRef = useRef(null);
   const [text, setText] = useState('');
-  const [scopeType, setScopeType] = useState(() => addToScopes.find((scope) => scope.enabled)?.type);
-  const selectedScope = addToScopes.find((scope) => scope.type === scopeType);
+  const [chosenScopeType, setScopeType] = useState(() => addToScopes.find((scope) => scope.enabled)?.type);
+  const chosenScope = addToScopes.find((scope) => scope.type === chosenScopeType);
+  const selectedScope = chosenScope?.enabled ? chosenScope : addToScopes.find((scope) => scope.enabled);
+  const scopeType = selectedScope?.type;
   const ScopeIcon = SCOPE_ICONS[scopeType];
 
   const commit = () => {
-    if (!text.trim() || !selectedScope?.enabled) return;
+    if (!text.trim() || !selectedScope) return;
     onDefine(name, text, scopeType);
   };
 

@@ -51,6 +51,8 @@ export const buildVariablesSidebarLocators = (page: Page) => {
     emptyState: () => sidebar().getByTestId('variables-sidebar-empty'),
     valueEditor: () => sidebar().getByTestId('variables-sidebar-value-editor'),
     defineEditor: (name: string) => row('undefined', name).getByTestId('variables-sidebar-define-editor'),
+    defineScopeTrigger: (name: string) => row('undefined', name).getByTestId('variables-sidebar-add-to'),
+    defineScopeOption: (scopeType: string) => page.getByTestId(`variables-sidebar-add-to-${scopeType}`),
     viewTab: (view: VariablesView) => sidebar().getByTestId(`responsive-tab-${view}`),
     scroller: (view: VariablesView) => sidebar().getByTestId(`variables-sidebar-${view}`)
   };
@@ -131,6 +133,14 @@ export const defineVariable = async (page: Page, name: string, value: string) =>
     await editor.locator('.CodeMirror').click();
     await page.keyboard.type(value);
     await page.keyboard.press('Enter');
+  });
+};
+
+export const chooseDefineScope = async (page: Page, name: string, scopeType: string) => {
+  await test.step(`Choose "${scopeType}" as the scope to define "${name}" in`, async () => {
+    const locators = buildVariablesSidebarLocators(page);
+    await locators.defineScopeTrigger(name).click();
+    await locators.defineScopeOption(scopeType).click();
   });
 };
 
