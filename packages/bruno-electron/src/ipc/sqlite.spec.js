@@ -4,10 +4,13 @@ jest.mock('electron', () => ({
 
 jest.mock('../services/sqlite', () => ({ getStatements: jest.fn() }));
 jest.mock('../services/runner-exchange', () => ({ readRunnerExchange: jest.fn(), clearRunnerResponses: jest.fn() }));
+jest.mock('../services/recent-collections', () => ({ list: jest.fn() }));
+jest.mock('../store/preferences', () => ({ getPreferences: () => ({ response: { maxPreviewSizeMB: 10 } }) }));
 
 const { ipcMain } = require('electron');
 const { getStatements } = require('../services/sqlite');
 const { readRunnerExchange, clearRunnerResponses } = require('../services/runner-exchange');
+const recentCollections = require('../services/recent-collections');
 const { registerSqliteIpc } = require('./sqlite');
 
 describe('registerSqliteIpc', () => {
@@ -29,7 +32,8 @@ describe('registerSqliteIpc', () => {
       'datastore:file-index:file_index_size',
       'datastore:file-index:file_index_clear',
       'datastore:runner_responses:get_runner_response',
-      'datastore:runner_responses:delete_runner_responses_for_collection'
+      'datastore:runner_responses:delete_runner_responses_for_collection',
+      'datastore:recent_collections:list_recent_collections'
     ]);
   });
 
@@ -70,7 +74,22 @@ describe('registerSqliteIpc', () => {
 
     it('returns the exchange rebuilt from the row and its files', async () => {
       expect(await invoke(channel, { request_uid: 'run-1', extra: 'ignored' })).toBe('exchange');
-      expect(readRunnerExchange).toHaveBeenCalledWith('run-1');
+      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 10);
+    });
+
+    it('forwards the max preview size the renderer asks for', async () => {
+      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: 3 });
+      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 3);
+    });
+
+    it('caps the max preview size at 500 MB', async () => {
+      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: 2048 });
+      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 500);
+    });
+
+    it.each([undefined, null, '5', 'abc', 0, -1, NaN, Infinity])('uses the stored preference when the renderer sends %p', async (size) => {
+      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: size });
+      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 10);
     });
 
     it.each([undefined, {}, { request_uid: '' }, { request_uid: 42 }, { request_uid: { id: 'x' } }])(
@@ -101,5 +120,32 @@ describe('registerSqliteIpc', () => {
         expect(clearRunnerResponses).not.toHaveBeenCalled();
       }
     );
+  });
+
+  describe('list_recent_collections', () => {
+    const channel = 'datastore:recent_collections:list_recent_collections';
+
+    beforeEach(() => {
+      recentCollections.list.mockReset();
+    });
+
+    it('returns the rows the service lists, ignoring what the window sends', () => {
+      const rows = [
+        { path: '/projects/orders', name: 'Orders API', usedAt: 2, lastEvent: 'opened' },
+        { path: '/projects/users', name: 'Users API', usedAt: 1, lastEvent: 'closed' }
+      ];
+      recentCollections.list.mockReturnValue(rows);
+
+      expect(invoke(channel, { max_rows: 1000 })).toBe(rows);
+      expect(recentCollections.list).toHaveBeenCalledWith();
+    });
+
+    it('surfaces the error when the rows cannot be read', () => {
+      recentCollections.list.mockImplementation(() => {
+        throw new Error('The database is unavailable, cannot run statement "list_recent_collections"');
+      });
+
+      expect(() => invoke(channel)).toThrow('The database is unavailable');
+    });
   });
 });

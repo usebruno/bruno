@@ -220,10 +220,10 @@ class CodeEditor extends React.Component {
         },
         'Shift-Tab': 'indentLess',
         'Ctrl-Space': (cm) => {
-          showRootHints(cm, this.props.showHintsFor);
+          showRootHints(cm, this.props.showHintsFor, this.props.scriptType);
         },
         'Cmd-Space': (cm) => {
-          showRootHints(cm, this.props.showHintsFor);
+          showRootHints(cm, this.props.showHintsFor, this.props.scriptType);
         },
         'Ctrl-Y': 'foldAll',
         'Cmd-Y': 'foldAll',

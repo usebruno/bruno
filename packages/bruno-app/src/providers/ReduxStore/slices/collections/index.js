@@ -1,6 +1,6 @@
 import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
-import { find, map, concat, filter, each, cloneDeep, get, set, pick, isEqual } from 'lodash';
+import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual } from 'lodash';
 import { createSlice, current } from '@reduxjs/toolkit';
 import { hexy as hexdump } from 'hexy';
 import {
@@ -195,6 +195,11 @@ const mergeRequestWithPreservedUids = (existingRequest, newRequest) =>
 
 const mergeRootWithPreservedUids = (existingRoot, newRoot) =>
   preserveUidsAtPaths(existingRoot, newRoot, ROOT_UID_PATHS);
+
+const removeCopyNameReservations = (collection, shouldRemove) => {
+  if (!collection.copyNameReservations) return;
+  collection.copyNameReservations = collection.copyNameReservations.filter((reservation) => !shouldRemove(reservation));
+};
 
 const initialState = {
   collections: [],
@@ -408,7 +413,27 @@ export const collectionsSlice = createSlice({
         collection.settingsSelectedTab = tab;
       }
     },
+    updateCollectionHttpVersion: (state, action) => {
+      const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
 
+      if (collection) {
+        if (!collection.draft) {
+          collection.draft = {
+            root: cloneDeep(collection.root),
+            brunoConfig: cloneDeep(collection.brunoConfig)
+          };
+        }
+        if (!collection.draft.brunoConfig) {
+          collection.draft.brunoConfig = cloneDeep(collection.brunoConfig);
+        }
+        // 'inherit' means no collection override, drop the key so it isn't persisted as a value.
+        if (action.payload.httpVersion === 'inherit') {
+          unset(collection, 'draft.brunoConfig.http');
+        } else {
+          set(collection, 'draft.brunoConfig.http.version', action.payload.httpVersion);
+        }
+      }
+    },
     updateSettingsSection: (state, action) => {
       const { collectionUid, section } = action.payload;
 
@@ -3107,11 +3132,43 @@ export const collectionsSlice = createSlice({
       delete collection._scriptEnvBaseline;
       delete collection._scriptCollVarBaseline;
     },
+    addCopyNameReservation: (state, action) => {
+      const { collectionUid, reservation } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      collection.copyNameReservations = [...(collection.copyNameReservations || []), reservation];
+    },
+    settleCopyNameReservation: (state, action) => {
+      const { collectionUid, reservationUid, pathname } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      if (findItemInCollectionByPathname(collection, pathname)) {
+        removeCopyNameReservations(collection, (reservation) => reservation.uid === reservationUid);
+        return;
+      }
+
+      const reservation = find(collection.copyNameReservations, { uid: reservationUid });
+      if (reservation) {
+        reservation.pathname = pathname;
+      }
+    },
+    removeCopyNameReservation: (state, action) => {
+      const { collectionUid, reservationUid } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      removeCopyNameReservations(collection, (reservation) => reservation.uid === reservationUid);
+    },
     collectionAddFileEvent: (state, action) => {
       const file = action.payload.file;
       const isCollectionRoot = file.meta.collectionRoot ? true : false;
       const isFolderRoot = file.meta.folderRoot ? true : false;
       const collection = findCollectionByUid(state.collections, file.meta.collectionUid);
+      if (collection) {
+        removeCopyNameReservations(collection, (reservation) => reservation.pathname === file.meta.pathname);
+      }
       if (isCollectionRoot) {
         if (collection) {
           collection.root = mergeRootWithPreservedUids(collection.root, file.data);
@@ -3216,6 +3273,8 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, dir.meta.collectionUid);
 
       if (collection) {
+        removeCopyNameReservations(collection, (reservation) => reservation.pathname === dir.meta.pathname);
+
         // Check if this directory is in a temp directory (transient request)
         const tempDirectory = state.tempDirectories?.[dir.meta.collectionUid];
         const isTransientDir = tempDirectory && dir.meta.pathname.startsWith(tempDirectory);
@@ -4345,6 +4404,9 @@ export const collectionsSlice = createSlice({
 });
 
 export const {
+  addCopyNameReservation,
+  settleCopyNameReservation,
+  removeCopyNameReservation,
   createCollection,
   updateCollectionMountStatus,
   updateCollectionLoadingState,
@@ -4357,6 +4419,7 @@ export const {
   sortCollections,
   updateLastAction,
   updateSettingsSelectedTab,
+  updateCollectionHttpVersion,
   updateSettingsSection,
   updatedFolderSettingsSelectedTab,
   collectionUnlinkEnvFileEvent,
