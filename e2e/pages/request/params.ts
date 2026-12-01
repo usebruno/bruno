@@ -1,23 +1,24 @@
 import { Page, test } from '../../playwright';
 import { buildBulkEditorLocators } from '../shared-ui/bulk-editor';
+import { buildCodeMirrorLocators } from '../shared-ui/code-editor';
+import { buildTableLocator } from '../shared-ui/table';
 
 const selectAll = (page: Page) => page.keyboard.press('ControlOrMeta+a');
 
 export const buildQueryParamsLocators = (page: Page) => {
-  const pane = () => page.getByTestId('request-pane');
-  const table = () => page.getByTestId('query-params-table');
-  const rowByName = (name: string) => table().locator(`tbody tr[data-row-name="${name}"]`);
-  const valueByName = (name: string) => rowByName(name).getByTestId('column-value');
+  const queryParamsTable = buildTableLocator(page)('query-params-table');
+  const codeMirror = buildCodeMirrorLocators(page);
+  const valueByName = (name: string) => queryParamsTable.rowByName(name).getByTestId('column-value');
 
   return {
-    table,
-    rowByName,
+    table: queryParamsTable.container,
+    rowByName: queryParamsTable.rowByName,
     valueByName,
     valueByNameText: (name: string) => valueByName(name).locator('.CodeMirror-line'),
-    checkboxByName: (name: string) => rowByName(name).getByTestId('column-checkbox'),
-    newRowNameInput: () => table().locator('tbody tr').last().getByTestId('column-name').locator('input'),
-    valueEditorByName: (name: string) => valueByName(name).locator('.CodeMirror'),
-    ...buildBulkEditorLocators(pane())
+    checkboxByName: queryParamsTable.rowCheckboxByName,
+    newRowNameInput: () => queryParamsTable.rowNameInput(queryParamsTable.allRows().last()),
+    valueEditorByName: (name: string) => codeMirror.within(valueByName(name)),
+    ...buildBulkEditorLocators(page.getByTestId('request-pane'))
   };
 };
 
@@ -61,16 +62,16 @@ export const editQueryParamValue = async (page: Page, name: string, value: strin
 
 export const replaceQueryParamsInBulkEditor = async (page: Page, text: string) => {
   await test.step('Replace query params in Bulk Edit', async () => {
-    const editor = buildQueryParamsLocators(page).bulkEditor();
-    const textarea = editor.locator('textarea');
+    const params = buildQueryParamsLocators(page);
+    const editor = params.bulkEditor();
     await editor.waitFor({ state: 'visible' });
     await editor.click();
     await selectAll(page);
-    await textarea.fill(text);
+    await editor.locator('textarea').fill(text);
 
     const lastLine = text.split('\n').filter(Boolean).at(-1);
     if (lastLine) {
-      await editor.locator('.CodeMirror-line').filter({ hasText: lastLine }).waitFor({ state: 'visible' });
+      await params.bulkEditorLines().filter({ hasText: lastLine }).waitFor({ state: 'visible' });
     }
   });
 };
