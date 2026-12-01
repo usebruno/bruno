@@ -18,7 +18,7 @@ import {
   IconCode,
   IconAppWindow,
   IconTransform,
-  IconVariable
+  IconVariable,
   IconHome,
   IconTerminal2,
   IconTrash
