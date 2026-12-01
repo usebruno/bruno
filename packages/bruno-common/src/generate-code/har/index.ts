@@ -216,6 +216,15 @@ const interpolateRequest = (request: BrunoRequest, variables: Record<string, unk
         }
         break;
       }
+      case 'graphql': {
+        const graphql = { ...body.graphql };
+        if (typeof graphql.query === 'string') graphql.query = interpolate(graphql.query, variables);
+        if (typeof graphql.variables === 'string') {
+          graphql.variables = interpolate(graphql.variables, variables, { escapeJSONStrings: true });
+        }
+        body.graphql = graphql;
+        break;
+      }
       case 'text': body.text = interpolate(body.text, variables); break;
       case 'xml': body.xml = interpolate(body.xml, variables); break;
       case 'sparql': body.sparql = interpolate(body.sparql, variables); break;
@@ -277,14 +286,9 @@ const hashPathParamPositions = (
   pathParams: BrunoKV[] | undefined
 ): { url: string; restore: (input: string, opts: { encode: boolean }) => string } => {
   const noopRestore = (input: string) => input;
-  if (!url) {
+  if (!url || !Array.isArray(pathParams) || pathParams.length === 0) {
     return { url, restore: noopRestore };
   }
-  // Hash `:id` positions even with no path params to substitute: `encodePathSegments`
-  // runs `encodeURIComponent` per segment, so an unhashed `:id` would reach the
-  // snippet as `%3Aid`. With no matching param, `restore` puts the `:id` literal
-  // back — which is what a caller preserving templates wants.
-  const enabledPathParams = Array.isArray(pathParams) ? pathParams : [];
 
   let prefix = '';
   let working = url;
@@ -303,7 +307,7 @@ const hashPathParamPositions = (
   const path = authorityMatch?.[2] ?? pathPart;
 
   const enabledByName = new Map<string, string>(
-    enabledPathParams
+    pathParams
       .filter((p) => p && p.enabled !== false && (p.type === undefined || p.type === 'path'))
       .map((p) => [p.name, p.value == null ? '' : String(p.value)])
   );
@@ -578,8 +582,18 @@ const buildPostData = (body: BrunoBody | undefined): any => {
           : []
       };
     }
-    case 'graphql':
-      return { mimeType, text: JSON.stringify(body.graphql) };
+    case 'graphql': {
+      const graphql = body.graphql || {};
+      let variables = graphql.variables;
+      if (typeof variables === 'string') {
+        try {
+          variables = variables.trim() ? JSON.parse(variables) : undefined;
+        } catch {
+          // Leave as the raw string; an invalid-JSON snippet is still more useful than a thrown error.
+        }
+      }
+      return { mimeType, text: JSON.stringify({ ...graphql, variables }) };
+    }
     default:
       return { mimeType, text: body[body.mode] };
   }

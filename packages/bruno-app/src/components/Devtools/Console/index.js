@@ -215,7 +215,7 @@ const ConsoleTab = ({ logs, filters, logCounts, onFilterToggle, onToggleAll, onC
         ) : (
           <div className="logs-container">
             {filteredLogs.map((log) => (
-              <div key={log.id} className={`log-entry ${log.type}`}>
+              <div key={log.id} className={`log-entry ${log.type}`} data-testid="console-log-entry">
                 <div className="log-meta">
                   <LogTimestamp timestamp={log.timestamp} />
                   <LogIcon type={log.type} />
@@ -439,10 +439,11 @@ const Console = () => {
         className="console-resize-handle"
       />
 
-      <div className="console-header">
+      <div className="console-header" data-testid="console-header">
         <div className="console-tabs">
           <button
             className={`console-tab ${activeTab === 'console' ? 'active' : ''}`}
+            data-testid="console-tab-btn"
             onClick={() => handleTabChange('console')}
           >
             <IconTerminal2 size={16} strokeWidth={1.5} />
@@ -451,6 +452,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'network' ? 'active' : ''}`}
+            data-testid="network-tab"
             onClick={() => handleTabChange('network')}
           >
             <IconNetwork size={16} strokeWidth={1.5} />
@@ -500,7 +502,7 @@ const Console = () => {
             <div className="network-main">
               {renderTabContent()}
             </div>
-            <div className="details-panel-wrapper" style={{ width: detailsPanelWidth }}>
+            <div className="details-panel-wrapper" data-testid="details-panel" style={{ width: detailsPanelWidth }}>
               <div
                 className="details-drag-handle"
                 onMouseDown={handleDetailsPanelDragStart}

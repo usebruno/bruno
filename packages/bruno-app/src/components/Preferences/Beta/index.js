@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useRef } from 'react';
+import React, { useEffect, useCallback, useMemo, useRef } from 'react';
 import { useFormik } from 'formik';
 import { useSelector, useDispatch } from 'react-redux';
 import { savePreferences, updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
@@ -8,6 +8,7 @@ import debounce from 'lodash/debounce';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 import { IconArrowRight, IconExternalLink } from '@tabler/icons';
+
 import { BETA_FEATURES as BETA_FEATURE_IDS } from 'utils/beta-features';
 import { getDocsUrlWithVersion } from 'utils/url';
 
@@ -24,6 +25,8 @@ import { getDocsUrlWithVersion } from 'utils/url';
  *   - label       (required) short name shown next to the checkbox.
  *   - description (required) one-line explanation shown under the label.
  *   - docsUrl     (optional) URL to the documentation for the feature.
+ *   - defaultEnabled (optional) value used when the preference has never been saved. Must match the
+ *                 default in the electron preferences store, otherwise the toggle lies about the state.
  *   - action      (optional) object with { label, tab } to render a button that navigates to a specific preferences tab. The label is the button text, and the tab is the tab key (e.g. 'ai', 'cache').
  *
  * To add a beta feature:
@@ -39,7 +42,7 @@ const BETA_FEATURES = [
     id: BETA_FEATURE_IDS.AI_ASSISTANT,
     label: 'AI Assistant',
     description:
-      'Generate scripts, tests, and documentation directly from the request tab. Includes contextual chat, scripting autocomplete, and support for OpenAI, Anthropic, and OpenAI-compatible providers using your own API key.',
+      'Generate scripts, tests, and documentation directly from the request tab. Includes contextual chat, scripting autocomplete, and support for OpenAI, Anthropic, and OpenAI-compatible providers using your own API key, or GitHub Copilot with your GitHub account.',
     action: { label: 'Go to AI settings', tab: 'ai' },
     docsUrl: 'https://link.usebruno.com/docs/ai'
   },
@@ -56,6 +59,12 @@ const BETA_FEATURES = [
     description:
       'Sign requests with the Akamai EdgeGrid authentication scheme. Select it from the Auth type dropdown on any request, folder, or collection.',
     docsUrl: 'https://link.usebruno.com/docs/auth'
+  },
+  {
+    id: BETA_FEATURE_IDS.GRPC_SCRIPTING,
+    label: 'gRPC Scripting',
+    description: 'Write scripts for gRPC requests. Inspect messages, metadata, and status across the call lifecycle.',
+    docsUrl: 'https://link.usebruno.com/docs/grpc-scripting'
   }
 ];
 
@@ -76,12 +85,13 @@ const Beta = ({ close }) => {
   const generateInitialValues = () => {
     const initialValues = {};
     BETA_FEATURES.forEach((feature) => {
-      initialValues[feature.id] = get(preferences, `beta.${feature.id}`, false);
+      initialValues[feature.id] = get(preferences, `beta.${feature.id}`, feature.defaultEnabled ?? false);
     });
     return initialValues;
   };
 
-  const betaSchema = generateValidationSchema();
+  // BETA_FEATURES is static, so the schema never actually changes across renders
+  const betaSchema = useMemo(() => generateValidationSchema(), []);
 
   const formik = useFormik({
     enableReinitialize: true,
@@ -107,7 +117,10 @@ const Beta = ({ close }) => {
         }
       })
     )
-      .catch((err) => console.log(err) && toast.error('Failed to update beta preferences'));
+      .catch((err) => {
+        console.log(err);
+        toast.error('Failed to update beta preferences');
+      });
   }, [dispatch, preferences]);
 
   const handleSaveRef = useRef(handleSave);
@@ -159,7 +172,7 @@ const Beta = ({ close }) => {
                   {feature.label}
                 </span>
               </div>
-              <div className="beta-feature-description text-xs text-gray-500 dark:text-gray-400">
+              <div className="beta-feature-description text-xs text-gray-500 dark:text-gray-400 flex">
                 {feature.description}
               </div>
               {(feature.action || feature.docsUrl) && (

@@ -5,6 +5,8 @@ import * as Yup from 'yup';
 import {
   browseDirectory,
   cloneGitRepository,
+  fetchBranchesForRepositoryUrl,
+  listSshKeys,
   openMultipleCollections,
   scanForBrunoFiles
 } from 'providers/ReduxStore/slices/collections/actions';
@@ -13,16 +15,23 @@ import Modal from 'components/Modal';
 import SelectionFooter from 'components/SelectionFooter';
 import path, { getRelativePath } from 'utils/common/path';
 import Portal from 'components/Portal';
-import { IconRefresh, IconAlertCircle, IconBrandGit } from '@tabler/icons';
+import { IconRefresh, IconAlertCircle, IconBrandGit, IconChevronDown } from '@tabler/icons';
 import { uuid } from 'utils/common/index';
 import StyledWrapper from './StyledWrapper';
 import SelectionList from 'components/SelectionList';
 import Button from 'ui/Button';
-import { getRepoNameFromUrl } from 'utils/git';
+import Select from 'ui/Select';
+import { getMissingHttpsCredentialsReason, getRepoNameFromUrl, toSshRepositoryUrl } from 'utils/git';
+import { isWindowsOS } from 'utils/common/platform';
+import { formatIpcError } from 'utils/common/error';
 import GitNotFoundModal from 'components/Git/GitNotFoundModal/index';
+import IpcErrorModal from 'components/Errors/IpcErrorModal/index';
 import SkippedPathsWarning from 'components/SkippedPathsWarning';
+import SshFallbackPanel from './SshFallbackPanel';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
+
+const EMPTY_BRANCH_LISTING = { branches: [], defaultBranch: '', loading: false, failed: false };
 
 const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null }) => {
   const [collectionPaths, setCollectionPaths] = useState([]);
@@ -31,6 +40,9 @@ const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null 
   const [processUid, setProcessUid] = useState(uuid());
   const [steps, setSteps] = useState([]);
   const [view, setView] = useState('form');
+  const [branchListing, setBranchListing] = useState(EMPTY_BRANCH_LISTING);
+  const [sshFallback, setSshFallback] = useState(null);
+  const isSshFallbackView = view === 'ssh-fallback';
 
   const progressData = useSelector((state) => state.app.gitOperationProgress[processUid]);
   const { gitVersion } = useSelector((state) => state.app);
@@ -56,9 +68,23 @@ const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null 
     }
   }, [progressData]);
 
+  const loadBranches = async (url) => {
+    setBranchListing({ ...EMPTY_BRANCH_LISTING, loading: true });
+    try {
+      const { branches, defaultBranch } = await dispatch(fetchBranchesForRepositoryUrl(url));
+      setBranchListing({ branches, defaultBranch: defaultBranch || '', loading: false, failed: false });
+    } catch (error) {
+      console.error(error);
+      setBranchListing({ ...EMPTY_BRANCH_LISTING, failed: true });
+    }
+  };
+
   useEffect(() => {
     if (inputRef?.current) {
       inputRef.current.focus();
+    }
+    if (collectionRepositoryUrl) {
+      loadBranches(collectionRepositoryUrl);
     }
   }, []);
 
@@ -118,39 +144,79 @@ const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null 
     enableReinitialize: true,
     initialValues: {
       repositoryUrl: collectionRepositoryUrl || '',
-      collectionLocation: defaultLocation
+      collectionLocation: defaultLocation,
+      branch: ''
     },
     validationSchema: Yup.object({
       repositoryUrl: Yup.string().required('Repository URL is required'),
       collectionLocation: Yup.string().min(1, 'Location is required').required('Location is required')
     }),
-    onSubmit: async (values) => {
-      try {
-        setView('progress');
-        cloneInProgress();
-        const { repositoryUrl, collectionLocation } = values;
-
-        const repoName = getRepoNameFromUrl(repositoryUrl);
-        const targetPath = path.join(collectionLocation, repoName);
-
-        await dispatch(cloneGitRepository({ url: values.repositoryUrl, path: targetPath, processUid }));
-
-        cloneFinished();
-        dispatch(removeGitOperationProgress(processUid));
-
-        scanInProgress();
-        const scanResult = await dispatch(scanForBrunoFiles(targetPath));
-
-        scanFinished();
-        setCollectionPaths(scanResult?.items || []);
-        setSkippedCollectionPaths(scanResult?.skippedItems || []);
-      } catch (err) {
-        cloneError();
-        dispatch(removeGitOperationProgress(processUid));
-        console.error(err);
-      }
-    }
+    onSubmit: (values) => cloneAndScan({ url: values.repositoryUrl })
   });
+
+  const handleCloneFailure = async (url, err) => {
+    const rawError = formatIpcError(err);
+    const sshRepositoryUrl = toSshRepositoryUrl(url);
+    const failureReason = getMissingHttpsCredentialsReason(rawError);
+    const sshKeys = !isWindowsOS() && sshRepositoryUrl && failureReason
+      ? await dispatch(listSshKeys()).catch(() => [])
+      : [];
+
+    if (!sshKeys.length) {
+      cloneError();
+      toast.custom(<IpcErrorModal error={rawError} />);
+      console.error(err);
+      return;
+    }
+
+    setSshFallback({
+      failureReason,
+      rawError,
+      sshKeys,
+      sshKeyName: sshKeys[0],
+      repositoryUrl: sshRepositoryUrl
+    });
+    setSteps([]);
+    setView('ssh-fallback');
+  };
+
+  const cloneAndScan = async ({ url, sshKeyName }) => {
+    setView('progress');
+    cloneInProgress();
+
+    let targetPath;
+    try {
+      targetPath = path.join(formik.values.collectionLocation, getRepoNameFromUrl(url));
+      await dispatch(
+        cloneGitRepository({
+          url,
+          path: targetPath,
+          processUid,
+          branch: formik.values.branch || branchListing.defaultBranch,
+          sshKeyName
+        })
+      );
+    } catch (err) {
+      dispatch(removeGitOperationProgress(processUid));
+      await handleCloneFailure(url, err);
+      return;
+    }
+
+    cloneFinished();
+    dispatch(removeGitOperationProgress(processUid));
+
+    try {
+      scanInProgress();
+      const scanResult = await dispatch(scanForBrunoFiles(targetPath));
+
+      scanFinished();
+      setCollectionPaths(scanResult?.items || []);
+      setSkippedCollectionPaths(scanResult?.skippedItems || []);
+    } catch (err) {
+      cloneError();
+      console.error(err);
+    }
+  };
 
   const browse = () => {
     dispatch(browseDirectory())
@@ -183,20 +249,31 @@ const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null 
 
   const isScanCompleted = () => steps.some((step) => step.step === 'scan' && step.completed);
 
-  const isConfirmDisabled = () => isScanCompleted() && collectionPaths?.length > 0 && selectedCollectionPaths?.length === 0;
+  const isConfirmDisabled = () => {
+    if (isSshFallbackView) {
+      return !sshFallback.repositoryUrl.trim();
+    }
+    return isScanCompleted() && collectionPaths?.length > 0 && selectedCollectionPaths?.length === 0;
+  };
 
   const isFooterHidden = () => steps.some((step) => !step.completed);
 
   const isError = () => steps.some((step) => step.error);
 
   const handleBackButtonClick = () => {
+    if (view === 'progress' && sshFallback) {
+      setView('ssh-fallback');
+      setSteps([]);
+      return;
+    }
     setView('form');
     setSteps([]);
     setSelectedCollectionPaths([]);
+    setSshFallback(null);
   };
 
   const renderFooterLeft = () => {
-    if (isError()) {
+    if (isError() || isSshFallbackView) {
       return (
         <Button
           type="button"
@@ -223,14 +300,18 @@ const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null 
     const buttonText = getConfirmText();
     switch (buttonText) {
       case 'Clone':
-        formik.handleSubmit();
+        if (isSshFallbackView) {
+          cloneAndScan({ url: sshFallback.repositoryUrl.trim(), sshKeyName: sshFallback.sshKeyName });
+        } else {
+          formik.handleSubmit();
+        }
         break;
       case 'Close':
         onClose();
         break;
       case 'Open':
         if (collectionPaths.length > 0 && selectedCollectionPaths.length > 0) {
-          dispatch(openMultipleCollections(selectedCollectionPaths));
+          dispatch(openMultipleCollections(selectedCollectionPaths, { recordRecent: true }));
           onClose();
           onFinish();
         }
@@ -310,6 +391,7 @@ const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null 
                 </label>
                 <input
                   id="collection-location"
+                  data-testid="clone-git-repository-location"
                   type="text"
                   name="collectionLocation"
                   readOnly
@@ -325,12 +407,43 @@ const CloneGitRepository = ({ onClose, onFinish, collectionRepositoryUrl = null 
                   <div className="text-red-500">{formik.errors.collectionLocation}</div>
                 )}
                 <div className="mt-1">
-                  <span className="text-link cursor-pointer hover:underline" onClick={browse}>
+                  <span className="text-link cursor-pointer hover:underline" data-testid="clone-git-repository-browse" onClick={browse}>
                     Browse
                   </span>
                 </div>
+                <Select
+                  className="clone-select mt-5"
+                  label="Branch"
+                  data={branchListing.branches}
+                  value={formik.values.branch || branchListing.defaultBranch}
+                  onChange={(branch) => formik.setFieldValue('branch', branch || '')}
+                  searchable
+                  allowDeselect={false}
+                  loading={branchListing.loading}
+                  rightSection={branchListing.loading ? undefined : <IconChevronDown size={12} strokeWidth={2} />}
+                  disabled={!branchListing.branches.length}
+                  placeholder={branchListing.loading ? 'Loading branches...' : 'Repository default'}
+                  nothingFoundMessage="No branches match your search"
+                  data-testid="clone-git-repository-branch-select"
+                />
+                {branchListing.failed && (
+                  <div className="text-muted text-xs mt-1">
+                    Branches could not be listed for this repository. Cloning will use the default branch.
+                  </div>
+                )}
               </div>
             </form>
+          )}
+          {isSshFallbackView && (
+            <SshFallbackPanel
+              failureReason={sshFallback.failureReason}
+              rawError={sshFallback.rawError}
+              sshKeys={sshFallback.sshKeys}
+              sshKeyName={sshFallback.sshKeyName}
+              onSshKeyNameChange={(sshKeyName) => setSshFallback((prev) => ({ ...prev, sshKeyName }))}
+              repositoryUrl={sshFallback.repositoryUrl}
+              onRepositoryUrlChange={(repositoryUrl) => setSshFallback((prev) => ({ ...prev, repositoryUrl }))}
+            />
           )}
           {view === 'progress' && (
             <>

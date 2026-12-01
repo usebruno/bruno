@@ -1,20 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { updateRequestPaneTabWidth } from 'providers/ReduxStore/slices/tabs';
-import { saveRequest } from 'providers/ReduxStore/slices/collections/actions';
+import { updateRequestPaneTabWidth, setExampleEditMode, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
+import { saveRequest, tryResponseExample } from 'providers/ReduxStore/slices/collections/actions';
 import { cancelResponseExampleEdit } from 'providers/ReduxStore/slices/collections';
 import ResponseExampleTopBar from './ResponseExampleTopBar';
 import ResponseExampleRequestPane from './ResponseExampleRequestPane';
 import ResponseExampleResponsePane from './ResponseExampleResponsePane';
 import GenerateCodeItem from 'components/Sidebar/Collections/Collection/CollectionItem/GenerateCodeItem';
 import StyledWrapper from './StyledWrapper';
+import toast from 'react-hot-toast';
+import { hasExampleChanges } from 'utils/collections';
 
 const MIN_LEFT_PANE_WIDTH = 300;
 const MIN_RIGHT_PANE_WIDTH = 350;
 const MIN_TOP_PANE_HEIGHT = 150;
 const MIN_BOTTOM_PANE_HEIGHT = 150;
 
-const ResponseExample = ({ item, collection, example }) => {
+const ResponseExample = ({ item, collection, example, openInEditMode }) => {
   const dispatch = useDispatch();
   const preferences = useSelector((state) => state.app.preferences);
   const screenWidth = useSelector((state) => state.app.screenWidth);
@@ -24,10 +26,21 @@ const ResponseExample = ({ item, collection, example }) => {
   const [leftPaneWidth, setLeftPaneWidth] = useState((screenWidth - leftSidebarWidth) / 2.2);
   const [topPaneHeight, setTopPaneHeight] = useState(MIN_TOP_PANE_HEIGHT);
   const [dragging, setDragging] = useState(false);
-  const [editMode, setEditMode] = useState(false);
+  // Edit mode lives on the tab (`openInEditMode`) so every save path including a
+  // workspace-wide Save all exits it through the store. It is set at tab creation by the
+  // OPEN_EXAMPLE task queue (see taskMiddleware.js) for just-created examples.
+  const editMode = !!openInEditMode;
   const [showGenerateCodeModal, setShowGenerateCodeModal] = useState(false);
+  const [isTryPending, setIsTryPending] = useState(false);
   const dragOffset = useRef({ x: 0, y: 0 });
   const mainSectionRef = useRef(null);
+
+  // A reopened tab for an example with unsaved changes re-enters edit mode.
+  useEffect(() => {
+    if (!openInEditMode && example?.uid && hasExampleChanges(item, example.uid)) {
+      dispatch(setExampleEditMode({ uid: example.uid, editMode: true }));
+    }
+  }, []);
 
   const handleMouseMove = (e) => {
     if (dragging && mainSectionRef.current) {
@@ -90,13 +103,17 @@ const ResponseExample = ({ item, collection, example }) => {
   }, [dragging]);
 
   const handleEditToggle = () => {
-    setEditMode(!editMode);
+    if (example?.uid) {
+      dispatch(setExampleEditMode({ uid: example.uid, editMode: !editMode }));
+    }
   };
 
   const handleSave = () => {
     if (item && collection) {
       dispatch(saveRequest(item.uid, collection.uid));
-      setEditMode(false);
+      if (example?.uid) {
+        dispatch(setExampleEditMode({ uid: example.uid, editMode: false }));
+      }
     }
   };
 
@@ -108,7 +125,9 @@ const ResponseExample = ({ item, collection, example }) => {
         exampleUid: example.uid
       }));
     }
-    setEditMode(false);
+    if (example?.uid) {
+      dispatch(setExampleEditMode({ uid: example.uid, editMode: false }));
+    }
   };
 
   const handleGenerateCode = (exampleData) => {
@@ -119,8 +138,21 @@ const ResponseExample = ({ item, collection, example }) => {
     setShowGenerateCodeModal(false);
   };
 
-  const handleTryExample = (example) => {
-    // TODO: Implement try example functionality
+  const handleTryExample = async () => {
+    // a preview example tab would otherwise be replaced by the new transient request tab
+    dispatch(makeTabPermanent({ uid: example.uid }));
+    setIsTryPending(true);
+    try {
+      await dispatch(tryResponseExample({
+        itemUid: item.uid,
+        collectionUid: collection.uid,
+        exampleUid: example.uid
+      }));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to try example');
+    } finally {
+      setIsTryPending(false);
+    }
   };
 
   // Update width when screen width or sidebar width changes
@@ -167,6 +199,7 @@ const ResponseExample = ({ item, collection, example }) => {
           onCancel={handleCancel}
           onGenerateCode={handleGenerateCode}
           onTryExample={handleTryExample}
+          isTryPending={isTryPending}
         />
         <section ref={mainSectionRef} className={`main wrapper flex mt-4 ${isVerticalLayout ? 'flex-col' : ''} flex-grow pb-4 relative overflow-auto scrollbar-hover`}>
           <section className="request-pane" data-testid="request-pane">

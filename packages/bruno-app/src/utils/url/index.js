@@ -1,5 +1,3 @@
-import find from 'lodash/find';
-
 import { interpolate } from '@usebruno/common';
 import { DEFAULT_SCHEME, hasExplicitScheme } from '@usebruno/common/utils';
 import { version as appVersion } from '../../../package.json';
@@ -142,6 +140,21 @@ export const isHttpUrl = (url) => {
   } catch {
     return false;
   }
+};
+
+// Allowlist rather than denylist: accept http(s) URLs and scheme-less
+// references (e.g. a docs-relative path like ./assets/logo.png), reject
+// anything else with an explicit protocol (javascript:, data:, file:, ...).
+export const isSafeUrl = (url) => {
+  if (typeof url !== 'string' || !url.length) {
+    return false;
+  }
+
+  if (isHttpUrl(url)) {
+    return true;
+  }
+
+  return !/^[a-z][a-z0-9+.-]*:/i.test(url);
 };
 
 export const interpolateUrl = ({ url, variables }) => {

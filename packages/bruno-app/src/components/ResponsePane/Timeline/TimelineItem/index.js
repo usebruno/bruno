@@ -153,7 +153,7 @@ const TimelineItem = ({
           <div className="tl-col-status">
             <Status statusCode={code} />
           </div>
-          <div className="tl-col-method">
+          <div className="tl-col-method" data-testid="timeline-method">
             <Method method={method} />
           </div>
           <div className="tl-col-url" title={url} data-testid="timeline-url">{url}</div>
@@ -172,7 +172,7 @@ const TimelineItem = ({
             <div className="tl-header">
               <div className="tl-header-url" title={`${method || ''} ${url}`}>
                 <span className="tl-header-url-method">{method}</span>
-                <span className="tl-header-url-text">{url}</span>
+                <span className="tl-header-url-text" data-testid="timeline-detail-url">{url}</span>
               </div>
               {sourceFile && (
                 <a
@@ -194,6 +194,7 @@ const TimelineItem = ({
                   key={tab.id}
                   type="button"
                   className={`tl-tab ${activeTab === tab.id ? 'is-active' : ''}`}
+                  data-testid={`tl-tab-${tab.id}`}
                   onClick={() => handleTabClick(tab.id)}
                 >
                   {tab.label}
@@ -204,7 +205,7 @@ const TimelineItem = ({
             <div className="tl-panel">
               {visitedTabs.request && (
                 <div style={{ display: activeTab === 'request' ? 'block' : 'none' }}>
-                  <Request request={request} item={item} collection={collection} />
+                  <Request request={request} response={response} item={item} collection={collection} />
                 </div>
               )}
               {visitedTabs.response && (

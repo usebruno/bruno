@@ -9,7 +9,7 @@ import filter from 'lodash/filter';
 import each from 'lodash/each';
 import { findCollectionByUid, findItemInCollection, flattenItems, isItemARequest, hasRequestChanges, findEnvironmentInCollection } from 'utils/collections';
 import { addTab, focusTab, reorderTabs } from 'providers/ReduxStore/slices/tabs';
-import { saveMultipleRequests, saveMultipleCollections, saveMultipleFolders, saveEnvironment, reopenClosedTab } from 'providers/ReduxStore/slices/collections/actions';
+import { saveMultipleRequests, saveMultipleCollections, saveMultipleFolders, saveEnvironment, reopenClosedTab, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
 import { toggleSidebarCollapse, savePreferences } from 'providers/ReduxStore/slices/app';
 import { setLocalStorageValue, SIDEBAR_COLLAPSED_KEY } from 'utils/common/localStorage';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
@@ -264,6 +264,17 @@ export const HotkeysProvider = (props) => {
     };
   }, [activeTabUid, tabs, collections, dispatch, userKeyBindings, keybindingsEnabled]);
 
+  useEffect(() => {
+    bindAction('saveAllWorkspace', () => {
+      dispatch(saveAllWorkspaceDrafts());
+      return false;
+    });
+
+    return () => {
+      unbindAction('saveAllWorkspace');
+    };
+  }, [dispatch, userKeyBindings, keybindingsEnabled]);
+
   // Collapse sidebar
   useEffect(() => {
     bindAction('collapseSidebar', (e) => {
@@ -400,6 +411,23 @@ export const HotkeysProvider = (props) => {
       unbindAction('changeLayout');
     };
   }, [preferences, dispatch, userKeyBindings, keybindingsEnabled]);
+
+  // trigger autocomplete in the focused CodeMirror-based field.
+  useEffect(() => {
+    bindAction('triggerAutocomplete', (e) => {
+      const cm = document.activeElement?.closest('.CodeMirror')?.CodeMirror;
+      if (!cm?.brunoTriggerAutocomplete) {
+        // Not in an autocomplete-enabled field.
+        return;
+      }
+      cm.brunoTriggerAutocomplete();
+      return false;
+    });
+
+    return () => {
+      unbindAction('triggerAutocomplete');
+    };
+  }, [userKeyBindings, keybindingsEnabled]);
 
   // Zoom in
   useEffect(() => {

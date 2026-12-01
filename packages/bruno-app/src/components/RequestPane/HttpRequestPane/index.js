@@ -15,14 +15,12 @@ import Tests from 'components/RequestPane/Tests';
 import Settings from 'components/RequestPane/Settings';
 import AppCodeEditor from 'components/RequestPane/AppCodeEditor';
 import Documentation from 'components/Documentation/index';
+import DocsAction from 'components/Documentation/DocsAction';
 import StatusDot from 'components/StatusDot';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import HeightBoundContainer from 'ui/HeightBoundContainer';
-import AuthMode from '../Auth/AuthMode/index';
 import TabBarAiAssist from '../TabBarAiAssist';
 import { hasEffectiveAuth } from 'utils/auth';
-
-const AI_TABS = ['script', 'tests', 'docs', 'app'];
 
 const TAB_CONFIG = [
   { key: 'params', label: 'Params' },
@@ -109,7 +107,7 @@ const HttpRequestPane = ({ item, collection }) => {
     return {
       params: activeCounts.params > 0 ? <sup className="font-medium">{activeCounts.params}</sup> : null,
       body: body.mode !== 'none' ? <StatusDot /> : null,
-      headers: activeCounts.headers > 0 ? <sup className="font-medium">{activeCounts.headers}</sup> : null,
+      headers: activeCounts.headers > 0 ? <sup className="font-medium" data-testid="request-headers-count">{activeCounts.headers}</sup> : null,
       auth: hasAuth ? <StatusDot dataTestId="auth" /> : null,
       vars: activeCounts.vars > 0 ? <sup className="font-medium">{activeCounts.vars}</sup> : null,
       script: (script.req || script.res) ? (hasScriptError ? <StatusDot type="error" /> : <StatusDot />) : null,
@@ -137,19 +135,35 @@ const HttpRequestPane = ({ item, collection }) => {
     return <div className="pb-4 px-4">An error occurred!</div>;
   }
 
-  const rightContent = requestPaneTab === 'body' ? (
-    <div ref={rightContentRef}>
-      <RequestBodyMode item={item} collection={collection} />
-    </div>
-  ) : requestPaneTab === 'auth' ? (
-    <div ref={rightContentRef} className="flex flex-grow justify-start items-center">
-      <AuthMode item={item} collection={collection} />
-    </div>
-  ) : AI_TABS.includes(effectiveTab) ? (
-    <div ref={rightContentRef} className="flex items-center">
-      <TabBarAiAssist item={item} collection={collection} activeTab={effectiveTab} />
-    </div>
-  ) : null;
+  let rightContent = null;
+  switch (requestPaneTab) {
+    case 'body':
+      rightContent = (
+        <div ref={rightContentRef}>
+          <RequestBodyMode item={item} collection={collection} />
+        </div>
+      );
+      break;
+    case 'docs':
+      rightContent = (
+        <div ref={rightContentRef} className="flex items-center gap-2">
+          <DocsAction />
+          <TabBarAiAssist item={item} collection={collection} activeTab={effectiveTab} />
+        </div>
+      );
+      break;
+    case 'app':
+    case 'script':
+    case 'tests':
+      rightContent = (
+        <div ref={rightContentRef} className="flex items-center">
+          <TabBarAiAssist item={item} collection={collection} activeTab={effectiveTab} />
+        </div>
+      );
+      break;
+    default:
+      rightContent = null;
+  }
 
   return (
     <div className="flex flex-col h-full relative">

@@ -5,7 +5,6 @@ import {
   IconBox,
   IconChevronDown,
   IconRun,
-  IconEye,
   IconSettings,
   IconDots,
   IconEdit,
@@ -13,55 +12,87 @@ import {
   IconCheck,
   IconFolder,
   IconUpload,
+  IconServer2,
   IconFileCode,
   IconFileOff,
   IconCode,
-  IconAppWindow
+  IconAppWindow,
+  IconTransform,
+  IconVariable,
+  IconHome,
+  IconTerminal2,
+  IconTrash
 } from '@tabler/icons';
 import IconSparkles from 'components/Icons/IconSparkles';
 import OpenAPISyncIcon from 'components/Icons/OpenAPISync';
-import { switchWorkspace, renameWorkspaceAction, exportWorkspaceAction, confirmWorkspaceCreation, cancelWorkspaceCreation } from 'providers/ReduxStore/slices/workspaces/actions';
+import { renameWorkspaceAction, exportWorkspaceAction, confirmWorkspaceCreation, cancelWorkspaceCreation } from 'providers/ReduxStore/slices/workspaces/actions';
 import { updateWorkspace } from 'providers/ReduxStore/slices/workspaces';
 import { showInFolder } from 'providers/ReduxStore/slices/collections/actions';
 import { toggleCollectionFileMode } from 'providers/ReduxStore/slices/collections';
 import { toggleAiSidebar } from 'providers/ReduxStore/slices/chat';
+import { showAiSidebar, toggleVariablesSidebar } from 'providers/ReduxStore/slices/app';
+import { showMigrateToYmlModal } from 'providers/ReduxStore/slices/collection-migration';
 import { findItemInCollection, findItemInCollectionByPathname } from 'utils/collections';
-import find from 'lodash/find';
 import get from 'lodash/get';
+import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
+import { selectActiveTab, selectActiveTabUid, selectTabCountsByCollection, selectFirstTabUidByCollection } from 'src/selectors/tab';
 import { addTab, focusTab, setTabAppPreview } from 'providers/ReduxStore/slices/tabs';
+import { getWorkspaceTab } from 'utils/tabs';
 import { uuid } from 'utils/common';
 import toast from 'react-hot-toast';
 import Dropdown from 'components/Dropdown';
 import MenuDropdown from 'ui/MenuDropdown';
-import CloseWorkspace from 'components/Sidebar/CloseWorkspace';
+import RemoveWorkspace from 'components/ManageWorkspace/DeleteWorkspace';
+import DeleteWorkspaceFolder from './DeleteWorkspaceFolder';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import EnvironmentSelector from 'components/Environments/EnvironmentSelector';
 import ToolHint from 'components/ToolHint';
 import JsSandboxMode from 'components/SecuritySettings/JsSandboxMode';
 import ActionIcon from 'ui/ActionIcon';
 import { getRevealInFolderLabel } from 'utils/common/platform';
-import { normalizePath } from 'utils/common/path';
+import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import classNames from 'classnames';
 import StyledWrapper from './StyledWrapper';
 import { useTheme } from 'providers/Theme';
+import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
+import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
+import { getMockServerInstances, openMockServerDashboard } from 'utils/mock-server/mock-server-instances';
+
+const readDismissedCollections = () => {
+  try {
+    const raw = localStorage.getItem('bruno.migrateToYmlPill.dismissed');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
 
 const CollectionHeader = ({ collection, isScratchCollection }) => {
   const dispatch = useDispatch();
-  const workspaces = useSelector((state) => state.workspaces.workspaces);
   const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
-  const collections = useSelector((state) => state.collections.collections);
-  const tabs = useSelector((state) => state.tabs.tabs);
-  const activeTabUid = useSelector((state) => state.tabs.activeTabUid);
+  const activeTabUid = useSelector(selectActiveTabUid);
+  const focusedTab = useSelector(selectActiveTab);
   const preferences = useSelector((state) => state.app.preferences);
   const isAiEnabled = get(preferences, 'ai.enabled', false);
   const isAiSidebarOpen = useSelector((state) => state.chat.isOpen);
+  const isVariablesSidebarOpen = useSelector((state) => state.app.isVariablesSidebarOpen);
 
   // Get the current active workspace
-  const currentWorkspace = workspaces.find((w) => w.uid === activeWorkspaceUid);
-  const gitRootPath = collection?.git?.gitRootPath;
+  const currentWorkspace = useSelector(selectActiveWorkspace);
+
+  const collectionsWithOpenTabs = useSelector(selectCollectionsWithOpenTabs);
+
+  // Per-collection tab counts (switcher badges) and first open tab (focused
+  // when switching to that collection).
+  const tabCountsByCollection = useSelector(selectTabCountsByCollection);
+  const firstTabUidByCollection = useSelector(selectFirstTabUidByCollection);
+
+  const isMockServerEnabled = useIsMockServerEnabled();
+  const mockServerInstances = useSelector((state) => getMockServerInstances(state, activeWorkspaceUid));
 
   // Active request (used by the Request / App / File view-mode toggle)
-  const focusedTab = find(tabs, (t) => t.uid === activeTabUid);
   const activeItem = focusedTab && collection
     ? (findItemInCollection(collection, activeTabUid)
       || (focusedTab.pathname ? findItemInCollectionByPathname(collection, focusedTab.pathname) : null))
@@ -83,11 +114,42 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   const [isRenamingWorkspace, setIsRenamingWorkspace] = useState(false);
   const [workspaceNameInput, setWorkspaceNameInput] = useState('');
   const [workspaceNameError, setWorkspaceNameError] = useState('');
-  const [closeWorkspaceModalOpen, setCloseWorkspaceModalOpen] = useState(false);
+  const [removeWorkspaceModalOpen, setRemoveWorkspaceModalOpen] = useState(false);
+  const [workspaceToDelete, setWorkspaceToDelete] = useState(null);
   const [createWorkspaceModalOpen, setCreateWorkspaceModalOpen] = useState(false);
+  const [showCreateMockServerModal, setShowCreateMockServerModal] = useState(false);
+
+  const [migratePillDismissed, setMigratePillDismissed] = useState(true);
+  useEffect(() => {
+    if (!collection?.pathname) return;
+    const dismissed = readDismissedCollections();
+    setMigratePillDismissed(dismissed.includes(collection.pathname));
+  }, [collection?.pathname]);
+
+  const dismissMigratePill = (e) => {
+    e?.stopPropagation();
+    if (!collection?.pathname) return;
+    const dismissed = readDismissedCollections();
+    if (!dismissed.includes(collection.pathname)) {
+      dismissed.push(collection.pathname);
+      try {
+        localStorage.setItem('bruno.migrateToYmlPill.dismissed', JSON.stringify(dismissed));
+      } catch { }
+    }
+    setMigratePillDismissed(true);
+  };
+
+  const openMigrateToYmlModal = () => {
+    dispatch(
+      showMigrateToYmlModal({
+        collectionUid: collection.uid,
+        collectionPathname: collection.pathname,
+        collectionName: collection.name
+      })
+    );
+  };
 
   const switcherRef = useRef();
-  const workspaceActionsRef = useRef();
   const workspaceNameInputRef = useRef(null);
   const workspaceRenameContainerRef = useRef(null);
   const openingAdvancedRef = useRef(false);
@@ -97,7 +159,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   const isSavingRef = useRef(false);
 
   const onSwitcherCreate = (ref) => (switcherRef.current = ref);
-  const onWorkspaceActionsCreate = (ref) => (workspaceActionsRef.current = ref);
 
   // Auto-enter rename mode when workspace is newly created
   useEffect(() => {
@@ -156,22 +217,11 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   const hasOpenApiUpdates = hasOpenApiSyncConfigured && collectionUpdates[collection.uid]?.hasUpdates;
   const hasOpenApiError = hasOpenApiSyncConfigured && collectionUpdates[collection.uid]?.error;
 
-  // Get mounted collections for the current workspace (excluding scratch collections)
-  const mountedCollections = collections.filter((c) => {
-    if (c.mountStatus !== 'mounted') return false;
-
-    const isScratch = workspaces.some((w) => w.scratchCollectionUid === c.uid);
-    if (isScratch) return false;
-
-    const workspaceCollectionPaths = currentWorkspace?.collections?.map((wc) => wc.path) || [];
-    return workspaceCollectionPaths.some((wcPath) => normalizePath(c.pathname) === normalizePath(wcPath));
-  });
-
   // Count tabs for the current collection
-  const tabCount = tabs.filter((t) => t.collectionUid === collection.uid).length;
+  const tabCount = tabCountsByCollection[collection.uid] || 0;
 
   // Get tab count for a given collection uid
-  const getTabCount = (collectionUid) => tabs.filter((t) => t.collectionUid === collectionUid).length;
+  const getTabCount = (collectionUid) => tabCountsByCollection[collectionUid] || 0;
 
   // Get tab count for workspace (scratch collection)
   const workspaceTabCount = currentWorkspace?.scratchCollectionUid
@@ -186,20 +236,23 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   const DisplayIcon = isScratchCollection ? IconCategory : IconBox;
 
   // Switcher handlers
-  const handleSwitchToWorkspace = (workspaceUid) => {
+  const handleSwitchToWorkspace = () => {
     switcherRef.current?.hide();
-    if (workspaceUid) {
-      dispatch(switchWorkspace(workspaceUid));
-    }
+    const scratchCollectionUid = currentWorkspace.scratchCollectionUid;
+    if (!scratchCollectionUid) return;
+    const existingTabUid = firstTabUidByCollection[scratchCollectionUid];
+    dispatch(existingTabUid
+      ? focusTab({ uid: existingTabUid })
+      : addTab(getWorkspaceTab(scratchCollectionUid, 'workspaceOverview')));
   };
 
   const handleSwitchToCollection = (targetCollection) => {
     switcherRef.current?.hide();
     if (!targetCollection?.uid) return;
 
-    const existingTab = tabs.find((t) => t.collectionUid === targetCollection.uid);
-    if (existingTab) {
-      dispatch(focusTab({ uid: existingTab.uid }));
+    const existingTabUid = firstTabUidByCollection[targetCollection.uid];
+    if (existingTabUid) {
+      dispatch(focusTab({ uid: existingTabUid }));
     } else {
       dispatch(
         addTab({
@@ -222,16 +275,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     );
   };
 
-  const viewVariables = () => {
-    dispatch(
-      addTab({
-        uid: uuid(),
-        collectionUid: collection.uid,
-        type: 'variables'
-      })
-    );
-  };
-
   const viewCollectionSettings = () => {
     dispatch(
       addTab({
@@ -250,6 +293,19 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     }));
   };
 
+  const viewMockServer = () => {
+    const existingInstance = mockServerInstances.find((instance) => (
+      instance.sourceType === 'collection' && instance.collectionUid === collection.uid
+    ));
+
+    if (existingInstance) {
+      dispatch(openMockServerDashboard(existingInstance));
+      return;
+    }
+
+    setShowCreateMockServerModal(true);
+  };
+
   const handleFileModeClick = () => {
     dispatch(
       toggleCollectionFileMode({
@@ -260,7 +316,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
 
   // Build overflow menu items for the "..." dropdown
   const overflowMenuItems = [
-    { id: 'variables', label: 'Variables', leftSection: IconEye, onClick: viewVariables },
     // File mode is exposed via the Request/App/File view-mode toggle when the active
     // request has apps enabled; keep it in the overflow as a fallback everywhere else.
     ...(!appAvailable
@@ -269,28 +324,28 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     ...(!hasOpenApiSyncConfigured
       ? [{ id: 'openapi-sync', label: 'OpenAPI', leftSection: OpenAPISyncIcon, onClick: viewOpenApiSync }]
       : []),
+    ...(isMockServerEnabled
+      ? [{ id: 'mock-server', label: 'Mock Server', leftSection: IconServer2, onClick: viewMockServer }]
+      : []),
     { id: 'collection-settings', label: 'Collection Settings', leftSection: IconSettings, onClick: viewCollectionSettings }
   ];
 
   // Workspace action handlers (only used when isScratchCollection is true)
   const handleRenameWorkspaceClick = () => {
-    workspaceActionsRef.current?.hide();
     setIsRenamingWorkspace(true);
     setWorkspaceNameInput(currentWorkspace?.name || '');
     setWorkspaceNameError('');
   };
 
-  const handleCloseWorkspaceClick = () => {
-    workspaceActionsRef.current?.hide();
+  const handleRemoveWorkspaceClick = () => {
     if (currentWorkspace?.type === 'default') {
-      toast.error('Cannot close the default workspace');
+      toast.error('Cannot remove the default workspace');
       return;
     }
-    setCloseWorkspaceModalOpen(true);
+    setRemoveWorkspaceModalOpen(true);
   };
 
   const handleShowInFolder = () => {
-    workspaceActionsRef.current?.hide();
     const pathname = currentWorkspace?.pathname;
     if (pathname) {
       dispatch(showInFolder(pathname)).catch(() => {
@@ -300,7 +355,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   };
 
   const handleExportWorkspace = () => {
-    workspaceActionsRef.current?.hide();
     const uid = currentWorkspace?.uid;
     if (!uid) return;
 
@@ -436,27 +490,54 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     && currentWorkspace.type !== 'default'
     && !isRenamingWorkspace;
 
+  const workspaceMenuItems = [
+    {
+      id: 'overview',
+      label: 'Workspace Overview',
+      leftSection: IconHome,
+      onClick: () => dispatch(addTab(getWorkspaceTab(collection.uid, 'workspaceOverview')))
+    },
+    { id: 'rename', label: 'Rename', leftSection: IconEdit, onClick: handleRenameWorkspaceClick },
+    { id: 'reveal', label: getRevealInFolderLabel(), leftSection: IconFolder, onClick: handleShowInFolder },
+    {
+      id: 'terminal',
+      label: 'Open in Terminal',
+      leftSection: IconTerminal2,
+      onClick: () => openDevtoolsAndSwitchToTerminal(dispatch, currentWorkspace.pathname)
+    },
+    { id: 'export', label: 'Export', leftSection: IconUpload, onClick: handleExportWorkspace },
+    { id: 'remove', label: 'Remove', leftSection: IconX, onClick: handleRemoveWorkspaceClick },
+    { id: 'delete', label: 'Delete', leftSection: IconTrash, className: 'delete-item', onClick: () => setWorkspaceToDelete(currentWorkspace) }
+  ];
+
   const handleDisplayIconClick = (e) => {
-    const uid = isScratchCollection ? `${collection.uid}-overview` : collection.uid;
-    const type = isScratchCollection ? 'workspaceOverview' : 'collection-settings';
-    dispatch(addTab({
-      uid: uid,
-      collectionUid: collection.uid,
-      type: type
-    }));
+    dispatch(addTab(isScratchCollection
+      ? getWorkspaceTab(collection.uid, 'workspaceOverview')
+      : { uid: collection.uid, collectionUid: collection.uid, type: 'collection-settings' }));
   };
 
   return (
     <StyledWrapper data-testid="collection-header">
-      {closeWorkspaceModalOpen && currentWorkspace?.uid && (
-        <CloseWorkspace
-          workspaceUid={currentWorkspace.uid}
-          onClose={() => setCloseWorkspaceModalOpen(false)}
+      {removeWorkspaceModalOpen && currentWorkspace?.uid && (
+        <RemoveWorkspace
+          workspace={currentWorkspace}
+          onClose={() => setRemoveWorkspaceModalOpen(false)}
         />
+      )}
+
+      {workspaceToDelete && (
+        <DeleteWorkspaceFolder workspace={workspaceToDelete} onClose={() => setWorkspaceToDelete(null)} />
       )}
 
       {createWorkspaceModalOpen && (
         <CreateWorkspace onClose={handleAdvancedCreateClose} />
+      )}
+
+      {showCreateMockServerModal && (
+        <CreateMockServerModal
+          defaultCollectionUid={collection.uid}
+          onClose={() => setShowCreateMockServerModal(false)}
+        />
       )}
 
       <div className="flex items-center justify-between gap-2 py-2 px-4">
@@ -470,6 +551,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                   ref={workspaceNameInputRef}
                   type="text"
                   className="workspace-name-input"
+                  data-testid="workspace-inline-name-input"
                   value={workspaceNameInput}
                   onChange={handleWorkspaceNameChange}
                   onKeyDown={handleWorkspaceNameKeyDown}
@@ -533,7 +615,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                         className={classNames('dropdown-item', {
                           'dropdown-item-active': isScratchCollection
                         })}
-                        onClick={() => handleSwitchToWorkspace(currentWorkspace.uid)}
+                        onClick={handleSwitchToWorkspace}
                       >
                         <div className="dropdown-icon">
                           <IconCategory size={16} strokeWidth={1.5} />
@@ -548,11 +630,11 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                     </>
                   )}
 
-                  {mountedCollections.length > 0 && (
+                  {collectionsWithOpenTabs.length > 0 && (
                     <>
                       <div className="dropdown-separator" />
                       <div className="label-item">Collections</div>
-                      {mountedCollections.map((col) => {
+                      {collectionsWithOpenTabs.map((col) => {
                         const colTabCount = getTabCount(col.uid);
                         return (
                           <div
@@ -578,44 +660,9 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
               </Dropdown>
             </div>
           )}
-
-          {/* Workspace actions dropdown */}
-          {showWorkspaceActions && (
-            <Dropdown
-              placement="bottom-start"
-              onCreate={onWorkspaceActionsCreate}
-              appendTo={() => document.body}
-              icon={<IconDots size={18} strokeWidth={1.5} data-testid="workspace-actions-trigger" className="workspace-actions-trigger" />}
-            >
-              <div className="dropdown-item" onClick={handleRenameWorkspaceClick}>
-                <div className="dropdown-icon">
-                  <IconEdit size={16} strokeWidth={1.5} />
-                </div>
-                <span>Rename</span>
-              </div>
-              <div className="dropdown-item" onClick={handleShowInFolder}>
-                <div className="dropdown-icon">
-                  <IconFolder size={16} strokeWidth={1.5} />
-                </div>
-                <span>{getRevealInFolderLabel()}</span>
-              </div>
-              <div className="dropdown-item" onClick={handleExportWorkspace}>
-                <div className="dropdown-icon">
-                  <IconUpload size={16} strokeWidth={1.5} />
-                </div>
-                <span>Export</span>
-              </div>
-              <div className="dropdown-item" onClick={handleCloseWorkspaceClick}>
-                <div className="dropdown-icon">
-                  <IconX size={16} strokeWidth={1.5} />
-                </div>
-                <span>Close</span>
-              </div>
-            </Dropdown>
-          )}
         </div>
 
-        <div className="header-actions flex gap-1.5 items-center">
+        <div className="header-actions flex gap-1.5 items-center" data-testid="collection-header-actions">
           {!isScratchCollection && (
             <>
               {appAvailable && (
@@ -664,10 +711,21 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                   </ToolHint>
                 </div>
               )}
+              <ToolHint text="Variables" toolhintId="VariablesSidebarToolhintId" place="bottom">
+                <ActionIcon
+                  onClick={() => dispatch(toggleVariablesSidebar())}
+                  aria-label="Variables"
+                  size="sm"
+                  data-testid="variables-sidebar-toggle"
+                  className={isVariablesSidebarOpen ? 'active' : ''}
+                >
+                  <IconVariable size={16} strokeWidth={1.5} />
+                </ActionIcon>
+              </ToolHint>
               {isAiEnabled && (
                 <ToolHint text="AI Assistant" toolhintId="AiAssistantToolhintId" place="bottom">
                   <ActionIcon
-                    onClick={() => dispatch(toggleAiSidebar())}
+                    onClick={() => dispatch(isAiSidebarOpen ? toggleAiSidebar() : showAiSidebar())}
                     aria-label="AI Assistant"
                     size="sm"
                     data-testid="ai-assistant"
@@ -676,6 +734,31 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                     <IconSparkles size={16} strokeWidth={1.5} />
                   </ActionIcon>
                 </ToolHint>
+              )}
+              {collection.format === 'bru' && !migratePillDismissed && (
+                <div
+                  className="migrate-yml-pill"
+                  data-testid="migrate-yml-pill"
+                  title="Migrate this collection to YML"
+                >
+                  <button
+                    type="button"
+                    className="pill-main"
+                    onClick={openMigrateToYmlModal}
+                  >
+                    <IconTransform size={13} strokeWidth={1.5} />
+                    <span className="pill-label">Migrate to YML</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pill-dismiss"
+                    onClick={dismissMigratePill}
+                    aria-label="Dismiss"
+                    data-testid="migrate-yml-pill-dismiss"
+                  >
+                    <IconX size={12} strokeWidth={2} />
+                  </button>
+                </div>
               )}
               {/* OpenAPI Sync - standalone only when configured and beta enabled */}
               {hasOpenApiSyncConfigured && (
@@ -709,6 +792,20 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
               {/* Environment Selector - always visible */}
               <span>
                 <EnvironmentSelector collection={collection} />
+              </span>
+            </>
+          )}
+          {isScratchCollection && (
+            <>
+              {showWorkspaceActions && (
+                <MenuDropdown items={workspaceMenuItems} placement="bottom-end" data-testid="workspace-actions">
+                  <ActionIcon label="More actions" size="sm" data-testid="workspace-actions-trigger" style={{ border: `1px solid ${theme.border.border1}`, borderRadius: theme.border.radius.base, width: 24, marginRight: 4, marginLeft: 4 }}>
+                    <IconDots size={16} strokeWidth={1.5} />
+                  </ActionIcon>
+                </MenuDropdown>
+              )}
+              <span>
+                <EnvironmentSelector collection={collection} isWorkspace />
               </span>
             </>
           )}

@@ -30,6 +30,14 @@ const Wrapper = styled.div`
     }
   }
 
+  &.hide-on-reference-clipped[data-reference-hidden],
+  &.hide-on-reference-clipped[data-popper-reference-hidden] {
+    &, * {
+      visibility: hidden !important;
+      transition: none !important;
+    }
+  }
+
   .label-item {
     display: flex;
     align-items: center;
@@ -159,11 +167,17 @@ const Wrapper = styled.div`
       background-color: ${({ theme }) => rgba(theme.dropdown.selectedColor, 0.07)} !important;
       .dropdown-icon {
         color: ${({ theme }) => theme.dropdown.selectedColor} !important;
+        opacity: 1;
       }
 
       &:hover {
         color: ${({ theme }) => theme.dropdown.selectedColor} !important;
         background-color: ${({ theme }) => rgba(theme.dropdown.selectedColor, 0.07)} !important;
+      }
+
+      &.disabled {
+        opacity: 1;
+        cursor: not-allowed;
       }
     }
 

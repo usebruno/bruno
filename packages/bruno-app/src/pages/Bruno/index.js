@@ -6,19 +6,19 @@ import RequestTabPanel from 'components/RequestTabPanel';
 import AppPreviewKeepAlive from 'components/AppPreviewKeepAlive';
 import AiChatSidebar from 'components/AiChatSidebar';
 import AiChatPopout from 'components/AiChatSidebar/Popout';
+import VariablesSidebar from 'components/VariablesSidebar';
 import Sidebar from 'components/Sidebar';
 import OpenCollection from 'components/Sidebar/OpenCollection';
+import OpenCollectionModal from 'components/OpenCollectionModal';
 import StatusBar from 'components/StatusBar';
 import AppTitleBar from 'components/AppTitleBar';
-import ApiSpecPanel from 'components/ApiSpecPanel';
 import TabPanelErrorBoundary from 'components/RequestTabPanel/TabPanelErrorBoundary';
 // import ErrorCapture from 'components/ErrorCapture';
 import { useSelector } from 'react-redux';
 import { isElectron } from 'utils/common/platform';
+import { selectActiveTab } from 'src/selectors/tab';
+import { selectCollectionByUid } from 'src/selectors/collections';
 import StyledWrapper from './StyledWrapper';
-import 'codemirror/theme/material.css';
-import 'codemirror/theme/monokai.css';
-import 'codemirror/addon/scroll/simplescrollbars.css';
 import 'swagger-ui-react/swagger-ui.css';
 import Devtools from 'components/Devtools';
 import useGrpcEventListeners from 'utils/network/grpc-event-listeners';
@@ -26,42 +26,6 @@ import useWsEventListeners from 'utils/network/ws-event-listeners';
 import Portal from 'components/Portal';
 import SaveTransientRequestContainer from 'components/SaveTransientRequest/Container';
 import SaveTransientRequest from 'components/SaveTransientRequest';
-
-require('codemirror/mode/javascript/javascript');
-require('codemirror/mode/xml/xml');
-// css + htmlmixed power the app code editors (apps are HTML/CSS/JS documents)
-require('codemirror/mode/css/css');
-require('codemirror/mode/htmlmixed/htmlmixed');
-require('codemirror/mode/sparql/sparql');
-require('codemirror/addon/comment/comment');
-require('codemirror/addon/dialog/dialog');
-require('codemirror/addon/edit/closebrackets');
-require('codemirror/addon/edit/matchbrackets');
-require('codemirror/addon/fold/brace-fold');
-require('codemirror/addon/fold/foldgutter');
-require('codemirror/addon/fold/xml-fold');
-require('codemirror/addon/hint/javascript-hint');
-require('codemirror/addon/hint/show-hint');
-require('codemirror/addon/lint/lint');
-require('codemirror/addon/lint/json-lint');
-require('codemirror/addon/mode/overlay');
-require('codemirror/addon/scroll/simplescrollbars');
-require('codemirror/addon/search/jump-to-line');
-require('codemirror/addon/search/search');
-require('codemirror/addon/search/searchcursor');
-require('codemirror/addon/display/placeholder');
-require('codemirror/keymap/sublime');
-
-require('codemirror-graphql/hint');
-require('codemirror-graphql/info');
-require('codemirror-graphql/jump');
-require('codemirror-graphql/lint');
-require('codemirror-graphql/mode');
-
-require('utils/codemirror/brunoVarInfo');
-require('utils/codemirror/javascript-lint');
-require('utils/codemirror/autocomplete');
-require('utils/codemirror/codeMirrorInfoFontSize');
 
 const TransientRequestModalsRenderer = ({ modals }) => {
   if (modals.length === 0) {
@@ -84,25 +48,29 @@ const TransientRequestModalsRenderer = ({ modals }) => {
 
 export default function Main() {
   const activeTabUid = useSelector((state) => state.tabs.activeTabUid);
-  const activeApiSpecUid = useSelector((state) => state.apiSpec.activeApiSpecUid);
   const isDragging = useSelector((state) => state.app.isDragging);
-  const showApiSpecPage = useSelector((state) => state.app.showApiSpecPage);
   const showManageWorkspacePage = useSelector((state) => state.app.showManageWorkspacePage);
   const isConsoleOpen = useSelector((state) => state.logs.isConsoleOpen);
   const saveTransientRequestModals = useSelector((state) => state.collections.saveTransientRequestModals);
 
-  // AI sidebar mounts here so it spans the full request-pane height. It reads
+  // AI and Variables sidebars mount here so they span the full request-pane height. They read
   // the active collection via the active tab so the sidebar follows tab switches.
   // The selector returns null while the sidebar is closed so the page doesn't
   // re-render on every tabs/collections change — important on Windows where
   // extra re-renders during initial layout were destabilising CodeMirror.
   const isAiSidebarOpen = useSelector((state) => state.chat.isOpen);
   const isAiPoppedOut = useSelector((state) => state.chat.isPoppedOut);
+  const isVariablesSidebarOpen = useSelector((state) => state.app.isVariablesSidebarOpen);
   const activeCollection = useSelector((state) => {
     if (!state.chat.isOpen) return null;
     const activeTab = state.tabs.tabs.find((t) => t.uid === state.tabs.activeTabUid);
     if (!activeTab) return null;
     return state.collections.collections.find((c) => c.uid === activeTab.collectionUid) || null;
+  });
+  const variablesCollectionUid = useSelector((state) => {
+    if (!state.app.isVariablesSidebarOpen) return null;
+    const collectionUid = selectActiveTab(state)?.collectionUid;
+    return selectCollectionByUid(state, collectionUid) ? collectionUid : null;
   });
   const mainSectionRef = useRef(null);
   const [showRosettaBanner, setShowRosettaBanner] = useState(false);
@@ -162,9 +130,7 @@ export default function Main() {
         <StyledWrapper className={className} style={{ height: '100%', zIndex: 1 }}>
           <Sidebar />
           <section className="flex flex-grow flex-col overflow-hidden">
-            {showApiSpecPage && activeApiSpecUid ? (
-              <ApiSpecPanel key={activeApiSpecUid} />
-            ) : showManageWorkspacePage ? (
+            {showManageWorkspacePage ? (
               <ManageWorkspace />
             ) : (
               <>
@@ -181,8 +147,11 @@ export default function Main() {
           {isAiSidebarOpen && activeCollection && isAiPoppedOut && (
             <AiChatPopout collection={activeCollection} />
           )}
-          {isAiSidebarOpen && activeCollection && !isAiPoppedOut && !showApiSpecPage && !showManageWorkspacePage && (
+          {isAiSidebarOpen && activeCollection && !isAiPoppedOut && !showManageWorkspacePage && (
             <AiChatSidebar collection={activeCollection} />
+          )}
+          {isVariablesSidebarOpen && variablesCollectionUid && !showManageWorkspacePage && (
+            <VariablesSidebar key={variablesCollectionUid} collectionUid={variablesCollectionUid} />
           )}
         </StyledWrapper>
       </div>
@@ -191,6 +160,7 @@ export default function Main() {
       <StatusBar />
       <TransientRequestModalsRenderer modals={saveTransientRequestModals} />
       <OpenCollection />
+      <OpenCollectionModal />
     </div>
     // </ErrorCapture>
   );

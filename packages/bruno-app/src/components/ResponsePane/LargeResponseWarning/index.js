@@ -1,17 +1,26 @@
 import React from 'react';
+import { useDispatch } from 'react-redux';
 import { IconDownload, IconCopy, IconEye, IconAlertTriangle } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 import StyledWrapper from './StyledWrapper';
 import { formatSize } from 'utils/common/index';
 import Button from 'ui/Button/index';
+import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 
-const LargeResponseWarning = ({ item, responseSize, onRevealResponse }) => {
+const LargeResponseWarning = ({ item, collectionUid, responseSize, isDownloadOnly, onRevealResponse }) => {
   const { ipcRenderer } = window;
+  const dispatch = useDispatch();
   const response = item.response || {};
 
+  const openPreferences = () => {
+    dispatch(updateActivePreferencesTab({ tab: 'general' }));
+    dispatch(addTab({ type: 'preferences', uid: collectionUid ? `${collectionUid}-preferences` : 'preferences', collectionUid }));
+  };
+
   const downloadResponseToFile = () => {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       ipcRenderer
         .invoke('renderer:save-response-to-file', response, item.requestSent.url, item.pathname)
         .then((result) => {
@@ -22,7 +31,7 @@ const LargeResponseWarning = ({ item, responseSize, onRevealResponse }) => {
         })
         .catch((err) => {
           toast.error(get(err, 'error.message') || 'Something went wrong!');
-          reject(err);
+          resolve();
         });
     });
   };
@@ -45,7 +54,7 @@ const LargeResponseWarning = ({ item, responseSize, onRevealResponse }) => {
 
   return (
     <StyledWrapper>
-      <div className="warning-container">
+      <div className="warning-container" data-testid="large-response-warning">
         <div className="warning-icon">
           <IconAlertTriangle size={45} strokeWidth={2} />
         </div>
@@ -54,9 +63,11 @@ const LargeResponseWarning = ({ item, responseSize, onRevealResponse }) => {
             Large Response Warning
           </div>
           <div className="warning-description">
-            Handling responses over <span className="size-highlight supported-size">{formatSize(10 * 1024 * 1024)}</span> could degrade performance.
+            This response exceeds your configured preview size limit.
             <br />
-            Size of current response: <span className="size-highlight current-size">{formatSize(responseSize)}</span>
+            Current response size: <span className="size-highlight current-size">{formatSize(responseSize)}</span>
+            <br />
+            You can increase the maximum response size in <button className="text-link" onClick={openPreferences} data-testid="large-response-open-preferences">Preferences</button> to preview larger responses. Higher limits may impact performance and memory usage.
           </div>
         </div>
       </div>
@@ -65,6 +76,8 @@ const LargeResponseWarning = ({ item, responseSize, onRevealResponse }) => {
           icon={<IconEye size={18} strokeWidth={1.5} />}
           iconPosition="left"
           onClick={onRevealResponse}
+          disabled={isDownloadOnly}
+          data-testid="large-response-view"
           title="Show response content"
           color="secondary"
           size="sm"
@@ -75,18 +88,20 @@ const LargeResponseWarning = ({ item, responseSize, onRevealResponse }) => {
           icon={<IconDownload size={18} strokeWidth={1.5} />}
           iconPosition="left"
           onClick={downloadResponseToFile}
-          disabled={!response.dataBuffer}
+          disabled={!response.dataBuffer && !response.storedRequestUid}
+          data-testid="large-response-download"
           title="Download response to file"
           color="secondary"
           size="sm"
         >
-          Download
+          Save response to file
         </Button>
         <Button
           icon={<IconCopy size={18} strokeWidth={1.5} />}
           iconPosition="left"
           onClick={copyResponse}
-          disabled={!response.data}
+          disabled={isDownloadOnly || !response.data}
+          data-testid="large-response-copy"
           title="Copy response to clipboard"
           color="secondary"
           size="sm"

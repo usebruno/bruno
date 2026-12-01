@@ -8,12 +8,21 @@ import {
   updateWorkspaceLoadingState,
   setWorkspaceScratchCollection
 } from '../workspaces';
-import { createCollection, openMultipleCollections, openScratchCollectionEvent, mountCollection, hydrateCollectionWithUiStateSnapshot } from '../collections/actions';
+import { createCollection, openMultipleCollections, openScratchCollectionEvent, mountCollection, hydrateCollectionWithUiStateSnapshot, closeTabs as closeTabsAndDeleteTransientFiles } from '../collections/actions';
 import { removeCollection, addTransientDirectory, updateCollectionMountStatus, expandCollection, sortCollections } from '../collections';
 import { sanitizeName } from 'utils/common/regex';
 import { clearCollectionState } from '../openapi-sync';
 import { updateGlobalEnvironments } from '../global-environments';
-import { addTab, restoreTabs } from '../tabs';
+import { addTab, closeTabs, focusTab } from '../tabs';
+import { getWorkspaceTab } from 'utils/tabs';
+import { isDisabledMockServerTab, restoreCollectionTabs } from '../mock-server/actions';
+import {
+  API_SPEC_TAB_TYPE,
+  findApiSpecByPathname,
+  getApiSpecPathKey,
+  getApiSpecTabUid,
+  hasUnsavedApiSpecChanges
+} from 'utils/api-specs';
 import {
   setSnapshotReady,
   startSnapshotHydrationSession,
@@ -22,6 +31,7 @@ import {
 } from '../app';
 import { openConsole, closeConsole, setActiveTab as setActiveDevToolsTab, TAB_IDENFIERS as DEVTOOL_TABS } from '../logs';
 import { normalizePath } from 'utils/common/path';
+import { hydrateMockServerInstances } from 'utils/mock-server/mock-server-instances';
 import { hydrateTabs, getActiveTabFromSnapshot, hydrateSnapshotLookups, getCollectionSnapshotFromLookups, WORKSPACE_TAB_UID_SUFFIX_BY_TYPE } from 'utils/snapshot';
 import toast from 'react-hot-toast';
 import { closeAiSidebar } from '../chat';
@@ -71,8 +81,8 @@ const transformCollection = async (collection, type) => {
       return processOpenCollection(collection);
     }
     case 'wsdl': {
-      const { wsdlToBruno } = await import('@usebruno/converters');
-      return wsdlToBruno(collection);
+      const { convertWsdlToBruno } = await import('utils/importers/wsdl-collection');
+      return convertWsdlToBruno(collection);
     }
     default:
       throw new Error(`Unsupported collection type: ${type}`);
@@ -355,15 +365,15 @@ export const removeCollectionFromWorkspaceAction = (workspaceUid, collectionPath
 
 const loadWorkspaceCollectionsForSwitch = async (dispatch, workspace) => {
   const openCollectionsFunction = (collectionPaths, workspacePath) => {
-    return dispatch(openMultipleCollections(collectionPaths, { workspacePath }));
+    return dispatch(openMultipleCollections(collectionPaths, { workspacePath, dontSendDisplayErrors: true }));
   };
 
   let updatedWorkspace = null;
   let openedCollectionPaths = [];
+  const unopenedCollectionPaths = new Set();
 
   try {
-    const shouldRefreshCollections = workspace.collections?.some((collection) => collection.notFoundLocally);
-    await dispatch(loadWorkspaceCollections(workspace.uid, shouldRefreshCollections));
+    await dispatch(loadWorkspaceCollections(workspace.uid, true));
     updatedWorkspace = await dispatch((_, getState) => getState().workspaces.workspaces.find((w) => w.uid === workspace.uid));
 
     if (updatedWorkspace?.collections?.length > 0) {
@@ -371,12 +381,8 @@ const loadWorkspaceCollectionsForSwitch = async (dispatch, workspace) => {
         getState().collections.collections.map((c) => normalizePath(c.pathname))
       );
 
-      const unopened = updatedWorkspace.collections
-        .filter((wc) => wc.failedToOpen)
-        .map((wc) => wc.path);
-
       const collectionPaths = updatedWorkspace.collections
-        .filter((wc) => !wc.notFoundLocally && !wc.failedToOpen)
+        .filter((wc) => !wc.notFoundLocally)
         .map((wc) => wc.path)
         .filter((p) => p && !alreadyOpenCollections.includes(normalizePath(p)));
 
@@ -392,21 +398,25 @@ const loadWorkspaceCollectionsForSwitch = async (dispatch, workspace) => {
 
         if (Array.isArray(openResult?.failed) && openResult.failed.length > 0) {
           console.warn('Some workspace collections failed to open during switch:', openResult.failed);
-          unopened.push(...openResult.failed.map((f) => f.path));
+          openResult.failed.forEach((failure) => unopenedCollectionPaths.add(normalizePath(failure.path)));
         }
 
         if (Array.isArray(openResult?.invalid) && openResult.invalid.length > 0) {
           console.warn('Some workspace collection paths were invalid during switch:', openResult.invalid);
-          unopened.push(...openResult.invalid);
+          openResult.invalid.forEach((invalidPath) => unopenedCollectionPaths.add(normalizePath(invalidPath)));
         }
       }
+    }
 
-      if (unopened.length > 0) {
-        const message = unopened.length === 1
-          ? `Collection could not be opened: ${unopened[0]}`
-          : `${unopened.length} collections could not be opened`;
-        toast.error(message);
-      }
+    const unopenableCollections = await dispatch(loadUnopenableWorkspaceCollections(workspace.uid));
+
+    unopenableCollections
+      .filter((collection) => collection?.path)
+      .forEach((collection) => unopenedCollectionPaths.add(normalizePath(collection.path)));
+
+    if (unopenedCollectionPaths.size > 0) {
+      const unopenedCount = unopenedCollectionPaths.size;
+      toast.error(`Failed to open ${unopenedCount} collection${unopenedCount === 1 ? '' : 's'}`);
     }
 
     // Load API specs for this workspace
@@ -514,7 +524,7 @@ export const hydrateSnapshotForOpenedCollection = (collectionPathname) => {
     const activeWorkspace = state.workspaces.workspaces.find((w) => w.uid === snapshotHydration.workspaceUid);
     const activeWorkspacePathname = activeWorkspace?.pathname || null;
 
-    await hydrateTabs([collection], dispatch, restoreTabs, null, activeWorkspacePathname);
+    await hydrateTabs([collection], dispatch, restoreCollectionTabs, null, activeWorkspacePathname);
 
     if (
       snapshotHydration.activeCollectionPathname
@@ -539,14 +549,48 @@ export const hydrateSnapshotForOpenedCollection = (collectionPathname) => {
         null,
         activeWorkspacePathname
       );
-      if (activeTab) {
+      if (activeTab && !isDisabledMockServerTab(getState(), activeTab)) {
         dispatch(addTab(activeTab));
+      }
+    }
+
+    if (!getState().tabs.activeTabUid) {
+      const restoredTab = getState().tabs.tabs.find((t) => t.collectionUid === collection.uid);
+      if (restoredTab) {
+        dispatch(focusTab({ uid: restoredTab.uid }));
       }
     }
 
     dispatch(markSnapshotCollectionHydrated({ pathname: collection.pathname }));
     maybeCompleteSnapshotHydrationSession(dispatch, getState);
   };
+};
+
+export const dropApiSpecTabsMissingFrom = (workspaceUid, pathnames) => (dispatch, getState) => {
+  const state = getState();
+  const scratchCollectionUid = state.workspaces.workspaces
+    .find((workspace) => workspace.uid === workspaceUid)?.scratchCollectionUid;
+
+  if (!scratchCollectionUid) {
+    return;
+  }
+
+  const workspacePathKeys = new Set(
+    (pathnames || []).map((pathname) => getApiSpecPathKey(pathname)).filter(Boolean)
+  );
+
+  const tabUids = state.tabs.tabs
+    .filter((tab) => (
+      tab.type === API_SPEC_TAB_TYPE
+      && tab.collectionUid === scratchCollectionUid
+      && !workspacePathKeys.has(getApiSpecPathKey(tab.apiSpecPathname))
+      && !hasUnsavedApiSpecChanges(findApiSpecByPathname(state.apiSpec.apiSpecs, tab.apiSpecPathname))
+    ))
+    .map((tab) => tab.uid);
+
+  if (tabUids.length) {
+    dispatch(closeTabs({ tabUids, reopenable: false }));
+  }
 };
 
 export const loadWorkspaceApiSpecs = (workspaceUid) => {
@@ -563,6 +607,8 @@ export const loadWorkspaceApiSpecs = (workspaceUid) => {
         uid: workspaceUid,
         apiSpecs: apiSpecs
       }));
+
+      dispatch(dropApiSpecTabsMissingFrom(workspaceUid, apiSpecs.map((apiSpec) => apiSpec?.path)));
 
       const allApiSpecs = getState().apiSpec.apiSpecs;
       // Compare by normalized path so a spec already loaded under a native (Windows)
@@ -621,6 +667,10 @@ export const switchWorkspace = (workspaceUid) => {
       const scratchCollection = await dispatch(mountScratchCollection(workspaceUid));
       const { updatedWorkspace, openedCollectionPaths } = await loadWorkspaceCollectionsForSwitch(dispatch, workspace);
 
+      if (workspace.pathname) {
+        await dispatch(hydrateMockServerInstances(workspace.pathname, workspaceUid));
+      }
+
       const latestWorkspace = updatedWorkspace || getState().workspaces.workspaces.find((w) => w.uid === workspaceUid);
       const workspaceCollectionPaths = [...new Map(
         (latestWorkspace?.collections || [])
@@ -638,7 +688,7 @@ export const switchWorkspace = (workspaceUid) => {
           && c.uid !== scratchCollection?.uid
           && workspaceCollectionPathSet.has(normalizePath(c.pathname))
       );
-      await hydrateTabs(collections, dispatch, restoreTabs, snapshotLookups, workspace.pathname || null);
+      await hydrateTabs(collections, dispatch, restoreCollectionTabs, snapshotLookups, workspace.pathname || null);
 
       // Restore each collection's workspace-scoped selected environment, so the same
       // collection open under two workspaces restores its own environment per workspace.
@@ -656,21 +706,44 @@ export const switchWorkspace = (workspaceUid) => {
       }));
 
       let requestedWorkspaceTabType = null;
+      let requestedApiSpecTabUid = null;
 
-      // Add workspace tabs
+      // Restore workspace tabs
       if (scratchCollection?.uid) {
-        dispatch(addTab({ uid: `${scratchCollection.uid}-overview`, collectionUid: scratchCollection.uid, type: 'workspaceOverview' }));
-        dispatch(addTab({ uid: `${scratchCollection.uid}-environments`, collectionUid: scratchCollection.uid, type: 'workspaceEnvironments' }));
+        const workspaceApiSpecPathsByKey = new Map(
+          (getState().workspaces.workspaces.find((w) => w.uid === workspaceUid)?.apiSpecs || [])
+            .map((apiSpec) => normalizePath(apiSpec?.path))
+            .filter(Boolean)
+            .map((apiSpecPath) => [getApiSpecPathKey(apiSpecPath), apiSpecPath])
+        );
+        const reopenedApiSpecTabUids = new Set();
+
+        (workspaceSnapshot?.apiSpecTabs || []).forEach((apiSpecPathname) => {
+          const workspaceApiSpecPath = workspaceApiSpecPathsByKey.get(getApiSpecPathKey(apiSpecPathname));
+          if (!workspaceApiSpecPath) return;
+
+          const uid = getApiSpecTabUid(scratchCollection.uid, workspaceApiSpecPath);
+          if (!uid) return;
+
+          reopenedApiSpecTabUids.add(uid);
+          dispatch(addTab({
+            uid,
+            collectionUid: scratchCollection.uid,
+            type: API_SPEC_TAB_TYPE,
+            apiSpecPathname: workspaceApiSpecPath,
+            tabName: path.basename(workspaceApiSpecPath)
+          }));
+        });
+
+        const activeApiSpecTabUid = getApiSpecTabUid(scratchCollection.uid, workspaceSnapshot?.activeApiSpecTabPathname);
+        requestedApiSpecTabUid = reopenedApiSpecTabUids.has(activeApiSpecTabUid) ? activeApiSpecTabUid : null;
+        (workspaceSnapshot?.workspaceTabs || []).forEach((type) => {
+          dispatch(addTab(getWorkspaceTab(scratchCollection.uid, type)));
+        });
 
         requestedWorkspaceTabType = workspaceSnapshot?.activeWorkspaceTabType;
-        const requestedWorkspaceTabSuffix = WORKSPACE_TAB_UID_SUFFIX_BY_TYPE[requestedWorkspaceTabType];
-        if (requestedWorkspaceTabSuffix) {
-          const requestedWorkspaceTabUid = `${scratchCollection.uid}-${requestedWorkspaceTabSuffix}`;
-          dispatch(addTab({
-            uid: requestedWorkspaceTabUid,
-            collectionUid: scratchCollection.uid,
-            type: requestedWorkspaceTabType
-          }));
+        if (WORKSPACE_TAB_UID_SUFFIX_BY_TYPE[requestedWorkspaceTabType]) {
+          dispatch(addTab(getWorkspaceTab(scratchCollection.uid, requestedWorkspaceTabType)));
         }
       }
 
@@ -702,14 +775,18 @@ export const switchWorkspace = (workspaceUid) => {
           workspace.pathname || null
         );
 
-        if (activeTab) {
+        if (activeTab && !isDisabledMockServerTab(getState(), activeTab)) {
           dispatch(addTab(activeTab));
-        } else if (scratchCollection?.uid && !requestedWorkspaceTabType) {
-          dispatch(addTab({ uid: `${scratchCollection.uid}-overview`, collectionUid: scratchCollection.uid, type: 'workspaceOverview' }));
+        } else if (scratchCollection?.uid && !requestedWorkspaceTabType && !requestedApiSpecTabUid) {
+          dispatch(addTab(getWorkspaceTab(scratchCollection.uid, 'workspaceOverview')));
         }
-      } else if (scratchCollection?.uid && !requestedWorkspaceTabType) {
+      } else if (scratchCollection?.uid && !requestedWorkspaceTabType && !requestedApiSpecTabUid) {
         // No active collection, focus the workspace overview tab
-        dispatch(addTab({ uid: `${scratchCollection.uid}-overview`, collectionUid: scratchCollection.uid, type: 'workspaceOverview' }));
+        dispatch(addTab(getWorkspaceTab(scratchCollection.uid, 'workspaceOverview')));
+      }
+
+      if (requestedApiSpecTabUid) {
+        dispatch(focusTab({ uid: requestedApiSpecTabUid }));
       }
 
       const openWorkspaceCollectionPaths = new Set(
@@ -767,9 +844,7 @@ export const loadWorkspaceCollections = (workspaceUid, force = false) => {
 
       let collections = [];
 
-      if (!workspace.pathname) {
-        collections = [];
-      } else {
+      if (workspace.pathname) {
         const rawCollections = await ipcRenderer.invoke('renderer:load-workspace-collections', workspace.pathname);
 
         collections = rawCollections.map((collection) => {
@@ -791,6 +866,26 @@ export const loadWorkspaceCollections = (workspaceUid, force = false) => {
       dispatch(updateWorkspaceLoadingState({ workspaceUid, loadingState: 'error' }));
       throw error;
     }
+  };
+};
+
+export const loadUnopenableWorkspaceCollections = (workspaceUid) => {
+  return async (dispatch, getState) => {
+    const workspace = getState().workspaces.workspaces.find((w) => w.uid === workspaceUid);
+    if (!workspace?.pathname) {
+      return [];
+    }
+
+    const unopenableCollections = await ipcRenderer
+      .invoke('renderer:load-unopenable-workspace-collections', workspace.pathname)
+      .catch((error) => {
+        console.warn('Failed to identify which workspace collections cannot be opened', error);
+        return [];
+      });
+
+    dispatch(updateWorkspace({ uid: workspaceUid, unopenableCollections }));
+
+    return unopenableCollections;
   };
 };
 
@@ -946,13 +1041,14 @@ export const workspaceConfigUpdatedEvent = (workspacePath, workspaceUid, workspa
     if (activeWorkspaceUid === workspaceUid) {
       try {
         await dispatch(loadWorkspaceCollections(workspaceUid, true));
+        await dispatch(loadUnopenableWorkspaceCollections(workspaceUid));
 
         const workspace = getState().workspaces.workspaces.find((w) => w.uid === workspaceUid);
         const openCollections = getState().collections.collections.map((c) => normalizePath(c.pathname));
 
         if (workspace?.collections?.length > 0) {
           const newCollectionPaths = workspace.collections
-            .filter((workspaceCollection) => !workspaceCollection.notFoundLocally && !workspaceCollection.failedToOpen)
+            .filter((workspaceCollection) => !workspaceCollection.notFoundLocally)
             .map((workspaceCollection) => workspaceCollection.path)
             .filter((collectionPath) => collectionPath && !openCollections.includes(normalizePath(collectionPath)));
 
@@ -1053,7 +1149,7 @@ export const renameWorkspaceAction = (workspaceUid, newName) => {
   };
 };
 
-export const closeWorkspaceAction = (workspaceUid) => {
+export const closeWorkspaceAction = (workspaceUid, { deleteFiles = false } = {}) => {
   return async (dispatch, getState) => {
     try {
       const { workspaces } = getState().workspaces;
@@ -1063,9 +1159,27 @@ export const closeWorkspaceAction = (workspaceUid) => {
         throw new Error('Workspace not found');
       }
 
+      let innerCollectionUids = new Set();
+      let folderDeleteError = null;
+      if (deleteFiles) {
+        const result = await ipcRenderer.invoke('renderer:delete-workspace', workspace.pathname);
+        folderDeleteError = result?.success === false ? result.error : null;
+
+        const detachedPaths = new Set((result?.detachedPaths || []).map((p) => normalizePath(p)));
+        innerCollectionUids = new Set(getState().collections.collections
+          .filter((c) => detachedPaths.has(normalizePath(c.pathname)))
+          .map((c) => c.uid));
+      }
+
       await ipcRenderer.invoke('renderer:close-workspace', workspace.pathname);
 
       if (workspace.scratchCollectionUid) {
+        const scratchTabUids = getState().tabs.tabs
+          .filter((t) => t.collectionUid === workspace.scratchCollectionUid)
+          .map((t) => t.uid);
+        if (scratchTabUids.length) {
+          await dispatch(closeTabsAndDeleteTransientFiles({ tabUids: scratchTabUids, reopenable: false }));
+        }
         dispatch(removeCollection({ collectionUid: workspace.scratchCollectionUid }));
       }
 
@@ -1078,8 +1192,25 @@ export const closeWorkspaceAction = (workspaceUid) => {
           await dispatch(switchWorkspace(defaultWorkspace.uid));
         }
       }
+
+      if (deleteFiles) {
+        const innerTabUids = getState().tabs.tabs.filter((t) => innerCollectionUids.has(t.collectionUid)).map((t) => t.uid);
+        if (innerTabUids.length) {
+          dispatch(closeTabs({ tabUids: innerTabUids, reopenable: false }));
+        }
+        innerCollectionUids.forEach((collectionUid) => {
+          dispatch(removeCollection({ collectionUid }));
+          dispatch(clearCollectionState({ collectionUid }));
+        });
+      }
+
+      if (folderDeleteError) {
+        console.error(`Could not fully delete workspace folder ${workspace.pathname}:`, folderDeleteError);
+        toast.error(`Removed "${workspace.name}", but its folder couldn't be moved to the trash`);
+        return { filesLeftOnDisk: true };
+      }
     } catch (error) {
-      toast.error(error.message || 'Failed to close workspace');
+      toast.error(error.message || (deleteFiles ? 'Failed to delete workspace' : 'Failed to close workspace'));
       throw error;
     }
   };

@@ -6,6 +6,13 @@ import {
   setIsOpeningCollection
 } from 'providers/ReduxStore/slices/app';
 import {
+  updateServerStatus,
+  addRequestLogEntries,
+  syncRunningMockServers
+} from 'providers/ReduxStore/slices/mock-server/index';
+import { isMockServerLogListening } from 'utils/mock-server/mock-server-log-subscription';
+import { mockServerFileEvent, mockServerFileDeletedEvent } from 'utils/mock-server/mock-server-instances';
+import {
   addTab
 } from 'providers/ReduxStore/slices/tabs';
 import {
@@ -34,6 +41,8 @@ import {
   hydrateSnapshotForOpenedCollection,
   restoreActiveWorkspaceFromSnapshot
 } from 'providers/ReduxStore/slices/workspaces/actions';
+import { recentCollectionsChangedEvent } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { myComputerCollectionsFound, myComputerScanFinished } from 'providers/ReduxStore/slices/open-collection-modal';
 import { workspaceDotEnvUpdateEvent, setWorkspaceDotEnvVariables } from 'providers/ReduxStore/slices/workspaces';
 import toast from 'react-hot-toast';
 import { useDispatch, useStore } from 'react-redux';
@@ -146,6 +155,18 @@ const useIpcEvents = () => {
 
     const removeOpenCollectionModalListener = ipcRenderer.on('main:open-collection', () => {
       dispatch(setIsOpeningCollection(true));
+    });
+
+    const removeRecentCollectionsChangedListener = ipcRenderer.on('main:recent-collections-changed', () => {
+      dispatch(recentCollectionsChangedEvent());
+    });
+
+    const removeCollectionScanBatchListener = ipcRenderer.on('main:collection-scan:batch', (batch) => {
+      dispatch(myComputerCollectionsFound(batch));
+    });
+
+    const removeCollectionScanDoneListener = ipcRenderer.on('main:collection-scan:done', (result) => {
+      dispatch(myComputerScanFinished(result));
     });
 
     const removeWorkspacesReadyListener = ipcRenderer.on('main:workspaces-ready', () => {
@@ -375,9 +396,35 @@ const useIpcEvents = () => {
       dispatch(setGitVersion(val));
     });
 
+    // Mock server events
+    const removeMockServerStatusListener = ipcRenderer.on('main:mock-server-status-changed', (val) => {
+      dispatch(updateServerStatus(val));
+    });
+
+    const removeMockServerRequestLogListener = ipcRenderer.on('main:mock-server-request-log-batch', (val) => {
+      if (!isMockServerLogListening(val?.mockServerUid)) {
+        return;
+      }
+
+      dispatch(addRequestLogEntries(val));
+    });
+
+    const removeMockServerAddedListener = ipcRenderer.on('main:workspace-mock-server-added', (workspaceUid, mockServerFile) => {
+      dispatch(mockServerFileEvent(workspaceUid, mockServerFile));
+    });
+
+    const removeMockServerChangedListener = ipcRenderer.on('main:workspace-mock-server-changed', (workspaceUid, mockServerFile) => {
+      dispatch(mockServerFileEvent(workspaceUid, mockServerFile));
+    });
+
+    const removeMockServerDeletedListener = ipcRenderer.on('main:workspace-mock-server-deleted', (workspaceUid, mockServerUid) => {
+      dispatch(mockServerFileDeletedEvent(workspaceUid, mockServerUid));
+    });
+
     const removeLoadNotificationsListener = ipcRenderer.on('main:load-notifications', (notifications) => {
       dispatch(loadNotifications(notifications));
     });
+    dispatch(syncRunningMockServers());
 
     const removeCollectionTreeLoadedListener = ipcRenderer.on('main:collection-tree-loaded', ({ collectionUid, tree }) => {
       dispatch(collectionLoadedFromTree({ collectionUid, tree }));
@@ -401,6 +448,9 @@ const useIpcEvents = () => {
       removeCollectionMigrationProgressListener();
       removeOpenWorkspaceListener();
       removeOpenCollectionModalListener();
+      removeRecentCollectionsChangedListener();
+      removeCollectionScanBatchListener();
+      removeCollectionScanDoneListener();
       removeWorkspacesReadyListener();
       removeWorkspaceConfigUpdatedListener();
       removeWorkspaceEnvironmentAddedListener();
@@ -431,6 +481,11 @@ const useIpcEvents = () => {
       removeRuntimeVariablesUpdateListener();
       removeSystemResourcesListener();
       gitVersionListener();
+      removeMockServerStatusListener();
+      removeMockServerRequestLogListener();
+      removeMockServerAddedListener();
+      removeMockServerChangedListener();
+      removeMockServerDeletedListener();
       removeLoadNotificationsListener();
     };
   }, [isElectron]);
