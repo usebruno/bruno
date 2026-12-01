@@ -2,6 +2,7 @@ const path = require('node:path');
 const Yup = require('yup');
 const Store = require('electron-store');
 const { get, isPlainObject, merge, uniqBy } = require('lodash');
+const { HttpVersionMode, HTTP_VERSION_MODES, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 const { toPathKey } = require('../utils/path-keys');
 
 /**
@@ -15,6 +16,7 @@ const MAX_SEARCH_FOLDERS = 200;
 const defaultPreferences = {
   request: {
     sslVerification: true,
+    httpVersion: HttpVersionMode.Http1,
     customCaCertificate: {
       enabled: false,
       filePath: null
@@ -112,12 +114,16 @@ const defaultPreferences = {
       customRedactedHeaders: [],
       customRedactedVariables: []
     }
+  },
+  response: {
+    maxPreviewSizeMB: DEFAULT_MAX_PREVIEW_SIZE_MB
   }
 };
 
 const preferencesSchema = Yup.object().shape({
   request: Yup.object().shape({
     sslVerification: Yup.boolean(),
+    httpVersion: Yup.string().oneOf(HTTP_VERSION_MODES),
     customCaCertificate: Yup.object({
       enabled: Yup.boolean(),
       filePath: Yup.string().nullable()
@@ -400,7 +406,12 @@ class PreferencesStore {
       this.store.set('preferences', preferences);
     }
 
-    return cleanSearchSettings(merge({}, defaultPreferences, preferences));
+    const merged = merge({}, defaultPreferences, preferences);
+    const maxPreviewSizeMB = Number(merged.response.maxPreviewSizeMB);
+    merged.response.maxPreviewSizeMB = Number.isFinite(maxPreviewSizeMB) && maxPreviewSizeMB > 0
+      ? Math.min(maxPreviewSizeMB, MAX_PREVIEW_SIZE_LIMIT_MB)
+      : DEFAULT_MAX_PREVIEW_SIZE_MB;
+    return cleanSearchSettings(merged);
   }
 
   savePreferences(newPreferences) {
@@ -437,6 +448,9 @@ const savePreferences = async (newPreferences) => {
 };
 
 const preferencesUtil = {
+  getHttpVersion: () => {
+    return get(getPreferences(), 'request.httpVersion', HttpVersionMode.Http1);
+  },
   shouldVerifyTls: () => {
     return get(getPreferences(), 'request.sslVerification', true);
   },

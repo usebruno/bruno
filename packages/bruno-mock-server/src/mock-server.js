@@ -3,7 +3,6 @@ const cors = require('cors');
 const http = require('http');
 const https = require('https');
 const net = require('net');
-const { BrowserWindow } = require('electron');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
@@ -20,10 +19,10 @@ const collections = new Map();
 const pendingLogBroadcasts = new Map();
 let logFlushTimer = null;
 const isolatedServers = new Map();
-let _mainWindow = null;
+let _emitter = null;
 
-const setMainWindow = (mainWindow) => {
-  _mainWindow = mainWindow;
+const setEmitter = (emitter) => {
+  _emitter = emitter;
 };
 
 const resolveMockServerLocation = (mockServerUid, location = {}) => {
@@ -186,11 +185,8 @@ const suggestPort = async (startPort = DEFAULT_GATEWAY_PORT, { additionalUsedPor
 };
 
 const emit = (channel, data) => {
-  const windows = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed());
-  const targetWindow = windows.find((win) => win === _mainWindow) || windows[0];
-
-  if (targetWindow && !targetWindow.isDestroyed()) {
-    targetWindow.webContents.send(channel, data);
+  if (_emitter) {
+    _emitter(channel, data);
   }
 };
 
@@ -765,7 +761,7 @@ const reloadRoutesFromStore = async (mockServerUid, location = {}) => {
 };
 
 module.exports = {
-  setMainWindow,
+  setEmitter,
   isMockServerEnabled,
   start,
   stop,

@@ -63,7 +63,8 @@ const {
   isValidDotEnvFilename,
   scanForBrunoFiles,
   withFileLock,
-  removeGitMetadata
+  removeGitMetadata,
+  posixifyPath
 } = require('../utils/filesystem');
 const { getCollectionConfigFile, openCollection, openCollectionsByPathname, registerScratchCollectionPath } = require('../app/collections');
 const { generateUidBasedOnHash, stringifyJson, safeStringifyJSON, safeParseJSON } = require('../utils/common');
@@ -94,7 +95,8 @@ const {
   validateWorkspacePath,
   normalizeCollectionEntry,
   addCollectionToWorkspace,
-  removeCollectionFromWorkspace
+  removeCollectionFromWorkspace,
+  isCollectionInAnyOpenWorkspace
 } = require('../utils/workspace-config');
 
 const environmentSecretsStore = new EnvironmentSecretsStore();
@@ -371,6 +373,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         watcher.removeWatcher(collectionPath, mainWindow, collectionUid);
         getWsClient()?.closeForCollection(collectionUid);
       }
+      await require('./mount').unmount(collectionUid).catch(() => {});
 
       // move the collection directory into the workspace
       try {
@@ -396,6 +399,12 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
       } catch (error) {
         console.error('Error remapping request uids after move:', error);
+      }
+
+      try {
+        require('./mount').moveCollectionIndex(collectionPath, newPath);
+      } catch (error) {
+        console.error('Error moving the file cache after move:', error);
       }
 
       // Register the collection at its new path in workspace.yml
@@ -1363,7 +1372,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       const { openedCollections, ...result } = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
       if (options.recordRecent === true) {
         recordRecentCollections(openedCollections, 'opened');
-        forgetMissingRecentCollections(result.invalid);
+        forgetMissingRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
       }
       if (options.workspacePath) {
         const { setCollectionWorkspace } = require('../store/process-env');
@@ -1392,7 +1401,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   ipcMain.handle('renderer:remove-collection', async (event, collectionPath, collectionUid, workspacePath, collectionName) => {
-    recordRecentCollectionClose(collectionPath, collectionName);
+    if (typeof collectionPath === 'string' && generateUidBasedOnHash(collectionPath) === collectionUid) {
+      recordRecentCollectionClose(collectionPath, collectionName);
+    }
 
     if (watcher && mainWindow) {
       watcher.removeWatcher(collectionPath, mainWindow, collectionUid);
@@ -1410,6 +1421,14 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       } catch (error) {
         console.error('Error removing collection from workspace.yml:', error);
       }
+    }
+
+    try {
+      if (!isCollectionInAnyOpenWorkspace(collectionPath)) {
+        require('./mount').clearCollectionIndex(collectionPath);
+      }
+    } catch (error) {
+      console.error('Error clearing the file cache for removed collection:', error);
     }
 
     // Clean up AppData spec files for this collection
@@ -2710,6 +2729,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       const tempDir = path.join(os.tmpdir(), `bruno_zip_import_${Date.now()}`);
       await fsExtra.ensureDir(tempDir);
 
+      const MAX_SYMLINK_PATH_LENGTH = 60;
+      const SYMLINK_PATH_HEAD_LENGTH = 20;
+
       // Validates that no symlinks point outside the base directory
       const validateNoExternalSymlinks = (dir, baseDir) => {
         const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -2721,7 +2743,13 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
             const linkTarget = fs.readlinkSync(fullPath);
             const resolvedTarget = path.resolve(path.dirname(fullPath), linkTarget);
             if (!resolvedTarget.startsWith(baseDir + path.sep) && resolvedTarget !== baseDir) {
-              throw new Error(`Security error: Symlink "${entry.name}" points outside extraction directory`);
+              const symlinkPath = posixifyPath(path.relative(baseDir, fullPath));
+              // Shorten long paths in the middle so the top folder and the file name stay visible in the toast
+              const tailLength = MAX_SYMLINK_PATH_LENGTH - SYMLINK_PATH_HEAD_LENGTH - 3; // 3 is the length of "..."
+              const displayPath = symlinkPath.length > MAX_SYMLINK_PATH_LENGTH
+                ? `${symlinkPath.slice(0, SYMLINK_PATH_HEAD_LENGTH)}...${symlinkPath.slice(-tailLength)}`
+                : symlinkPath;
+              throw new Error(`The ZIP file contains a symlink "${displayPath}" that points outside the collection directory`);
             }
           }
 

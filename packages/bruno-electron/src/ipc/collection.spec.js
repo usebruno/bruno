@@ -73,6 +73,20 @@ jest.mock('../app/recent-collections', () => ({
   renameRecentCollection: jest.fn()
 }));
 
+jest.mock('./mount', () => ({
+  unmount: jest.fn(async () => {}),
+  clearCollectionIndex: jest.fn(),
+  moveCollectionIndex: jest.fn()
+}));
+
+jest.mock('../utils/workspace-config', () => ({
+  ...jest.requireActual('../utils/workspace-config'),
+  validateWorkspacePath: jest.fn(),
+  addCollectionToWorkspace: jest.fn(async () => {}),
+  removeCollectionFromWorkspace: jest.fn(async () => {}),
+  isCollectionInAnyOpenWorkspace: jest.fn(() => false)
+}));
+
 const fsPromises = require('node:fs').promises;
 jest.spyOn(fsPromises, 'writeFile').mockImplementation(async () => {});
 jest.spyOn(fsPromises, 'readFile').mockImplementation(async () => 'mock-content');
@@ -81,8 +95,11 @@ jest.spyOn(fsPromises, 'readFile').mockImplementation(async () => 'mock-content'
 const registerCollectionsIpc = require('./collection');
 
 const { copyPathTo, posixifyPath } = require('../utils/filesystem');
+const { generateUidBasedOnHash } = require('../utils/common');
 const { moveRequestUid } = require('../cache/requestUids');
 const { recordRecentCollections, recordRecentCollectionClose, forgetMissingRecentCollections, moveRecentCollection, renameRecentCollection } = require('../app/recent-collections');
+const { clearCollectionIndex, moveCollectionIndex } = require('./mount');
+const { addCollectionToWorkspace, isCollectionInAnyOpenWorkspace } = require('../utils/workspace-config');
 
 describe('IPC collection handlers', () => {
   let mainWindow;
@@ -91,6 +108,77 @@ describe('IPC collection handlers', () => {
     jest.clearAllMocks();
     mainWindow = { webContents: { send: jest.fn() } };
     registerCollectionsIpc(mainWindow, {});
+  });
+
+  describe('renderer:remove-collection', () => {
+    const collectionPath = path.join(os.tmpdir(), 'fake', 'collection');
+
+    beforeEach(() => {
+      registerCollectionsIpc(mainWindow, { removeWatcher: jest.fn() });
+    });
+
+    it('clears the file cache when no open workspace still lists the collection', async () => {
+      isCollectionInAnyOpenWorkspace.mockReturnValue(false);
+
+      await ipcMain._getHandler('renderer:remove-collection')({}, collectionPath, 'collection-uid', '/workspace');
+
+      expect(isCollectionInAnyOpenWorkspace).toHaveBeenCalledWith(collectionPath);
+      expect(clearCollectionIndex).toHaveBeenCalledWith(collectionPath);
+    });
+
+    it('keeps the file cache when another workspace still lists the collection', async () => {
+      isCollectionInAnyOpenWorkspace.mockReturnValue(true);
+
+      await ipcMain._getHandler('renderer:remove-collection')({}, collectionPath, 'collection-uid', '/workspace');
+
+      expect(clearCollectionIndex).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('renderer:move-collection-to-workspace', () => {
+    let rootPath;
+    let collectionPath;
+    let workspacePath;
+
+    beforeEach(() => {
+      rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-move-collection-'));
+      collectionPath = path.join(rootPath, 'external', 'api');
+      workspacePath = path.join(rootPath, 'workspace');
+      fs.mkdirSync(collectionPath, { recursive: true });
+      fs.mkdirSync(workspacePath, { recursive: true });
+      fs.writeFileSync(path.join(collectionPath, 'bruno.json'), '{}');
+      registerCollectionsIpc(mainWindow, { removeWatcher: jest.fn() });
+    });
+
+    afterEach(() => {
+      fs.rmSync(rootPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    });
+
+    const move = () =>
+      ipcMain._getHandler('renderer:move-collection-to-workspace')({}, {
+        workspacePath,
+        collectionPath,
+        collectionUid: 'collection-uid',
+        collectionName: 'API'
+      });
+
+    it('moves the file cache to the new collection path', async () => {
+      const { newPath } = await move();
+
+      expect(moveCollectionIndex).toHaveBeenCalledTimes(1);
+      expect(moveCollectionIndex).toHaveBeenCalledWith(collectionPath, newPath);
+    });
+
+    it('still moves the collection when the file cache move fails', async () => {
+      moveCollectionIndex.mockImplementationOnce(() => {
+        throw new Error('database is locked');
+      });
+
+      const { newPath } = await move();
+
+      expect(fs.existsSync(path.join(newPath, 'bruno.json'))).toBe(true);
+      expect(addCollectionToWorkspace).toHaveBeenCalled();
+    });
   });
 
   describe('renderer:move-item', () => {
@@ -341,7 +429,7 @@ describe('IPC collection handlers', () => {
       fs.rmSync(collectionsFolder, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     });
 
-    it('records what the user opened and forgets missing folders, keeping ones that failed to load', async () => {
+    it('records what the user opened and lets Recents check every folder that failed to open', async () => {
       const result = await openMultipleCollectionsHandler({}, [ordersCollection, folderWithoutCollection, deletedFolder], {
         silent: true,
         recordRecent: true
@@ -353,7 +441,7 @@ describe('IPC collection handlers', () => {
         invalid: [deletedFolder]
       });
       expect(recordRecentCollections).toHaveBeenCalledWith([{ path: ordersCollection, name: 'Orders API' }], 'opened');
-      expect(forgetMissingRecentCollections).toHaveBeenCalledWith([deletedFolder]);
+      expect(forgetMissingRecentCollections).toHaveBeenCalledWith([deletedFolder, folderWithoutCollection]);
     });
 
     it('replies without waiting for Recents to check the volumes of missing folders', async () => {
@@ -388,6 +476,7 @@ describe('IPC collection handlers', () => {
 
   describe('renderer:remove-collection', () => {
     const collectionPath = path.join(os.tmpdir(), 'fake', 'orders');
+    const collectionUid = generateUidBasedOnHash(collectionPath);
     let watcher;
     let removeCollectionHandler;
 
@@ -398,7 +487,7 @@ describe('IPC collection handlers', () => {
     });
 
     it('hands the close to Recents before the rest of the close runs, with the collection name the window sends', async () => {
-      await removeCollectionHandler({}, collectionPath, 'orders-uid', 'default', 'Orders');
+      await removeCollectionHandler({}, collectionPath, collectionUid, 'default', 'Orders');
 
       expect(recordRecentCollectionClose).toHaveBeenCalledWith(collectionPath, 'Orders');
       expect(recordRecentCollectionClose.mock.invocationCallOrder[0]).toBeLessThan(watcher.removeWatcher.mock.invocationCallOrder[0]);
@@ -407,15 +496,15 @@ describe('IPC collection handlers', () => {
     it('closes without waiting for Recents, so a share that stops answering cannot hold up the close', async () => {
       recordRecentCollectionClose.mockReturnValueOnce(new Promise(() => {}));
 
-      await removeCollectionHandler({}, collectionPath, 'orders-uid', 'default', 'Orders');
+      await removeCollectionHandler({}, collectionPath, collectionUid, 'default', 'Orders');
 
-      expect(watcher.removeWatcher).toHaveBeenCalledWith(collectionPath, mainWindow, 'orders-uid');
+      expect(watcher.removeWatcher).toHaveBeenCalledWith(collectionPath, mainWindow, collectionUid);
     });
 
     it('never reads the collection folder synchronously, so a share that stops answering cannot freeze the app', async () => {
       const syncReads = [fs, fsExtra].flatMap((fsModule) => ['existsSync', 'lstatSync', 'statSync'].map((name) => jest.spyOn(fsModule, name)));
 
-      await removeCollectionHandler({}, collectionPath, 'orders-uid', 'default', 'Orders');
+      await removeCollectionHandler({}, collectionPath, collectionUid, 'default', 'Orders');
       const pathsReadSynchronously = syncReads.flatMap((syncRead) => syncRead.mock.calls.map(([filePath]) => filePath));
       syncReads.forEach((syncRead) => syncRead.mockRestore());
 
@@ -423,9 +512,19 @@ describe('IPC collection handlers', () => {
     });
 
     it('passes along whatever name the window sends, leaving names that are not strings to Recents', async () => {
-      await removeCollectionHandler({}, collectionPath, 'orders-uid', 'default', 42);
+      await removeCollectionHandler({}, collectionPath, collectionUid, 'default', 42);
 
       expect(recordRecentCollectionClose).toHaveBeenCalledWith(collectionPath, 42);
+    });
+
+    it.each([
+      ['a path that is not the collection the uid belongs to', path.join(os.tmpdir(), 'bruno-not-a-collection')],
+      ['a path that is not a string', 42]
+    ])('records nothing in Recents for %s and still runs the rest of the close', async (_label, sentPath) => {
+      await removeCollectionHandler({}, sentPath, collectionUid, 'default', 'Orders');
+
+      expect(recordRecentCollectionClose).not.toHaveBeenCalled();
+      expect(watcher.removeWatcher).toHaveBeenCalledWith(sentPath, mainWindow, collectionUid);
     });
   });
 
@@ -538,6 +637,7 @@ describe('IPC collection handlers', () => {
         }));
         const ordersCollection = writeCollection('orders', 'Orders API');
         app.getPath.mockReturnValue(collectionsFolder);
+        addCollectionToWorkspace.mockRejectedValueOnce(new Error('Invalid collection'));
         registerCollectionsIpc(mainWindow, { removeWatcher: jest.fn() });
 
         await expect(ipcMain._getHandler('renderer:move-collection-to-workspace')({}, {
