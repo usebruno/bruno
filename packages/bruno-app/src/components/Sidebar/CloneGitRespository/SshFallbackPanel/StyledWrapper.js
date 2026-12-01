@@ -24,7 +24,11 @@ const StyledWrapper = styled.div`
   }
 
   .ssh-fallback-notice-body code {
+    background-color: ${(props) => props.theme.background.mantle};
+    border: 1px solid ${(props) => props.theme.border.border0};
+    border-radius: ${(props) => props.theme.border.radius.sm};
     font-size: ${(props) => props.theme.font.size.xs};
+    padding: 0.15em 0.35em;
   }
 
   .ssh-fallback-details-toggle {
@@ -41,9 +45,10 @@ const StyledWrapper = styled.div`
 
   .ssh-fallback-details {
     font-size: ${(props) => props.theme.font.size.xs};
+    color: ${(props) => props.theme.colors.text.muted};
     background-color: ${(props) => props.theme.background.mantle};
-    border: 1px solid ${(props) => props.theme.border.border2};
-    border-radius: ${(props) => props.theme.border.radius.sm};
+    border: 1px solid ${(props) => props.theme.border.border0};
+    border-radius: ${(props) => props.theme.border.radius.base};
     padding: 0.5rem;
     margin-top: 0.5rem;
     white-space: pre-wrap;
