@@ -99,6 +99,60 @@ describe('swagger2-to-bruno response examples', () => {
     expect(ctHeader.value).toBe('application/json');
   });
 
+  it('should ignore media type parameters in MIME-keyed response examples', () => {
+    const spec = {
+      swagger: '2.0',
+      info: { title: 'Charset Examples API', version: '1.0' },
+      host: 'api.example.com',
+      paths: {
+        '/data': {
+          get: {
+            summary: 'Get data',
+            produces: ['application/json;charset=UTF-8'],
+            responses: {
+              200: {
+                description: 'OK',
+                examples: {
+                  'application/json;charset=UTF-8': { key: 'value' }
+                }
+              }
+            }
+          }
+        }
+      }
+    };
+    const collection = swagger2ToBruno(spec);
+    const example = collection.items.find((i) => i.name === 'Get data').examples[0];
+
+    expect(example.response.body.type).toBe('json');
+  });
+
+  it('should accept produces written as a single string', () => {
+    const spec = {
+      swagger: '2.0',
+      info: { title: 'String Produces API', version: '1.0' },
+      host: 'api.example.com',
+      paths: {
+        '/data': {
+          get: {
+            summary: 'Get data',
+            produces: 'application/json',
+            responses: {
+              200: {
+                description: 'OK',
+                schema: { type: 'object', properties: { key: { type: 'string' } } }
+              }
+            }
+          }
+        }
+      }
+    };
+    const collection = swagger2ToBruno(spec);
+    const example = collection.items.find((i) => i.name === 'Get data').examples[0];
+
+    expect(example.response.body.type).toBe('json');
+  });
+
   it('should handle multiple MIME-keyed examples for same status code', () => {
     const spec = {
       swagger: '2.0',
