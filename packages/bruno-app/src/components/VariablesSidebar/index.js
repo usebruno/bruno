@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { IconX } from '@tabler/icons';
 import { closeVariablesSidebar } from 'providers/ReduxStore/slices/app';
 import { selectActiveTab } from 'src/selectors/tab';
+import { selectCollectionByUid } from 'src/selectors/collections';
 import { useResizablePanel } from 'hooks/useResizablePanel';
 import { usePersistedState } from 'hooks/usePersistedState';
 import {
@@ -49,8 +50,9 @@ const EMPTY_REVEALS = new Set();
 
 const toggleKey = (keys, key) => (keys.includes(key) ? keys.filter((entry) => entry !== key) : [...keys, key]);
 
-const VariablesSidebar = ({ collection }) => {
+const VariablesSidebar = ({ collectionUid }) => {
   const dispatch = useDispatch();
+  const collection = useSelector((state) => selectCollectionByUid(state, collectionUid));
   const [initialWidth] = useState(readSavedWidth);
   const [selectedView, setSelectedView] = useState('used');
   const [objectSelection, setObjectSelection] = useState(null);
