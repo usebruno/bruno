@@ -23,10 +23,6 @@ const StyledWrapper = styled.div`
     }
   }
 
-  .http-version-field {
-    margin-top: 0.3rem;
-  }
-
   .http-version-trigger {
     display: flex;
     align-items: center;
