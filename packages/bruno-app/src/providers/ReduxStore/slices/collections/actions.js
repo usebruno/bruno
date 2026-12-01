@@ -2605,7 +2605,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
         return reject(new Error('Process environment variables cannot be edited'));
       }
 
-      if (type === 'runtime' || (collection && collection.runtimeVariables && collection.runtimeVariables[variableName])) {
+      if (type === 'runtime') {
         return reject(new Error('Runtime variables are set by scripts and cannot be edited'));
       }
 
@@ -2640,14 +2640,14 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
             dispatch(updateCollectionVar({
               collectionUid,
               type: 'request',
-              var: withDataType({ ...variable, value: newValue }, data.dataType)
+              var: { ...variable, value: newValue, dataType: data.dataType }
             }));
           } else {
             // Create new variable in draft with actual values
             dispatch(addCollectionVar({
               collectionUid,
               type: 'request',
-              var: withDataType({ name: variableName, value: newValue, enabled: true }, data.dataType)
+              var: { name: variableName, value: newValue, enabled: true, dataType: data.dataType }
             }));
           }
 
@@ -2667,7 +2667,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
               collectionUid,
               folderUid: folder.uid,
               type: 'request',
-              var: withDataType({ ...variable, value: newValue }, data.dataType)
+              var: { ...variable, value: newValue, dataType: data.dataType }
             }));
           } else {
             // Create new variable in draft with actual values
@@ -2675,7 +2675,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
               collectionUid,
               folderUid: folder.uid,
               type: 'request',
-              var: withDataType({ name: variableName, value: newValue, enabled: true }, data.dataType)
+              var: { name: variableName, value: newValue, enabled: true, dataType: data.dataType }
             }));
           }
 
@@ -2695,7 +2695,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
               collectionUid,
               itemUid: item.uid,
               type: 'request',
-              var: withDataType({ ...variable, value: newValue }, data.dataType)
+              var: { ...variable, value: newValue, dataType: data.dataType }
             }));
           } else {
             // Create new variable in draft with actual values
@@ -2703,7 +2703,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
               collectionUid,
               itemUid: item.uid,
               type: 'request',
-              var: withDataType({ name: variableName, value: newValue, local: false, enabled: true }, data.dataType)
+              var: { name: variableName, value: newValue, local: false, enabled: true, dataType: data.dataType }
             }));
           }
 
