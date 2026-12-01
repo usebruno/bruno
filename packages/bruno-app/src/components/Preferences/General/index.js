@@ -91,7 +91,7 @@ const General = () => {
         enabled: get(preferences, 'request.keepDefaultCaCertificates.enabled', true)
       },
       timeout: preferences.request.timeout,
-      httpVersion: get(preferences, 'request.httpVersion', 'http1'),
+      httpVersion: get(preferences, 'request.httpVersion', 'auto'),
       storeCookies: get(preferences, 'request.storeCookies', true),
       sendCookies: get(preferences, 'request.sendCookies', true),
       autoSave: {
@@ -227,7 +227,6 @@ const General = () => {
             )}
             htmlFor="httpVersion"
             hint="Select the HTTP version to use for sending the request"
-            className="http-version-field"
           >
             <MenuDropdown
               items={HTTP_VERSION_OPTIONS.map((option) => ({
@@ -242,7 +241,7 @@ const General = () => {
               sameWidth
             >
               <button type="button" className="http-version-trigger textbox" data-testid="general-http-version" id="httpVersion">
-                <span>{HTTP_VERSION_OPTIONS.find((option) => option.id === formik.values.httpVersion)?.label || 'HTTP/1.1'}</span>
+                <span>{HTTP_VERSION_OPTIONS.find((option) => option.id === formik.values.httpVersion)?.label || 'Auto'}</span>
                 <IconChevronDown className="caret" size={16} strokeWidth={1.5} />
               </button>
             </MenuDropdown>
