@@ -28,7 +28,7 @@ const StyledWrapper = styled.div`
       }
 
       .CodeMirror-lines {
-        padding: 0;
+        padding: 0 40px 0 0;
       }
 
       .CodeMirror-line {
@@ -42,8 +42,9 @@ const StyledWrapper = styled.div`
     top: 10px;
     right: 10px;
     z-index: 10;
-    background: transparent;
+    background: ${(props) => props.theme.modal.bg};
     border: none;
+    border-radius: 4px;
     color: ${(props) => props.theme.colors.text.muted};
     cursor: pointer;
     padding: 6px;
