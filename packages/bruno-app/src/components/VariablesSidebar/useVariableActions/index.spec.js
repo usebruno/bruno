@@ -13,9 +13,14 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
 const collection = { uid: 'col-1' };
 
 const renderActions = () => {
-  const store = configureStore({ reducer: { app: (state = {}) => state } });
+  const store = configureStore({
+    reducer: {
+      app: (state = {}) => state,
+      collections: (state = { collections: [collection] }) => state
+    }
+  });
   const wrapper = ({ children }) => <Provider store={store}>{children}</Provider>;
-  return renderHook(() => useVariableActions({ collection, item: null }), { wrapper }).result.current;
+  return renderHook(() => useVariableActions({ collectionUid: collection.uid, itemUid: null }), { wrapper }).result.current;
 };
 
 describe('useVariableActions', () => {

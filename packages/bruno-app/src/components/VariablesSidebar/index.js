@@ -115,7 +115,7 @@ const VariablesSidebar = ({ collectionUid }) => {
     }).toSorted((a, b) => ADD_TO_SCOPE_ORDER.indexOf(a.type) - ADD_TO_SCOPE_ORDER.indexOf(b.type));
   }, [collection, requestItem, globalEnvironments, activeGlobalEnvironmentUid]);
 
-  const actions = useVariableActions({ collection, item: requestItem });
+  const actions = useVariableActions({ collectionUid, itemUid: requestItem?.uid });
 
   const collapsed = view === 'used' ? collapsedUsed : collapsedAll;
   const setCollapsed = view === 'used' ? setCollapsedUsed : setCollapsedAll;
