@@ -4,11 +4,5 @@
     "{{collectionPath}}/HeadersAdd",
     "{{collectionPath}}/HeadersSave",
     "{{collectionPath}}/HeadersBulk"
-  ],
-  "preferences": {
-    "onboarding": {
-      "hasLaunchedBefore": true,
-      "hasSeenWelcomeModal": true
-    }
-  }
+  ]
 }
