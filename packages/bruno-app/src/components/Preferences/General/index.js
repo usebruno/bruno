@@ -227,7 +227,6 @@ const General = () => {
             )}
             htmlFor="httpVersion"
             hint="Select the HTTP version to use for sending the request"
-            className="http-version-field"
           >
             <MenuDropdown
               items={HTTP_VERSION_OPTIONS.map((option) => ({
