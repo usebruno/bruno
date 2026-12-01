@@ -19,6 +19,10 @@ export const buildDevToolsLocators = (page: Page) => {
     return names.map((name, i) => `${name.trim()}: ${(values[i] ?? '').trim()}`);
   };
 
+  /** Sessions are named after the last segment of their working directory. */
+  const terminalSessionByName = (name: string) =>
+    page.getByTestId(/^session-list-\d+$/).filter({ has: page.getByText(name, { exact: true }) });
+
   return {
     trigger: () => page.locator('button[data-trigger="dev-tools"]'),
     header: () => page.getByTestId('console-header'),
@@ -39,8 +43,35 @@ export const buildDevToolsLocators = (page: Page) => {
     },
     lastHopRequestHeaderLines: () => readLastHopRequestHeaderLines(page.getByTestId('details-panel')),
     requestHops: () => readRequestHops(page.getByTestId('details-panel')),
-    terminalSession: (index: number) => page.getByTestId(`session-list-${index}`)
+    terminalSession: (index: number) => page.getByTestId(`session-list-${index}`),
+    terminalTab: () => page.getByTestId('console-terminal-tab'),
+    terminalSessionByName,
+    terminalSessionCloseButton: (name: string) => terminalSessionByName(name).getByTestId(/^session-close-\d+$/),
+    /** Hover tooltip on a session row; shows the session's full working directory. */
+    terminalSessionPath: () => page.getByTestId('terminal-session-path')
   };
+};
+
+export const showTerminalSessionPath = async (page: Page, sessionName: string) => {
+  await test.step(`Hover terminal session "${sessionName}" to show its path`, async () => {
+    const devtools = buildDevToolsLocators(page);
+    await devtools.terminalSessionByName(sessionName).hover();
+    await devtools.terminalSessionPath().waitFor({ state: 'visible' });
+  });
+};
+
+/** Terminal sessions live in the main process and outlive the test, so specs close the ones they open. */
+export const closeTerminalSession = async (page: Page, sessionName: string) => {
+  await test.step(`Close terminal session "${sessionName}"`, async () => {
+    const devtools = buildDevToolsLocators(page);
+    const session = devtools.terminalSessionByName(sessionName);
+    if ((await session.count()) === 0) {
+      return;
+    }
+    await session.hover();
+    await devtools.terminalSessionCloseButton(sessionName).click();
+    await session.waitFor({ state: 'detached' });
+  });
 };
 
 export const openDevTools = async (page: Page) => {
