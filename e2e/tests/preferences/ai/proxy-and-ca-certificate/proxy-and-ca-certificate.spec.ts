@@ -31,7 +31,7 @@ type LaunchOptions = {
 };
 
 test.describe('AI provider requests, the proxy and the custom CA certificate', () => {
-  const certsDir = path.join(__dirname, 'certs');
+  const certsDir = path.join(__dirname, '../../../request/post-quantum-key-exchange/certs');
   const selfSignedCertPath = path.join(certsDir, 'localhost.crt');
   const initUserDataPath = path.join(__dirname, 'init-user-data');
 
