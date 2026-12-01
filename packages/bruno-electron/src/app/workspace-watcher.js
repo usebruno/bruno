@@ -10,6 +10,7 @@ const { parseValueByDataType } = require('@usebruno/common/utils');
 const EnvironmentSecretsStore = require('../store/env-secrets');
 const { decryptStringSafe } = require('../utils/encryption');
 const dotEnvWatcher = require('./dotenv-watcher');
+const { pollingOptions, attachPollingFallback } = require('../utils/watcher');
 const {
   getMocksDirPath,
   getMockServerFromFile,
@@ -162,9 +163,10 @@ class WorkspaceWatcher {
     }
   }
 
-  _addMockServerWatcher(win, workspacePath, workspaceUid) {
+  _addMockServerWatcher(win, workspacePath, workspaceUid, forcePolling = false) {
     const mocksDir = getMocksDirPath(workspacePath);
     const self = this;
+    const { usePolling, interval } = pollingOptions(mocksDir, forcePolling);
 
     this._closeMockServerWatcher(workspacePath);
 
@@ -173,12 +175,20 @@ class WorkspaceWatcher {
         ignoreInitial: false,
         persistent: true,
         ignorePermissionErrors: true,
+        usePolling,
+        interval,
         depth: 0
       });
 
       dirWatcher.on('addDir', () => {
         dirWatcher.close();
-        self._addMockServerWatcher(win, workspacePath, workspaceUid);
+        self._addMockServerWatcher(win, workspacePath, workspaceUid, forcePolling);
+      });
+
+      attachPollingFallback(dirWatcher, {
+        watchPath: mocksDir,
+        isPolling: usePolling,
+        restart: () => self._addMockServerWatcher(win, workspacePath, workspaceUid, true)
       });
 
       this.mockServerWatchers[workspacePath] = dirWatcher;
@@ -189,6 +199,8 @@ class WorkspaceWatcher {
       ignoreInitial: true,
       persistent: true,
       ignorePermissionErrors: true,
+      usePolling,
+      interval,
       awaitWriteFinish: {
         stabilityThreshold: 100,
         pollInterval: 10
@@ -207,10 +219,16 @@ class WorkspaceWatcher {
       handleMockServerFileUnlink(win, pathname, workspaceUid);
     });
 
+    attachPollingFallback(mockServerWatcher, {
+      watchPath: mocksDir,
+      isPolling: usePolling,
+      restart: () => self._addMockServerWatcher(win, workspacePath, workspaceUid, true)
+    });
+
     this.mockServerWatchers[workspacePath] = mockServerWatcher;
   }
 
-  addWatcher(win, workspacePath) {
+  addWatcher(win, workspacePath, forcePolling = false) {
     const workspaceFilePath = path.join(workspacePath, 'workspace.yml');
     const environmentsDir = path.join(workspacePath, 'environments');
     const workspaceUid = getWorkspaceUid(workspacePath);
@@ -224,6 +242,11 @@ class WorkspaceWatcher {
     this._closeMockServerWatcher(workspacePath);
 
     const self = this;
+    const { usePolling, interval } = pollingOptions(workspacePath, forcePolling);
+    // a failure on any one of these means the whole workspace path is unwatchable, so they all
+    // restart together with polling forced on
+    const restartWithPolling = () => self.addWatcher(win, workspacePath, true);
+
     setTimeout(() => {
       if (win.isDestroyed()) {
         return;
@@ -233,6 +256,8 @@ class WorkspaceWatcher {
         ignoreInitial: true,
         persistent: true,
         ignorePermissionErrors: true,
+        usePolling,
+        interval,
         awaitWriteFinish: {
           stabilityThreshold: 80,
           pollInterval: 10
@@ -241,16 +266,24 @@ class WorkspaceWatcher {
 
       watcher.on('change', () => handleWorkspaceFileChange(win, workspacePath));
 
+      attachPollingFallback(watcher, {
+        watchPath: workspaceFilePath,
+        isPolling: usePolling,
+        restart: restartWithPolling
+      });
+
       self.watchers[workspacePath] = watcher;
 
-      dotEnvWatcher.addWorkspaceWatcher(win, workspacePath, workspaceUid);
-      self._addMockServerWatcher(win, workspacePath, workspaceUid);
+      dotEnvWatcher.addWorkspaceWatcher(win, workspacePath, workspaceUid, usePolling);
+      self._addMockServerWatcher(win, workspacePath, workspaceUid, usePolling);
 
       if (fs.existsSync(environmentsDir)) {
         const envWatcher = chokidar.watch(path.join(environmentsDir, `*.yml`), {
           ignoreInitial: true,
           persistent: true,
           ignorePermissionErrors: true,
+          usePolling,
+          interval,
           awaitWriteFinish: {
             stabilityThreshold: 100,
             pollInterval: 10
@@ -269,18 +302,32 @@ class WorkspaceWatcher {
           handleGlobalEnvironmentFileUnlink(win, pathname, workspaceUid);
         });
 
+        attachPollingFallback(envWatcher, {
+          watchPath: environmentsDir,
+          isPolling: usePolling,
+          restart: restartWithPolling
+        });
+
         self.environmentWatchers[workspacePath] = envWatcher;
       } else {
         const dirWatcher = chokidar.watch(environmentsDir, {
           ignoreInitial: false,
           persistent: true,
           ignorePermissionErrors: true,
+          usePolling,
+          interval,
           depth: 0
         });
 
         dirWatcher.on('addDir', () => {
           dirWatcher.close();
-          self.addWatcher(win, workspacePath);
+          self.addWatcher(win, workspacePath, forcePolling);
+        });
+
+        attachPollingFallback(dirWatcher, {
+          watchPath: environmentsDir,
+          isPolling: usePolling,
+          restart: restartWithPolling
         });
 
         self.environmentWatchers[workspacePath] = dirWatcher;

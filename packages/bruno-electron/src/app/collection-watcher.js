@@ -29,10 +29,9 @@ const { parseLargeRequestWithRedaction } = require('../utils/parse');
 const { transformBrunoConfigAfterRead } = require('../utils/transformBrunoConfig');
 const dotEnvWatcher = require('./dotenv-watcher');
 const { checkpoint } = require('../utils/benchmark');
+const { pollingOptions, attachPollingFallback } = require('../utils/watcher');
 
 const MAX_FILE_SIZE = 2.5 * 1024 * 1024;
-const WSL_POLLING_INTERVAL_MS = 2000;
-const DEFAULT_POLLING_INTERVAL_MS = 100;
 
 const environmentSecretsStore = new EnvironmentSecretsStore();
 
@@ -830,10 +829,12 @@ class CollectionWatcher {
     // This prevents infinite loops with symlinked directories (e.g., npm workspaces)
     const defaultIgnores = ['node_modules', '.git'];
 
+    const { usePolling, interval } = pollingOptions(watchPath, forcePolling);
+
     const watcher = chokidar.watch(watchPath, {
       ignoreInitial,
-      usePolling: isWSLPath(watchPath) || forcePolling ? true : false,
-      interval: isWSLPath(watchPath) ? WSL_POLLING_INTERVAL_MS : DEFAULT_POLLING_INTERVAL_MS,
+      usePolling,
+      interval,
       ignored: (filepath) => {
         const normalizedPath = normalizeAndResolvePath(filepath);
         const relativePath = path.relative(watchPath, normalizedPath);
@@ -878,47 +879,24 @@ class CollectionWatcher {
       disableGlobbing: true
     });
 
-    let startedNewWatcher = false;
     watcher
       .on('ready', () => onWatcherSetupComplete(win, watchPath, collectionUid, this, workspacePathname))
       .on('add', (pathname) => add(win, pathname, collectionUid, watchPath, useWorkerThread, this))
       .on('addDir', (pathname) => addDirectory(win, pathname, collectionUid, watchPath))
       .on('change', (pathname) => change(win, pathname, collectionUid, watchPath))
       .on('unlink', (pathname) => unlink(win, pathname, collectionUid, watchPath))
-      .on('unlinkDir', (pathname) => unlinkDir(win, pathname, collectionUid, watchPath))
-      .on('error', (error) => {
-        // `EMFILE` is an error code thrown when too many files are watched at the same time see: https://github.com/usebruno/bruno/issues/627
-        // `ENOSPC` stands for "Error No space" but is also thrown if the file watcher limit is reached.
-        // `UNKNOWN` is thrown by chokidar on network drives (e.g. SMB shares) where native watching is unsupported.
-        // To prevent loops `!forcePolling` is checked.
-        if ((error.code === 'ENOSPC' || error.code === 'EMFILE' || error.code === 'UNKNOWN') && !startedNewWatcher && !forcePolling) {
-          // This callback is called for every file the watcher is trying to watch. To prevent a spam of messages and
-          // Multiple watcher being started `startedNewWatcher` is set to prevent this.
-          startedNewWatcher = true;
-          watcher.close();
-          const isNetworkShareError = error.code === 'UNKNOWN';
-          console.error(
-            `\nCould not start watcher for ${watchPath}:`,
-            isNetworkShareError
-              ? 'Native file watching is not supported on this path (likely a network share).'
-              : 'ENOSPC: System limit for number of file watchers reached!',
-            'Trying again with polling, this will be slower!\n',
-            isNetworkShareError
-              ? 'This is expected behavior on network drives (e.g. SMB shares).'
-              : 'Update your system config to allow more concurrently watched files with:',
-            isNetworkShareError
-              ? ''
-              : '"echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p"'
-          );
-          this.addWatcher(win, watchPath, collectionUid, brunoConfig, true, useWorkerThread, options);
-        } else {
-          console.error(`An error occurred in the watcher for: ${watchPath}`, error);
-        }
-      });
+      .on('unlinkDir', (pathname) => unlinkDir(win, pathname, collectionUid, watchPath));
+
+    attachPollingFallback(watcher, {
+      watchPath,
+      isPolling: usePolling,
+      restart: () => this.addWatcher(win, watchPath, collectionUid, brunoConfig, true, useWorkerThread, options)
+    });
 
     this.watchers[watchPath] = watcher;
 
-    dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid);
+    // the .env watcher covers the same path, so it hits the same native-watch failure
+    dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid, usePolling);
   }
 
   hasWatcher(watchPath) {

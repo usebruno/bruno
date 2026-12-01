@@ -72,12 +72,19 @@ jest.mock('./dotenv-watcher', () => ({
 }));
 
 const { getBrunoConfig } = require('../store/bruno-config');
+const dotEnvWatcher = require('./dotenv-watcher');
+const { REMOTE_FS_POLLING_INTERVAL_MS } = require('../utils/watcher');
 const collectionWatcher = require('./collection-watcher');
 
 describe('CollectionWatcher', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
   afterEach(() => {
     collectionWatcher.closeAllWatchers();
     Object.keys(watcherHandlers).forEach((event) => delete watcherHandlers[event]);
+    jest.restoreAllMocks();
     jest.clearAllMocks();
   });
 
@@ -107,15 +114,45 @@ describe('CollectionWatcher', () => {
     const watchPath = path.join('tmp', 'collection');
     const collectionUid = 'collection-uid';
     const win = { webContents: { send: jest.fn() } };
+    const chokidar = require('chokidar');
 
     collectionWatcher.addWatcher(win, watchPath, collectionUid);
+    expect(chokidar.watch.mock.calls[0][1].usePolling).toBe(false);
 
-    // Simulate chokidar emitting an UNKNOWN error (e.g. network drive / SMB share)
     watcherHandlers.error({ code: 'UNKNOWN' });
 
-    // Verify watcher was restarted with usePolling: true
-    const watchCalls = require('chokidar').watch.mock.calls;
-    const lastCall = watchCalls[watchCalls.length - 1];
-    expect(lastCall[1].usePolling).toBe(true);
+    expect(mockWatcher.close).toHaveBeenCalled();
+    expect(chokidar.watch).toHaveBeenCalledTimes(2);
+
+    const retryOptions = chokidar.watch.mock.calls[1][1];
+    expect(retryOptions.usePolling).toBe(true);
+    // on a share, the local-disk interval is a stat round-trip per file ten times a second
+    expect(retryOptions.interval).toBe(REMOTE_FS_POLLING_INTERVAL_MS);
+  });
+
+  it('does not restart again once the polling watcher is the one erroring', () => {
+    const watchPath = path.join('tmp', 'collection');
+    const win = { webContents: { send: jest.fn() } };
+    const chokidar = require('chokidar');
+
+    collectionWatcher.addWatcher(win, watchPath, 'collection-uid');
+
+    watcherHandlers.error({ code: 'UNKNOWN' });
+    watcherHandlers.error({ code: 'UNKNOWN' });
+
+    expect(chokidar.watch).toHaveBeenCalledTimes(2);
+  });
+
+  it('hands the .env watcher the same polling decision', () => {
+    const watchPath = path.join('tmp', 'collection');
+    const collectionUid = 'collection-uid';
+    const win = { webContents: { send: jest.fn() } };
+
+    collectionWatcher.addWatcher(win, watchPath, collectionUid);
+    expect(dotEnvWatcher.addCollectionWatcher).toHaveBeenLastCalledWith(win, watchPath, collectionUid, false);
+
+    watcherHandlers.error({ code: 'UNKNOWN' });
+
+    expect(dotEnvWatcher.addCollectionWatcher).toHaveBeenLastCalledWith(win, watchPath, collectionUid, true);
   });
 });
