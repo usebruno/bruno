@@ -56,6 +56,7 @@ import DiffView from './DiffView';
 import AssistantCodeBlock from './AssistantCodeBlock';
 import { PROCESSING_STAGES, CONTENT_TYPE_LABELS, SUGGESTIONS_BY_TYPE, PLACEHOLDER_BY_TYPE } from './constants';
 import { renderMarkdown, parseMessageSegments } from './utils';
+import { TypewriterMessage, StreamingText, MarkdownHtml, flushTypewriters, paceTimeline } from './Typewriter';
 
 const SELECTED_MODEL_LS_KEY = 'bruno.ai.chat.selectedModel';
 const AUTO_MODEL_ID = '';
@@ -212,9 +213,13 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   const [resizing, setResizing] = useState(false);
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
+  // Whether to follow the newest content: stops when the user scrolls up, resumes near the bottom.
   const isNearBottomRef = useRef(true);
+  const lastUserScrollRef = useRef(0);
   const textareaRef = useRef(null);
   const wasLoadingRef = useRef(false);
+  const messageCountRef = useRef(0);
+  const [isTyping, setIsTyping] = useState(false);
 
   const isOpen = useSelector((state) => state.chat.isOpen);
   const allChats = useSelector((state) => state.chat.chats);
@@ -465,17 +470,27 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     messagesEndRef.current?.scrollIntoView({ behavior });
   }, []);
 
+  // Only the user's own scrolling changes "follow"; position changes caused by content resizing do not.
   const handleMessagesScroll = useCallback(() => {
     const el = messagesContainerRef.current;
-    if (!el) return;
-    isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (!el || Date.now() - lastUserScrollRef.current > 300) return;
+    isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  }, []);
+
+  const handleMessagesUserScroll = useCallback((e) => {
+    lastUserScrollRef.current = Date.now();
+    if (e.deltaY < 0) isNearBottomRef.current = false;
   }, []);
 
   useEffect(() => {
     if (!isNearBottomRef.current) return;
-    const behavior = messages.some((m) => m.isStreaming) ? 'auto' : 'smooth';
-    scrollToBottom(behavior);
-  }, [messages, scrollToBottom]);
+    const streaming = isTyping || messages.some((m) => m.isStreaming);
+    const countChanged = messages.length !== messageCountRef.current;
+    messageCountRef.current = messages.length;
+    // While typing, Typewriter glides the scroll position every frame, so don't scroll on each chunk here.
+    if (streaming && !countChanged) return;
+    scrollToBottom(streaming ? 'auto' : 'smooth');
+  }, [messages, isTyping, scrollToBottom]);
 
   useEffect(() => {
     if (isOpen) textareaRef.current?.focus();
@@ -553,6 +568,8 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     e?.preventDefault();
     if (!input.trim() || isLoading || availableModels.length === 0) return;
 
+    flushTypewriters();
+    isNearBottomRef.current = true;
     const text = input.trim();
     setInput('');
     setProcessingStage('sending');
@@ -576,7 +593,8 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   };
 
   const handleStop = () => {
-    dispatch(stopAiStream(activeTabUid));
+    flushTypewriters();
+    if (isLoading) dispatch(stopAiStream(activeTabUid));
     setProcessingStage(null);
   };
 
@@ -737,100 +755,117 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     const hasPendingTool = activities.some((a) => !a.done);
     const content = msg.content || '';
 
-    const showThinking = isStreaming && !content && activities.length === 0;
     const showWorking = isStreaming && activities.length > 0 && !hasPendingTool;
-    const timeline = buildMessageTimeline(content, activities);
+    const fullTimeline = buildMessageTimeline(content, activities);
 
     return (
       <div key={index} className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}>
         <div className="message-content">
           {isUser ? content : (
-            <>
-              {showThinking && (
-                <div className="message-status">
-                  <span className="message-status__spinner" />
-                  <span>Thinking…</span>
-                </div>
-              )}
-
-              {timeline.map((part, partIndex) => {
-                if (part.type === 'tools') {
-                  return <ToolActivityGroup key={`tools-${partIndex}`} activities={part.activities} />;
-                }
-                const segments = parseMessageSegments(part.content);
-                const isLastTextPart = !timeline.slice(partIndex + 1).some((p) => p.type === 'text');
+            <TypewriterMessage
+              id={`${activeTabUid}:${index}`}
+              content={content}
+              isStreaming={isStreaming}
+              scrollRef={messagesContainerRef}
+              followRef={isNearBottomRef}
+              onTypingChange={setIsTyping}
+            >
+              {(shown, typing) => {
+                const timeline = typing ? paceTimeline(fullTimeline, shown.length) : fullTimeline;
+                const showThinking = (isStreaming || typing) && !shown && activities.length === 0;
                 return (
-                  <React.Fragment key={`text-${partIndex}`}>
-                    {segments.map((segment, segIndex) => {
-                      const isLastSegment = isLastTextPart && segIndex === segments.length - 1;
-                      if (segment.type === 'code') {
-                        return (
-                          <AssistantCodeBlock
-                            key={`p${partIndex}-s${segIndex}`}
-                            content={segment.content}
-                            language={segment.language}
-                            isOpen={segment.isOpen}
-                            isStreaming={isStreaming}
-                            isLast={isLastSegment}
-                          />
-                        );
+                  <>
+                    {showThinking && (
+                      <div className="message-status">
+                        <span className="message-status__spinner" />
+                        <span>Thinking…</span>
+                      </div>
+                    )}
+
+                    {timeline.map((part, partIndex) => {
+                      if (part.type === 'tools') {
+                        return <ToolActivityGroup key={`tools-${partIndex}`} activities={part.activities} />;
                       }
+                      const segments = parseMessageSegments(part.content);
+                      const isLastTextPart = !timeline.slice(partIndex + 1).some((p) => p.type === 'text');
                       return (
-                        <div key={`p${partIndex}-s${segIndex}`} className="prose markdown-body">
-                          <div dangerouslySetInnerHTML={{ __html: renderMarkdown(segment.content) }} />
-                          {isStreaming && isLastSegment && <span className="cursor">|</span>}
-                        </div>
+                        <React.Fragment key={`text-${partIndex}`}>
+                          {segments.map((segment, segIndex) => {
+                            const isLastSegment = isLastTextPart && segIndex === segments.length - 1;
+                            if (segment.type === 'code') {
+                              return (
+                                <AssistantCodeBlock
+                                  key={`p${partIndex}-s${segIndex}`}
+                                  content={segment.content}
+                                  language={segment.language}
+                                  isOpen={segment.isOpen}
+                                  isStreaming={isStreaming || typing}
+                                  isLast={isLastSegment}
+                                />
+                              );
+                            }
+                            if (typing) {
+                              return <StreamingText key={`p${partIndex}-s${segIndex}`} text={segment.content} showCaret={isLastSegment} />;
+                            }
+                            return (
+                              <div key={`p${partIndex}-s${segIndex}`} className="prose markdown-body">
+                                <MarkdownHtml html={renderMarkdown(segment.content)} />
+                                {isStreaming && isLastSegment && <span className="cursor">|</span>}
+                              </div>
+                            );
+                          })}
+                        </React.Fragment>
                       );
                     })}
-                  </React.Fragment>
+
+                    {showWorking && (
+                      <div className="message-status">
+                        <span className="message-status__spinner" />
+                        <span>Working…</span>
+                      </div>
+                    )}
+
+                    {!isStreaming && !typing && msg.writes?.length > 0 && msg.writes.map((write, writeIdx) => {
+                      if (write.content === write.originalContent) return null;
+                      const liveContent = allContent[write.type] || '';
+                      const isStale = liveContent !== write.originalContent;
+                      const notRead = !write.wasRead;
+                      return (
+                        <DiffView
+                          key={`write-${writeIdx}`}
+                          originalCode={write.originalContent || ''}
+                          newCode={write.content}
+                          contentTypeLabel={CONTENT_TYPE_LABELS[write.type] || write.type}
+                          warning={
+                            notRead ? 'Content was not read first — changes may overwrite unrelated edits'
+                              : isStale ? 'Content has been modified since AI read it'
+                                : null
+                          }
+                          disableAccept={isStale || notRead}
+                          onAccept={() => handleApplyCode(write.content, write.originalContent, index, write.type, writeIdx)}
+                          onReject={() => handleRejectCode(index, writeIdx)}
+                          status={write.status}
+                        />
+                      );
+                    })}
+
+                    {!isStreaming && !typing && !msg.writes && msg.code && msg.originalCode && msg.code !== msg.originalCode && (
+                      <DiffView
+                        originalCode={msg.originalCode || ''}
+                        newCode={msg.code}
+                        onAccept={() => handleApplyCode(msg.code, msg.originalCode, index, msg.contentType)}
+                        onReject={() => handleRejectCode(index)}
+                        status={msg.codeStatus}
+                      />
+                    )}
+
+                    {!isStreaming && !typing && msg.cancelled && (
+                      <div className="message-cancelled"><em>Cancelled</em></div>
+                    )}
+                  </>
                 );
-              })}
-
-              {showWorking && (
-                <div className="message-status">
-                  <span className="message-status__spinner" />
-                  <span>Working…</span>
-                </div>
-              )}
-
-              {!isStreaming && msg.writes?.length > 0 && msg.writes.map((write, writeIdx) => {
-                if (write.content === write.originalContent) return null;
-                const liveContent = allContent[write.type] || '';
-                const isStale = liveContent !== write.originalContent;
-                const notRead = !write.wasRead;
-                return (
-                  <DiffView
-                    key={`write-${writeIdx}`}
-                    originalCode={write.originalContent || ''}
-                    newCode={write.content}
-                    contentTypeLabel={CONTENT_TYPE_LABELS[write.type] || write.type}
-                    warning={
-                      notRead ? 'Content was not read first — changes may overwrite unrelated edits'
-                        : isStale ? 'Content has been modified since AI read it'
-                          : null
-                    }
-                    disableAccept={isStale || notRead}
-                    onAccept={() => handleApplyCode(write.content, write.originalContent, index, write.type, writeIdx)}
-                    onReject={() => handleRejectCode(index, writeIdx)}
-                    status={write.status}
-                  />
-                );
-              })}
-
-              {!isStreaming && !msg.writes && msg.code && msg.originalCode && msg.code !== msg.originalCode && (
-                <DiffView
-                  originalCode={msg.originalCode || ''}
-                  newCode={msg.code}
-                  onAccept={() => handleApplyCode(msg.code, msg.originalCode, index, msg.contentType)}
-                  onReject={() => handleRejectCode(index)}
-                  status={msg.codeStatus}
-                />
-              )}
-
-              {!isStreaming && msg.cancelled && (
-                <div className="message-cancelled"><em>Cancelled</em></div>
-              )}
-            </>
+              }}
+            </TypewriterMessage>
           )}
         </div>
       </div>
@@ -949,7 +984,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
           </div>
         </div>
 
-        <div className="ai-sidebar-messages" ref={messagesContainerRef} onScroll={handleMessagesScroll}>
+        <div className="ai-sidebar-messages" ref={messagesContainerRef} onScroll={handleMessagesScroll} onWheel={handleMessagesUserScroll} onTouchMove={handleMessagesUserScroll}>
           {messages.length === 0 ? renderEmptyState() : (
             <>
               {messages.map(renderMessage)}
@@ -993,7 +1028,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
                     <ModelSelectorTrigger />
                   </MenuDropdown>
                 </div>
-                {isLoading ? (
+                {isLoading || isTyping ? (
                   <Button
                     variant="filled"
                     color="danger"
