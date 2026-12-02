@@ -1,33 +1,38 @@
-import { closeElectronApp, ElectronApplication, Page, test } from '../../../playwright';
-import { expectResponse, launchWithCollection } from './helpers';
+import { test, expect } from '../../../playwright';
+import { buildCommonLocators, openRequest, sendRequest } from '../../../pages';
 
-test.describe.serial('Responses with both Content-Length and Transfer-Encoding', () => {
-  let app: ElectronApplication;
-  let page: Page;
+const COLLECTION_NAME = 'content-length-with-transfer-encoding';
 
-  test.beforeAll(async ({ launchElectronApp, createTmpDir }) => {
-    ({ app, page } = await launchWithCollection({ launchElectronApp, createTmpDir }));
+test.describe('Responses with both Content-Length and Transfer-Encoding', () => {
+  test('reads a response with both headers and shows the warning', async ({ pageWithUserData: page }) => {
+    const { response } = buildCommonLocators(page);
+    await openRequest(page, COLLECTION_NAME, 'transfer-encoding-first');
+    await sendRequest(page, 200);
+    await expect(response.pane()).toContainText('world');
+    await expect(response.contentLengthWithTransferEncodingWarning()).toBeVisible();
   });
 
-  test.afterAll(async () => {
-    if (app) {
-      await closeElectronApp(app);
-    }
+  test('reads a 500 response with both headers', async ({ pageWithUserData: page }) => {
+    const { response } = buildCommonLocators(page);
+    await openRequest(page, COLLECTION_NAME, 'server-error');
+    await sendRequest(page, 500);
+    await expect(response.pane()).toContainText('world');
+    await expect(response.contentLengthWithTransferEncodingWarning()).toBeVisible();
   });
 
-  test('reads a response with both headers and shows the warning', async () => {
-    await expectResponse(page, 'transfer-encoding-first', { status: 200, showsWarning: true });
+  test('follows a redirect with both headers', async ({ pageWithUserData: page }) => {
+    const { response } = buildCommonLocators(page);
+    await openRequest(page, COLLECTION_NAME, 'redirect');
+    await sendRequest(page, 200);
+    await expect(response.pane()).toContainText('world');
+    await expect(response.contentLengthWithTransferEncodingWarning()).toBeVisible();
   });
 
-  test('reads a 500 response with both headers', async () => {
-    await expectResponse(page, 'server-error', { status: 500, showsWarning: true });
-  });
-
-  test('follows a redirect with both headers', async () => {
-    await expectResponse(page, 'redirect', { status: 200, showsWarning: true });
-  });
-
-  test('shows no warning for a response with only Content-Length', async () => {
-    await expectResponse(page, 'content-length-only', { status: 200, showsWarning: false });
+  test('shows no warning for a response with only Content-Length', async ({ pageWithUserData: page }) => {
+    const { response } = buildCommonLocators(page);
+    await openRequest(page, COLLECTION_NAME, 'content-length-only');
+    await sendRequest(page, 200);
+    await expect(response.pane()).toContainText('world');
+    await expect(response.contentLengthWithTransferEncodingWarning()).toHaveCount(0);
   });
 });
