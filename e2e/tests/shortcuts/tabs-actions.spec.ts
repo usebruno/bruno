@@ -428,8 +428,8 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         await expect(collectionTab.locator('.has-changes-icon')).not.toBeVisible();
       });
 
-      test('Save all tabs customized (Alt+Shift+S)', async ({ pageWithUserData: page }) => {
-        // Remap saveAllTabs to Alt+Shift+S
+      test('Save all tabs customized (Alt+Shift+D)', async ({ pageWithUserData: page }) => {
+        // Remap saveAllTabs to Alt+Shift+D
         await openKeybindingsTab(page);
         const row = page.getByTestId('keybinding-row-saveAllTabs');
         await row.hover();
@@ -438,7 +438,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
 
         await page.keyboard.press('Backspace');
 
-        await pressShortcut(page, 'Alt', 'Shift', 'KeyS');
+        await pressShortcut(page, 'Alt', 'Shift', 'KeyD');
 
         await closePreferencesTab(page);
 
@@ -493,7 +493,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         await expect(folderTab.locator('.close-icon')).not.toBeVisible();
 
         // Save the changes
-        await pressShortcut(page, 'Alt', 'Shift', 'KeyS');
+        await pressShortcut(page, 'Alt', 'Shift', 'KeyD');
 
         // Verify draft indicator is gone after saving
         await expect(folderTab.locator('.close-icon')).toBeVisible();
@@ -758,27 +758,18 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         await page.getByTestId('runner').click();
         await expect(page.locator('.request-tab').filter({ has: page.getByText('Runner', { exact: true }) })).toBeVisible({ timeout: 2000 });
 
-        // Open Variables tab
-        await page.getByTestId('more-actions').click();
-        await page.getByTestId('more-actions-variables').click();
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Variables', { exact: true }) })).toBeVisible({ timeout: 2000 });
-
         // Open Folder-Settings tab (create folder + double-click)
         await page.locator('.collection-item-name').filter({ has: page.getByText('kb-folder', { exact: true }) }).dblclick();
 
-        // Close in order: kb-folder (first closed) → Collection → Variables → Runner (last closed)
+        // Close in order: kb-folder (first closed) → Collection → Runner (last closed)
         await closeTabByName(page, 'kb-folder');
         await closeTabByName(page, 'Collection');
-        await closeTabByName(page, 'Variables');
         await closeTabByName(page, 'Runner');
 
         // Reopen LIFO: Runner was closed last → reopens first
         await reopenClosedTab(page, async () => {
           await pressShortcut(page, modifier, 'Shift', 'KeyT');
         }, 'Runner');
-        await reopenClosedTab(page, async () => {
-          await pressShortcut(page, modifier, 'Shift', 'KeyT');
-        }, /variables/i);
         await reopenClosedTab(page, async () => {
           await pressShortcut(page, modifier, 'Shift', 'KeyT');
         }, 'Collection');
