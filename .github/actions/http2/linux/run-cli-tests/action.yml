@@ -1,0 +1,66 @@
+name: 'Run HTTP/2 CLI Tests - Linux'
+description: 'Start the HTTP/2 testbed server and run the collection with the CLI in http1, auto and http2 modes on Linux'
+runs:
+  using: 'composite'
+  steps:
+    # The server is started and the tests run in the same step so the server's lifetime does not
+    # depend on whether the runner keeps background processes alive between steps.
+    - name: Start test server and run CLI tests
+      shell: bash
+      run: |
+        set -uo pipefail
+
+        SERVER_DIR="e2e/tests/http2/server"
+        LOG_FILE="${RUNNER_TEMP:-/tmp}/http2-server.log"
+
+        echo "starting HTTP/2 testbed server in background"
+        (cd "$SERVER_DIR" && exec node index.js) > "$LOG_FILE" 2>&1 &
+        SERVER_PID=$!
+        trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+        echo "server started with PID: $SERVER_PID (log: $LOG_FILE)"
+
+        # Wait until the dual listener answers over TLS with our CA (up to 30s).
+        ready=false
+        for attempt in $(seq 1 30); do
+          if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+            echo "server exited during startup:"
+            cat "$LOG_FILE"
+            exit 1
+          fi
+
+          if curl --silent --fail --cacert "$SERVER_DIR/certs/ca.crt" --output /dev/null https://localhost:8443/; then
+            echo "server is ready (attempt $attempt)"
+            ready=true
+            break
+          fi
+
+          sleep 1
+        done
+
+        if [ "$ready" != "true" ]; then
+          echo "server did not become ready within 30s:"
+          cat "$LOG_FILE"
+          exit 1
+        fi
+
+        BRU_CLI="../../../../packages/bruno-cli/bin/bru.js"
+
+        # navigate to HTTP/2 test collection directory
+        cd e2e/tests/http2/collection
+
+        # Each environment carries the protocol it expects, so --env and --http-version must match.
+        # Run every mode even if one fails, then fail the step once at the end.
+        failed=()
+        for mode in http1 auto http2; do
+          echo "=== HTTP version: $mode ==="
+          if ! node "$BRU_CLI" run --env "$mode" --http-version "$mode" \
+            --cacert ../server/certs/ca.crt \
+            --output "junit-$mode.xml" --format junit; then
+            failed+=("$mode")
+          fi
+        done
+
+        if [ "${#failed[@]}" -gt 0 ]; then
+          echo "HTTP/2 CLI tests failed for: ${failed[*]}"
+          exit 1
+        fi

@@ -1,0 +1,27 @@
+info:
+  name: mTLS with client certificate
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{mtls}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("client cert CN bruno-qa-client", function () { expect(res.getBody().tls.clientCertificate.subject).to.equal("bruno-qa-client"); });
+        test("issued by testbed CA", function () { expect(res.getBody().tls.clientCertificate.issuer).to.equal("Bruno HTTP2 Testbed CA"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
