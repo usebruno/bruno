@@ -1,8 +1,8 @@
 import { uuid } from 'utils/common';
 import { utils } from '@usebruno/common';
 
-export const variablesToRaw = (variables) => {
-  return utils.jsonToDotenv(variables);
+export const variablesToRaw = (variables, rawContent) => {
+  return rawContent ? utils.patchDotenv(rawContent, variables) : utils.jsonToDotenv(variables);
 };
 
 export const rawToVariables = (rawContent) => {

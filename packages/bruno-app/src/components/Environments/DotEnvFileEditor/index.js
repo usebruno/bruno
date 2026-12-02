@@ -91,7 +91,7 @@ const DotEnvFileEditor = ({
     if (viewMode !== prevViewMode) {
       if (viewMode === 'raw' && prevViewMode === 'table') {
         const currentVars = formikRef.current.values.filter((v) => v.name && v.name.trim() !== '');
-        const newRawValue = variablesToRaw(currentVars);
+        const newRawValue = variablesToRaw(currentVars, rawContent);
         setRawValue(newRawValue);
       } else if (viewMode === 'table' && prevViewMode === 'raw') {
         const parsedVars = rawToVariables(rawValue);
@@ -103,7 +103,7 @@ const DotEnvFileEditor = ({
       }
       setPrevViewMode(viewMode);
     }
-  }, [viewMode, prevViewMode, rawValue]);
+  }, [viewMode, prevViewMode, rawValue, rawContent]);
 
   const normalizeForComparison = (vars) => {
     return vars

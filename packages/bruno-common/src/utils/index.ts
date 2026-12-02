@@ -36,6 +36,10 @@ export {
 } from './jsonToDotenv';
 
 export {
+  patchDotenv
+} from './patchDotenv';
+
+export {
   parseValueByDataType,
   resolveVariableReference,
   getDataTypeFromValue,

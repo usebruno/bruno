@@ -278,12 +278,13 @@ const useIpcEvents = () => {
     });
 
     const removeDotEnvFileUpdateListener = ipcRenderer.on('main:dotenv-file-update', (val) => {
-      const { type, collectionUid, workspaceUid, filename, variables, exists, processEnvVariables } = val;
+      const { type, collectionUid, workspaceUid, filename, variables, content, exists, processEnvVariables } = val;
 
       if (type === 'collection' && collectionUid) {
         dispatch(setDotEnvVariables({
           collectionUid,
           variables,
+          content,
           exists,
           filename
         }));
@@ -294,6 +295,7 @@ const useIpcEvents = () => {
         dispatch(setWorkspaceDotEnvVariables({
           workspaceUid,
           variables,
+          content,
           exists,
           filename
         }));
