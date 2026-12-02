@@ -43,7 +43,7 @@ const patchHttpParser = () => {
     const flagsForRequest = isMarkedRequest && typeof lenientFlags === 'number'
       ? lenientFlags | HTTPParser.kLenientChunkedLength
       : lenientFlags;
-    return originalInitialize.call(this, type, resource, maxHeaderSize, flagsForRequest, ...rest);
+    return originalInitialize.bind(this)(type, resource, maxHeaderSize, flagsForRequest, ...rest);
   };
 
   isParserPatched = true;
