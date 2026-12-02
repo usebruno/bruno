@@ -67,7 +67,7 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, isDownloadOnl
             <br />
             Current response size: <span className="size-highlight current-size">{formatSize(responseSize)}</span>
             <br />
-            You can increase the maximum response size in <button className="text-link" onClick={openPreferences} data-testid="large-response-open-preferences">Preferences</button> to preview larger responses. Higher limits may impact performance and memory usage.
+            You can configure this limit in <button className="text-link" onClick={openPreferences} data-testid="large-response-open-preferences">Preferences</button>.
           </div>
         </div>
       </div>
@@ -90,11 +90,11 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, isDownloadOnl
           onClick={downloadResponseToFile}
           disabled={!response.dataBuffer && !response.storedRequestUid}
           data-testid="large-response-download"
-          title="Download response to file"
+          title="Save response to file"
           color="secondary"
           size="sm"
         >
-          Save response to file
+          Download
         </Button>
         <Button
           icon={<IconCopy size={18} strokeWidth={1.5} />}
