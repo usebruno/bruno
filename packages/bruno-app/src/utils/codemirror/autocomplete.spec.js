@@ -1062,130 +1062,6 @@ describe('Bruno Autocomplete', () => {
         signal(result, 'close');
         list.remove();
       });
-
-      describe('docs panel placement', () => {
-        let restore;
-
-        const placePanel = ({ viewportWidth = 1024, listBox, rowTop, cursorTop, panelHeight = 200 }) => {
-          const { signal } = jest.requireActual('codemirror');
-          const originalWidth = window.innerWidth;
-          const widthSpy = jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
-          const heightSpy = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(panelHeight);
-          Object.defineProperty(window, 'innerWidth', { value: viewportWidth, configurable: true, writable: true });
-          mockedCodemirror.cursorCoords.mockReturnValueOnce({ left: listBox.left, top: cursorTop, bottom: cursorTop + 20 });
-
-          const result = apiHints('bru.setEnv', ['bru']);
-          const hint = result.list.find((item) => item.text === 'setEnvVar(key, value)');
-          const list = document.createElement('ul');
-          const row = document.createElement('li');
-          list.appendChild(row);
-          document.body.appendChild(list);
-          list.getBoundingClientRect = () => listBox;
-          row.getBoundingClientRect = () => ({ ...listBox, top: rowTop, bottom: rowTop + 24 });
-
-          restore = () => {
-            signal(result, 'close');
-            list.remove();
-            widthSpy.mockRestore();
-            heightSpy.mockRestore();
-            Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true, writable: true });
-            restore = null;
-          };
-
-          signal(result, 'select', hint, row);
-          return document.querySelector('[data-testid="autocomplete-hint-details"]').style;
-        };
-
-        afterEach(() => restore?.());
-
-        it('sits beside the list, level with the row, when there is room on the right', () => {
-          const style = placePanel({ listBox: { left: 100, right: 400, top: 100, bottom: 400 }, rowTop: 150, cursorTop: 76 });
-
-          expect(style.left).toBe('404px');
-          expect(style.top).toBe('150px');
-        });
-
-        it('stacks below a list that opened below the cursor when neither side has room', () => {
-          const style = placePanel({
-            viewportWidth: 600,
-            listBox: { left: 100, right: 500, top: 100, bottom: 400 },
-            rowTop: 150,
-            cursorTop: 76
-          });
-
-          expect(style.left).toBe('100px');
-          expect(style.top).toBe('404px');
-          expect(style.maxHeight).toBe('360px');
-        });
-
-        it('keeps off the cursor\'s side, whatever the docs\' height, even when that side is roomier', () => {
-          const placement = (panelHeight) => {
-            const { top, maxHeight } = placePanel({
-              viewportWidth: 600,
-              listBox: { left: 100, right: 500, top: 300, bottom: 600 },
-              rowTop: 350,
-              cursorTop: 276,
-              panelHeight
-            });
-            restore();
-            return { top, maxHeight };
-          };
-
-          expect(placement(40)).toEqual({ top: '604px', maxHeight: '160px' });
-          expect(placement(250)).toEqual({ top: '604px', maxHeight: '160px' });
-        });
-
-        it('stacks above a list that opened above the cursor', () => {
-          const style = placePanel({
-            viewportWidth: 600,
-            listBox: { left: 100, right: 500, top: 400, bottom: 700 },
-            rowTop: 450,
-            cursorTop: 710
-          });
-
-          expect(style.left).toBe('100px');
-          expect(style.top).toBe('196px');
-          expect(style.maxHeight).toBe('392px');
-        });
-
-        it('stacks above the cursor line when a list below it leaves too little room under it', () => {
-          const style = placePanel({
-            viewportWidth: 600,
-            listBox: { left: 100, right: 500, top: 696, bottom: 726 },
-            rowTop: 696,
-            cursorTop: 676
-          });
-
-          expect(style.left).toBe('100px');
-          expect(style.top).toBe('472px');
-          expect(style.maxHeight).toBe('668px');
-        });
-
-        it('stacks below the cursor line when a list above it leaves too little room over it', () => {
-          const style = placePanel({
-            viewportWidth: 600,
-            listBox: { left: 100, right: 500, top: 10, bottom: 40 },
-            rowTop: 10,
-            cursorTop: 40
-          });
-
-          expect(style.left).toBe('100px');
-          expect(style.top).toBe('64px');
-          expect(style.maxHeight).toBe('700px');
-        });
-
-        it('narrows beside the list, without covering it, when neither the list nor the cursor leaves room to stack', () => {
-          const listBox = { left: 100, right: 500, top: 100, bottom: 700 };
-          const style = placePanel({ viewportWidth: 600, listBox, rowTop: 150, cursorTop: 76 });
-
-          const left = parseFloat(style.left);
-          const right = left + parseFloat(style.width);
-          expect(left >= listBox.right || right <= listBox.left).toBe(true);
-          expect(style.left).toBe('504px');
-          expect(style.width).toBe('92px');
-          expect(style.top).toBe('150px');
-        });
-      });
     });
 
     describe('gRPC hook context', () => {
@@ -2063,8 +1939,9 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keydown', expect.any(Function));
+        expect(mockedCodemirror.on).toHaveBeenCalledWith('endCompletion', expect.any(Function));
         expect(mockedCodemirror.on).toHaveBeenCalledWith('mousedown', expect.any(Function));
-        expect(mockedCodemirror.on).toHaveBeenCalledTimes(3);
+        expect(mockedCodemirror.on).toHaveBeenCalledTimes(4);
       });
 
       it('should not setup mousedown event listener when showHintsOnClick is disabled', () => {
@@ -2076,7 +1953,8 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keydown', expect.any(Function));
-        expect(mockedCodemirror.on).toHaveBeenCalledTimes(2);
+        expect(mockedCodemirror.on).toHaveBeenCalledWith('endCompletion', expect.any(Function));
+        expect(mockedCodemirror.on).toHaveBeenCalledTimes(3);
       });
 
       it('should not setup mousedown event listener when showHintsOnClick is undefined', () => {
@@ -2087,7 +1965,8 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keydown', expect.any(Function));
-        expect(mockedCodemirror.on).toHaveBeenCalledTimes(2);
+        expect(mockedCodemirror.on).toHaveBeenCalledWith('endCompletion', expect.any(Function));
+        expect(mockedCodemirror.on).toHaveBeenCalledTimes(3);
       });
 
       it('should show hints on click when showHintsOnClick is enabled', () => {
@@ -2143,11 +2022,12 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.off).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.off).toHaveBeenCalledWith('keydown', expect.any(Function));
+        expect(mockedCodemirror.off).toHaveBeenCalledWith('endCompletion', expect.any(Function));
         expect(mockedCodemirror.off).toHaveBeenCalledWith('mousedown', expect.any(Function));
-        expect(mockedCodemirror.off).toHaveBeenCalledTimes(3);
+        expect(mockedCodemirror.off).toHaveBeenCalledTimes(4);
       });
 
-      it('should only cleanup keyup and keydown event listeners when showHintsOnClick was disabled', () => {
+      it('should only cleanup keyup, keydown and endCompletion event listeners when showHintsOnClick was disabled', () => {
         const options = {
           getAllVariables: mockGetAllVariables,
           showHintsOnClick: false
@@ -2158,7 +2038,8 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.off).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.off).toHaveBeenCalledWith('keydown', expect.any(Function));
-        expect(mockedCodemirror.off).toHaveBeenCalledTimes(2);
+        expect(mockedCodemirror.off).toHaveBeenCalledWith('endCompletion', expect.any(Function));
+        expect(mockedCodemirror.off).toHaveBeenCalledTimes(3);
       });
 
       it('should show all available hints on click based on showHintsFor configuration', () => {

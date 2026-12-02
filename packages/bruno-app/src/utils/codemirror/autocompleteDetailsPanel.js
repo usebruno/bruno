@@ -1,4 +1,4 @@
-const DETAILS_GAP_PX = 4;
+export const DETAILS_GAP_PX = 4;
 const DETAILS_MIN_STACKED_HEIGHT_PX = 96;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));

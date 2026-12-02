@@ -801,6 +801,10 @@ const renderApiHint = (element, data, completion) => {
   }
 };
 
+const removeApiDetailsPanels = () => {
+  document.querySelectorAll('.CodeMirror-hint-details').forEach((panel) => panel.remove());
+};
+
 /**
  * Shows the docs of the highlighted API hint in a panel beside the hint list, for as long as the
  * list is open. A mousedown on the panel keeps the editor focused, so show-hint doesn't close the
@@ -809,18 +813,11 @@ const renderApiHint = (element, data, completion) => {
  * @param {Object} cm - CodeMirror instance
  */
 const attachApiDetailsPanel = (hintResult, cm) => {
-  let panel = null;
-
-  const hidePanel = () => {
-    panel?.remove();
-    panel = null;
-  };
-
   CodeMirror.on(hintResult, 'select', (completion, row) => {
-    hidePanel();
+    removeApiDetailsPanels();
     if (!completion?.entry || !row?.parentNode) return;
 
-    panel = document.createElement('div');
+    const panel = document.createElement('div');
     panel.className = 'CodeMirror-hint-details';
     panel.setAttribute('data-testid', 'autocomplete-hint-details');
     panel.addEventListener('mousedown', (event) => event.preventDefault());
@@ -828,7 +825,8 @@ const attachApiDetailsPanel = (hintResult, cm) => {
     document.body.appendChild(panel);
     positionDetailsPanel(panel, row, cm.cursorCoords(null, 'window'));
   });
-  CodeMirror.on(hintResult, 'close', hidePanel);
+  CodeMirror.on(hintResult, 'pick', removeApiDetailsPanels);
+  CodeMirror.on(hintResult, 'close', removeApiDetailsPanels);
 };
 
 /**
@@ -1156,6 +1154,7 @@ export const setupAutoComplete = (editor, options = {}) => {
   };
 
   editor.on('keydown', keydownHandler);
+  editor.on('endCompletion', removeApiDetailsPanels);
 
   const clickHandler = (cm) => {
     // Only show hints on click if the option is enabled and there's no active completion
@@ -1181,6 +1180,8 @@ export const setupAutoComplete = (editor, options = {}) => {
     // The dropdown is on `document.body`, outside the editor, and normally closes when the editor blurs.
     // editor that is unmounted while focused (e.g. a modal closing) never blurs, so close it here.
     editor.state.completionActive?.close();
+    editor.off('endCompletion', removeApiDetailsPanels);
+    removeApiDetailsPanels();
     delete editor.brunoTriggerAutocomplete;
   };
 };
