@@ -8,7 +8,8 @@ let isParserPatched = false;
  * Node builds a parser for every response with a bitmask of "lenient" flags and has no public option to turn on
  * just this one (insecureHTTPParser turns on all of them), so we wrap HTTPParser.prototype.initialize from the
  * internal _http_common and add the kLenientChunkedLength bit when the request's agent is marked.
- * Runs once per process; returns false, leaving every request strict, if this Node version lacks what we need.
+ * Patches only on the first call. later calls just return true. If this Node version doesn't have these internals,
+ * nothing is patched and it returns false, so responses with both headers keep failing as they do without these changes.
  */
 const patchHttpParser = () => {
   if (isParserPatched) {
@@ -62,8 +63,8 @@ export const markAgentLenient = (agent) => {
 
   /*
    * RFC 9112 6.3: a response with both headers "ought to be handled as an error", so its connection is closed instead
-   * of going back to the keep-alive pool. keepSocketAlive is the Agent hook for that decision; socket._httpMessage is
-   * the request whose response just ended.
+   * of going back to the keep-alive pool. keepSocketAlive is the Agent hook for that decision.
+   * socket._httpMessage is the request whose response just ended.
    */
   if (typeof agent.keepSocketAlive === 'function') {
     const keepSocketAlive = agent.keepSocketAlive;
