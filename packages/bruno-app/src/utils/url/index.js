@@ -1,5 +1,5 @@
 import { interpolate } from '@usebruno/common';
-import { DEFAULT_SCHEME, hasExplicitScheme } from '@usebruno/common/utils';
+import { DEFAULT_SCHEME, hasExplicitScheme, parseIpv6ZoneUrl, stripOrigin } from '@usebruno/common/utils';
 import { version as appVersion } from '../../../package.json';
 
 /**
@@ -52,10 +52,11 @@ export const parsePathParams = (url) => {
   let paths;
 
   try {
-    uri = new URL(uri);
+    const { normalizedUrl } = parseIpv6ZoneUrl(uri);
+    uri = new URL(normalizedUrl);
     paths = uri.pathname.split('/');
   } catch (e) {
-    paths = uri.split('/');
+    paths = stripOrigin(uri).split('?')[0].split('#')[0].split('/');
   }
 
   // Enhanced: also match :param inside parentheses and/or quotes
@@ -235,15 +236,19 @@ export const interpolateUrlPathParams = (url, params, variables = {}, options = 
   }
 
   let uri;
+  const ipv6ZoneInfo = parseIpv6ZoneUrl(url);
 
   try {
-    uri = new URL(url);
+    uri = new URL(ipv6ZoneInfo.normalizedUrl);
   } catch (error) {
     // if the URL is invalid, return the URL as is
     return url;
   }
 
   const basePath = getInterpolatedBasePath(uri.pathname, params);
+  const origin = ipv6ZoneInfo.hasIpv6ZoneId && ipv6ZoneInfo.hostHeaderWithZone
+    ? `${uri.protocol}//${ipv6ZoneInfo.hostHeaderWithZone}`
+    : uri.origin;
 
-  return `${uri.origin}${basePath}${uri?.search || ''}`;
+  return `${origin}${basePath}${uri?.search || ''}`;
 };

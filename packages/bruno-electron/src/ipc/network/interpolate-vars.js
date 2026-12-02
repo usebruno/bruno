@@ -1,6 +1,6 @@
 const { interpolate } = require('@usebruno/common');
 const { each, forOwn, cloneDeep } = require('lodash');
-const { isFormData, getMediaType } = require('@usebruno/common').utils;
+const { isFormData, getMediaType, parseIpv6ZoneUrl } = require('@usebruno/common').utils;
 const { getUnresolvedVariableCollector } = require('@usebruno/js');
 const { isBinaryRequestBody } = require('../../utils/common');
 
@@ -189,8 +189,9 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
       url = `http://${url}`;
     }
 
+    const ipv6ZoneInfo = parseIpv6ZoneUrl(url);
     try {
-      url = new URL(url);
+      url = new URL(ipv6ZoneInfo.normalizedUrl);
     } catch (e) {
       throw { message: 'Invalid URL format', originalError: e.message };
     }
@@ -237,7 +238,10 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
       .join('');
 
     const trailingSlash = url.pathname.endsWith('/') ? '/' : '';
-    request.url = url.origin + urlPathnameInterpolatedWithPathParams + trailingSlash + urlSearchRaw;
+    const origin = ipv6ZoneInfo.hasIpv6ZoneId && ipv6ZoneInfo.hostHeaderWithZone
+      ? `${url.protocol}//${ipv6ZoneInfo.hostHeaderWithZone}`
+      : url.origin;
+    request.url = origin + urlPathnameInterpolatedWithPathParams + trailingSlash + urlSearchRaw;
   }
 
   if (request.proxy) {

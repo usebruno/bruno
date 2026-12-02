@@ -694,3 +694,20 @@ describe('Url Utils - prependDefaultScheme', () => {
     expect(prependDefaultScheme(url)).toEqual(url);
   });
 });
+
+describe('Url Utils - IPv6 link-local with zone ID', () => {
+  it('parses path params without treating IPv6 zone ID or port as params', () => {
+    expect(parsePathParams('https://[fe80::1%25eth1]:443/api/status')).toEqual([]);
+    expect(parsePathParams('https://[fe80::1%25eth1]:443/users/:userId')).toEqual([
+      { name: 'userId', value: '' }
+    ]);
+  });
+
+  it('interpolates path params while preserving IPv6 zone ID in origin', () => {
+    const result = interpolateUrlPathParams(
+      'https://[fe80::1%25eth1]:443/users/:userId?active=true',
+      [{ name: 'userId', value: '42', type: 'path', enabled: true }]
+    );
+    expect(result).toBe('https://[fe80::1%25eth1]:443/users/42?active=true');
+  });
+});

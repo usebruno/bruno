@@ -1,6 +1,7 @@
 import { default as axios, AxiosRequestConfig, AxiosRequestHeaders, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import http from 'node:http';
 import https from 'node:https';
+import { parseIpv6ZoneUrl } from '@usebruno/common/utils';
 import { addHttp2RetryInterceptor } from '../utils/http2';
 
 /**
@@ -49,6 +50,29 @@ const baseRequestConfig: Partial<AxiosRequestConfig> = {
   }
 };
 
+
+const wrappedZoneAgents = new WeakMap<object, Map<string, any>>();
+
+const wrapAgentForIpv6Zone = (baseAgent: any, isHttps: boolean, ipv6HostWithZone: string) => {
+  const agent = baseAgent || (isHttps ? new https.Agent({ keepAlive: true }) : new http.Agent({ keepAlive: true }));
+  let zoneMap = wrappedZoneAgents.get(agent);
+  if (!zoneMap) {
+    zoneMap = new Map();
+    wrappedZoneAgents.set(agent, zoneMap);
+  }
+  if (zoneMap.has(ipv6HostWithZone)) {
+    return zoneMap.get(ipv6HostWithZone);
+  }
+
+  const zonedAgent = Object.create(agent);
+  const origCreateConnection = agent.createConnection.bind(agent);
+  zonedAgent.createConnection = (options: any, callback?: any) => {
+    return origCreateConnection({ ...options, host: ipv6HostWithZone }, callback);
+  };
+  zoneMap.set(ipv6HostWithZone, zonedAgent);
+  return zonedAgent;
+};
+
 const makeAxiosInstance = (customRequestConfig?: AxiosRequestConfig) => {
   customRequestConfig = customRequestConfig || {};
   const axiosInstance = axios.create({
@@ -73,6 +97,19 @@ const makeAxiosInstance = (customRequestConfig?: AxiosRequestConfig) => {
         config.headers.set(headerName, null);
       });
       delete modConfig.__headersToDelete;
+    }
+
+
+    if (config.url) {
+      const ipv6ZoneInfo = parseIpv6ZoneUrl(config.url);
+      if (ipv6ZoneInfo.hasIpv6ZoneId && ipv6ZoneInfo.ipv6HostWithZone) {
+        config.url = ipv6ZoneInfo.normalizedUrl;
+        if (ipv6ZoneInfo.hostHeaderWithZone && !config.headers.has('Host')) {
+          config.headers.set('Host', ipv6ZoneInfo.hostHeaderWithZone);
+        }
+        config.httpAgent = wrapAgentForIpv6Zone(config.httpAgent, false, ipv6ZoneInfo.ipv6HostWithZone);
+        config.httpsAgent = wrapAgentForIpv6Zone(config.httpsAgent, true, ipv6ZoneInfo.ipv6HostWithZone);
+      }
     }
 
     const modifiedConfig: ModifiedInternalAxiosRequestConfig = {
