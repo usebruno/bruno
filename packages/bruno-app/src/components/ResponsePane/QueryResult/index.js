@@ -1,6 +1,8 @@
 import { debounce } from 'lodash';
 import { useTheme } from 'providers/Theme/index';
 import React, { useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
+import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
 import { formatResponse, getContentType } from 'utils/common';
 import { getDefaultResponseFormat, detectContentTypeFromBase64 } from 'utils/response';
 import LargeResponseWarning from '../LargeResponseWarning';
@@ -122,7 +124,9 @@ const QueryResult = ({
     return 0;
   }, [dataBuffer, item.response]);
 
-  const isLargeResponse = responseSize > 10 * 1024 * 1024; // 10 MB
+  const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
+  const isLargeResponse = responseSize > maxPreviewSizeMB * 1024 * 1024;
+  const isDownloadOnly = (!data && !dataBuffer) || responseSize > MAX_PREVIEW_SIZE_LIMIT_MB * 1024 * 1024;
 
   const detectedContentType = useMemo(() => {
     return detectContentTypeFromBase64(dataBuffer);
@@ -197,7 +201,9 @@ const QueryResult = ({
       ) : isLargeResponse && !showLargeResponse ? (
         <LargeResponseWarning
           item={item}
+          collectionUid={collection?.uid}
           responseSize={responseSize}
+          isDownloadOnly={isDownloadOnly}
           onRevealResponse={() => setShowLargeResponse(true)}
         />
       ) : (
