@@ -117,6 +117,15 @@ describe('ModalShell', () => {
     expect(title.parentElement).toContainElement(screen.getByTestId('my-computer-subtitle'));
   });
 
+  it('titles the Git page Clone from Git with its subtitle, keeping Git as the menu label', () => {
+    renderShell(OPEN_COLLECTION_PAGE.GIT);
+
+    const title = screen.getByTestId('open-collection-page-title');
+    expect(title).toHaveTextContent(/^Clone from Git$/);
+    expect(title.parentElement).toHaveTextContent('Collections hosted in your GitHub repos or any remote repos');
+    expect(screen.getByTestId('open-collection-menu-item-git')).toHaveTextContent(/^Git$/);
+  });
+
   describe('Locations, a page under My computer', () => {
     const renderMyComputer = (page = OPEN_COLLECTION_PAGE.MY_COMPUTER) => {
       const store = createStore({ isOpen: true, page, myComputer: { ...closedState.myComputer, status: 'done', locations: [] } });

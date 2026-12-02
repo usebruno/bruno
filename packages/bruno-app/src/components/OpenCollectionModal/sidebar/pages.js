@@ -71,8 +71,8 @@ export const OPEN_COLLECTION_PAGES = [
   {
     id: OPEN_COLLECTION_PAGE.GIT,
     label: 'Git',
-    title: 'Git',
-    description: 'Clone a Git repository and open its collections',
+    title: 'Clone from Git',
+    description: 'Collections hosted in your GitHub repos or any remote repos',
     icon: IconBrandGit,
     group: 'sources',
     component: GitPage,
