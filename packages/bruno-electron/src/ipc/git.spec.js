@@ -90,6 +90,13 @@ describe('handleCloneGitRepository', () => {
     expect(cloneGitRepository.mock.calls[0][1]).toHaveProperty('sshKeyName', 'id_ed25519');
   });
 
+  it('rejects a url that git would read as a command option, before creating the folder', async () => {
+    await expect(handleCloneGitRepository({}, { url: '  --template=/tmp/hooks', path: '/tmp/repo', processUid: 'p1' }))
+      .rejects.toThrow('Repository URL is not valid');
+    expect(createDirectory).not.toHaveBeenCalled();
+    expect(cloneGitRepository).not.toHaveBeenCalled();
+  });
+
   it('removes the created folder when the clone fails', async () => {
     cloneGitRepository.mockRejectedValue(new Error('clone failed'));
 

@@ -182,6 +182,35 @@ describe('collection actions', () => {
 
       await expect(findCollectionsInClonedRepository('/repos/api')()).rejects.toThrow('disk failure');
     });
+
+    it.each(['not-found', 'no-access', 'not-a-folder', 'unreadable'])(
+      'fails when the cloned repository folder is %s',
+      async (status) => {
+        window.ipcRenderer.invoke.mockResolvedValue({
+          folders: [{ path: '/repos/api', status, collectionPaths: [], importableFiles: [] }],
+          collections: [],
+          brokenCollectionPaths: [],
+          unreadableFolderCount: 0,
+          stoppedEarly: false
+        });
+
+        await expect(findCollectionsInClonedRepository('/repos/api')()).rejects.toThrow(
+          `Unable to read cloned repository (${status})`
+        );
+      }
+    );
+
+    it('returns an empty list when the cloned repository folder is readable but has no collections', async () => {
+      window.ipcRenderer.invoke.mockResolvedValue({
+        folders: [{ path: '/repos/api', status: 'folder', collectionPaths: [], importableFiles: [] }],
+        collections: [],
+        brokenCollectionPaths: [],
+        unreadableFolderCount: 0,
+        stoppedEarly: false
+      });
+
+      await expect(findCollectionsInClonedRepository('/repos/api')()).resolves.toEqual({ items: [], skippedItems: [] });
+    });
   });
 
   describe('revealItemInSidebar', () => {

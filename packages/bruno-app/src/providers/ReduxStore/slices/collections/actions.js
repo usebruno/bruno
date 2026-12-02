@@ -3871,12 +3871,18 @@ export const scanForBrunoFiles = (dir) => (dispatch, getState) => {
   });
 };
 
+const UNREADABLE_FOLDER_STATUSES = ['not-found', 'no-access', 'not-a-folder', 'unreadable'];
+
 export const findCollectionsInClonedRepository = (dir) => async () => {
   const result = await callIpc('renderer:collection-search:find-in-folders', {
     requestId: uuid(),
     paths: [dir],
     wholeRepository: true
   });
+  const rootStatus = result.folders?.[0]?.status;
+  if (UNREADABLE_FOLDER_STATUSES.includes(rootStatus)) {
+    throw new Error(`Unable to read cloned repository (${rootStatus})`);
+  }
   return {
     items: result.collections
       .map(({ path: pathname, name }) => ({ pathname, name }))
