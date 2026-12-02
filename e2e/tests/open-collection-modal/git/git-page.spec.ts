@@ -13,7 +13,7 @@ import {
 import { serveGitRepository } from '../../../servers';
 import { buildCommonLocators, closeAllCollections } from '../../../pages';
 import { buildToastLocators } from '../../../pages/app-shell/toast';
-import { buildOpenCollectionModalLocators } from '../../../pages/open-collection/modal';
+import { buildOpenCollectionModalLocators } from '../../../pages/open-collection-modal/shell';
 import {
   buildGitPageLocators,
   openGitPage,
@@ -27,7 +27,7 @@ import {
   getCollectionListAndSkippedWarningEdges,
   countCollectionRowsInView,
   getFormFieldHeights
-} from '../../../pages/open-collection/git-page';
+} from '../../../pages/open-collection-modal/git-page';
 
 const initUserDataPath = path.join(__dirname, 'init-user-data');
 const COLLECTION_COUNT = 30;
@@ -167,7 +167,7 @@ test.describe('Git page', () => {
 
       await test.step('Recents opens while the clone runs', async () => {
         await modal.menuItem('recents').click();
-        await expect(modal.page('recents')).toBeVisible();
+        await expect(modal.pageView('recents')).toBeVisible();
         await expect(modal.menuItemSpinner('git')).toBeVisible();
       });
 
@@ -426,7 +426,7 @@ test.describe('Git page', () => {
 
       await modal.menuItem('recents').click();
 
-      await expect(modal.page('recents')).toBeVisible();
+      await expect(modal.pageView('recents')).toBeVisible();
       await expect(gitPage.branchList()).toBeHidden();
     } finally {
       await closeElectronApp(app);

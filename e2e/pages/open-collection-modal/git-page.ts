@@ -1,6 +1,5 @@
 import { Locator, Page, test } from '../../playwright';
-import { buildOpenCollectionModalLocators } from './modal';
-import { showOpenCollectionModal } from '../open-collection-modal/shell';
+import { buildOpenCollectionModalLocators, showOpenCollectionModal } from './shell';
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
