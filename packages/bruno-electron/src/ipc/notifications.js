@@ -1,6 +1,5 @@
 require('dotenv').config();
 const { ipcMain } = require('electron');
-const fetch = require('node-fetch');
 
 const fetchNotifications = async () => {
   const url = process.env.BRUNO_INFO_ENDPOINT || 'https://appinfo.usebruno.com';
