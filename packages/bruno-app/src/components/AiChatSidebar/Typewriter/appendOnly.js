@@ -75,6 +75,7 @@ const startBlock = (host, state, kind) => {
   state.block = { kind, element, inline };
   state.stack = [];
   state.softBreak = false;
+  state.pendingStar = false;
 };
 
 const endBlock = (state) => {
@@ -147,6 +148,11 @@ const feed = (host, state, char, batch) => {
       state.atLineStart = false;
       for (const c of pending) emitText(host, state, c, batch);
     }
+    if (state.pendingStar && state.block) {
+      state.pendingStar = false;
+      if (state.stack.some((entry) => entry.kind === 'em')) toggleInline(host, state, 'em');
+      else appendChar(container(state), '*', batch);
+    }
     if (state.block && /^h\d$/.test(state.block.kind)) {
       endBlock(state);
     } else {
@@ -190,7 +196,9 @@ export const renderAppendOnly = (host, state, text, showCaret) => {
     animate = false;
   }
   const added = text.slice(state.consumed.length);
-  const batch = { index: 0, animate: animate && Array.from(added).length <= MAX_ANIMATED_BATCH };
+  const view = doc.defaultView;
+  const reduceMotion = Boolean(view && typeof view.matchMedia === 'function' && view.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const batch = { index: 0, animate: animate && !reduceMotion && Array.from(added).length <= MAX_ANIMATED_BATCH };
   for (const char of added) feed(host, state, char, batch);
   state.consumed = text;
 

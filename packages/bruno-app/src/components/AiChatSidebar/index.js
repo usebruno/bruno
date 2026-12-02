@@ -216,6 +216,9 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   // Whether to follow the newest content: stops when the user scrolls up, resumes near the bottom.
   const isNearBottomRef = useRef(true);
   const lastUserScrollRef = useRef(0);
+  const lastScrollTopRef = useRef(null);
+  const pointerDownRef = useRef(false);
+  const lastUserScrollDirectionRef = useRef(0);
   const textareaRef = useRef(null);
   const wasLoadingRef = useRef(false);
   const messageCountRef = useRef(0);
@@ -473,13 +476,57 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   // Only the user's own scrolling changes "follow"; position changes caused by content resizing do not.
   const handleMessagesScroll = useCallback(() => {
     const el = messagesContainerRef.current;
-    if (!el || Date.now() - lastUserScrollRef.current > 300) return;
-    isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    if (!el) return;
+
+    const previousScrollTop = lastScrollTopRef.current;
+    const currentScrollTop = el.scrollTop;
+    const movedUp = previousScrollTop != null && currentScrollTop < previousScrollTop;
+    lastScrollTopRef.current = currentScrollTop;
+
+    const isUserScrolling = pointerDownRef.current || Date.now() - lastUserScrollRef.current <= 300;
+    if (!isUserScrolling) return;
+
+    if (movedUp) {
+      isNearBottomRef.current = false;
+      return;
+    }
+
+    const atBottom = el.scrollHeight - currentScrollTop - el.clientHeight < 24;
+    if (!atBottom) return;
+
+    // Content growth / the typewriter glide can scroll down inside the 300ms
+    // user-input window. Only resume following when the user is actively
+    // dragging or the last wheel input was downward.
+    if (pointerDownRef.current || lastUserScrollDirectionRef.current > 0) {
+      isNearBottomRef.current = true;
+    }
   }, []);
 
   const handleMessagesUserScroll = useCallback((e) => {
     lastUserScrollRef.current = Date.now();
-    if (e.deltaY < 0) isNearBottomRef.current = false;
+    const el = messagesContainerRef.current;
+    if (el) lastScrollTopRef.current = el.scrollTop;
+
+    if (typeof e.deltaY === 'number') {
+      lastUserScrollDirectionRef.current = e.deltaY < 0 ? -1 : e.deltaY > 0 ? 1 : 0;
+      if (e.deltaY < 0) isNearBottomRef.current = false;
+      return;
+    }
+
+    // Touch direction is resolved from scrollTop changes in handleMessagesScroll.
+    lastUserScrollDirectionRef.current = 0;
+  }, []);
+
+  useEffect(() => {
+    const handlePointerRelease = () => {
+      pointerDownRef.current = false;
+    };
+    document.addEventListener('pointerup', handlePointerRelease);
+    document.addEventListener('pointercancel', handlePointerRelease);
+    return () => {
+      document.removeEventListener('pointerup', handlePointerRelease);
+      document.removeEventListener('pointercancel', handlePointerRelease);
+    };
   }, []);
 
   useEffect(() => {
@@ -759,7 +806,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     const fullTimeline = buildMessageTimeline(content, activities);
 
     return (
-      <div key={index} className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}>
+      <div key={`${activeTabUid}:${index}`} className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}>
         <div className="message-content">
           {isUser ? content : (
             <TypewriterMessage
@@ -984,7 +1031,18 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
           </div>
         </div>
 
-        <div className="ai-sidebar-messages" ref={messagesContainerRef} onScroll={handleMessagesScroll} onWheel={handleMessagesUserScroll} onTouchMove={handleMessagesUserScroll}>
+        <div
+          className="ai-sidebar-messages"
+          ref={messagesContainerRef}
+          onScroll={handleMessagesScroll}
+          onWheel={handleMessagesUserScroll}
+          onTouchMove={handleMessagesUserScroll}
+          onPointerDown={() => {
+            pointerDownRef.current = true;
+            const el = messagesContainerRef.current;
+            if (el) lastScrollTopRef.current = el.scrollTop;
+          }}
+        >
           {messages.length === 0 ? renderEmptyState() : (
             <>
               {messages.map(renderMessage)}

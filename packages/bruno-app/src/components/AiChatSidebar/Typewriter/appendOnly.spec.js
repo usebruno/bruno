@@ -54,6 +54,33 @@ describe('renderAppendOnly', () => {
     expect(ctx.host.querySelector('strong').textContent).toBe('bo');
   });
 
+  it('keeps a lone star literal across a line break', () => {
+    const ctx = setup();
+    render(ctx, 'a *\nb');
+    expect(ctx.host.textContent).toBe('a *b');
+    expect(ctx.host.querySelector('em')).toBeNull();
+    expect(ctx.host.querySelector('br')).not.toBeNull();
+  });
+
+  it('closes italic emphasis before a line break after the closing star', () => {
+    const ctx = setup();
+    render(ctx, '*italic*\nnext');
+    expect(ctx.host.querySelector('em').textContent).toBe('italic');
+    expect(ctx.host.querySelector('em br')).toBeNull();
+    expect(ctx.host.querySelector('p > br')).not.toBeNull();
+    expect(ctx.host.textContent).toBe('italicnext');
+  });
+
+  it('does not carry a pending star into the next list item', () => {
+    const ctx = setup();
+    render(ctx, '- item *\n- next');
+    const items = ctx.host.querySelectorAll('ul > li');
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toBe('item *');
+    expect(items[1].textContent).toBe('next');
+    expect(ctx.host.querySelector('li em')).toBeNull();
+  });
+
   it('gives Han characters the hz class, only fades other characters in, and leaves whitespace unwrapped', () => {
     const ctx = setup();
     render(ctx, '好a 1');
