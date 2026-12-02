@@ -93,6 +93,14 @@ const removeEntryEdit = (content: string, entry: DotenvEntry): Edit => {
   return { start, end: content.length, replacement: '' };
 };
 
+export const parseDotenv = (content: string): Record<string, string> => {
+  const parsed: Record<string, string> = {};
+  findEntries(content.replace(/\r\n?/g, '\n')).forEach((entry) => {
+    parsed[entry.name] = parseDotenvValue(entry.rawValue);
+  });
+  return parsed;
+};
+
 export const patchDotenv = (content: string, variables: DotenvVariable[]): string => {
   const eol = content.includes('\r\n') ? '\r\n' : '\n';
   const normalized = content.replace(/\r\n?/g, '\n');

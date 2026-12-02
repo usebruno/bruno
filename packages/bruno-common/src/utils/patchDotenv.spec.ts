@@ -1,4 +1,4 @@
-import { patchDotenv } from './patchDotenv';
+import { parseDotenv, patchDotenv } from './patchDotenv';
 import * as dotenv from 'dotenv';
 
 const parse = (content: string): Record<string, string> => dotenv.parse(Buffer.from(content));
@@ -170,5 +170,24 @@ describe('patchDotenv', () => {
     const variables = sampleVariables().map((v) => ({ ...v, value: `${v.value}-x` }));
     const expected = Object.fromEntries(variables.map((v) => [v.name, v.value]));
     expect(parse(patchDotenv(sample, variables))).toEqual(expected);
+  });
+});
+
+describe('parseDotenv', () => {
+  test('it should load the same values as dotenv', () => {
+    expect(parseDotenv(sample)).toEqual(parse(sample));
+  });
+
+  test('it should leave inline comments out of the value', () => {
+    expect(parseDotenv('A=abc # comment')).toEqual({ A: 'abc' });
+  });
+
+  test('it should read multiline values, export and spaces around =', () => {
+    const content = 'MULTILINE="first\nsecond"\nexport EXPORTED=1\nSPACED = value';
+    expect(parseDotenv(content)).toEqual({ MULTILINE: 'first\nsecond', EXPORTED: '1', SPACED: 'value' });
+  });
+
+  test('it should read CRLF content', () => {
+    expect(parseDotenv('A=1\r\nB="x\r\ny"\r\n')).toEqual(parse('A=1\r\nB="x\r\ny"\r\n'));
   });
 });
