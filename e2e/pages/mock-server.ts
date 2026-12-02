@@ -1,4 +1,5 @@
-import { test, Page, Locator } from '../playwright';
+import { test, expect, Page, Locator, ElectronApplication } from '../playwright';
+import { stubOpenDirectoryDialog } from '../utils/stubs';
 
 // Locators for the Mock Server dashboard, routes table, request log, and related modals.
 export const buildMockServerLocators = (page: Page) => ({
@@ -33,6 +34,18 @@ export const buildMockServerLocators = (page: Page) => ({
   responseEditBtn: () => page.getByTestId('mock-response-edit-btn'),
   responseSaveBtn: () => page.getByTestId('mock-response-save-btn'),
   responseCancelBtn: () => page.getByTestId('mock-response-cancel-btn'),
+  responseDeleteBtn: () => page.getByTestId('mock-response-delete-btn'),
+  deleteResponseModal: () => page.getByTestId('delete-mock-response-modal'),
+  deleteResponseSubmit: () => page.getByTestId('delete-mock-response-modal-submit-btn'),
+  deleteResponseCancel: () => page.getByTestId('delete-mock-response-modal').getByRole('button', { name: 'Cancel' }),
+  rulesEmptyState: () => page.getByTestId('mock-response-rules-empty'),
+  rulesAddBtn: () => page.getByTestId('mock-response-add-rule-btn'),
+  rulesLearnMore: () => page.getByTestId('mock-response-rules-learn-more'),
+  rulesTable: () => page.getByTestId('mock-response-rules-table'),
+  demoRequestTab: () => page.getByTestId('tab-demo-request'),
+  tryStartServerBtn: () => page.getByTestId('mock-response-start-server-btn'),
+  tryOptionsBtn: () => page.getByTestId('mock-response-try-options-btn'),
+  sourcePath: () => page.getByTestId('mock-server-source-path'),
 
   syncExamplesBtn: () => page.getByTestId('mock-response-sync-examples-btn'),
   syncExamplesModal: () => page.getByTestId('sync-mock-examples-modal'),
@@ -56,6 +69,11 @@ export const buildMockServerLocators = (page: Page) => ({
   specSelect: () => page.getByTestId('mock-server-spec-select'),
   specSelectedOption: () => page.getByTestId('mock-server-spec-select').locator('option:checked'),
   specOption: (name: string) => page.getByTestId('mock-server-spec-select').locator('option').filter({ hasText: name }),
+  specBrowseBtn: () => page.getByTestId('mock-server-spec-browse-btn'),
+  syncSpecBtn: () => page.getByTestId('mock-response-sync-spec-btn'),
+  syncSpecSubmit: () => page.getByTestId('mock-response-sync-spec-modal-submit-btn'),
+  syncSpecMissingFileError: (specPath: string) =>
+    page.getByText(`File does not exist at "${specPath}". Please check the selected file and retry.`),
   settingsBtn: () => page.getByTestId('mock-server-settings-btn'),
   sidebarItem: (name: string) => page.locator('.mock-server-item').filter({ hasText: name }),
   sidebarSection: () => page.locator('.sidebar-section').filter({ hasText: 'Mock Servers' }),
@@ -184,5 +202,25 @@ export const openMockServerSettings = async (page: Page, serverName: string) => 
     await openMockServerFromSidebar(page, serverName);
     await ms.settingsBtn().click();
     await ms.nameInput().waitFor({ state: 'visible', timeout: 10000 });
+  });
+};
+
+// Create a spec-backed mock server by browsing for the spec file from the create modal.
+export const createMockServerFromSpecFile = async (
+  page: Page,
+  electronApp: ElectronApplication,
+  serverName: string,
+  specPath: string
+) => {
+  await test.step(`Create mock server "${serverName}" from spec file ${specPath}`, async () => {
+    const ms = buildMockServerLocators(page);
+    await openCreateMockServerModal(page);
+    await ms.nameInput().fill(serverName);
+    await ms.sourceSpecRadio().check();
+    await stubOpenDirectoryDialog(electronApp, [specPath]);
+    await ms.specBrowseBtn().click();
+    await expect(ms.specSelect()).toHaveValue(specPath, { timeout: 10000 });
+    await ms.modalSubmit().click();
+    await ms.dashboard().waitFor({ state: 'visible', timeout: 10000 });
   });
 };
