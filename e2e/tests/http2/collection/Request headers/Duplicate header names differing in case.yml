@@ -1,0 +1,34 @@
+info:
+  name: Duplicate header names differing in case
+  type: http
+  seq: 7
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  headers:
+    - name: X-Dup
+      value: first
+    - name: x-dup
+      value: second
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("x-dup present (observed: see console)", function () {
+          console.log("x-dup over HTTP/" + res.getBody().protocol + " = " + JSON.stringify(res.getBody().headers["x-dup"]));
+          expect(res.getBody().headers["x-dup"]).to.exist;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -278,8 +278,8 @@ jobs:
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
 
-      - name: Setup HTTP/2 Testbed Certificates
-        uses: ./.github/actions/http2/linux/setup-certs
+      - name: Setup HTTP/2 Testbed
+        uses: ./.github/actions/http2/linux/setup-testbed
 
       - name: Run HTTP/2 CLI Tests
         uses: ./.github/actions/http2/linux/run-cli-tests

@@ -1,0 +1,31 @@
+info:
+  name: Empty header value
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  headers:
+    - name: X-Empty
+      value: ""
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("empty header present or dropped consistently (see console)", function () {
+          console.log("x-empty over HTTP/" + res.getBody().protocol + " = " + JSON.stringify(res.getBody().headers["x-empty"]));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

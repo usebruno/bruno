@@ -1,0 +1,21 @@
+info:
+  name: Multiple Set-Cookie headers in one response
+  type: http
+  seq: 7
+
+http:
+  method: GET
+  url: "{{dual}}/headers/multi"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

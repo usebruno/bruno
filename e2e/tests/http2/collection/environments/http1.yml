@@ -5,3 +5,5 @@ variables:
     value: http1
   - name: expectDual
     value: '1.1'
+  - name: expectH2only
+    value: fail
