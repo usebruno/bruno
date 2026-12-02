@@ -150,6 +150,23 @@ describe('openCollectionModal slice', () => {
     expect(reducer(initialState, folderNoteDismissed())).toEqual(initialState);
   });
 
+  it.each([
+    ['showOpenCollectionPage', () => showOpenCollectionPage(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)],
+    ['folderNoteDismissed', () => folderNoteDismissed()]
+  ])('%s drops a found list without collections together with its note', (_name, action) => {
+    const emptyWorkspace = {
+      ...listResult,
+      collections: [],
+      note: { tone: 'info', text: 'team is a Bruno workspace, not a collection.', workspacePath: '/work/team' }
+    };
+    const found = applyActions([
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'team' }),
+      folderSearchFinished({ searchId: 'search-1', result: emptyWorkspace })
+    ]);
+
+    expect(reducer(found, action()).chooseFolder.result).toBeNull();
+  });
+
   describe('folderResultAddedToSearch', () => {
     const found = [
       folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),

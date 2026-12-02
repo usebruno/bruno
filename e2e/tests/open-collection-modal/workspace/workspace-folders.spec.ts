@@ -92,7 +92,7 @@ test.describe('Open collection modal: workspace folders and exports', () => {
 
     await test.step('Verify the selected folder page says no collections were found and the note says the folder is a workspace', async () => {
       await expect(openCollectionModal.pageTitle()).toHaveText('Selected folder');
-      await expect(chooseFolder.emptyState()).toContainText('No collections found in this folder');
+      await expect(chooseFolder.emptyStateTitle()).toHaveText('No collections found in this folder');
       await expect(chooseFolder.dropZone()).toHaveCount(0);
       await expect(openCollectionModal.note()).toContainText('Team Workspace is a Bruno workspace, not a collection.');
       await expect(openCollectionModal.noteActionButton()).toHaveText('Open workspace');
@@ -105,6 +105,38 @@ test.describe('Open collection modal: workspace folders and exports', () => {
     await test.step('Verify the workspace is open', async () => {
       await expect(openCollectionModal.root()).toBeHidden();
       await expect(buildTitleBarLocators(page).activeWorkspaceName()).toHaveText('Team Workspace');
+    });
+  });
+
+  test('goes back to the drop zone once the note of a picked workspace without collections is gone', async ({ createTmpDir }) => {
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const chooseFolder = buildChooseFolderLocators(page);
+    const workspacePath = writeWorkspace(path.join(await createTmpDir('empty-workspace-note'), 'Team Workspace'), 'Team Workspace');
+
+    await chooseFolders(page, app, [workspacePath]);
+
+    await test.step('Dismiss the note', async () => {
+      await expect(chooseFolder.emptyStateTitle()).toHaveText('No collections found in this folder');
+      await openCollectionModal.noteDismissButton().click();
+    });
+
+    await test.step('Verify the drop zone is back with focus on choose folders', async () => {
+      await expect(chooseFolder.emptyState()).toHaveCount(0);
+      await expect(chooseFolder.dropZone()).toBeVisible();
+      await expect(chooseFolder.chooseLink()).toBeFocused();
+    });
+
+    await chooseFolders(page, app, [workspacePath]);
+
+    await test.step('Go to Recents and back to Choose folder', async () => {
+      await expect(chooseFolder.emptyStateTitle()).toBeVisible();
+      await openCollectionModal.menuItem('recents').click();
+      await openCollectionModal.menuItem('choose-folder').click();
+    });
+
+    await test.step('Verify the drop zone is back', async () => {
+      await expect(chooseFolder.emptyState()).toHaveCount(0);
+      await expect(chooseFolder.dropZone()).toBeVisible();
     });
   });
 

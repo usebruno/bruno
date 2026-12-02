@@ -36,55 +36,61 @@ const ChooseFolderPage = () => {
   const pickFolders = () => dispatch(pickCollectionFolders());
   const isSearching = status === 'searching';
 
+  const renderContent = () => {
+    if (result?.type !== 'list') {
+      return (
+        <div className="choose-folder-start">
+          <DropZone
+            icon={IconFolder}
+            title="Drop Bruno collection folders here"
+            hint={(
+              <>
+                Bruno Collection folder has <code>opencollection.yml</code> or <code>bruno.json</code> at the root
+              </>
+            )}
+            shortcut={chooseFolderShortcut}
+            data-testid="choose-folder-drop-zone"
+          >
+            Or{' '}
+            <button
+              ref={focusWhenFocusIsLost}
+              type="button"
+              className="text-link hover:underline whitespace-nowrap"
+              onClick={pickFolders}
+              data-testid="choose-folder-choose-link"
+            >
+              choose folders
+            </button>
+          </DropZone>
+        </div>
+      );
+    }
+    if (foundCollections.length === 0) {
+      return <EmptyState icon={IconFolder} title="No collections found in this folder" data-testid="choose-folder-empty" />;
+    }
+    return (
+      <CollectionList
+        key={result.id}
+        collections={foundCollections}
+        openPathKeys={openPathKeys}
+        homePath={homePath}
+        hiddenPathKeys={openPathKeys}
+        initialSelectedPaths={result.preselect}
+        searchPlaceholder={`Search ${countOf(foundCollections.length, 'collection')}`}
+        autoFocusSearch={false}
+        showSelectAll
+        testIdPrefix="choose-folder"
+        onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
+        onSwitch={(collectionPath) => dispatch(switchToCollection(collectionPath))}
+        onCancel={() => dispatch(closeOpenCollectionModal())}
+      />
+    );
+  };
+
   return (
     <StyledWrapper>
       <div className="choose-folder-content" inert={isSearching}>
-        {result?.type === 'list' ? (
-          foundCollections.length > 0 ? (
-            <CollectionList
-              key={result.id}
-              collections={foundCollections}
-              openPathKeys={openPathKeys}
-              homePath={homePath}
-              hiddenPathKeys={openPathKeys}
-              initialSelectedPaths={result.preselect}
-              searchPlaceholder={`Search ${countOf(foundCollections.length, 'collection')}`}
-              autoFocusSearch={false}
-              showSelectAll
-              testIdPrefix="choose-folder"
-              onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
-              onSwitch={(collectionPath) => dispatch(switchToCollection(collectionPath))}
-              onCancel={() => dispatch(closeOpenCollectionModal())}
-            />
-          ) : (
-            <EmptyState icon={IconFolder} title="No collections found in this folder" data-testid="choose-folder-empty" />
-          )
-        ) : (
-          <div className="choose-folder-start">
-            <DropZone
-              icon={IconFolder}
-              title="Drop Bruno collection folders here"
-              hint={(
-                <>
-                  Bruno Collection folder has <code>opencollection.yml</code> or <code>bruno.json</code> at the root
-                </>
-              )}
-              shortcut={chooseFolderShortcut}
-              data-testid="choose-folder-drop-zone"
-            >
-              Or{' '}
-              <button
-                ref={focusWhenFocusIsLost}
-                type="button"
-                className="text-link hover:underline whitespace-nowrap"
-                onClick={pickFolders}
-                data-testid="choose-folder-choose-link"
-              >
-                choose folders
-              </button>
-            </DropZone>
-          </div>
-        )}
+        {renderContent()}
       </div>
 
       {isSearching && (

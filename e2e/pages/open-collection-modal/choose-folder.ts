@@ -4,13 +4,18 @@ import { mockBrowseFiles } from '../request/body';
 import { buildCollectionListLocators } from './collection-list';
 import { buildOpenCollectionModalLocators, showOpenCollectionModal } from './shell';
 
-export const buildChooseFolderLocators = (page: Page) => ({
-  ...buildCollectionListLocators(page, 'choose-folder'),
-  dropZone: () => page.getByTestId('choose-folder-drop-zone'),
-  chooseLink: () => page.getByTestId('choose-folder-choose-link'),
-  shortcut: () => page.getByTestId('choose-folder-drop-zone-shortcut'),
-  emptyState: () => page.getByTestId('choose-folder-empty')
-});
+export const buildChooseFolderLocators = (page: Page) => {
+  const emptyState = () => page.getByTestId('choose-folder-empty');
+
+  return {
+    ...buildCollectionListLocators(page, 'choose-folder'),
+    dropZone: () => page.getByTestId('choose-folder-drop-zone'),
+    chooseLink: () => page.getByTestId('choose-folder-choose-link'),
+    shortcut: () => page.getByTestId('choose-folder-drop-zone-shortcut'),
+    emptyState,
+    emptyStateTitle: () => emptyState().getByRole('heading')
+  };
+};
 
 export const chooseFolders = async (page: Page, electronApp: ElectronApplication, folderPaths: string[]) => {
   await test.step(`Choose folders "${folderPaths.map((folderPath) => path.basename(folderPath)).join('", "')}"`, async () => {

@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const fsPromises = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
@@ -15,6 +16,7 @@ describe('workspace detection', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
@@ -41,6 +43,13 @@ describe('workspace detection', () => {
       ['has a valid workspace.yml over 1 MB', `${WORKSPACE_YML}#${'x'.repeat(1024 * 1024)}\n`]
     ])('does not treat a folder that %s as a workspace', async (_description, content) => {
       const folderPath = content === null ? tempDir : folderWithWorkspaceFile(content);
+
+      expect(await isWorkspaceFolder(folderPath)).toBe(false);
+    });
+
+    it('reads at most 1 MB of a workspace.yml whatever size it reports', async () => {
+      const folderPath = folderWithWorkspaceFile(`${WORKSPACE_YML}#${'x'.repeat(1024 * 1024)}\n`);
+      jest.spyOn(fsPromises, 'stat').mockResolvedValue({ isFile: () => true, size: 0 });
 
       expect(await isWorkspaceFolder(folderPath)).toBe(false);
     });

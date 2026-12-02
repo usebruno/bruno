@@ -74,21 +74,20 @@ const decideOutcome = (searchResult, openPathKeys) => {
   if (folders.length === 1) {
     const [folder] = folders;
     const name = getFolderName(folder.path);
+    const listFolder = (leadText, actionTarget) => showList({
+      collections: toRows(folder.collectionPaths),
+      folders: [folder.path],
+      preselect: [],
+      tone: searchTone,
+      text: sentences(leadText, brokenText, describeMissing('it')),
+      actionTarget
+    });
 
     if (folder.status === 'workspace') {
-      const text = sentences(
+      return listFolder(
         folder.collectionPaths.length > 0 ? `These collections are part of the ${describeWorkspace(name)}.` : `${name} is a Bruno workspace, not a collection.`,
-        brokenText,
-        describeMissing('it')
+        { workspacePath: folder.path }
       );
-      return showList({
-        collections: toRows(folder.collectionPaths),
-        folders: [folder.path],
-        preselect: [],
-        tone: searchTone,
-        text,
-        actionTarget: { workspacePath: folder.path }
-      });
     }
 
     if (FOLDER_PROBLEMS[folder.status]) {
@@ -110,10 +109,9 @@ const decideOutcome = (searchResult, openPathKeys) => {
         const zipFiles = folder.importableFiles.filter((file) => file.format === 'zip');
         return { type: 'import', files: exportFiles, skippedText: sentences(describeSkippedZips(zipFiles), describeMissing(name)) };
       }
-      const tone = missingText ? 'warning' : 'info';
       if (folder.importableFiles.length > 0) {
         const [zipFile] = folder.importableFiles;
-        return showMessage(tone, sentences(
+        return showMessage(missingText ? 'warning' : 'info', sentences(
           `${name} isn’t a collection, but it has an importable file in it (${zipFile.name}). That needs importing, not opening.`,
           missingText
         ), { importFile: zipFile });
@@ -121,17 +119,7 @@ const decideOutcome = (searchResult, openPathKeys) => {
       return showMessage('danger', sentences(`${name} isn’t a Bruno collection.`, COLLECTION_FOLDER_HINT, missingText));
     }
 
-    return showList({
-      collections: toRows(folder.collectionPaths),
-      folders: [folder.path],
-      preselect: [],
-      tone: searchTone,
-      text: sentences(
-        'Show this folder in My computer every time?',
-        brokenText,
-        describeMissing('it')
-      )
-    });
+    return listFolder('Show this folder in My computer every time?');
   }
 
   if (folders.every((folder) => FOLDER_PROBLEMS[folder.status])) {

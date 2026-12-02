@@ -4,19 +4,19 @@ const AdmZip = require('adm-zip');
 const yaml = require('js-yaml');
 const { isGitMetadataName } = require('./filesystem');
 const { validateWorkspaceConfig } = require('./workspace-config');
+const { readFileStart } = require('../services/collection-search/read-file-start');
 
 const WORKSPACE_FILE_NAME = 'workspace.yml';
 const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;
 const MAX_WORKSPACE_ZIP_BYTES = 20 * 1024 * 1024;
 
 const isWorkspaceFolder = async (folderPath) => {
-  const workspaceFilePath = path.join(folderPath, WORKSPACE_FILE_NAME);
+  const content = await readFileStart(path.join(folderPath, WORKSPACE_FILE_NAME), MAX_WORKSPACE_FILE_BYTES + 1);
+  if (Buffer.byteLength(content) > MAX_WORKSPACE_FILE_BYTES) {
+    return false;
+  }
   try {
-    const stats = await fs.stat(workspaceFilePath);
-    if (!stats.isFile() || stats.size > MAX_WORKSPACE_FILE_BYTES) {
-      return false;
-    }
-    return validateWorkspaceConfig(yaml.load(await fs.readFile(workspaceFilePath, 'utf8')));
+    return validateWorkspaceConfig(yaml.load(content));
   } catch (error) {
     return false;
   }

@@ -12,6 +12,18 @@ const showPage = (state, page) => {
   }
 };
 
+const dropFolderNote = (chooseFolder) => {
+  const { result } = chooseFolder;
+  if (!result) {
+    return;
+  }
+  if (result.type === 'list' && result.collections.length === 0) {
+    chooseFolder.result = null;
+    return;
+  }
+  result.note = null;
+};
+
 const initialState = {
   isOpen: false,
   page: null,
@@ -58,9 +70,7 @@ export const openCollectionModalSlice = createSlice({
         state.importLoadId = null;
       }
       showPage(state, action.payload);
-      if (state.chooseFolder.result) {
-        state.chooseFolder.result.note = null;
-      }
+      dropFolderNote(state.chooseFolder);
     },
     hideOpenCollectionModal: (state) => ({ ...initialState, lastPage: state.lastPage, homePath: state.homePath }),
     folderPickStarted: (state) => {
@@ -83,9 +93,7 @@ export const openCollectionModalSlice = createSlice({
       state.chooseFolder.searchLabel = null;
     },
     folderNoteDismissed: (state) => {
-      if (state.chooseFolder.result) {
-        state.chooseFolder.result.note = null;
-      }
+      dropFolderNote(state.chooseFolder);
     },
     folderResultAddedToSearch: (state, action) => {
       const { result } = state.chooseFolder;

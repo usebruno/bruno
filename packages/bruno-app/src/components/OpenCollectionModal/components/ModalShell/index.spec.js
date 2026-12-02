@@ -581,7 +581,10 @@ describe('ModalShell', () => {
     const store = createStore({
       isOpen: true,
       page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER,
-      chooseFolder: { ...closedState.chooseFolder, result: { id: 'search-1', type: 'list', collections: [], folders: ['/work'], preselect: [], note } }
+      chooseFolder: {
+        ...closedState.chooseFolder,
+        result: { id: 'search-1', type: 'list', collections: [{ path: '/work/api', name: 'API' }], folders: ['/work'], preselect: [], note }
+      }
     });
     renderWithStore(<ModalShell />, store);
 
