@@ -22,9 +22,16 @@ runtime:
       code: |-
         var out = JSON.parse(bru.getVar("limitedResults") || "[]");
         console.log("limited results: " + JSON.stringify(out) + " elapsed " + bru.getVar("limitedElapsed") + "ms");
-        if (bru.getEnvVar("mode") !== "http1") {
+        if (bru.getEnvVar("mode") === "http1") {
+          test("HTTP/1.1 requests are rejected by the h2-only listener", function () { out.forEach(function (r) { expect(r.ok).to.equal(false); }); });
+        } else {
           test("all 6 succeeded (no REFUSED_STREAM)", function () { out.forEach(function (r) { expect(r.ok, r.error).to.equal(true); }); });
-          test("record waves: elapsed ms", function () { expect(Number(bru.getVar("limitedElapsed"))).to.be.at.least(500); });
+          test("all 6 shared one connection", function () {
+            expect(out[0].conn).to.be.a("string").and.not.equal("");
+            out.forEach(function (r) { expect(r.conn).to.equal(out[0].conn); });
+          });
+          // 6 x 500 ms requests on one connection limited to 2 streams take 3 rounds (about 1.5 s), not 1.
+          test("extra streams were queued (3 rounds)", function () { expect(Number(bru.getVar("limitedElapsed"))).to.be.at.least(1400); });
         }
 
 settings:

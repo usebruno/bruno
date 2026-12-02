@@ -19,9 +19,9 @@ runtime:
         test("served over the expected HTTP version", function () {
           expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
         });
-        test("body size reported (record value for h1 vs h2 parity)", function () {
-          console.log("GET body size seen by server: " + res.getBody().body.size + " over HTTP/" + res.getBody().protocol);
-          expect(res.getBody().body.size).to.be.a("number");
+        test("GET body arrived intact", function () {
+          expect(res.getBody().body.size).to.equal(21);
+          expect(res.getBody().body.json).to.eql({ getWithBody: true });
         });
 
 settings:

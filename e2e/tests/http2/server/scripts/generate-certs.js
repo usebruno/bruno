@@ -95,12 +95,14 @@ const cleanup = () => {
 
 const main = () => {
   fs.rmSync(CERTS_DIR, { recursive: true, force: true });
-  fs.mkdirSync(CERTS_DIR, { recursive: true });
+  // Owner-only: openssl/LibreSSL may otherwise create the private keys readable by other users.
+  fs.mkdirSync(CERTS_DIR, { recursive: true, mode: 0o700 });
 
   generateCA();
   generateServerCert();
   generateClientCert();
   verify();
+  for (const key of ['ca.key', 'server.key', 'client.key']) fs.chmodSync(path.join(CERTS_DIR, key), 0o600);
   cleanup();
 
   console.log(`HTTP/2 testbed certificates written to ${CERTS_DIR}:`);

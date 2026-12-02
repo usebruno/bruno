@@ -13,14 +13,17 @@ runtime:
     - type: tests
       code: |-
         test("status 200", function () { expect(res.getStatus()).to.equal(200); });
-        test("h2: same connection id as prime", function () {
-          if (!(res.getHeader("x-protocol") === "2.0")) return;
-          expect(res.getHeader("x-connection-id")).to.equal(bru.getVar("primeConnId"));
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
         });
-        test("h2: higher stream id", function () {
-          if (!(res.getHeader("x-protocol") === "2.0")) return;
-          expect(Number(res.getHeader("x-stream-id"))).to.be.greaterThan(Number(bru.getVar("primeStreamId")));
-        });
+        if (bru.getEnvVar("expectDual") === "2.0") {
+          test("h2: same connection id as prime", function () {
+            expect(res.getHeader("x-connection-id")).to.equal(bru.getVar("primeConnId"));
+          });
+          test("h2: higher stream id", function () {
+            expect(Number(res.getHeader("x-stream-id"))).to.be.greaterThan(Number(bru.getVar("primeStreamId")));
+          });
+        }
 
 settings:
   encodeUrl: true

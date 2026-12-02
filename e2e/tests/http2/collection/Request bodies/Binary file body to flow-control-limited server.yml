@@ -18,7 +18,11 @@ runtime:
   scripts:
     - type: tests
       code: |-
-        if (bru.getEnvVar("mode") !== "http1") {
+        if (bru.getEnvVar("mode") === "http1") {
+          test("HTTP/1.1 is rejected by the h2-only listener", function () {
+            expect(res.getStatus()).to.be.at.least(400);
+          });
+        } else {
           test("1 MiB received byte-exact through a 16 KiB window", function () {
             expect(res.getBody().body.sha256).to.equal("06b7bbfb7824aa03382051691630eb26de85102d1b08a81e907ec0744cd8a286");
           });

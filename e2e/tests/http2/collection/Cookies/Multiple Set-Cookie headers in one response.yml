@@ -11,7 +11,14 @@ http:
 runtime:
   scripts:
     - type: tests
-      code: test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("all three Set-Cookie values received", function () {
+          var cookies = [].concat(res.getHeader("set-cookie") || []).join("\n");
+          expect(cookies).to.contain("multi_a=1");
+          expect(cookies).to.contain("multi_b=2");
+          expect(cookies).to.contain("multi_c=3");
+        });
 
 settings:
   encodeUrl: true

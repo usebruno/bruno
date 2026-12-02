@@ -467,14 +467,11 @@ async function handle(req, res, serverName) {
     }
     if (p === '/goaway') {
       if (isH2) {
-        // The stream detaches from its session once finished, so hold the session now.
-        const session = req.stream.session;
-        res.on('finish', () => setImmediate(() => {
-          if (session.destroyed || session.closed) return;
-          stats.goawaysSent++;
-          session.goaway(http2.constants.NGHTTP2_NO_ERROR);
-        }));
-        return json(200, { protocol: req.httpVersion, note: 'GOAWAY(NO_ERROR) sent after this response; the next request must open a NEW connection', connection: conn });
+        // GOAWAY goes out before this response, naming this stream as the last one processed, so the
+        // response still completes and the client has already retired the session when it reads it.
+        stats.goawaysSent++;
+        req.stream.session.goaway(http2.constants.NGHTTP2_NO_ERROR, req.stream.id);
+        return json(200, { protocol: req.httpVersion, note: 'GOAWAY(NO_ERROR) sent with this response; the next request must open a NEW connection', connection: conn });
       }
       return json(200, { protocol: req.httpVersion, note: 'HTTP/1.1: Connection: close sent', connection: conn }, { connection: 'close' });
     }
@@ -496,12 +493,12 @@ function trackSessions(server, name) {
     session.on('close', () => { if (!QUIET) console.log(`[${name.padEnd(10)}] ◇ h2 session s${m.id} closed after ${m.requests} request(s)`); });
     session.on('error', () => {});
   });
-  const onConn = (socket) => {
+  // A TLS connection fires both events; count it once.
+  server.on('connection', (socket) => {
     stats.connections++;
     socket.on('error', () => {});
-  };
-  server.on('connection', onConn);
-  server.on('secureConnection', onConn);
+  });
+  server.on('secureConnection', (socket) => socket.on('error', () => {}));
   server.on('tlsClientError', (err) => { if (!QUIET) console.log(`[${name.padEnd(10)}] ✖ TLS client error: ${err.code || ''} ${err.message}`); });
   server.on('sessionError', () => {});
   server.on('clientError', (err, socket) => { try { socket.destroy(); } catch (_) {} });

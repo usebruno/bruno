@@ -19,8 +19,8 @@ runtime:
         test("served over the expected HTTP version", function () {
           expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
         });
-        test("empty header present or dropped consistently (see console)", function () {
-          console.log("x-empty over HTTP/" + res.getBody().protocol + " = " + JSON.stringify(res.getBody().headers["x-empty"]));
+        test("empty header arrives with an empty value", function () {
+          expect(res.getBody().headers).to.have.property("x-empty", "");
         });
 
 settings:

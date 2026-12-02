@@ -14,6 +14,7 @@ runtime:
       code: |-
         test("status 200", function () { expect(res.getStatus()).to.equal(200); });
         test("content-type application/octet-stream", function () { expect(res.getHeader("content-type")).to.contain("application/octet-stream"); });
+        test("all 4096 bytes received", function () { expect(res.getSize().body).to.equal(4096); });
         test("x-protocol matches mode", function () { expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual")); });
 
 settings:

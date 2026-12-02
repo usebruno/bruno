@@ -21,9 +21,8 @@ runtime:
         test("served over the expected HTTP version", function () {
           expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
         });
-        test("x-dup present (observed: see console)", function () {
-          console.log("x-dup over HTTP/" + res.getBody().protocol + " = " + JSON.stringify(res.getBody().headers["x-dup"]));
-          expect(res.getBody().headers["x-dup"]).to.exist;
+        test("names match case-insensitively and the last value wins", function () {
+          expect(res.getBody().headers["x-dup"]).to.equal("second");
         });
 
 settings:

@@ -18,7 +18,7 @@ runtime:
     - type: tests
       code: |-
         test("authenticated via auth option (status 200)", function () { expect(Number(bru.getVar("srAuthStatus"))).to.equal(200); });
-        test("record protocol", function () { console.log("sendRequest+auth over HTTP/" + bru.getVar("srAuthProtocol")); });
+        test("scripted request uses the expected HTTP version", function () { expect(bru.getVar("srAuthProtocol")).to.equal(bru.getEnvVar("expectDual")); });
 
 settings:
   encodeUrl: true

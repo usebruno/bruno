@@ -1,5 +1,5 @@
 info:
-  name: mTLS session reuse keeps identity
+  name: mTLS identity on a second request
   type: http
   seq: 3
 
@@ -13,7 +13,7 @@ runtime:
     - type: tests
       code: |-
         test("status 200", function () { expect(res.getStatus()).to.equal(200); });
-        test("same identity on reused session", function () { expect(res.getBody().tls.clientCertificate.subject).to.equal("bruno-qa-client"); });
+        test("client certificate identity is presented again", function () { expect(res.getBody().tls.clientCertificate.subject).to.equal("bruno-qa-client"); });
 
 settings:
   encodeUrl: true

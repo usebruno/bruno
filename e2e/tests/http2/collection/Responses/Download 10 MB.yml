@@ -14,7 +14,7 @@ runtime:
       code: |-
         test("status 200", function () { expect(res.getStatus()).to.equal(200); });
         test("content-length 10 MiB", function () { expect(res.getHeader("content-length")).to.equal("10485760"); });
-        test("size reported", function () { console.log("res.getSize(): " + JSON.stringify(res.getSize())); });
+        test("all 10 MiB received", function () { expect(res.getSize().body).to.equal(10485760); });
         test("x-protocol matches mode", function () { expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual")); });
 
 settings:

@@ -13,10 +13,14 @@ runtime:
     - type: tests
       code: |-
         test("status 200", function () { expect(res.getStatus()).to.equal(200); });
-        test("5 events received", function () {
-          var b = res.getBody();
-          var text = typeof b === "string" ? b : JSON.stringify(b);
-          expect((text.match(/event: tick/g) || []).length).to.equal(5);
+        test("5 complete events received", function () {
+          var frames = String(res.getBody()).split("\n\n").filter(function (f) { return f.trim() !== ""; });
+          expect(frames.length).to.equal(5);
+          frames.forEach(function (frame, i) {
+            expect(frame).to.contain("id: " + (i + 1));
+            expect(frame).to.contain("event: tick");
+            expect(JSON.parse(frame.split("data: ")[1]).seq).to.equal(i + 1);
+          });
         });
         test("text/event-stream", function () { expect(res.getHeader("content-type")).to.contain("text/event-stream"); });
 
