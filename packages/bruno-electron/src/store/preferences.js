@@ -72,7 +72,6 @@ const defaultPreferences = {
     defaultWorkspacePath: ''
   },
   openCollection: {
-    autoOpenFolderPicker: true,
     searchFolders: [],
     searchWholeComputer: false
   },
@@ -203,7 +202,6 @@ const preferencesSchema = Yup.object().shape({
     defaultWorkspacePath: Yup.string().max(1024).nullable()
   }),
   openCollection: Yup.object({
-    autoOpenFolderPicker: Yup.boolean(),
     searchFolders: Yup.array().of(Yup.string().max(1024)).max(MAX_SEARCH_FOLDERS),
     searchWholeComputer: Yup.boolean()
   }),

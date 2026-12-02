@@ -1,7 +1,7 @@
 import { tildify } from '../../../utils/collection-location';
 
-export const formatRowPath = (pathname, name) => {
-  const shownPath = tildify(pathname);
+export const formatRowPath = (pathname, name, homePath) => {
+  const shownPath = tildify(pathname, homePath);
   const segments = shownPath.split('/');
   if (segments.length > 1 && segments[segments.length - 1] === name) {
     segments.pop();

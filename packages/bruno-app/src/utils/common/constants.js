@@ -12,9 +12,7 @@ export const OPEN_COLLECTION_PAGE = {
   IMPORT: 'import',
   RECENTS: 'recents',
   MY_COMPUTER: 'my-computer',
-  GIT: 'git',
-  REGISTRY: 'registry',
-  API_CATALOG: 'api-catalog'
+  GIT: 'git'
 };
 
 export const OPEN_COLLECTION_SUB_PAGE = {
