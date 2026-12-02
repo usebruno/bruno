@@ -1018,6 +1018,13 @@ describe('Bruno Autocomplete', () => {
         expect(row.querySelector('[data-testid="autocomplete-api-summary"]').textContent).toBe(hint.entry.summary);
       });
 
+      it.each(['bru', 'req'])('documents the %s global itself', (root) => {
+        const hint = apiHints(root.slice(0, 2), [root]).list.find((item) => item.text === root);
+
+        expect(hint.entry.path).toBe(root);
+        expect(hint.entry.summary).toBeTruthy();
+      });
+
       it('shows the highlighted hint\'s docs beside the list until it closes', () => {
         const { signal } = jest.requireActual('codemirror');
         const result = apiHints('bru.setEnv', ['bru']);
@@ -1305,12 +1312,12 @@ describe('Bruno Autocomplete', () => {
   });
 
   describe('showRootHints', () => {
-    const rootHintsFor = (showHintsFor) => {
+    const rootHintsFor = (showHintsFor, scriptType) => {
       mockedCodemirror.getCursor.mockReturnValue({ line: 0, ch: 0 });
       mockedCodemirror.getLine.mockReturnValue('');
       mockedCodemirror.getRange.mockReturnValue('');
 
-      const shown = showRootHints(mockedCodemirror, showHintsFor);
+      const shown = showRootHints(mockedCodemirror, showHintsFor, scriptType);
       const list = shown ? mockedCodemirror.showHint.mock.calls[0][0].hint().list : null;
 
       return { shown, list };
@@ -1318,6 +1325,13 @@ describe('Bruno Autocomplete', () => {
 
     it('offers the globals of the requested groups', () => {
       expect(rootHintsFor(['req', 'bru']).list).toEqual(['bru', 'req']);
+    });
+
+    it('documents each global available in the script', () => {
+      const list = rootHintsFor(['req', 'res', 'bru'], 'post-response').list;
+
+      expect(list.map((hint) => hint.entry.path)).toEqual(['bru', 'req', 'res']);
+      expect(list.every((hint) => hint.entry.summary && hint.render)).toBe(true);
     });
 
     it('shows nothing when no group is requested', () => {

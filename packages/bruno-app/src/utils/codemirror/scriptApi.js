@@ -44,7 +44,7 @@ export const isEmptyCallBefore = (line, index) =>
 export const getApiEntries = (showHintsFor = [], scriptType) => {
   const context = toContext(scriptType);
   return scriptApiManifest.filter(
-    (entry) => entry.kind !== 'global' && showHintsFor.includes(rootOf(entry.path)) && entry.contexts.includes(context)
+    (entry) => showHintsFor.includes(rootOf(entry.path)) && entry.contexts.includes(context)
   );
 };
 
