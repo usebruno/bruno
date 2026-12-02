@@ -301,6 +301,7 @@ const CollectionsSection = () => {
       id: 'open-in-terminal',
       leftSection: IconTerminal2,
       label: 'Open in Terminal',
+      shortcut: getKeybindingDisplayText('openTerminal'),
       onClick: () => {
         openDevtoolsAndSwitchToTerminal(dispatch, activeWorkspace?.pathname);
       }

@@ -33,7 +33,7 @@ const InheritableSettingsInput = ({
   const handleChange = (e) => {
     const next = e.target.value;
     if (next === '') {
-      onInherit();
+      onValueChange(0);
     } else if (/^\d+$/.test(next)) {
       onValueChange(parseInt(next, 10));
     }
