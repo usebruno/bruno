@@ -394,17 +394,17 @@ describe.each(['bru', 'yml'])('OpenAPI sync of request names and docs in a %s co
     expect(newData.request.headers.map(nameAndValue)).toEqual(readItem().request.headers.map(nameAndValue));
   });
 
-  it('previews and writes the stored spec name and docs when an endpoint is reset to the spec', async () => {
+  it('keeps the user\'s name and docs in the preview and the file when an endpoint is reset to the spec', async () => {
     importFrom(petsSpec());
     editLocalNameAndDocs('My pets', 'My notes');
 
     const { oldData, newData } = await handler('renderer:get-endpoint-diff-data')({ endpointId: PETS.id, newSpec: petsSpec(), resetToSpec: true });
     expect([oldData.name, oldData.request.docs]).toEqual(['My pets', 'My notes']);
-    expect([newData.name, newData.request.docs]).toEqual(['List pets', 'Lists pets.']);
+    expect([newData.name, newData.request.docs]).toEqual(['My pets', 'My notes']);
 
     await handler('renderer:reset-endpoints-to-spec')({ endpoints: [{ method: 'GET', path: '/pets', pathname: requestFile }] });
 
     const item = readItem();
-    expect([item.name, item.request.docs]).toEqual(['List pets', 'Lists pets.']);
+    expect([item.name, item.request.docs]).toEqual(['My pets', 'My notes']);
   });
 });

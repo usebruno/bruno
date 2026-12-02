@@ -1,13 +1,15 @@
 import { Page, test } from '../../playwright';
 
 export const buildTitleBarLocators = (page: Page) => ({
+  homeButton: () => page.getByTestId('app-titlebar').getByTestId('home-button'),
   workspaceMenuTrigger: () => page.getByTestId('workspace-menu'),
   activeWorkspaceName: () => page.getByTestId('workspace-menu').getByTestId('workspace-name'),
   createWorkspaceOption: () => page.getByTestId('workspace-menu-create-workspace'),
   openWorkspaceOption: () => page.getByTestId('workspace-menu-open-workspace'),
   importWorkspaceOption: () => page.getByTestId('workspace-menu-import-workspace'),
   manageWorkspacesOption: () => page.getByTestId('workspace-menu-manage-workspaces'),
-  responseLayoutToggle: () => page.getByTestId('app-titlebar').getByTestId('response-layout-toggle-btn')
+  responseLayoutToggle: () => page.getByTestId('app-titlebar').getByTestId('response-layout-toggle-btn'),
+  homeButton: () => page.getByTestId('app-titlebar').getByTestId('home-button')
 });
 
 export const clickImportWorkspace = async (page: Page) => {
