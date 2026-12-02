@@ -166,4 +166,19 @@ describe('useBranchListing', () => {
     expect(fetchBranchesForRepositoryUrl).not.toHaveBeenCalled();
     expect(result.current).toEqual(EMPTY_BRANCH_LISTING);
   });
+
+  it('lists the branches once the same URL may be listed again', async () => {
+    let mayList = false;
+    const { result, rerender } = renderListing(API_URL, () => mayList);
+    await settle();
+    expect(fetchBranchesForRepositoryUrl).not.toHaveBeenCalled();
+
+    mayList = true;
+    rerender({ url: API_URL });
+    await act(async () => {
+      replies[API_URL].resolve({ branches: ['main'], defaultBranch: 'main' });
+    });
+
+    expect(result.current).toEqual({ branches: ['main'], defaultBranch: 'main', loading: false, failed: false });
+  });
 });

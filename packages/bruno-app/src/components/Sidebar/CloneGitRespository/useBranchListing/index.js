@@ -11,9 +11,11 @@ const useBranchListing = (url, { canList }) => {
   const debouncedUrl = useDebounce(url, 500);
   const [listing, setListing] = useState({ url: null, value: EMPTY_BRANCH_LISTING });
   const latestRequestRef = useRef(0);
+  const mayList = canList(debouncedUrl);
 
   useEffect(() => {
-    if (!canList(debouncedUrl)) {
+    if (!mayList) {
+      latestRequestRef.current += 1;
       return;
     }
     const requestId = latestRequestRef.current + 1;
@@ -31,7 +33,7 @@ const useBranchListing = (url, { canList }) => {
           setListing({ url: debouncedUrl, value: { ...EMPTY_BRANCH_LISTING, failed: true } });
         }
       });
-  }, [debouncedUrl]);
+  }, [debouncedUrl, mayList, dispatch]);
 
   if (!canList(url)) {
     return EMPTY_BRANCH_LISTING;

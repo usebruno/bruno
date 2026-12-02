@@ -295,6 +295,27 @@ describe('CloneGitRepository branch loading', () => {
 
       expect(branchListCalls()).toHaveLength(2);
     });
+
+    it('lists branches when the same whole URL is pasted over it, leaving the text unchanged', async () => {
+      const hostPasteUrl = 'https://git.github.com/acme/api.git';
+      branchResponses[hostPasteUrl] = Promise.resolve({ branches: ['main'], defaultBranch: 'main' });
+      renderFlow({ url: API_URL });
+      await advance(500);
+      const input = screen.getByLabelText('Repository URL');
+
+      pasteUrl(input, 'git.', 'https://'.length);
+      await advance(1000);
+      input.setSelectionRange(0, input.value.length);
+      fireEvent.paste(input, { clipboardData: { getData: () => hostPasteUrl } });
+      await advance(500);
+
+      expect(input).toHaveValue(hostPasteUrl);
+      expect(branchListCalls()).toEqual([
+        ['renderer:list-remote-branches-for-url', { url: API_URL }],
+        ['renderer:list-remote-branches-for-url', { url: hostPasteUrl }]
+      ]);
+      expect(screen.getByTestId('clone-git-repository-branch-select')).toHaveTextContent('main');
+    });
   });
 
   it('clears the URL error as soon as a valid URL is pasted after a failed Clone press', async () => {
