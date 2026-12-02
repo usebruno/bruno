@@ -66,14 +66,6 @@ describe('findCollectionsInFolders', () => {
     return folderPath;
   };
 
-  const workspaceSummary = (folderPath, collectionPaths, missingCollectionCount = 0) => ({
-    path: folderPath,
-    status: 'folder',
-    collectionPaths,
-    workspace: { missingCollectionCount },
-    importableFiles: []
-  });
-
   it('reports a picked collection with the name from its config', async () => {
     const bru = makeBruCollection('Payments', 'payments');
     const yml = makeYmlCollection('Orders', 'orders');
@@ -214,46 +206,32 @@ describe('findCollectionsInFolders', () => {
   });
 
   describe('a picked Bruno workspace', () => {
-    it('lists the collections its workspace.yml names, inside or outside its folder, and nothing else', async () => {
+    it('lists the collections inside its folder like any folder, whatever its workspace.yml names', async () => {
       const outside = makeYmlCollection('Auth', 'shared', 'auth');
       const workspace = makeWorkspace([
         { name: 'Orders', path: 'collections/orders' },
-        { name: 'Auth', path: outside }
-      ], 'petstore');
-      const orders = makeYmlCollection('Orders', 'petstore', 'collections', 'orders');
-      makeYmlCollection('Billing copy', 'petstore', 'old', 'billing-copy');
-
-      const result = await findCollectionsInFolders([workspace]);
-
-      expect(result).toEqual({
-        folders: [workspaceSummary(workspace, [orders, outside])],
-        collections: [{ path: orders, name: 'Orders' }, { path: outside, name: 'Auth' }],
-        brokenCollectionPaths: [],
-        unreadableFolderCount: 0,
-        stoppedEarly: false
-      });
-    });
-
-    it('counts the collections that are not on this computer, including ones only in a git remote', async () => {
-      const workspace = makeWorkspace([
-        { name: 'Orders', path: 'collections/orders' },
+        { name: 'Auth', path: outside },
         { name: 'Gone', path: 'collections/gone' },
         { name: 'Remote', path: 'collections/remote', remote: 'https://example.com/remote.git' }
       ], 'petstore');
       const orders = makeYmlCollection('Orders', 'petstore', 'collections', 'orders');
+      const billingCopy = makeYmlCollection('Billing copy', 'petstore', 'old', 'billing-copy');
 
       const result = await findCollectionsInFolders([workspace]);
 
-      expect(result.folders).toEqual([workspaceSummary(workspace, [orders], 2)]);
+      expect(result.folders).toEqual([folderSummary(workspace, 'workspace', expect.arrayContaining([orders, billingCopy]))]);
+      expect(result.folders[0].collectionPaths).toHaveLength(2);
+      expect(result.collections).toEqual(expect.arrayContaining([{ path: orders, name: 'Orders' }, { path: billingCopy, name: 'Billing copy' }]));
+      expect(result.collections).toHaveLength(2);
     });
 
-    it('reports a listed collection whose config cannot be read as one that cannot be opened', async () => {
+    it('reports a collection inside it whose config cannot be read as one that cannot be opened', async () => {
       const workspace = makeWorkspace([{ name: 'Broken', path: 'collections/broken' }], 'petstore');
       const broken = makeBrokenCollection('petstore', 'collections', 'broken');
 
       const result = await findCollectionsInFolders([workspace]);
 
-      expect(result.folders).toEqual([workspaceSummary(workspace, [])]);
+      expect(result.folders).toEqual([folderSummary(workspace, 'workspace')]);
       expect(result.brokenCollectionPaths).toEqual([broken]);
     });
 
@@ -263,7 +241,17 @@ describe('findCollectionsInFolders', () => {
 
       const result = await findCollectionsInFolders([workspace]);
 
-      expect(result.folders).toEqual([workspaceSummary(workspace, [])]);
+      expect(result.folders).toEqual([folderSummary(workspace, 'workspace')]);
+    });
+
+    it('reports a workspace that is a collection too as a workspace that holds that collection', async () => {
+      const workspace = makeWorkspace([], 'petstore');
+      makeBruCollection('Petstore', 'petstore');
+
+      const result = await findCollectionsInFolders([workspace]);
+
+      expect(result.folders).toEqual([folderSummary(workspace, 'workspace', [workspace])]);
+      expect(result.collections).toEqual([{ path: workspace, name: 'Petstore' }]);
     });
 
     it('searches a folder whose workspace.yml belongs to another tool like any folder', async () => {
@@ -276,14 +264,30 @@ describe('findCollectionsInFolders', () => {
       expect(result.folders).toEqual([folderSummary(folderPath, 'folder', [collection])]);
     });
 
-    it('searches a workspace like any folder when several folders are picked', async () => {
+    it('reports each workspace among several picked folders with the collections inside it', async () => {
       const workspace = makeWorkspace([], 'petstore');
       const inside = makeYmlCollection('Orders', 'petstore', 'collections', 'orders');
+      const emptyWorkspace = makeWorkspace([], 'team');
       const collection = makeBruCollection('Api', 'api');
 
-      const result = await findCollectionsInFolders([workspace, collection]);
+      const result = await findCollectionsInFolders([workspace, emptyWorkspace, collection]);
 
-      expect(result.folders).toEqual([folderSummary(workspace, 'folder', [inside]), folderSummary(collection, 'collection', [collection])]);
+      expect(result.folders).toEqual([
+        folderSummary(workspace, 'workspace', [inside]),
+        folderSummary(emptyWorkspace, 'workspace'),
+        folderSummary(collection, 'collection', [collection])
+      ]);
+    });
+
+    (canMakePipes ? it : it.skip)('does not wait on a named pipe or a link to one in place of workspace.yml', async () => {
+      const pipeFolder = makeFolder('pipe');
+      execFileSync('mkfifo', [path.join(pipeFolder, 'workspace.yml')]);
+      const linkFolder = makeFolder('link');
+      fs.symlinkSync(path.join(pipeFolder, 'workspace.yml'), path.join(linkFolder, 'workspace.yml'));
+
+      const result = await findCollectionsInFolders([pipeFolder, linkFolder]);
+
+      expect(result.folders).toEqual([folderSummary(pipeFolder, 'folder'), folderSummary(linkFolder, 'folder')]);
     });
   });
 

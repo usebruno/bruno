@@ -60,7 +60,7 @@ const ModalShell = () => {
     return result?.type === 'list' ? result : null;
   });
   const homePath = useSelector(selectHomePath);
-  const isNoteOverList = folderList !== null;
+  const isNoteOverList = folderList !== null && folderList.collections.length > 0;
   const foldersToAdd = useSelector((state) => {
     const { result } = state.openCollectionModal.chooseFolder;
     return result?.addedToSearch ? undefined : result?.folders;

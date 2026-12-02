@@ -29,9 +29,6 @@ const showList = ({ collections, folders, preselect, tone, text, actionTarget })
 
 const describeWorkspace = (name) => (/workspace$/i.test(name) ? name : `${name} workspace`);
 
-const describeCollectionsNotHere = (count) => count > 0
-  && `${count} of its collections ${count === 1 ? 'isn’t' : 'aren’t'} on this computer.`;
-
 const describeSkippedFolders = (folders) => {
   const namesOf = (matches) => folders.filter(matches).map((folder) => getFolderName(folder.path));
   const notCollections = namesOf((folder) => folder.status === 'not-a-folder' || folder.status === 'folder');
@@ -78,19 +75,20 @@ const decideOutcome = (searchResult, openPathKeys) => {
     const [folder] = folders;
     const name = getFolderName(folder.path);
 
-    if (folder.workspace) {
-      const hasCollections = folder.collectionPaths.length > 0;
-      const notHereText = describeCollectionsNotHere(folder.workspace.missingCollectionCount);
-      const tone = notHereText || brokenText ? 'warning' : 'info';
+    if (folder.status === 'workspace') {
       const text = sentences(
-        hasCollections ? `These collections are part of the ${describeWorkspace(name)}.` : `${name} is a Bruno workspace, not a collection.`,
-        notHereText,
-        brokenText
+        folder.collectionPaths.length > 0 ? `These collections are part of the ${describeWorkspace(name)}.` : `${name} is a Bruno workspace, not a collection.`,
+        brokenText,
+        describeMissing('it')
       );
-      const workspaceTarget = { workspacePath: folder.path };
-      return hasCollections
-        ? showList({ collections: toRows(folder.collectionPaths), folders: [folder.path], preselect: [], tone, text, actionTarget: workspaceTarget })
-        : showMessage(tone, text, workspaceTarget);
+      return showList({
+        collections: toRows(folder.collectionPaths),
+        folders: [folder.path],
+        preselect: [],
+        tone: searchTone,
+        text,
+        actionTarget: { workspacePath: folder.path }
+      });
     }
 
     if (FOLDER_PROBLEMS[folder.status]) {
@@ -120,7 +118,7 @@ const decideOutcome = (searchResult, openPathKeys) => {
           missingText
         ), { importFile: zipFile });
       }
-      return showMessage(tone, sentences(`${name} isn’t a Bruno collection.`, COLLECTION_FOLDER_HINT, missingText));
+      return showMessage('danger', sentences(`${name} isn’t a Bruno collection.`, COLLECTION_FOLDER_HINT, missingText));
     }
 
     return showList({
@@ -149,14 +147,14 @@ const decideOutcome = (searchResult, openPathKeys) => {
       ? sentences('None of those folders has a collection Bruno can open.', brokenText)
       : sentences('None of those folders is a Bruno collection.', COLLECTION_FOLDER_HINT);
     return showMessage(
-      brokenText || unreadableText || missingText ? 'warning' : 'info',
+      brokenText ? 'warning' : 'danger',
       sentences(nothingText, unreadableText, missingText)
     );
   }
 
   const pickedCollections = folders.filter((folder) => folder.status === 'collection');
   const directPaths = unique(pickedCollections.flatMap((folder) => folder.collectionPaths));
-  const foldersWithCollections = folders.filter((folder) => folder.status === 'folder' && folder.collectionPaths.length > 0);
+  const foldersWithCollections = folders.filter((folder) => ['folder', 'workspace'].includes(folder.status) && folder.collectionPaths.length > 0);
 
   if (foldersWithCollections.length === 0) {
     const skippedText = sentences(notCollectionsText, brokenText, unreadableText, describeMissing('them'));
@@ -170,7 +168,7 @@ const decideOutcome = (searchResult, openPathKeys) => {
   return showList({
     collections: toRows(unique([...directPaths, ...allPaths])),
     folders: unique([...foldersWithCollections, ...pickedCollections].map((folder) => folder.path)),
-    preselect: directPaths,
+    preselect: folders.some((folder) => folder.status === 'workspace') ? [] : directPaths,
     tone: searchTone,
     text: sentences(
       'Show these folders in My computer every time?',

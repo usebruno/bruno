@@ -51,14 +51,10 @@ describe('getFolderSearchOutcome with one folder', () => {
 
   describe('a picked Bruno workspace', () => {
     const orders = { path: '/work/petstore/orders', name: 'Orders' };
-    const workspace = (folderPath, collectionPaths = [], missingCollectionCount = 0) => ({
-      ...folder(folderPath, 'folder', collectionPaths),
-      workspace: { missingCollectionCount }
-    });
 
     it('lists the collections inside it and offers to open it as a workspace', () => {
       const outcome = getFolderSearchOutcome(
-        searchResult({ folders: [workspace('/work/petstore', [orders.path])], collections: [orders] }),
+        searchResult({ folders: [folder('/work/petstore', 'workspace', [orders.path])], collections: [orders] }),
         nothingOpen
       );
 
@@ -74,51 +70,71 @@ describe('getFolderSearchOutcome with one folder', () => {
     it('does not repeat "workspace" when the folder name already ends with it', () => {
       const folderPath = '/work/Petstore Workspace';
       const outcome = getFolderSearchOutcome(
-        searchResult({ folders: [workspace(folderPath, [orders.path])], collections: [orders] }),
+        searchResult({ folders: [folder(folderPath, 'workspace', [orders.path])], collections: [orders] }),
         nothingOpen
       );
 
       expect(outcome.note.text).toBe('These collections are part of the Petstore Workspace.');
     });
 
-    it('says a workspace without collections is not a collection and offers to open it', () => {
-      const outcome = getFolderSearchOutcome(searchResult({ folders: [workspace('/work/petstore')] }), nothingOpen);
+    it('shows a workspace without collections as an empty list, says it is not a collection and offers to open it', () => {
+      const outcome = getFolderSearchOutcome(searchResult({ folders: [folder('/work/petstore', 'workspace')] }), nothingOpen);
 
       expect(outcome).toEqual({
-        type: 'message',
+        type: 'list',
+        collections: [],
+        folders: ['/work/petstore'],
+        preselect: [],
         note: { tone: 'info', text: 'petstore is a Bruno workspace, not a collection.', workspacePath: '/work/petstore' }
       });
     });
 
-    it('warns about the collections that are not on this computer or cannot be read', () => {
+    it('warns about the collections inside it that cannot be opened and the folders inside it that cannot be read', () => {
       const outcome = getFolderSearchOutcome(
         searchResult({
-          folders: [workspace('/work/petstore', [orders.path], 2)],
+          folders: [folder('/work/petstore', 'workspace', [orders.path])],
           collections: [orders],
-          brokenCollectionPaths: ['/work/petstore/billing']
+          brokenCollectionPaths: ['/work/petstore/billing'],
+          unreadableFolderCount: 2
         }),
         nothingOpen
       );
 
       expect(outcome.note).toEqual({
         tone: 'warning',
-        text: 'These collections are part of the petstore workspace. 2 of its collections aren’t on this computer. 1 collection was skipped because its config can’t be read.',
+        text: 'These collections are part of the petstore workspace. 1 collection was skipped because its config can’t be read. Bruno couldn’t read 2 folders inside it.',
         workspacePath: '/work/petstore'
       });
     });
 
-    it('says when the one collection of a workspace is not on this computer', () => {
-      const outcome = getFolderSearchOutcome(searchResult({ folders: [workspace('/work/petstore', [], 1)] }), nothingOpen);
+    it('warns that collections may be missing when the search inside a workspace stopped early', () => {
+      const outcome = getFolderSearchOutcome(searchResult({ folders: [folder('/work/petstore', 'workspace')], stoppedEarly: true }), nothingOpen);
 
       expect(outcome.note).toEqual({
         tone: 'warning',
-        text: 'petstore is a Bruno workspace, not a collection. 1 of its collections isn’t on this computer.',
+        text: `petstore is a Bruno workspace, not a collection. ${STOPPED_EARLY}`,
         workspacePath: '/work/petstore'
+      });
+    });
+
+    it('offers to open a workspace that is a collection too as a workspace, listing that collection', () => {
+      const petstore = { path: '/work/petstore', name: 'Petstore' };
+      const outcome = getFolderSearchOutcome(
+        searchResult({ folders: [folder(petstore.path, 'workspace', [petstore.path])], collections: [petstore] }),
+        nothingOpen
+      );
+
+      expect(outcome).toEqual({
+        type: 'list',
+        collections: [petstore],
+        folders: [petstore.path],
+        preselect: [],
+        note: { tone: 'info', text: 'These collections are part of the petstore workspace.', workspacePath: petstore.path }
       });
     });
 
     it('says files dropped with a workspace were left out', () => {
-      const outcome = getFolderSearchOutcome(searchResult({ folders: [workspace('/work/petstore')] }), nothingOpen, 1);
+      const outcome = getFolderSearchOutcome(searchResult({ folders: [folder('/work/petstore', 'workspace')] }), nothingOpen, 1);
 
       expect(outcome.note.text).toBe('petstore is a Bruno workspace, not a collection. 1 dropped file wasn’t opened. Use Import file or URL to import it.');
     });
@@ -160,7 +176,7 @@ describe('getFolderSearchOutcome with one folder', () => {
   it('explains a folder without collections', () => {
     const outcome = getFolderSearchOutcome(searchResult({ folders: [folder('/work/notes', 'folder')] }), nothingOpen);
 
-    expect(outcome).toEqual({ type: 'message', note: { tone: 'info', text: `notes isn’t a Bruno collection. ${HINT}` } });
+    expect(outcome).toEqual({ type: 'message', note: { tone: 'danger', text: `notes isn’t a Bruno collection. ${HINT}` } });
   });
 
   it.each([
@@ -253,7 +269,7 @@ describe('getFolderSearchOutcome with one folder', () => {
     );
 
     expect(outcome.note).toEqual({
-      tone: 'warning',
+      tone: 'danger',
       text: `work isn’t a Bruno collection. ${HINT} Bruno couldn’t read 3 folders inside it.`
     });
   });
@@ -303,7 +319,7 @@ describe('getFolderSearchOutcome with one folder', () => {
       nothingOpen
     );
 
-    expect(empty.note).toEqual({ tone: 'warning', text: `/ isn’t a Bruno collection. ${HINT} ${STOPPED_EARLY}` });
+    expect(empty.note).toEqual({ tone: 'danger', text: `/ isn’t a Bruno collection. ${HINT} ${STOPPED_EARLY}` });
     expect(listed.note.tone).toBe('warning');
     expect(listed.note.text).toContain(STOPPED_EARLY);
   });
@@ -521,13 +537,64 @@ describe('getFolderSearchOutcome with several folders', () => {
     expect(outcome.note.text).toBe('Show these folders in My computer every time?');
   });
 
+  it('lists the collections inside a picked workspace with the picked collections, and preselects none of them', () => {
+    const petstoreOrders = { path: '/work/petstore/orders', name: 'Orders' };
+    const outcome = getFolderSearchOutcome(
+      searchResult({
+        folders: [folder('/work/petstore', 'workspace', [petstoreOrders.path]), folder(api.path, 'collection', [api.path])],
+        collections: [petstoreOrders, api]
+      }),
+      nothingOpen
+    );
+
+    expect(outcome).toEqual({
+      type: 'list',
+      collections: [api, petstoreOrders],
+      folders: ['/work/petstore', api.path],
+      preselect: [],
+      note: { tone: 'info', text: 'Show these folders in My computer every time?' }
+    });
+  });
+
+  it('opens the picked collections without saying a picked workspace without collections was skipped', () => {
+    const outcome = getFolderSearchOutcome(
+      searchResult({ folders: [folder('/work/team', 'workspace'), folder(api.path, 'collection', [api.path])], collections: [api] }),
+      nothingOpen
+    );
+
+    expect(outcome).toEqual({ type: 'open', paths: [api.path], skippedText: '' });
+  });
+
+  it('lists the collection of a picked workspace that is a collection too with the picked collections, preselecting none', () => {
+    const petstore = { path: '/work/petstore', name: 'Petstore' };
+    const outcome = getFolderSearchOutcome(
+      searchResult({
+        folders: [folder(petstore.path, 'workspace', [petstore.path]), folder(api.path, 'collection', [api.path])],
+        collections: [petstore, api]
+      }),
+      nothingOpen
+    );
+
+    expect(outcome.collections).toEqual([api, petstore]);
+    expect(outcome.preselect).toEqual([]);
+  });
+
+  it('explains when none of the folders, workspaces included, has a collection', () => {
+    const outcome = getFolderSearchOutcome(
+      searchResult({ folders: [folder('/work/team', 'workspace'), folder('/work/notes', 'folder')] }),
+      nothingOpen
+    );
+
+    expect(outcome).toEqual({ type: 'message', note: { tone: 'danger', text: `None of those folders is a Bruno collection. ${HINT}` } });
+  });
+
   it('explains when none of the folders is a collection', () => {
     const outcome = getFolderSearchOutcome(
       searchResult({ folders: [folder('/work/docs', 'folder'), folder('/work/notes', 'folder')] }),
       nothingOpen
     );
 
-    expect(outcome).toEqual({ type: 'message', note: { tone: 'info', text: `None of those folders is a Bruno collection. ${HINT}` } });
+    expect(outcome).toEqual({ type: 'message', note: { tone: 'danger', text: `None of those folders is a Bruno collection. ${HINT}` } });
   });
 
   it('warns when the only collections among the folders cannot be opened', () => {
@@ -549,7 +616,7 @@ describe('getFolderSearchOutcome with several folders', () => {
     );
 
     expect(outcome.note).toEqual({
-      tone: 'warning',
+      tone: 'danger',
       text: `None of those folders is a Bruno collection. ${HINT} Bruno couldn’t read secrets. Bruno couldn’t read 2 folders inside them.`
     });
   });

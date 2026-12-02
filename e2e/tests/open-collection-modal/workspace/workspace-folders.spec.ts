@@ -40,7 +40,7 @@ test.describe('Open collection modal: workspace folders and exports', () => {
     await closeElectronApp(app);
   });
 
-  test('lists the collections a picked workspace names and opens it as a workspace', async ({ createTmpDir }) => {
+  test('lists the collections inside a picked workspace folder and opens it as a workspace', async ({ createTmpDir }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
     const chooseFolder = buildChooseFolderLocators(page);
     const { sidebar } = buildCommonLocators(page);
@@ -48,7 +48,7 @@ test.describe('Open collection modal: workspace folders and exports', () => {
     const workspacePath = path.join(tmpDir, 'Petstore');
     const authPath = path.join(tmpDir, 'Shared', 'Auth');
 
-    await test.step('Make a workspace that names a collection inside its folder, one outside it and one that is gone', async () => {
+    await test.step('Make a workspace folder with a collection it names, one it does not name, and named ones outside it or gone', async () => {
       writeCollection(path.join(workspacePath, 'collections', 'Orders'), 'Orders');
       writeCollection(path.join(workspacePath, 'old', 'Billing copy'), 'Billing copy');
       writeCollection(authPath, 'Auth');
@@ -61,19 +61,20 @@ test.describe('Open collection modal: workspace folders and exports', () => {
 
     await chooseFolders(page, app, [workspacePath]);
 
-    await test.step('Verify the note offers the workspace above exactly the collections it names', async () => {
-      await expect(openCollectionModal.note()).toContainText('These collections are part of the Petstore workspace. 1 of its collections isn’t on this computer.');
+    await test.step('Verify the note offers the workspace above the collections inside its folder', async () => {
+      await expect(openCollectionModal.note()).toContainText('These collections are part of the Petstore workspace.');
       await expect(openCollectionModal.noteActionButton()).toHaveText('Open as workspace');
       await expect(chooseFolder.rows()).toHaveCount(2);
       await expect(chooseFolder.row('Orders')).toBeVisible();
-      await expect(chooseFolder.row('Auth')).toBeVisible();
+      await expect(chooseFolder.row('Billing copy')).toBeVisible();
+      await expect(chooseFolder.row('Auth')).toHaveCount(0);
     });
 
     await test.step('Click Open as workspace', async () => {
       await openCollectionModal.noteActionButton().click();
     });
 
-    await test.step('Verify the workspace is open with the same collections', async () => {
+    await test.step('Verify the workspace is open with the collections its workspace.yml names', async () => {
       await expect(openCollectionModal.root()).toBeHidden();
       await expect(buildTitleBarLocators(page).activeWorkspaceName()).toHaveText('Petstore APIs');
       await expect(sidebar.collection('Orders')).toBeVisible();
@@ -84,11 +85,15 @@ test.describe('Open collection modal: workspace folders and exports', () => {
 
   test('offers to open a picked workspace folder without collections', async ({ createTmpDir }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const chooseFolder = buildChooseFolderLocators(page);
     const workspacePath = writeWorkspace(path.join(await createTmpDir('empty-workspace-folder'), 'Team Workspace'), 'Team Workspace');
 
     await chooseFolders(page, app, [workspacePath]);
 
-    await test.step('Verify the note says the folder is a workspace', async () => {
+    await test.step('Verify the selected folder page says no collections were found and the note says the folder is a workspace', async () => {
+      await expect(openCollectionModal.pageTitle()).toHaveText('Selected folder');
+      await expect(chooseFolder.emptyState()).toContainText('No collections found in this folder');
+      await expect(chooseFolder.dropZone()).toHaveCount(0);
       await expect(openCollectionModal.note()).toContainText('Team Workspace is a Bruno workspace, not a collection.');
       await expect(openCollectionModal.noteActionButton()).toHaveText('Open workspace');
     });
@@ -100,6 +105,36 @@ test.describe('Open collection modal: workspace folders and exports', () => {
     await test.step('Verify the workspace is open', async () => {
       await expect(openCollectionModal.root()).toBeHidden();
       await expect(buildTitleBarLocators(page).activeWorkspaceName()).toHaveText('Team Workspace');
+    });
+  });
+
+  test('lists the collections inside picked workspace folders with the other picks, without calling an empty workspace skipped', async ({ createTmpDir }) => {
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const chooseFolder = buildChooseFolderLocators(page);
+    const tmpDir = await createTmpDir('several-workspace-folders');
+    const petstorePath = path.join(tmpDir, 'Petstore');
+    const teamPath = path.join(tmpDir, 'Team Workspace');
+    const apiPath = path.join(tmpDir, 'Api');
+
+    await test.step('Make a workspace with a collection inside it, an empty workspace and a collection', async () => {
+      writeCollection(path.join(petstorePath, 'collections', 'Orders'), 'Orders');
+      writeWorkspace(petstorePath, 'Petstore APIs', [{ name: 'Orders', path: 'collections/Orders' }]);
+      writeWorkspace(teamPath, 'Team Workspace');
+      writeCollection(apiPath, 'Api');
+    });
+
+    await chooseFolders(page, app, [petstorePath, teamPath, apiPath]);
+
+    await test.step('Verify the list has the collection inside the workspace and the picked collection, with neither selected', async () => {
+      await expect(chooseFolder.rows()).toHaveCount(2);
+      await expect(chooseFolder.rowCheckbox('Api')).not.toBeChecked();
+      await expect(chooseFolder.rowCheckbox('Orders')).not.toBeChecked();
+    });
+
+    await test.step('Verify the note offers the folders as search locations without calling a folder skipped', async () => {
+      await expect(openCollectionModal.note()).toContainText('Show these folders in My computer every time?');
+      await expect(openCollectionModal.note()).not.toContainText('skipped');
+      await expect(openCollectionModal.noteActionButton()).toHaveText('Add to search locations');
     });
   });
 

@@ -14,6 +14,7 @@ import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import BusyOverlay from '../../components/BusyOverlay';
 import CollectionList from '../../components/CollectionList';
 import DropZone from '../../components/DropZone';
+import EmptyState from '../../components/EmptyState';
 import { putOpenCollectionsLast } from '../../utils/collection-order';
 import { focusWhenFocusIsLost } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
@@ -39,21 +40,25 @@ const ChooseFolderPage = () => {
     <StyledWrapper>
       <div className="choose-folder-content" inert={isSearching}>
         {result?.type === 'list' ? (
-          <CollectionList
-            key={result.id}
-            collections={foundCollections}
-            openPathKeys={openPathKeys}
-            homePath={homePath}
-            hiddenPathKeys={openPathKeys}
-            initialSelectedPaths={result.preselect}
-            searchPlaceholder={`Search ${countOf(foundCollections.length, 'collection')}`}
-            autoFocusSearch={false}
-            showSelectAll
-            testIdPrefix="choose-folder"
-            onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
-            onSwitch={(collectionPath) => dispatch(switchToCollection(collectionPath))}
-            onCancel={() => dispatch(closeOpenCollectionModal())}
-          />
+          foundCollections.length > 0 ? (
+            <CollectionList
+              key={result.id}
+              collections={foundCollections}
+              openPathKeys={openPathKeys}
+              homePath={homePath}
+              hiddenPathKeys={openPathKeys}
+              initialSelectedPaths={result.preselect}
+              searchPlaceholder={`Search ${countOf(foundCollections.length, 'collection')}`}
+              autoFocusSearch={false}
+              showSelectAll
+              testIdPrefix="choose-folder"
+              onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
+              onSwitch={(collectionPath) => dispatch(switchToCollection(collectionPath))}
+              onCancel={() => dispatch(closeOpenCollectionModal())}
+            />
+          ) : (
+            <EmptyState icon={IconFolder} title="No collections found in this folder" data-testid="choose-folder-empty" />
+          )
         ) : (
           <div className="choose-folder-start">
             <DropZone

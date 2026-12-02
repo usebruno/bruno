@@ -342,7 +342,7 @@ describe('ModalShell', () => {
 
   it.each([
     ['Open as workspace', { type: 'list', collections: [{ path: '/work/petstore/orders', name: 'Orders' }], folders: ['/work/petstore'], preselect: [] }],
-    ['Open workspace', { type: 'message' }]
+    ['Open workspace', { type: 'list', collections: [], folders: ['/work/petstore'], preselect: [] }]
   ])('offers "%s" for the workspace a note names and opens it', async (label, outcome) => {
     const result = { id: 'search-1', ...outcome, note: { tone: 'info', text: 'Part of a workspace.', workspacePath: '/work/petstore' } };
     const store = createStore({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, chooseFolder: { ...closedState.chooseFolder, result } });
@@ -360,6 +360,14 @@ describe('ModalShell', () => {
     renderWithStore(<ModalShell />, store);
 
     expect(screen.queryByTestId('open-collection-note-action')).not.toBeInTheDocument();
+  });
+
+  it('shows a note in the danger tone', () => {
+    const result = { id: 'search-1', type: 'message', note: { tone: 'danger', text: 'notes isn’t a Bruno collection.' } };
+    const store = createStore({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, chooseFolder: { ...closedState.chooseFolder, result } });
+    renderWithStore(<ModalShell />, store);
+
+    expect(screen.getByTestId('open-collection-note')).toHaveTextContent('notes isn’t a Bruno collection.');
   });
 
   describe('the header of a found list on Choose folder', () => {
@@ -406,6 +414,13 @@ describe('ModalShell', () => {
       renderFoundList({ collections: [{ path: '/Users/me/work/orders', name: 'Orders' }], folders: ['/Users/me/work'] });
 
       expect(screen.getByText('1 collection found in ~/work')).toBeInTheDocument();
+    });
+
+    it('names the picked folder when no collections were found in it', () => {
+      renderFoundList({ collections: [], folders: ['/Users/me/team'] });
+
+      expect(screen.getByTestId('open-collection-page-title')).toHaveTextContent('Selected folder');
+      expect(screen.getByText('0 collections found in ~/team')).toBeInTheDocument();
     });
 
     it('shows a folder in another person’s home folder in full', () => {

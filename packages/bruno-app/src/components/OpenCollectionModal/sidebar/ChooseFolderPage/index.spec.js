@@ -122,6 +122,26 @@ describe('ChooseFolderPage', () => {
     expect(screen.queryByTestId('choose-folder-drop-zone')).not.toBeInTheDocument();
   });
 
+  it('says no collections were found in the folder instead of showing an empty list', () => {
+    renderPage({
+      chooseFolder: {
+        result: {
+          id: 'search-3',
+          type: 'list',
+          collections: [],
+          folders: ['/work/team'],
+          preselect: [],
+          note: { tone: 'info', text: 'team is a Bruno workspace, not a collection.', workspacePath: '/work/team' }
+        }
+      }
+    });
+
+    expect(screen.getByTestId('choose-folder-empty')).toHaveTextContent('No collections found in this folder');
+    expect(screen.queryByTestId('choose-folder-search')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('choose-folder-list')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('choose-folder-drop-zone')).not.toBeInTheDocument();
+  });
+
   it('keeps the drop zone when nothing can be listed', () => {
     renderPage({
       chooseFolder: { result: { id: 'search-2', type: 'message', note: { tone: 'info', text: 'notes isn’t a Bruno collection.' } } }

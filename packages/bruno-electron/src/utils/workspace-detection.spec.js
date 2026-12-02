@@ -1,13 +1,11 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const fsExtra = require('fs-extra');
 const os = require('node:os');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
-const { readWorkspaceCollections, isWorkspaceZip } = require('./workspace-detection');
+const { isWorkspaceFolder, isWorkspaceZip } = require('./workspace-detection');
 
 const WORKSPACE_YML = 'opencollection: 1.0.0\ninfo:\n  name: Petstore\n  type: workspace\ncollections:\n';
-const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
 
 describe('workspace detection', () => {
   let tempDir;
@@ -17,55 +15,21 @@ describe('workspace detection', () => {
   });
 
   afterEach(() => {
-    Object.defineProperty(process, 'platform', originalPlatform);
     fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
-  describe('readWorkspaceCollections', () => {
+  describe('isWorkspaceFolder', () => {
     const folderWithWorkspaceFile = (content) => {
       fs.writeFileSync(path.join(tempDir, 'workspace.yml'), content);
       return tempDir;
     };
 
-    it('lists the collections of a folder with a Bruno workspace.yml', async () => {
-      const ordersPath = path.join(tempDir, 'collections', 'orders');
-      fs.mkdirSync(ordersPath, { recursive: true });
-      fs.writeFileSync(path.join(ordersPath, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Orders\n');
-      const folderPath = folderWithWorkspaceFile(`${WORKSPACE_YML}  - name: Orders\n    path: collections/orders\n  - name: Gone\n    path: collections/gone\n`);
-
-      expect(await readWorkspaceCollections(folderPath)).toEqual({ collectionPaths: [ordersPath], missingCollectionCount: 1 });
-    });
-
-    it('gives a collection path that workspace.yml stores with forward slashes in its Windows form on Windows', async () => {
-      Object.defineProperty(process, 'platform', { value: 'win32' });
-      const authPath = path.join(tempDir, 'shared', 'auth');
-      fs.mkdirSync(authPath, { recursive: true });
-      fs.writeFileSync(path.join(authPath, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Auth\n');
-      const folderPath = folderWithWorkspaceFile(`${WORKSPACE_YML}  - name: Auth\n    path: ${JSON.stringify(authPath.split(path.sep).join('/'))}\n`);
-
-      expect(await readWorkspaceCollections(folderPath)).toEqual({ collectionPaths: [path.win32.normalize(authPath)], missingCollectionCount: 0 });
-    });
-
-    it('counts a network share that workspace.yml names outside the picked folder as missing on Windows, without touching it', async () => {
-      Object.defineProperty(process, 'platform', { value: 'win32' });
-      const ordersPath = path.join(tempDir, 'collections', 'orders');
-      fs.mkdirSync(ordersPath, { recursive: true });
-      fs.writeFileSync(path.join(ordersPath, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Orders\n');
-      const folderPath = folderWithWorkspaceFile(`${WORKSPACE_YML}  - name: Orders\n    path: collections/orders\n  - name: Api\n    path: '\\\\some-host\\share\\api'\n  - name: Docs\n    path: //some-host/share/docs\n`);
-      const checkedPaths = jest.spyOn(fsExtra, 'existsSync');
-
-      const result = await readWorkspaceCollections(folderPath);
-      const shareChecks = checkedPaths.mock.calls.filter(([checkedPath]) => String(checkedPath).includes('some-host'));
-      checkedPaths.mockRestore();
-
-      expect(result).toEqual({ collectionPaths: [path.win32.normalize(ordersPath)], missingCollectionCount: 2 });
-      expect(shareChecks).toEqual([]);
-    });
-
-    it('treats a workspace whose collections cannot be listed as one without collections', async () => {
-      const folderPath = folderWithWorkspaceFile('opencollection: 1.0.0\ninfo:\n  name: Petstore\n  type: workspace\ncollections:\n  orders: collections/orders\n');
-
-      expect(await readWorkspaceCollections(folderPath)).toEqual({ collectionPaths: [], missingCollectionCount: 0 });
+    it.each([
+      ['names collections', `${WORKSPACE_YML}  - name: Orders\n    path: collections/orders\n`],
+      ['names no collections', `${WORKSPACE_YML.trimEnd()} []\n`],
+      ['lists its collections in a shape Bruno cannot read', `${WORKSPACE_YML}  orders: collections/orders\n`]
+    ])('treats a folder with a Bruno workspace.yml that %s as a workspace', async (_description, content) => {
+      expect(await isWorkspaceFolder(folderWithWorkspaceFile(content))).toBe(true);
     });
 
     it.each([
@@ -78,7 +42,7 @@ describe('workspace detection', () => {
     ])('does not treat a folder that %s as a workspace', async (_description, content) => {
       const folderPath = content === null ? tempDir : folderWithWorkspaceFile(content);
 
-      expect(await readWorkspaceCollections(folderPath)).toBeNull();
+      expect(await isWorkspaceFolder(folderPath)).toBe(false);
     });
   });
 
