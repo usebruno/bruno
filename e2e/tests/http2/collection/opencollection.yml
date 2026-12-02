@@ -1,0 +1,11 @@
+opencollection: '1.0.0'
+
+info:
+  name: http2-testbed
+
+request:
+  variables:
+    - name: dual
+      value: https://localhost:8443
+
+bundled: false

@@ -235,7 +235,9 @@ jobs:
   oauth2-tests:
     name: OAuth 2.0 Auth Tests (Linux)
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    runs-on: 
+      - ubuntu-latest
+      - self-hosted
     permissions:
       contents: read
     steps:
@@ -261,3 +263,23 @@ jobs:
         uses: ./.github/actions/auth/oauth2/collect-keycloak-logs
         with:
           artifact-suffix: linux
+
+  http2-tests:
+    name: HTTP/2 Tests (Linux)
+    timeout-minutes: 60
+    runs-on: 
+      - ubuntu-latest
+      - self-hosted
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Node Dependencies
+        uses: ./.github/actions/common/setup-node-deps
+
+      - name: Setup HTTP/2 Testbed Certificates
+        uses: ./.github/actions/http2/linux/setup-certs
+
+      - name: Run HTTP/2 CLI Tests
+        uses: ./.github/actions/http2/linux/run-cli-tests

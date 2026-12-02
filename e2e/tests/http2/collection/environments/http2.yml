@@ -1,0 +1,7 @@
+name: http2
+
+variables:
+  - name: mode
+    value: http2
+  - name: expectDual
+    value: '2.0'
