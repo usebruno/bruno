@@ -1,10 +1,11 @@
-const { ipcMain } = require('electron');
+const { ipcMain, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { getWorkspaceApiSpecs, validateWorkspacePath } = require('../../utils/workspace-config');
-const mockServer = require('../../app/mock-server/mock-server');
-const { buildMockResponsesFromSpec } = require('../../app/mock-server/mock-spec-routes');
+const { parseAndValidateApiSpec } = require('../../utils/apiSpecs');
 const {
+  mockServer,
+  buildMockResponsesFromSpec,
   appendMockResponses,
   cloneMockServerResponses,
   createEmptyMockResponse,
@@ -15,18 +16,9 @@ const {
   saveMockResponse,
   saveMockServer,
   setMockServerResponses
-} = require('../../app/mock-server/mock-server-store');
+} = require('@usebruno/mock-server');
 
 const getResponses = (location) => listMockResponses(location);
-
-const parseSpecContent = (content) => {
-  try {
-    return JSON.parse(content);
-  } catch {
-    const yaml = require('js-yaml');
-    return yaml.load(content);
-  }
-};
 
 const readWorkspaceSpec = (workspacePath, specPath) => {
   if (!specPath) {
@@ -47,11 +39,18 @@ const readWorkspaceSpec = (workspacePath, specPath) => {
     throw new Error('API spec file not found.');
   }
 
-  return parseSpecContent(fs.readFileSync(resolvedPath, 'utf8'));
+  return parseAndValidateApiSpec(fs.readFileSync(resolvedPath, 'utf8'));
 };
 
 const registerMockServerIpc = (mainWindow) => {
-  mockServer.setMainWindow(mainWindow);
+  mockServer.setEmitter((channel, data) => {
+    const windows = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed());
+    const targetWindow = windows.find((win) => win === mainWindow) || windows[0];
+
+    if (targetWindow && !targetWindow.isDestroyed()) {
+      targetWindow.webContents.send(channel, data);
+    }
+  });
 
   ipcMain.handle('renderer:mock-server-suggest-port', async (_event, payload = {}) => {
     try {

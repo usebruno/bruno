@@ -9,6 +9,9 @@ let collectionPathToGitRootPathMap = new Map();
 
 const simpleGitInstances = new Map();
 
+// core.longpaths lifts the 260-char path limit on Windows
+const createSimpleGit = (baseDir) => simpleGit({ baseDir, config: ['core.longpaths=true'] });
+
 const REMOTE_BRANCH_LISTING_TIMEOUT_MS = 10000;
 
 const getGitVersion = () => {
@@ -26,7 +29,7 @@ const getGitVersion = () => {
 const getSimpleGitInstanceForPath = (gitRootPath) => {
   let git = simpleGitInstances.get(gitRootPath);
   if (!git) {
-    git = simpleGit(gitRootPath);
+    git = createSimpleGit(gitRootPath);
     simpleGitInstances.set(gitRootPath, git);
   }
   return git;
@@ -274,7 +277,7 @@ const getStagedFileDiff = async (gitRootPath, filePath) => {
 
 const getRenamedFileDiff = async (gitRootPath, file) => {
   return new Promise((resolve, reject) => {
-    const git = simpleGit(gitRootPath);
+    const git = createSimpleGit(gitRootPath);
     git.diff(['--staged', '--', file.from, file.to], (err, stagedChanges) => {
       if (err) {
         reject(err);
@@ -709,11 +712,47 @@ const getCollectionGitData = async (gitRootPath, collectionPath) => {
   };
 };
 
+const SSH_KEY_NAME_PATTERN = /^[\w.@-]+$/;
+
+const getSshDirectoryPath = () => path.join(os.homedir(), '.ssh');
+
+const listSshPrivateKeys = async () => {
+  let entries;
+  try {
+    entries = await fs.promises.readdir(getSshDirectoryPath(), { withFileTypes: true });
+  } catch (error) {
+    return [];
+  }
+
+  const fileNames = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
+  return [...fileNames]
+    .filter((name) => name.endsWith('.pub'))
+    .map((name) => name.slice(0, -'.pub'.length))
+    .filter((name) => fileNames.has(name) && SSH_KEY_NAME_PATTERN.test(name))
+    .sort();
+};
+
+// Quoted so spaces, quotes or shell syntax in the path reach ssh as one literal argument
+const quoteForShell = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
+
+const buildSshCommandForKey = async (sshKeyName) => {
+  const availableKeys = await listSshPrivateKeys();
+  if (!availableKeys.includes(sshKeyName)) {
+    throw new Error(`SSH key "${sshKeyName}" was not found in ${getSshDirectoryPath()}`);
+  }
+  const keyPath = path.join(getSshDirectoryPath(), sshKeyName).replace(/\\/g, '/');
+  return `ssh -i ${quoteForShell(keyPath)} -o IdentitiesOnly=yes`;
+};
+
 const cloneGitRepository = async (win, data) => {
+  const { url, path, processUid, branch, sshKeyName } = data;
+  const cloneOptions = branch ? ['--progress', '--branch', branch] : ['--progress'];
+  if (sshKeyName) {
+    cloneOptions.push('--config', `core.sshCommand=${await buildSshCommandForKey(sshKeyName)}`);
+  }
+
   return new Promise((resolve, reject) => {
-    const { url, path, processUid, branch } = data;
     const git = getSimpleGitInstanceForPath(path);
-    const cloneOptions = branch ? ['--progress', '--branch', branch] : ['--progress'];
 
     git.outputHandler(handleGitOutput({ win, processUid, sendStdout: true }));
     git.clone(url, path, cloneOptions, (err, res) => {
@@ -1829,6 +1868,7 @@ module.exports = {
   getUnstagedFileDiff,
   getRenamedFileDiff,
   cloneGitRepository,
+  listSshPrivateKeys,
   listBranchesForRemoteUrl,
   parseRemoteBranches,
   fetchChanges,

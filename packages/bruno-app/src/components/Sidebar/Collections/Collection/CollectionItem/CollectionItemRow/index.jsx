@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons';
 import { useSelector, useDispatch, useStore } from 'react-redux';
 import { addTab, focusTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
-import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem } from 'providers/ReduxStore/slices/collections/actions';
+import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, reserveCopyName } from 'providers/ReduxStore/slices/collections/actions';
 import { sanitizeName } from 'utils/common/regex';
 import { formatIpcError } from 'utils/common/error';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
@@ -49,18 +49,16 @@ import InvalidFilesBadge from '../../InvalidFilesBadge';
 import ExampleIcon from 'components/Icons/ExampleIcon';
 import {
   getTabUidForItem as getTabUidForItemSelector,
-  isTabForItemActive as isTabForItemActiveSelector,
-  isTabForItemPresent as isTabForItemPresentSelector
+  isTabForItemActive as isTabForItemActiveSelector
 } from 'src/selectors/tab';
-import { isEqual } from 'lodash';
+import { makeSelectInvalidItemCountForFolder, selectCollectionByUid } from 'src/selectors/collections';
 import {
   canCollectionItemBeDropped,
   determineCollectionItemDrop,
   getInitialExampleName,
   findParentItemInCollection,
   getSortedDraggedItems,
-  isCollectionItemCollapsed,
-  countInvalidItems
+  isCollectionItemCollapsed
 } from 'utils/collections/index';
 import { getRevealInFolderLabel } from 'utils/common/platform';
 import CreateExampleModal from 'components/ResponseExample/CreateExampleModal';
@@ -87,23 +85,17 @@ const CollectionItemRow = ({
   multiDragItems: multiDragItemsForSelection
 }) => {
   const { dropdownContainerRef } = useSidebarAccordion();
-  const selectorInput = {
-    itemUid: item.uid,
-    itemPathname: item.pathname,
-    collectionUid
-  };
-
-  const _isTabForItemActiveSelector = isTabForItemActiveSelector(selectorInput);
-  const isTabForItemActive = useSelector(_isTabForItemActiveSelector, isEqual);
-
-  const _isTabForItemPresentSelector = isTabForItemPresentSelector(selectorInput);
-  const isTabForItemPresent = useSelector(_isTabForItemPresentSelector, isEqual);
-
-  const _tabUidForItemSelector = getTabUidForItemSelector(selectorInput);
-  const tabUidForItem = useSelector(_tabUidForItemSelector, isEqual);
+  const tabSelectorInput = useMemo(
+    () => ({ itemUid: item.uid, itemPathname: item.pathname, collectionUid }),
+    [item.uid, item.pathname, collectionUid]
+  );
+  const tabUidForItem = useSelector(useMemo(() => getTabUidForItemSelector(tabSelectorInput), [tabSelectorInput]));
+  const isTabForItemActive = useSelector(
+    useMemo(() => isTabForItemActiveSelector(tabSelectorInput), [tabSelectorInput])
+  );
+  const isTabForItemPresent = tabUidForItem !== null;
 
   const isSidebarDragging = useSelector((state) => state.app.isDragging);
-  const collection = useSelector((state) => state.collections.collections.find((c) => c.uid === collectionUid));
   const store = useStore();
   const { hasCopiedItems } = useSelector((state) => state.app.clipboard);
   const selectedSidebarUids = useSelector((state) => state.collections.selectedSidebarUids);
@@ -139,7 +131,10 @@ const CollectionItemRow = ({
   const hasSearchText = searchText && searchText?.trim()?.length;
   const itemIsCollapsed = hasSearchText ? false : isCollectionItemCollapsed(item);
   const isFolder = isItemAFolder(item);
-  const invalidItemCount = useMemo(() => (isFolder ? countInvalidItems(item.items) : 0), [isFolder, item.items]);
+  const selectFolderInvalidItemCount = useMemo(makeSelectInvalidItemCountForFolder, []);
+  const invalidItemCount = useSelector((state) =>
+    isFolder ? selectFolderInvalidItemCount(state, collectionUid, item.items) : 0
+  );
 
   const isCloneable = isFolder || isItemARequest(item) || item.type === 'app';
 
@@ -179,14 +174,14 @@ const CollectionItemRow = ({
 
   const [{ isDragging }, drag, dragPreview] = useDrag({
     type: isRedirectedToCollectionDrag ? 'collection' : 'collection-item',
-    item: isRedirectedToCollectionDrag
-      ? { ...collection, wasSelected: true, multiSelectedItems: multiDragCollections }
+    item: () => (isRedirectedToCollectionDrag
+      ? { ...selectCollectionByUid(store.getState(), collectionUid), wasSelected: true, multiSelectedItems: multiDragCollections }
       : {
           ...item,
           sourceCollectionUid: collectionUid,
           wasSelected: isSelected,
           ...(multiDragItems ? { multiSelectedItems: multiDragItems } : {})
-        },
+        }),
     canDrag: !isDragDisabled,
     collect: (monitor) => ({
       isDragging: monitor.isDragging()
@@ -667,19 +662,29 @@ const CollectionItemRow = ({
     toast.success(`${getItemTypeLabel(item)} copied`);
   };
 
-  // One-click clone: display name becomes "<source> copy"; the filesystem name
-  // uniqueness is resolved silently by electron.
+  // One-click clone: display name takes the next free copy slot among siblings; the filesystem
+  // name uniqueness is resolved silently by electron.
   const handleCloneItem = () => {
     if (!isCloneable) return;
-    dispatch(cloneItem(`${item.name} copy`, sanitizeName(`${item.name} copy`), item.uid, collectionUid))
-      .then(() => toast.success(`${getItemTypeLabel(item)} cloned!`))
-      .catch((err) => toast.error(formatIpcError(err) || `An error occurred while cloning the ${getItemTypeLabel(item).toLowerCase()}`));
+    const collection = selectCollectionByUid(store.getState(), collectionUid);
+    const parent = findParentItemInCollection(collection, item.uid) || collection;
+    const copyName = dispatch(reserveCopyName(collectionUid, parent.pathname, item.name, parent.items));
+    dispatch(cloneItem(copyName.name, sanitizeName(copyName.name), item.uid, collectionUid))
+      .then((result) => {
+        copyName.settle(result.pathname);
+        toast.success(`${getItemTypeLabel(item)} cloned!`);
+      })
+      .catch((err) => {
+        copyName.release();
+        toast.error(formatIpcError(err) || `An error occurred while cloning the ${getItemTypeLabel(item).toLowerCase()}`);
+      });
   };
 
   const handlePasteItem = () => {
     // Determine target folder: if item is a folder, paste into it; otherwise paste into parent folder
     let targetFolderUid = item.uid;
     if (!isFolder) {
+      const collection = selectCollectionByUid(store.getState(), collectionUid);
       const parentFolder = findParentItemInCollection(collection, item.uid);
       targetFolderUid = parentFolder ? parentFolder.uid : null;
     }

@@ -18,7 +18,7 @@ import {
   doesFolderHaveItemsMatchSearchText,
   doesCollectionHaveItemsMatchingSearchText
 } from 'utils/collections/search';
-import { resolveEnvironmentInheritance, toVariablesMap } from '@usebruno/common/utils';
+import { nextCopyName, resolveEnvironmentInheritance, toVariablesMap } from '@usebruno/common/utils';
 
 const replaceTabsWithSpaces = (str, numSpaces = 2) => {
   if (!str || !str.length || !isString(str)) {
@@ -131,6 +131,16 @@ export const findParentItemInCollection = (collection, itemUid) => {
   });
 };
 
+/**
+ * Display name for a clone of `item`: the source name with any trailing copy token stripped, then
+ * the next free slot among its siblings. The filesystem name is still resolved by electron.
+ */
+export const getCloneDisplayName = (collection, item) => {
+  const parent = findParentItemInCollection(collection, item.uid) || collection;
+
+  return nextCopyName(item.name, map(parent.items, (i) => i.name));
+};
+
 export const recursivelyGetAllItemUids = (items = []) => {
   let flattenedItems = flattenItems(items);
 
@@ -140,6 +150,9 @@ export const recursivelyGetAllItemUids = (items = []) => {
 export const findEnvironmentInCollection = (collection, envUid) => {
   return find(collection.environments, (e) => e.uid === envUid);
 };
+
+/** Active collection environment uid; `realActiveEnvironmentUid` wins when set. */
+export const getEffectiveActiveEnvironmentUid = (collection) => collection.realActiveEnvironmentUid ?? collection.activeEnvironmentUid;
 
 export const findEnvironmentInCollectionByName = (collection, name) => {
   return find(collection.environments, (e) => e.name === name);
@@ -1010,6 +1023,12 @@ export const humanizeRequestBodyMode = (mode) => {
   return label;
 };
 
+const AUTH_CONTENT_KEYS = {
+  'akamai-edgegrid': 'akamaiEdgegrid'
+};
+
+export const getAuthContentKey = (mode) => AUTH_CONTENT_KEYS[mode] ?? mode;
+
 export const humanizeRequestAuthMode = (mode) => {
   let label = 'No Auth';
   switch (mode) {
@@ -1235,19 +1254,27 @@ export const getDefaultRequestPaneTab = (item) => {
   }
 };
 
+export const findActiveGlobalEnvironment = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
+  return globalEnvironments?.find((env) => env?.uid === activeGlobalEnvironmentUid);
+};
+
 export const getGlobalEnvironmentVariables = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
   const environment = resolveEnvironmentInheritance({
     environments: globalEnvironments,
-    targetEnvironment: globalEnvironments?.find((env) => env?.uid === activeGlobalEnvironmentUid),
+    targetEnvironment: findActiveGlobalEnvironment({ globalEnvironments, activeGlobalEnvironmentUid }),
     merge: true
   });
   return toVariablesMap(environment?.variables);
 };
 
+export const getGlobalEnvironmentName = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
+  return findActiveGlobalEnvironment({ globalEnvironments, activeGlobalEnvironmentUid })?.name;
+};
+
 export const getGlobalEnvironmentVariablesMasked = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
   const environment = resolveEnvironmentInheritance({
     environments: globalEnvironments,
-    targetEnvironment: globalEnvironments?.find((env) => env?.uid === activeGlobalEnvironmentUid),
+    targetEnvironment: findActiveGlobalEnvironment({ globalEnvironments, activeGlobalEnvironmentUid }),
     merge: true
   });
   if (environment && Array.isArray(environment.variables)) {
@@ -1848,7 +1875,7 @@ export const resolveEnabledVariable = (variables, variableName) => {
   return matches[matches.length - 1];
 };
 
-const readItemRequestVars = (treeItem) => get(treeItem?.draft || treeItem?.root || treeItem, 'request.vars.req', []);
+export const readItemRequestVars = (treeItem) => get(treeItem?.draft || treeItem?.root || treeItem, 'request.vars.req', []);
 
 const buildTreePathsByItemUid = (items, prefix, treePathsByItemUid) => {
   for (const item of items || []) {
@@ -1873,7 +1900,7 @@ export const createVariableScopeScanContext = (collection) => {
 
   let environment = null;
   let environmentVariables = null;
-  const activeEnvironmentUidForScope = collection.realActiveEnvironmentUid ?? collection.activeEnvironmentUid;
+  const activeEnvironmentUidForScope = getEffectiveActiveEnvironmentUid(collection);
   if (activeEnvironmentUidForScope) {
     environment = findEnvironmentInCollection(collection, activeEnvironmentUidForScope);
     if (environment) {
@@ -1929,7 +1956,12 @@ export const getVariableScope = (variableName, collection, item, options = {}) =
     return null;
   }
 
-  const { skipRequestScope = false, scanContext = null } = options;
+  const { skipRequestScope = false, scanContext = null, ignoreVariableUid = null } = options;
+
+  const findVariable = (variables) => resolveEnabledVariable(
+    ignoreVariableUid ? (variables || []).filter((variable) => variable.uid !== ignoreVariableUid) : variables,
+    variableName
+  );
 
   if (scanContext?.resolutionCache) {
     const cacheKey = variableScopeCacheKey(variableName, item);
@@ -1946,8 +1978,8 @@ export const getVariableScope = (variableName, collection, item, options = {}) =
   };
 
   // 1. Check Request Variables (highest priority)
-  if (item && !skipRequestScope) {
-    const requestVar = resolveEnabledVariable(readItemRequestVars(item), variableName);
+  if (item && item.type !== 'folder' && !skipRequestScope) {
+    const requestVar = findVariable(readItemRequestVars(item));
     if (requestVar) {
       return storeScopeResult({
         type: 'request',
@@ -1966,7 +1998,7 @@ export const getVariableScope = (variableName, collection, item, options = {}) =
     }
 
     if (pathItem.type === 'folder') {
-      const folderVar = resolveEnabledVariable(readItemRequestVars(pathItem), variableName);
+      const folderVar = findVariable(readItemRequestVars(pathItem));
       if (folderVar) {
         return storeScopeResult({
           type: 'folder',
@@ -1980,7 +2012,7 @@ export const getVariableScope = (variableName, collection, item, options = {}) =
   // 3. Check Environment Variables
   const environment = scanContext?.environment
     ?? (() => {
-      const activeEnvironmentUidForScope = collection.realActiveEnvironmentUid ?? collection.activeEnvironmentUid;
+      const activeEnvironmentUidForScope = getEffectiveActiveEnvironmentUid(collection);
       return activeEnvironmentUidForScope
         ? findEnvironmentInCollection(collection, activeEnvironmentUidForScope)
         : null;
@@ -2008,7 +2040,7 @@ export const getVariableScope = (variableName, collection, item, options = {}) =
   // 4. Check Collection Variables
   const collectionRoot = scanContext?.collectionRoot
     ?? ((collection.draft && collection.draft.root) || collection.root || {});
-  const collectionVar = resolveEnabledVariable(readItemRequestVars(collectionRoot), variableName);
+  const collectionVar = findVariable(readItemRequestVars(collectionRoot));
   if (collectionVar) {
     return storeScopeResult({
       type: 'collection',
@@ -2561,6 +2593,89 @@ export const getWorkspaceCollections = ({ collections = [], workspaces = [], act
     );
   });
 };
+
+const hasAnyExampleChanges = (item) => Boolean(item.draft) && !isEqual(item.examples || [], item.draft.examples || []);
+
+// Keyed on immutable store items: an edit gives the item a new identity, so an entry can
+// never go stale as long as the predicates below stay pure functions of the item.
+const unsavedItemChangesCache = new WeakMap();
+
+const hasUnsavedItemChanges = (item) => {
+  if (!item.draft || !(isItemARequest(item) || item.type === 'app')) {
+    return false;
+  }
+
+  if (!unsavedItemChangesCache.has(item)) {
+    unsavedItemChangesCache.set(item, hasRequestChanges(item) || hasAnyExampleChanges(item));
+  }
+
+  return unsavedItemChangesCache.get(item);
+};
+
+const hasUnsavedFolderSettings = (item) => item.type === 'folder' && Boolean(item.draft);
+
+const hasUnsavedFileContent = (collection, item) =>
+  Boolean(collection.fileMode) && !item.isTransient && typeof item.draft?.raw === 'string';
+
+const getEnvironmentDraft = (collection) => {
+  const { environmentUid, variables } = collection.environmentsDraft || {};
+  if (!variables || !findEnvironmentInCollection(collection, environmentUid)) {
+    return null;
+  }
+
+  return { environmentUid, variables, collectionUid: collection.uid };
+};
+
+const findScratchCollection = (collections, activeWorkspace) =>
+  activeWorkspace ? collections.find((collection) => collection.uid === activeWorkspace.scratchCollectionUid) : undefined;
+
+export const getWorkspaceDrafts = ({ collections = [], workspaces = [], activeWorkspace = null }) => {
+  const drafts = {
+    collectionDrafts: [],
+    folderDrafts: [],
+    requestDrafts: [],
+    fileDrafts: [],
+    environmentDrafts: [],
+    transientRequestDrafts: []
+  };
+
+  getWorkspaceCollections({ collections, workspaces, activeWorkspace }).forEach((collection) => {
+    const collectionUid = collection.uid;
+
+    if (collection.draft) {
+      drafts.collectionDrafts.push({ collectionUid });
+    }
+
+    const environmentDraft = getEnvironmentDraft(collection);
+    if (environmentDraft) {
+      drafts.environmentDrafts.push(environmentDraft);
+    }
+
+    flattenItems(collection.items).forEach((item) => {
+      if (hasUnsavedFileContent(collection, item)) {
+        drafts.fileDrafts.push({ itemUid: item.uid, collectionUid, content: item.draft.raw });
+      } else if (hasUnsavedFolderSettings(item)) {
+        drafts.folderDrafts.push({ folderUid: item.uid, collectionUid });
+      } else if (hasUnsavedItemChanges(item)) {
+        const itemDrafts = item.isTransient ? drafts.transientRequestDrafts : drafts.requestDrafts;
+        itemDrafts.push({ ...item, collectionUid });
+      }
+    });
+  });
+
+  const scratchCollection = findScratchCollection(collections, activeWorkspace);
+  if (scratchCollection) {
+    flattenItems(scratchCollection.items).forEach((item) => {
+      if (item.isTransient && hasUnsavedItemChanges(item)) {
+        drafts.transientRequestDrafts.push({ ...item, collectionUid: scratchCollection.uid });
+      }
+    });
+  }
+
+  return drafts;
+};
+
+export const hasWorkspaceDrafts = (args) => Object.values(getWorkspaceDrafts(args)).some((drafts) => drafts.length > 0);
 
 export const isSelectionEntryCollapsed = (entry) =>
   entry.type === 'collection' ? entry.collection.collapsed : isCollectionItemCollapsed(entry.item);

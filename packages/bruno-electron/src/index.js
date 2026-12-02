@@ -15,9 +15,12 @@ if (isDev) {
   }
 }
 
-const { format } = require('url');
 const { BrowserWindow, app, session, Menu, globalShortcut, ipcMain, nativeTheme, shell } = require('electron');
 const { setContentSecurityPolicy } = require('electron-util');
+const { getAppUrl, isAppUrl, restrictIpcToAppFrames } = require('./utils/trusted-url');
+
+// NOTE(security): Must run before any ipcMain.handle/on registration below.
+restrictIpcToAppFrames(ipcMain);
 
 if (isDev && process.env.ELECTRON_USER_DATA_PATH) {
   console.debug('`ELECTRON_USER_DATA_PATH` found, modifying `userData` path: \n'
@@ -39,9 +42,11 @@ if (isBenchmarkEnabled()) {
 }
 
 const menuTemplate = require('./app/menu-template');
-const { openCollection } = require('./app/collections');
+const { openCollectionFromRecentMenu, setRecentCollectionsWindow } = require('./app/recent-collections');
 const registerNetworkIpc = require('./ipc/network');
 const registerCollectionsIpc = require('./ipc/collection');
+const { registerCollectionSearchIpc } = require('./ipc/collection-search');
+const { registerCollectionScanIpc, stopCollectionScan } = require('./ipc/collection-scan');
 const { registerYmlMigrationIpc } = require('./ipc/yml-migration');
 const registerFilesystemIpc = require('./ipc/filesystem');
 const registerPreferencesIpc = require('./ipc/preferences');
@@ -54,10 +59,11 @@ const registerOpenAPISyncIpc = require('./ipc/openapi-sync');
 const registerMockServerIpc = require('./ipc/mock-server');
 const registerAiIpc = require('./ipc/ai');
 const registerAiAutocompleteIpc = require('./ipc/ai/autocomplete');
-const { registerMountIpc } = require('./ipc/mount');
+const { registerMountIpc, pruneMissingCollectionIndexes } = require('./ipc/mount');
 const { registerSqliteIpc } = require('./ipc/sqlite');
 const sqliteService = require('./services/sqlite');
 const { clearAllRunnerResponses } = require('./services/runner-exchange');
+const { transientManager } = require('./services/transient');
 const { registerWsdlIpc } = require('./ipc/wsdl');
 const collectionWatcher = require('./app/collection-watcher');
 const WorkspaceWatcher = require('./app/workspace-watcher');
@@ -204,6 +210,7 @@ if (useSingleInstance && !gotTheLock) {
 // Prepare the renderer once the app is ready
 app.on('ready', async () => {
   initializeShellEnv();
+  await transientManager.clearStale();
 
   startBenchmark();
 
@@ -354,7 +361,7 @@ app.on('ready', async () => {
       width: 350,
       height: 250,
       webPreferences: {
-        nodeIntegration: true
+        nodeIntegration: false
       }
     });
     aboutWindow.removeMenu();
@@ -370,14 +377,7 @@ app.on('ready', async () => {
     }
     mainWindow.show();
   });
-  const devPort = process.env.BRUNO_DEV_PORT || 3000;
-  const url = isDev
-    ? `http://localhost:${devPort}`
-    : format({
-        pathname: path.join(__dirname, '../web/index.html'),
-        protocol: 'file:',
-        slashes: true
-      });
+  const url = getAppUrl();
 
   mainWindow.loadURL(url).catch((reason) => {
     console.error(`Error: Failed to load URL: "${url}" (Electron shows a blank screen because of this).`);
@@ -433,11 +433,30 @@ app.on('ready', async () => {
     ipcMain.emit('main:start-quit-flow');
   });
 
+  // The window must only ever show the app's own document: any other target
+  // (e.g. a link in a schema description or AI reply) would inherit the preload
+  // bridge. Block it and hand http(s) URLs to the system browser.
+  const guardNavigation = (event, url) => {
+    if (isAppUrl(url)) return;
+    event.preventDefault();
+    if (/^(http:\/\/|https:\/\/)/.test(url)) {
+      shell.openExternal(url).catch((err) => console.error('Failed to open external URL:', err));
+    }
+  };
+  mainWindow.webContents.on('will-navigate', guardNavigation);
+  mainWindow.webContents.on('will-frame-navigate', guardNavigation);
   mainWindow.webContents.on('will-redirect', (event, url) => {
     event.preventDefault();
     if (/^(http:\/\/|https:\/\/)/.test(url)) {
-      require('electron').shell.openExternal(url);
+      shell.openExternal(url).catch((err) => console.error('Failed to open external URL:', err));
     }
+  });
+
+  // Guests (HTML preview, app views) must never get the preload bridge or Node.
+  mainWindow.webContents.on('will-attach-webview', (event, webPreferences) => {
+    delete webPreferences.preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
   });
 
   mainWindow.webContents.once('did-finish-load', () => {
@@ -463,7 +482,12 @@ app.on('ready', async () => {
           autoHideMenuBar: true,
           // No OS title bar, the chat header is the drag region and carries
           // its own close/dock controls.
-          frame: false
+          frame: false,
+          webPreferences: {
+            preload: '',
+            nodeIntegration: false,
+            contextIsolation: true
+          }
         }
       };
     }
@@ -533,7 +557,7 @@ app.on('ready', async () => {
   registerYmlMigrationIpc(mainWindow, collectionWatcher);
   registerPreferencesIpc(mainWindow, collectionWatcher);
   registerSnapshotIpc();
-  registerWorkspaceIpc(mainWindow, workspaceWatcher);
+  registerWorkspaceIpc(mainWindow, workspaceWatcher, terminalManager);
   registerApiSpecIpc(mainWindow, apiSpecWatcher);
   registerNotificationsIpc(mainWindow, collectionWatcher);
   registerFilesystemIpc(mainWindow);
@@ -546,10 +570,14 @@ app.on('ready', async () => {
   registerMountIpc();
   sqliteService.openDatabase();
   clearAllRunnerResponses().catch((err) => console.warn('[runner] failed to clear stored responses', err));
+  pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
   registerSqliteIpc();
   appDocuments.handleProtocol();
   registerAppDocumentIpc(appDocuments, mainWindow);
   registerWsdlIpc();
+  registerCollectionSearchIpc();
+  setRecentCollectionsWindow(mainWindow);
+  registerCollectionScanIpc(mainWindow);
 
   // Internal delegator
   ipcMain.handle('main:cache-clear', async () => {
@@ -570,6 +598,8 @@ app.on('before-quit', (event) => {
   event.preventDefault();
 
   (async () => {
+    stopCollectionScan();
+
     try {
       await stopBenchmark();
     } catch (err) {
@@ -618,7 +648,7 @@ app.on('window-all-closed', app.quit);
 
 // Open collection from Recent menu (#1521)
 app.on('open-file', (event, path) => {
-  openCollection(mainWindow, collectionWatcher, path);
+  openCollectionFromRecentMenu(mainWindow, collectionWatcher, path);
 });
 
 // Register the global shortcuts

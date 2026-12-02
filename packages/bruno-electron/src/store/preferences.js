@@ -1,6 +1,9 @@
+const path = require('node:path');
 const Yup = require('yup');
 const Store = require('electron-store');
-const { get, merge } = require('lodash');
+const { get, isPlainObject, merge, uniqBy } = require('lodash');
+const { HttpVersionMode, HTTP_VERSION_MODES, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
+const { toPathKey } = require('../utils/path-keys');
 
 /**
  * The preferences are stored in the electron store 'preferences.json'.
@@ -8,9 +11,12 @@ const { get, merge } = require('lodash');
  *
  */
 
+const MAX_SEARCH_FOLDERS = 200;
+
 const defaultPreferences = {
   request: {
     sslVerification: true,
+    httpVersion: HttpVersionMode.Auto,
     customCaCertificate: {
       enabled: false,
       filePath: null
@@ -54,8 +60,7 @@ const defaultPreferences = {
     instances: []
   },
   beta: {
-    'openapi-sync': false,
-    'mock-server': true
+    'openapi-sync': false
   },
   onboarding: {
     hasLaunchedBefore: false,
@@ -65,6 +70,10 @@ const defaultPreferences = {
   general: {
     defaultLocation: '',
     defaultWorkspacePath: ''
+  },
+  openCollection: {
+    searchFolders: [],
+    searchWholeComputer: false
   },
   autoSave: {
     enabled: false,
@@ -84,8 +93,9 @@ const defaultPreferences = {
   ai: {
     enabled: false,
     providers: {
-      openai: { enabled: false },
-      anthropic: { enabled: false }
+      'openai': { enabled: false },
+      'anthropic': { enabled: false },
+      'github-copilot': { enabled: false }
     },
     models: {},
     defaultModel: '',
@@ -103,12 +113,16 @@ const defaultPreferences = {
       customRedactedHeaders: [],
       customRedactedVariables: []
     }
+  },
+  response: {
+    maxPreviewSizeMB: DEFAULT_MAX_PREVIEW_SIZE_MB
   }
 };
 
 const preferencesSchema = Yup.object().shape({
   request: Yup.object().shape({
     sslVerification: Yup.boolean(),
+    httpVersion: Yup.string().oneOf(HTTP_VERSION_MODES),
     customCaCertificate: Yup.object({
       enabled: Yup.boolean(),
       filePath: Yup.string().nullable()
@@ -176,8 +190,7 @@ const preferencesSchema = Yup.object().shape({
     })).optional()
   }),
   beta: Yup.object({
-    'openapi-sync': Yup.boolean(),
-    'mock-server': Yup.boolean()
+    'openapi-sync': Yup.boolean()
   }),
   onboarding: Yup.object({
     hasLaunchedBefore: Yup.boolean(),
@@ -187,6 +200,10 @@ const preferencesSchema = Yup.object().shape({
   general: Yup.object({
     defaultLocation: Yup.string().max(1024).nullable(),
     defaultWorkspacePath: Yup.string().max(1024).nullable()
+  }),
+  openCollection: Yup.object({
+    searchFolders: Yup.array().of(Yup.string().max(1024)).max(MAX_SEARCH_FOLDERS),
+    searchWholeComputer: Yup.boolean()
   }),
   autoSave: Yup.object({
     enabled: Yup.boolean(),
@@ -237,6 +254,26 @@ const preferencesSchema = Yup.object().shape({
     }).optional()
   }).optional()
 });
+
+const isSearchFolderPath = (value) => typeof value === 'string' && value.length <= 1024 && path.isAbsolute(value);
+
+const cleanSearchFolders = (folders) => {
+  const resolvedFolders = folders.filter(isSearchFolderPath).map((folder) => path.resolve(folder));
+  return uniqBy(resolvedFolders, toPathKey).slice(0, MAX_SEARCH_FOLDERS);
+};
+
+const cleanSearchSettings = (preferences) => {
+  const openCollection = isPlainObject(preferences.openCollection) ? preferences.openCollection : {};
+  const { searchFolders, searchWholeComputer } = openCollection;
+  return {
+    ...preferences,
+    openCollection: {
+      ...openCollection,
+      searchFolders: Array.isArray(searchFolders) ? cleanSearchFolders(searchFolders) : [],
+      searchWholeComputer: searchWholeComputer === true
+    }
+  };
+};
 
 class PreferencesStore {
   constructor() {
@@ -359,14 +396,6 @@ class PreferencesStore {
       }
     }
 
-    const hasExistingPreferences = Object.keys(preferences).length > 0;
-    const mockServerDefaultApplied = get(preferences, '_migrations.mockServerBetaOnByDefault', false);
-    if (hasExistingPreferences && !mockServerDefaultApplied) {
-      preferences.beta = { ...preferences.beta, 'mock-server': true };
-      preferences._migrations = { ...preferences._migrations, mockServerBetaOnByDefault: true };
-      this.store.set('preferences', preferences);
-    }
-
     // Migrate from defaultCollectionLocation to defaultLocation
     if (preferences.general?.defaultCollectionLocation !== undefined
       && preferences.general?.defaultLocation === undefined) {
@@ -375,11 +404,24 @@ class PreferencesStore {
       this.store.set('preferences', preferences);
     }
 
-    return merge({}, defaultPreferences, preferences);
+    const merged = merge({}, defaultPreferences, preferences);
+    const maxPreviewSizeMB = Number(merged.response.maxPreviewSizeMB);
+    merged.response.maxPreviewSizeMB = Number.isFinite(maxPreviewSizeMB) && maxPreviewSizeMB > 0
+      ? Math.min(maxPreviewSizeMB, MAX_PREVIEW_SIZE_LIMIT_MB)
+      : DEFAULT_MAX_PREVIEW_SIZE_MB;
+    return cleanSearchSettings(merged);
   }
 
   savePreferences(newPreferences) {
     return this.store.set('preferences', newPreferences);
+  }
+
+  hasSavedPreferences() {
+    return Object.keys(this.store.get('preferences', {})).length > 0;
+  }
+
+  saveOpenCollectionSetting(key, value) {
+    return this.store.set(`preferences.openCollection.${key}`, value);
   }
 }
 
@@ -404,6 +446,9 @@ const savePreferences = async (newPreferences) => {
 };
 
 const preferencesUtil = {
+  getHttpVersion: () => {
+    return get(getPreferences(), 'request.httpVersion', HttpVersionMode.Auto);
+  },
   shouldVerifyTls: () => {
     return get(getPreferences(), 'request.sslVerification', true);
   },
@@ -464,8 +509,35 @@ const preferencesUtil = {
   }
 };
 
+// Writes only this key: savePreferences validates and rewrites every preference, so an unrelated saved
+// value that no longer fits the schema would block it. The callers check the value against the schema's rules.
+const saveOpenCollectionSetting = async (key, value) => {
+  if (preferencesStore.hasSavedPreferences()) {
+    preferencesStore.saveOpenCollectionSetting(key, value);
+    return;
+  }
+  const preferences = getPreferences();
+  await savePreferences({ ...preferences, openCollection: { ...preferences.openCollection, [key]: value } });
+};
+
+const saveSearchFolders = async (folders) => {
+  if (!Array.isArray(folders) || folders.length > MAX_SEARCH_FOLDERS || !folders.every(isSearchFolderPath)) {
+    throw new Error(`Search folders must be a list of up to ${MAX_SEARCH_FOLDERS} absolute folder paths`);
+  }
+  await saveOpenCollectionSetting('searchFolders', cleanSearchFolders(folders));
+};
+
+const saveSearchWholeComputer = async (enabled) => {
+  if (typeof enabled !== 'boolean') {
+    throw new Error('The whole computer search setting must be true or false');
+  }
+  await saveOpenCollectionSetting('searchWholeComputer', enabled);
+};
+
 module.exports = {
   getPreferences,
   savePreferences,
+  saveSearchFolders,
+  saveSearchWholeComputer,
   preferencesUtil
 };
