@@ -54,14 +54,20 @@ describe('mock-server-store', () => {
       });
 
       const content = fs.readFileSync(instance.pathname, 'utf8');
-      expect(content).toContain('info:');
-      expect(content).toContain('name: Dog API Mock');
-      expect(content).toContain('type: mock');
-      expect(content).toContain('port: 4001');
-      expect(content).toContain('delay: 250');
-      expect(content).toContain('type: spec');
-      expect(content).toContain('path: /specs/dogs.yml');
-      expect(content).not.toContain('uid');
+      expect(content).toBe([
+        'mockserver: 2.0.0',
+        '',
+        'info:',
+        '  name: Dog API Mock',
+        '  type: mock',
+        'config:',
+        '  port: 4001',
+        '  delay: 250',
+        '  source:',
+        '    type: openapi',
+        '    path: /specs/dogs.yml',
+        ''
+      ].join('\n'));
     });
 
     it('derives the server uid from the file path, stable across reads', () => {
@@ -120,6 +126,32 @@ describe('mock-server-store', () => {
       });
 
       expect(saved.collectionPathname).toBe(collectionPath);
+    });
+
+    it('lists a server with an unsupported source as manual and keeps the source on save', () => {
+      const urlSource = { type: 'openapi', url: 'https://api.example.com/openapi.json' };
+      const mocksDir = path.join(workspacePath, 'mocks');
+      fs.mkdirSync(mocksDir, { recursive: true });
+      const pathname = path.join(mocksDir, 'remote.yml');
+      // YAML accepts JSON, so the fixture can be written without a YAML dependency.
+      fs.writeFileSync(pathname, JSON.stringify({
+        mockserver: '2.0.0',
+        info: { name: 'Remote Spec Mock', type: 'mock' },
+        config: { port: 4005, source: urlSource }
+      }), 'utf8');
+
+      const [listed] = listMockServers(workspacePath, 'workspace-1');
+      expect(listed.sourceType).toBe('manual');
+
+      saveMockServer(workspacePath, { ...listed, port: 4006 });
+
+      expect(fs.readFileSync(pathname, 'utf8')).toContain([
+        'config:',
+        '  port: 4006',
+        '  source:',
+        '    type: openapi',
+        '    url: https://api.example.com/openapi.json'
+      ].join('\n'));
     });
 
     it('rejects duplicate names case-insensitively, on create and rename', () => {
@@ -243,12 +275,32 @@ describe('mock-server-store', () => {
       }));
 
       const content = fs.readFileSync(instance.pathname, 'utf8');
-      expect(content).toContain('routes:');
-      expect(content).toContain('name: Get dogs');
-      expect(content).toContain('url: /dogs');
-      expect(content).toContain('status: 200');
-      expect(content).toContain('Content-Type');
-      expect(content).toContain('rules:');
+      expect(content).toContain([
+        'routes:',
+        '  - info:',
+        '      name: Get dogs',
+        '      type: http',
+        '    http:',
+        '      request:',
+        '        method: GET',
+        '        url: /dogs',
+        '      response:',
+        '        status: 200',
+        '        statusText: OK',
+        '        headers:',
+        '          - name: Content-Type',
+        '            value: application/json',
+        '        body:',
+        '          type: json',
+        '          data: \'{"dogs": []}\'',
+        '    match:',
+        '      operation: all',
+        '      conditions:',
+        '        - source: query',
+        '          key: limit',
+        '          operator: equals',
+        '          value: "10"'
+      ].join('\n'));
       expect(content).not.toContain('uid');
     });
 

@@ -12,6 +12,7 @@ jest.mock('utils/common', () => {
 import {
   buildDemoRequestFromRules,
   cloneMockResponseRecord,
+  copyExampleToMockResponse,
   getMockResponseDescriptionError,
   getMockResponseNameError,
   getMockResponseNameInputError,
@@ -19,7 +20,8 @@ import {
   MOCK_RESPONSE_DESCRIPTION_MAX_LENGTH,
   MOCK_RESPONSE_NAME_MAX_LENGTH,
   resolveMockResponseCollection,
-  resolveMockResponseEditorCollection
+  resolveMockResponseEditorCollection,
+  syncMockResponsesFromExamples
 } from './mock-responses';
 
 describe('mock-responses', () => {
@@ -389,5 +391,47 @@ describe('buildDemoRequestFromRules', () => {
 
     expect(demo.url).toBe('/todos/:id/items/:itemId');
     expect(demo.pathParams).toEqual([{ name: 'other', value: '9' }]);
+  });
+});
+
+describe('copyExampleToMockResponse', () => {
+  const parentRequest = {
+    pathname: '/collections/pets/get-pet.yml',
+    request: { url: '{{baseUrl}}/pets/:id', method: 'get' }
+  };
+  const example = {
+    name: 'Success',
+    request: { url: '{{baseUrl}}/pets/:id', method: 'GET' },
+    response: { status: 200, body: { type: 'json', content: '{"id": 1}' } }
+  };
+
+  it('records the request and example it was copied from as an opencollection origin', () => {
+    expect(copyExampleToMockResponse(example, parentRequest).origin).toEqual({
+      type: 'opencollection',
+      request: '/collections/pets/get-pet.yml',
+      example: 'Success'
+    });
+  });
+
+  it('leaves the origin out when the parent request has no file', () => {
+    expect(copyExampleToMockResponse(example, { ...parentRequest, pathname: undefined }).origin).toBeUndefined();
+  });
+
+  it('updates the response copied from the same example on re-sync instead of adding another', () => {
+    const [first] = syncMockResponsesFromExamples([], [{ item: parentRequest, example }]);
+    const existing = { ...first, uid: 'response-1', rules: { operator: 'OR', conditions: [{ target: 'query', key: 'a', operator: 'eq', value: '1' }] } };
+
+    const changedExample = {
+      ...example,
+      request: { url: '{{baseUrl}}/pets/:petId', method: 'GET' },
+      response: { status: 200, body: { type: 'json', content: '{"id": 2}' } }
+    };
+    const synced = syncMockResponsesFromExamples([existing], [{ item: parentRequest, example: changedExample }]);
+
+    expect(synced).toHaveLength(1);
+    expect(synced[0].uid).toBe('response-1');
+    expect(synced[0].request.url).toBe('/pets/:petId');
+    expect(synced[0].response.body.content).toBe('{"id": 2}');
+    expect(synced[0].rules).toEqual(existing.rules);
   });
 });

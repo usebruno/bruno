@@ -18,10 +18,15 @@ export const resolveMockResponseLocation = (instance, workspaces = [], activeWor
 export const copyExampleToMockResponse = (example, parentRequest) => ({
   name: `${example.name || 'Example'} (mock)`,
   description: example.description || '',
-  copiedFrom: {
-    exampleName: example.name || null,
-    requestPathname: parentRequest?.pathname || null
-  },
+  ...(parentRequest?.pathname
+    ? {
+        origin: {
+          type: 'opencollection',
+          request: parentRequest.pathname,
+          ...(example.name ? { example: example.name } : {})
+        }
+      }
+    : {}),
   request: {
     url: extractMockRoutePath(example.request?.url || parentRequest?.request?.url || '/'),
     method: (example.request?.method || parentRequest?.request?.method || 'GET').toUpperCase(),
@@ -45,10 +50,10 @@ export const copyExampleToMockResponse = (example, parentRequest) => ({
 });
 
 const getMockResponseMergeKey = (response) => {
-  const { exampleName, requestPathname } = response?.copiedFrom || {};
+  const { type, request, example } = response?.origin || {};
 
-  return exampleName && requestPathname
-    ? `example::${requestPathname}::${exampleName}`
+  return type === 'opencollection' && request && example
+    ? `example::${request}::${example}`
     : getMockResponseRouteKey(response);
 };
 

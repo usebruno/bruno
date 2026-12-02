@@ -126,7 +126,7 @@ const toInstance = (entry, workspaceUid = null) => {
     uid: getMockServerUid(pathname),
     name: data.name || DEFAULT_MOCK_SERVER_NAME,
     port: Number(data.port) || DEFAULT_MOCK_SERVER_PORT,
-    sourceType: source?.type || 'manual',
+    sourceType: source?.type === 'collection' || source?.type === 'spec' ? source.type : 'manual',
     collectionUid: source?.type === 'collection' ? generateUidBasedOnHash(source.path) : null,
     collectionPathname: source?.type === 'collection' ? source.path : null,
     specPath: source?.type === 'spec' ? source.path : null,
@@ -211,6 +211,10 @@ const resolveSource = (instance, existingSource) => {
     }
 
     throw new Error('Collection path is required.');
+  }
+
+  if (existingSource?.type === 'unsupported') {
+    return existingSource;
   }
 
   return null;
