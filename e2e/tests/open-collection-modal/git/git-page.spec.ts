@@ -44,7 +44,6 @@ const launchWithCloneTarget = async (launchElectronApp, createTmpDir) => {
 };
 
 test.describe('Git page', () => {
-  test.fixme(true, 'Open collection modal has no entry point yet');
   test.skip(!hasGitInstalled(), 'requires git installed');
 
   test('keeps the selection footer visible when the window is short', async ({ launchElectronApp, createTmpDir }) => {

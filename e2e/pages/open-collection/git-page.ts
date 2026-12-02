@@ -1,5 +1,6 @@
 import { Locator, Page, test } from '../../playwright';
 import { buildOpenCollectionModalLocators } from './modal';
+import { showOpenCollectionModal } from '../open-collection-modal/shell';
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -38,8 +39,8 @@ export const buildGitPageLocators = (page: Page) => {
   };
 };
 
-export const openGitPage = async (_page: Page) => {
-  throw new Error('Open collection modal has no entry point yet');
+export const openGitPage = async (page: Page) => {
+  await showOpenCollectionModal(page, 'git');
 };
 
 export const openBranchList = async (page: Page) => {
