@@ -374,20 +374,6 @@ export const expandCollection = async (page: Page, collectionName: string) => {
   });
 };
 
-/**
- * Wait until every named collection is listed in the sidebar. Collections seeded through
- * `lastOpenedCollections` mount after the app reports loaded, and take longer when several
- * workers launch the app at once.
- */
-export const waitForSidebarCollections = async (page: Page, collectionNames: string[]) => {
-  await test.step(`Wait for collections ${collectionNames.join(', ')} in the sidebar`, async () => {
-    const { sidebar } = buildLocators(page);
-    for (const name of collectionNames) {
-      await sidebar.collection(name).waitFor({ state: 'visible' });
-    }
-  });
-};
-
 export type CollectionSortOrder = 'default' | 'alphabetical' | 'reverseAlphabetical';
 
 // The sort item's label names the order a click switches to, so it identifies the current order.
@@ -397,10 +383,6 @@ const SORT_LABEL_WHEN_CURRENT: Record<CollectionSortOrder, string> = {
   reverseAlphabetical: 'Clear sort'
 };
 
-/**
- * Cycle the sidebar collection sort until `order` is active. The order is app state shared by
- * every spec in the worker (and saved in the workspace snapshot), so specs that change it reset it.
- */
 export const setCollectionSortOrder = async (page: Page, order: CollectionSortOrder) => {
   await test.step(`Set collection sort order to "${order}"`, async () => {
     const { sidebar } = buildLocators(page);
@@ -425,11 +407,6 @@ export const setCollectionSortOrder = async (page: Page, order: CollectionSortOr
   });
 };
 
-/**
- * Open the search box above the sidebar's collection list by clicking the search icon.
- * No-op if it is already open: its visibility is app state shared by every spec in the worker,
- * and the icon toggles, so a blind click would close a search an earlier spec left open.
- */
 export const openSidebarSearch = async (page: Page) => {
   await test.step('Open sidebar search', async () => {
     const { sidebar } = buildLocators(page);
@@ -437,6 +414,18 @@ export const openSidebarSearch = async (page: Page) => {
       await sidebar.searchToggle().click();
     }
     await sidebar.searchInput().waitFor({ state: 'visible' });
+  });
+};
+
+export const closeSidebarSearch = async (page: Page) => {
+  await test.step('Close sidebar search', async () => {
+    const { sidebar } = buildLocators(page);
+    if (!(await sidebar.searchInput().isVisible())) {
+      return;
+    }
+    await sidebar.searchInput().fill('');
+    await sidebar.searchToggle().click();
+    await sidebar.searchInput().waitFor({ state: 'hidden' });
   });
 };
 

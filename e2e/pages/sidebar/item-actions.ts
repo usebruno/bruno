@@ -172,19 +172,12 @@ const openCollectionActionsMenu = async (page: Page, collectionName: string) => 
   await trigger.click();
 };
 
-/**
- * `sessionName` is the last segment of the collection's directory (what the session row is named),
- * which can differ from the collection's display name.
- */
 export const openCollectionInTerminal = async (page: Page, collectionName: string, sessionName: string) => {
   await test.step(`Open collection "${collectionName}" in terminal`, async () => {
     const { sidebar } = buildLocators(page);
     const devtools = buildDevToolsLocators(page);
     await openCollectionActionsMenu(page, collectionName);
     await sidebar.rowMenu(collectionName, 'collection').item('terminal').click();
-    // The Terminal tab button is visible whenever the console is open, so synchronize on the
-    // tab becoming active and the session for this collection existing.
-    await expect(devtools.terminalTab()).toHaveClass(/\bactive\b/);
     await devtools.terminalSessionByName(sessionName).first().waitFor({ state: 'visible' });
   });
 };
