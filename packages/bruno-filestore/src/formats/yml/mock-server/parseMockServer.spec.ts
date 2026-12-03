@@ -213,28 +213,6 @@ routes:
     expect((mockServer.routes[0] as BrunoHttpMockRoute).origin).toEqual({ type: 'openapi', path: '/users/{id}', method: 'GET', response: 404 });
   });
 
-  it('normalizes legacy operator aliases', () => {
-    const mockServer = parseMockServer(`
-mockserver: "2.0.0"
-routes:
-  - info: { name: Rules, type: http }
-    http:
-      request: { method: GET, url: / }
-      response: { status: 200 }
-    match:
-      conditions:
-        - { source: header, key: x-id, operator: regex, value: "^a" }
-        - { source: query, key: q, operator: not_equals, value: b }
-        - { source: body, key: $.flag, operator: isTruthy }
-`);
-
-    expect((mockServer.routes[0] as BrunoHttpMockRoute).rules.conditions).toEqual([
-      { target: 'header', key: 'x-id', operator: 'matches', value: '^a' },
-      { target: 'query', key: 'q', operator: 'notEquals', value: 'b' },
-      { target: 'body', key: '$.flag', operator: 'isTruthy', value: '' }
-    ]);
-  });
-
   it('clears an "OK" status text on non-200 responses', () => {
     const mockServer = parseMockServer(`
 mockserver: "2.0.0"

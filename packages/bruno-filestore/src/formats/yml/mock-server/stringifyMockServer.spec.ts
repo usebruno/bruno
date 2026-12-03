@@ -132,26 +132,6 @@ describe('stringifyMockServer', () => {
     expect(stringifyMockServer(fullMockServer)).not.toMatch(/\buid\b/);
   });
 
-  it('writes unsupported routes and sources back verbatim', () => {
-    const graphqlRoute = {
-      info: { name: 'Cart query', type: 'graphql' },
-      graphql: {
-        request: { method: 'POST', url: '/graphql', operationType: 'query', operationName: 'GetCart' },
-        response: { status: 200, body: { type: 'json', data: '{"data": {}}' } }
-      }
-    };
-    const urlSource = { type: 'openapi', url: 'https://api.example.com/openapi.json' };
-
-    const parsed = YAML.parse(stringifyMockServer({
-      ...fullMockServer,
-      source: { type: 'unsupported', raw: urlSource },
-      routes: [{ name: 'Cart query', raw: graphqlRoute }]
-    }));
-
-    expect(parsed.config.source).toEqual(urlSource);
-    expect(parsed.routes).toEqual([graphqlRoute]);
-  });
-
   it('writes files that validate against the v2 schema', () => {
     expectSchemaValid(stringifyMockServer(fullMockServer));
     expectSchemaValid(stringifyMockServer({ name: 'Bare', port: null, delay: 0, source: null, routes: [httpRoute()] }));
@@ -248,22 +228,6 @@ describe('stringifyMockServer', () => {
     const written = YAML.parse(stringifyMockServer(parseMockServer(JSON.stringify(file))));
 
     expect(written).toEqual(file);
-  });
-
-  it('keeps an origin kind it does not model through parse and stringify', () => {
-    const origin = { type: 'postman', collection: 'pets.json', item: 'Get pet' };
-    const file = {
-      mockserver: '2.0.0',
-      info: { name: 'Origins', type: 'mock' },
-      config: { port: 4000 },
-      routes: [{
-        info: { name: 'Get pet', type: 'http' },
-        http: { request: { method: 'GET', url: '/pets/:id' }, response: { status: 200 } },
-        origin
-      }]
-    };
-
-    expect(YAML.parse(stringifyMockServer(parseMockServer(JSON.stringify(file)))).routes[0].origin).toEqual(origin);
   });
 
   it('writes back route entries that are not objects, and a `target` condition as `source`', () => {

@@ -5,6 +5,11 @@ type UnknownRecord = Record<string, any>;
 
 const asRecord = (value: unknown): UnknownRecord => (isPlainObject(value) ? (value as UnknownRecord) : {});
 
+const V1_OPERATOR_ALIASES: Record<string, string> = {
+  regex: 'matches',
+  not_equals: 'notEquals'
+};
+
 const V1_SOURCE_TYPES: Record<string, string> = {
   collection: 'opencollection',
   spec: 'openapi'
@@ -42,8 +47,8 @@ const migrateRoute = (route: unknown) => {
       operation: operator === 'OR' ? 'any' : 'all',
       conditions: Array.isArray(conditions)
         ? conditions.map((condition) => {
-            const { target, ...rest } = asRecord(condition);
-            return { ...rest, source: target };
+            const { target, operator, ...rest } = asRecord(condition);
+            return { ...rest, source: target, operator: V1_OPERATOR_ALIASES[operator] || operator };
           })
         : []
     },

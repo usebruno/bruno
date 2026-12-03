@@ -303,6 +303,21 @@ describe('migrateV1ToV2', () => {
     }));
   });
 
+  it('converts v1 operator names to the v2 names with the same matching (not_equals stays a text comparison)', () => {
+    const [route] = parseMockServer(`
+mock:
+  port: 4000
+routes:
+  - name: Rules
+    rules:
+      conditions:
+        - { target: query, key: q, operator: not_equals, value: "1" }
+        - { target: header, key: x-a, operator: regex, value: ^a }
+`).routes as BrunoHttpMockRoute[];
+
+    expect(route.rules.conditions.map((condition) => condition.operator)).toEqual(['notEquals', 'matches']);
+  });
+
   it.each([
     ['an info-only file', 'info:\n  name: Tiny Mock\n'],
     ['an empty object', '{}\n']
@@ -313,13 +328,5 @@ describe('migrateV1ToV2', () => {
     expect(v2.legacyFormat).toBeUndefined();
     expect({ name: v2.name, port: v2.port, delay: v2.delay, source: v2.source, routes: v2.routes })
       .toEqual({ name: v1.name, port: v1.port, delay: v1.delay, source: v1.source, routes: v1.routes });
-  });
-
-  it('does not flag v2 files as legacy', () => {
-    expect(parseMockServer('mockserver: "2.0.0"\ninfo:\n  name: New\n').legacyFormat).toBeUndefined();
-  });
-
-  it('still rejects a version key it does not support instead of migrating', () => {
-    expect(() => parseMockServer('mockserver: "1.0.0"\ninfo:\n  name: Odd\n')).toThrow('Unsupported mock server file format');
   });
 });

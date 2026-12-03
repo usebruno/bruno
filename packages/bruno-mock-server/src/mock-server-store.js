@@ -101,9 +101,8 @@ const readMockServerFile = (pathname) => {
   return entry;
 };
 
-const LEGACY_BACKUP_DIRNAME = '.backup';
 const getLegacyBackupPathname = (pathname) => (
-  path.join(path.dirname(pathname), LEGACY_BACKUP_DIRNAME, `${path.parse(pathname).name}.v1.yml`)
+  path.join(path.dirname(pathname), '.backup', `${path.parse(pathname).name}.v1.yml`)
 );
 
 const invalidateMockServerFile = (pathname) => {

@@ -7,11 +7,6 @@ import { toBrunoBody } from '../common/body';
 import migrateV1ToV2, { isMockServerV1 } from './legacy/migrateV1ToV2';
 import type { BrunoHttpMockRoute, BrunoMockRoute, BrunoMockServer, BrunoMockServerSource } from './types';
 
-const LEGACY_OPERATOR_ALIASES: Record<string, string> = {
-  regex: 'matches',
-  not_equals: 'notEquals'
-};
-
 type UnknownRecord = Record<string, any>;
 
 const asRecord = (value: unknown): UnknownRecord => (isPlainObject(value) ? (value as UnknownRecord) : {});
@@ -63,12 +58,11 @@ const toBrunoRules = (match: unknown): BrunoHttpMockRoute['rules'] => {
       ? conditions.map((condition) => {
           // `target` is the v1 name for `source`; a hand-edited v2 file may still use it.
           const { source, target, key, operator, value } = asRecord(condition);
-          const normalizedOperator = ensureString(operator, 'equals');
 
           return {
             target: ensureString(source) || ensureString(target),
             key: ensureString(key),
-            operator: LEGACY_OPERATOR_ALIASES[normalizedOperator] || normalizedOperator,
+            operator: ensureString(operator, 'equals'),
             value: value === undefined || value === null ? '' : String(value)
           };
         })
