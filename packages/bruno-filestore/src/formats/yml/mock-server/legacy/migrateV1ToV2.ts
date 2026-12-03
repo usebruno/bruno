@@ -67,7 +67,8 @@ export const isMockServerV1 = (doc: UnknownRecord) => {
 };
 
 const migrateV1ToV2 = (doc: UnknownRecord) => {
-  const mock = asRecord(doc.mock);
+  // A hand-edited v1 file may carry its settings under v2's `config`; `mock` wins when both exist.
+  const mock = asRecord(isPlainObject(doc.mock) ? doc.mock : doc.config);
 
   return {
     mockserver: '2.0.0',

@@ -14,6 +14,9 @@ export const isUnsupportedMockResponse = (response) => response?.raw !== undefin
 
 export const getUnsupportedMockResponseLabel = (response) => {
   const type = response?.raw?.info?.type;
+  if (type === 'http') {
+    return 'Invalid http route · fix the file to edit it';
+  }
   return `${typeof type === 'string' && type ? type : 'Unknown'} route · not supported in this version`;
 };
 

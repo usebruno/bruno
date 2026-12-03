@@ -479,4 +479,8 @@ describe('unsupported mock responses', () => {
     expect(getUnsupportedMockResponseLabel({ raw: { info: { type: 'grpc' } } })).toBe('grpc route · not supported in this version');
     expect(getUnsupportedMockResponseLabel({ raw: 'stray entry' })).toBe('Unknown route · not supported in this version');
   });
+
+  it('labels a malformed http route as invalid, not as unsupported', () => {
+    expect(getUnsupportedMockResponseLabel({ raw: { info: { type: 'http' }, http: 'broken' } })).toBe('Invalid http route · fix the file to edit it');
+  });
 });

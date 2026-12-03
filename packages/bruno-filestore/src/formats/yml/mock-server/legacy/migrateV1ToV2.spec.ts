@@ -318,6 +318,29 @@ routes:
     expect(route.rules.conditions.map((condition) => condition.operator)).toEqual(['notEquals', 'matches']);
   });
 
+  it('keeps port, delay and source from `config` when a v1 file has no `mock` block', () => {
+    const mockServer = parseMockServer(`
+config:
+  port: 4300
+  delay: 50
+  source: { type: collection, path: ./pets }
+routes:
+  - name: Pets
+    request: { method: GET, url: /pets }
+`);
+
+    expect(mockServer.legacyFormat).toBe(true);
+    expect(mockServer.port).toBe(4300);
+    expect(mockServer.delay).toBe(50);
+    expect(mockServer.source).toEqual({ type: 'collection', path: './pets' });
+  });
+
+  it('prefers `mock` over `config` when a v1 file has both', () => {
+    const mockServer = parseMockServer('mock:\n  port: 4100\nconfig:\n  port: 4300\nroutes:\n  - name: Pets\n');
+
+    expect(mockServer.port).toBe(4100);
+  });
+
   it.each([
     ['an info-only file', 'info:\n  name: Tiny Mock\n'],
     ['an empty object', '{}\n']

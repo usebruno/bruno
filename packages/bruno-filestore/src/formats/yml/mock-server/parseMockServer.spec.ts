@@ -373,6 +373,35 @@ routes:
     expect(route.request.headers).toEqual([]);
   });
 
+  it.each(['form-urlencoded', 'multipart-form', 'file'])('keeps a %s route whose body data is not a list verbatim, and still reads the valid routes', (type) => {
+    const brokenRoute = {
+      info: { name: 'Broken body', type: 'http' },
+      http: { request: { method: 'POST', url: '/broken', body: { type, data: 'bad' } }, response: { status: 200 } }
+    };
+    const validRoute = { info: { name: 'Valid', type: 'http' }, http: { request: { method: 'GET', url: '/ok' }, response: { status: 200 } } };
+
+    const mockServer = parseMockServer(JSON.stringify({ mockserver: '2.0.0', routes: [brokenRoute, validRoute] }));
+
+    expect(mockServer.routes[0]).toEqual({ name: 'Broken body', raw: brokenRoute });
+    expect((mockServer.routes[1] as BrunoHttpMockRoute).request.url).toBe('/ok');
+  });
+
+  it('reads a form body whose data is a list of entries', () => {
+    const [route] = parseMockServer(`
+mockserver: "2.0.0"
+routes:
+  - info: { name: Form, type: http }
+    http:
+      request:
+        method: POST
+        url: /form
+        body: { type: form-urlencoded, data: [{ name: a, value: "1" }] }
+      response: { status: 200 }
+`).routes as BrunoHttpMockRoute[];
+
+    expect(route.request.body.formUrlEncoded).toEqual([expect.objectContaining({ name: 'a', value: '1' })]);
+  });
+
   it('throws on non-object content', () => {
     expect(() => parseMockServer('- a\n- b\n')).toThrow('Invalid mock server file');
   });

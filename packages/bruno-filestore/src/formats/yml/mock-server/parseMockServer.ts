@@ -120,6 +120,10 @@ const isAbsent = (value: unknown) => value === undefined || value === null;
 const isOptionalObject = (value: unknown) => isAbsent(value) || isPlainObject(value);
 const isOptionalObjectList = (value: unknown) => isAbsent(value) || (Array.isArray(value) && value.every((entry) => isPlainObject(entry)));
 
+// The shared body mapper calls `.map` on `data` for these types, so anything but a list would throw.
+const LIST_BODY_TYPES = ['form-urlencoded', 'multipart-form', 'file'];
+const hasWellFormedBodyData = (body: UnknownRecord) => !LIST_BODY_TYPES.includes(body.type) || isOptionalObjectList(body.data);
+
 const hasWellFormedHttpParts = (route: UnknownRecord) => {
   const { http, match } = route;
   const { request, response } = asRecord(http);
@@ -132,6 +136,7 @@ const hasWellFormedHttpParts = (route: UnknownRecord) => {
     && isOptionalObjectList(req.headers)
     && isOptionalObjectList(req.params)
     && isOptionalObject(req.body)
+    && hasWellFormedBodyData(asRecord(req.body))
     && isOptionalObjectList(res.headers)
     && isOptionalObject(res.body)
     && isOptionalObject(match)
