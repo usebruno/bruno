@@ -48,21 +48,25 @@ describe('toOpenCollectionEnvironmentVariables', () => {
     expect(out).toEqual([{ name: 'apiKey', value: 'abc', disabled: true }]);
   });
 
-  it('omits empty and null descriptions on plain and secret variables', () => {
+  it('omits empty, null and whitespace-only descriptions on plain and secret variables', () => {
     const out = toOpenCollectionEnvironmentVariables([
       { uid: 'u1', name: 'emptyDesc', value: 'a', type: 'text', enabled: true, secret: false, description: '' } as any,
       { uid: 'u2', name: 'nullDesc', value: 'b', type: 'text', enabled: true, secret: false, description: null } as any,
       { uid: 'u3', name: 'noDesc', value: 'c', type: 'text', enabled: true, secret: false } as any,
-      { uid: 'u4', name: 'emptySecretDesc', value: '', type: 'text', enabled: true, secret: true, description: '' } as any,
-      { uid: 'u5', name: 'nullSecretDesc', value: '', type: 'text', enabled: true, secret: true, description: null } as any
+      { uid: 'u4', name: 'whitespaceDesc', value: 'd', type: 'text', enabled: true, secret: false, description: '   ' } as any,
+      { uid: 'u5', name: 'emptySecretDesc', value: '', type: 'text', enabled: true, secret: true, description: '' } as any,
+      { uid: 'u6', name: 'nullSecretDesc', value: '', type: 'text', enabled: true, secret: true, description: null } as any,
+      { uid: 'u7', name: 'whitespaceSecretDesc', value: '', type: 'text', enabled: true, secret: true, description: '  ' } as any
     ]);
 
     expect(out).toEqual([
       { name: 'emptyDesc', value: 'a' },
       { name: 'nullDesc', value: 'b' },
       { name: 'noDesc', value: 'c' },
+      { name: 'whitespaceDesc', value: 'd' },
       { secret: true, name: 'emptySecretDesc' },
-      { secret: true, name: 'nullSecretDesc' }
+      { secret: true, name: 'nullSecretDesc' },
+      { secret: true, name: 'whitespaceSecretDesc' }
     ]);
   });
 
