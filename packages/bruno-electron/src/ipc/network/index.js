@@ -1402,7 +1402,8 @@ const registerNetworkIpc = (mainWindow) => {
     const collectionUid = collection.uid;
     const envVars = getEnvVars(environment);
     const processEnvVars = getProcessEnvVars(collectionUid);
-    const response = await runRequest({ item, collection, envVars, processEnvVars, runtimeVariables, runInBackground: false });
+    const { disableParsingResponseJson, ...response } = await runRequest({ item, collection, envVars, processEnvVars, runtimeVariables, runInBackground: false });
+    // Stream bodies are incomplete here, and a history write would delay stream initialization.
     if (response.stream) {
       const stream = response.stream;
       response.stream = { running: response.status >= 200 && response.status < 300 };
@@ -1435,13 +1436,11 @@ const registerNetworkIpc = (mainWindow) => {
 
         deleteCancelToken(response.cancelTokenUid);
       });
-    }
-    const { disableParsingResponseJson, ...result } = response;
-    if (recordHistory) {
+    } else if (recordHistory) {
       const { url, method } = item.draft?.request || item.request || {};
-      result.historyId = await storeRequestHistory(event.sender.id, response.requestSent || { url, method }, result, disableParsingResponseJson);
+      response.historyId = await storeRequestHistory(event.sender.id, response.requestSent || { url, method }, response, disableParsingResponseJson);
     }
-    return result;
+    return response;
   });
 
   ipcMain.handle('clear-oauth2-cache', async (event, uid, url, credentialsId) => {

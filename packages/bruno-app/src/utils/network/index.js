@@ -250,12 +250,12 @@ export const sendWsRequest = async (item, collection, environment, runtimeVariab
   await ensureWsConnection(item, collection, environment, runtimeVariables, networkGeneration);
 
   // Send only the selected message by index
-  const result = await queueWsMessage(item, collection, environment, runtimeVariables, selectedMessageIndex);
+  const result = await queueWsMessage(item, collection, environment, runtimeVariables, selectedMessageIndex, networkGeneration);
 
   if (result.success) {
     return {};
   } else {
-    throw new Error(result.error || 'Failed to queue messages');
+    throw new Error(result.error || 'Failed to send message');
   }
 };
 
@@ -266,9 +266,10 @@ export const sendWsRequest = async (item, collection, environment, runtimeVariab
  * @param {Object} environment - The environment variables
  * @param {Object} runtimeVariables - The runtime variables
  * @param {number} selectedMessageIndex - Index of the message to queue
+ * @param {number} networkGeneration - Network history generation when the send started
  * @returns {Promise<Object>} - The result of the queue operation
  */
-export const queueWsMessage = async (item, collection, environment, runtimeVariables, selectedMessageIndex) => {
+export const queueWsMessage = async (item, collection, environment, runtimeVariables, selectedMessageIndex, networkGeneration) => {
   return new Promise((resolve, reject) => {
     const { ipcRenderer } = window;
     ipcRenderer.invoke('renderer:ws:queue-message', {
@@ -276,7 +277,8 @@ export const queueWsMessage = async (item, collection, environment, runtimeVaria
       collection,
       environment,
       runtimeVariables,
-      selectedMessageIndex
+      selectedMessageIndex,
+      networkGeneration
     }).then(resolve).catch(reject);
   });
 };

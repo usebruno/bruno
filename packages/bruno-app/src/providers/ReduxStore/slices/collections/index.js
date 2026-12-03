@@ -4212,6 +4212,30 @@ export const collectionsSlice = createSlice({
         }
       });
     },
+    recordWsNetworkActivity: (state, action) => {
+      const { itemUid, collectionUid, networkGeneration, url, timestamp } = action.payload;
+      if (networkGeneration !== (state.networkGeneration ?? 0)) return;
+
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      const item = findItemInCollection(collection, itemUid);
+      if (!item || item.type !== 'ws-request') return;
+
+      const timeline = (collection.timeline ||= []);
+      if (timeline.some((entry) => entry.itemUid === itemUid && requestAppearsInNetwork(entry, networkGeneration))) return;
+
+      // A send on an existing socket adds Network activity without replaying its handshake in Timeline.
+      timeline.push({
+        type: 'request',
+        timelineHidden: true,
+        networkGeneration,
+        collectionUid,
+        itemUid,
+        timestamp,
+        data: { request: { url: item.requestSent?.url ?? url }, timestamp }
+      });
+    },
     wsResponseReceived: (state, action) => {
       const { itemUid, collectionUid, eventType, eventData } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
@@ -4612,6 +4636,7 @@ export const {
   updateCollectionTagsList,
   updateActiveConnections,
   runWsRequestEvent,
+  recordWsNetworkActivity,
   wsResponseReceived,
   wsUpdateResponseSortOrder,
   setSidebarSelection,

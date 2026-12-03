@@ -33,7 +33,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   opened.db.close();
-  await fs.rm(filesDir, { recursive: true, force: true });
+  await fs.rm(filesDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 });
 
 it('loads a stored exchange and only allows its owning window to read or delete it', async () => {

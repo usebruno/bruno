@@ -299,6 +299,7 @@ const registerWsEventHandlers = (window) => {
   };
 
   wsClient = new WsClient(sendEvent);
+  const reportedConnections = new WeakSet();
 
   // Start a new WebSocket connection
   ipcMain.handle(
@@ -349,7 +350,7 @@ const registerWsEventHandlers = (window) => {
         };
 
         // Start WebSocket connection
-        await wsClient.startConnection({
+        const connection = await wsClient.startConnection({
           request: preparedRequest,
           collection,
           options: {
@@ -360,7 +361,11 @@ const registerWsEventHandlers = (window) => {
           }
         });
 
-        sendEvent('main:ws:request', preparedRequest.uid, collection.uid, requestSent, options.networkGeneration);
+        // A concurrent start can reuse a socket that already has its own handshake entry.
+        if (!reportedConnections.has(connection)) {
+          reportedConnections.add(connection);
+          sendEvent('main:ws:request', preparedRequest.uid, collection.uid, requestSent, options.networkGeneration);
+        }
 
         // Send OAuth credentials update if available
         if (preparedRequest?.oauth2Credentials) {
@@ -401,7 +406,7 @@ const registerWsEventHandlers = (window) => {
 
   ipcMain.handle(
     'renderer:ws:queue-message',
-    async (event, { item, collection, environment, runtimeVariables, selectedMessageIndex }) => {
+    async (event, { item, collection, environment, runtimeVariables, selectedMessageIndex, networkGeneration }) => {
       try {
         const itemCopy = cloneDeep(item);
         const preparedRequest = await prepareWsRequest(itemCopy, collection, environment, runtimeVariables, {});
@@ -413,7 +418,15 @@ const registerWsEventHandlers = (window) => {
 
         const message = messages[selectedMessageIndex];
         if (message && message.content) {
+          const status = wsClient.connectionStatus(preparedRequest.uid);
           wsClient.queueMessage(preparedRequest.uid, collection.uid, message.content, message.type);
+          if (Number.isInteger(networkGeneration) && (status === 'connected' || status === 'connecting')) {
+            sendEvent('main:ws:message-queued', preparedRequest.uid, collection.uid, {
+              networkGeneration,
+              url: preparedRequest.url,
+              timestamp: Date.now()
+            });
+          }
         }
 
         return { success: true };

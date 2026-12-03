@@ -751,7 +751,9 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
     } else if (isWsRequest) {
       const wsMessages = itemCopy.draft?.request?.body?.ws || itemCopy.request?.body?.ws || [];
       const wsSelectedMessageIndex = Math.max(0, wsMessages.findIndex((msg) => msg.selected));
-      sendWsRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, wsSelectedMessageIndex, networkGeneration)
+      // Prompt handling can span a Network clear, so use the generation from the original Send.
+      const sendGeneration = state.collections.networkGeneration ?? 0;
+      sendWsRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, wsSelectedMessageIndex, sendGeneration)
         .then(resolve)
         .catch((err) => {
           toast.error(err.message);

@@ -13,7 +13,7 @@ const { getStatements } = require('../services/sqlite');
 const { readRunnerExchange, clearRunnerResponses } = require('../services/runner-exchange');
 const recentCollections = require('../services/recent-collections');
 const { getRequestHistory, deleteRequestHistory } = require('../services/request-history');
-const { registerSqliteIpc } = require('./sqlite');
+const { registerSqliteIpc, handleGetRequestHistory, handleDeleteRequestHistory } = require('./sqlite');
 
 describe('registerSqliteIpc', () => {
   let statements;
@@ -41,12 +41,9 @@ describe('registerSqliteIpc', () => {
     ]);
   });
 
-  it('scopes request history reads and deletes to the sending window', () => {
-    const sender = { sender: { id: 7 } };
-    handlers.get('datastore:request_history:get_request_history')(sender, { id: 'one', window_id: 8 });
-    handlers.get('datastore:request_history:delete_request_history')(sender, { ids: ['one'], window_id: 8 });
-    expect(getRequestHistory).toHaveBeenCalledWith(7, 'one');
-    expect(deleteRequestHistory).toHaveBeenCalledWith(7, ['one']);
+  it('registers the request history handlers', () => {
+    expect(handlers.get('datastore:request_history:get_request_history')).toBe(handleGetRequestHistory);
+    expect(handlers.get('datastore:request_history:delete_request_history')).toBe(handleDeleteRequestHistory);
   });
 
   it('reads the file index size', () => {
@@ -159,5 +156,36 @@ describe('registerSqliteIpc', () => {
 
       expect(() => invoke(channel)).toThrow('The database is unavailable');
     });
+  });
+});
+
+describe('request history IPC handlers', () => {
+  const event = { sender: { id: 7 } };
+
+  beforeEach(() => {
+    getRequestHistory.mockClear();
+    deleteRequestHistory.mockClear();
+  });
+
+  it('scopes reads and deletes to the sending window', () => {
+    handleGetRequestHistory(event, { id: 'one', window_id: 8 });
+    handleDeleteRequestHistory(event, { ids: ['one'], window_id: 8 });
+    expect(getRequestHistory).toHaveBeenCalledWith(7, 'one');
+    expect(deleteRequestHistory).toHaveBeenCalledWith(7, ['one']);
+  });
+
+  it('rejects a missing read ID without touching storage', () => {
+    expect(() => handleGetRequestHistory(event, {})).toThrow('id must be a non-empty string');
+    expect(getRequestHistory).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid delete IDs without touching storage', () => {
+    expect(() => handleDeleteRequestHistory(event, { ids: ['one', 42] })).toThrow('id must be a non-empty string');
+    expect(deleteRequestHistory).not.toHaveBeenCalled();
+  });
+
+  it('rejects delete batches larger than 100 IDs without touching storage', () => {
+    expect(() => handleDeleteRequestHistory(event, { ids: Array(101).fill('one') })).toThrow('Expected at most 100 history IDs');
+    expect(deleteRequestHistory).not.toHaveBeenCalled();
   });
 });

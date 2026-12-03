@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { wsResponseReceived, runWsRequestEvent } from 'providers/ReduxStore/slices/collections/index';
+import { wsResponseReceived, runWsRequestEvent, recordWsNetworkActivity } from 'providers/ReduxStore/slices/collections/index';
 import { useDispatch } from 'react-redux';
 import { isElectron } from 'utils/common/platform';
 import { updateActiveConnectionsInStore } from 'providers/ReduxStore/slices/collections/actions';
@@ -23,6 +23,10 @@ const useWsEventListeners = () => {
         networkGeneration,
         eventData
       }));
+    });
+
+    const removeWsMessageQueuedListener = ipcRenderer.on('main:ws:message-queued', (requestId, collectionUid, activity) => {
+      dispatch(recordWsNetworkActivity({ ...activity, itemUid: requestId, collectionUid }));
     });
 
     const removeWsUpgradeListener = ipcRenderer.on('main:ws:upgrade', (requestId, collectionUid, eventData) => {
@@ -109,6 +113,7 @@ const useWsEventListeners = () => {
 
     return () => {
       removeWsRequestSentListener();
+      removeWsMessageQueuedListener();
       removeWsUpgradeListener();
       removeWsRedirectListener();
       removeWsMessageListener();

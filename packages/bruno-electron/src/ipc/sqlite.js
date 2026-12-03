@@ -17,6 +17,15 @@ const resolveMaxPreviewSizeMB = (value) => (Number.isFinite(value) && value > 0
   ? Math.min(value, MAX_PREVIEW_SIZE_LIMIT_MB)
   : getPreferences().response.maxPreviewSizeMB);
 
+const handleGetRequestHistory = (event, params) =>
+  getRequestHistory(event.sender.id, requireUid(params?.id, 'id'));
+
+const handleDeleteRequestHistory = (event, params) => {
+  const { ids } = params ?? {};
+  if (!Array.isArray(ids) || ids.length > 100) throw new Error('Expected at most 100 history IDs');
+  return deleteRequestHistory(event.sender.id, ids.map((id) => requireUid(id, 'id')));
+};
+
 const registerSqliteIpc = () => {
   ipcMain.handle('datastore:file-index:file_index_size', () => {
     return getStatements().execute('file_index_size');
@@ -40,14 +49,8 @@ const registerSqliteIpc = () => {
     return recentCollections.list();
   });
 
-  ipcMain.handle('datastore:request_history:get_request_history', (event, params) =>
-    getRequestHistory(event.sender.id, requireUid(params?.id, 'id')));
-
-  ipcMain.handle('datastore:request_history:delete_request_history', (event, params) => {
-    const { ids } = params ?? {};
-    if (!Array.isArray(ids) || ids.length > 100) throw new Error('Expected at most 100 history IDs');
-    return deleteRequestHistory(event.sender.id, ids.map((id) => requireUid(id, 'id')));
-  });
+  ipcMain.handle('datastore:request_history:get_request_history', handleGetRequestHistory);
+  ipcMain.handle('datastore:request_history:delete_request_history', handleDeleteRequestHistory);
 };
 
-module.exports = { registerSqliteIpc };
+module.exports = { registerSqliteIpc, handleGetRequestHistory, handleDeleteRequestHistory };
