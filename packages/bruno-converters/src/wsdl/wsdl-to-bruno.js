@@ -1129,18 +1129,69 @@ class XMLSampleGenerator {
   }
 }
 
-const wrapInSOAPEnvelope = (body, namespaceDeclarations = '', soapVersion = '1.1') => {
+const wrapInSOAPEnvelope = (body, namespaceDeclarations = '', soapVersion = '1.1', header = '') => {
   const envelopeTag = `${SOAP_ENVELOPE_PREFIX}:Envelope`;
+  const headerTag = `${SOAP_ENVELOPE_PREFIX}:Header`;
   const bodyTag = `${SOAP_ENVELOPE_PREFIX}:Body`;
   const envelopeNamespace = soapVersion === '1.2' ? SOAP12_ENVELOPE_NAMESPACE : SOAP_ENVELOPE_NAMESPACE;
   return `<${envelopeTag} xmlns:${SOAP_ENVELOPE_PREFIX}="${envelopeNamespace}"${namespaceDeclarations}>`
+    + (header ? `<${headerTag}>${header}</${headerTag}>` : '')
     + `<${bodyTag}>${body}</${bodyTag}></${envelopeTag}>`;
 };
+
+const messageNameOf = (messageRef) => {
+  const message = messageRef || '';
+  return typeof message === 'string' && message.includes(':') ? message.split(':')[1] : message;
+};
+
+/**
+ * Collect the soap:body / soap:header (or soap12:*) children of a binding operation's input or output
+ */
+const soapBindingEntries = (bindingIo, tag) => Object.entries(bindingIo || {})
+  .filter(([key]) => key === tag || key.endsWith(`:${tag}`))
+  .flatMap(([, value]) => (Array.isArray(value) ? value : [value]));
+
+/**
+ * Render a message part as XML: a global element, or a declared type under the part name
+ */
+const renderMessagePart = (generator, part, wsdlData) => {
+  const reference = part.element || part.type;
+  if (!reference) {
+    return '';
+  }
+
+  const local = reference.replace(/^.*:/, '');
+  const namespace = reference.includes(':') ? (wsdlData.namespaces.get(reference.split(':')[0]) || '') : '';
+
+  if (part.element) {
+    const rootElement = generator.findElement(local, namespace);
+    return rootElement ? generator.generateElementSample(rootElement) : '';
+  }
+
+  return generator.generateElementSample({
+    name: part.name,
+    type: part.type,
+    typeNamespace: namespace,
+    attributes: [],
+    elements: []
+  });
+};
+
+/**
+ * Render the parts that the soap:header entries of a binding input or output point at
+ */
+const renderSoapHeaders = (generator, bindingIo, wsdlData) => soapBindingEntries(bindingIo, 'header')
+  .map((header) => {
+    const message = wsdlData.messages.get(messageNameOf(header.message));
+    const part = message ? message.parts.find(({ name }) => name === header.part) : null;
+    return part ? renderMessagePart(generator, part, wsdlData) : '';
+  })
+  .join('');
 
 /**
  * Generate SOAP envelope with example payload
  */
-const generateSOAPEnvelope = (operation, wsdlData, soapVersion = '1.1') => {
+const generateSOAPEnvelope = (operation, wsdlData, soapVersion = '1.1', bindingOperation = null) => {
   const inputMessage = operation.input?.message || '';
   const inputMessageName = typeof inputMessage === 'string' && inputMessage.includes(':') ? inputMessage.split(':')[1] : inputMessage;
 
@@ -1171,13 +1222,9 @@ const generateSOAPEnvelope = (operation, wsdlData, soapVersion = '1.1') => {
   // Generate XML sample and declare the namespaces
   const generator = new XMLSampleGenerator(wsdlData);
   const xmlSample = generator.generateSample(name, namespace);
+  const headerXml = renderSoapHeaders(generator, bindingOperation ? bindingOperation.input : null, wsdlData);
 
-  return wrapInSOAPEnvelope(xmlSample, generator.getNamespaceDeclarations(), soapVersion);
-};
-
-const messageNameOf = (messageRef) => {
-  const message = messageRef || '';
-  return typeof message === 'string' && message.includes(':') ? message.split(':')[1] : message;
+  return wrapInSOAPEnvelope(xmlSample, generator.getNamespaceDeclarations(), soapVersion, headerXml);
 };
 
 /**
@@ -1194,10 +1241,7 @@ const generateResponseEnvelope = (operation, wsdlData, bindingOperation, soapVer
   }
 
   // Only the parts that the output soap:body selects end up in the response
-  const outputBody = bindingOperation
-    ? Object.entries(bindingOperation.output || {}).find(([key]) => key === 'body' || key.endsWith(':body'))?.[1]
-    : null;
-  const body = Array.isArray(outputBody) ? outputBody[0] : outputBody;
+  const [body] = soapBindingEntries(bindingOperation ? bindingOperation.output : null, 'body');
   const boundPartNames = body && typeof body.parts === 'string'
     ? new Set(body.parts.trim().split(/\s+/).filter(Boolean))
     : null;
@@ -1206,37 +1250,15 @@ const generateResponseEnvelope = (operation, wsdlData, bindingOperation, soapVer
     : message.parts;
 
   const generator = new XMLSampleGenerator(wsdlData);
-  const payload = responseParts
-    .map((part) => {
-      const reference = part.element || part.type;
-      if (!reference) {
-        return '';
-      }
-
-      const local = reference.replace(/^.*:/, '');
-      const namespace = reference.includes(':') ? (wsdlData.namespaces.get(reference.split(':')[0]) || '') : '';
-
-      if (part.element) {
-        const rootElement = generator.findElement(local, namespace);
-        return rootElement ? generator.generateElementSample(rootElement) : '';
-      }
-
-      // A literal part can declare a type instead of a global element: render it under the part name
-      return generator.generateElementSample({
-        name: part.name,
-        type: part.type,
-        typeNamespace: namespace,
-        attributes: [],
-        elements: []
-      });
-    })
-    .join('');
+  const payload = responseParts.map((part) => renderMessagePart(generator, part, wsdlData)).join('');
 
   if (!payload) {
     return null;
   }
 
-  return wrapInSOAPEnvelope(payload, generator.getNamespaceDeclarations(), soapVersion);
+  const headerXml = renderSoapHeaders(generator, bindingOperation ? bindingOperation.output : null, wsdlData);
+
+  return wrapInSOAPEnvelope(payload, generator.getNamespaceDeclarations(), soapVersion, headerXml);
 };
 
 /**
@@ -1246,7 +1268,7 @@ const transformWSDLOperation = (operation, wsdlData, serviceLocation, index, all
   // Create a temporary object with the name property for duplicate checking
   const tempItem = { name: operation.name };
   const name = addSuffixToDuplicateName(tempItem, index, allOperations);
-  const soapEnvelope = generateSOAPEnvelope(operation, wsdlData, soapVersion);
+  const soapEnvelope = generateSOAPEnvelope(operation, wsdlData, soapVersion, bindingOperation);
 
   // Use soapAction declared on the binding operation if present
   let soapAction = '';

@@ -754,4 +754,132 @@ describe('wsdl-to-bruno', () => {
       expect(request.examples).toBeUndefined();
     });
   });
+
+  describe('soap headers', () => {
+    const wsdlWithHeaders = ({ soapPrefix = 'soap', soapNs = 'http://schemas.xmlsoap.org/wsdl/soap/', inputHeader = '', outputHeader = '' } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions name="ItemService"
+  targetNamespace="http://webservices.local/Test.asmx"
+  xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+  xmlns:${soapPrefix}="${soapNs}"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+  xmlns:tns="http://webservices.local/Test.asmx">
+  <wsdl:types>
+    <xsd:schema targetNamespace="http://webservices.local/Test.asmx" elementFormDefault="qualified">
+      <xsd:element name="GetItemData">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="itemNumber" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="GetItemDataResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="result" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="AuthHeader">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="UserName" type="xsd:string"/>
+            <xsd:element name="Password" type="xsd:string"/>
+          </xsd:sequence>
+          <xsd:attribute name="CultureName" type="xsd:string"/>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+  <wsdl:message name="GetItemDataIn"><wsdl:part name="parameters" element="tns:GetItemData"/></wsdl:message>
+  <wsdl:message name="GetItemDataOut"><wsdl:part name="parameters" element="tns:GetItemDataResponse"/></wsdl:message>
+  <wsdl:message name="GetItemDataAuthHeader"><wsdl:part name="AuthHeader" element="tns:AuthHeader"/></wsdl:message>
+  <wsdl:portType name="TestSoap">
+    <wsdl:operation name="GetItemData">
+      <wsdl:input message="tns:GetItemDataIn"/>
+      <wsdl:output message="tns:GetItemDataOut"/>
+    </wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="TestSoap" type="tns:TestSoap">
+    <${soapPrefix}:binding transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetItemData">
+      <wsdl:input>
+        <${soapPrefix}:body use="literal"/>
+        ${inputHeader}
+      </wsdl:input>
+      <wsdl:output>
+        <${soapPrefix}:body use="literal"/>
+        ${outputHeader}
+      </wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="Test">
+    <wsdl:port name="TestSoap" binding="tns:TestSoap">
+      <${soapPrefix}:address location="http://webservices.local/Test.asmx"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>`;
+
+    const requestOf = async (wsdl) => (await wsdlToBruno(wsdl)).items[0].items[0];
+
+    it('renders the soap:header of the input in the request envelope', async () => {
+      const request = await requestOf(wsdlWithHeaders({
+        inputHeader: '<soap:header message="tns:GetItemDataAuthHeader" part="AuthHeader" use="literal"/>'
+      }));
+
+      expect(request.request.body.xml).toBe(
+        '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tns="http://webservices.local/Test.asmx">'
+        + '<soap:Header><tns:AuthHeader CultureName="?"><tns:UserName>string</tns:UserName><tns:Password>string</tns:Password></tns:AuthHeader></soap:Header>'
+        + '<soap:Body><tns:GetItemData><tns:itemNumber>string</tns:itemNumber></tns:GetItemData></soap:Body>'
+        + '</soap:Envelope>'
+      );
+    });
+
+    it('renders the soap:header of the output in the response example only', async () => {
+      const request = await requestOf(wsdlWithHeaders({
+        outputHeader: '<soap:header message="tns:GetItemDataAuthHeader" part="AuthHeader" use="literal"/>'
+      }));
+
+      expect(request.request.body.xml).not.toContain('soap:Header');
+      const responseXml = request.examples[0].response.body.content;
+      expect(responseXml).toContain('<soap:Header><tns:AuthHeader');
+      expect(responseXml).toContain('</soap:Header><soap:Body><tns:GetItemDataResponse>');
+    });
+
+    it('renders soap12:header in a SOAP 1.2 envelope', async () => {
+      const request = await requestOf(wsdlWithHeaders({
+        soapPrefix: 'soap12',
+        soapNs: 'http://schemas.xmlsoap.org/wsdl/soap12/',
+        inputHeader: '<soap12:header message="tns:GetItemDataAuthHeader" part="AuthHeader" use="literal"/>'
+      }));
+
+      expect(request.request.body.xml).toContain('xmlns:soap="http://www.w3.org/2003/05/soap-envelope"');
+      expect(request.request.body.xml).toContain('<soap:Header><tns:AuthHeader');
+    });
+
+    it('omits soap:Header when the binding declares no header', async () => {
+      const request = await requestOf(wsdlWithHeaders());
+
+      expect(request.request.body.xml).not.toContain('soap:Header');
+    });
+
+    it('skips a soap:header whose message or part cannot be found', async () => {
+      const request = await requestOf(wsdlWithHeaders({
+        inputHeader: '<soap:header message="tns:Missing" part="AuthHeader" use="literal"/>'
+          + '<soap:header message="tns:GetItemDataAuthHeader" part="Missing" use="literal"/>'
+      }));
+
+      expect(request.request.body.xml).not.toContain('soap:Header');
+    });
+
+    it('renders every soap:header of the binding in declaration order', async () => {
+      const request = await requestOf(wsdlWithHeaders({
+        inputHeader: '<soap:header message="tns:GetItemDataAuthHeader" part="AuthHeader" use="literal"/>'
+          + '<soap:header message="tns:GetItemDataIn" part="parameters" use="literal"/>'
+      }));
+
+      const xml = request.request.body.xml;
+      expect(xml.indexOf('<tns:AuthHeader')).toBeLessThan(xml.indexOf('<tns:GetItemData>'));
+      expect(xml.match(/<tns:GetItemData>/g)).toHaveLength(2);
+    });
+  });
 });
