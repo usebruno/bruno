@@ -4,11 +4,6 @@ export interface DotenvVariable {
 }
 
 /**
- * Serializes an array of environment variables to .env file format.
- *
- * This is the inverse of dotenvToJson - it converts a variables array
- * back to .env file content that can be parsed by the dotenv package.
- *
  * Quoting strategy based on dotenv parser behavior:
  * - Unquoted: preserves \, ", ' literally. Only # is problematic (starts comment).
  * - Single-quoted: everything is literal. Cannot contain single quotes.
@@ -59,6 +54,12 @@ export const serializeDotenvValue = (value: string): string => {
   return value;
 };
 
+/**
+ * Serializes an array of environment variables to .env file format.
+ *
+ * This is the inverse of dotenvToJson - it converts a variables array
+ * back to .env file content that can be parsed by the dotenv package.
+ */
 export const jsonToDotenv = (variables: DotenvVariable[]): string => {
   if (!Array.isArray(variables)) {
     return '';
