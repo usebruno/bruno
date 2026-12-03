@@ -23,6 +23,7 @@ const OAuth2AuthorizationCode = ({ save, item = {}, request, handleRun, updateAu
     color: theme?.text
   };
   const useSystemBrowser = get(preferences, 'request.oauth2.useSystemBrowser', false);
+  const spawnLocalhostListener = get(preferences, 'request.oauth2.spawnLocalhostListener', false);
   const oAuth = get(request, 'auth.oauth2', {});
   const {
     callbackUrl,
@@ -142,6 +143,32 @@ const OAuth2AuthorizationCode = ({ save, item = {}, request, handleRun, updateAu
       });
   };
 
+  const handleSpawnLocalhostListenerToggle = (e) => {
+    if (readOnly) {
+      return;
+    }
+    const newValue = e.target.checked;
+    dispatch(
+      savePreferences({
+        ...preferences,
+        request: {
+          ...preferences.request,
+          oauth2: {
+            ...preferences.request.oauth2,
+            spawnLocalhostListener: newValue
+          }
+        }
+      })
+    )
+      .then(() => {
+        toast.success('Preference updated successfully');
+      })
+      .catch((err) => {
+        console.error(err);
+        toast.error('Failed to update preference');
+      });
+  };
+
   return (
     <StyledWrapper className="mt-2 flex w-full gap-4 flex-col">
       <Oauth2TokenViewer handleRun={handleRun} collection={collection} item={item} url={accessTokenUrl} credentialsId={credentialsId} />
@@ -193,6 +220,29 @@ const OAuth2AuthorizationCode = ({ save, item = {}, request, handleRun, updateAu
           </label>
         </div>
       </div>
+      {useSystemBrowser && (
+        <div className="flex items-center gap-4 w-full" key="input-spawn-localhost-listener">
+          <label className="block min-w-[140px]"></label>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(spawnLocalhostListener)}
+              onChange={handleSpawnLocalhostListenerToggle}
+              className="cursor-pointer"
+              disabled={readOnly}
+            />
+            <label
+              className={`block ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+              onClick={(e) => {
+                e.preventDefault();
+                handleSpawnLocalhostListenerToggle({ target: { checked: !spawnLocalhostListener } });
+              }}
+            >
+              Spawn localhost listener for callback
+            </label>
+          </div>
+        </div>
+      )}
       {inputsConfig.map((input) => {
         const { key, label, isSecret, tooltip } = input;
         const value = oAuth[key] || '';

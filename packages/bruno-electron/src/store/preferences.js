@@ -28,7 +28,8 @@ const defaultPreferences = {
     sendCookies: true,
     timeout: 0,
     oauth2: {
-      useSystemBrowser: false
+      useSystemBrowser: false,
+      spawnLocalhostListener: false
     },
     clientCertificates: {
       certs: []
@@ -135,7 +136,8 @@ const preferencesSchema = Yup.object().shape({
     sendCookies: Yup.boolean(),
     timeout: Yup.number(),
     oauth2: Yup.object({
-      useSystemBrowser: Yup.boolean()
+      useSystemBrowser: Yup.boolean(),
+      spawnLocalhostListener: Yup.boolean()
     }),
     clientCertificates: Yup.object({
       certs: Yup.array().of(
@@ -477,6 +479,9 @@ const preferencesUtil = {
   },
   shouldUseSystemBrowser: () => {
     return get(getPreferences(), 'request.oauth2.useSystemBrowser', false);
+  },
+  shouldSpawnLocalhostListener: () => {
+    return get(getPreferences(), 'request.oauth2.spawnLocalhostListener', false);
   },
   getResponsePaneOrientation: () => {
     return get(getPreferences(), 'layout.responsePaneOrientation', 'horizontal');

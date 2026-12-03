@@ -307,6 +307,7 @@ const getOAuth2AuthorizationCode = (request, codeChallenge, collectionUid) => {
     const { oauth2 } = request;
     const { callbackUrl, clientId, authorizationUrl, scope, state, pkce, accessTokenUrl, additionalParameters } = oauth2;
     const useSystemBrowser = preferencesUtil.shouldUseSystemBrowser();
+    const spawnLocalhostListener = preferencesUtil.shouldSpawnLocalhostListener();
     const effectiveCallbackUrl = callbackUrl && callbackUrl.length ? callbackUrl : BRUNO_OAUTH2_CALLBACK_URL;
     // Use the user-configured state if present, otherwise generate a cryptographically
     // random one. The state is validated when the callback is received to prevent CSRF.
@@ -348,6 +349,7 @@ const getOAuth2AuthorizationCode = (request, codeChallenge, collectionUid) => {
         callbackUrl: effectiveCallbackUrl,
         session: oauth2Store.getSessionIdOfCollection({ collectionUid, url: accessTokenUrl }),
         expectedState: effectiveState,
+        spawnLocalhostListener: useSystemBrowser && spawnLocalhostListener,
         additionalHeaders: getAdditionalHeaders(additionalParameters?.authorization)
       });
       resolve({ authorizationCode, debugInfo });
@@ -775,6 +777,7 @@ const getOAuth2TokenUsingImplicitGrant = async ({ request, collectionUid, forceF
     additionalParameters
   } = oauth2;
   const useSystemBrowser = preferencesUtil.shouldUseSystemBrowser();
+  const spawnLocalhostListener = preferencesUtil.shouldSpawnLocalhostListener();
   const effectiveCallbackUrl = callbackUrl && callbackUrl.length ? callbackUrl : BRUNO_OAUTH2_CALLBACK_URL;
   // Use the user-configured state if present, otherwise generate a cryptographically
   // random one. The state is validated when the callback is received to prevent CSRF.
@@ -885,6 +888,7 @@ const getOAuth2TokenUsingImplicitGrant = async ({ request, collectionUid, forceF
       session: oauth2Store.getSessionIdOfCollection({ collectionUid, url: authorizationUrl }),
       grantType: 'implicit',
       expectedState: effectiveState,
+      spawnLocalhostListener: useSystemBrowser && spawnLocalhostListener,
       additionalHeaders: getAdditionalHeaders(additionalParameters?.authorization)
     });
 
