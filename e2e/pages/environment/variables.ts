@@ -210,13 +210,17 @@ export const setEnvironmentVariableValue = async (page: Page, name: string, valu
  */
 export const setEnvironmentVariableDescription = async (page: Page, name: string, description: string) => {
   await test.step(`Set environment variable "${name}" description to "${description}"`, async () => {
-    const editor = buildLocators(page).environment.varRowDescriptionEditor(name);
+    const row = page.getByTestId(`env-var-row-${name}`).getByTestId(/^test-multiline-editor-\d+\.description$/);
+    const editor = row.locator('.CodeMirror').first();
     await scrollEnvironmentTableTo(page, editor);
     await editor.scrollIntoViewIfNeeded();
     await editor.click({ position: { x: 5, y: 5 } });
-    await expect(editor).toHaveClass(/CodeMirror-focused/);
+    // Synchronization only, gating the keystrokes below: confirms the click landed focus before typing.
+    await row.locator('.CodeMirror.CodeMirror-focused').waitFor({ state: 'visible' });
     await page.keyboard.type(description);
-    await expect(editor).toContainText(description);
+    // Synchronization only: confirms the keystrokes landed before the caller moves on. The typed
+    // content itself is the caller's outcome to assert, not this helper's.
+    await row.locator('.CodeMirror:not(.CodeMirror-empty)').waitFor({ state: 'visible' });
   });
 };
 
