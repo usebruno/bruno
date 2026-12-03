@@ -180,19 +180,8 @@ const Wrapper = styled.div`
   }
 
   .sidebar-handle-tooltip {
-    padding: 5px 9px !important;
-    border-radius: ${(props) => props.theme.border.radius.base} !important;
-    font-size: ${(props) => props.theme.font.size.base} !important;
-
-    .title {
-      font-weight: 600;
-      line-height: 1.2;
-    }
-
     .hint {
-      margin-top: 1px;
-      font-size: ${(props) => props.theme.font.size.sm};
-      line-height: 1.2;
+      margin-top: 2px;
       color: ${(props) => props.theme.colors.text.muted};
     }
 
@@ -202,11 +191,12 @@ const Wrapper = styled.div`
       justify-content: center;
       min-width: 20px;
       height: 20px;
-      padding: 1px 4px;
-      border: 1px solid ${(props) => props.theme.border.border2};
-      border-radius: ${(props) => props.theme.border.radius.sm};
-      font-family: inherit;
-      font-size: ${(props) => props.theme.font.size.xs};
+      padding: 2px;
+      border-radius: 3px;
+      border: 1px solid ${(props) => props.theme.input.border};
+      background: ${(props) => props.theme.background.base};
+      color: ${(props) => props.theme.table.input.color};
+      font-size: 10px;
       font-weight: 500;
       line-height: 1;
     }
