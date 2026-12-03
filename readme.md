@@ -1,3 +1,10 @@
+### Medicom Modified Bruno
+This is a modified version of bruno that blocks telemetry and other features that might send data / PHI.
+
+
+The telemetry was already low risk (not request and response data) but good to be extra safe. Also some features (like AI) were also blocked to be extra safe there as well to make sure no one accidentally uses them (AI for example could send data to the AI)
+
+
 <br />
 <img src="assets/images/logo-transparent.png" width="80"/>
 
