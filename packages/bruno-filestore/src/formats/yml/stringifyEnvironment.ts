@@ -25,7 +25,7 @@ export const toOpenCollectionEnvironmentVariables = (variables: BrunoEnvironment
         if (v.enabled === false) {
           secretVar.disabled = true;
         }
-        if (v.description) {
+        if (v.description?.trim().length) {
           secretVar.description = v.description;
         }
         return secretVar;
@@ -42,7 +42,7 @@ export const toOpenCollectionEnvironmentVariables = (variables: BrunoEnvironment
         variable.disabled = true;
       }
 
-      if (v.description) {
+      if (v.description?.trim().length) {
         variable.description = v.description;
       }
 

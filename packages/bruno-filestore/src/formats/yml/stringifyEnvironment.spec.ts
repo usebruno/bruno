@@ -66,6 +66,24 @@ describe('toOpenCollectionEnvironmentVariables', () => {
     ]);
   });
 
+  it('omits whitespace-only descriptions and keeps padded ones as written', () => {
+    const out = toOpenCollectionEnvironmentVariables([
+      { uid: 'u1', name: 'spacesDesc', value: 'a', type: 'text', enabled: true, secret: false, description: '   ' } as any,
+      { uid: 'u2', name: 'mixedWhitespaceDesc', value: 'b', type: 'text', enabled: true, secret: false, description: ' \n\t ' } as any,
+      { uid: 'u3', name: 'spacesSecretDesc', value: '', type: 'text', enabled: true, secret: true, description: '   ' } as any,
+      { uid: 'u4', name: 'paddedDesc', value: 'c', type: 'text', enabled: true, secret: false, description: '  API host  ' } as any,
+      { uid: 'u5', name: 'paddedSecretDesc', value: '', type: 'text', enabled: true, secret: true, description: '  Auth token  ' } as any
+    ]);
+
+    expect(out).toEqual([
+      { name: 'spacesDesc', value: 'a' },
+      { name: 'mixedWhitespaceDesc', value: 'b' },
+      { secret: true, name: 'spacesSecretDesc' },
+      { name: 'paddedDesc', value: 'c', description: '  API host  ' },
+      { secret: true, name: 'paddedSecretDesc', description: '  Auth token  ' }
+    ]);
+  });
+
   it('keeps non-empty descriptions on plain and secret variables', () => {
     const out = toOpenCollectionEnvironmentVariables([
       { uid: 'u1', name: 'baseUrl', value: 'https://api.example.com', type: 'text', enabled: true, secret: false, description: 'API host' } as any,
