@@ -31,6 +31,7 @@ const GrpcResponsePane = ({ item, collection }) => {
   const rightContentRef = useRef(null);
 
   const requestTimeline = [...(collection?.timeline || [])].filter((obj) => {
+    if (obj.timelineHidden) return false;
     if (obj.itemUid === item.uid) return true;
   });
 

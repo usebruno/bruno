@@ -5,12 +5,14 @@ jest.mock('electron', () => ({
 jest.mock('../services/sqlite', () => ({ getStatements: jest.fn() }));
 jest.mock('../services/runner-exchange', () => ({ readRunnerExchange: jest.fn(), clearRunnerResponses: jest.fn() }));
 jest.mock('../services/recent-collections', () => ({ list: jest.fn() }));
+jest.mock('../services/request-history', () => ({ getRequestHistory: jest.fn(), deleteRequestHistory: jest.fn() }));
 jest.mock('../store/preferences', () => ({ getPreferences: () => ({ response: { maxPreviewSizeMB: 10 } }) }));
 
 const { ipcMain } = require('electron');
 const { getStatements } = require('../services/sqlite');
 const { readRunnerExchange, clearRunnerResponses } = require('../services/runner-exchange');
 const recentCollections = require('../services/recent-collections');
+const { getRequestHistory, deleteRequestHistory } = require('../services/request-history');
 const { registerSqliteIpc } = require('./sqlite');
 
 describe('registerSqliteIpc', () => {
@@ -33,8 +35,18 @@ describe('registerSqliteIpc', () => {
       'datastore:file-index:file_index_clear',
       'datastore:runner_responses:get_runner_response',
       'datastore:runner_responses:delete_runner_responses_for_collection',
-      'datastore:recent_collections:list_recent_collections'
+      'datastore:recent_collections:list_recent_collections',
+      'datastore:request_history:get_request_history',
+      'datastore:request_history:delete_request_history'
     ]);
+  });
+
+  it('scopes request history reads and deletes to the sending window', () => {
+    const sender = { sender: { id: 7 } };
+    handlers.get('datastore:request_history:get_request_history')(sender, { id: 'one', window_id: 8 });
+    handlers.get('datastore:request_history:delete_request_history')(sender, { ids: ['one'], window_id: 8 });
+    expect(getRequestHistory).toHaveBeenCalledWith(7, 'one');
+    expect(deleteRequestHistory).toHaveBeenCalledWith(7, ['one']);
   });
 
   it('reads the file index size', () => {

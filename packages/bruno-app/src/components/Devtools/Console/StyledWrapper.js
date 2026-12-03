@@ -204,6 +204,12 @@ const StyledWrapper = styled.div`
     &.close-button:hover {
       background: ${(props) => props.theme.background.surface0};
     }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+      background: transparent;
+    }
   }
 
   .console-empty {

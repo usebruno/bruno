@@ -360,7 +360,7 @@ const registerWsEventHandlers = (window) => {
           }
         });
 
-        sendEvent('main:ws:request', preparedRequest.uid, collection.uid, requestSent);
+        sendEvent('main:ws:request', preparedRequest.uid, collection.uid, requestSent, options.networkGeneration);
 
         // Send OAuth credentials update if available
         if (preparedRequest?.oauth2Credentials) {

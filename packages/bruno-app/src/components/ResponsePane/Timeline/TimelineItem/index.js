@@ -14,6 +14,7 @@ import { getRelativePath } from 'utils/common/path';
 import { addTab, updateRequestPaneTab, updateScriptPaneTab } from 'providers/ReduxStore/slices/tabs';
 import { updateSettingsSelectedTab, updatedFolderSettingsSelectedTab } from 'providers/ReduxStore/slices/collections';
 import { getBadge } from '../entryMeta';
+import useStoredRequestHistory from 'hooks/useStoredRequestHistory';
 
 const findFolderByScopeFile = (collection, sourceFile) => {
   if (!collection?.pathname || !sourceFile) return null;
@@ -26,8 +27,9 @@ const findFolderByScopeFile = (collection, sourceFile) => {
 
 const TimelineItem = ({
   timestamp,
-  request,
-  response,
+  request: summaryRequest,
+  response: summaryResponse,
+  historyId,
   error,
   item,
   collection,
@@ -43,6 +45,9 @@ const TimelineItem = ({
     default: false
   });
   const [activeTab, setActiveTab] = useState('request');
+  const exchange = useStoredRequestHistory(isExpanded ? historyId : null);
+  const request = exchange?.request ?? summaryRequest;
+  const response = exchange?.response ?? summaryResponse;
   // CodeMirror reads its size on mount and stays blank if hidden. Lazy-mount
   // each tab on first visit and keep it mounted, toggling display only.
   const [visitedTabs, setVisitedTabs] = useState({ request: true });
@@ -203,12 +208,15 @@ const TimelineItem = ({
             </div>
 
             <div className="tl-panel">
-              {visitedTabs.request && (
+              {historyId && !exchange && (
+                <p>{exchange === null ? 'Request details are unavailable' : 'Loading request details…'}</p>
+              )}
+              {(!historyId || exchange) && visitedTabs.request && (
                 <div style={{ display: activeTab === 'request' ? 'block' : 'none' }}>
                   <Request request={request} response={response} item={item} collection={collection} />
                 </div>
               )}
-              {visitedTabs.response && (
+              {(!historyId || exchange) && visitedTabs.response && (
                 <div style={{ display: activeTab === 'response' ? 'block' : 'none' }}>
                   <Response response={response} item={item} collection={collection} />
                 </div>

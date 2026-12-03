@@ -14,12 +14,13 @@ const useWsEventListeners = () => {
     }
 
     // Handle WebSocket requestSent event
-    const removeWsRequestSentListener = ipcRenderer.on('main:ws:request', (requestId, collectionUid, eventData) => {
+    const removeWsRequestSentListener = ipcRenderer.on('main:ws:request', (requestId, collectionUid, eventData, networkGeneration) => {
       dispatch(runWsRequestEvent({
         eventType: 'request',
         itemUid: requestId,
         collectionUid: collectionUid,
         requestUid: requestId,
+        networkGeneration,
         eventData
       }));
     });

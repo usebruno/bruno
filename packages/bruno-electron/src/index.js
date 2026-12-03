@@ -63,6 +63,7 @@ const { registerMountIpc, pruneMissingCollectionIndexes } = require('./ipc/mount
 const { registerSqliteIpc } = require('./ipc/sqlite');
 const sqliteService = require('./services/sqlite');
 const { clearAllRunnerResponses } = require('./services/runner-exchange');
+const { resetRequestHistory, shutdownRequestHistory } = require('./services/request-history');
 const { transientManager } = require('./services/transient');
 const { registerWsdlIpc } = require('./ipc/wsdl');
 const collectionWatcher = require('./app/collection-watcher');
@@ -569,6 +570,7 @@ app.on('ready', async () => {
   registerAiAutocompleteIpc(mainWindow);
   registerMountIpc();
   sqliteService.openDatabase();
+  resetRequestHistory();
   clearAllRunnerResponses().catch((err) => console.warn('[runner] failed to clear stored responses', err));
   pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
   registerSqliteIpc();
@@ -617,6 +619,7 @@ app.on('before-quit', (event) => {
     try { await require('./ipc/mount').shutdown({ force: true }); } catch { }
 
     try { await clearAllRunnerResponses(); } catch {}
+    await shutdownRequestHistory();
 
     try { await sqliteService.reclaimDiskSpace(); } catch {}
 

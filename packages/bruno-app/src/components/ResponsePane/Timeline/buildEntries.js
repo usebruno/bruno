@@ -17,6 +17,7 @@ const findPairedMainTimestamps = (fullTimeline) => {
       const candidate = fullTimeline[j];
       if (
         candidate.type === 'request'
+        && !candidate.timelineHidden
         && candidate.itemUid === entry.itemUid
         && typeof candidate.timestamp === 'number'
       ) {
@@ -29,6 +30,7 @@ const findPairedMainTimestamps = (fullTimeline) => {
 };
 
 const isVisibleEntry = (entry, itemUid, authSource) => {
+  if (entry.timelineHidden) return false;
   if (entry.itemUid === itemUid) return true;
   if (entry.type === 'oauth2' && authSource) {
     if (authSource.type === 'folder' && entry.folderUid === authSource.uid) return true;

@@ -35,6 +35,7 @@ import { uuid, waitForNextTick } from 'utils/common';
 import { cancelNetworkRequest, connectWS, sendGrpcRequest, sendNetworkRequest, sendWsRequest } from 'utils/network/index';
 import { callIpc } from 'utils/common/ipc';
 import brunoClipboard from 'utils/bruno-clipboard';
+import { deleteStoredRequests } from 'utils/network/request-history';
 
 import {
   collectionAddEnvFileEvent as _collectionAddEnvFileEvent,
@@ -602,7 +603,10 @@ export const wsConnectOnly = (item, collectionUid) => (dispatch, getState) => {
 
     // WS connect does not run user scripts — no baseline to clear.
 
-    connectWS(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, { connectOnly: true })
+    connectWS(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, {
+      connectOnly: true,
+      networkGeneration: state.collections.networkGeneration ?? 0
+    })
       .then(resolve)
       .catch((err) => {
         toast.error(err.message);
@@ -723,6 +727,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
 
     dispatch(clearScriptVariableBaselines(collectionUid));
 
+    const networkGeneration = getState().collections.networkGeneration ?? 0;
     await dispatch(
       initRunRequestEvent({
         requestUid,
@@ -746,15 +751,19 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
     } else if (isWsRequest) {
       const wsMessages = itemCopy.draft?.request?.body?.ws || itemCopy.request?.body?.ws || [];
       const wsSelectedMessageIndex = Math.max(0, wsMessages.findIndex((msg) => msg.selected));
-      sendWsRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, wsSelectedMessageIndex)
+      sendWsRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, wsSelectedMessageIndex, networkGeneration)
         .then(resolve)
         .catch((err) => {
           toast.error(err.message);
         });
     } else {
-      sendNetworkRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables)
+      sendNetworkRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, { recordHistory: true })
         .then((response) => {
-          const { requestSent, ...responseData } = response;
+          const { requestSent, historyId, ...responseData } = response;
+          const currentCollection = findCollectionByUid(getState().collections.collections, collectionUid);
+          if (historyId && (!currentCollection || !findItemInCollection(currentCollection, itemUid))) {
+            void deleteStoredRequests([historyId]);
+          }
           // Ensure any timestamps in the response are converted to numbers
           const serializedResponse = {
             ...responseData,
@@ -768,6 +777,9 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
             responseReceived({
               itemUid,
               collectionUid,
+              requestUid,
+              networkGeneration,
+              historyId,
               response: serializedResponse,
               requestSent
             })
@@ -783,6 +795,8 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
               responseReceived({
                 itemUid,
                 collectionUid,
+                requestUid,
+                networkGeneration,
                 response: null,
                 requestSent
               })
@@ -802,6 +816,8 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
             responseReceived({
               itemUid,
               collectionUid,
+              requestUid,
+              networkGeneration,
               response: errorResponse,
               requestSent
             })

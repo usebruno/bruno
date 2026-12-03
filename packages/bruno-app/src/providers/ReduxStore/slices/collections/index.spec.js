@@ -1,4 +1,5 @@
 import { collectionsSlice } from './index';
+import { requestAppearsInNetwork } from 'utils/network/request-history';
 
 const {
   updateVar,
@@ -12,7 +13,13 @@ const {
   clearSidebarSelection,
   setLastClickedSidebarUid,
   collapseItem,
-  expandItem
+  expandItem,
+  clearNetworkHistory,
+  clearRequestTimeline,
+  initRunRequestEvent,
+  responseReceived,
+  runGrpcRequestEvent,
+  runWsRequestEvent
 } = collectionsSlice.actions;
 const reducer = collectionsSlice.reducer;
 
@@ -23,6 +30,68 @@ const makeStateWith = (item) => ({
       items: [item]
     }
   ]
+});
+
+describe('independent request history', () => {
+  const item = { itemUid: 'item1', collectionUid: 'col1' };
+  const requestSent = { method: 'GET', url: 'https://example.com', headers: { accept: '*/*' }, timestamp: 5 };
+  const response = { status: 200, data: 'large payload' };
+  const entries = (state) => state.collections[0].timeline;
+  const networkEntries = (state) => entries(state).filter((entry) => requestAppearsInNetwork(entry, state.networkGeneration ?? 0));
+
+  it('keeps only summaries in history and preserves a stored entry until both views are cleared', () => {
+    const state = makeStateWith({ uid: item.itemUid, request: {} });
+    const started = reducer(state, initRunRequestEvent({ ...item, requestUid: 'run' }));
+    const completed = reducer(started, responseReceived({ ...item, requestUid: 'run', historyId: 'stored', requestSent, response }));
+
+    expect(entries(completed)[0]).toMatchObject({
+      historyId: 'stored',
+      data: { request: { method: 'GET', url: requestSent.url }, response: { status: 200 } }
+    });
+    expect(entries(completed)[0].data.request.headers).toBeUndefined();
+    expect(entries(completed)[0].data.response.data).toBeUndefined();
+    expect(completed.collections[0].items[0].response).toEqual(response);
+
+    const timelineCleared = reducer(completed, clearRequestTimeline(item));
+    expect(networkEntries(timelineCleared)).toHaveLength(1);
+    expect(entries(timelineCleared)[0].timelineHidden).toBe(true);
+    expect(entries(reducer(timelineCleared, clearNetworkHistory()))).toEqual([]);
+
+    const networkCleared = reducer(completed, clearNetworkHistory());
+    expect(networkEntries(networkCleared)).toEqual([]);
+    expect(entries(networkCleared)[0].timelineHidden).toBeUndefined();
+    expect(entries(reducer(networkCleared, clearRequestTimeline(item)))).toEqual([]);
+  });
+
+  it('records overlapping HTTP completions without resurrecting pre-Clear Network entries or replacing the active response', () => {
+    const state = makeStateWith({ uid: item.itemUid, request: {} });
+    const first = reducer(state, initRunRequestEvent({ ...item, requestUid: 'before' }));
+    const cleared = reducer(first, clearNetworkHistory());
+    const second = reducer(cleared, initRunRequestEvent({ ...item, requestUid: 'after' }));
+    const latest = reducer(second, responseReceived({ ...item, requestUid: 'after', networkGeneration: 1, requestSent, response }));
+    const late = reducer(latest, responseReceived({
+      ...item,
+      requestUid: 'before',
+      networkGeneration: 0,
+      requestSent,
+      response: { status: 201 }
+    }));
+    expect(entries(late).map((entry) => entry.requestUid)).toEqual(['after', 'before']);
+    expect(networkEntries(late).map((entry) => entry.requestUid)).toEqual(['after']);
+    expect(late.collections[0].items[0].response).toEqual(response);
+  });
+
+  it.each([
+    ['grpc-request', runGrpcRequestEvent],
+    ['ws-request', runWsRequestEvent]
+  ])('keeps delayed %s start events out of cleared Network history', (type, startEvent) => {
+    const state = makeStateWith({ uid: item.itemUid, type, request: {} });
+    const started = reducer(state, initRunRequestEvent({ ...item, requestUid: 'run' }));
+    const cleared = reducer(started, clearNetworkHistory());
+    const next = reducer(cleared, startEvent({ ...item, eventType: 'request', eventData: { url: 'localhost' } }));
+    expect(entries(next)).toHaveLength(1);
+    expect(networkEntries(next)).toEqual([]);
+  });
 });
 
 const inputVars = [

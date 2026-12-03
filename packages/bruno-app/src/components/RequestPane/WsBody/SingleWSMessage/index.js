@@ -49,6 +49,7 @@ export const SingleWSMessage = ({
   const preferences = useSelector((state) => state.app.preferences);
   const body = item.draft ? get(item, 'draft.request.body') : get(item, 'request.body');
   const collections = useSelector((state) => state.collections.collections);
+  const networkGeneration = useSelector((state) => state.collections.networkGeneration ?? 0);
 
   const { name, content, type } = message;
   const displayMode = typeToMode(type);
@@ -170,7 +171,7 @@ export const SingleWSMessage = ({
       });
 
       // Auto-connect if needed; while CONNECTING just queue — open flushes.
-      await ensureWsConnection(item, col, environment, col?.runtimeVariables);
+      await ensureWsConnection(item, col, environment, col?.runtimeVariables, networkGeneration);
 
       const result = await queueWsMessage(item, col, environment, col?.runtimeVariables, index);
       if (!result.success) {
@@ -179,7 +180,7 @@ export const SingleWSMessage = ({
     } catch (err) {
       toast.error(err.message || 'Failed to send message');
     }
-  }, [collections]);
+  }, [collections, collection.uid, item, index, networkGeneration]);
 
   return (
     <StyledWrapper

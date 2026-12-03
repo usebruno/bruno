@@ -4,6 +4,7 @@ const { getPreferences } = require('../store/preferences');
 const { getStatements } = require('../services/sqlite');
 const { readRunnerExchange, clearRunnerResponses } = require('../services/runner-exchange');
 const recentCollections = require('../services/recent-collections');
+const { getRequestHistory, deleteRequestHistory } = require('../services/request-history');
 
 const requireUid = (value, name) => {
   if (typeof value !== 'string' || value === '') {
@@ -37,6 +38,15 @@ const registerSqliteIpc = () => {
 
   ipcMain.handle('datastore:recent_collections:list_recent_collections', () => {
     return recentCollections.list();
+  });
+
+  ipcMain.handle('datastore:request_history:get_request_history', (event, params) =>
+    getRequestHistory(event.sender.id, requireUid(params?.id, 'id')));
+
+  ipcMain.handle('datastore:request_history:delete_request_history', (event, params) => {
+    const { ids } = params ?? {};
+    if (!Array.isArray(ids) || ids.length > 100) throw new Error('Expected at most 100 history IDs');
+    return deleteRequestHistory(event.sender.id, ids.map((id) => requireUid(id, 'id')));
   });
 };
 

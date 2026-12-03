@@ -33,18 +33,11 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-const renderNetworkTab = (requests = []) => {
+const renderNetworkTab = (requests = [], { networkFilters = ALL_FILTERS, onClear } = {}) => {
   const store = configureStore({
     reducer: {
-      collections: (state = {
-        collections: [{
-          uid: 'col-1',
-          name: 'Test Collection',
-          timeline: requests
-        }]
-      }) => state,
       logs: (state = {
-        networkFilters: ALL_FILTERS,
+        networkFilters,
         selectedRequest: null
       }) => state
     }
@@ -53,7 +46,7 @@ const renderNetworkTab = (requests = []) => {
   return render(
     <Provider store={store}>
       <ThemeProvider>
-        <NetworkTab />
+        <NetworkTab requests={requests} onClear={onClear} />
       </ThemeProvider>
     </Provider>
   );
@@ -61,6 +54,14 @@ const renderNetworkTab = (requests = []) => {
 
 beforeEach(() => {
   localStorage.clear();
+});
+
+it('offers to clear the log when filters hide every request', () => {
+  const onClear = jest.fn();
+  renderNetworkTab([makeRequest()], { networkFilters: {}, onClear });
+  expect(screen.queryByTestId('network-request-row')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear Network history' }));
+  expect(onClear).toHaveBeenCalledTimes(1);
 });
 
 describe('sort state cycle', () => {
