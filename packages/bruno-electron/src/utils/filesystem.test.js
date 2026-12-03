@@ -1,7 +1,25 @@
-const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory } = require('./filesystem.js');
+const {
+  sanitizeName,
+  nextSuffixedName,
+  isWSLPath,
+  normalizeWSLPath,
+  normalizeAndResolvePath,
+  isLargeFile,
+  moveCollectionDirectory,
+  isEnvironmentFilePath,
+  restrictEnvironmentFilePermissions,
+  safeWriteFile,
+  safeWriteFileSync,
+  ENVIRONMENT_FILE_MODE
+} = require('./filesystem.js');
 const fs = require('fs-extra');
 const os = require('os');
 const path = require('path');
+
+// chmod/file-mode bits are a POSIX concept; skip permission assertions on Windows
+// instead of asserting behavior that platform doesn't have.
+const testOnPosix = process.platform === 'win32' ? test.skip : test;
+const modeOf = (filePath) => fs.statSync(filePath).mode & 0o777;
 
 describe('sanitizeName', () => {
   it('should replace invalid characters with hyphens', () => {
@@ -189,5 +207,150 @@ describe('moveCollectionDirectory', () => {
 
     // source must remain untouched so the caller can safely retry / roll back
     expect(fs.existsSync(path.join(source, 'bruno.json'))).toBe(true);
+  });
+});
+
+// usebruno/bruno#2016: environment files hold credentials and were being created
+// world-readable (644) on *nix/macOS. Detection is by location (a .bru/.yml file
+// directly inside a directory named "environments"), not by a flag callers must
+// remember to pass, so every write path (create/save/rename/import/...) is covered.
+describe('isEnvironmentFilePath', () => {
+  it('matches a collection environment file (.bru)', () => {
+    expect(isEnvironmentFilePath('/collections/acme/environments/prod.bru')).toBe(true);
+  });
+
+  it('matches a workspace/global environment file (.yml)', () => {
+    expect(isEnvironmentFilePath('/workspace/environments/staging.yml')).toBe(true);
+  });
+
+  it('is case-insensitive on the extension', () => {
+    expect(isEnvironmentFilePath('/workspace/environments/staging.YML')).toBe(true);
+  });
+
+  it('does not match a request file sitting next to the environments folder', () => {
+    expect(isEnvironmentFilePath('/collections/acme/login.bru')).toBe(false);
+  });
+
+  it('does not match a file of the right extension in an unrelated folder', () => {
+    expect(isEnvironmentFilePath('/collections/acme/requests/login.bru')).toBe(false);
+  });
+
+  it('does not match a non-.bru/.yml file inside an environments folder', () => {
+    expect(isEnvironmentFilePath('/collections/acme/environments/notes.txt')).toBe(false);
+  });
+
+  it('does not match a file nested in a subfolder of environments', () => {
+    expect(isEnvironmentFilePath('/collections/acme/environments/archived/prod.bru')).toBe(false);
+  });
+});
+
+describe('restrictEnvironmentFilePermissions', () => {
+  let workDir;
+
+  beforeEach(async () => {
+    workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-env-perms-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.remove(workDir);
+  });
+
+  testOnPosix('restricts an environment file to owner-only read/write, even if it was created more permissively', async () => {
+    const envDir = path.join(workDir, 'environments');
+    await fs.ensureDir(envDir);
+    const envFile = path.join(envDir, 'prod.bru');
+    await fs.writeFile(envFile, 'vars {}', { mode: 0o644 });
+
+    restrictEnvironmentFilePermissions(envFile);
+
+    expect(modeOf(envFile)).toBe(ENVIRONMENT_FILE_MODE);
+  });
+
+  testOnPosix('leaves a non-environment file untouched', async () => {
+    const requestFile = path.join(workDir, 'login.bru');
+    await fs.writeFile(requestFile, 'meta {}', { mode: 0o644 });
+
+    restrictEnvironmentFilePermissions(requestFile);
+
+    expect(modeOf(requestFile)).toBe(0o644);
+  });
+
+  test('does not touch permissions on Windows even for an environment file', async () => {
+    const envDir = path.join(workDir, 'environments');
+    await fs.ensureDir(envDir);
+    const envFile = path.join(envDir, 'prod.bru');
+    await fs.writeFile(envFile, 'vars {}', { mode: 0o644 });
+
+    const platformSpy = jest.spyOn(os, 'platform').mockReturnValue('win32');
+    try {
+      restrictEnvironmentFilePermissions(envFile);
+    } finally {
+      platformSpy.mockRestore();
+    }
+
+    if (process.platform !== 'win32') {
+      expect(modeOf(envFile)).toBe(0o644);
+    }
+  });
+
+  it('swallows the error instead of throwing when the file does not exist', () => {
+    const missing = path.join(workDir, 'environments', 'missing.bru');
+    expect(() => restrictEnvironmentFilePermissions(missing)).not.toThrow();
+  });
+});
+
+describe('safeWriteFileSync / safeWriteFile and environment permissions', () => {
+  let workDir;
+
+  beforeEach(async () => {
+    workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-env-write-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.remove(workDir);
+  });
+
+  testOnPosix('safeWriteFileSync restricts a newly created environment file to 600', async () => {
+    // Unlike safeWriteFile (fs-extra's outputFileSync), safeWriteFileSync does not
+    // create missing parent directories; real call sites create `environments/`
+    // themselves before writing into it (see collection-import.js).
+    const envDir = path.join(workDir, 'environments');
+    await fs.ensureDir(envDir);
+    const envFile = path.join(envDir, 'prod.bru');
+
+    safeWriteFileSync(envFile, 'vars {\n  apiKey: secret\n}');
+
+    expect(fs.readFileSync(envFile, 'utf8')).toBe('vars {\n  apiKey: secret\n}');
+    expect(modeOf(envFile)).toBe(ENVIRONMENT_FILE_MODE);
+  });
+
+  testOnPosix('safeWriteFile (async) restricts a newly created environment file to 600', async () => {
+    const envFile = path.join(workDir, 'environments', 'staging.yml');
+
+    await safeWriteFile(envFile, 'vars:\n  apiKey: secret\n');
+
+    expect(fs.readFileSync(envFile, 'utf8')).toBe('vars:\n  apiKey: secret\n');
+    expect(modeOf(envFile)).toBe(ENVIRONMENT_FILE_MODE);
+  });
+
+  testOnPosix('a regular request file written next to an environments folder is not restricted to 600', async () => {
+    const requestFile = path.join(workDir, 'login.bru');
+
+    safeWriteFileSync(requestFile, 'meta {}');
+
+    expect(modeOf(requestFile)).not.toBe(ENVIRONMENT_FILE_MODE);
+  });
+
+  testOnPosix('re-writing a pre-existing, overly permissive environment file self-heals it to 600', async () => {
+    const envDir = path.join(workDir, 'environments');
+    await fs.ensureDir(envDir);
+    const envFile = path.join(envDir, 'legacy.bru');
+    // Simulate a file created before this fix shipped.
+    await fs.writeFile(envFile, 'vars {}', { mode: 0o644 });
+    expect(modeOf(envFile)).toBe(0o644);
+
+    await safeWriteFile(envFile, 'vars {\n  apiKey: rotated\n}');
+
+    expect(modeOf(envFile)).toBe(ENVIRONMENT_FILE_MODE);
   });
 });

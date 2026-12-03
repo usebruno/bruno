@@ -64,7 +64,8 @@ const {
   scanForBrunoFiles,
   withFileLock,
   removeGitMetadata,
-  posixifyPath
+  posixifyPath,
+  restrictEnvironmentFilePermissions
 } = require('../utils/filesystem');
 const { getCollectionConfigFile, openCollection, openCollectionsByPathname, registerScratchCollectionPath } = require('../app/collections');
 const { generateUidBasedOnHash, stringifyJson, safeStringifyJSON, safeParseJSON } = require('../utils/common');
@@ -853,6 +854,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
       moveRequestUid(envFilePath, newEnvFilePath);
       fs.renameSync(envFilePath, newEnvFilePath);
+      // Rename preserves the source file's mode. For the bru format (no rewrite
+      // below) this is the only chance to upgrade a pre-fix 644 file to 600.
+      restrictEnvironmentFilePermissions(newEnvFilePath);
 
       // only the yml format persists the name; bru derives it from the filename
       if (format === 'yml') {

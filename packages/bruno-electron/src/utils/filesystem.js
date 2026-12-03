@@ -566,12 +566,48 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
+// Bruno environment files (collection, workspace and global) all live directly
+// inside a directory literally named "environments" and end in .bru or .yml.
+// Detecting them by location, rather than threading a flag through every call
+// site that can write one (create/save/rename/import/extends-rewrite/...), means
+// a future write path that forgets to say "this is an environment file" still
+// gets the restriction, instead of silently falling back to the OS default (644).
+const ENVIRONMENT_FILE_MODE = 0o600;
+
+const isEnvironmentFilePath = (pathname) => {
+  const ext = path.extname(pathname).toLowerCase();
+  if (ext !== '.bru' && ext !== '.yml') {
+    return false;
+  }
+  return path.basename(path.dirname(pathname)) === 'environments';
+};
+
+// Restricts an environment file to owner-only read/write so other local accounts
+// on the same machine can't read credentials stored in it (see usebruno/bruno#2016).
+// No-op on Windows: POSIX permission bits don't carry the same meaning there, and
+// chmod can't be used to express an equivalent ACL restriction.
+// A chmod failure is logged, not thrown: the file content has already been written
+// at this point, so surfacing the error here would just report-and-fail the write
+// without undoing the fact that the data is already on disk.
+const restrictEnvironmentFilePermissions = (pathname) => {
+  if (isWindowsOS() || !isEnvironmentFilePath(pathname)) {
+    return;
+  }
+
+  try {
+    fs.chmodSync(pathname, ENVIRONMENT_FILE_MODE);
+  } catch (err) {
+    console.error(`Could not restrict permissions on environment file ${pathname}:`, err);
+  }
+};
+
 async function safeWriteFile(filePath, data, options) {
   const safePath = getSafePathToWrite(filePath);
 
   try {
     const fsExtra = require('fs-extra');
     fsExtra.outputFileSync(safePath, data, options);
+    restrictEnvironmentFilePermissions(safePath);
   } catch (err) {
     console.error(`Error writing file at ${safePath}:`, err);
     return Promise.reject(err);
@@ -581,6 +617,7 @@ async function safeWriteFile(filePath, data, options) {
 function safeWriteFileSync(filePath, data) {
   const safePath = getSafePathToWrite(filePath);
   fs.writeFileSync(safePath, data);
+  restrictEnvironmentFilePermissions(safePath);
 }
 
 // Recursively removes a source <file/directory>.
@@ -788,6 +825,9 @@ module.exports = {
   sizeInMB,
   safeWriteFile,
   safeWriteFileSync,
+  ENVIRONMENT_FILE_MODE,
+  isEnvironmentFilePath,
+  restrictEnvironmentFilePermissions,
   removePath,
   isGitMetadataName,
   removeGitMetadata,
