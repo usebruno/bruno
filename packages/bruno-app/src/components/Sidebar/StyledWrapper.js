@@ -180,13 +180,35 @@ const Wrapper = styled.div`
   }
 
   .sidebar-handle-tooltip {
-    .shortcut {
-      opacity: 0.6;
+    padding: 5px 9px !important;
+    border-radius: ${(props) => props.theme.border.radius.base} !important;
+    font-size: ${(props) => props.theme.font.size.base} !important;
+
+    .title {
+      font-weight: 600;
+      line-height: 1.2;
     }
 
     .hint {
-      margin-top: 2px;
-      opacity: 0.7;
+      margin-top: 1px;
+      font-size: ${(props) => props.theme.font.size.sm};
+      line-height: 1.2;
+      color: ${(props) => props.theme.colors.text.muted};
+    }
+
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 1px 4px;
+      border: 1px solid ${(props) => props.theme.border.border2};
+      border-radius: ${(props) => props.theme.border.radius.sm};
+      font-family: inherit;
+      font-size: ${(props) => props.theme.font.size.xs};
+      font-weight: 500;
+      line-height: 1;
     }
   }
 `;
