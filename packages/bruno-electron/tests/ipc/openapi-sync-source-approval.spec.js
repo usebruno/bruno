@@ -25,7 +25,11 @@ jest.mock('electron-store', () => {
   });
 });
 
-const { _test: { fetchSpecFromSource } } = require('../../src/ipc/openapi-sync');
+const { ipcMain } = require('electron');
+const registerOpenAPISyncIpc = require('../../src/ipc/openapi-sync');
+
+const { _test: { fetchSpecFromSource } } = registerOpenAPISyncIpc;
+const { cleanupSpecFilesForCollection } = registerOpenAPISyncIpc;
 const {
   getOpenApiSyncSourceState,
   approveOpenApiSyncSource,
@@ -248,6 +252,42 @@ describe('OpenAPI sync source approval', () => {
 
     writeCollection(collectionPath, { sourceUrl: path.join(workDir, 'SPEC.json') });
     expect(getOpenApiSyncSourceState({ collectionPath })).toMatchObject({ status: 'pending' });
+  });
+
+  it('keeps an approval and a dismissal after the app restarts', () => {
+    const otherCollectionPath = path.join(workDir, 'other collection');
+    writeCollection(collectionPath, { sourceUrl });
+    writeCollection(otherCollectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath });
+    dismissOpenApiSyncSource({ collectionPath: otherCollectionPath });
+
+    jest.isolateModules(() => {
+      const { getOpenApiSyncSourceState: readAfterRestart } = require('../../src/ipc/openapi-sync-sources');
+      expect(readAfterRestart({ collectionPath }).status).toBe('approved');
+      expect(readAfterRestart({ collectionPath: otherCollectionPath }).status).toBe('dismissed');
+    });
+  });
+
+  it('forgets the approval when sync is disconnected, so connecting the same source asks again', async () => {
+    writeCollection(collectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath });
+    registerOpenAPISyncIpc({ webContents: { send: jest.fn() } });
+    const [, disconnect] = ipcMain.handle.mock.calls.find(([channel]) => channel === 'renderer:remove-openapi-sync-config');
+
+    await disconnect({}, { collectionPath });
+    writeCollection(collectionPath, { sourceUrl });
+
+    expect(getOpenApiSyncSourceState({ collectionPath }).status).toBe('pending');
+    expect((await fetchFromSource()).errorCode).toBe('SOURCE_NOT_APPROVED');
+  });
+
+  it('forgets the approval when the collection is removed, so adding it back asks again', () => {
+    writeCollection(collectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath });
+
+    cleanupSpecFilesForCollection(collectionPath);
+
+    expect(getOpenApiSyncSourceState({ collectionPath }).status).toBe('pending');
   });
 
   it('reports no source for a collection without sync', () => {
