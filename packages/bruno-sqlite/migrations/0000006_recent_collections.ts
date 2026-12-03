@@ -15,6 +15,7 @@ export const up = (): string => {
 
 export const down = (): string => {
   return `
+    DROP INDEX IF EXISTS idx_recent_collections_path_key;
     DROP TABLE IF EXISTS recent_collections;
   `;
 };
