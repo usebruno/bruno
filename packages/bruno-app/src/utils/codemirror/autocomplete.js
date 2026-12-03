@@ -801,8 +801,25 @@ const renderApiHint = (element, data, completion) => {
   }
 };
 
-const removeApiDetailsPanels = () => {
-  document.querySelectorAll('.CodeMirror-hint-details').forEach((panel) => panel.remove());
+let lastDetailsOwnerId = 0;
+
+/**
+ * Returns the id, unique to the editor and assigned on first use, that its details panels carry in
+ * `data-owner`, so closing one editor's hint list leaves the panel of another editor's open list in place.
+ * @param {Object} cm - CodeMirror instance
+ * @returns {string} The editor's owner id
+ */
+const getDetailsOwnerId = (cm) => {
+  if (!cm._brunoHintDetailsOwnerId) {
+    cm._brunoHintDetailsOwnerId = String(++lastDetailsOwnerId);
+  }
+  return cm._brunoHintDetailsOwnerId;
+};
+
+const removeApiDetailsPanels = (cm) => {
+  document
+    .querySelectorAll(`.CodeMirror-hint-details[data-owner="${getDetailsOwnerId(cm)}"]`)
+    .forEach((panel) => panel.remove());
 };
 
 /**
@@ -814,19 +831,20 @@ const removeApiDetailsPanels = () => {
  */
 const attachApiDetailsPanel = (hintResult, cm) => {
   CodeMirror.on(hintResult, 'select', (completion, row) => {
-    removeApiDetailsPanels();
+    removeApiDetailsPanels(cm);
     if (!completion?.entry || !row?.parentNode) return;
 
     const panel = document.createElement('div');
     panel.className = 'CodeMirror-hint-details';
     panel.setAttribute('data-testid', 'autocomplete-hint-details');
+    panel.setAttribute('data-owner', getDetailsOwnerId(cm));
     panel.addEventListener('mousedown', (event) => event.preventDefault());
     panel.appendChild(renderApiDoc(completion.entry));
     document.body.appendChild(panel);
     positionDetailsPanel(panel, row, cm.cursorCoords(null, 'window'));
   });
-  CodeMirror.on(hintResult, 'pick', removeApiDetailsPanels);
-  CodeMirror.on(hintResult, 'close', removeApiDetailsPanels);
+  CodeMirror.on(hintResult, 'pick', () => removeApiDetailsPanels(cm));
+  CodeMirror.on(hintResult, 'close', () => removeApiDetailsPanels(cm));
 };
 
 /**
@@ -1181,7 +1199,7 @@ export const setupAutoComplete = (editor, options = {}) => {
     // editor that is unmounted while focused (e.g. a modal closing) never blurs, so close it here.
     editor.state.completionActive?.close();
     editor.off('endCompletion', removeApiDetailsPanels);
-    removeApiDetailsPanels();
+    removeApiDetailsPanels(editor);
     delete editor.brunoTriggerAutocomplete;
   };
 };

@@ -1062,6 +1062,59 @@ describe('Bruno Autocomplete', () => {
         signal(result, 'close');
         list.remove();
       });
+
+      describe('with two editors', () => {
+        const line = 'bru.setEnv';
+        const createEditor = () => ({
+          getCursor: jest.fn(() => ({ line: 0, ch: line.length })),
+          getLine: jest.fn(() => line),
+          getRange: jest.fn(() => line),
+          cursorCoords: jest.fn(() => ({ left: 0, top: 0, bottom: 20 })),
+          on: jest.fn(),
+          off: jest.fn(),
+          state: {}
+        });
+        const showDetails = (editor) => {
+          const { signal } = jest.requireActual('codemirror');
+          const result = getAutoCompleteHints(editor, {}, [], { showHintsFor: ['bru'], scriptType: 'pre-request' });
+          const hint = result.list.find((item) => item.text === 'setEnvVar(key, value)');
+          const list = document.createElement('ul');
+          const row = document.createElement('li');
+          list.appendChild(row);
+          document.body.appendChild(list);
+          signal(result, 'select', hint, row);
+          return { result, list };
+        };
+        const panelCount = () => document.querySelectorAll('[data-testid="autocomplete-hint-details"]').length;
+
+        afterEach(() => {
+          document.body.innerHTML = '';
+        });
+
+        it('closing one editor\'s hint list keeps the other editor\'s docs panel', () => {
+          const { signal } = jest.requireActual('codemirror');
+          const closing = showDetails(createEditor());
+          const open = showDetails(createEditor());
+          expect(panelCount()).toBe(2);
+
+          signal(closing.result, 'close');
+          expect(panelCount()).toBe(1);
+
+          signal(open.result, 'close');
+          expect(panelCount()).toBe(0);
+        });
+
+        it('tearing down one editor\'s autocomplete keeps the other editor\'s docs panel', () => {
+          const tornDown = createEditor();
+          const cleanup = setupAutoComplete(tornDown);
+          showDetails(tornDown);
+          showDetails(createEditor());
+          expect(panelCount()).toBe(2);
+
+          cleanup();
+          expect(panelCount()).toBe(1);
+        });
+      });
     });
 
     describe('gRPC hook context', () => {
