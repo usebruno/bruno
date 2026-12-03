@@ -21,8 +21,4 @@ router.get('/redirect', sendRaw(
   `HTTP/1.1 302 Found\r\nLocation: /api/content-length-with-transfer-encoding/transfer-encoding-first\r\nTransfer-Encoding: chunked\r\nContent-Length: ${body.length}\r\n\r\n0\r\n\r\n`
 ));
 
-router.get('/content-length-only', sendRaw(
-  `HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n${body}`
-));
-
 module.exports = router;
