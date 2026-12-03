@@ -1,4 +1,4 @@
-// Owned by EE GitHub discovery: keep byte-identical with the EE copy. Times are epoch milliseconds.
+// Shared by OSS and EE GitHub discovery: keep this file byte-identical in usebruno/bruno and bruno-ee. Times are epoch milliseconds.
 export const up = (): string => {
   return `
     CREATE TABLE IF NOT EXISTS gh_account (

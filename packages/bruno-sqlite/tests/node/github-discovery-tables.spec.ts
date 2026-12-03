@@ -6,7 +6,7 @@ import { migrations } from '../../src/generated/node/migrations';
 const { DB } = require('../../src/node/db');
 
 const GH_TABLES = ['gh_account', 'gh_collections', 'gh_names', 'gh_queries', 'gh_query_items', 'gh_repos'];
-const GH_MIGRATION = 7;
+const GH_MIGRATION = 10;
 const EARLIER_MIGRATIONS = migrations.filter((migration) => migration.sequence < GH_MIGRATION);
 const UP_TO_GH_MIGRATION = migrations.filter((migration) => migration.sequence <= GH_MIGRATION);
 const TOKEN_HASH = 'a'.repeat(64);
@@ -38,14 +38,14 @@ describe('github discovery tables migration', () => {
     });
   });
 
-  it('applies 0000007 along with the earlier migrations', () => {
+  it('applies 0000010 along with the earlier migrations', () => {
     const applied = appliedSequences(database.db);
 
     expect(applied).toContain(GH_MIGRATION);
     EARLIER_MIGRATIONS.forEach((migration) => expect(applied).toContain(migration.sequence));
   });
 
-  describe('when a build without 0000007 opens the database', () => {
+  describe('when a build without 0000010 opens the database', () => {
     const openWithoutGhMigration = (seed: (raw: any) => void = () => {}) => {
       const dbPath = join(database.directory, 'rollback.db');
       const full = new DB(dbPath, UP_TO_GH_MIGRATION);
