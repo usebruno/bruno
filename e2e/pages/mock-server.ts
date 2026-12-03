@@ -28,6 +28,7 @@ export const buildMockServerLocators = (page: Page) => ({
   tabLog: () => page.getByTestId('mock-server-tab-log'),
 
   responseOpenBtn: (name: string) => page.locator('[data-testid^="mock-response-open-"]').filter({ hasText: name }),
+  responseUnsupportedRow: (name: string) => page.locator('[data-testid^="mock-response-unsupported-"]').filter({ hasText: name }),
   responseTitle: () => page.getByTestId('mock-response-title'),
   responseNameInput: () => page.getByTestId('mock-response-name-input'),
   responseEditBtn: () => page.getByTestId('mock-response-edit-btn'),

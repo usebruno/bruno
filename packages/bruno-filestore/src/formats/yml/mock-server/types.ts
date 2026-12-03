@@ -1,7 +1,6 @@
 import type { Description } from '@opencollection/types/common/description';
 import type {
   HttpRequestHeader,
-  HttpResponseHeader,
   HttpRequestParam,
   HttpRequestBody
 } from '@opencollection/types/requests/http';
@@ -86,10 +85,16 @@ export interface HttpRouteResponseBody {
   data: string;
 }
 
+export interface HttpRouteResponseHeader {
+  name: string;
+  value: string;
+  disabled?: boolean;
+}
+
 export interface HttpRouteResponse {
   status: number;
   statusText?: string;
-  headers?: HttpResponseHeader[];
+  headers?: HttpRouteResponseHeader[];
   body?: HttpRouteResponseBody;
 }
 
@@ -116,9 +121,7 @@ export interface MockServerFile {
   extensions?: Record<string, unknown>;
 }
 
-export type BrunoMockOrigin
-  = | { type: 'opencollection'; request: string; example?: string }
-    | { type: 'openapi'; operationId?: string; path?: string; method?: string; response?: string; example?: string };
+export type BrunoMockOrigin = MockOrigin;
 
 export interface BrunoMockRuleCondition {
   target: string;

@@ -287,6 +287,29 @@ describe('stringifyMockServer', () => {
     expect(written.routes[1].match.conditions).toEqual([{ source: 'query', key: 'page', operator: 'eq', value: '2' }]);
   });
 
+  it('keeps a disabled response header disabled, in a schema-valid file', () => {
+    const route = httpRoute({
+      response: {
+        status: 200,
+        statusText: '',
+        headers: [
+          { uid: 'h1', name: 'X-On', value: '1', enabled: true },
+          { uid: 'h2', name: 'X-Off', value: '0', enabled: false }
+        ],
+        body: { type: 'json', content: '{}' }
+      }
+    });
+    const content = stringifyMockServer({ name: 'Headers', port: 4000, delay: 0, source: null, routes: [route] });
+
+    expectSchemaValid(content);
+    expect(YAML.parse(content).routes[0].http.response.headers).toEqual([
+      { name: 'X-On', value: '1' },
+      { name: 'X-Off', value: '0', disabled: true }
+    ]);
+    expect((parseMockServer(content).routes[0] as BrunoHttpMockRoute).response.headers.map((h) => [h.name, h.enabled]))
+      .toEqual([['X-On', true], ['X-Off', false]]);
+  });
+
   it('keeps a whitespace-only rule value', () => {
     const route = httpRoute({ rules: { operator: 'AND', conditions: [{ target: 'query', key: 'q', operator: 'equals', value: ' ' }] } });
 

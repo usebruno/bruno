@@ -76,6 +76,14 @@ describe('mock response editor utils', () => {
     expect(mockResponse.origin).toEqual(saved.origin);
   });
 
+  it('refuses to save a route this version cannot model, instead of silently dropping the edit', () => {
+    const item = buildMockResponseEditorItem(sampleMockResponse);
+    const unsupported = { ...sampleMockResponse, raw: { info: { name: 'Cart query', type: 'graphql' } } };
+
+    expect(() => mockResponseFromEditorItem(item, 'response-1', sampleMockResponse.rules, unsupported))
+      .toThrow('This route type can\'t be edited in this version of Bruno');
+  });
+
   it('drops the rules table row ids so they never reach the saved mock response', () => {
     const item = buildMockResponseEditorItem(sampleMockResponse);
 

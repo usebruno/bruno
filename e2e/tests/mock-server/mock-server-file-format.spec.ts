@@ -76,6 +76,12 @@ test.describe('Mock server file format', () => {
         expect(readMockFile(mockFilePath)).toEqual(original);
       });
 
+      await test.step('The GraphQL route is listed read-only, not as an editable GET route', async () => {
+        await ms.tabResponses().click();
+        await expect(ms.responseUnsupportedRow('Cart query')).toContainText('graphql route · not supported in this version');
+        await expect(ms.responseOpenBtn('Cart query')).toHaveCount(0);
+      });
+
       await renameMockResponse(page, 'List pets', 'List all pets');
 
       await test.step('The file is v2 and keeps every field the app does not edit', async () => {
@@ -134,6 +140,7 @@ test.describe('Mock server files from earlier versions', () => {
     const backupPath = path.join(backupDir, 'legacy-pets-mock.v1.yml');
     const settingsBackupPath = path.join(backupDir, 'legacy-settings-mock.v1.yml');
     const gitignorePath = path.join(workspacePath, '.gitignore');
+    const backupGitignorePath = path.join(backupDir, '.gitignore');
     const legacyOriginal = fs.readFileSync(mockFilePath, 'utf8');
     const settingsOriginal = fs.readFileSync(settingsMockFilePath, 'utf8');
     const currentOriginal = fs.readFileSync(currentMockFilePath, 'utf8');
@@ -195,7 +202,8 @@ test.describe('Mock server files from earlier versions', () => {
         });
 
         expect(fs.readFileSync(backupPath, 'utf8')).toBe(legacyOriginal);
-        expect(fs.readFileSync(gitignorePath, 'utf8').split('\n')).toContain('mocks/.backup/');
+        expect(fs.readFileSync(backupGitignorePath, 'utf8')).toBe('*\n');
+        expect(fs.existsSync(gitignorePath)).toBe(false);
       });
 
       await test.step('The upgraded server still serves the same responses', async () => {

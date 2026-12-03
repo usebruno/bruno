@@ -10,7 +10,6 @@ const {
   getMockServerFromFile,
   getMockServerUid,
   invalidateMockServerFile,
-  isLegacyMockServerFile,
   listMockResponses,
   listMockServers,
   saveMockResponse,
@@ -517,7 +516,6 @@ describe('mock-server-store', () => {
 
       expect(fs.readFileSync(pathname, 'utf8')).toBe(V1_CONTENT);
       expect(fs.existsSync(backupPathname)).toBe(false);
-      expect(isLegacyMockServerFile(location)).toBe(true);
     });
 
     it('backs up the original bytes and writes v2 on the first save', () => {
@@ -529,13 +527,13 @@ describe('mock-server-store', () => {
       expect(written.startsWith('mockserver: 2.0.0\n')).toBe(true);
       expect(written).toContain('name: List all pets');
       expect(written).not.toContain('copiedFrom');
-      expect(isLegacyMockServerFile(location)).toBe(false);
+      expect(fs.readFileSync(path.join(path.dirname(backupPathname), '.gitignore'), 'utf8')).toBe('*\n');
+      expect(fs.existsSync(path.join(workspacePath, '.gitignore'))).toBe(false);
 
       invalidateMockServerFile(pathname);
       const [reread] = listMockResponses(location);
       expect(reread.name).toBe('List all pets');
       expect(reread.uid).toBe(route.uid);
-      expect(isLegacyMockServerFile(location)).toBe(false);
     });
 
     it('backs up on a settings save too', () => {
@@ -572,7 +570,10 @@ describe('mock-server-store', () => {
 
       expect(fs.readFileSync(pathname, 'utf8')).toBe(V1_CONTENT);
       expect(fs.existsSync(backupPathname)).toBe(false);
-      expect(isLegacyMockServerFile(location)).toBe(true);
+
+      jest.restoreAllMocks();
+      saveMockResponse(location, { ...route, name: 'Unblocked' });
+      expect(fs.readFileSync(backupPathname, 'utf8')).toBe(V1_CONTENT);
     });
 
     it('does not create a backup for files that were already v2', () => {
@@ -582,11 +583,6 @@ describe('mock-server-store', () => {
       saveMockResponse(freshLocation, createEmptyMockResponse('Route'));
 
       expect(fs.existsSync(path.join(workspacePath, 'mocks', '.backup'))).toBe(false);
-      expect(isLegacyMockServerFile(freshLocation)).toBe(false);
-    });
-
-    it('reports a missing server as not legacy', () => {
-      expect(isLegacyMockServerFile({ mockServerUid: 'missing', workspacePath })).toBe(false);
     });
 
     it('removes the backup when the server is deleted', () => {

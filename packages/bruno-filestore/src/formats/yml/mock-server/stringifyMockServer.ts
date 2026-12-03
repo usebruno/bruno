@@ -1,6 +1,6 @@
 import { stringifyYml } from '../utils';
 import { isNonEmptyString } from '../../../utils';
-import { toOpenCollectionHttpHeaders, toOpenCollectionResponseHeaders } from '../common/headers';
+import { toOpenCollectionHttpHeaders } from '../common/headers';
 import { toOpenCollectionParams } from '../common/params';
 import { toOpenCollectionBody } from '../common/body';
 import type {
@@ -94,9 +94,12 @@ const toFileHttpRoute = (route: BrunoHttpMockRoute): HttpRoute => {
     response.statusText = route.response.statusText;
   }
 
-  const responseHeaders = toOpenCollectionResponseHeaders(route.response?.headers);
-  if (responseHeaders) {
-    response.headers = responseHeaders;
+  if (route.response?.headers?.length) {
+    response.headers = route.response.headers.map((header) => ({
+      name: header.name || '',
+      value: header.value || '',
+      ...(header.enabled === false ? { disabled: true } : {})
+    }));
   }
 
   const responseBody = route.response?.body;

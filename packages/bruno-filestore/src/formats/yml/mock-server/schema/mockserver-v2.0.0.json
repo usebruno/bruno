@@ -306,7 +306,7 @@
           "type": "array",
           "description": "Array of response headers",
           "items": {
-            "$ref": "#/$defs/HttpResponseHeader"
+            "$ref": "#/$defs/HttpRouteResponseHeader"
           }
         },
         "body": {
@@ -730,25 +730,6 @@
         }
       ]
     },
-    "HttpResponseHeader": {
-      "type": "object",
-      "description": "Http response header with name and value",
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "The header name"
-        },
-        "value": {
-          "type": "string",
-          "description": "The header value"
-        }
-      },
-      "required": [
-        "name",
-        "value"
-      ],
-      "additionalProperties": false
-    },
     "GraphQLBody": {
       "type": "object",
       "description": "GraphQL request body with query and variables",
@@ -946,6 +927,29 @@
         "filePath",
         "contentType",
         "selected"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRouteResponseHeader": {
+      "type": "object",
+      "description": "A response header the mock sends; a disabled header is kept but not sent",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The header name"
+        },
+        "value": {
+          "type": "string",
+          "description": "The header value"
+        },
+        "disabled": {
+          "type": "boolean",
+          "description": "Whether the header is disabled"
+        }
+      },
+      "required": [
+        "name",
+        "value"
       ],
       "additionalProperties": false
     }

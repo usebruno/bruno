@@ -67,11 +67,7 @@ export const isMockServerV1 = (doc: UnknownRecord) => {
   }
 
   const { hasV2Routes, hasV1Routes } = routeShapes(doc);
-  if (hasV2Routes) {
-    return false;
-  }
-
-  return hasV1Routes || isPlainObject(doc.mock) || !isPlainObject(doc.config);
+  return !hasV2Routes && (hasV1Routes || isPlainObject(doc.mock));
 };
 
 const migrateV1ToV2 = (doc: UnknownRecord) => {

@@ -1,7 +1,7 @@
 const { ipcMain, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { ensureWorkspaceGitignoreEntry, getWorkspaceApiSpecs, validateWorkspacePath } = require('../../utils/workspace-config');
+const { getWorkspaceApiSpecs, validateWorkspacePath } = require('../../utils/workspace-config');
 const { parseAndValidateApiSpec } = require('../../utils/apiSpecs');
 const {
   mockServer,
@@ -11,7 +11,6 @@ const {
   createEmptyMockResponse,
   deleteMockResponse,
   deleteMockServer,
-  isLegacyMockServerFile,
   listMockResponses,
   listMockServers,
   saveMockResponse,
@@ -20,14 +19,6 @@ const {
 } = require('@usebruno/mock-server');
 
 const getResponses = (location) => listMockResponses(location);
-
-const LEGACY_MOCK_BACKUP_GITIGNORE_ENTRY = 'mocks/.backup/';
-
-const prepareMockServerWrite = async (location) => {
-  if (isLegacyMockServerFile(location)) {
-    await ensureWorkspaceGitignoreEntry(location.workspacePath, LEGACY_MOCK_BACKUP_GITIGNORE_ENTRY);
-  }
-};
 
 const readWorkspaceSpec = (workspacePath, specPath) => {
   if (!specPath) {
@@ -172,7 +163,6 @@ const registerMockServerIpc = (mainWindow) => {
   ipcMain.handle('renderer:mock-server-create-response', async (_event, payload) => {
     try {
       validateWorkspacePath(payload.workspacePath);
-      await prepareMockServerWrite(payload);
 
       const response = createEmptyMockResponse(payload.name);
       if (payload.description) {
@@ -197,7 +187,6 @@ const registerMockServerIpc = (mainWindow) => {
       const { response, ...location } = payload;
 
       validateWorkspacePath(location.workspacePath);
-      await prepareMockServerWrite(location);
 
       const savedResponse = saveMockResponse(location, response);
       const routeResult = await mockServer.reloadRoutesFromStore(location.mockServerUid, location);
@@ -212,7 +201,6 @@ const registerMockServerIpc = (mainWindow) => {
       const { responseUid, ...location } = payload;
 
       validateWorkspacePath(location.workspacePath);
-      await prepareMockServerWrite(location);
 
       deleteMockResponse(location, responseUid);
       const routeResult = await mockServer.reloadRoutesFromStore(location.mockServerUid, location);
@@ -227,7 +215,6 @@ const registerMockServerIpc = (mainWindow) => {
       const { responses, ...location } = payload;
 
       validateWorkspacePath(location.workspacePath);
-      await prepareMockServerWrite(location);
 
       const storedResponses = setMockServerResponses(location, responses || []);
       const routeResult = await mockServer.reloadRoutesFromStore(location.mockServerUid, location);
@@ -255,9 +242,6 @@ const registerMockServerIpc = (mainWindow) => {
       const { workspacePath, instance } = payload;
 
       validateWorkspacePath(workspacePath);
-      if (instance?.uid) {
-        await prepareMockServerWrite({ workspacePath, mockServerUid: instance.uid });
-      }
 
       const savedInstance = saveMockServer(workspacePath, instance);
       return { success: true, instance: savedInstance };
@@ -290,7 +274,6 @@ const registerMockServerIpc = (mainWindow) => {
 
       const location = { mockServerUid: sourceMockServerUid, workspacePath };
       const targetLocation = { mockServerUid: targetMockServerUid, workspacePath };
-      await prepareMockServerWrite(targetLocation);
       const responses = cloneMockServerResponses(location, targetLocation);
       await mockServer.reloadRoutesFromStore(targetMockServerUid, {
         mockServerUid: targetMockServerUid,
@@ -323,7 +306,6 @@ const registerMockServerIpc = (mainWindow) => {
         return { success: true, responses: generatedResponses };
       }
 
-      await prepareMockServerWrite({ ...location, workspacePath });
       const createdResponses = appendMockResponses({ ...location, workspacePath }, generatedResponses);
       await mockServer.reloadRoutesFromStore(location.mockServerUid, { ...location, workspacePath });
 
@@ -345,4 +327,3 @@ const registerMockServerIpc = (mainWindow) => {
 };
 
 module.exports = registerMockServerIpc;
-module.exports.prepareMockServerWrite = prepareMockServerWrite;

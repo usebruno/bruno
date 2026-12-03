@@ -79,8 +79,6 @@ routes:
       example: Success
       requestPath: /Users/x/collections/dog-api/get-user.yml
 `,
-  'info-only server': 'info:\n  name: Tiny Mock\n',
-  'empty file object': '{}\n',
   'spec-generated routes': `
 info:
   name: Users API Mock
@@ -303,6 +301,18 @@ describe('migrateV1ToV2', () => {
       port: firstRead.port ?? 4000,
       routes: firstReadRoutes
     }));
+  });
+
+  it.each([
+    ['an info-only file', 'info:\n  name: Tiny Mock\n'],
+    ['an empty object', '{}\n']
+  ])('reads %s (never written by v1, which always wrote `mock:`) as v2 with the values v1 gave it', (_label, content) => {
+    const v1 = parseMockServerV1(content);
+    const v2 = parseMockServer(content);
+
+    expect(v2.legacyFormat).toBeUndefined();
+    expect({ name: v2.name, port: v2.port, delay: v2.delay, source: v2.source, routes: v2.routes })
+      .toEqual({ name: v1.name, port: v1.port, delay: v1.delay, source: v1.source, routes: v1.routes });
   });
 
   it('does not flag v2 files as legacy', () => {

@@ -16,9 +16,11 @@ import {
   copyExampleToMockResponse,
   countMockRoutes,
   getMockResponseDescriptionError,
+  getUnsupportedMockResponseLabel,
   getMockResponseNameError,
   getMockResponseNameInputError,
   isMockResponseNameTaken,
+  isUnsupportedMockResponse,
   MOCK_RESPONSE_DESCRIPTION_MAX_LENGTH,
   MOCK_RESPONSE_NAME_MAX_LENGTH,
   resolveMockResponseCollection,
@@ -463,5 +465,18 @@ describe('buildMockRouteTable', () => {
 
     expect(buildMockRouteTable(responses).map((route) => `${route.method} ${route.path}`)).toEqual(['GET /pets']);
     expect(countMockRoutes(responses)).toBe(1);
+  });
+});
+
+describe('unsupported mock responses', () => {
+  it('flags routes carried as raw, including null entries', () => {
+    expect(isUnsupportedMockResponse({ raw: { info: { type: 'graphql' } } })).toBe(true);
+    expect(isUnsupportedMockResponse({ raw: null })).toBe(true);
+    expect(isUnsupportedMockResponse({ request: { method: 'GET', url: '/' } })).toBe(false);
+  });
+
+  it('labels them by their route type', () => {
+    expect(getUnsupportedMockResponseLabel({ raw: { info: { type: 'grpc' } } })).toBe('grpc route · not supported in this version');
+    expect(getUnsupportedMockResponseLabel({ raw: 'stray entry' })).toBe('Unknown route · not supported in this version');
   });
 });

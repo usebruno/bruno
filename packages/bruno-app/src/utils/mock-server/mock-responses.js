@@ -10,6 +10,13 @@ import { extractMockRoutePath, getMockResponseRouteKey } from '@usebruno/common/
 
 export { extractMockRoutePath as extractMockResponseRoutePath, getMockResponseRouteKey };
 
+export const isUnsupportedMockResponse = (response) => response?.raw !== undefined;
+
+export const getUnsupportedMockResponseLabel = (response) => {
+  const type = response?.raw?.info?.type;
+  return `${typeof type === 'string' && type ? type : 'Unknown'} route · not supported in this version`;
+};
+
 export const resolveMockResponseLocation = (instance, workspaces = [], activeWorkspace = null) => ({
   mockServerUid: instance.uid,
   workspacePath: resolveMockServerWorkspacePath(instance, workspaces, activeWorkspace)

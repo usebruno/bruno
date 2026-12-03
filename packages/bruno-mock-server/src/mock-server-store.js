@@ -133,7 +133,9 @@ const writeMockServerFile = (entry) => {
 
     const backupPathname = getLegacyBackupPathname(entry.pathname);
     if (entry.legacyContent !== undefined && !fs.existsSync(backupPathname)) {
-      ensureDir(path.dirname(backupPathname));
+      const backupDir = path.dirname(backupPathname);
+      ensureDir(backupDir);
+      fs.writeFileSync(path.join(backupDir, '.gitignore'), '*\n', 'utf8');
       fs.writeFileSync(backupPathname, entry.legacyContent, 'utf8');
     }
     fs.writeFileSync(entry.pathname, stringifyMockServer(entry.data, { format: 'yml' }), 'utf8');
@@ -190,17 +192,6 @@ const getEntryByLocation = (location) => {
   }
 
   return readMockServerFile(resolveMockServerPathname(location.workspacePath, location.mockServerUid));
-};
-
-const isLegacyMockServerFile = (location) => {
-  try {
-    return getEntryByLocation(location).legacyContent !== undefined;
-  } catch (err) {
-    if (err.code === 'MOCK_SERVER_NOT_FOUND') {
-      return false;
-    }
-    throw err;
-  }
 };
 
 const listMockServers = (workspacePath, workspaceUid) => {
@@ -339,8 +330,8 @@ const deleteMockServer = (location) => {
   try {
     fs.rmSync(backupPathname, { force: true, maxRetries: 3, retryDelay: 100 });
     const backupDir = path.dirname(backupPathname);
-    if (fs.existsSync(backupDir) && fs.readdirSync(backupDir).length === 0) {
-      fs.rmdirSync(backupDir);
+    if (fs.existsSync(backupDir) && fs.readdirSync(backupDir).every((name) => name === '.gitignore')) {
+      fs.rmSync(backupDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
   } catch (err) {
     console.warn(`[MockServerStore] Could not remove the backup ${backupPathname}: ${err.message}`);
@@ -482,7 +473,6 @@ module.exports = {
   getMockServerFromFile,
   getMockServerUid,
   invalidateMockServerFile,
-  isLegacyMockServerFile,
   listMockResponses,
   listMockServers,
   removeMockServerFileFromCache,
