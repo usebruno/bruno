@@ -481,12 +481,14 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     const previousScrollTop = lastScrollTopRef.current;
     const currentScrollTop = el.scrollTop;
     const movedUp = previousScrollTop != null && currentScrollTop < previousScrollTop;
+    const movedDown = previousScrollTop != null && currentScrollTop > previousScrollTop;
     lastScrollTopRef.current = currentScrollTop;
 
     const isUserScrolling = pointerDownRef.current || Date.now() - lastUserScrollRef.current <= 300;
     if (!isUserScrolling) return;
 
     if (movedUp) {
+      lastUserScrollDirectionRef.current = -1;
       isNearBottomRef.current = false;
       return;
     }
@@ -496,8 +498,10 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
 
     // Content growth / the typewriter glide can scroll down inside the 300ms
     // user-input window. Only resume following when the user is actively
-    // dragging or the last wheel input was downward.
-    if (pointerDownRef.current || lastUserScrollDirectionRef.current > 0) {
+    // dragging or the last user input was downward. Touch has no deltaY, so
+    // its direction comes from the scrollTop delta above (movedDown); glide
+    // and content growth cannot reach here while following is disabled.
+    if (pointerDownRef.current || lastUserScrollDirectionRef.current > 0 || (movedDown && lastUserScrollDirectionRef.current >= 0)) {
       isNearBottomRef.current = true;
     }
   }, []);
@@ -518,14 +522,19 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   }, []);
 
   useEffect(() => {
+    // Resolve the owning document once after mount. The container ref is set by
+    // this point, and moving the chat into another document (popout) requires a
+    // remount, which re-runs this effect and re-resolves. Fall back to the
+    // module `document` if the ref is empty.
+    const doc = messagesContainerRef.current?.ownerDocument || document;
     const handlePointerRelease = () => {
       pointerDownRef.current = false;
     };
-    document.addEventListener('pointerup', handlePointerRelease);
-    document.addEventListener('pointercancel', handlePointerRelease);
+    doc.addEventListener('pointerup', handlePointerRelease);
+    doc.addEventListener('pointercancel', handlePointerRelease);
     return () => {
-      document.removeEventListener('pointerup', handlePointerRelease);
-      document.removeEventListener('pointercancel', handlePointerRelease);
+      doc.removeEventListener('pointerup', handlePointerRelease);
+      doc.removeEventListener('pointercancel', handlePointerRelease);
     };
   }, []);
 
