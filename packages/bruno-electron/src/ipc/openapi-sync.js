@@ -1,4 +1,5 @@
 const _ = require('lodash');
+const isPlainObject = require('lodash/isPlainObject');
 const fs = require('fs');
 const fsExtra = require('fs-extra');
 const path = require('path');
@@ -12,8 +13,11 @@ const {
   stringifyFolder
 } = require('@usebruno/filestore');
 const { openApiToBruno } = require('@usebruno/converters');
-const { resolveEnvironmentInheritance } = require('@usebruno/common/utils');
-const { writeFile, sanitizeName, getCollectionFormat, posixifyPath } = require('../utils/filesystem');
+const { AUTH_PLACEMENTS, REQUEST_NAME_SOURCES, normalizeLineEndings } = require('@usebruno/common');
+const { resolveEnvironmentInheritance, buildQueryString, parseQueryParams, getFilenameWithFormat } = require('@usebruno/common/utils');
+const { writeFile, writeFileUnique, sanitizeName, getCollectionFormat, posixifyPath } = require('../utils/filesystem');
+const { derefSpecObject, declaredSchemaNode, declaresKey, declaredKeysOf, declaredChild, declaredItems, declaresOnlyScalars, declaresTypeOf, keyLeavesShapeOpen, itemsLeaveShapeOpen, otherAlternativeKeys, noAlternativeAllows, missingDiscriminatorOf } = require('../utils/openapi-schema');
+const { COLLECTION_ROOT_BASENAMES, FOLDER_ROOT_BASENAMES } = require('../utils/mount');
 
 const RESERVED_FOLDER_NAMES = ['node_modules', '.git', 'environments', 'mocks'];
 const { getEnvVars } = require('../utils/collection');
@@ -92,6 +96,12 @@ const resolveSourceUrl = (collectionPath, sourceUrl) => {
   return path.resolve(collectionPath, sourceUrl);
 };
 
+const assertAllowedValue = (config, key, allowedValues) => {
+  if (key in config && !allowedValues.includes(config[key])) {
+    throw new Error(`${key} must be one of: ${allowedValues.join(', ')}`);
+  }
+};
+
 /**
  * Get the directory where OpenAPI spec files are stored in AppData.
  */
@@ -153,6 +163,8 @@ const parseSpec = (content) => {
 /**
  * Validate that a parsed spec object is a valid OpenAPI 3.x document.
  * Swagger 2.0 is not supported — the converter only handles OpenAPI 3.x.
+ * The spec picker in bruno-app (getOpenApiSpecError in OpenAPISyncTab/SpecSourcePicker/utils.js)
+ * checks the same rules and a few stricter ones. Keep the two in sync.
  */
 const isValidOpenApiSpec = (spec) => {
   if (!spec || typeof spec !== 'object') return false;
@@ -326,22 +338,24 @@ const findItemInCollection = (items, method, targetPath, currentFolderName = nul
   return null;
 };
 
+const isFolderOrCollectionFile = (file, dirPath, collectionPath) => FOLDER_ROOT_BASENAMES.has(file) || (dirPath === collectionPath && COLLECTION_ROOT_BASENAMES.has(file));
+
 /**
  * Find an existing request file on disk by HTTP method and normalized path.
  * Scans .bru/.yml files in the collection directory recursively.
  * Returns { filePath, request, content, fileFormat } or null.
  */
-const findRequestFileOnDisk = (dirPath, method, urlPath) => {
+const findRequestFileOnDisk = (dirPath, method, urlPath, collectionPath = dirPath) => {
   if (!fs.existsSync(dirPath)) return null;
   const files = fs.readdirSync(dirPath);
   for (const file of files) {
     const filePath = path.join(dirPath, file);
     const stats = fs.statSync(filePath);
     if (stats.isDirectory() && !RESERVED_FOLDER_NAMES.includes(file)) {
-      const found = findRequestFileOnDisk(filePath, method, urlPath);
+      const found = findRequestFileOnDisk(filePath, method, urlPath, collectionPath);
       if (found) return found;
     } else if (file.endsWith('.bru') || file.endsWith('.yml') || file.endsWith('.yaml')) {
-      if (file.startsWith('folder.') || file.startsWith('collection.')) continue;
+      if (isFolderOrCollectionFile(file, dirPath, collectionPath)) continue;
       try {
         const content = fs.readFileSync(filePath, 'utf8');
         const fileFormat = file.endsWith('.yml') || file.endsWith('.yaml') ? 'yml' : 'bru';
@@ -359,6 +373,12 @@ const findRequestFileOnDisk = (dirPath, method, urlPath) => {
     }
   }
   return null;
+};
+
+const readCollectionRequestFile = (collectionPath, pathname) => {
+  if (!isPathInsideCollection(pathname, collectionPath)) return null;
+  const format = pathname.endsWith('.yml') || pathname.endsWith('.yaml') ? 'yml' : 'bru';
+  return { format, request: parseRequest(fs.readFileSync(pathname, 'utf8'), { format }) };
 };
 
 /**
@@ -399,7 +419,7 @@ const saveOpenApiSpecFile = async ({ collectionPath, content, sourceUrl }) => {
 
 /**
  * Save an OpenAPI spec file and update sync metadata (lastSyncDate, specHash) in brunoConfig.
- * Shared by both the IPC handler (connect flow) and the import flow.
+ * Shared by both the IPC handler (connect flow) and the import flow. Returns the metadata it saved.
  */
 const saveSpecAndUpdateMetadata = async ({ collectionPath, specContent }) => {
   const { format, brunoConfig, collectionRoot } = loadBrunoConfig(collectionPath);
@@ -421,6 +441,7 @@ const saveSpecAndUpdateMetadata = async ({ collectionPath, specContent }) => {
   };
 
   await saveBrunoConfig(collectionPath, format, brunoConfig, collectionRoot);
+  return { lastSyncDate, specHash };
 };
 
 /**
@@ -513,41 +534,107 @@ const unmaskJsonInterpolations = (str, vars, prefix = 'BRUNO_VAR') => {
     .replace(new RegExp(`${SENTINEL}${prefix}_S_(\\d+)${SENTINEL}`, 'g'), (m, n) => restore(n, m));
 };
 
+const MASKED_BARE_VARIABLE = new RegExp(`^${SENTINEL}\\w+_V_\\d+${SENTINEL}$`);
+
+const isMaskedBareVariable = (value) => typeof value === 'string' && MASKED_BARE_VARIABLE.test(value);
+
 // ---------------------------------------------------------------------------
 // JSON value merge helpers
 // ---------------------------------------------------------------------------
 
-/** Returns true if v is a plain (non-null, non-array) object. */
-const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const setOwn = (target, key, value) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+
+const operationAt = (spec, pathKey, operationKey) => {
+  const pathItem = derefSpecObject(spec, spec.paths[pathKey]);
+  const operation = isPlainObject(pathItem) ? pathItem[operationKey] : undefined;
+  return isPlainObject(operation) ? operation : undefined;
+};
+
+const declaredBodyOf = (spec, method, endpointPath) => {
+  if (!isPlainObject(spec) || !isPlainObject(spec.paths)) return undefined;
+  const target = normalizeUrlPath(endpointPath);
+  const operationKey = String(method).toLowerCase();
+  const matches = (pathKey) => normalizeUrlPath(pathKey) === target && operationAt(spec, pathKey, operationKey) !== undefined;
+  const templatePath = String(endpointPath).replace(/:([^/]+)/g, '{$1}');
+  const pathKey = Object.hasOwn(spec.paths, templatePath) && matches(templatePath) ? templatePath : Object.keys(spec.paths).find(matches);
+  if (pathKey === undefined) return undefined;
+  const requestBody = derefSpecObject(spec, operationAt(spec, pathKey, operationKey).requestBody);
+  const media = isPlainObject(requestBody) && isPlainObject(requestBody.content) ? Object.values(requestBody.content)[0] : undefined;
+  return isPlainObject(media) ? declaredSchemaNode(spec, [media.schema]) : undefined;
+};
+
+const withoutUndeclaredFields = (userVal, declared, shapeOpen = false) => {
+  if (shapeOpen) return userVal;
+  if (Array.isArray(userVal)) return itemsLeaveShapeOpen(declared) ? userVal : userVal.map((item) => withoutUndeclaredFields(item, declaredItems(declared)));
+  if (!isPlainObject(userVal) || declaredKeysOf(declared).length === 0) return userVal;
+  const out = {};
+  for (const key of Object.keys(userVal)) {
+    if (declaresKey(declared, key)) setOwn(out, key, withoutUndeclaredFields(userVal[key], declaredChild(declared, key), keyLeavesShapeOpen(declared, key)));
+  }
+  return out;
+};
+
+const jsonNodeTypeChanged = (userVal, specVal, declared) => {
+  if (userVal === null || userVal === undefined) return false;
+  const userHasStructure = isPlainObject(userVal) || Array.isArray(userVal);
+  if (userHasStructure && declaresOnlyScalars(declared)) return true;
+  if (declaresTypeOf(declared, userVal)) return false;
+  if (isPlainObject(specVal)) return !isPlainObject(userVal);
+  if (Array.isArray(specVal)) return !Array.isArray(userVal);
+  return userHasStructure && declared === undefined;
+};
 
 /**
  * Recursively merge a user JSON value with a spec JSON value.
  *
  * Rules (when preserveValues=true):
- *   - Object: walk spec keys; keep user value when present, use spec default otherwise.
- *             Keys present in user but absent in spec are dropped.
- *   - Array:  if user array is empty, return spec template.
+ *   - Open:   a property whose schema offers a choice of shapes (more than one non-null oneOf/anyOf
+ *             alternative, also through allOf or a single non-null alternative that offers one) and
+ *             has no type, properties or example of its own, behind its $ref or in its allOf parts,
+ *             or an item of an array without example whose items offer such a choice (shapeOpen),
+ *             keeps the user value as written, also where the spec template lacks it.
+ *   - Object: walk spec keys; keep user value when present, use spec default otherwise,
+ *             except for a key that only another oneOf/anyOf alternative declares than the
+ *             one the user object is written for (matched by discriminator, otherwise the
+ *             only alternative declaring the most of its keys).
+ *             Keys present in user but absent in spec are dropped, unless the body schema
+ *             (declared) declares them, in any oneOf/anyOf/allOf alternative.
+ *             An empty spec object (a free-form map, or a composed schema the converter leaves
+ *             as {}) keeps the user object; when the schema declares properties for it, only
+ *             those are kept.
+ *   - Array:  if user array is empty, return spec template, or the user array when its items
+ *             offer such a choice and the array has no example.
  *             Otherwise re-shape each user element against the first spec element as template.
  *   - Scalar: keep user value unless it is undefined.
  *
  * When preserveValues=false the spec value is returned as-is.
  */
-const mergeJsonValues = (userVal, specVal, preserveValues = true) => {
+const mergeJsonValues = (userVal, specVal, preserveValues = true, declared, shapeOpen = false, restoreSpecTypes = false) => {
   if (!preserveValues) return specVal;
+  if (shapeOpen) return restoreSpecTypes && !isMaskedBareVariable(userVal) && noAlternativeAllows(declared, userVal) ? specVal : userVal;
+  if (restoreSpecTypes && !isMaskedBareVariable(userVal) && jsonNodeTypeChanged(userVal, specVal, declared)) return specVal;
   if (isPlainObject(specVal) && isPlainObject(userVal)) {
+    if (Object.keys(specVal).length === 0) return withoutUndeclaredFields(userVal, declared);
+    const otherBranchKeys = otherAlternativeKeys(declared, userVal);
+    const missingDiscriminator = restoreSpecTypes ? missingDiscriminatorOf(declared, userVal) : undefined;
     const out = {};
     for (const key of Object.keys(specVal)) {
-      out[key] = key in userVal
-        ? mergeJsonValues(userVal[key], specVal[key], preserveValues)
-        : specVal[key];
+      if (Object.hasOwn(userVal, key)) setOwn(out, key, mergeJsonValues(userVal[key], specVal[key], preserveValues, declaredChild(declared, key), keyLeavesShapeOpen(declared, key), restoreSpecTypes));
+      else if (key === missingDiscriminator?.propertyName) setOwn(out, key, missingDiscriminator.value);
+      else if (!otherBranchKeys.has(key)) setOwn(out, key, specVal[key]);
+    }
+    for (const key of Object.keys(userVal)) {
+      if (!Object.hasOwn(specVal, key) && declaresKey(declared, key)) setOwn(out, key, withoutUndeclaredFields(userVal[key], declaredChild(declared, key), keyLeavesShapeOpen(declared, key)));
     }
     return out;
   }
   if (Array.isArray(specVal) && Array.isArray(userVal)) {
-    if (userVal.length === 0) return specVal;
+    const itemsOpen = itemsLeaveShapeOpen(declared);
+    if (userVal.length === 0) return itemsOpen ? userVal : specVal;
     const template = specVal.length > 0 ? specVal[0] : undefined;
     if (template === undefined) return userVal;
-    return userVal.map((el) => mergeJsonValues(el, template, preserveValues));
+    const declaredItem = declaredItems(declared);
+    return userVal.map((el) => mergeJsonValues(el, template, preserveValues, declaredItem, itemsOpen, restoreSpecTypes));
   }
   return userVal === undefined ? specVal : userVal;
 };
@@ -557,15 +644,19 @@ const mergeJsonValues = (userVal, specVal, preserveValues = true) => {
  *
  * Uses disjoint mask prefixes (BRU_U / BRU_S) so user and spec {{var}}
  * tokens never collide.  Falls back to the verbatim user body when the user
- * JSON is unparseable (e.g. contains a work-in-progress template).
+ * JSON is unparseable (e.g. contains a work-in-progress template), and keeps
+ * the user JSON as it is when the spec body has no JSON template (no schema).
  */
-const mergeJsonBody = (userBody, specBody, preserveValues = true) => {
-  if (!preserveValues) return specBody;
-  if (!userBody?.json || !specBody?.json) return specBody;
+const mergeJsonBody = (userBody, specBody, preserveValues = true, declared, restoreSpecTypes = false) => {
+  if (!preserveValues || !userBody?.json) return specBody;
+  if (!specBody?.json) return { ...specBody, mode: 'json', json: userBody.json };
   try {
     const u = maskJsonInterpolations(userBody.json, 'BRU_U');
     const s = maskJsonInterpolations(specBody.json, 'BRU_S');
-    const merged = mergeJsonValues(JSON.parse(u.masked), JSON.parse(s.masked), preserveValues);
+    const userJson = JSON.parse(u.masked);
+    if (restoreSpecTypes && userJson === null) return specBody;
+    const merged = mergeJsonValues(userJson, JSON.parse(s.masked), preserveValues, declared, false, restoreSpecTypes);
+    if (restoreSpecTypes && _.isEqual(merged, userJson)) return { ...specBody, mode: 'json', json: userBody.json };
     let json = JSON.stringify(merged, null, 2);
     json = unmaskJsonInterpolations(json, u.vars, 'BRU_U');
     json = unmaskJsonInterpolations(json, s.vars, 'BRU_S');
@@ -576,25 +667,100 @@ const mergeJsonBody = (userBody, specBody, preserveValues = true) => {
   }
 };
 
+const MULTIPART_FIELD_TYPES = ['text', 'file'];
+
+const mergeFieldEntry = (specEntry, userEntry, previousEntry, restoreSpecTypes = false) => {
+  const enabled = userEntry.enabled ?? specEntry.enabled;
+  const typeDiffers = MULTIPART_FIELD_TYPES.includes(specEntry.type) && MULTIPART_FIELD_TYPES.includes(userEntry.type) && userEntry.type !== specEntry.type;
+  const description = restoreSpecTypes ? (userEntry.description || specEntry.description) : (specEntry.description || userEntry.description);
+  const notes = {
+    ...(description !== undefined ? { description } : {}),
+    ...(userEntry.annotations !== undefined ? { annotations: userEntry.annotations } : {})
+  };
+  if (typeDiffers && (restoreSpecTypes || (previousEntry !== undefined && previousEntry.type !== specEntry.type))) return { ...specEntry, enabled, ...notes };
+  return {
+    ...specEntry,
+    ...(typeDiffers ? { type: userEntry.type } : {}),
+    value: userEntry.value,
+    enabled,
+    ...(userEntry.contentType !== undefined ? { contentType: userEntry.contentType } : {}),
+    ...notes
+  };
+};
+
 /**
  * Merge a spec-defined list of {name,value,enabled,...} entries with the user's
- * entries. Spec defines membership (add new, drop removed). For matched names
- * the user's `value` and `enabled` win. Duplicate names pair positionally.
+ * entries. Each spec entry pairs with a user entry of the same key (`keyOf`, the
+ * name by default) and value first (an enum choice keeps its `enabled`), then with
+ * another one of the same key, an enabled one first (while the key is still an
+ * enum, not with a value the spec dropped). Unless the key is an enum in the spec,
+ * a disabled same-value entry yields to an enabled entry of the same key. A pair
+ * keeps the user's value, `enabled`, `contentType` and annotations, and the user's
+ * description when the spec has none or, with restoreSpecTypes, whenever the user
+ * has one. An enum value the user does not have yet
+ * comes in disabled while the user still has that param. A multipart field takes
+ * the spec entry only when the spec switched it between text and file, or, with
+ * restoreSpecTypes, when the user did. The spec defines membership: other user
+ * entries are dropped, except a form field whose name the body schema declares
+ * (declared) though the spec list leaves it out.
  */
-const mergeFieldListPreserving = (specItems, existingItems, preserveValues = true) => {
-  const spec = specItems || [];
-  if (!preserveValues) return spec;
-  const existing = existingItems || [];
-  const cursorByName = {};
-  return spec.map((specEntry) => {
-    const matches = existing.filter((e) => e.name === specEntry.name);
-    const cursor = cursorByName[specEntry.name] || 0;
-    const picked = matches[cursor];
-    if (!picked) return specEntry;
-    cursorByName[specEntry.name] = cursor + 1;
-    return { ...specEntry, value: picked.value, enabled: picked.enabled ?? specEntry.enabled };
+const mergeFieldListPreserving = (specItems, existingItems, preserveValues = true, previousItems, { keyOf = (entry) => entry.name, declared, restoreSpecTypes = false } = {}) => {
+  if (!preserveValues) return specItems || [];
+  const spec = (specItems || []).filter(isPlainObject);
+  const existing = (existingItems || []).filter(isPlainObject);
+  const previous = previousItems && previousItems.filter(isPlainObject);
+  const sameEntry = (a, b) => keyOf(a) === keyOf(b) && _.isEqual(a.value, b.value);
+  const countOf = (list, key) => list.filter((entry) => keyOf(entry) === key).length;
+  const isEnumInSpec = (key) => countOf(spec, key) > 1;
+  const isEnumLike = (key) => isEnumInSpec(key) || (previous !== undefined && countOf(previous, key) > 1);
+  const hasEnabledEntry = (key) => existing.some((entry) => keyOf(entry) === key && entry.enabled);
+  const droppedEnumValue = (entry) => previous !== undefined && previous.some((p) => sameEntry(p, entry)) && !spec.some((s) => sameEntry(s, entry));
+  const pairs = new Map();
+  const used = new Set();
+  const pair = (index, entry) => {
+    pairs.set(index, entry);
+    used.add(entry);
+  };
+  spec.forEach((specEntry, index) => {
+    const key = keyOf(specEntry);
+    const sameValue = existing.find((entry) => !used.has(entry) && sameEntry(entry, specEntry) && (entry.enabled || isEnumInSpec(key) || !hasEnabledEntry(key)));
+    if (sameValue) pair(index, sameValue);
   });
+  spec.forEach((specEntry, index) => {
+    if (pairs.has(index)) return;
+    const key = keyOf(specEntry);
+    const candidates = existing.filter((entry) => !used.has(entry) && keyOf(entry) === key && !(isEnumInSpec(key) && droppedEnumValue(entry)));
+    const next = candidates.find((entry) => entry.enabled) || candidates[0];
+    if (next) pair(index, next);
+  });
+  const specKeys = new Set(spec.map(keyOf));
+  const kept = existing.filter((entry) => !used.has(entry) && !specKeys.has(keyOf(entry)) && declaresKey(declared, keyOf(entry)));
+  const userKeys = new Set([...used].map(keyOf));
+  const merged = spec.map((specEntry, index) => {
+    const userEntry = pairs.get(index);
+    const key = keyOf(specEntry);
+    if (!userEntry) return isEnumLike(key) && userKeys.has(key) ? { ...specEntry, enabled: false } : specEntry;
+    return mergeFieldEntry(specEntry, userEntry, previous && previous.find((entry) => keyOf(entry) === key), restoreSpecTypes);
+  });
+  return [...merged, ...kept];
 };
+
+const previousListIn = (previous, key) => previous && (previous[key] || []);
+
+const paramKey = (param) => `${param.type === 'path' ? 'path' : 'query'} ${param.name}`;
+
+const urlWithQueryParams = (url, params, userUrl) => {
+  if (typeof url !== 'string') return url;
+  const base = url.split('?')[0];
+  const written = typeof userUrl === 'string' && userUrl.includes('?') ? parseQueryParams(userUrl.slice(userUrl.indexOf('?') + 1)) : [];
+  const query = buildQueryString(params.filter((param) => param.enabled && param.type === 'query').map((param) => {
+    const index = written.findIndex((entry) => entry.name === param.name && (entry.value ?? '') === (param.value ?? ''));
+    return index === -1 ? param : written.splice(index, 1)[0];
+  }));
+  return query ? `${base}?${query}` : base;
+};
+
+const headerKey = (header) => String(header.name).toLowerCase();
 
 /**
  * Merge auth field-by-field for the active mode, mirroring the JSON-body merge:
@@ -624,28 +790,71 @@ const mergeAuth = (userAuth, specAuth, preserveValues = true) => {
   return { ...specAuth, [specMode]: { ...specSub, ...userSub } };
 };
 
+const RAW_BODY_MODES = ['xml', 'text', 'sparql'];
+
+const comparableText = (text) => normalizeLineEndings(text).trim();
+
+const textOf = (value) => (typeof value === 'string' ? comparableText(value) : '');
+
+const textDiffers = (a, b) => textOf(a) !== textOf(b);
+
+const nameAndDocs = (item) => ({ name: item?.name, docs: item?.request?.docs });
+
+const changedNameAndDocs = (fromItem, toItem) => {
+  const from = nameAndDocs(fromItem);
+  const to = nameAndDocs(toItem);
+  return ['name', 'docs'].filter((field) => textDiffers(from[field], to[field]));
+};
+
+const nameAndDocsFromSpec = (previousSpecItem, specItem, item) => {
+  const previous = nameAndDocs(previousSpecItem);
+  const spec = nameAndDocs(specItem);
+  const own = nameAndDocs(item);
+  return ['name', 'docs'].filter((field) =>
+    typeof previous[field] === 'string'
+    && textDiffers(previous[field], spec[field])
+    && textDiffers(own[field], spec[field]));
+};
+
+const mergeRawBody = (userBody, specBody, mode, previousSpecBody) => {
+  const userText = userBody[mode];
+  if (typeof userText !== 'string') return userText ? { ...userBody } : { ...userBody, [mode]: specBody[mode] };
+  const previousText = previousSpecBody.mode === mode ? previousSpecBody[mode] : undefined;
+  if (!userText.trim() || (typeof previousText === 'string' && comparableText(previousText) === comparableText(userText))) {
+    return { ...userBody, [mode]: specBody[mode] };
+  }
+  return { ...userBody };
+};
+
 /**
  * Merge a request body: same mode -> field-level merge per mode; different mode
- * -> spec wins. Raw text modes keep the user's body verbatim.
+ * -> spec wins. With the previous spec's body, an empty or unedited raw body
+ * (xml, text, sparql) follows the spec; otherwise raw modes keep the user's body
+ * verbatim.
  */
-const mergeBody = (userBody, specBody, preserveValues = true) => {
+const mergeBody = (userBody, specBody, preserveValues = true, previousSpecBody, declared, restoreSpecTypes = false) => {
   if (!preserveValues || !userBody || !specBody) return specBody;
   const specMode = specBody.mode || 'none';
   const userMode = userBody.mode || 'none';
   if (specMode !== userMode) return specBody;
-  if (specMode === 'json') return mergeJsonBody(userBody, specBody, preserveValues);
-  if (specMode === 'formUrlEncoded') {
-    return { ...specBody, formUrlEncoded: mergeFieldListPreserving(specBody.formUrlEncoded, userBody.formUrlEncoded, preserveValues) };
-  }
-  if (specMode === 'multipartForm') {
-    return { ...specBody, multipartForm: mergeFieldListPreserving(specBody.multipartForm, userBody.multipartForm, preserveValues) };
+  if (specMode === 'json') return mergeJsonBody(userBody, specBody, preserveValues, declared, restoreSpecTypes);
+  if (specMode === 'formUrlEncoded' || specMode === 'multipartForm') {
+    const fields = mergeFieldListPreserving(specBody[specMode], userBody[specMode], preserveValues, previousListIn(previousSpecBody, specMode), { declared, restoreSpecTypes });
+    return { ...specBody, [specMode]: fields };
   }
   // graphql stores a nested { query, variables } object — keep the user's, but
   // fall back to the spec's when the user body has none, and clone so the merged
   // result never aliases the caller's stored request.
   if (specMode === 'graphql') return { ...userBody, graphql: { ...(userBody.graphql || specBody.graphql) } };
-  // other raw modes (xml / text / sparql) hold a string payload — shallow copy is safe
+  if (previousSpecBody !== undefined && RAW_BODY_MODES.includes(specMode)) return mergeRawBody(userBody, specBody, specMode, previousSpecBody);
+  // without the previous spec body, raw modes (xml / text / sparql) keep the user's string payload; a shallow copy is safe
   return { ...userBody };
+};
+
+const hasSavedBlock = (block) => {
+  if (Array.isArray(block)) return block.length > 0;
+  if (typeof block === 'string') return block.trim() !== '';
+  return isPlainObject(block);
 };
 
 /**
@@ -666,15 +875,19 @@ const mergeWithUserValues = (specItems, existingItems) => {
  * Merge a spec item into an existing request, preserving collection-specific data
  * (tests, scripts, assertions) and user values for matching params/headers.
  *
- * fullReset: true = spec replaces entire request section (reset mode)
- *            false = only override url/body/auth from spec (sync mode)
+ * fullReset: true = spec replaces the name and the entire request section (reset mode)
+ *            false = only override url/method/body/auth from spec (sync mode), plus the
+ *            name and docs the spec changed since the last sync; with
+ *            preserveValues the url keeps the spec path and its query string is
+ *            rebuilt from the enabled query params
  */
-const mergeSpecIntoRequest = (existingRequest, specItem, { fullReset = false, preserveValues = true } = {}) => {
+const mergeSpecIntoRequest = (existingRequest, specItem, { fullReset = false, preserveValues = true, previousSpecItem, declaredBody, restoreSpecTypes = false } = {}) => {
   if (fullReset) {
     const mergedParams = mergeWithUserValues(specItem.request.params, existingRequest.request?.params);
     const mergedHeaders = mergeWithUserValues(specItem.request.headers, existingRequest.request?.headers);
     return {
       ...existingRequest,
+      name: specItem.name,
       request: {
         ...existingRequest.request,
         url: specItem.request.url,
@@ -689,15 +902,31 @@ const mergeSpecIntoRequest = (existingRequest, specItem, { fullReset = false, pr
   }
 
   // Sync mode: reconcile structure to the spec while preserving the user's values.
+  const previousRequest = previousSpecItem && (previousSpecItem.request || {});
+  const params = mergeFieldListPreserving(specItem.request.params, existingRequest.request?.params, preserveValues, previousListIn(previousRequest, 'params'), { keyOf: paramKey, restoreSpecTypes });
+  const fromSpec = nameAndDocsFromSpec(previousSpecItem, specItem, existingRequest);
+  const inSpecMode = (existing, spec) => (restoreSpecTypes && isPlainObject(existing) && isPlainObject(spec) && hasSavedBlock(existing[spec.mode])
+    ? { ...existing, mode: spec.mode }
+    : existing);
+  const withOtherModeBlocks = (merged, existing) => (restoreSpecTypes && isPlainObject(merged) && isPlainObject(existing)
+    ? { ...merged, ..._.omit(existing, ['mode', merged.mode]) }
+    : merged);
+  const existingBody = existingRequest.request?.body;
+  const existingAuth = existingRequest.request?.auth;
+  const body = mergeBody(inSpecMode(existingBody, specItem.request.body), specItem.request.body, preserveValues, previousRequest && (previousRequest.body || {}), declaredBody, restoreSpecTypes);
+  const auth = mergeAuth(inSpecMode(existingAuth, specItem.request.auth), specItem.request.auth, preserveValues);
   return {
     ...existingRequest,
+    ...(fromSpec.includes('name') && { name: specItem.name }),
     request: {
       ...existingRequest.request,
-      url: specItem.request.url, // Option A: URL always follows the spec
-      body: mergeBody(existingRequest.request?.body, specItem.request.body, preserveValues),
-      auth: mergeAuth(existingRequest.request?.auth, specItem.request.auth, preserveValues),
-      params: mergeFieldListPreserving(specItem.request.params, existingRequest.request?.params, preserveValues),
-      headers: mergeFieldListPreserving(specItem.request.headers, existingRequest.request?.headers, preserveValues)
+      url: preserveValues ? urlWithQueryParams(specItem.request.url, params, existingRequest.request?.url) : specItem.request.url,
+      ...(fromSpec.includes('docs') && { docs: specItem.request.docs }),
+      method: specItem.request.method,
+      body: withOtherModeBlocks(body, existingBody),
+      auth: withOtherModeBlocks(auth, existingAuth),
+      params,
+      headers: mergeFieldListPreserving(specItem.request.headers, existingRequest.request?.headers, preserveValues, previousListIn(previousRequest, 'headers'), { keyOf: headerKey, restoreSpecTypes })
     }
   };
 };
@@ -721,7 +950,7 @@ const ensureTagFolder = async (collectionPath, folderName, format) => {
   if (!fs.existsSync(targetFolder)) {
     fs.mkdirSync(targetFolder, { recursive: true });
     const folderBruPath = path.join(targetFolder, `folder.${format}`);
-    const folderContent = await stringifyFolder({ meta: { name: safeFolderName } }, { format });
+    const folderContent = await stringifyFolder({ meta: { name: safeFolderName }, request: { auth: { mode: 'inherit' } } }, { format });
     await writeFile(folderBruPath, folderContent);
   }
   return targetFolder;
@@ -768,11 +997,23 @@ const extractJsonKeys = (obj, prefix = '') => {
   return keys;
 };
 
+const jsonTypeChanged = (userVal, specVal, declared, shapeOpen = false) => {
+  if (shapeOpen) return noAlternativeAllows(declared, userVal);
+  if (jsonNodeTypeChanged(userVal, specVal, declared)) return true;
+  if (isPlainObject(specVal) && isPlainObject(userVal)) return Object.keys(specVal).some((key) => Object.hasOwn(userVal, key) && jsonTypeChanged(userVal[key], specVal[key], declaredChild(declared, key), keyLeavesShapeOpen(declared, key)));
+  if (Array.isArray(specVal) && Array.isArray(userVal)) return specVal.length > 0 && userVal.some((item) => jsonTypeChanged(item, specVal[0], declaredItems(declared), itemsLeaveShapeOpen(declared)));
+  return false;
+};
+
 /**
  * Compare two Bruno-format requests field-by-field.
  * Returns { hasDiff, changes } where changes is an array of human-readable strings.
+ * With keptBySync, actualRequest is the user's request, and body content that a sync
+ * with Preserve values keeps is not a change: a field the body schema (declaredBody)
+ * declares, a free-form object, another oneOf branch, or JSON whose spec body has no
+ * schema. A field type the user changed still is.
  */
-const compareRequestFields = (specRequest, actualRequest) => {
+const compareRequestFields = (specRequest, actualRequest, { keptBySync = false, declaredBody } = {}) => {
   // Compare parameters by name:type pairs (catches query<->path type changes)
   const specParamKeys = (specRequest.params || []).map((p) => `${p.name}:${p.type || 'query'}`).sort();
   const actualParamKeys = (actualRequest.params || []).map((p) => `${p.name}:${p.type || 'query'}`).sort();
@@ -800,12 +1041,14 @@ const compareRequestFields = (specRequest, actualRequest) => {
   let specFormFieldNames = [];
   let actualFormFieldNames = [];
   if (!bodyDiff && (specBodyMode === 'formUrlEncoded' || specBodyMode === 'multipartForm')) {
+    const specFields = specRequest.body?.[specBodyMode] || [];
+    const actualFields = (actualRequest.body?.[specBodyMode] || []).filter((field) => !(keptBySync && !specFields.some((f) => f.name === field.name) && declaresKey(declaredBody, field.name)));
     if (specBodyMode === 'multipartForm') {
-      specFormFieldNames = (specRequest.body?.multipartForm || []).map((f) => `${f.name}:${f.type || 'text'}`).sort();
-      actualFormFieldNames = (actualRequest.body?.multipartForm || []).map((f) => `${f.name}:${f.type || 'text'}`).sort();
+      specFormFieldNames = specFields.map((f) => `${f.name}:${f.type || 'text'}`).sort();
+      actualFormFieldNames = actualFields.map((f) => `${f.name}:${f.type || 'text'}`).sort();
     } else {
-      specFormFieldNames = (specRequest.body?.formUrlEncoded || []).map((f) => f.name).sort();
-      actualFormFieldNames = (actualRequest.body?.formUrlEncoded || []).map((f) => f.name).sort();
+      specFormFieldNames = specFields.map((f) => f.name).sort();
+      actualFormFieldNames = actualFields.map((f) => f.name).sort();
     }
     formFieldsDiff = JSON.stringify(specFormFieldNames) !== JSON.stringify(actualFormFieldNames);
   }
@@ -817,11 +1060,12 @@ const compareRequestFields = (specRequest, actualRequest) => {
       const specJson = specRequest.body?.json ? JSON.parse(specRequest.body.json) : null;
       const actualJson = actualRequest.body?.json ? JSON.parse(actualRequest.body.json) : null;
       if (specJson !== null && actualJson !== null) {
-        const specKeys = extractJsonKeys(specJson).sort();
+        const expectedJson = keptBySync ? mergeJsonValues(actualJson, specJson, true, declaredBody) : specJson;
+        const expectedKeys = extractJsonKeys(expectedJson).sort();
         const actualKeys = extractJsonKeys(actualJson).sort();
-        jsonBodyDiff = JSON.stringify(specKeys) !== JSON.stringify(actualKeys);
+        jsonBodyDiff = JSON.stringify(expectedKeys) !== JSON.stringify(actualKeys) || (keptBySync && jsonTypeChanged(actualJson, specJson, declaredBody));
       } else if ((specJson === null) !== (actualJson === null)) {
-        jsonBodyDiff = true;
+        jsonBodyDiff = !(keptBySync && specJson === null);
       }
     } catch (e) {
       // Malformed JSON — skip structural comparison
@@ -858,23 +1102,84 @@ const compareRequestFields = (specRequest, actualRequest) => {
   return { hasDiff, changes };
 };
 
+const collectionRootAuth = (collectionPath) => {
+  const format = getCollectionFormat(collectionPath);
+  const rootPath = path.join(collectionPath, format === 'yml' ? 'opencollection.yml' : 'collection.bru');
+  if (!fs.existsSync(rootPath)) return { mode: 'none' };
+  const parsed = parseCollection(fs.readFileSync(rootPath, 'utf8'), { format });
+  return (format === 'yml' ? parsed?.collectionRoot : parsed)?.request?.auth ?? { mode: 'none' };
+};
+
+const specConversionOptions = (brunoConfig, collectionPath) => {
+  const syncConfig = brunoConfig?.openapi?.[0];
+  return {
+    groupBy: syncConfig?.groupBy || 'tags',
+    authPlacement: syncConfig?.authPlacement,
+    requestNameSource: syncConfig?.requestNameSource,
+    ...(syncConfig?.authPlacement === 'collection' && collectionPath && { collectionAuth: collectionRootAuth(collectionPath) })
+  };
+};
+
+const storedSpecPathFor = (collectionPath, brunoConfig) => {
+  const sourceUrl = brunoConfig?.openapi?.[0]?.sourceUrl;
+  const specEntry = sourceUrl ? getSpecEntryForUrl(collectionPath) : null;
+  const specPath = specEntry ? path.join(getSpecsDir(), specEntry.filename) : null;
+  return specPath && fs.existsSync(specPath) ? specPath : null;
+};
+
 /**
  * Load the stored spec for a collection and convert it to Bruno collection format.
  * Throws if no stored spec file exists.
  */
 const loadStoredSpecCollection = (collectionPath, brunoConfig) => {
-  const sourceUrl = brunoConfig?.openapi?.[0]?.sourceUrl;
-  const specEntry = sourceUrl ? getSpecEntryForUrl(collectionPath) : null;
-  const specPath = specEntry ? path.join(getSpecsDir(), specEntry.filename) : null;
+  const specPath = storedSpecPathFor(collectionPath, brunoConfig);
 
-  if (!specPath || !fs.existsSync(specPath)) {
+  if (!specPath) {
     throw new Error('No stored spec file found. Please sync with remote spec first.');
   }
 
   const specRaw = fs.readFileSync(specPath, 'utf8');
   const storedSpec = parseSpec(specRaw);
-  const groupBy = brunoConfig?.openapi?.[0]?.groupBy || 'tags';
-  return openApiToBruno(storedSpec, { groupBy });
+  return openApiToBruno(storedSpec, specConversionOptions(brunoConfig, collectionPath));
+};
+
+const loadStoredSpecIfAny = (collectionPath, brunoConfig) => {
+  try {
+    const specPath = storedSpecPathFor(collectionPath, brunoConfig);
+    if (!specPath) return null;
+    const storedSpec = parseSpec(fs.readFileSync(specPath, 'utf8'));
+    if (isPlainObject(storedSpec)) return storedSpec;
+    console.warn(`[OpenAPI Sync] The stored spec ${specPath} is not an object, continuing without it`);
+  } catch (err) {
+    console.warn('[OpenAPI Sync] Could not load the stored spec, continuing without it:', err);
+  }
+  return null;
+};
+
+const storedSpecCollectionOf = (storedSpec, conversionOptions) => {
+  if (!storedSpec) return null;
+  try {
+    return openApiToBruno(storedSpec, conversionOptions);
+  } catch (err) {
+    console.warn('[OpenAPI Sync] Could not convert the stored spec, continuing without it:', err);
+    return null;
+  }
+};
+
+const EMPTY_SPEC_ITEM = { request: { body: {} } };
+
+const previousSpecItemFor = (storedCollection, method, endpointPath) =>
+  findItemInCollection(storedCollection?.items || [], method, endpointPath)?.item || EMPTY_SPEC_ITEM;
+
+const mergeOptionsFor = (collectionPath, brunoConfig, newSpec, { preserveValues, conversionOptions, restoreSpecTypes = false }) => {
+  const storedSpec = newSpec ? loadStoredSpecIfAny(collectionPath, brunoConfig) : null;
+  const storedCollection = _.once(() => storedSpecCollectionOf(storedSpec, conversionOptions));
+  return (method, endpointPath) => ({
+    preserveValues,
+    previousSpecItem: previousSpecItemFor(storedCollection(), method, endpointPath),
+    declaredBody: declaredBodyOf(newSpec, method, endpointPath),
+    restoreSpecTypes
+  });
 };
 
 const registerOpenAPISyncIpc = (mainWindow) => {
@@ -900,10 +1205,10 @@ const registerOpenAPISyncIpc = (mainWindow) => {
     try {
       // Compare two OpenAPI specs by converting both to Bruno format and using field-level comparison.
       // This ensures specDrift uses the same comparison sensitivity as collectionDrift/remoteDrift.
-      const compareSpecs = (oldSpec, newSpec, groupBy) => {
+      const compareSpecs = (oldSpec, newSpec, conversionOptions) => {
         // Convert both specs to Bruno collection format
-        const oldBruno = oldSpec ? openApiToBruno(oldSpec, { groupBy }) : { items: [] };
-        const newBruno = newSpec ? openApiToBruno(newSpec, { groupBy }) : { items: [] };
+        const oldBruno = oldSpec ? openApiToBruno(oldSpec, conversionOptions) : { items: [] };
+        const newBruno = newSpec ? openApiToBruno(newSpec, conversionOptions) : { items: [] };
 
         // Build endpoint maps keyed by METHOD:normalizedPath
         const oldItems = buildSpecItemsMap(oldBruno.items || []);
@@ -924,8 +1229,9 @@ const registerOpenAPISyncIpc = (mainWindow) => {
           } else {
             const oldItem = oldItems.get(id);
             const { hasDiff, changes } = compareRequestFields(oldItem.request, newItem.request);
-            if (hasDiff) {
-              modified.push({ id, method, path: urlPath, name: newItem.name, changes: changes.join(', ') });
+            const nameAndDocsChanges = changedNameAndDocs(oldItem, newItem);
+            if (hasDiff || nameAndDocsChanges.length > 0) {
+              modified.push({ id, method, path: urlPath, name: newItem.name, changes: [...changes, ...nameAndDocsChanges].join(', ') });
             } else {
               unchanged.push({ id, method, path: urlPath, name: newItem.name });
             }
@@ -1026,16 +1332,16 @@ const registerOpenAPISyncIpc = (mainWindow) => {
       const remoteSpecHash = generateSpecHash(newSpec);
       const hasRemoteChanges = storedSpecHash !== remoteSpecHash;
 
-      // Read groupBy from brunoConfig for consistent spec conversion
-      let groupBy = 'tags';
+      // Read the conversion options from brunoConfig for consistent spec conversion
+      let conversionOptions = specConversionOptions(null);
       try {
         const { brunoConfig } = loadBrunoConfig(collectionPath);
-        groupBy = brunoConfig?.openapi?.[0]?.groupBy || 'tags';
+        conversionOptions = specConversionOptions(brunoConfig, collectionPath);
       } catch (e) {
-        // Default to 'tags' if brunoConfig is not available
+        // Keep the defaults if brunoConfig is not available
       }
 
-      const diff = compareSpecs(storedSpec, newSpec, groupBy);
+      const diff = compareSpecs(storedSpec, newSpec, conversionOptions);
 
       // Detect remote spec format and determine correct filename
       const remoteIsYaml = isYamlContent(newSpecContent);
@@ -1093,7 +1399,6 @@ const registerOpenAPISyncIpc = (mainWindow) => {
 
       // Load spec to compare against — use compareSpec if provided, otherwise read stored spec from disk
       let specToCompare;
-      const groupBy = brunoConfig?.openapi?.[0]?.groupBy || 'tags';
 
       if (compareSpec) {
         specToCompare = compareSpec;
@@ -1108,6 +1413,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
             noStoredSpec: true,
             inSync: [],
             modified: [],
+            edited: [],
             localOnly: [],
             missing: [],
             specEndpointCount: 0,
@@ -1120,10 +1426,13 @@ const registerOpenAPISyncIpc = (mainWindow) => {
       }
 
       // Convert spec to Bruno collection format
-      const specAsCollection = openApiToBruno(specToCompare, { groupBy });
+      const conversionOptions = specConversionOptions(brunoConfig, collectionPath);
+      const specAsCollection = openApiToBruno(specToCompare, conversionOptions);
 
       // Build map of expected items by endpoint ID (method:path)
       const specItems = buildSpecItemsMap(specAsCollection.items || []);
+      const storedCollection = compareSpec ? storedSpecCollectionOf(loadStoredSpecIfAny(collectionPath, brunoConfig), conversionOptions) : null;
+      const storedSpecItems = buildSpecItemsMap(storedCollection?.items || []);
 
       // Scan and parse collection endpoints from disk
       const scanCollectionFiles = (dirPath, relativePath = '') => {
@@ -1138,7 +1447,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
           if (stats.isDirectory()) {
             files.push(...scanCollectionFiles(fullPath, relPath));
           } else if ((entry.endsWith('.bru') || entry.endsWith('.yml') || entry.endsWith('.yaml'))
-            && !entry.startsWith('folder.') && !entry.startsWith('collection.') && !entry.startsWith('opencollection.')) {
+            && !isFolderOrCollectionFile(entry, dirPath, collectionPath)) {
             files.push({ fullPath, relativePath: relPath });
           }
         }
@@ -1156,7 +1465,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
           collectionEndpoints.push({
             fullPath,
             relativePath,
-            request: parsed.request,
+            item: parsed,
             name: parsed.meta?.name || parsed.name || path.basename(fullPath)
           });
         } catch (err) {
@@ -1168,13 +1477,15 @@ const registerOpenAPISyncIpc = (mainWindow) => {
       const result = {
         inSync: [],
         modified: [],
+        edited: [],
         localOnly: [],
         missing: []
       };
 
       const foundEndpointIds = new Set();
 
-      for (const { fullPath, relativePath, request: actualRequest, name: itemName } of collectionEndpoints) {
+      for (const { fullPath, relativePath, item: actualItem, name: itemName } of collectionEndpoints) {
+        const actualRequest = actualItem.request;
         const method = actualRequest.method?.toUpperCase() || 'GET';
         const urlPath = normalizeUrlPath(actualRequest.url);
         const id = `${method}:${urlPath}`;
@@ -1193,10 +1504,18 @@ const registerOpenAPISyncIpc = (mainWindow) => {
             name: itemName
           });
         } else {
-          // Compare key fields to detect drift
-          const { hasDiff, changes } = compareRequestFields(specItem.request, actualRequest);
+          // Compare key fields to detect drift. Against the stored spec, modified leaves out what a Preserve values sync keeps, and edited keeps every change for the conflict check
+          const anyChange = compareRequestFields(specItem.request, actualRequest);
+          const { hasDiff, changes } = compareSpec ? anyChange : compareRequestFields(specItem.request, actualRequest, { keptBySync: true, declaredBody: declaredBodyOf(specToCompare, method, urlPath) });
+          const storedSpecItem = storedSpecItems.get(id);
+          const nameAndDocsChanges = nameAndDocsFromSpec(storedSpecItem, specItem, actualItem);
+          const locallyEditedFields = changedNameAndDocs(storedSpecItem, actualItem);
+          const conflictingFields = nameAndDocsChanges.filter((field) => locallyEditedFields.includes(field));
 
-          if (hasDiff) {
+          if (anyChange.hasDiff || hasDiff) {
+            result.edited.push({ id, method, path: urlPath, filePath: relativePath, pathname: fullPath, name: itemName });
+          }
+          if (hasDiff || nameAndDocsChanges.length > 0) {
             result.modified.push({
               id,
               method,
@@ -1204,7 +1523,8 @@ const registerOpenAPISyncIpc = (mainWindow) => {
               filePath: relativePath,
               pathname: fullPath,
               name: itemName,
-              changes: changes.join(', '),
+              changes: [...changes, ...nameAndDocsChanges].join(', '),
+              conflictingFields,
               actualRequest: { request: actualRequest },
               specItem
             });
@@ -1251,7 +1571,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
   });
 
   // Get endpoint diff data for visual comparison (spec vs collection)
-  ipcMain.handle('renderer:get-endpoint-diff-data', async (event, { collectionPath, endpointId, newSpec, preserveValues = true }) => {
+  ipcMain.handle('renderer:get-endpoint-diff-data', async (event, { collectionPath, endpointId, pathname, newSpec, preserveValues = true, resetToSpec = false }) => {
     try {
       let brunoConfig;
       try {
@@ -1264,8 +1584,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
       const [method, ...pathParts] = endpointId.split(':');
       const endpointPath = pathParts.join(':'); // Rejoin in case path contains ':'
 
-      // Get spec to use (new spec if provided, otherwise stored spec)
-      let specToUse = newSpec;
+      let specToUse = resetToSpec ? null : newSpec;
       if (!specToUse) {
         const diffSourceUrl = brunoConfig?.openapi?.[0]?.sourceUrl;
         const diffSpecEntry = diffSourceUrl ? getSpecEntryForUrl(collectionPath) : null;
@@ -1281,21 +1600,30 @@ const registerOpenAPISyncIpc = (mainWindow) => {
       }
 
       // Convert spec to Bruno collection format
-      const groupBy = brunoConfig?.openapi?.[0]?.groupBy || 'tags';
-      const specAsCollection = openApiToBruno(specToUse, { groupBy });
+      const conversionOptions = specConversionOptions(brunoConfig, collectionPath);
+      const specAsCollection = openApiToBruno(specToUse, conversionOptions);
 
       // Find the spec item for this endpoint
       const specItem = findItemInCollection(specAsCollection.items || [], method, endpointPath)?.item || null;
 
       // Find the actual collection file for this endpoint
-      const actualFile = findRequestFileOnDisk(collectionPath, method.toUpperCase(), endpointPath);
-      const actualRequest = actualFile?.request || null;
+      let actualRequest = null;
+      if (resetToSpec && pathname) {
+        const requestFile = readCollectionRequestFile(collectionPath, pathname);
+        if (!requestFile) {
+          return { error: 'Request file is outside the collection' };
+        }
+        actualRequest = requestFile.request;
+      } else {
+        actualRequest = findRequestFileOnDisk(collectionPath, method.toUpperCase(), endpointPath)?.request || null;
+      }
 
       // Transform to visual diff format (matching what VisualDiffViewer rendering components expect)
       // Components like VisualDiffUrlBar, VisualDiffParams, etc. read from data.request.*
       const transformToVisualFormat = (item) => {
         if (!item) return null;
         const req = item.request || item;
+        const docs = item.docs || req.docs;
         // Strip query string from URL - params are shown in the separate Parameters section
         const urlWithoutQuery = (req.url || '').split('?')[0];
 
@@ -1328,21 +1656,22 @@ const registerOpenAPISyncIpc = (mainWindow) => {
             assertions: item.assertions || req.assertions || [],
             script: item.script || req.script || {},
             tests: item.tests || req.tests || '',
-            docs: item.docs || req.docs || ''
+            docs: typeof docs === 'string' ? normalizeLineEndings(docs) : ''
           }
         };
       };
 
-      // EXPECTED column = what sync will actually produce. For an endpoint that
-      // already exists in the collection, that's the merged result (user values +
-      // structural changes), not the raw spec. New endpoints (no actualRequest)
+      // EXPECTED column = what sync, or Reset on a Collection Changes row, will
+      // actually produce. For an endpoint that already exists in the collection,
+      // that's the merged result, not the raw spec. New endpoints (no actualRequest)
       // have nothing to preserve, so show the spec as-is.
       // NOTE: actualRequest is the full parsed item (has a .request property),
       // matching the shape that mergeSpecIntoRequest expects as its first argument.
       let specItemForDisplay = specItem;
       if (specItem && actualRequest) {
-        const merged = mergeSpecIntoRequest(actualRequest, specItem, { preserveValues });
-        specItemForDisplay = { ...specItem, request: merged.request };
+        const mergeOptionsOf = mergeOptionsFor(collectionPath, brunoConfig, specToUse, { preserveValues: preserveValues || resetToSpec, conversionOptions, restoreSpecTypes: resetToSpec });
+        const merged = mergeSpecIntoRequest(actualRequest, specItem, mergeOptionsOf(method, endpointPath));
+        specItemForDisplay = { ...specItem, name: merged.name, request: merged.request };
       }
 
       return {
@@ -1386,8 +1715,9 @@ const registerOpenAPISyncIpc = (mainWindow) => {
 
       // Mode: reset - Save spec and reset all endpoints to spec (preserve tests/scripts)
       if (mode === 'reset' && diff.newSpec) {
-        const groupBy = brunoConfig?.openapi?.[0]?.groupBy || 'tags';
-        const newCollection = openApiToBruno(diff.newSpec, { groupBy });
+        const conversionOptions = specConversionOptions(brunoConfig, collectionPath);
+        const { groupBy } = conversionOptions;
+        const newCollection = openApiToBruno(diff.newSpec, conversionOptions);
 
         // Build map of spec items by endpoint ID
         const specItemsMap = buildSpecItemsMap(newCollection.items || []);
@@ -1404,7 +1734,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
             if (stats.isDirectory() && !RESERVED_FOLDER_NAMES.includes(file)) {
               await findAndResetRequest(filePath);
             } else if ((file.endsWith('.bru') || file.endsWith('.yml') || file.endsWith('.yaml'))
-              && !file.startsWith('folder.') && !file.startsWith('collection.')) {
+              && !isFolderOrCollectionFile(file, dirPath, collectionPath)) {
               try {
                 const content = fs.readFileSync(filePath, 'utf8');
                 const fileFormat = file.endsWith('.yml') || file.endsWith('.yaml') ? 'yml' : 'bru';
@@ -1442,8 +1772,8 @@ const registerOpenAPISyncIpc = (mainWindow) => {
           }
 
           const requestContent = await stringifyRequestViaWorker(specItem, { format });
-          const sanitizedFilename = `${sanitizeName(specItem.name || path.basename(specItem.filename || '', `.${format}`))}.${format}`;
-          await writeFile(path.join(targetFolder, sanitizedFilename), requestContent);
+          const filename = sanitizeName(getFilenameWithFormat(specItem, format));
+          await writeFileUnique(targetFolder, filename.replace(/\.(bru|yml)$/, ''), format, requestContent);
         }
 
         // Save spec in original format
@@ -1465,15 +1795,22 @@ const registerOpenAPISyncIpc = (mainWindow) => {
       }
 
       // Mode: sync (default) — compute shared values once
-      const groupBy = brunoConfig?.openapi?.[0]?.groupBy || 'tags';
+      const conversionOptions = specConversionOptions(brunoConfig, collectionPath);
+      const { groupBy } = conversionOptions;
       let newCollection;
       if (diff.newSpec) {
         try {
-          newCollection = openApiToBruno(diff.newSpec, { groupBy });
+          newCollection = openApiToBruno(diff.newSpec, conversionOptions);
         } catch (err) {
           console.error('[OpenAPI Sync] Error converting spec:', err);
         }
       }
+      const mergeOptionsOf = mergeOptionsFor(collectionPath, brunoConfig, diff.newSpec, { preserveValues, conversionOptions });
+      const syncExistingFile = async (existingFile, newItem, endpoint) => {
+        const mergedRequest = mergeSpecIntoRequest(existingFile.request, newItem, mergeOptionsOf(endpoint.method, endpoint.path));
+        const content = await stringifyRequestViaWorker(mergedRequest, { format: existingFile.fileFormat });
+        await writeFile(existingFile.filePath, content);
+      };
 
       // Remove endpoints before adding new ones to avoid filename collisions
       // (e.g., when a path is renamed but the summary stays the same, both generate the same filename)
@@ -1489,7 +1826,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
             if (stats.isDirectory() && !RESERVED_FOLDER_NAMES.includes(file)) {
               findAndRemoveRequest(filePath);
             } else if ((file.endsWith('.bru') || file.endsWith('.yml') || file.endsWith('.yaml'))
-              && !file.startsWith('folder.') && !file.startsWith('collection.')) {
+              && !isFolderOrCollectionFile(file, dirPath, collectionPath)) {
               try {
                 const content = fs.readFileSync(filePath, 'utf8');
                 const request = parseRequest(content, { format: file.endsWith('.yml') || file.endsWith('.yaml') ? 'yml' : 'bru' });
@@ -1562,9 +1899,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
             const existingFile = findRequestFileOnDisk(collectionPath, endpoint.method.toUpperCase(), normalizedPath);
 
             if (existingFile) {
-              const mergedRequest = mergeSpecIntoRequest(existingFile.request, newItem, { preserveValues });
-              const content = await stringifyRequestViaWorker(mergedRequest, { format: existingFile.fileFormat });
-              await writeFile(existingFile.filePath, content);
+              await syncExistingFile(existingFile, newItem, endpoint);
             } else {
               // Truly new — create file in the appropriate folder
               let targetFolder = collectionPath;
@@ -1573,8 +1908,8 @@ const registerOpenAPISyncIpc = (mainWindow) => {
               }
 
               const requestContent = await stringifyRequestViaWorker(newItem, { format });
-              const sanitizedFilename = `${sanitizeName(newItem.name || path.basename(newItem.filename || '', `.${format}`))}.${format}`;
-              await writeFile(path.join(targetFolder, sanitizedFilename), requestContent);
+              const filename = sanitizeName(getFilenameWithFormat(newItem, format));
+              await writeFileUnique(targetFolder, filename.replace(/\.(bru|yml)$/, ''), format, requestContent);
             }
           }
         }
@@ -1599,9 +1934,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
           const existingFile = findRequestFileOnDisk(collectionPath, endpoint.method.toUpperCase(), normalizedPath);
 
           if (newItem && existingFile) {
-            const mergedRequest = mergeSpecIntoRequest(existingFile.request, newItem, { preserveValues });
-            const content = await stringifyRequestViaWorker(mergedRequest, { format: existingFile.fileFormat });
-            await writeFile(existingFile.filePath, content);
+            await syncExistingFile(existingFile, newItem, endpoint);
           }
         }
       }
@@ -1616,7 +1949,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
           const storedSpecPath = applySpecEntry ? path.join(getSpecsDir(), applySpecEntry.filename) : null;
           if (storedSpecPath && fs.existsSync(storedSpecPath)) {
             try {
-              driftCollection = openApiToBruno(parseSpec(fs.readFileSync(storedSpecPath, 'utf8')), { groupBy });
+              driftCollection = openApiToBruno(parseSpec(fs.readFileSync(storedSpecPath, 'utf8')), conversionOptions);
             } catch (err) {
               console.error('[OpenAPI Sync] Error converting stored spec for drift reset:', err);
             }
@@ -1688,7 +2021,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
       const { format, brunoConfig, collectionRoot } = loadBrunoConfig(collectionPath);
 
       // Merge new config into existing entry (allowlist keys only)
-      const allowedKeys = ['sourceUrl', 'groupBy', 'lastSyncDate', 'specHash', 'autoCheck', 'autoCheckInterval'];
+      const allowedKeys = ['sourceUrl', 'groupBy', 'authPlacement', 'requestNameSource', 'lastSyncDate', 'specHash', 'autoCheck', 'autoCheckInterval'];
       const sanitizedConfig = {};
       for (const key of allowedKeys) {
         if (key in config) {
@@ -1708,6 +2041,9 @@ const registerOpenAPISyncIpc = (mainWindow) => {
 
       // Resolve to absolute for consistent internal handling (saveBrunoConfig converts back to relative)
       sanitizedConfig.sourceUrl = resolveSourceUrl(collectionPath, sanitizedConfig.sourceUrl);
+
+      assertAllowedValue(sanitizedConfig, 'authPlacement', AUTH_PLACEMENTS);
+      assertAllowedValue(sanitizedConfig, 'requestNameSource', REQUEST_NAME_SOURCES);
 
       // Update or create the single openapi entry
       const existingEntry = brunoConfig.openapi?.[0];
@@ -1819,8 +2155,8 @@ const registerOpenAPISyncIpc = (mainWindow) => {
           }
 
           const requestContent = await stringifyRequestViaWorker(specItem, { format });
-          const sanitizedFilename = `${sanitizeName(specItem.name || path.basename(specItem.filename || '', `.${format}`))}.${format}`;
-          await writeFile(path.join(targetFolder, sanitizedFilename), requestContent);
+          const filename = sanitizeName(getFilenameWithFormat(specItem, format));
+          await writeFileUnique(targetFolder, filename.replace(/\.(bru|yml)$/, ''), format, requestContent);
           addedCount++;
         }
       }
@@ -1833,10 +2169,17 @@ const registerOpenAPISyncIpc = (mainWindow) => {
   });
 
   // Reset modified endpoints to match the spec
-  ipcMain.handle('renderer:reset-endpoints-to-spec', async (event, { collectionPath, endpoints }) => {
+  ipcMain.handle('renderer:reset-endpoints-to-spec', async (event, { collectionPath, endpoints, fullReset = false }) => {
     try {
       const { brunoConfig } = loadBrunoConfig(collectionPath);
       const specCollection = loadStoredSpecCollection(collectionPath, brunoConfig);
+      const mergeOptionsOf = fullReset
+        ? () => ({ fullReset: true })
+        : mergeOptionsFor(collectionPath, brunoConfig, loadStoredSpecIfAny(collectionPath, brunoConfig), {
+            preserveValues: true,
+            conversionOptions: specConversionOptions(brunoConfig, collectionPath),
+            restoreSpecTypes: true
+          });
 
       let resetCount = 0;
       for (const endpoint of endpoints) {
@@ -1844,17 +2187,14 @@ const registerOpenAPISyncIpc = (mainWindow) => {
         const specItem = findItemInCollection(specCollection.items, endpoint.method, endpoint.path)?.item;
 
         if (specItem && endpoint.pathname) {
-          if (!isPathInsideCollection(endpoint.pathname, collectionPath)) {
-            console.error(`[OpenAPI Sync] Path traversal blocked in reset-endpoints: ${endpoint.pathname}`);
-            continue;
-          }
-
           try {
-            const fileFormat = endpoint.pathname.endsWith('.yml') || endpoint.pathname.endsWith('.yaml') ? 'yml' : 'bru';
-            const existingContent = fs.readFileSync(endpoint.pathname, 'utf8');
-            const existingRequest = parseRequest(existingContent, { format: fileFormat });
-            const mergedRequest = mergeSpecIntoRequest(existingRequest, specItem, { fullReset: true });
-            const requestContent = await stringifyRequestViaWorker(mergedRequest, { format: fileFormat });
+            const requestFile = readCollectionRequestFile(collectionPath, endpoint.pathname);
+            if (!requestFile) {
+              console.error(`[OpenAPI Sync] Path traversal blocked in reset-endpoints: ${endpoint.pathname}`);
+              continue;
+            }
+            const mergedRequest = mergeSpecIntoRequest(requestFile.request, specItem, mergeOptionsOf(endpoint.method, endpoint.path));
+            const requestContent = await stringifyRequestViaWorker(mergedRequest, { format: requestFile.format });
             await writeFile(endpoint.pathname, requestContent);
             resetCount++;
           } catch (err) {
@@ -1909,6 +2249,11 @@ if (process.env.NODE_ENV === 'test') {
     mergeAuth,
     mergeBody,
     mergeSpecIntoRequest,
-    compareRequestFields
+    declaredBodyOf,
+    compareRequestFields,
+    changedNameAndDocs,
+    nameAndDocsFromSpec,
+    specConversionOptions,
+    ensureTagFolder
   };
 }
