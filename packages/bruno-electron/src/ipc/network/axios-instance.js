@@ -20,10 +20,11 @@ const {
   applyHttp2Transport,
   getHttp2RequestDetails,
   addHttp2RetryInterceptor,
-  configureHybridTlsDefaults
+  configureHybridTlsDefaults,
+  applyIpv6ZoneSupport
 } = require('@usebruno/requests');
 const { STATUS_CODES } = require('http');
-const { isSameOrigin, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
+const { isSameOrigin, DEFAULT_MAX_REDIRECTS, parseIpv6ZoneUrl } = require('@usebruno/common').utils;
 const { applyOmitHeaders, HttpVersionMode } = require('@usebruno/common');
 
 // Same entry as CLI (bru.js): OpenSSL advertise-without-share when supported; no-op on BoringSSL.
@@ -153,6 +154,11 @@ function makeAxiosInstance({
   // rely on content-negotiation to receive requests with no Accept header.
   instance.defaults.headers.common['User-Agent'] = `bruno-runtime/${version}`;
   instance.interceptors.request.use(async (config) => {
+    const originalRequestUrl = config.url;
+    const ipv6ZoneInfo = typeof config.url === 'string' ? parseIpv6ZoneUrl(config.url) : null;
+    if (ipv6ZoneInfo?.hasIpv6ZoneId) {
+      config.url = ipv6ZoneInfo.normalizedUrl;
+    }
     const url = URL.parse(config.url);
     config.metadata = config.metadata || {};
     completeOpenHop(config);
@@ -166,7 +172,7 @@ function makeAxiosInstance({
     timeline.push({
       timestamp: new Date(),
       type: 'info',
-      message: `Preparing request to ${config.url}`
+      message: `Preparing request to ${originalRequestUrl}`
     });
     timeline.push({
       timestamp: new Date(),
@@ -247,6 +253,8 @@ function makeAxiosInstance({
         message: `Error setting up proxy agents: ${err?.message}`
       });
     }
+
+    applyIpv6ZoneSupport(config, originalRequestUrl);
 
     if (omitConnection) {
       applyOmitConnectionToAxiosConfig(config);

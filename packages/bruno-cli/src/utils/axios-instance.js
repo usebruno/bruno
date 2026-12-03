@@ -12,7 +12,8 @@ const {
   startHop,
   completeHop,
   applyHttp2Transport,
-  addHttp2RetryInterceptor
+  addHttp2RetryInterceptor,
+  applyIpv6ZoneSupport
 } = require('@usebruno/requests');
 const { STATUS_CODES } = require('http');
 
@@ -116,6 +117,7 @@ function makeAxiosInstance({
 
   instance.interceptors.request.use(async (config) => {
     config.metadata = config.metadata || {};
+    applyIpv6ZoneSupport(config);
 
     // Omit listed defaults and script-deleted headers. set(null) so Axios
     // does not put User-Agent / Accept-Encoding back.

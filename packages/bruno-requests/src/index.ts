@@ -26,6 +26,7 @@ export * as scripting from './scripting';
 
 export {
   makeAxiosInstance,
+  applyIpv6ZoneSupport,
   getSystemProxy,
   getSentHeaders,
   applySentHeadersToRequest,
