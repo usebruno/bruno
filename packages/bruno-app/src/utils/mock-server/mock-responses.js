@@ -59,8 +59,9 @@ const getMockResponseMergeKey = (response) => {
 
 const mergeMockResponsesByRouteKey = (existingResponses = [], nextResponses = [], { keepExistingName = false } = {}) => {
   const responses = [...existingResponses];
+
   const indexByRouteKey = new Map(
-    responses.map((response, index) => [getMockResponseMergeKey(response), index])
+    responses.flatMap((response, index) => (response.raw === undefined ? [[getMockResponseMergeKey(response), index]] : []))
   );
 
   for (const nextResponse of nextResponses) {

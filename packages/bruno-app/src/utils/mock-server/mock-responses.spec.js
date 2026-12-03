@@ -417,6 +417,21 @@ describe('copyExampleToMockResponse', () => {
     expect(copyExampleToMockResponse(example, { ...parentRequest, pathname: undefined }).origin).toBeUndefined();
   });
 
+  it('never replaces routes of a type it does not model when syncing', () => {
+    const graphqlRoute = { uid: 'raw-1', name: 'Cart query', raw: { info: { name: 'Cart query', type: 'graphql' } } };
+    const grpcRoute = { uid: 'raw-2', name: 'Get user', raw: { info: { name: 'Get user', type: 'grpc' } } };
+    const rootExample = { ...example, name: 'Root', request: { url: '{{baseUrl}}/', method: 'GET' } };
+
+    const synced = syncMockResponsesFromExamples(
+      [graphqlRoute, grpcRoute],
+      [{ item: { ...parentRequest, pathname: undefined }, example: rootExample }]
+    );
+
+    expect(synced.slice(0, 2)).toEqual([graphqlRoute, grpcRoute]);
+    expect(synced).toHaveLength(3);
+    expect(synced[2].request.url).toBe('/');
+  });
+
   it('updates the response copied from the same example on re-sync instead of adding another', () => {
     const [first] = syncMockResponsesFromExamples([], [{ item: parentRequest, example }]);
     const existing = { ...first, uid: 'response-1', rules: { operator: 'OR', conditions: [{ target: 'query', key: 'a', operator: 'eq', value: '1' }] } };

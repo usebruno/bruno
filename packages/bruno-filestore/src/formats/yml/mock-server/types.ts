@@ -106,7 +106,7 @@ export interface HttpRoute {
   docs?: string;
 }
 
-export type MockRoute = HttpRoute | Record<string, unknown>;
+export type MockRoute = HttpRoute | unknown;
 
 export interface MockServerFile {
   mockserver: string;
@@ -158,7 +158,7 @@ export interface BrunoHttpMockRoute {
 export interface BrunoUnsupportedMockRoute {
   uid?: string;
   name: string;
-  raw: Record<string, unknown>;
+  raw: unknown;
 }
 
 export type BrunoMockRoute = BrunoHttpMockRoute | BrunoUnsupportedMockRoute;
@@ -177,4 +177,5 @@ export interface BrunoMockServer {
   source: BrunoMockServerSource | null;
   routes: BrunoMockRoute[];
   extensions?: Record<string, unknown>;
+  legacyFormat?: boolean;
 }

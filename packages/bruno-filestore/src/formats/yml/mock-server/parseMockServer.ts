@@ -4,6 +4,7 @@ import { ensureString, isNonEmptyString } from '../../../utils';
 import { toBrunoHttpHeaders } from '../common/headers';
 import { toBrunoParams } from '../common/params';
 import { toBrunoBody } from '../common/body';
+import migrateV1ToV2, { isMockServerV1 } from './legacy/migrateV1ToV2';
 import type {
   BrunoHttpMockRoute,
   BrunoMockOrigin,
@@ -108,11 +109,12 @@ const toBrunoRules = (match: unknown): BrunoHttpMockRoute['rules'] => {
     operator: operation === 'any' ? 'OR' : 'AND',
     conditions: Array.isArray(conditions)
       ? conditions.map((condition) => {
-          const { source, key, operator, value } = asRecord(condition);
+          // `target` is the v1 name for `source`; a hand-edited v2 file may still use it.
+          const { source, target, key, operator, value } = asRecord(condition);
           const normalizedOperator = ensureString(operator, 'equals');
 
           return {
-            target: ensureString(source),
+            target: ensureString(source) || ensureString(target),
             key: ensureString(key),
             operator: LEGACY_OPERATOR_ALIASES[normalizedOperator] || normalizedOperator,
             value: value === undefined || value === null ? '' : String(value)
@@ -181,10 +183,15 @@ const toBrunoMockRoute = (route: UnknownRecord): BrunoMockRoute => {
 };
 
 const parseMockServer = (content: string): BrunoMockServer => {
-  const parsed = parseYml(content);
+  let parsed = parseYml(content);
 
   if (!isPlainObject(parsed)) {
     throw new Error('Invalid mock server file');
+  }
+
+  const isLegacyFormat = isMockServerV1(parsed);
+  if (isLegacyFormat) {
+    parsed = migrateV1ToV2(parsed);
   }
 
   assertSupportedFormatVersion(parsed.mockserver);
@@ -198,7 +205,10 @@ const parseMockServer = (content: string): BrunoMockServer => {
     delay: Number(config.delay) || 0,
     source: toBrunoSource(config.source),
     routes: Array.isArray(parsed.routes)
-      ? parsed.routes.filter((route: unknown) => isPlainObject(route)).map(toBrunoMockRoute)
+      // An entry that isn't a route object is kept verbatim (never served) so a save doesn't lose it.
+      ? parsed.routes.map((route: unknown) => (
+          isPlainObject(route) ? toBrunoMockRoute(route as UnknownRecord) : { name: 'Untitled Mock Response', raw: route }
+        ))
       : []
   };
 
@@ -212,6 +222,10 @@ const parseMockServer = (content: string): BrunoMockServer => {
 
   if (isPlainObject(parsed.extensions)) {
     brunoMockServer.extensions = parsed.extensions;
+  }
+
+  if (isLegacyFormat) {
+    brunoMockServer.legacyFormat = true;
   }
 
   return brunoMockServer;

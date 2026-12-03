@@ -10,6 +10,7 @@ const {
   getMockServerFromFile,
   getMockServerUid,
   invalidateMockServerFile,
+  isLegacyMockServerFile,
   listMockResponses,
   listMockServers,
   saveMockResponse,
@@ -316,6 +317,33 @@ describe('mock-server-store', () => {
       expect(reloaded[0].name).toBe('List dogs');
     });
 
+    it('keeps distinct, stable uids for two routes with the same name through a rename and reload', () => {
+      fs.writeFileSync(instance.pathname, [
+        'mockserver: "2.0.0"',
+        'info: { name: Dog API Mock, type: mock }',
+        'config: { port: 4001 }',
+        'routes:',
+        '  - info: { name: Same, type: http }',
+        '    http: { request: { method: GET, url: /a }, response: { status: 200 } }',
+        '  - info: { name: Same, type: http }',
+        '    http: { request: { method: GET, url: /b }, response: { status: 200 } }',
+        ''
+      ].join('\n'), 'utf8');
+      invalidateMockServerFile(instance.pathname);
+
+      const [first, second] = listMockResponses(location);
+      expect(first.uid).not.toBe(second.uid);
+
+      saveMockResponse(location, { ...second, name: 'Renamed' });
+      invalidateMockServerFile(instance.pathname);
+      const reloaded = listMockResponses(location);
+
+      expect(reloaded.map((route) => [route.name, route.request.url, route.uid])).toEqual([
+        ['Same', '/a', first.uid],
+        ['Renamed', '/b', second.uid]
+      ]);
+    });
+
     it('rejects duplicate response names', () => {
       saveMockResponse(location, buildResponse('Get dogs'));
       expect(() => saveMockResponse(location, buildResponse('get dogs'))).toThrow(/already exists/);
@@ -374,6 +402,189 @@ describe('mock-server-store', () => {
       expect(fromFile.instance.workspaceUid).toBe('workspace-1');
       expect(fromFile.responses).toHaveLength(1);
       expect(fromFile.responses[0].uid).toBe(saved.uid);
+    });
+  });
+
+  describe('legacy v1 files', () => {
+    const V1_CONTENT = [
+      'info:',
+      '  name: Legacy Mock',
+      '  type: mock',
+      '',
+      'mock:',
+      '  port: 4020',
+      '  delay: 100',
+      '  source:',
+      '    type: collection',
+      '    path: /Users/x/collections/pets',
+      '',
+      'routes:',
+      '  - name: List pets',
+      '    request:',
+      '      method: GET',
+      '      url: /pets',
+      '    response:',
+      '      status: 200',
+      '      body:',
+      '        type: json',
+      '        data: \'[{"id":1}]\'',
+      '    rules:',
+      '      operator: OR',
+      '      conditions:',
+      '        - target: header',
+      '          key: x-tenant',
+      '          operator: regex',
+      '          value: ^acme',
+      '    copiedFrom:',
+      '      example: Success',
+      '      requestPath: /Users/x/collections/pets/list.yml',
+      ''
+    ].join('\n');
+
+    let pathname;
+    let backupPathname;
+    let location;
+
+    beforeEach(() => {
+      pathname = path.join(workspacePath, 'mocks', 'legacy-mock.yml');
+      backupPathname = path.join(workspacePath, 'mocks', '.backup', 'legacy-mock.v1.yml');
+      fs.mkdirSync(path.dirname(pathname), { recursive: true });
+      fs.writeFileSync(pathname, V1_CONTENT, 'utf8');
+      location = { mockServerUid: getMockServerUid(pathname), workspacePath };
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('lists and serves a v1 server without touching the file', () => {
+      const [instance] = listMockServers(workspacePath, 'workspace-1');
+
+      expect(instance).toEqual(expect.objectContaining({
+        name: 'Legacy Mock',
+        port: 4020,
+        globalDelay: 100,
+        sourceType: 'collection',
+        collectionPathname: '/Users/x/collections/pets'
+      }));
+
+      const [route] = listMockResponses(location);
+      expect(route.name).toBe('List pets');
+      expect(route.rules).toEqual({
+        operator: 'OR',
+        conditions: [{ target: 'header', key: 'x-tenant', operator: 'matches', value: '^acme' }]
+      });
+      expect(route.origin).toEqual({ type: 'opencollection', request: '/Users/x/collections/pets/list.yml', example: 'Success' });
+      expect(route.legacyFormat).toBeUndefined();
+
+      expect(fs.readFileSync(pathname, 'utf8')).toBe(V1_CONTENT);
+      expect(fs.existsSync(backupPathname)).toBe(false);
+      expect(isLegacyMockServerFile(location)).toBe(true);
+    });
+
+    it('backs up the original bytes and writes v2 on the first save', () => {
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, name: 'List all pets' });
+
+      expect(fs.readFileSync(backupPathname, 'utf8')).toBe(V1_CONTENT);
+      const written = fs.readFileSync(pathname, 'utf8');
+      expect(written.startsWith('mockserver: 2.0.0\n')).toBe(true);
+      expect(written).toContain('name: List all pets');
+      expect(written).not.toContain('copiedFrom');
+      expect(isLegacyMockServerFile(location)).toBe(false);
+
+      invalidateMockServerFile(pathname);
+      const [reread] = listMockResponses(location);
+      expect(reread.name).toBe('List all pets');
+      expect(reread.uid).toBe(route.uid);
+      expect(isLegacyMockServerFile(location)).toBe(false);
+    });
+
+    it('backs up on a settings save too', () => {
+      const [instance] = listMockServers(workspacePath, 'workspace-1');
+      saveMockServer(workspacePath, { ...instance, port: 4021 });
+
+      expect(fs.readFileSync(backupPathname, 'utf8')).toBe(V1_CONTENT);
+      expect(fs.readFileSync(pathname, 'utf8')).toContain('port: 4021');
+    });
+
+    it('writes the backup once and never overwrites an existing one', () => {
+      fs.mkdirSync(path.dirname(backupPathname), { recursive: true });
+      fs.writeFileSync(backupPathname, 'earlier backup', 'utf8');
+
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, name: 'First' });
+      saveMockResponse(location, { ...route, name: 'Second' });
+
+      expect(fs.readFileSync(backupPathname, 'utf8')).toBe('earlier backup');
+      expect(fs.readFileSync(pathname, 'utf8')).toContain('name: Second');
+    });
+
+    it('aborts the save and keeps the v1 file when the backup cannot be written', () => {
+      const writeFileSync = fs.writeFileSync;
+      jest.spyOn(fs, 'writeFileSync').mockImplementation((target, ...rest) => {
+        if (target === backupPathname) {
+          throw new Error('EACCES: permission denied');
+        }
+        return writeFileSync(target, ...rest);
+      });
+
+      const [route] = listMockResponses(location);
+      expect(() => saveMockResponse(location, { ...route, name: 'Blocked' })).toThrow('EACCES');
+
+      expect(fs.readFileSync(pathname, 'utf8')).toBe(V1_CONTENT);
+      expect(fs.existsSync(backupPathname)).toBe(false);
+      expect(isLegacyMockServerFile(location)).toBe(true);
+    });
+
+    it('does not create a backup for files that were already v2', () => {
+      const instance = createServer({ name: 'Fresh' });
+      const freshLocation = { mockServerUid: instance.uid, workspacePath };
+
+      saveMockResponse(freshLocation, createEmptyMockResponse('Route'));
+
+      expect(fs.existsSync(path.join(workspacePath, 'mocks', '.backup'))).toBe(false);
+      expect(isLegacyMockServerFile(freshLocation)).toBe(false);
+    });
+
+    it('reports a missing server as not legacy', () => {
+      expect(isLegacyMockServerFile({ mockServerUid: 'missing', workspacePath })).toBe(false);
+    });
+
+    it('removes the backup when the server is deleted', () => {
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, name: 'Upgraded' });
+      expect(fs.existsSync(backupPathname)).toBe(true);
+
+      deleteMockServer(location);
+
+      expect(fs.existsSync(pathname)).toBe(false);
+      expect(fs.existsSync(backupPathname)).toBe(false);
+      expect(fs.existsSync(path.dirname(backupPathname))).toBe(false);
+    });
+
+    it('deletes a v1 server that was never saved and has no backup', () => {
+      deleteMockServer(location);
+
+      expect(fs.existsSync(pathname)).toBe(false);
+      expect(fs.existsSync(backupPathname)).toBe(false);
+    });
+
+    it('leaves the backups of other servers alone', () => {
+      const otherBackup = path.join(workspacePath, 'mocks', '.backup', 'other.v1.yml');
+      fs.mkdirSync(path.dirname(otherBackup), { recursive: true });
+      fs.writeFileSync(otherBackup, 'other', 'utf8');
+
+      deleteMockServer(location);
+
+      expect(fs.readFileSync(otherBackup, 'utf8')).toBe('other');
+    });
+
+    it('never lists the backup folder or its files as mock servers', () => {
+      fs.mkdirSync(path.dirname(backupPathname), { recursive: true });
+      fs.writeFileSync(backupPathname, V1_CONTENT, 'utf8');
+
+      expect(listMockServers(workspacePath, 'workspace-1').map((instance) => instance.pathname)).toEqual([pathname]);
     });
   });
 });

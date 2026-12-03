@@ -85,13 +85,22 @@ const readMockServerFile = (pathname) => {
   }
 
   const content = fs.readFileSync(pathname, 'utf8');
-  const data = parseMockServer(content, { format: 'yml' });
+  const { legacyFormat, ...data } = parseMockServer(content, { format: 'yml' });
   data.routes = withRouteUids(pathname, data.routes);
 
   const entry = { pathname, data };
+  if (legacyFormat) {
+    entry.legacyContent = content;
+  }
+
   fileCache.set(pathname, entry);
   return entry;
 };
+
+const LEGACY_BACKUP_DIRNAME = '.backup';
+const getLegacyBackupPathname = (pathname) => (
+  path.join(path.dirname(pathname), LEGACY_BACKUP_DIRNAME, `${path.parse(pathname).name}.v1.yml`)
+);
 
 const invalidateMockServerFile = (pathname) => {
   fileCache.delete(pathname);
@@ -108,12 +117,19 @@ const removeMockServerFileFromCache = (pathname) => {
 const writeMockServerFile = (entry) => {
   try {
     ensureDir(path.dirname(entry.pathname));
+
+    const backupPathname = getLegacyBackupPathname(entry.pathname);
+    if (entry.legacyContent !== undefined && !fs.existsSync(backupPathname)) {
+      ensureDir(path.dirname(backupPathname));
+      fs.writeFileSync(backupPathname, entry.legacyContent, 'utf8');
+    }
     fs.writeFileSync(entry.pathname, stringifyMockServer(entry.data, { format: 'yml' }), 'utf8');
   } catch (err) {
     fileCache.delete(entry.pathname);
     throw err;
   }
 
+  delete entry.legacyContent;
   fileCache.set(entry.pathname, entry);
   return entry.pathname;
 };
@@ -161,6 +177,17 @@ const getEntryByLocation = (location) => {
   }
 
   return readMockServerFile(resolveMockServerPathname(location.workspacePath, location.mockServerUid));
+};
+
+const isLegacyMockServerFile = (location) => {
+  try {
+    return getEntryByLocation(location).legacyContent !== undefined;
+  } catch (err) {
+    if (err.code === 'MOCK_SERVER_NOT_FOUND') {
+      return false;
+    }
+    throw err;
+  }
 };
 
 const listMockServers = (workspacePath, workspaceUid) => {
@@ -294,6 +321,12 @@ const deleteMockServer = (location) => {
   removeMockServerFileFromCache(entry.pathname);
   if (fs.existsSync(entry.pathname)) {
     fs.unlinkSync(entry.pathname);
+  }
+  const backupPathname = getLegacyBackupPathname(entry.pathname);
+  fs.rmSync(backupPathname, { force: true, maxRetries: 3, retryDelay: 100 });
+  const backupDir = path.dirname(backupPathname);
+  if (fs.existsSync(backupDir) && fs.readdirSync(backupDir).length === 0) {
+    fs.rmdirSync(backupDir);
   }
 
   return { mockServerUid: location.mockServerUid };
@@ -430,6 +463,7 @@ module.exports = {
   getMockServerFromFile,
   getMockServerUid,
   invalidateMockServerFile,
+  isLegacyMockServerFile,
   listMockResponses,
   listMockServers,
   removeMockServerFileFromCache,

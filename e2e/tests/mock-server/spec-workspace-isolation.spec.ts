@@ -38,14 +38,13 @@ const SPEC_FILENAME = 'openapi-comprehensive.yaml';
 const STALE_SPEC_SERVER = 'Stale Spec Mock';
 
 const buildStaleSpecMockYml = (specPath: string) => [
-  'mockserver: "2.0.0"',
   'info:',
   `  name: ${STALE_SPEC_SERVER}`,
-  '  type: mock',
-  'config:',
+  'mock:',
   '  port: 4599',
+  '  delay: 0',
   '  source:',
-  '    type: openapi',
+  '    type: spec',
   `    path: "${specPath.replace(/\\/g, '\\\\')}"`,
   'routes: []',
   ''

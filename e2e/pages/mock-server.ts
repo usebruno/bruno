@@ -58,6 +58,10 @@ export const buildMockServerLocators = (page: Page) => ({
   specOption: (name: string) => page.getByTestId('mock-server-spec-select').locator('option').filter({ hasText: name }),
   settingsBtn: () => page.getByTestId('mock-server-settings-btn'),
   sidebarItem: (name: string) => page.locator('.mock-server-item').filter({ hasText: name }),
+  sidebarItemActions: (name: string) =>
+    page.locator('.mock-server-item').filter({ hasText: name }).getByRole('button', { name: 'Mock server actions' }),
+  sidebarMenuItem: (label: string) => page.getByRole('menuitem', { name: label, exact: true }),
+  deleteModalConfirm: () => page.getByTestId('delete-mock-server-modal-submit-btn'),
   sidebarSection: () => page.locator('.sidebar-section').filter({ hasText: 'Mock Servers' }),
 
   routeSearch: () => page.getByTestId('mock-server-route-search'),
@@ -184,5 +188,17 @@ export const openMockServerSettings = async (page: Page, serverName: string) => 
     await openMockServerFromSidebar(page, serverName);
     await ms.settingsBtn().click();
     await ms.nameInput().waitFor({ state: 'visible', timeout: 10000 });
+  });
+};
+
+// Delete a mock server through its sidebar row menu and the confirmation modal.
+export const deleteMockServerFromSidebar = async (page: Page, serverName: string) => {
+  await test.step(`Delete mock server "${serverName}" from the sidebar`, async () => {
+    const ms = buildMockServerLocators(page);
+    await ms.sidebarItem(serverName).hover();
+    await ms.sidebarItemActions(serverName).click();
+    await ms.sidebarMenuItem('Delete').click();
+    await ms.deleteModalConfirm().click();
+    await ms.sidebarItem(serverName).waitFor({ state: 'detached', timeout: 10000 });
   });
 };

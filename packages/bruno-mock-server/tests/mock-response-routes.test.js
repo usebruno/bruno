@@ -63,6 +63,8 @@ describe('mock-response-routes', () => {
       '    graphql:',
       '      request: { url: /graphql, operationName: GetCart }',
       '      response: { status: 200 }',
+      '  - ~',
+      '  - just a string',
       ''
     ].join('\n'), 'utf8');
 

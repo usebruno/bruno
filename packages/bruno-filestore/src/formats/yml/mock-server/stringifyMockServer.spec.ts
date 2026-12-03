@@ -266,6 +266,27 @@ describe('stringifyMockServer', () => {
     expect(YAML.parse(stringifyMockServer(parseMockServer(JSON.stringify(file)))).routes[0].origin).toEqual(origin);
   });
 
+  it('writes back route entries that are not objects, and a `target` condition as `source`', () => {
+    const file = [
+      'mockserver: "2.0.0"',
+      'routes:',
+      '  - just a string',
+      '  - info: { name: Hand edited, type: http }',
+      '    http:',
+      '      request: { method: GET, url: / }',
+      '      response: { status: 200 }',
+      '    match:',
+      '      conditions:',
+      '        - { target: query, key: page, operator: eq, value: "2" }',
+      ''
+    ].join('\n');
+
+    const written = YAML.parse(stringifyMockServer(parseMockServer(file)));
+
+    expect(written.routes[0]).toBe('just a string');
+    expect(written.routes[1].match.conditions).toEqual([{ source: 'query', key: 'page', operator: 'eq', value: '2' }]);
+  });
+
   it('round-trips multiline json response bodies byte-safely', () => {
     const content = '{\n  "id": 1,\n  "name": "rex: \'good\' dog"\n}';
     const parsed = parseMockServer(stringifyMockServer({

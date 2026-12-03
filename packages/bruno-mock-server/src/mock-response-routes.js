@@ -37,7 +37,7 @@ const buildRouteMapFromMockResponses = ({ mockServerUid, workspacePath }) => {
   }
 
   for (const mockResponse of responses) {
-    if (mockResponse.raw) {
+    if (mockResponse.raw !== undefined) {
       continue;
     }
 

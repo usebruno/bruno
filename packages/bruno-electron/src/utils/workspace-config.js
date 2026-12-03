@@ -425,6 +425,16 @@ const addCollectionToWorkspaceGitignore = async (workspacePath, collectionPath) 
   await writeFile(gitignorePath, `${prefix}${GITIGNORE_MANAGED_BLOCK_START}\n${entry}\n${GITIGNORE_MANAGED_BLOCK_END}\n`);
 };
 
+const ensureWorkspaceGitignoreEntry = async (workspacePath, entry) => {
+  const gitignorePath = path.join(workspacePath, '.gitignore');
+  const existing = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : '';
+
+  if (existing.split(/\r\n|\r|\n/).some((line) => line.trim() === entry)) return;
+
+  const prefix = existing.length === 0 || existing.endsWith('\n') ? existing : existing + '\n';
+  await writeFile(gitignorePath, `${prefix}${entry}\n`);
+};
+
 const removeCollectionFromWorkspaceGitignore = async (workspacePath, collectionPath) => {
   const entry = getCollectionGitignoreEntry(workspacePath, collectionPath);
   if (!entry) return;
@@ -809,6 +819,7 @@ module.exports = {
   removeCollectionFromWorkspace,
   setCollectionGitRemote,
   clearCollectionGitRemote,
+  ensureWorkspaceGitignoreEntry,
   reorderWorkspaceCollections,
   getWorkspaceCollections,
   getUnopenableWorkspaceCollections,

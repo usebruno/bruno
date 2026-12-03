@@ -269,12 +269,49 @@ routes:
     expect((mockServer.routes[0] as BrunoHttpMockRoute).response.statusText).toBe('');
   });
 
+  it('keeps route entries that are not objects instead of dropping them', () => {
+    const mockServer = parseMockServer(`
+mockserver: "2.0.0"
+routes:
+  - just a string
+  - ~
+  - info: { name: Real, type: http }
+    http:
+      request: { method: GET, url: /real }
+      response: { status: 200 }
+`);
+
+    expect(mockServer.routes).toHaveLength(3);
+    expect(mockServer.routes[0]).toEqual({ name: 'Untitled Mock Response', raw: 'just a string' });
+    expect(mockServer.routes[1]).toEqual({ name: 'Untitled Mock Response', raw: null });
+    expect((mockServer.routes[2] as BrunoHttpMockRoute).request.url).toBe('/real');
+  });
+
+  it('reads a condition written with the v1 `target` key', () => {
+    const mockServer = parseMockServer(`
+mockserver: "2.0.0"
+routes:
+  - info: { name: Hand edited, type: http }
+    http:
+      request: { method: GET, url: / }
+      response: { status: 200 }
+    match:
+      conditions:
+        - { target: query, key: page, operator: eq, value: "2" }
+        - { source: header, target: query, key: x-a, operator: eq, value: b }
+`);
+
+    expect((mockServer.routes[0] as BrunoHttpMockRoute).rules.conditions).toEqual([
+      { target: 'query', key: 'page', operator: 'eq', value: '2' },
+      { target: 'header', key: 'x-a', operator: 'eq', value: 'b' }
+    ]);
+  });
+
   it('throws on non-object content', () => {
     expect(() => parseMockServer('- a\n- b\n')).toThrow('Invalid mock server file');
   });
 
   it.each([
-    ['missing', 'info:\n  name: Old\n', 'Unsupported mock server file format'],
     ['not a version string', 'mockserver: yes\n', 'Unsupported mock server file format'],
     ['an older major', 'mockserver: "1.0.0"\n', 'Unsupported mock server file format'],
     ['a newer major', 'mockserver: "3.0.0"\n', 'written by a newer version of Bruno']
