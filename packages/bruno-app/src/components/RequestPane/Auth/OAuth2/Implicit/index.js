@@ -162,20 +162,14 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
       <div className="flex items-center gap-4 w-full" key="input-use-system-browser">
         <label className="block min-w-[140px]"></label>
         <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={Boolean(useSystemBrowser)}
-            onChange={handleUseSystemBrowserToggle}
-            className="cursor-pointer"
-            disabled={readOnly}
-          />
-          <label
-            className={`block ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-            onClick={(e) => {
-              e.preventDefault();
-              handleUseSystemBrowserToggle({ target: { checked: !useSystemBrowser } });
-            }}
-          >
+          <label className={`flex items-center gap-2 ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+            <input
+              type="checkbox"
+              checked={Boolean(useSystemBrowser)}
+              onChange={handleUseSystemBrowserToggle}
+              className="cursor-pointer"
+              disabled={readOnly}
+            />
             Use system browser for OAuth
           </label>
         </div>
@@ -184,20 +178,14 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
         <div className="flex items-center gap-4 w-full" key="input-spawn-localhost-listener">
           <label className="block min-w-[140px]"></label>
           <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={Boolean(spawnLocalhostListener)}
-              onChange={handleSpawnLocalhostListenerToggle}
-              className="cursor-pointer"
-              disabled={readOnly}
-            />
-            <label
-              className={`block ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-              onClick={(e) => {
-                e.preventDefault();
-                handleSpawnLocalhostListenerToggle({ target: { checked: !spawnLocalhostListener } });
-              }}
-            >
+            <label className={`flex items-center gap-2 ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+              <input
+                type="checkbox"
+                checked={Boolean(spawnLocalhostListener)}
+                onChange={handleSpawnLocalhostListenerToggle}
+                className="cursor-pointer"
+                disabled={readOnly}
+              />
               Spawn localhost listener for callback
             </label>
           </div>
