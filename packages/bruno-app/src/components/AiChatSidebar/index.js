@@ -506,6 +506,25 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     }
   }, []);
 
+  const handleMessagesKeyDown = useCallback((e) => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    if (e.target !== el) return;
+
+    const { key } = e;
+    let direction = 0;
+    if (key === 'PageUp' || key === 'ArrowUp') direction = -1;
+    else if (key === 'PageDown' || key === 'ArrowDown') direction = 1;
+    else if (key === 'Home') direction = -1;
+    else if (key === 'End') direction = 1;
+    else if (key === ' ' || key === 'Spacebar') direction = e.shiftKey ? -1 : 1;
+    else return;
+
+    lastUserScrollRef.current = Date.now();
+    lastUserScrollDirectionRef.current = direction;
+    if (direction < 0) isNearBottomRef.current = false;
+  }, []);
+
   const handleMessagesUserScroll = useCallback((e) => {
     lastUserScrollRef.current = Date.now();
     const el = messagesContainerRef.current;
@@ -815,11 +834,11 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     const fullTimeline = buildMessageTimeline(content, activities);
 
     return (
-      <div key={`${activeTabUid}:${index}`} className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}>
+      <div key={`${activeTabUid}:${conversationId ?? 'new'}:${index}`} className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}>
         <div className="message-content">
           {isUser ? content : (
             <TypewriterMessage
-              id={`${activeTabUid}:${index}`}
+              id={`${activeTabUid}:${conversationId ?? 'new'}:${index}`}
               content={content}
               isStreaming={isStreaming}
               scrollRef={messagesContainerRef}
@@ -1043,9 +1062,11 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
         <div
           className="ai-sidebar-messages"
           ref={messagesContainerRef}
+          tabIndex={0}
           onScroll={handleMessagesScroll}
           onWheel={handleMessagesUserScroll}
           onTouchMove={handleMessagesUserScroll}
+          onKeyDown={handleMessagesKeyDown}
           onPointerDown={() => {
             pointerDownRef.current = true;
             const el = messagesContainerRef.current;
