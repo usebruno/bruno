@@ -249,10 +249,14 @@ const CollectionRow = ({ collection, searchText, openBulkMenu, children, isColle
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
-  useKeybinding('renameItem', () => {
+  const openRenameCollectionModal = () => {
     setShowRenameCollectionModal(true);
     return false;
-  }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
+  };
+
+  useKeybinding('renameItem', openRenameCollectionModal, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
+
+  useKeybinding('renameItemAlternate', openRenameCollectionModal, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('pasteItem', () => {
     handlePasteItem();
