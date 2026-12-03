@@ -2634,6 +2634,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           resolve();
         });
 
+        output.on('error', (err) => {
+          reject(err);
+        });
+
         archive.on('error', (err) => {
           reject(err);
         });
