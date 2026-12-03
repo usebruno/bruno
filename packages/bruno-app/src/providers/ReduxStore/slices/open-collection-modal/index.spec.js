@@ -3,7 +3,10 @@ import reducer, {
   showOpenCollectionPage,
   importLoadStarted,
   importLoadEnded,
+  importRequested,
+  importRequestTaken,
   hideOpenCollectionModal,
+  homePathLoaded,
   folderPickStarted,
   folderSearchStarted,
   folderSearchFinished,
@@ -24,6 +27,12 @@ import reducer, {
   myComputerCollectionsGone
 } from 'providers/ReduxStore/slices/open-collection-modal';
 import { DEFAULT_OPEN_COLLECTION_PAGE, OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
+import { normalizePath } from 'utils/common/path';
+
+jest.mock('utils/common/path', () => {
+  const actual = jest.requireActual('utils/common/path');
+  return { __esModule: true, ...actual, normalizePath: jest.fn(actual.normalizePath) };
+});
 
 const initialState = reducer(undefined, { type: 'init' });
 
@@ -45,6 +54,8 @@ describe('openCollectionModal slice', () => {
       lastPage: DEFAULT_OPEN_COLLECTION_PAGE,
       openingId: null,
       importLoadId: null,
+      importRequest: null,
+      homePath: null,
       chooseFolder: { status: 'idle', searchId: null, searchLabel: null, result: null },
       recents: { status: 'idle', loadId: null, items: [], error: null },
       myComputer: { status: 'idle', scanId: null, locations: null, collections: [], previousCollections: [], error: null }
@@ -139,6 +150,23 @@ describe('openCollectionModal slice', () => {
     expect(reducer(initialState, folderNoteDismissed())).toEqual(initialState);
   });
 
+  it.each([
+    ['showOpenCollectionPage', () => showOpenCollectionPage(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)],
+    ['folderNoteDismissed', () => folderNoteDismissed()]
+  ])('%s drops a found list without collections together with its note', (_name, action) => {
+    const emptyWorkspace = {
+      ...listResult,
+      collections: [],
+      note: { tone: 'info', text: 'team is a Bruno workspace, not a collection.', workspacePath: '/work/team' }
+    };
+    const found = applyActions([
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'team' }),
+      folderSearchFinished({ searchId: 'search-1', result: emptyWorkspace })
+    ]);
+
+    expect(reducer(found, action()).chooseFolder.result).toBeNull();
+  });
+
   describe('folderResultAddedToSearch', () => {
     const found = [
       folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),
@@ -196,6 +224,20 @@ describe('openCollectionModal slice', () => {
 
       expect(importLoadId([...loading, showOpenCollectionPage(OPEN_COLLECTION_PAGE.IMPORT)])).toBe('load-1');
       expect(importLoadId([...loading, showOpenCollectionPage(OPEN_COLLECTION_PAGE.RECENTS)])).toBeNull();
+    });
+  });
+
+  describe('importRequest', () => {
+    const files = [{ path: '/work/exports/openapi.yaml', name: 'openapi.yaml', format: 'openapi' }];
+    const importRequest = (actions) => applyActions([showOpenCollectionModal(OPEN_COLLECTION_PAGE.IMPORT), ...actions]).importRequest;
+
+    it('holds the files to import until the request is taken', () => {
+      expect(importRequest([importRequested({ files })])).toEqual({ files });
+      expect(importRequest([importRequested({ files }), importRequestTaken()])).toBeNull();
+    });
+
+    it('drops the request when the modal closes', () => {
+      expect(importRequest([importRequested({ files }), hideOpenCollectionModal()])).toBeNull();
     });
   });
 
@@ -274,6 +316,16 @@ describe('openCollectionModal slice', () => {
       expect(answered.locations).toEqual([withStatus('scanning')(workLocation), withStatus('scanning')(shopLocation)]);
     });
 
+    it('keeps the status the answer gives a location the scan never reads', () => {
+      const share = { id: '\\\\server\\share', path: '\\\\server\\share', kind: 'user' };
+      const answered = myComputer([
+        myComputerScanStarted('scan-1'),
+        myComputerLocationsReceived({ scanId: 'scan-1', locations: [workLocation, { ...share, status: 'idle' }] })
+      ]);
+
+      expect(answered.locations).toEqual([withStatus('scanning')(workLocation), withStatus('idle')(share)]);
+    });
+
     it('keeps the rows and locations on screen when a new scan starts, and starts its own rows empty', () => {
       expect(myComputer(secondScanStarted)).toEqual({
         status: 'scanning',
@@ -326,6 +378,37 @@ describe('openCollectionModal slice', () => {
       ]);
 
       expect(scanning.collections).toEqual([api, notes, orders]);
+    });
+
+    it('works out path keys only for the rows a batch adds, and keeps the earlier rows as they are', () => {
+      const [freshApi, freshOrders, freshNotes] = [api, orders, notes].map((row) => ({ ...row }));
+      const scanning = scannedModal([myComputerScanStarted('scan-1'), myComputerCollectionsFound({ scanId: 'scan-1', collections: [freshApi, freshOrders] })]);
+      normalizePath.mockClear();
+
+      const next = reducer(scanning, myComputerCollectionsFound({ scanId: 'scan-1', collections: [freshNotes] }));
+
+      expect(next.myComputer.collections).toEqual([freshApi, freshOrders, freshNotes]);
+      expect(next.myComputer.collections[0]).toBe(scanning.myComputer.collections[0]);
+      expect(normalizePath).toHaveBeenCalledTimes(1);
+    });
+
+    it('carries the rows over to a new scan without working out their path keys again', () => {
+      const scanned = scannedModal(firstScan);
+      normalizePath.mockClear();
+
+      const restarted = reducer(scanned, myComputerScanStarted('scan-2'));
+
+      expect(restarted.myComputer.previousCollections).toEqual([api, orders, notes]);
+      expect(normalizePath).not.toHaveBeenCalled();
+    });
+
+    it('keeps the same empty list of earlier rows when a first scan finishes', () => {
+      const scanning = scannedModal(firstScan.slice(0, -1));
+
+      const finished = reducer(scanning, firstScan[firstScan.length - 1]);
+
+      expect(finished.myComputer.status).toBe('done');
+      expect(finished.myComputer.previousCollections).toBe(scanning.myComputer.previousCollections);
     });
 
     it('ignores collections from a scan that is no longer the current one', () => {
@@ -444,5 +527,15 @@ describe('openCollectionModal slice', () => {
     ]);
 
     expect(reducer(busy, hideOpenCollectionModal())).toEqual(initialState);
+  });
+
+  it('keeps the home folder when the modal closes', () => {
+    const closed = applyActions([
+      showOpenCollectionModal(OPEN_COLLECTION_PAGE.RECENTS),
+      homePathLoaded('/Users/me'),
+      hideOpenCollectionModal()
+    ]);
+
+    expect(closed).toEqual({ ...initialState, lastPage: OPEN_COLLECTION_PAGE.RECENTS, homePath: '/Users/me' });
   });
 });
