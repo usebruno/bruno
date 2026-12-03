@@ -201,6 +201,26 @@ export const setEnvironmentVariableValue = async (page: Page, name: string, valu
 };
 
 /**
+ * Set the description of an existing environment variable row. The row must already be on the
+ * active tab.
+ * @param page - The page object
+ * @param name - The name of the row to fill
+ * @param description - The description to type
+ * @returns void
+ */
+export const setEnvironmentVariableDescription = async (page: Page, name: string, description: string) => {
+  await test.step(`Set environment variable "${name}" description to "${description}"`, async () => {
+    const editor = buildLocators(page).environment.varRowDescriptionEditor(name);
+    await scrollEnvironmentTableTo(page, editor);
+    await editor.scrollIntoViewIfNeeded();
+    await editor.click({ position: { x: 5, y: 5 } });
+    await expect(editor).toHaveClass(/CodeMirror-focused/);
+    await page.keyboard.type(description);
+    await expect(editor).toContainText(description);
+  });
+};
+
+/**
  * Uncheck the enabled checkbox of an environment variable row. The row must already be on the
  * active tab.
  * @param page - The page object
