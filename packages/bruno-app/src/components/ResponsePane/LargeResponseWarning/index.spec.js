@@ -20,7 +20,7 @@ const loadedItem = {
 const storedItem = {
   pathname: '/collections/demo/req.bru',
   requestSent: { url: 'https://example.com/report' },
-  response: { headers: {}, data: null, dataBuffer: null, size: RESPONSE_SIZE, storedRequestUid: 'run-1' }
+  response: { headers: {}, data: null, dataBuffer: null, size: RESPONSE_SIZE, isBodyHeldBack: true, storedIn: 'runner', storedRequestUid: 'run-1' }
 };
 
 const renderWarning = (props) => render(
@@ -45,15 +45,22 @@ describe('LargeResponseWarning', () => {
   });
 
   it('lets a renderable response be viewed, copied and downloaded', () => {
-    renderWarning({ item: loadedItem, responseSize: RESPONSE_SIZE, isDownloadOnly: false });
+    renderWarning({ item: loadedItem, responseSize: RESPONSE_SIZE });
 
     expect(button('view')).toBeEnabled();
     expect(button('copy')).toBeEnabled();
     expect(button('download')).toBeEnabled();
   });
 
-  it('only offers the download when the response is download-only', () => {
-    renderWarning({ item: storedItem, responseSize: RESPONSE_SIZE, isDownloadOnly: true });
+  it('only offers the download above the preview size cap, even when the body is loaded', () => {
+    renderWarning({ item: loadedItem, responseSize: 501 * 1024 * 1024 });
+
+    expect(button('view')).toBeDisabled();
+    expect(button('download')).toBeEnabled();
+  });
+
+  it('only offers the download when main held the body back', () => {
+    renderWarning({ item: storedItem, responseSize: RESPONSE_SIZE });
 
     expect(button('view')).toBeDisabled();
     expect(button('copy')).toBeDisabled();
@@ -61,7 +68,7 @@ describe('LargeResponseWarning', () => {
   });
 
   it('downloads a body kept in main by passing the response to the save handler', async () => {
-    renderWarning({ item: storedItem, responseSize: RESPONSE_SIZE, isDownloadOnly: true });
+    renderWarning({ item: storedItem, responseSize: RESPONSE_SIZE });
 
     fireEvent.click(button('download'));
 
@@ -75,14 +82,14 @@ describe('LargeResponseWarning', () => {
   });
 
   it('cannot download a response with neither a body nor a stored copy', () => {
-    renderWarning({ item: { ...storedItem, response: { ...storedItem.response, storedRequestUid: undefined } }, responseSize: RESPONSE_SIZE, isDownloadOnly: true });
+    renderWarning({ item: { ...storedItem, response: { ...storedItem.response, storedRequestUid: undefined } }, responseSize: RESPONSE_SIZE });
 
     expect(button('download')).toBeDisabled();
   });
 
   it('surfaces a save failure from main', async () => {
     invoke.mockRejectedValue({ error: { message: 'disk full' } });
-    renderWarning({ item: storedItem, responseSize: RESPONSE_SIZE, isDownloadOnly: true });
+    renderWarning({ item: storedItem, responseSize: RESPONSE_SIZE });
 
     fireEvent.click(button('download'));
 
