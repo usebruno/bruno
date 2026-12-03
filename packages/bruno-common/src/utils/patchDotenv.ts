@@ -1,6 +1,6 @@
 import { DotenvVariable, serializeDotenvValue } from './jsonToDotenv';
 
-const LINE = /(?:^|^)(\s*)((?:export\s+)?)([\w.-]+)((?:\s*=\s*?|:\s+?))(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/mg;
+const DOTENV_ENTRY_REGEX = /(?:^|^)(\s*)((?:export\s+)?)([\w.-]+)((?:\s*=\s*?|:\s+?))(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/mg;
 
 const QUOTES = ['\'', '"', '`'];
 
@@ -29,7 +29,7 @@ const parseDotenvValue = (rawValue: string): string => {
 
 const findEntries = (content: string): DotenvEntry[] => {
   const entries: DotenvEntry[] = [];
-  const regex = new RegExp(LINE.source, LINE.flags);
+  const regex = new RegExp(DOTENV_ENTRY_REGEX.source, DOTENV_ENTRY_REGEX.flags);
   let match;
 
   while ((match = regex.exec(content)) !== null) {
