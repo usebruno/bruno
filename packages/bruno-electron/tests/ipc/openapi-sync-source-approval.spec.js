@@ -177,6 +177,29 @@ describe('OpenAPI sync source approval', () => {
     expect(requests).toEqual([]);
   });
 
+  it('refuses a settings save that would keep the shown source after the collection file switched to another', async () => {
+    writeCollection(collectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath });
+    const shown = getOpenApiSyncSourceState({ collectionPath }).source;
+    const swapped = sourceUrl.replace('openapi.json', 'swapped.json');
+    writeCollection(collectionPath, { sourceUrl: swapped });
+
+    expect(() => approveOpenApiSyncSource({ collectionPath, sourceUrl, expectedSource: shown })).toThrow(/changed since it was shown/);
+    expect((await fetchFromSource(swapped)).errorCode).toBe('SOURCE_NOT_APPROVED');
+  });
+
+  it('approves a new source typed in settings while the collection file still has the shown one', () => {
+    writeCollection(collectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath });
+    const shown = getOpenApiSyncSourceState({ collectionPath }).source;
+    const typed = sourceUrl.replace('openapi.json', 'typed.json');
+
+    approveOpenApiSyncSource({ collectionPath, sourceUrl: typed, expectedSource: shown });
+
+    writeCollection(collectionPath, { sourceUrl: typed });
+    expect(getOpenApiSyncSourceState({ collectionPath })).toMatchObject({ status: 'approved', source: typed });
+  });
+
   it('approves the source the banner showed when it has not changed, with the interval limited to the offered options', () => {
     writeCollection(collectionPath, { sourceUrl });
     const shown = getOpenApiSyncSourceState({ collectionPath }).source;

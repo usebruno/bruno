@@ -30,14 +30,15 @@ const requireShownSource = (sourceKey, expectedSource) => {
   }
 };
 
-// `sourceUrl` comes only from the Connect form, before the typed source is saved.
+// `sourceUrl` comes from Connect or Settings, before the typed source is saved to the collection file.
 const approveOpenApiSyncSource = ({ collectionPath, sourceUrl, expectedSource, autoCheck, autoCheckInterval } = {}) => {
   requireCollectionPath(collectionPath);
+  const { sourceKey: currentSourceKey } = currentSourceArgs(collectionPath);
+  requireShownSource(currentSourceKey, expectedSource);
   const { sourceKey } = sourceApprovalArgs(collectionPath, sourceUrl);
   if (!sourceKey) {
     throw new Error('This collection has no sync source to approve');
   }
-  requireShownSource(sourceKey, expectedSource);
   approveSource({ collectionPath, sourceKey, autoCheck, autoCheckInterval });
   return getOpenApiSyncSourceState({ collectionPath });
 };
