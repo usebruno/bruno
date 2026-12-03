@@ -582,15 +582,23 @@ const isEnvironmentFilePath = (pathname) => {
   return path.basename(path.dirname(pathname)) === 'environments';
 };
 
+// Whether `pathname` is a case where chmod expresses the intended restriction.
+// No-op on Windows: POSIX permission bits don't carry the same meaning there, and
+// chmod can't be used to express an equivalent ACL restriction. No-op on a symlink:
+// chmod follows links, so chmod-ing a symlinked environment file would restrict
+// whatever file it points at instead — in a shared/cloned collection, that can be
+// a path outside the collection the user never meant to touch.
+const canSecureEnvironmentFile = (pathname) => {
+  return !isWindowsOS() && isEnvironmentFilePath(pathname) && !isSymbolicLink(pathname);
+};
+
 // Restricts an environment file to owner-only read/write so other local accounts
 // on the same machine can't read credentials stored in it (see usebruno/bruno#2016).
-// No-op on Windows: POSIX permission bits don't carry the same meaning there, and
-// chmod can't be used to express an equivalent ACL restriction.
 // A chmod failure is logged, not thrown: the file content has already been written
 // at this point, so surfacing the error here would just report-and-fail the write
 // without undoing the fact that the data is already on disk.
 const restrictEnvironmentFilePermissions = (pathname) => {
-  if (isWindowsOS() || !isEnvironmentFilePath(pathname)) {
+  if (!canSecureEnvironmentFile(pathname)) {
     return;
   }
 
@@ -606,7 +614,13 @@ async function safeWriteFile(filePath, data, options) {
 
   try {
     const fsExtra = require('fs-extra');
-    fsExtra.outputFileSync(safePath, data, options);
+    // `mode` is only honored by the underlying `open()` call when it creates the file,
+    // so a brand-new environment file never exists at the OS-default (world-readable)
+    // mode even for the instant between the write and the chmod below. The chmod still
+    // runs unconditionally to cover the case where the file already existed — `mode` is
+    // silently ignored by `open()` then.
+    const writeOptions = canSecureEnvironmentFile(safePath) ? { ...options, mode: ENVIRONMENT_FILE_MODE } : options;
+    fsExtra.outputFileSync(safePath, data, writeOptions);
     restrictEnvironmentFilePermissions(safePath);
   } catch (err) {
     console.error(`Error writing file at ${safePath}:`, err);
@@ -616,7 +630,8 @@ async function safeWriteFile(filePath, data, options) {
 
 function safeWriteFileSync(filePath, data) {
   const safePath = getSafePathToWrite(filePath);
-  fs.writeFileSync(safePath, data);
+  const writeOptions = canSecureEnvironmentFile(safePath) ? { mode: ENVIRONMENT_FILE_MODE } : undefined;
+  fs.writeFileSync(safePath, data, writeOptions);
   restrictEnvironmentFilePermissions(safePath);
 }
 

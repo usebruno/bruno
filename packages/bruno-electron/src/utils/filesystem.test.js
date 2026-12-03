@@ -297,6 +297,19 @@ describe('restrictEnvironmentFilePermissions', () => {
     const missing = path.join(workDir, 'environments', 'missing.bru');
     expect(() => restrictEnvironmentFilePermissions(missing)).not.toThrow();
   });
+
+  testOnPosix('does not chmod through a symlink — the link target keeps its own permissions', async () => {
+    const envDir = path.join(workDir, 'environments');
+    await fs.ensureDir(envDir);
+    const target = path.join(workDir, 'outside-the-collection.txt');
+    await fs.writeFile(target, 'not an environment file', { mode: 0o644 });
+    const envFile = path.join(envDir, 'linked.bru');
+    fs.symlinkSync(target, envFile);
+
+    restrictEnvironmentFilePermissions(envFile);
+
+    expect(modeOf(target)).toBe(0o644);
+  });
 });
 
 describe('safeWriteFileSync / safeWriteFile and environment permissions', () => {
@@ -352,5 +365,58 @@ describe('safeWriteFileSync / safeWriteFile and environment permissions', () => 
     await safeWriteFile(envFile, 'vars {\n  apiKey: rotated\n}');
 
     expect(modeOf(envFile)).toBe(ENVIRONMENT_FILE_MODE);
+  });
+
+  testOnPosix('safeWriteFileSync creates a new environment file with mode 600 already set, not applied after the fact', async () => {
+    const envDir = path.join(workDir, 'environments');
+    await fs.ensureDir(envDir);
+    const envFile = path.join(envDir, 'prod.bru');
+    const writeFileSyncSpy = jest.spyOn(fs, 'writeFileSync');
+
+    safeWriteFileSync(envFile, 'vars {\n  apiKey: secret\n}');
+
+    // `mode` only takes effect on the call that creates the file — this is what
+    // closes the window where a brand-new environment file would otherwise exist
+    // at the OS-default (world-readable) permissions for even an instant.
+    expect(writeFileSyncSpy).toHaveBeenCalledWith(envFile, expect.anything(), { mode: ENVIRONMENT_FILE_MODE });
+    writeFileSyncSpy.mockRestore();
+  });
+
+  testOnPosix('safeWriteFile creates a new environment file with mode 600 already set, not applied after the fact', async () => {
+    const envFile = path.join(workDir, 'environments', 'staging.yml');
+    const fsExtra = require('fs-extra');
+    const outputFileSyncSpy = jest.spyOn(fsExtra, 'outputFileSync');
+
+    await safeWriteFile(envFile, 'vars:\n  apiKey: secret\n');
+
+    expect(outputFileSyncSpy).toHaveBeenCalledWith(envFile, expect.anything(), expect.objectContaining({ mode: ENVIRONMENT_FILE_MODE }));
+    outputFileSyncSpy.mockRestore();
+  });
+
+  testOnPosix('does not create the file with a restrictive mode, or chmod it, for a non-environment write', async () => {
+    const requestFile = path.join(workDir, 'login.bru');
+    const writeFileSyncSpy = jest.spyOn(fs, 'writeFileSync');
+
+    safeWriteFileSync(requestFile, 'meta {}');
+
+    expect(writeFileSyncSpy).toHaveBeenCalledWith(requestFile, expect.anything(), undefined);
+    writeFileSyncSpy.mockRestore();
+  });
+
+  testOnPosix('writing through a symlinked environment file updates the link target but leaves its permissions alone', async () => {
+    const envDir = path.join(workDir, 'environments');
+    await fs.ensureDir(envDir);
+    const target = path.join(workDir, 'outside-the-collection.txt');
+    await fs.writeFile(target, 'original content', { mode: 0o644 });
+    const envFile = path.join(envDir, 'linked.bru');
+    fs.symlinkSync(target, envFile);
+
+    safeWriteFileSync(envFile, 'vars { apiKey: secret }');
+
+    // The write follows the link (pre-existing fs behavior) — content lands on the
+    // target — but the new chmod step must not force that target to 600, since it
+    // is a file outside the collection the fix has no business restricting.
+    expect(fs.readFileSync(target, 'utf8')).toBe('vars { apiKey: secret }');
+    expect(modeOf(target)).toBe(0o644);
   });
 });
