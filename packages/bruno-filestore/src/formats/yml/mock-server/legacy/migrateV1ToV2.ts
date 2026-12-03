@@ -51,23 +51,14 @@ const migrateRoute = (route: unknown) => {
   };
 };
 
-const routeShapes = (doc: UnknownRecord) => {
-  const routes = Array.isArray(doc.routes) ? doc.routes.map(asRecord) : [];
-  return {
-    hasV2Routes: routes.some(({ info, http, graphql }) => isPlainObject(info) || http !== undefined || graphql !== undefined),
-    hasV1Routes: routes.some(({ name, request, response, rules, copiedFrom }) => (
-      [name, request, response, rules, copiedFrom].some((value) => value !== undefined)
-    ))
-  };
-};
-
 export const isMockServerV1 = (doc: UnknownRecord) => {
-  if (doc.mockserver !== undefined) {
-    return false;
-  }
+  const routes = Array.isArray(doc.routes) ? doc.routes.map(asRecord) : [];
+  const hasV2Routes = routes.some(({ info, http, graphql }) => isPlainObject(info) || http !== undefined || graphql !== undefined);
+  const hasV1Routes = routes.some(({ name, request, response, rules, copiedFrom }) => (
+    [name, request, response, rules, copiedFrom].some((value) => value !== undefined)
+  ));
 
-  const { hasV2Routes, hasV1Routes } = routeShapes(doc);
-  return !hasV2Routes && (hasV1Routes || isPlainObject(doc.mock));
+  return doc.mockserver === undefined && !hasV2Routes && (hasV1Routes || isPlainObject(doc.mock));
 };
 
 const migrateV1ToV2 = (doc: UnknownRecord) => {

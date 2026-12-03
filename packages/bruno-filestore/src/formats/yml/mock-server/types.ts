@@ -1,133 +1,37 @@
 import type { Description } from '@opencollection/types/common/description';
-import type {
-  HttpRequestHeader,
-  HttpRequestParam,
-  HttpRequestBody
-} from '@opencollection/types/requests/http';
-
-export interface MockServerInfo {
-  name: string;
-  summary?: string;
-  version?: string;
-  type: 'mock';
-}
-
-export interface OpenCollectionSource {
-  type: 'opencollection';
-  path: string;
-}
-
-export interface OpenApiFileSource {
-  type: 'openapi';
-  path: string;
-}
-
-export interface OpenApiUrlSource {
-  type: 'openapi';
-  url: string;
-}
-
-export type OpenApiSource = OpenApiFileSource | OpenApiUrlSource;
-
-export type MockServerSource = OpenCollectionSource | OpenApiSource;
-
-export interface MockServerConfig {
-  port: number;
-  delay?: number;
-  source?: MockServerSource;
-}
-
-export interface MockMatchCondition {
-  source: string;
-  key?: string;
-  operator: string;
-  value?: string;
-}
-
-export interface MockMatch {
-  operation?: 'all' | 'any';
-  conditions: MockMatchCondition[];
-}
-
-export interface OpenCollectionOrigin {
-  type: 'opencollection';
-  request: string;
-  example?: string;
-}
-
-export interface OpenApiOrigin {
-  type: 'openapi';
-  operationId?: string;
-  path?: string;
-  method?: string;
-  response?: string;
-  example?: string;
-}
-
-export type MockOrigin = OpenCollectionOrigin | OpenApiOrigin;
-
-export interface HttpRouteInfo {
-  name: string;
-  description?: Description;
-  type: 'http';
-}
-
-export interface HttpRouteRequest {
-  method: string;
-  url: string;
-  headers?: HttpRequestHeader[];
-  params?: HttpRequestParam[];
-  body?: HttpRequestBody;
-}
-
-export interface HttpRouteResponseBody {
-  type: string;
-  data: string;
-}
-
-export interface HttpRouteResponseHeader {
-  name: string;
-  value: string;
-  disabled?: boolean;
-}
-
-export interface HttpRouteResponse {
-  status: number;
-  statusText?: string;
-  headers?: HttpRouteResponseHeader[];
-  body?: HttpRouteResponseBody;
-}
-
-export interface HttpRouteDetails {
-  request: HttpRouteRequest;
-  response: HttpRouteResponse;
-}
+import type { HttpRequestHeader, HttpRequestParam, HttpRequestBody } from '@opencollection/types/requests/http';
 
 export interface HttpRoute {
-  info: HttpRouteInfo;
-  http: HttpRouteDetails;
-  match?: MockMatch;
-  origin?: MockOrigin;
+  info: { name: string; description?: Description; type: 'http' };
+  http: {
+    request: {
+      method: string;
+      url: string;
+      headers?: HttpRequestHeader[];
+      params?: HttpRequestParam[];
+      body?: HttpRequestBody;
+    };
+    response: {
+      status: number;
+      statusText?: string;
+      headers?: { name: string; value: string; disabled?: boolean }[];
+      body?: { type: string; data: string };
+    };
+  };
+  match?: {
+    operation?: 'all' | 'any';
+    conditions: { source: string; key?: string; operator: string; value?: string }[];
+  };
+  origin?: Record<string, unknown>;
   docs?: string;
 }
 
-export type MockRoute = HttpRoute | unknown;
-
 export interface MockServerFile {
   mockserver: string;
-  info: MockServerInfo;
-  config: MockServerConfig;
-  routes?: MockRoute[];
+  info: { name: string; summary?: string; version?: string; type: 'mock' };
+  config: { port: number; delay?: number; source?: unknown };
+  routes?: unknown[];
   extensions?: Record<string, unknown>;
-}
-
-export type BrunoMockOrigin = MockOrigin;
-
-export interface BrunoMockRuleCondition {
-  target: string;
-  key: string;
-  operator: string;
-  value: string;
 }
 
 export interface BrunoHttpMockRoute {
@@ -153,9 +57,9 @@ export interface BrunoHttpMockRoute {
   };
   rules: {
     operator: 'AND' | 'OR';
-    conditions: BrunoMockRuleCondition[];
+    conditions: { target: string; key: string; operator: string; value: string }[];
   };
-  origin?: BrunoMockOrigin;
+  origin?: Record<string, unknown>;
 }
 
 export interface BrunoUnsupportedMockRoute {
@@ -167,8 +71,7 @@ export interface BrunoUnsupportedMockRoute {
 export type BrunoMockRoute = BrunoHttpMockRoute | BrunoUnsupportedMockRoute;
 
 export type BrunoMockServerSource
-  = | { type: 'collection'; path: string }
-    | { type: 'spec'; path: string }
+  = | { type: 'collection' | 'spec'; path: string }
     | { type: 'unsupported'; raw: Record<string, unknown> };
 
 export interface BrunoMockServer {

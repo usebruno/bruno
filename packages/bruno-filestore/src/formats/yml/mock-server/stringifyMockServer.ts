@@ -3,40 +3,21 @@ import { isNonEmptyString } from '../../../utils';
 import { toOpenCollectionHttpHeaders } from '../common/headers';
 import { toOpenCollectionParams } from '../common/params';
 import { toOpenCollectionBody } from '../common/body';
-import type {
-  BrunoHttpMockRoute,
-  BrunoMockRoute,
-  BrunoMockServer,
-  BrunoMockServerSource,
-  HttpRoute,
-  MockMatch,
-  MockOrigin,
-  MockRoute,
-  MockServerFile,
-  MockServerSource
-} from './types';
+import type { BrunoHttpMockRoute, BrunoMockRoute, BrunoMockServer, BrunoMockServerSource, HttpRoute, MockServerFile } from './types';
 
-const MOCK_SERVER_FORMAT_VERSION = '2.0.0';
-
-const toFileSource = (source: BrunoMockServerSource | null): MockServerSource | undefined => {
+const toFileSource = (source: BrunoMockServerSource | null): MockServerFile['config']['source'] => {
   if (!source) {
     return undefined;
   }
 
   if (source.type === 'unsupported') {
-    return source.raw as unknown as MockServerSource;
+    return source.raw;
   }
 
-  if (!source.path) {
-    return undefined;
-  }
-
-  return source.type === 'collection'
-    ? { type: 'opencollection', path: source.path }
-    : { type: 'openapi', path: source.path };
+  return { type: source.type === 'collection' ? 'opencollection' : 'openapi', path: source.path };
 };
 
-const toFileMatch = (rules: BrunoHttpMockRoute['rules'] | undefined): MockMatch | undefined => {
+const toFileMatch = (rules: BrunoHttpMockRoute['rules'] | undefined): HttpRoute['match'] => {
   const conditions = (rules?.conditions || []).filter((condition) => isNonEmptyString(condition.target));
 
   if (!conditions.length) {
@@ -117,7 +98,7 @@ const toFileHttpRoute = (route: BrunoHttpMockRoute): HttpRoute => {
   }
 
   if (route.origin) {
-    fileRoute.origin = route.origin as MockOrigin;
+    fileRoute.origin = route.origin;
   }
 
   if (isNonEmptyString(route.docs)) {
@@ -127,48 +108,41 @@ const toFileHttpRoute = (route: BrunoHttpMockRoute): HttpRoute => {
   return fileRoute;
 };
 
-const toFileRoute = (route: BrunoMockRoute): MockRoute => (
-  'raw' in route ? route.raw : toFileHttpRoute(route)
-);
+const toFileRoute = (route: BrunoMockRoute): unknown => ('raw' in route ? route.raw : toFileHttpRoute(route));
 
 const stringifyMockServer = (mockServer: BrunoMockServer): string => {
-  try {
-    const file: MockServerFile = {
-      mockserver: MOCK_SERVER_FORMAT_VERSION,
-      info: {
-        name: mockServer.name && mockServer.name.trim().length ? mockServer.name : 'Mock Server',
-        ...(isNonEmptyString(mockServer.summary) ? { summary: mockServer.summary } : {}),
-        ...(isNonEmptyString(mockServer.version) ? { version: mockServer.version } : {}),
-        type: 'mock'
-      },
-      config: {
-        port: Number(mockServer.port) || 4000
-      }
-    };
-
-    const delay = Number(mockServer.delay);
-    if (delay > 0) {
-      file.config.delay = delay;
+  const file: MockServerFile = {
+    mockserver: '2.0.0',
+    info: {
+      name: mockServer.name && mockServer.name.trim().length ? mockServer.name : 'Mock Server',
+      ...(isNonEmptyString(mockServer.summary) ? { summary: mockServer.summary } : {}),
+      ...(isNonEmptyString(mockServer.version) ? { version: mockServer.version } : {}),
+      type: 'mock'
+    },
+    config: {
+      port: Number(mockServer.port) || 4000
     }
+  };
 
-    const source = toFileSource(mockServer.source);
-    if (source) {
-      file.config.source = source;
-    }
-
-    if (mockServer.routes?.length) {
-      file.routes = mockServer.routes.map(toFileRoute);
-    }
-
-    if (mockServer.extensions && Object.keys(mockServer.extensions).length) {
-      file.extensions = mockServer.extensions;
-    }
-
-    return stringifyYml(file);
-  } catch (error) {
-    console.error('Error stringifying mock server:', error);
-    throw error;
+  const delay = Number(mockServer.delay);
+  if (delay > 0) {
+    file.config.delay = delay;
   }
+
+  const source = toFileSource(mockServer.source);
+  if (source) {
+    file.config.source = source;
+  }
+
+  if (mockServer.routes?.length) {
+    file.routes = mockServer.routes.map(toFileRoute);
+  }
+
+  if (mockServer.extensions && Object.keys(mockServer.extensions).length) {
+    file.extensions = mockServer.extensions;
+  }
+
+  return stringifyYml(file);
 };
 
 export default stringifyMockServer;

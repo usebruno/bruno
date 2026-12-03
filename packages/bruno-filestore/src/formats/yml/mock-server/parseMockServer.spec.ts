@@ -195,7 +195,7 @@ config:
     ] satisfies BrunoUnsupportedMockRoute[]);
   });
 
-  it('parses an openapi origin and stringifies its response status', () => {
+  it('keeps an origin exactly as written', () => {
     const mockServer = parseMockServer(`
 mockserver: "2.0.0"
 routes:
@@ -210,28 +210,7 @@ routes:
       response: 404
 `);
 
-    expect((mockServer.routes[0] as BrunoHttpMockRoute).origin).toEqual({
-      type: 'openapi',
-      path: '/users/{id}',
-      method: 'GET',
-      response: '404'
-    });
-  });
-
-  it('drops an opencollection origin without a request path', () => {
-    const mockServer = parseMockServer(`
-mockserver: "2.0.0"
-routes:
-  - info: { name: Orphan, type: http }
-    http:
-      request: { method: GET, url: / }
-      response: { status: 200 }
-    origin:
-      type: opencollection
-      example: Success
-`);
-
-    expect((mockServer.routes[0] as BrunoHttpMockRoute).origin).toBeUndefined();
+    expect((mockServer.routes[0] as BrunoHttpMockRoute).origin).toEqual({ type: 'openapi', path: '/users/{id}', method: 'GET', response: 404 });
   });
 
   it('normalizes legacy operator aliases', () => {

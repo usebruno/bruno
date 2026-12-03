@@ -5,13 +5,7 @@ import { toBrunoHttpHeaders } from '../common/headers';
 import { toBrunoParams } from '../common/params';
 import { toBrunoBody } from '../common/body';
 import migrateV1ToV2, { isMockServerV1 } from './legacy/migrateV1ToV2';
-import type {
-  BrunoHttpMockRoute,
-  BrunoMockOrigin,
-  BrunoMockRoute,
-  BrunoMockServer,
-  BrunoMockServerSource
-} from './types';
+import type { BrunoHttpMockRoute, BrunoMockRoute, BrunoMockServer, BrunoMockServerSource } from './types';
 
 const LEGACY_OPERATOR_ALIASES: Record<string, string> = {
   regex: 'matches',
@@ -21,18 +15,6 @@ const LEGACY_OPERATOR_ALIASES: Record<string, string> = {
 type UnknownRecord = Record<string, any>;
 
 const asRecord = (value: unknown): UnknownRecord => (isPlainObject(value) ? (value as UnknownRecord) : {});
-
-const emptyRequestBody = () => ({
-  mode: 'none',
-  json: null,
-  text: null,
-  xml: null,
-  sparql: null,
-  formUrlEncoded: null,
-  multipartForm: null,
-  graphql: null,
-  file: null
-});
 
 const assertSupportedFormatVersion = (version: unknown): number => {
   const [major, minor] = isNonEmptyString(version) ? version.split('.').map(Number) : [NaN, NaN];
@@ -72,38 +54,6 @@ const toBrunoDescription = (description: unknown): string => (
   typeof description === 'string' ? description : ensureString(asRecord(description).content)
 );
 
-const toBrunoOrigin = (origin: unknown): BrunoMockOrigin | undefined => {
-  if (!isPlainObject(origin)) {
-    return undefined;
-  }
-
-  const { type, request, example, operationId, path, method, response } = origin as UnknownRecord;
-
-  if (type === 'opencollection') {
-    if (!isNonEmptyString(request)) {
-      return undefined;
-    }
-
-    return {
-      type,
-      request,
-      ...(isNonEmptyString(example) ? { example } : {})
-    };
-  }
-
-  if (type === 'openapi') {
-    return {
-      type,
-      ...(isNonEmptyString(operationId) ? { operationId } : {}),
-      ...(isNonEmptyString(path) ? { path } : {}),
-      ...(isNonEmptyString(method) ? { method } : {}),
-      ...(response !== undefined && response !== null && String(response).length ? { response: String(response) } : {}),
-      ...(isNonEmptyString(example) ? { example } : {})
-    };
-  }
-  return origin as BrunoMockOrigin;
-};
-
 const toBrunoRules = (match: unknown): BrunoHttpMockRoute['rules'] => {
   const { operation, conditions } = asRecord(match);
 
@@ -142,7 +92,7 @@ const toBrunoHttpRoute = (route: UnknownRecord): BrunoHttpMockRoute => {
       method: ensureString(req.method, 'GET'),
       headers: toBrunoHttpHeaders(req.headers) || [],
       params: toBrunoParams(req.params) || [],
-      body: toBrunoBody(req.body) || emptyRequestBody()
+      body: toBrunoBody(req.body)
     },
     response: {
       status: responseStatus,
@@ -156,9 +106,8 @@ const toBrunoHttpRoute = (route: UnknownRecord): BrunoHttpMockRoute => {
     rules: toBrunoRules(route.match)
   };
 
-  const origin = toBrunoOrigin(route.origin);
-  if (origin) {
-    brunoRoute.origin = origin;
+  if (isPlainObject(route.origin)) {
+    brunoRoute.origin = route.origin;
   }
 
   if (isNonEmptyString(route.docs)) {
@@ -195,15 +144,12 @@ const hasWellFormedHttpParts = (route: UnknownRecord) => {
     && isOptionalObjectList(asRecord(match).conditions);
 };
 
-const toBrunoMockRoute = (route: UnknownRecord): BrunoMockRoute => {
-  if (isHttpRoute(route) && hasWellFormedHttpParts(route)) {
-    return toBrunoHttpRoute(route);
+const toBrunoMockRoute = (route: unknown): BrunoMockRoute => {
+  if (isPlainObject(route) && isHttpRoute(route as UnknownRecord) && hasWellFormedHttpParts(route as UnknownRecord)) {
+    return toBrunoHttpRoute(route as UnknownRecord);
   }
 
-  return {
-    name: ensureString(asRecord(route.info).name, 'Untitled Mock Response'),
-    raw: route
-  };
+  return { name: ensureString(asRecord(asRecord(route).info).name, 'Untitled Mock Response'), raw: route };
 };
 
 const parseMockServer = (content: string): BrunoMockServer => {
@@ -228,12 +174,7 @@ const parseMockServer = (content: string): BrunoMockServer => {
     port: Number(config.port) || null,
     delay: Number(config.delay) || 0,
     source: toBrunoSource(config.source),
-    routes: Array.isArray(parsed.routes)
-      // An entry that isn't a route object is kept verbatim (never served) so a save doesn't lose it.
-      ? parsed.routes.map((route: unknown) => (
-          isPlainObject(route) ? toBrunoMockRoute(route as UnknownRecord) : { name: 'Untitled Mock Response', raw: route }
-        ))
-      : []
+    routes: Array.isArray(parsed.routes) ? parsed.routes.map(toBrunoMockRoute) : []
   };
 
   if (isNonEmptyString(info.summary)) {
