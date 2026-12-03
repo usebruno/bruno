@@ -15,7 +15,7 @@ import type {
 
 const LEGACY_OPERATOR_ALIASES: Record<string, string> = {
   regex: 'matches',
-  not_equals: 'neq'
+  not_equals: 'notEquals'
 };
 
 type UnknownRecord = Record<string, any>;
@@ -34,8 +34,8 @@ const emptyRequestBody = () => ({
   file: null
 });
 
-const assertSupportedFormatVersion = (version: unknown) => {
-  const major = isNonEmptyString(version) ? Number(version.split('.')[0]) : NaN;
+const assertSupportedFormatVersion = (version: unknown): number => {
+  const [major, minor] = isNonEmptyString(version) ? version.split('.').map(Number) : [NaN, NaN];
 
   if (major !== 2) {
     const error = new Error(
@@ -46,6 +46,8 @@ const assertSupportedFormatVersion = (version: unknown) => {
     (error as any).code = 'MOCK_SERVER_FORMAT_UNSUPPORTED';
     throw error;
   }
+
+  return Number.isFinite(minor) ? minor : 0;
 };
 
 const toBrunoSource = (source: unknown): BrunoMockServerSource | null => {
@@ -171,8 +173,30 @@ const isHttpRoute = (route: UnknownRecord) => {
   return type === 'http' || (type === undefined && isPlainObject(route.http));
 };
 
+const isAbsent = (value: unknown) => value === undefined || value === null;
+const isOptionalObject = (value: unknown) => isAbsent(value) || isPlainObject(value);
+const isOptionalObjectList = (value: unknown) => isAbsent(value) || (Array.isArray(value) && value.every((entry) => isPlainObject(entry)));
+
+const hasWellFormedHttpParts = (route: UnknownRecord) => {
+  const { http, match } = route;
+  const { request, response } = asRecord(http);
+  const req = asRecord(request);
+  const res = asRecord(response);
+
+  return isOptionalObject(http)
+    && isOptionalObject(request)
+    && isOptionalObject(response)
+    && isOptionalObjectList(req.headers)
+    && isOptionalObjectList(req.params)
+    && isOptionalObject(req.body)
+    && isOptionalObjectList(res.headers)
+    && isOptionalObject(res.body)
+    && isOptionalObject(match)
+    && isOptionalObjectList(asRecord(match).conditions);
+};
+
 const toBrunoMockRoute = (route: UnknownRecord): BrunoMockRoute => {
-  if (isHttpRoute(route)) {
+  if (isHttpRoute(route) && hasWellFormedHttpParts(route)) {
     return toBrunoHttpRoute(route);
   }
 
@@ -194,7 +218,7 @@ const parseMockServer = (content: string): BrunoMockServer => {
     parsed = migrateV1ToV2(parsed);
   }
 
-  assertSupportedFormatVersion(parsed.mockserver);
+  const formatMinor = assertSupportedFormatVersion(parsed.mockserver ?? '2.0.0');
 
   const info = asRecord(parsed.info);
   const config = asRecord(parsed.config);
@@ -222,6 +246,10 @@ const parseMockServer = (content: string): BrunoMockServer => {
 
   if (isPlainObject(parsed.extensions)) {
     brunoMockServer.extensions = parsed.extensions;
+  }
+
+  if (formatMinor > 0) {
+    brunoMockServer.newerFormatVersion = String(parsed.mockserver);
   }
 
   if (isLegacyFormat) {

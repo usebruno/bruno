@@ -68,6 +68,15 @@ describe('mock server legacy writes', () => {
       expect(fs.readFileSync(gitignorePath, 'utf8')).toBe('node_modules\n.env\nmocks/.backup/\n');
     });
 
+    it('does not count a pattern with a leading space as the same entry', async () => {
+      fs.writeFileSync(gitignorePath, ' mocks/.backup/\nmocks/other  \n', 'utf8');
+
+      await ensureWorkspaceGitignoreEntry(workspacePath, 'mocks/.backup/');
+      await ensureWorkspaceGitignoreEntry(workspacePath, 'mocks/other');
+
+      expect(fs.readFileSync(gitignorePath, 'utf8')).toBe(' mocks/.backup/\nmocks/other  \nmocks/.backup/\n');
+    });
+
     it('recognizes an existing entry in a CRLF file', async () => {
       fs.writeFileSync(gitignorePath, 'node_modules\r\nmocks/.backup/\r\n', 'utf8');
 

@@ -202,3 +202,28 @@ export const deleteMockServerFromSidebar = async (page: Page, serverName: string
     await ms.sidebarItem(serverName).waitFor({ state: 'detached', timeout: 10000 });
   });
 };
+
+// Rename a mock response of the open mock server through its editor and save it.
+export const renameMockResponse = async (page: Page, currentName: string, newName: string) => {
+  await test.step(`Rename mock response "${currentName}" to "${newName}"`, async () => {
+    const ms = buildMockServerLocators(page);
+    await ms.tabResponses().click();
+    await ms.responseOpenBtn(currentName).click();
+    await ms.responseEditBtn().click();
+    await ms.responseNameInput().fill(newName);
+    await ms.responseSaveBtn().click();
+    await ms.responseTitle().filter({ hasText: newName }).waitFor({ state: 'visible', timeout: 10000 });
+  });
+};
+
+// Change a mock server's port through its Settings modal (edit mode shows the port field already).
+export const setMockServerPort = async (page: Page, serverName: string, port: number) => {
+  await test.step(`Set the port of mock server "${serverName}" to ${port}`, async () => {
+    const ms = buildMockServerLocators(page);
+    await openMockServerSettings(page, serverName);
+    await ms.portInput().fill(String(port));
+    await ms.portInput().blur();
+    await ms.modalSubmit().click();
+    await ms.createModal().waitFor({ state: 'hidden', timeout: 10000 });
+  });
+};

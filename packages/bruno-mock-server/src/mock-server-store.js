@@ -85,12 +85,16 @@ const readMockServerFile = (pathname) => {
   }
 
   const content = fs.readFileSync(pathname, 'utf8');
-  const { legacyFormat, ...data } = parseMockServer(content, { format: 'yml' });
+  const { legacyFormat, newerFormatVersion, ...data } = parseMockServer(content, { format: 'yml' });
   data.routes = withRouteUids(pathname, data.routes);
 
   const entry = { pathname, data };
   if (legacyFormat) {
     entry.legacyContent = content;
+  }
+
+  if (newerFormatVersion) {
+    entry.newerFormatVersion = newerFormatVersion;
   }
 
   fileCache.set(pathname, entry);
@@ -115,6 +119,14 @@ const removeMockServerFileFromCache = (pathname) => {
 // small, and a debounce would let a pending in-memory write race an external
 // edit (and leave created filenames unreserved on disk).
 const writeMockServerFile = (entry) => {
+  if (entry.newerFormatVersion) {
+    const error = new Error(
+      `This mock server was saved by a newer version of Bruno (format ${entry.newerFormatVersion}). Update Bruno to edit it.`
+    );
+    error.code = 'MOCK_SERVER_READ_ONLY';
+    throw error;
+  }
+
   try {
     ensureDir(path.dirname(entry.pathname));
 
@@ -323,10 +335,14 @@ const deleteMockServer = (location) => {
     fs.unlinkSync(entry.pathname);
   }
   const backupPathname = getLegacyBackupPathname(entry.pathname);
-  fs.rmSync(backupPathname, { force: true, maxRetries: 3, retryDelay: 100 });
-  const backupDir = path.dirname(backupPathname);
-  if (fs.existsSync(backupDir) && fs.readdirSync(backupDir).length === 0) {
-    fs.rmdirSync(backupDir);
+  try {
+    fs.rmSync(backupPathname, { force: true, maxRetries: 3, retryDelay: 100 });
+    const backupDir = path.dirname(backupPathname);
+    if (fs.existsSync(backupDir) && fs.readdirSync(backupDir).length === 0) {
+      fs.rmdirSync(backupDir);
+    }
+  } catch (err) {
+    console.warn(`[MockServerStore] Could not remove the backup ${backupPathname}: ${err.message}`);
   }
 
   return { mockServerUid: location.mockServerUid };
@@ -433,7 +449,9 @@ const cloneMockServerResponses = (sourceLocation, targetLocation) => {
 const appendMockResponses = (location, responses = []) => {
   const entry = getEntryByLocation(location);
   const nextRoutes = [...entry.data.routes];
-  const existingKeys = new Set(nextRoutes.map((route) => getMockResponseRouteKey(route)));
+  const existingKeys = new Set(
+    nextRoutes.filter((route) => route.raw === undefined).map((route) => getMockResponseRouteKey(route))
+  );
   const createdIndexes = [];
 
   for (const response of responses) {

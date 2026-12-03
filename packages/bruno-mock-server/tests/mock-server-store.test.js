@@ -317,6 +317,24 @@ describe('mock-server-store', () => {
       expect(reloaded[0].name).toBe('List dogs');
     });
 
+    it('appends a generated GET / response even when unsupported routes are present', () => {
+      fs.writeFileSync(instance.pathname, [
+        'mockserver: "2.0.0"',
+        'info: { name: Dog API Mock, type: mock }',
+        'config: { port: 4001 }',
+        'routes:',
+        '  - info: { name: Cart query, type: graphql }',
+        '    graphql: { request: { url: /graphql }, response: { status: 200 } }',
+        ''
+      ].join('\n'), 'utf8');
+      invalidateMockServerFile(instance.pathname);
+
+      const created = appendMockResponses(location, [buildResponse('Root')]);
+
+      expect(created.map((route) => route.name)).toEqual(['Root']);
+      expect(listMockResponses(location).map((route) => route.name)).toEqual(['Cart query', 'Root']);
+    });
+
     it('keeps distinct, stable uids for two routes with the same name through a rename and reload', () => {
       fs.writeFileSync(instance.pathname, [
         'mockserver: "2.0.0"',
@@ -402,6 +420,24 @@ describe('mock-server-store', () => {
       expect(fromFile.instance.workspaceUid).toBe('workspace-1');
       expect(fromFile.responses).toHaveLength(1);
       expect(fromFile.responses[0].uid).toBe(saved.uid);
+    });
+  });
+
+  describe('files from a newer 2.x format', () => {
+    const NEWER = 'mockserver: "2.4.0"\ninfo: { name: Future Mock, type: mock }\nconfig: { port: 4040, futureOption: true }\nroutes: []\n';
+
+    it('loads them but refuses to save, leaving the file untouched', () => {
+      const pathname = path.join(workspacePath, 'mocks', 'future.yml');
+      fs.mkdirSync(path.dirname(pathname), { recursive: true });
+      fs.writeFileSync(pathname, NEWER, 'utf8');
+      const location = { mockServerUid: getMockServerUid(pathname), workspacePath };
+
+      const [instance] = listMockServers(workspacePath, 'workspace-1');
+      expect(instance.port).toBe(4040);
+
+      expect(() => saveMockResponse(location, createEmptyMockResponse('New'))).toThrow(/newer version of Bruno \(format 2\.4\.0\)/);
+      expect(() => saveMockServer(workspacePath, { ...instance, port: 4041 })).toThrow(/newer version of Bruno/);
+      expect(fs.readFileSync(pathname, 'utf8')).toBe(NEWER);
     });
   });
 
@@ -578,6 +614,18 @@ describe('mock-server-store', () => {
       deleteMockServer(location);
 
       expect(fs.readFileSync(otherBackup, 'utf8')).toBe('other');
+    });
+
+    it('deletes the server even when its backup cannot be removed', () => {
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, name: 'Upgraded' });
+      jest.spyOn(fs, 'rmSync').mockImplementation(() => {
+        throw new Error('EBUSY: resource busy');
+      });
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      expect(() => deleteMockServer(location)).not.toThrow();
+      expect(fs.existsSync(pathname)).toBe(false);
     });
 
     it('never lists the backup folder or its files as mock servers', () => {

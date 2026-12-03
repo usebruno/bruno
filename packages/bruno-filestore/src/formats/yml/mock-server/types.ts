@@ -178,4 +178,5 @@ export interface BrunoMockServer {
   routes: BrunoMockRoute[];
   extensions?: Record<string, unknown>;
   legacyFormat?: boolean;
+  newerFormatVersion?: string;
 }

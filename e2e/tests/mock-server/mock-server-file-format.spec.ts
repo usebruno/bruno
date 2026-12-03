@@ -8,84 +8,43 @@ import {
   buildMockServerLocators,
   deleteMockServerFromSidebar,
   openMockServerFromSidebar,
-  openMockServerSettings,
+  renameMockResponse,
+  setMockServerPort,
   startMockServer,
   stopMockServer
 } from '../../pages';
 import { buildTitleBarLocators } from '../../pages/app-shell/title-bar';
 
+const WORKSPACE_FIXTURES = path.join(__dirname, 'fixtures', 'workspaces');
 const WORKSPACE_NAME = 'MockFileFormatWorkspace';
-const MOCK_SERVER_NAME = 'File Format Mock';
-const MOCK_PORT = 4712;
-const UPDATED_MOCK_PORT = 4713;
 
-const PREFERENCES = JSON.stringify({
-  preferences: {
-    onboarding: { hasLaunchedBefore: true, hasSeenWelcomeModal: true }
-  }
-}, null, 2);
-
-const WORKSPACE_YML = [
-  'opencollection: 1.0.0',
-  'info:',
-  `  name: ${WORKSPACE_NAME}`,
-  '  type: workspace',
-  'collections:',
-  'specs: []',
-  'docs: \'\'',
-  ''
-].join('\n');
-
-const URL_SOURCE = { type: 'openapi', url: 'https://api.example.com/openapi.json' };
-const GRAPHQL_ROUTE = {
-  info: { name: 'Cart query', type: 'graphql' },
-  graphql: {
-    request: { method: 'POST', url: '/graphql', operationType: 'query', operationName: 'GetCart' },
-    response: { status: 200, body: { type: 'json', data: '{"data":{"cart":{"total":42}}}' } }
-  }
-};
-const UNMODELLED_ORIGIN = { type: 'postman', collection: 'pets.json', item: 'List pets' };
-const EXTENSIONS = { 'x-team': 'storefront' };
-
-const MOCK_FILE = {
-  mockserver: '2.0.0',
-  info: { name: MOCK_SERVER_NAME, summary: 'Pets and carts', version: '1.2.0', type: 'mock' },
-  config: { port: MOCK_PORT, source: URL_SOURCE },
-  routes: [
-    {
-      info: { name: 'List pets', type: 'http' },
-      http: {
-        request: { method: 'GET', url: '/pets' },
-        response: { status: 200, body: { type: 'json', data: '[{"id":1}]' } }
-      },
-      origin: UNMODELLED_ORIGIN,
-      docs: 'Used by the pets page'
-    },
-    GRAPHQL_ROUTE
-  ],
-  extensions: EXTENSIONS
+// Each test edits its own copy of a fixture workspace, so the fixtures stay pristine.
+const seedWorkspace = async (createTmpDir: (tag?: string) => Promise<string>, fixture: string) => {
+  const workspacePath = await createTmpDir(`mock-${fixture}-workspace`);
+  fs.cpSync(path.join(WORKSPACE_FIXTURES, fixture), workspacePath, { recursive: true });
+  return workspacePath;
 };
 
 const readMockFile = (pathname: string) => jsyaml.load(fs.readFileSync(pathname, 'utf8')) as any;
 
 test.describe('Mock server file format', () => {
+  const MOCK_SERVER_NAME = 'File Format Mock';
+  const MOCK_PORT = 4712;
+  const UPDATED_MOCK_PORT = 4713;
+
   test('editing a mock server in the app keeps every field the app does not edit', async ({
     launchElectronApp,
     createTmpDir
   }) => {
     test.setTimeout(90000);
 
-    const userDataPath = await createTmpDir('mock-server-file-format');
-    fs.writeFileSync(path.join(userDataPath, 'preferences.json'), PREFERENCES);
-
-    const workspacePath = await createTmpDir('mock-file-format-workspace');
-    fs.writeFileSync(path.join(workspacePath, 'workspace.yml'), WORKSPACE_YML);
+    // fixtures/workspaces/file-format holds fields this version reads but has no UI for: an OpenAPI URL
+    // source, a GraphQL route, an unknown origin kind, route docs, extensions, summary and version.
+    const workspacePath = await seedWorkspace(createTmpDir, 'file-format');
     const mockFilePath = path.join(workspacePath, 'mocks', 'file-format-mock.yml');
-    fs.mkdirSync(path.dirname(mockFilePath), { recursive: true });
-    // YAML is a superset of JSON, so the fixture is written as JSON to keep it exact.
-    fs.writeFileSync(mockFilePath, JSON.stringify(MOCK_FILE, null, 2));
+    const original = readMockFile(mockFilePath);
 
-    const app = await launchElectronApp({ userDataPath });
+    const app = await launchElectronApp();
 
     try {
       const page = await waitForReadyPage(app);
@@ -114,51 +73,37 @@ test.describe('Mock server file format', () => {
       });
 
       await test.step('Opening the server does not rewrite its file', async () => {
-        expect(readMockFile(mockFilePath)).toEqual(MOCK_FILE);
+        expect(readMockFile(mockFilePath)).toEqual(original);
       });
 
-      await test.step('Rename the http route in the app', async () => {
-        await ms.tabResponses().click();
-        await ms.responseOpenBtn('List pets').click();
-        await ms.responseEditBtn().click();
-        await ms.responseNameInput().fill('List all pets');
-        await ms.responseSaveBtn().click();
-        await expect(ms.responseTitle()).toHaveText('List all pets');
-      });
+      await renameMockResponse(page, 'List pets', 'List all pets');
 
       await test.step('The file is v2 and keeps every field the app does not edit', async () => {
         await expect.poll(() => readMockFile(mockFilePath).routes[0].info.name).toBe('List all pets');
 
         const file = readMockFile(mockFilePath);
         expect(file.mockserver).toBe('2.0.0');
-        expect(file.info).toEqual(MOCK_FILE.info);
-        expect(file.config).toEqual(MOCK_FILE.config);
-        expect(file.extensions).toEqual(EXTENSIONS);
+        expect(file.info).toEqual(original.info);
+        expect(file.config).toEqual(original.config);
+        expect(file.extensions).toEqual(original.extensions);
         expect(file.routes[0]).toEqual({
-          ...MOCK_FILE.routes[0],
+          ...original.routes[0],
           info: { name: 'List all pets', type: 'http' }
         });
-        expect(file.routes[1]).toEqual(GRAPHQL_ROUTE);
+        expect(file.routes[1]).toEqual(original.routes[1]);
       });
 
       await openMockServerFromSidebar(page, MOCK_SERVER_NAME);
       await stopMockServer(page);
-
-      await test.step('Change the port in the server settings', async () => {
-        await openMockServerSettings(page, MOCK_SERVER_NAME);
-        await ms.portInput().fill(String(UPDATED_MOCK_PORT));
-        await ms.portInput().blur();
-        await ms.modalSubmit().click();
-        await expect(ms.createModal()).toBeHidden();
-      });
+      await setMockServerPort(page, MOCK_SERVER_NAME, UPDATED_MOCK_PORT);
 
       await test.step('The new port is saved and the unsupported source is kept', async () => {
         await expect.poll(() => readMockFile(mockFilePath).config.port).toBe(UPDATED_MOCK_PORT);
 
         const file = readMockFile(mockFilePath);
-        expect(file.config.source).toEqual(URL_SOURCE);
-        expect(file.routes[1]).toEqual(GRAPHQL_ROUTE);
-        expect(file.extensions).toEqual(EXTENSIONS);
+        expect(file.config.source).toEqual(original.config.source);
+        expect(file.routes[1]).toEqual(original.routes[1]);
+        expect(file.extensions).toEqual(original.extensions);
       });
     } finally {
       await closeElectronApp(app);
@@ -166,109 +111,34 @@ test.describe('Mock server file format', () => {
   });
 });
 
-const LEGACY_MOCK_SERVER_NAME = 'Legacy Pets Mock';
-const LEGACY_MOCK_PORT = 4714;
-
-const LEGACY_MOCK_YML = [
-  'info:',
-  `  name: ${LEGACY_MOCK_SERVER_NAME}`,
-  '  type: mock',
-  '',
-  'mock:',
-  `  port: ${LEGACY_MOCK_PORT}`,
-  '',
-  'routes:',
-  '  - name: List pets',
-  '    request:',
-  '      method: GET',
-  '      url: /pets',
-  '    response:',
-  '      status: 200',
-  '      body:',
-  '        type: json',
-  '        data: \'[{"id":1}]\'',
-  '  - name: Tenant pets',
-  '    request:',
-  '      method: GET',
-  '      url: /tenant-pets',
-  '    response:',
-  '      status: 200',
-  '      body:',
-  '        type: json',
-  '        data: \'[{"id":2}]\'',
-  '    rules:',
-  '      operator: AND',
-  '      conditions:',
-  '        - target: header',
-  '          key: x-tenant',
-  '          operator: regex',
-  '          value: ^acme',
-  ''
-].join('\n');
-
-const LEGACY_SETTINGS_MOCK_SERVER_NAME = 'Legacy Settings Mock';
-const LEGACY_SETTINGS_MOCK_PORT = 4715;
-const LEGACY_SETTINGS_UPDATED_PORT = 4717;
-
-const LEGACY_SETTINGS_MOCK_YML = [
-  'info:',
-  `  name: ${LEGACY_SETTINGS_MOCK_SERVER_NAME}`,
-  '  type: mock',
-  '',
-  'mock:',
-  `  port: ${LEGACY_SETTINGS_MOCK_PORT}`,
-  '  delay: 50',
-  '',
-  'routes:',
-  '  - name: Health',
-  '    request:',
-  '      method: GET',
-  '      url: /health',
-  '    response:',
-  '      status: 200',
-  '      body:',
-  '        type: json',
-  '        data: \'{"ok":true}\'',
-  ''
-].join('\n');
-
-const CURRENT_MOCK_SERVER_NAME = 'Current Mock';
-const CURRENT_MOCK_YML = [
-  'mockserver: 2.0.0',
-  '',
-  'info:',
-  `  name: ${CURRENT_MOCK_SERVER_NAME}`,
-  '  type: mock',
-  'config:',
-  '  port: 4716',
-  ''
-].join('\n');
-
+// TODO(remove in next major): legacy mock server v1 migration.
 test.describe('Mock server files from earlier versions', () => {
+  const LEGACY_MOCK_SERVER_NAME = 'Legacy Pets Mock';
+  const LEGACY_MOCK_PORT = 4714;
+  const LEGACY_SETTINGS_MOCK_SERVER_NAME = 'Legacy Settings Mock';
+  const LEGACY_SETTINGS_UPDATED_PORT = 4717;
+  const CURRENT_MOCK_SERVER_NAME = 'Current Mock';
+
   test('v1 and v2 servers load side by side, and a v1 server is upgraded with a backup on its first response or settings save', async ({
     launchElectronApp,
     createTmpDir
   }) => {
     test.setTimeout(90000);
 
-    const userDataPath = await createTmpDir('mock-server-legacy-file');
-    fs.writeFileSync(path.join(userDataPath, 'preferences.json'), PREFERENCES);
-
-    const workspacePath = await createTmpDir('mock-legacy-file-workspace');
-    fs.writeFileSync(path.join(workspacePath, 'workspace.yml'), WORKSPACE_YML);
+    // fixtures/workspaces/legacy-formats: two files exactly as Bruno v4.2–v4.4 wrote them, plus one v2 file.
+    const workspacePath = await seedWorkspace(createTmpDir, 'legacy-formats');
     const mockFilePath = path.join(workspacePath, 'mocks', 'legacy-pets-mock.yml');
+    const settingsMockFilePath = path.join(workspacePath, 'mocks', 'legacy-settings-mock.yml');
+    const currentMockFilePath = path.join(workspacePath, 'mocks', 'current-mock.yml');
     const backupDir = path.join(workspacePath, 'mocks', '.backup');
     const backupPath = path.join(backupDir, 'legacy-pets-mock.v1.yml');
-    const gitignorePath = path.join(workspacePath, '.gitignore');
-    const settingsMockFilePath = path.join(workspacePath, 'mocks', 'legacy-settings-mock.yml');
     const settingsBackupPath = path.join(backupDir, 'legacy-settings-mock.v1.yml');
-    const currentMockFilePath = path.join(workspacePath, 'mocks', 'current-mock.yml');
-    fs.mkdirSync(path.dirname(mockFilePath), { recursive: true });
-    fs.writeFileSync(mockFilePath, LEGACY_MOCK_YML);
-    fs.writeFileSync(settingsMockFilePath, LEGACY_SETTINGS_MOCK_YML);
-    fs.writeFileSync(currentMockFilePath, CURRENT_MOCK_YML);
+    const gitignorePath = path.join(workspacePath, '.gitignore');
+    const legacyOriginal = fs.readFileSync(mockFilePath, 'utf8');
+    const settingsOriginal = fs.readFileSync(settingsMockFilePath, 'utf8');
+    const currentOriginal = fs.readFileSync(currentMockFilePath, 'utf8');
 
-    const app = await launchElectronApp({ userDataPath });
+    const app = await launchElectronApp();
 
     try {
       const page = await waitForReadyPage(app);
@@ -302,22 +172,15 @@ test.describe('Mock server files from earlier versions', () => {
       });
 
       await test.step('Loading and serving leaves every file untouched', async () => {
-        expect(fs.readFileSync(mockFilePath, 'utf8')).toBe(LEGACY_MOCK_YML);
-        expect(fs.readFileSync(settingsMockFilePath, 'utf8')).toBe(LEGACY_SETTINGS_MOCK_YML);
-        expect(fs.readFileSync(currentMockFilePath, 'utf8')).toBe(CURRENT_MOCK_YML);
+        expect(fs.readFileSync(mockFilePath, 'utf8')).toBe(legacyOriginal);
+        expect(fs.readFileSync(settingsMockFilePath, 'utf8')).toBe(settingsOriginal);
+        expect(fs.readFileSync(currentMockFilePath, 'utf8')).toBe(currentOriginal);
         expect(fs.existsSync(backupPath)).toBe(false);
         expect(fs.existsSync(settingsBackupPath)).toBe(false);
         expect(fs.existsSync(gitignorePath)).toBe(false);
       });
 
-      await test.step('Rename a route in the app', async () => {
-        await ms.tabResponses().click();
-        await ms.responseOpenBtn('List pets').click();
-        await ms.responseEditBtn().click();
-        await ms.responseNameInput().fill('List all pets');
-        await ms.responseSaveBtn().click();
-        await expect(ms.responseTitle()).toHaveText('List all pets');
-      });
+      await renameMockResponse(page, 'List pets', 'List all pets');
 
       await test.step('The file is now v2, the original is backed up and the backup is git-ignored', async () => {
         await expect.poll(() => readMockFile(mockFilePath).mockserver).toBe('2.0.0');
@@ -331,7 +194,7 @@ test.describe('Mock server files from earlier versions', () => {
           conditions: [{ source: 'header', key: 'x-tenant', operator: 'matches', value: '^acme' }]
         });
 
-        expect(fs.readFileSync(backupPath, 'utf8')).toBe(LEGACY_MOCK_YML);
+        expect(fs.readFileSync(backupPath, 'utf8')).toBe(legacyOriginal);
         expect(fs.readFileSync(gitignorePath, 'utf8').split('\n')).toContain('mocks/.backup/');
       });
 
@@ -348,13 +211,7 @@ test.describe('Mock server files from earlier versions', () => {
         await stopMockServer(page);
       });
 
-      await test.step('Change the port of the other v1 server in its settings', async () => {
-        await openMockServerSettings(page, LEGACY_SETTINGS_MOCK_SERVER_NAME);
-        await ms.portInput().fill(String(LEGACY_SETTINGS_UPDATED_PORT));
-        await ms.portInput().blur();
-        await ms.modalSubmit().click();
-        await expect(ms.createModal()).toBeHidden();
-      });
+      await setMockServerPort(page, LEGACY_SETTINGS_MOCK_SERVER_NAME, LEGACY_SETTINGS_UPDATED_PORT);
 
       await test.step('A settings save also upgrades the v1 file to v2 with a backup', async () => {
         await expect.poll(() => readMockFile(settingsMockFilePath).mockserver).toBe('2.0.0');
@@ -369,7 +226,7 @@ test.describe('Mock server files from earlier versions', () => {
             response: { status: 200, body: { type: 'json', data: '{"ok":true}' } }
           }
         }]);
-        expect(fs.readFileSync(settingsBackupPath, 'utf8')).toBe(LEGACY_SETTINGS_MOCK_YML);
+        expect(fs.readFileSync(settingsBackupPath, 'utf8')).toBe(settingsOriginal);
       });
 
       await test.step('The upgraded settings server serves on its new port', async () => {
@@ -384,7 +241,7 @@ test.describe('Mock server files from earlier versions', () => {
       });
 
       await test.step('The v2 server was never rewritten or backed up', async () => {
-        expect(fs.readFileSync(currentMockFilePath, 'utf8')).toBe(CURRENT_MOCK_YML);
+        expect(fs.readFileSync(currentMockFilePath, 'utf8')).toBe(currentOriginal);
         expect(fs.existsSync(path.join(backupDir, 'current-mock.v1.yml'))).toBe(false);
       });
 

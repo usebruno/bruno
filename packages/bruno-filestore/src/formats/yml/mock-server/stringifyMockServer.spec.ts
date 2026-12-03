@@ -287,6 +287,14 @@ describe('stringifyMockServer', () => {
     expect(written.routes[1].match.conditions).toEqual([{ source: 'query', key: 'page', operator: 'eq', value: '2' }]);
   });
 
+  it('keeps a whitespace-only rule value', () => {
+    const route = httpRoute({ rules: { operator: 'AND', conditions: [{ target: 'query', key: 'q', operator: 'equals', value: ' ' }] } });
+
+    const parsed = parseMockServer(stringifyMockServer({ name: 'Spaces', port: 4000, delay: 0, source: null, routes: [route] }));
+
+    expect((parsed.routes[0] as BrunoHttpMockRoute).rules.conditions[0].value).toBe(' ');
+  });
+
   it('round-trips multiline json response bodies byte-safely', () => {
     const content = '{\n  "id": 1,\n  "name": "rex: \'good\' dog"\n}';
     const parsed = parseMockServer(stringifyMockServer({

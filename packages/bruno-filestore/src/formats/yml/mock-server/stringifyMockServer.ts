@@ -47,9 +47,9 @@ const toFileMatch = (rules: BrunoHttpMockRoute['rules'] | undefined): MockMatch 
     operation: rules?.operator === 'OR' ? 'any' : 'all',
     conditions: conditions.map((condition) => ({
       source: condition.target,
-      ...(isNonEmptyString(condition.key) ? { key: condition.key } : {}),
+      ...(condition.key ? { key: condition.key } : {}),
       operator: condition.operator || 'equals',
-      ...(isNonEmptyString(condition.value) ? { value: condition.value } : {})
+      ...(condition.value ? { value: condition.value } : {})
     }))
   };
 };

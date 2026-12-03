@@ -51,7 +51,15 @@ const migrateRoute = (route: unknown) => {
   };
 };
 
-export const isMockServerV1 = (doc: UnknownRecord) => doc.mockserver === undefined;
+const hasV2Shape = (doc: UnknownRecord) => (
+  doc.config !== undefined
+  || (Array.isArray(doc.routes) && doc.routes.some((route: unknown) => {
+    const { info, http, graphql } = asRecord(route);
+    return isPlainObject(info) || http !== undefined || graphql !== undefined;
+  }))
+);
+
+export const isMockServerV1 = (doc: UnknownRecord) => doc.mockserver === undefined && !hasV2Shape(doc);
 
 const migrateV1ToV2 = (doc: UnknownRecord) => {
   const mock = asRecord(doc.mock);

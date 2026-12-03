@@ -12,7 +12,9 @@ jest.mock('utils/common', () => {
 import {
   buildDemoRequestFromRules,
   cloneMockResponseRecord,
+  buildMockRouteTable,
   copyExampleToMockResponse,
+  countMockRoutes,
   getMockResponseDescriptionError,
   getMockResponseNameError,
   getMockResponseNameInputError,
@@ -448,5 +450,18 @@ describe('copyExampleToMockResponse', () => {
     expect(synced[0].request.url).toBe('/pets/:petId');
     expect(synced[0].response.body.content).toBe('{"id": 2}');
     expect(synced[0].rules).toEqual(existing.rules);
+  });
+});
+
+describe('buildMockRouteTable', () => {
+  it('leaves out routes of a type the server does not serve', () => {
+    const responses = [
+      { uid: 'raw-1', name: 'Cart query', raw: { info: { type: 'graphql' } } },
+      { uid: 'raw-2', name: 'Broken entry', raw: null },
+      { uid: 'http-1', name: 'List pets', request: { method: 'GET', url: '/pets' }, response: { status: 200 }, rules: { conditions: [] } }
+    ];
+
+    expect(buildMockRouteTable(responses).map((route) => `${route.method} ${route.path}`)).toEqual(['GET /pets']);
+    expect(countMockRoutes(responses)).toBe(1);
   });
 });

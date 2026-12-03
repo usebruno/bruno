@@ -429,7 +429,7 @@ const ensureWorkspaceGitignoreEntry = async (workspacePath, entry) => {
   const gitignorePath = path.join(workspacePath, '.gitignore');
   const existing = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : '';
 
-  if (existing.split(/\r\n|\r|\n/).some((line) => line.trim() === entry)) return;
+  if (existing.split(/\r\n|\r|\n/).some((line) => line.trimEnd() === entry)) return;
 
   const prefix = existing.length === 0 || existing.endsWith('\n') ? existing : existing + '\n';
   await writeFile(gitignorePath, `${prefix}${entry}\n`);

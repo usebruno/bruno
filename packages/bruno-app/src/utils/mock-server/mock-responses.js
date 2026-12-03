@@ -175,7 +175,7 @@ const demoValueForCondition = (condition) => {
   const operator = condition.operator;
   const raw = condition.value || '';
 
-  if (operator === 'not_equals' || operator === 'neq' || operator === 'isEmpty') {
+  if (operator === 'not_equals' || operator === 'notEquals' || operator === 'neq' || operator === 'isEmpty') {
     return '';
   }
 
@@ -544,6 +544,11 @@ export const buildMockRouteTable = (responses = []) => {
   const routeMap = new Map();
 
   for (const response of responses) {
+    // The server never serves routes of a type this version doesn't model, so they aren't routes here.
+    if (response?.raw !== undefined) {
+      continue;
+    }
+
     const method = (response?.request?.method || 'GET').toUpperCase();
     const path = extractMockRoutePath(response?.request?.url);
     const key = `${method} ${path}`;

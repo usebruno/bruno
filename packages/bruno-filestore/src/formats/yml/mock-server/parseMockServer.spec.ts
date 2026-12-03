@@ -251,7 +251,7 @@ routes:
 
     expect((mockServer.routes[0] as BrunoHttpMockRoute).rules.conditions).toEqual([
       { target: 'header', key: 'x-id', operator: 'matches', value: '^a' },
-      { target: 'query', key: 'q', operator: 'neq', value: 'b' },
+      { target: 'query', key: 'q', operator: 'notEquals', value: 'b' },
       { target: 'body', key: '$.flag', operator: 'isTruthy', value: '' }
     ]);
   });
@@ -305,6 +305,59 @@ routes:
       { target: 'query', key: 'page', operator: 'eq', value: '2' },
       { target: 'header', key: 'x-a', operator: 'eq', value: 'b' }
     ]);
+  });
+
+  it('reads a v2-shaped file that lost its version key as v2, not as a v1 file to migrate', () => {
+    const mockServer = parseMockServer(`
+info: { name: Versionless, type: mock }
+config: { port: 4100 }
+routes:
+  - info: { name: Pets, type: http }
+    http:
+      request: { method: GET, url: /pets }
+      response: { status: 201 }
+`);
+
+    expect(mockServer.legacyFormat).toBeUndefined();
+    expect(mockServer.port).toBe(4100);
+    expect((mockServer.routes[0] as BrunoHttpMockRoute).request.url).toBe('/pets');
+    expect((mockServer.routes[0] as BrunoHttpMockRoute).response.status).toBe(201);
+  });
+
+  it.each([
+    ['2.3.1', '2.3.1'],
+    ['2.1.0', '2.1.0'],
+    ['2.0.0', undefined],
+    ['2.0.7', undefined]
+  ])('flags format %s as newer than this version writes: %s', (version, expected) => {
+    expect(parseMockServer(`mockserver: "${version}"\ninfo:\n  name: Later\n`).newerFormatVersion).toBe(expected);
+  });
+
+  it.each([
+    ['request headers that are not a list', 'request: { method: GET, url: /, headers: bad }\n      response: { status: 200 }'],
+    ['response headers with a non-object entry', 'request: { method: GET, url: / }\n      response: { status: 200, headers: [oops] }'],
+    ['a request body that is not an object', 'request: { method: POST, url: /, body: plain }\n      response: { status: 200 }'],
+    ['params that are not a list', 'request: { method: GET, url: /, params: 3 }\n      response: { status: 200 }']
+  ])('keeps an http route with %s verbatim instead of failing the whole file', (_label, http) => {
+    const content = `mockserver: "2.0.0"\nroutes:\n  - info: { name: Odd, type: http }\n    http:\n      ${http}\n`;
+
+    const [route] = parseMockServer(content).routes;
+
+    expect(route).toEqual({ name: 'Odd', raw: expect.objectContaining({ info: { name: 'Odd', type: 'http' } }) });
+  });
+
+  it('treats empty (null) http parts as absent', () => {
+    const [route] = parseMockServer(`
+mockserver: "2.0.0"
+routes:
+  - info: { name: Sparse, type: http }
+    http:
+      request: { method: GET, url: /sparse, headers: ~ }
+      response: { status: 200, headers: ~ }
+`).routes as BrunoHttpMockRoute[];
+
+    expect(route.request.url).toBe('/sparse');
+    expect(route.request.headers).toEqual([]);
   });
 
   it('throws on non-object content', () => {

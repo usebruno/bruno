@@ -10,7 +10,7 @@ import type { BrunoHttpMockRoute } from '../types';
 const validateMockServerFile = new Ajv({ allErrors: true, strict: false, validateFormats: false }).compile(mockServerSchema);
 
 // v1 accepted these aliases verbatim; v2 normalizes them, which the matcher treats identically.
-const OPERATOR_ALIASES: Record<string, string> = { regex: 'matches', not_equals: 'neq' };
+const OPERATOR_ALIASES: Record<string, string> = { regex: 'matches', not_equals: 'notEquals' };
 
 const withoutUids = (value: any): any => {
   if (Array.isArray(value)) {
@@ -291,7 +291,8 @@ describe('migrateV1ToV2', () => {
     const reread = parseMockServer(stringifyMockServer(firstRead));
     const firstReadRoutes = firstRead.routes.map((route) => {
       const httpRoute = route as BrunoHttpMockRoute;
-      // Conditions without a target always pass, so the writer leaves them out.
+      // The writer leaves out conditions without a target; the matcher ignores them too, so selection is
+      // unchanged (proved in bruno-mock-server/tests/mock-rule-matcher.test.js).
       return { ...httpRoute, rules: { ...httpRoute.rules, conditions: httpRoute.rules.conditions.filter((condition) => condition.target) } };
     });
 
