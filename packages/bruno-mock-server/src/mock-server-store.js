@@ -124,6 +124,7 @@ const writeMockServerFile = (entry) => {
       `This mock server was saved by a newer version of Bruno (format ${entry.newerFormatVersion}). Update Bruno to edit it.`
     );
     error.code = 'MOCK_SERVER_READ_ONLY';
+    fileCache.delete(entry.pathname);
     throw error;
   }
 

@@ -438,6 +438,8 @@ describe('mock-server-store', () => {
       expect(() => saveMockResponse(location, createEmptyMockResponse('New'))).toThrow(/newer version of Bruno \(format 2\.4\.0\)/);
       expect(() => saveMockServer(workspacePath, { ...instance, port: 4041 })).toThrow(/newer version of Bruno/);
       expect(fs.readFileSync(pathname, 'utf8')).toBe(NEWER);
+      expect(listMockResponses(location)).toEqual([]);
+      expect(listMockServers(workspacePath, 'workspace-1')[0].port).toBe(4040);
     });
   });
 

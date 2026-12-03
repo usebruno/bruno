@@ -324,6 +324,62 @@ routes:
     expect((mockServer.routes[0] as BrunoHttpMockRoute).response.status).toBe(201);
   });
 
+  it('still migrates a v1 file that also has a stray config key', () => {
+    const mockServer = parseMockServer(`
+info: { name: Hybrid, type: mock }
+mock: { port: 4000 }
+config: { port: 9999 }
+routes:
+  - name: Pets
+    request: { method: GET, url: /pets }
+    response: { status: 200, body: { type: json, data: '[]' } }
+`);
+
+    expect(mockServer.legacyFormat).toBe(true);
+    expect(mockServer.port).toBe(4000);
+    expect((mockServer.routes[0] as BrunoHttpMockRoute).request.url).toBe('/pets');
+  });
+
+  it('migrates v1 routes even when the file has a config block and no mock block', () => {
+    const mockServer = parseMockServer(`
+info: { name: Half Edited, type: mock }
+config: { port: 4300 }
+routes:
+  - name: Pets
+    request: { method: GET, url: /pets }
+    response: { status: 200 }
+`);
+
+    expect(mockServer.legacyFormat).toBe(true);
+    const [route] = mockServer.routes as BrunoHttpMockRoute[];
+    expect(route.name).toBe('Pets');
+    expect(route.request.url).toBe('/pets');
+  });
+
+  it('reads a versionless file with only a config block as v2', () => {
+    const mockServer = parseMockServer('info: { name: Bare v2, type: mock }\nconfig: { port: 4400 }\n');
+
+    expect(mockServer.legacyFormat).toBeUndefined();
+    expect(mockServer.port).toBe(4400);
+  });
+
+  it('keeps flat entries verbatim when they sit beside v2 routes in a versionless file', () => {
+    const mockServer = parseMockServer(`
+config: { port: 4500 }
+routes:
+  - info: { name: New style, type: http }
+    http:
+      request: { method: GET, url: /new }
+      response: { status: 200 }
+  - name: Old style
+    request: { method: GET, url: /old }
+`);
+
+    expect(mockServer.legacyFormat).toBeUndefined();
+    expect((mockServer.routes[0] as BrunoHttpMockRoute).request.url).toBe('/new');
+    expect(mockServer.routes[1]).toEqual({ name: 'Untitled Mock Response', raw: { name: 'Old style', request: { method: 'GET', url: '/old' } } });
+  });
+
   it.each([
     ['2.3.1', '2.3.1'],
     ['2.1.0', '2.1.0'],
