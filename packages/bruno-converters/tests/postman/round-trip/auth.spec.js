@@ -1,8 +1,7 @@
-import fs from 'fs';
-import path from 'path';
 import postmanToBruno from '../../../src/postman/postman-to-bruno';
 import brunoToPostman from '../../../src/postman/bruno-to-postman';
 import { diffAuthNodes } from './compare-auth';
+import { fixtureFiles, readFixture } from './helpers';
 import { DiffKind } from '../../common/diff-kind';
 
 /**
@@ -34,8 +33,6 @@ import { DiffKind } from '../../common/diff-kind';
  * To add coverage: drop another *.postman_collection.json into ./fixtures — it is picked up
  * automatically. New whitelist entries are only needed if it exercises an unmodelled field.
  */
-
-const FIXTURES_DIR = path.join(__dirname, 'fixtures');
 
 const AUTH_TYPES = Object.freeze({
   BASIC: 'basic',
@@ -83,8 +80,6 @@ const AUTH_ROUNDTRIP_WHITELIST = [
   { fixture: '*', node: '*', authType: AUTH_TYPES.OAUTH1, key: 'version', kind: DiffKind.KEY_ONLY_IN_ROUNDTRIP, category: 'normalization', reason: 'Bruno materializes default version=1.0 (== Postman default)' }
 ];
 
-const readJson = (file) => JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, file), 'utf8'));
-
 const matchesField = (w, v) => w === '*' || w === v;
 
 const isWhitelisted = (fixture, diff) =>
@@ -97,8 +92,6 @@ const isWhitelisted = (fixture, diff) =>
       && w.kind === diff.kind
       && (!w.grantType || (diff.grantType != null && w.grantType.includes(diff.grantType)))
   );
-
-const fixtureFiles = fs.readdirSync(FIXTURES_DIR).filter((f) => f.endsWith('.postman_collection.json'));
 
 // Readable one-liner for each diff, used in the failure message.
 const formatDiff = (d) => {
@@ -119,7 +112,7 @@ const formatDiff = (d) => {
 
 describe('auth round-trip (Postman -> Bruno -> Postman)', () => {
   it.each(fixtureFiles)('preserves the auth subtree of %s', async (fixture) => {
-    const original = readJson(fixture);
+    const original = readFixture(fixture);
     const { collection } = await postmanToBruno(original);
     const roundTripped = brunoToPostman(collection);
 

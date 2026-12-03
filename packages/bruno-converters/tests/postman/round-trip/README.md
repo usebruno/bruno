@@ -9,9 +9,15 @@ Postman export ──postmanToBruno──▶ Bruno collection ──brunoToPostm
         └──────────────────── compared, subtree by subtree ──────────────────┘
 ```
 
-Currently only the **auth** subtree is covered ([`auth.spec.js`](./auth.spec.js)), but the harness is
-built so other subtrees (body, headers, scripts, params, …) can be added as sibling files with no new
-plumbing. See [Extending](#extending) below.
+Covered so far:
+
+| Spec | Subtree |
+| --- | --- |
+| [`auth.spec.js`](./auth.spec.js) | Auth on the collection, folders and requests |
+| [`descriptions.spec.js`](./descriptions.spec.js) | Descriptions on the collection, folders and requests, and on collection variables, headers, query and path params, and urlencoded and form-data fields |
+
+Other subtrees (body, scripts, …) can be added as sibling files with no new plumbing. See
+[Extending](#extending) below.
 
 ---
 
@@ -154,6 +160,7 @@ inherits differently, is caught rather than averaged away.
 ```bash
 # from packages/bruno-converters
 npx jest tests/postman/round-trip/auth.spec.js
+npx jest tests/postman/round-trip/descriptions.spec.js
 ```
 
 On failure, each un-whitelisted diff prints a readable line — `DROPPED` (Bruno lost a field),
