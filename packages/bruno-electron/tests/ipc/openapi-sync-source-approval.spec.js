@@ -35,7 +35,7 @@ const {
   approveOpenApiSyncSource,
   dismissOpenApiSyncSource
 } = require('../../src/ipc/openapi-sync-sources');
-const { isLocalOrPrivateHost, describeSource } = require('../../src/services/openapi-sync-sources');
+const { isLocalOrPrivateHost, describeSource, forgetMissingCollections } = require('../../src/services/openapi-sync-sources');
 
 const SPEC = JSON.stringify({ openapi: '3.0.0', info: { title: 'spec', version: '1' }, paths: {} });
 
@@ -288,6 +288,20 @@ describe('OpenAPI sync source approval', () => {
     cleanupSpecFilesForCollection(collectionPath);
 
     expect(getOpenApiSyncSourceState({ collectionPath }).status).toBe('pending');
+  });
+
+  it('drops the entries of collections whose folder is gone and keeps the rest', async () => {
+    const goneCollectionPath = path.join(workDir, 'gone collection');
+    writeCollection(collectionPath, { sourceUrl });
+    writeCollection(goneCollectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath });
+    approveOpenApiSyncSource({ collectionPath: goneCollectionPath });
+    fs.rmSync(goneCollectionPath, { recursive: true });
+
+    await forgetMissingCollections();
+
+    expect(Object.keys(mockStoreFiles['openapi-sync-sources'].collections)).toEqual([collectionPath]);
+    expect(getOpenApiSyncSourceState({ collectionPath }).status).toBe('approved');
   });
 
   it('reports no source for a collection without sync', () => {

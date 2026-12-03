@@ -61,6 +61,7 @@ const registerMockServerIpc = require('./ipc/mock-server');
 const registerAiIpc = require('./ipc/ai');
 const registerAiAutocompleteIpc = require('./ipc/ai/autocomplete');
 const { registerMountIpc, pruneMissingCollectionIndexes } = require('./ipc/mount');
+const { forgetMissingCollections } = require('./services/openapi-sync-sources');
 const { registerSqliteIpc } = require('./ipc/sqlite');
 const sqliteService = require('./services/sqlite');
 const { clearAllRunnerResponses } = require('./services/runner-exchange');
@@ -573,6 +574,7 @@ app.on('ready', async () => {
   sqliteService.openDatabase();
   clearAllRunnerResponses().catch((err) => console.warn('[runner] failed to clear stored responses', err));
   pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
+  forgetMissingCollections().catch((err) => console.warn('[openapi-sync] failed to prune approvals of missing collections', err));
   registerSqliteIpc();
   appDocuments.handleProtocol();
   registerAppDocumentIpc(appDocuments, mainWindow);

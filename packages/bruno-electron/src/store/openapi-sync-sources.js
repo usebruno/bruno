@@ -24,6 +24,10 @@ class OpenApiSyncSourcesStore {
     this.store.set('collections', collections);
   }
 
+  collectionPaths() {
+    return Object.keys(this.store.get('collections', {}));
+  }
+
   remove(collectionPath) {
     const collections = this.store.get('collections', {});
     if (collectionPath in collections) {

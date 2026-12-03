@@ -1,3 +1,4 @@
+const fs = require('node:fs');
 const net = require('node:net');
 const { OpenApiSyncSourcesStore, toAutoCheckInterval } = require('../../store/openapi-sync-sources');
 
@@ -56,6 +57,21 @@ const dismissSource = ({ collectionPath, sourceKey }) => {
 
 const forgetSource = (collectionPath) => getStore().remove(collectionPath);
 
+// Only a folder that is certainly gone is dropped; an unreachable drive keeps its entry.
+const isMissingFolder = async (folderPath) => {
+  try {
+    return !(await fs.promises.stat(folderPath)).isDirectory();
+  } catch (error) {
+    return error.code === 'ENOENT' || error.code === 'ENOTDIR';
+  }
+};
+
+const forgetMissingCollections = async () => {
+  const collectionPaths = getStore().collectionPaths();
+  const missing = await Promise.all(collectionPaths.map(isMissingFolder));
+  collectionPaths.filter((_, index) => missing[index]).forEach(forgetSource);
+};
+
 const isPrivateIPv4 = (ip) => {
   const [a, b] = ip.split('.').map(Number);
   return a === 10
@@ -111,6 +127,7 @@ module.exports = {
   approveSource,
   dismissSource,
   forgetSource,
+  forgetMissingCollections,
   describeSource,
   isLocalOrPrivateHost
 };
