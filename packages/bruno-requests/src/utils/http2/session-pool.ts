@@ -292,7 +292,7 @@ export function closeAllSessions(): void {
 }
 
 export function hasLiveSession(
-  params: Pick<AcquireSessionParams, 'origin' | 'tlsOptions' | 'proxyUri'>
+  params: Pick<AcquireSessionParams, 'origin' | 'tlsOptions' | 'proxyUri' | 'ipv6HostWithZone'>
 ): boolean {
   const existing = sessions.get(getSessionKey(params));
   return !!existing && isUsable(existing);
