@@ -673,6 +673,104 @@ describe('McpClient', () => {
     expect(result.structuredContent).toEqual({ n: 5 });
   });
 
+  describe('a call the server never answers, on an older server', () => {
+    let signals;
+    let cancelled;
+
+    // Calls of the tool `hang` never get a response; `signals` holds the signal of each one's request.
+    const hanging = () => {
+      const server = createLegacyFetch();
+      return (url, init = {}) => {
+        const message = init.body ? JSON.parse(init.body) : null;
+        if (message?.method === 'notifications/cancelled') cancelled.push(message.params.requestId);
+        if (message?.params?.name !== 'hang') return server(url, init);
+        return new Promise((resolve, reject) => {
+          signals.push(init.signal);
+          init.signal.addEventListener('abort', () => reject(init.signal.reason));
+        });
+      };
+    };
+    const hang = (callId, timeout) => client.callTool('item1', { name: 'hang', arguments: {} }, { callId, timeout });
+
+    beforeEach(async () => {
+      signals = [];
+      cancelled = [];
+      await client.connect(connectArgs(hanging()));
+    });
+
+    it('closes the request when the call times out, and stays connected', async () => {
+      await expect(hang('c1', 50)).rejects.toMatchObject({ message: expect.stringMatching(/timed? ?out/i) });
+
+      expect(signals[0].aborted).toBe(true);
+      expect(cancelled).toHaveLength(1);
+      expect((await echo('after')).result.content[0].text).toBe('after');
+    });
+
+    it('closes only the request of the call that is cancelled', async () => {
+      const first = expect(hang('c1')).rejects.toMatchObject({ message: expect.stringMatching(/cancel|abort/i) });
+      const second = hang('c2').catch((error) => error);
+      await waitFor(() => signals.length === 2);
+
+      client.cancel('item1', 'c1');
+      await first;
+
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+      await client.close('item1');
+      await second;
+    });
+
+    it('closes the request when the connection is closed', async () => {
+      const call = hang('c1').catch((error) => error);
+      await waitFor(() => signals.length === 1);
+
+      await client.close('item1');
+      await call;
+
+      expect(signals[0].aborted).toBe(true);
+    });
+  });
+
+  describe('a tool with an output schema', () => {
+    const outputSchema = { type: 'object', properties: { n: { type: 'string' } }, required: ['n'] };
+    const replying = async (reply, schema = outputSchema) => {
+      const fetch = legacyWith({ tools: {} }, (message) => {
+        if (message.method === 'tools/list') {
+          return { jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'echo', inputSchema: { type: 'object' }, outputSchema: schema }] } };
+        }
+        return message.method === 'tools/call' ? { jsonrpc: '2.0', id: message.id, result: reply } : null;
+      });
+      await client.connect(connectArgs(fetch));
+      await client.list('item1');
+      return echo('hi');
+    };
+
+    it.each([
+      ['does not match it', { content: [], structuredContent: { n: 5 } }, 'data/n must be string'],
+      ['has no structured content', { content: [] }, 'The tool declares an output schema but returned no structured content']
+    ])('returns a reply that %s, and says so', async (problem, reply, schemaError) => {
+      const response = await replying(reply);
+
+      expect(response.result).toMatchObject(reply);
+      expect(response.schemaError).toBe(schemaError);
+    });
+
+    it.each([
+      ['matches it', { content: [], structuredContent: { n: 'five' } }],
+      ['is an error', { content: [], isError: true }]
+    ])('reports nothing about a reply that %s', async (kind, reply) => {
+      const response = await replying(reply);
+
+      expect(response).not.toHaveProperty('schemaError');
+    });
+
+    it('returns the reply when the schema itself cannot be read', async () => {
+      const response = await replying({ content: [], structuredContent: { n: 'a' } }, { type: 'object', properties: { n: { type: 'nope' } } });
+
+      expect(response.result.structuredContent).toEqual({ n: 'a' });
+      expect(response.schemaError).toMatch(/^The tool's output schema could not be checked: /);
+    });
+  });
+
   it('lists the items that are connected', async () => {
     await client.connect(connectArgs(createLegacyFetch()));
 

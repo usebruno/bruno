@@ -8,9 +8,11 @@ import {
   type Tool,
   type Transport
 } from '@modelcontextprotocol/client';
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv';
 import { DEFAULT_INHERITED_ENV_VARS, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { tapTransport, type McpMessageEntry } from './message-tap';
 import { toMcpError, type McpError } from './mcp-error';
+import { abortCancelledRequests } from './abort-cancelled-requests';
 
 const DEFAULT_TIMEOUT = 30000;
 const CLIENT_INFO = { name: 'bruno', version: '1.0.0' };
@@ -60,15 +62,13 @@ export interface McpCallOptions {
   timeout?: number;
 }
 
-type ToolDefinition = Omit<Tool, 'outputSchema'>;
-
 interface Connection {
   client: Client;
   transport?: Transport;
   collectionUid: string;
   timeout: number;
   pending: Set<{ callId?: string; controller: AbortController }>;
-  toolDefinitions: Map<string, ToolDefinition>;
+  tools: Map<string, Tool>;
   ready: boolean;
   stderr: string;
   pid?: number;
@@ -87,9 +87,9 @@ const assertSendable = (headers: Record<string, string> = {}) => {
   });
 };
 
-const createHttpTransport = ({ url, headers, fetch }: McpHttpConfig) => {
+const createHttpTransport = ({ url, headers, fetch = globalThis.fetch }: McpHttpConfig) => {
   assertSendable(headers);
-  return new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers }, fetch });
+  return new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers }, fetch: abortCancelledRequests(fetch) });
 };
 
 // Windows ignores the case of variable names. The SDK adds inherited ones in upper case, which would
@@ -146,6 +146,23 @@ const createStdioTransport = (
   return transport;
 };
 
+// Why a reply does not match the output its tool declares. The reply is reported, never withheld.
+const findSchemaError = (
+  outputSchema: Tool['outputSchema'],
+  result: { isError?: boolean; resultType?: unknown; structuredContent?: unknown }
+) => {
+  if (!outputSchema || result.isError || result.resultType === 'input_required') return undefined;
+  if (result.structuredContent === undefined) return 'The tool declares an output schema but returned no structured content';
+  try {
+    // A validator of its own: a shared one would keep the first schema it saw for an `$id`.
+    const validate = new AjvJsonSchemaValidator().getValidator(outputSchema);
+    const { valid, errorMessage } = validate(result.structuredContent);
+    return valid ? undefined : errorMessage;
+  } catch (error) {
+    return `The tool's output schema could not be checked: ${(error as Error).message}`;
+  }
+};
+
 const toConnectionError = (error: unknown, { exitCode, stderr, spawnError }: Connection): McpError => ({
   ...toMcpError(error),
   ...(spawnError && { message: spawnError.message }),
@@ -182,7 +199,7 @@ class McpClient {
       collectionUid,
       timeout,
       pending: new Set(),
-      toolDefinitions: new Map(),
+      tools: new Map(),
       ready: false,
       stderr: ''
     } as unknown as Connection;
@@ -270,17 +287,25 @@ class McpClient {
       ),
       fetchList('prompts', 'prompts', async () => (await client.listPrompts(undefined, options)).prompts)
     ]);
-    // Passed with each call, so that arguments a tool wants in headers are sent the first time. The output
-    // schema is left out: the SDK throws away a reply that does not match it, and Bruno shows what came back.
-    connection.toolDefinitions = new Map(tools.map(({ outputSchema, ...definition }) => [definition.name, definition]));
+    connection.tools = new Map(tools.map((tool) => [tool.name, tool]));
     return { tools, resources, resourceTemplates, prompts, ...(errors.length && { errors }) };
   }
 
-  callTool(itemUid: string, { name, arguments: args }: { name: string; arguments?: Record<string, unknown> }, options?: McpCallOptions) {
-    const toolDefinition = this.#connections.get(itemUid)?.toolDefinitions.get(name);
-    return this.#call(itemUid, options, (client, requestOptions) =>
-      client.callTool({ name, arguments: args }, { ...requestOptions, ...(toolDefinition && { toolDefinition }) })
+  /**
+   * `schemaError` says why the reply does not match the output the tool declares.
+   */
+  async callTool(itemUid: string, { name, arguments: args }: { name: string; arguments?: Record<string, unknown> }, options?: McpCallOptions) {
+    const { outputSchema, ...toolDefinition } = this.#connections.get(itemUid)?.tools.get(name) || {} as Partial<Tool>;
+    const response = await this.#call(itemUid, options, (client, requestOptions) =>
+      client.callTool({ name, arguments: args }, {
+        ...requestOptions,
+        // Passed so that arguments the tool wants in headers are sent the first time. The output schema is
+        // left out: the SDK would throw away a reply that does not match it.
+        ...(toolDefinition.name && { toolDefinition: toolDefinition as Omit<Tool, 'outputSchema'> })
+      })
     );
+    const schemaError = findSchemaError(outputSchema, response.result);
+    return { ...response, ...(schemaError && { schemaError }) };
   }
 
   readResource(itemUid: string, { uri }: { uri: string }, options?: McpCallOptions) {
