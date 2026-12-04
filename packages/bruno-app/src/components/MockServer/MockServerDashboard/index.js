@@ -24,7 +24,7 @@ import {
   blockMockServerDelayKeys,
   getMockServerDelayError,
   MOCK_SERVER_DELAY_HINT,
-  MOCK_SERVER_MAX_DELAY_MS
+  MOCK_SERVER_DELAY_MAX_MS
 } from 'utils/mock-server/mock-server-instances';
 import MockResponsesList from 'components/MockServer/MockResponse/MockResponsesList';
 import Tab from 'components/Tab';
@@ -375,7 +375,7 @@ const MockServerDashboard = ({ instance, collection }) => {
                 onBlur={handleDelayBlur}
                 disabled={isRunning || isStarting || isStopping}
                 min={0}
-                max={MOCK_SERVER_MAX_DELAY_MS}
+                max={MOCK_SERVER_DELAY_MAX_MS}
                 step={100}
                 aria-invalid={Boolean(delayError)}
                 aria-describedby={delayError || isDelayFocused ? 'mock-server-delay-message' : undefined}
