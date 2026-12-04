@@ -12,6 +12,8 @@ const packageJson = require('./package.json');
 const external = (id) =>
   isBuiltin(id)
   || id.startsWith('@usebruno/')
+  || id === '@modelcontextprotocol/client'
+  || id.startsWith('@modelcontextprotocol/client/')
   || ['axios', 'qs', 'ws', 'debug', 'shell-env', 'pac-resolver', 'quickjs-emscripten'].includes(id);
 
 module.exports = [
