@@ -1,9 +1,10 @@
+const fs = require('fs');
 const _ = require('lodash');
 const Store = require('electron-store');
 const { parseValueByDataType, valueToString } = require('@usebruno/common/utils');
 const { encryptStringSafe, decryptStringSafe } = require('../utils/encryption');
 const { environmentSchema } = require('@usebruno/schema');
-const { posixifyPath } = require('../utils/filesystem');
+const { posixifyPath, isWindowsOS } = require('../utils/filesystem');
 
 class GlobalEnvironmentsStore {
   constructor() {
@@ -17,6 +18,25 @@ class GlobalEnvironmentsStore {
       // same way a pre-fix environment file self-heals on its next save.
       configFileMode: 0o600
     });
+
+    // Belt and suspenders: under a Snap packaging build (process.env.SNAP), the
+    // underlying `conf` library writes in place with plain fs.writeFileSync instead
+    // of its usual write-a-temp-file-then-rename approach, so configFileMode above
+    // never gets a newly created file to apply to and a pre-existing 0o644 store
+    // stays at 0o644 forever. chmod-ing after every write closes that path too,
+    // regardless of which of conf's internal write strategies ends up running.
+    const setOnStore = this.store.set.bind(this.store);
+    this.store.set = (...args) => {
+      const result = setOnStore(...args);
+      if (!isWindowsOS()) {
+        try {
+          fs.chmodSync(this.store.path, 0o600);
+        } catch (err) {
+          console.error(`Could not restrict permissions on ${this.store.path}:`, err);
+        }
+      }
+      return result;
+    };
   }
 
   /**

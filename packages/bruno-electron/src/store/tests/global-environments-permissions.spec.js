@@ -47,4 +47,29 @@ describe('GlobalEnvironmentsStore file permissions', () => {
 
     expect(modeOf(storePath)).toBe(0o600);
   });
+
+  testOnPosix('restricts a pre-existing store file on its next write even under Snap packaging', () => {
+    // Under process.env.SNAP, conf (the library electron-store wraps) writes the
+    // store in place with a plain fs.writeFileSync instead of its usual
+    // temp-file-then-rename approach, so configFileMode alone never gets a newly
+    // created file to apply to for an already-existing store.
+    const previousSnap = process.env.SNAP;
+    process.env.SNAP = 'true';
+    try {
+      fs.writeFileSync(storePath, JSON.stringify({ environments: [] }));
+      fs.chmodSync(storePath, 0o644);
+      expect(modeOf(storePath)).toBe(0o644);
+
+      const { globalEnvironmentsStore } = require('../global-environments');
+      globalEnvironmentsStore.addGlobalEnvironment({ uid: VALID_UID, name: 'Test', variables: [], color: null });
+
+      expect(modeOf(storePath)).toBe(0o600);
+    } finally {
+      if (previousSnap === undefined) {
+        delete process.env.SNAP;
+      } else {
+        process.env.SNAP = previousSnap;
+      }
+    }
+  });
 });
