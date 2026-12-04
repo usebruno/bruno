@@ -15,4 +15,5 @@ services:
       # Bound to loopback: this realm ships a known admin password and client secret.
       - '127.0.0.1:${KC_PORT:-8080}:8080'
     volumes:
-      - ./realm-bruno.json:/opt/keycloak/data/import/realm-bruno.json:ro
+      # Override with KC_REALM_FILE to boot a personal realm without touching the fixture.
+      - ${KC_REALM_FILE:-./realm-bruno.json}:/opt/keycloak/data/import/realm.json:ro

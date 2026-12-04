@@ -73,7 +73,16 @@ the server for a test — add users or clients, toggle grant types, edit scopes.
 
 Changes made this way live only in the running container. `docker compose down` discards them and
 the next `up` re-imports `realm-bruno.json`, so experiments can't leave the fixture in a bad state.
-To make a change permanent, edit `realm-bruno.json` instead.
+
+### Making a change stick
+
+Edit `realm-bruno.json` — it's re-imported on every fresh start. To keep tweaks without committing
+them, boot your own realm file instead (`realm-*.json` is gitignored):
+
+```bash
+cp realm-bruno.json realm-mine.json
+KC_REALM_FILE=./realm-mine.json docker compose up -d
+```
 
 ## Stop / reset
 
