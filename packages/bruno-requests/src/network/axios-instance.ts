@@ -1,28 +1,16 @@
 import { default as axios, AxiosRequestConfig, AxiosRequestHeaders, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import http from 'node:http';
 import https from 'node:https';
-import { parseIpv6ZoneUrl } from '@usebruno/common/utils';
+import URL from 'node:url';
+import { parseIpv6ZoneUrl, Ipv6ZoneUrlInfo } from '@usebruno/common/utils';
 import { addHttp2RetryInterceptor } from '../utils/http2';
-
-/**
- *
- * @param {Object} customRequestConfig options - partial AxiosRequestConfig
- *
- * @returns {import('axios').AxiosInstance} Configured Axios instance
- *
- * @example
- * const instance = makeAxiosInstance({
- *   maxRedirects: 0,
- *   proxy: false,
- *   headers: {
- *       "User-Agent": `bruno-runtime/_version_`
- *   },
- * });
- */
 
 type ModifiedInternalAxiosRequestConfig = InternalAxiosRequestConfig & {
   startTime: number;
   __headersToDelete?: string[];
+  __ipv6ZoneInfo?: Ipv6ZoneUrlInfo;
+  __ipv6ZonedOrigin?: string;
+  __generatedIpv6HostHeader?: boolean;
 };
 
 type ModifiedAxiosResponse = AxiosResponse & {
@@ -72,7 +60,6 @@ const getOrCreateZonedAgent = (
   normalizedIpv6Host: string,
   ipv6HostWithZone: string
 ) => {
-  // Do not replace proxy agents (proxy connects to proxy host, not directly to link-local interface)
   if (isProxyAgentInstance(baseAgent)) {
     return baseAgent;
   }
@@ -90,7 +77,6 @@ const getOrCreateZonedAgent = (
     return existing;
   }
 
-  // Create an independently owned Agent instance so sockets/freeSockets pools are isolated per zone
   const baseOptions = baseAgent?.options ? { ...baseAgent.options } : {};
   const keepAlive = baseAgent?.keepAlive ?? baseOptions.keepAlive ?? true;
   const zonedAgent = isHttps
@@ -131,28 +117,63 @@ const setHostHeader = (headers: any, value: string): void => {
   }
 };
 
+const deleteHostHeader = (headers: any): void => {
+  if (!headers) return;
+  if (typeof headers.delete === 'function') {
+    headers.delete('Host');
+  } else {
+    Object.keys(headers).forEach((k) => {
+      if (k.toLowerCase() === 'host') {
+        delete headers[k];
+      }
+    });
+  }
+};
+
 export const applyIpv6ZoneSupport = (config: any, rawUrl?: string): void => {
-  const sourceUrl = rawUrl || config?.url;
-  if (!config || typeof sourceUrl !== 'string') {
+  if (!config) {
+    return;
+  }
+
+  // Clear previously auto-generated zoned Host header before evaluating current hop URL
+  if (config.__generatedIpv6HostHeader) {
+    deleteHostHeader(config.headers);
+    delete config.__generatedIpv6HostHeader;
+  }
+
+  const sourceUrl = rawUrl || config.url;
+  if (typeof sourceUrl !== 'string') {
+    delete config.__ipv6ZoneInfo;
+    delete config.__ipv6ZonedOrigin;
     return;
   }
 
   const ipv6ZoneInfo = parseIpv6ZoneUrl(sourceUrl);
   if (!ipv6ZoneInfo.hasIpv6ZoneId || !ipv6ZoneInfo.ipv6HostWithZone) {
+    delete config.__ipv6ZoneInfo;
+    delete config.__ipv6ZonedOrigin;
     return;
   }
 
-  let normalizedIpv6Host = '';
+  let parsedNormalized: globalThis.URL;
   try {
-    normalizedIpv6Host = normalizeHost(new URL(ipv6ZoneInfo.normalizedUrl).hostname);
+    parsedNormalized = new globalThis.URL(ipv6ZoneInfo.normalizedUrl);
   } catch {
+    delete config.__ipv6ZoneInfo;
+    delete config.__ipv6ZonedOrigin;
     return;
   }
+
+  const normalizedIpv6Host = normalizeHost(parsedNormalized.hostname);
+  const zonedAuthority = ipv6ZoneInfo.hostHeaderWithZone || `[${ipv6ZoneInfo.encodedHostWithZone}]`;
 
   config.url = ipv6ZoneInfo.normalizedUrl;
+  config.__ipv6ZoneInfo = ipv6ZoneInfo;
+  config.__ipv6ZonedOrigin = `${parsedNormalized.protocol}//${zonedAuthority}`;
 
   if (ipv6ZoneInfo.hostHeaderWithZone && !hasHostHeader(config.headers)) {
     setHostHeader(config.headers, ipv6ZoneInfo.hostHeaderWithZone);
+    config.__generatedIpv6HostHeader = true;
   }
 
   config.httpAgent = getOrCreateZonedAgent(
@@ -169,6 +190,41 @@ export const applyIpv6ZoneSupport = (config: any, rawUrl?: string): void => {
   );
 };
 
+export const resolveZonedRedirectUrl = (errorConfig: any, locationHeader: string): string => {
+  const baseUrl = errorConfig?.url || '';
+  if (!locationHeader || /^https?:\/\//i.test(locationHeader)) {
+    return locationHeader;
+  }
+
+  const resolvedNormalized = URL.resolve(baseUrl, locationHeader);
+  const zonedOrigin = errorConfig?.__ipv6ZonedOrigin;
+  if (!zonedOrigin) {
+    return resolvedNormalized;
+  }
+
+  try {
+    const parsedResolved = new globalThis.URL(resolvedNormalized);
+    const parsedBase = new globalThis.URL(baseUrl);
+    if (parsedResolved.origin === parsedBase.origin) {
+      return `${zonedOrigin}${parsedResolved.pathname}${parsedResolved.search}${parsedResolved.hash}`;
+    }
+  } catch {
+    // Fall back to resolvedNormalized if URL parsing fails
+  }
+
+  return resolvedNormalized;
+};
+
+export const cleanupRedirectIpv6Metadata = (requestConfig: any): void => {
+  if (!requestConfig) return;
+  if (requestConfig.__generatedIpv6HostHeader) {
+    deleteHostHeader(requestConfig.headers);
+    delete requestConfig.__generatedIpv6HostHeader;
+  }
+  delete requestConfig.__ipv6ZoneInfo;
+  delete requestConfig.__ipv6ZonedOrigin;
+};
+
 const makeAxiosInstance = (customRequestConfig?: AxiosRequestConfig) => {
   customRequestConfig = customRequestConfig || {};
   const axiosInstance = axios.create({
@@ -178,18 +234,12 @@ const makeAxiosInstance = (customRequestConfig?: AxiosRequestConfig) => {
   });
 
   axiosInstance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-    // Apply header deletions requested via req.deleteHeader() in pre-request scripts.
     const modConfig = config as ModifiedInternalAxiosRequestConfig;
     const headersToDelete = modConfig.__headersToDelete;
     if (headersToDelete && Array.isArray(headersToDelete)) {
       headersToDelete.forEach((headerName: string) => {
         const lower = headerName.toLowerCase();
         if (lower === 'host' || lower === 'connection') return;
-        // Using set(name, null) rather than delete(): the axios http adapter guards its
-        // own defaults (User-Agent, Accept-Encoding) with set(..., false) which only
-        // skips writing when the key already exists. delete() removes the key entirely,
-        // so the guard misses and the adapter re-adds the default. null keeps the key
-        // present (blocking the guard) while toJSON() omits null values from the wire.
         config.headers.set(headerName, null);
       });
       delete modConfig.__headersToDelete;

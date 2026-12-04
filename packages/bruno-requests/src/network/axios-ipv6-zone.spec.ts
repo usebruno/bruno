@@ -1,7 +1,14 @@
 import http from 'node:http';
-import { makeAxiosInstance, applyIpv6ZoneSupport } from './axios-instance';
+import {
+  makeAxiosInstance,
+  applyIpv6ZoneSupport,
+  resolveZonedRedirectUrl,
+  cleanupRedirectIpv6Metadata
+} from './axios-instance';
+import { getSessionKey, buildTlsConnectOptions } from '../utils/http2';
+import { HttpVersionMode } from '@usebruno/common';
 
-describe('makeAxiosInstance & applyIpv6ZoneSupport IPv6 link-local zone identifier support', () => {
+describe('IPv6 link-local zone identifier support (HTTP/1.1, redirects, HTTP/2)', () => {
   it('normalizes bracketed IPv6 zone URL, preserves Host header, and passes decoded zone ID to agent socket', async () => {
     const baseAgent = new http.Agent({ keepAlive: false });
     let capturedConnectOptions: any = null;
@@ -50,15 +57,13 @@ describe('makeAxiosInstance & applyIpv6ZoneSupport IPv6 link-local zone identifi
 
     expect(configEth1.httpAgent).not.toBe(sharedBaseAgent);
     expect(configEth2.httpAgent).not.toBe(sharedBaseAgent);
-    // Distinct zones must get independent Agent instances with separate sockets/freeSockets maps
     expect(configEth1.httpAgent).not.toBe(configEth2.httpAgent);
     expect(configEth1.httpAgent.freeSockets).not.toBe(configEth2.httpAgent.freeSockets);
     expect(configEth1.httpAgent.sockets).not.toBe(configEth2.httpAgent.sockets);
-    // Same zone reuses the same pooled Agent instance
     expect(configEth1.httpAgent).toBe(configEth1Repeat.httpAgent);
   });
 
-  it('applies zone override only when connection target matches the normalized IPv6 address (redirect safety)', () => {
+  it('applies zone override only when connection target matches the normalized IPv6 address', () => {
     const seenHosts: string[] = [];
     const baseAgent = new http.Agent({ keepAlive: false });
     baseAgent.createConnection = ((options: any) => {
@@ -73,11 +78,64 @@ describe('makeAxiosInstance & applyIpv6ZoneSupport IPv6 link-local zone identifi
     };
     applyIpv6ZoneSupport(config);
 
-    // Matching target receives decoded zone-qualified host
     config.httpAgent.createConnection({ host: 'fe80::1', port: 8080 });
-    // Redirected target to a different host must NOT be rewritten to fe80::1%eth1
     config.httpAgent.createConnection({ host: 'example.com', port: 8080 });
 
     expect(seenHosts).toEqual(['fe80::1%eth1', 'example.com']);
+  });
+
+  it('preserves zone across relative redirects and removes auto-generated Host header on cross-authority redirects', () => {
+    const config: any = {
+      url: 'http://[fe80::1%25eth1]:8080/start',
+      headers: {}
+    };
+    applyIpv6ZoneSupport(config);
+    expect(config.headers.Host).toBe('[fe80::1%25eth1]:8080');
+    expect(config.__generatedIpv6HostHeader).toBe(true);
+
+    // 1. Relative redirect preserves %25eth1
+    const relativeTarget = resolveZonedRedirectUrl(config, '/next?step=2');
+    expect(relativeTarget).toBe('http://[fe80::1%25eth1]:8080/next?step=2');
+
+    // 2. Cross-authority redirect drops generated Host header while preserving explicit user Host header
+    const crossRedirectConfig: any = {
+      ...config,
+      url: 'http://example.com:8080/other',
+      headers: { ...config.headers }
+    };
+    cleanupRedirectIpv6Metadata(crossRedirectConfig);
+    applyIpv6ZoneSupport(crossRedirectConfig);
+    expect(crossRedirectConfig.headers.Host).toBeUndefined();
+
+    // 3. Explicit user Host header is never removed
+    const customHostConfig: any = {
+      url: 'http://[fe80::1%25eth1]:8080/start',
+      headers: { Host: 'custom.local' }
+    };
+    applyIpv6ZoneSupport(customHostConfig);
+    expect(customHostConfig.__generatedIpv6HostHeader).toBeUndefined();
+    cleanupRedirectIpv6Metadata(customHostConfig);
+    expect(customHostConfig.headers.Host).toBe('custom.local');
+  });
+
+  it('separates HTTP/2 session keys by zone and passes decoded zone host to TLS connect options without SNI', () => {
+    const keyEth1 = getSessionKey({
+      origin: 'https://[fe80::1]:443',
+      ipv6HostWithZone: 'fe80::1%eth1'
+    });
+    const keyEth2 = getSessionKey({
+      origin: 'https://[fe80::1]:443',
+      ipv6HostWithZone: 'fe80::1%eth2'
+    });
+    expect(keyEth1).not.toBe(keyEth2);
+
+    const tlsConnectOpts = buildTlsConnectOptions({
+      hostname: '[fe80::1]',
+      port: 443,
+      mode: HttpVersionMode.Http2,
+      ipv6HostWithZone: 'fe80::1%eth1'
+    });
+    expect(tlsConnectOpts.host).toBe('fe80::1%eth1');
+    expect(tlsConnectOpts.servername).toBeUndefined();
   });
 });

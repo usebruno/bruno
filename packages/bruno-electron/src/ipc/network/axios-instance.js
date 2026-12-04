@@ -21,7 +21,9 @@ const {
   getHttp2RequestDetails,
   addHttp2RetryInterceptor,
   configureHybridTlsDefaults,
-  applyIpv6ZoneSupport
+  applyIpv6ZoneSupport,
+  resolveZonedRedirectUrl,
+  cleanupRedirectIpv6Metadata
 } = require('@usebruno/requests');
 const { STATUS_CODES } = require('http');
 const { isSameOrigin, DEFAULT_MAX_REDIRECTS, parseIpv6ZoneUrl } = require('@usebruno/common').utils;
@@ -464,8 +466,8 @@ function makeAxiosInstance({
 
           // Handle relative URLs by resolving them against the original request URL
           if (locationHeader && !locationHeader.match(/^https?:\/\//i)) {
-            // It's a relative URL, resolve it against the original URL
-            redirectUrl = URL.resolve(error.config.url, locationHeader);
+            // It's a relative URL, resolve it against the original URL (preserving any IPv6 zone identifier)
+            redirectUrl = resolveZonedRedirectUrl(error.config, locationHeader);
 
             timeline.push({
               timestamp: new Date(),
@@ -486,6 +488,7 @@ function makeAxiosInstance({
               ...error.config.headers
             }
           };
+          cleanupRedirectIpv6Metadata(requestConfig);
 
           handleNtlmRedirect(requestConfig, error.config.url, redirectUrl, forwardAuthorizationHeader);
 

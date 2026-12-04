@@ -13,7 +13,9 @@ const {
   completeHop,
   applyHttp2Transport,
   addHttp2RetryInterceptor,
-  applyIpv6ZoneSupport
+  applyIpv6ZoneSupport,
+  resolveZonedRedirectUrl,
+  cleanupRedirectIpv6Metadata
 } = require('@usebruno/requests');
 const { STATUS_CODES } = require('http');
 
@@ -39,6 +41,7 @@ const createRedirectConfig = (error, redirectUrl) => {
     url: redirectUrl,
     headers: { ...error.config.headers }
   };
+  cleanupRedirectIpv6Metadata(requestConfig);
 
   const statusCode = error.response.status;
   const originalMethod = (error.config.method || 'get').toLowerCase();
@@ -191,8 +194,7 @@ function makeAxiosInstance({
           let redirectUrl = locationHeader;
 
           if (!locationHeader.match(/^https?:\/\//i)) {
-            const URL = require('url');
-            redirectUrl = URL.resolve(error.config.url, locationHeader);
+            redirectUrl = resolveZonedRedirectUrl(error.config, locationHeader);
           }
 
           if (!disableCookies) {

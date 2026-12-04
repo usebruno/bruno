@@ -11,6 +11,7 @@ const {
   PatchedHttpsProxyAgent
 } = require('@usebruno/requests');
 const { interpolateString } = require('../runner/interpolate-string');
+const { parseIpv6ZoneUrl } = require('@usebruno/common').utils;
 
 const DEFAULT_PORTS = {
   ftp: 21,
@@ -91,12 +92,14 @@ async function setupProxyAgents({
   const tlsOptions = { ...httpsAgentRequestFields, keepAlive };
   const httpAgentOptions = { keepAlive };
 
-  const parsedRequestUrl = new URL(requestConfig.url);
+  const ipv6ZoneInfo = typeof requestConfig.url === 'string' ? parseIpv6ZoneUrl(requestConfig.url) : null;
+  const effectiveRequestUrl = ipv6ZoneInfo?.hasIpv6ZoneId ? ipv6ZoneInfo.normalizedUrl : requestConfig.url;
+  const parsedRequestUrl = new URL(effectiveRequestUrl);
   const isHttpsRequest = parsedRequestUrl.protocol === 'https:';
   const hostname = parsedRequestUrl.hostname || null;
 
   if (proxyMode === 'on') {
-    const shouldProxy = shouldUseProxy(requestConfig.url, get(proxyConfig, 'bypassProxy', ''));
+    const shouldProxy = shouldUseProxy(effectiveRequestUrl, get(proxyConfig, 'bypassProxy', ''));
     if (shouldProxy) {
       const proxyProtocol = interpolateString(get(proxyConfig, 'protocol'), interpolationOptions);
       const proxyHostname = interpolateString(get(proxyConfig, 'hostname'), interpolationOptions);
@@ -145,7 +148,7 @@ async function setupProxyAgents({
           if (httpsAgent) requestConfig.httpsAgent = httpsAgent;
         } catch (error) {}
       } else {
-        const shouldUseSystemProxy = shouldUseProxy(requestConfig.url, no_proxy || '');
+        const shouldUseSystemProxy = shouldUseProxy(effectiveRequestUrl, no_proxy || '');
         if (shouldUseSystemProxy) {
           try {
             if (http_proxy?.length && !isHttpsRequest) {
