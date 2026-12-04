@@ -113,7 +113,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
           Configuration
         </span>
       </div>
-      <div className="flex items-center gap-4 w-full" key="input-callbackUrl">
+      <div className="flex items-center gap-4 w-full" key="input-callbackUrl" data-testid="oauth2-implicit-callback-url">
         <label className="block min-w-[140px]">Callback URL</label>
         <div className="flex flex-col gap-1 w-full">
           <div className="oauth2-input-wrapper flex-1 flex items-center">
@@ -154,9 +154,9 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
         </div>
       </div>
       {inputsConfig.map((input) => {
-        const { key, label, isSecret } = input;
+        const { key, label, isSecret, testId } = input;
         return (
-          <div className="flex items-center gap-4 w-full" key={`input-${key}`}>
+          <div className="flex items-center gap-4 w-full" key={`input-${key}`} data-testid={testId}>
             <label className="block min-w-[140px]">{label}</label>
             <div className="oauth2-input-wrapper flex-1">
               <SingleLineEditor

@@ -24,6 +24,8 @@ export const setApiKeyValue = async (page: Page, value: string) => {
   });
 };
 
+export type OAuth2ImplicitField = 'callback-url' | 'authorization-url' | 'client-id' | 'scope' | 'state';
+
 export const buildAuthLocators = (page: Page) => ({
   apiKey: {
     placementSelector: () => page.getByTestId('auth-placement-selector'),
@@ -53,7 +55,8 @@ export const buildAuthLocators = (page: Page) => ({
     copyTokenButton: () => page.getByRole('button', { name: 'Copy token' }),
     noToken: () => page.getByTestId('oauth2-no-token'),
     tokenValue: (tokenKey: 'access-token' | 'refresh-token' | 'id-token') => page.getByTestId(`oauth2-token-value-${tokenKey}`),
-    getAccessTokenBtn: () => page.getByTestId('oauth2-get-access-token')
+    getAccessTokenBtn: () => page.getByTestId('oauth2-get-access-token'),
+    implicitField: (field: OAuth2ImplicitField) => page.getByTestId(`oauth2-implicit-${field}`)
   },
   modeSelector: () => page.getByTestId('auth-mode-selector'),
   modeLabel: () => page.getByTestId('auth-mode-label'),
@@ -100,6 +103,13 @@ export const selectApiKeyAuth = async (page: Page) => {
 /** The CodeMirror editor inside an auth field, found by the field's test id. */
 export const authEditorByTestId = (page: Page, testId: string) =>
   page.getByTestId(testId).locator('.CodeMirror').first();
+
+/** Reads the current value of an OAuth 2.0 Implicit grant field on the open request's Auth tab. */
+export const readOAuth2ImplicitField = async (page: Page, field: OAuth2ImplicitField): Promise<string> => {
+  const editor = buildAuthLocators(page).oauth2.implicitField(field).locator('.CodeMirror').first();
+  await editor.waitFor({ state: 'visible' });
+  return editor.evaluate((el: any) => el.CodeMirror?.getValue() ?? '');
+};
 
 /** Replaces the text of an auth field, found by its test id. */
 export const writeAuthEditor = async (page: Page, testId: string, value: string) => {
