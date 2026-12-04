@@ -54,12 +54,10 @@ for (const cacheMode of CACHE_MODES) {
       });
 
       await test.step('find a URL-only match in the remaining unmounted collection', async () => {
-        const searchInput = sidebar.searchInput();
-        await searchInput.fill('plain-name');
+        // previous step left charlie-hit visible; the URL query must replace that result
+        await sidebar.searchInput().fill('payments.unique');
         await expect(sidebar.itemRow('plain-name')).toBeVisible({ timeout: 30_000 });
-        await searchInput.fill('payments.unique');
-        await expect(sidebar.itemRow('plain-name')).toBeVisible({ timeout: 30_000 });
-        await expect(sidebar.itemRow('alpha-hit')).toHaveCount(0);
+        await expect(sidebar.itemRow('charlie-hit')).toHaveCount(0);
         await sidebar.itemRow('plain-name').click();
         await expect(activeTab('plain-name')).toBeVisible();
       });

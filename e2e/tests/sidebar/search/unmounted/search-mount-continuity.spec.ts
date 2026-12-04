@@ -37,22 +37,26 @@ for (const cacheMode of CACHE_MODES) {
       const tree = buildCollectionTreeLocators(page);
 
       try {
-        await sidebar.searchToggle().click();
-        const searchInput = sidebar.searchInput();
+        await test.step('find the unmounted request by search', async () => {
+          await sidebar.searchToggle().click();
+          await sidebar.searchInput().fill('continuity-hit');
+          await expect(sidebar.itemRow('continuity-hit')).toBeVisible({ timeout: 30_000 });
+        });
 
-        await searchInput.fill('continuity-hit');
-        await expect(sidebar.itemRow('continuity-hit')).toBeVisible({ timeout: 30_000 });
+        await test.step('open the result and keep the row rendered while the collection mounts', async () => {
+          await startRowPoller(scroller, 'continuity-hit', 'ContinuityA');
+          await sidebar.itemRow('continuity-hit').click();
+          await expect(buildCommonLocators(page).tabs.activeRequestTab().filter({ hasText: 'continuity-hit' })).toBeVisible();
+          await expect(tree.collection.loadingSpinner('ContinuityA')).toHaveCount(0, { timeout: 30_000 });
+          // recovery: the row is visible again after mount finishes
+          await expect(sidebar.itemRow('continuity-hit')).toBeVisible();
 
-        await startRowPoller(scroller, 'continuity-hit', 'ContinuityA');
-        await sidebar.itemRow('continuity-hit').click();
-        await expect(buildCommonLocators(page).tabs.activeRequestTab().filter({ hasText: 'continuity-hit' })).toBeVisible();
-        await expect(tree.collection.loadingSpinner('ContinuityA')).toHaveCount(0, { timeout: 30_000 });
-        await expect(sidebar.itemRow('continuity-hit')).toBeVisible();
-        const rowSamples = await stopRowPoller(page);
-        await testInfo.attach('row-samples', { body: JSON.stringify(rowSamples, null, 2), contentType: 'application/json' });
+          const rowSamples = await stopRowPoller(page);
+          await testInfo.attach('row-samples', { body: JSON.stringify(rowSamples, null, 2), contentType: 'application/json' });
 
-        const missing = rowSamples.filter((sample) => !sample.hasItem);
-        expect(missing, `rows lost 'continuity-hit' after the click: ${JSON.stringify(rowSamples)}`).toEqual([]);
+          const missing = rowSamples.filter((sample) => !sample.hasItem);
+          expect(missing, `rendered rows lost 'continuity-hit' after the click: ${JSON.stringify(rowSamples)}`).toEqual([]);
+        });
       } finally {
         await closeElectronApp(app);
       }

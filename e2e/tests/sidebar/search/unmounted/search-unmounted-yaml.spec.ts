@@ -35,11 +35,12 @@ test('searches an unmounted YAML collection by name and URL', async ({ launchEle
       await expect(sidebar.itemRow('yaml-other')).toHaveCount(0);
     });
 
-    await test.step('find the YAML request by URL while the collection is unmounted', async () => {
-      await sidebar.searchInput().fill('yaml.unique');
-      await expect(sidebar.itemRow('yaml-hit')).toBeVisible({ timeout: 30_000 });
+    await test.step('find a different YAML request by URL while the collection is unmounted', async () => {
+      // previous step left yaml-hit visible; a URL query must change the result set
+      await sidebar.searchInput().fill('yaml.other');
+      await expect(sidebar.itemRow('yaml-other')).toBeVisible({ timeout: 30_000 });
       await expect(sidebar.searchMatchCount()).toHaveText('1 match');
-      await expect(sidebar.itemRow('unrelated')).toHaveCount(0);
+      await expect(sidebar.itemRow('yaml-hit')).toHaveCount(0);
     });
   } finally {
     await closeElectronApp(app);

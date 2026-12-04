@@ -41,27 +41,31 @@ export const startMountingCollections = async (
   });
 };
 
-export type RowSample = { at: number; rowCount: number; hasItem: boolean; collection: string };
+export type RowSample = {
+  at: number;
+  /** Visible request/folder rows currently in the DOM under the scroller. -1 when the scroller is gone. */
+  renderedCount: number;
+  /** True when the named item's `.item-name` is present in a rendered sidebar row. */
+  hasItem: boolean;
+  collection: string;
+};
 
 /**
- * Polls the rows React hands to the sidebar's Virtuoso list, read off the scroller's fiber, along
- * with the collection's mount state from the Redux store. Unlike screenshots, this sees a committed
- * render even if no frame was painted from it. Only changes are kept; rowCount is -1 when the list
- * isn't mounted at all.
+ * Polls whether a named item stays rendered in the sidebar during a mount transition.
+ * Uses the DOM under the scroller (not Virtuoso's props.data), so a blanked list fails even when
+ * the virtualizer still holds the row in memory. Mount status comes from the Redux store via the
+ * scroller fiber, for the attached sample log only.
  */
 export const startRowPoller = (scroller: Locator, itemName: string, collectionName: string) => scroller.evaluate((el, { name, collectionName }) => {
   const testId = el.getAttribute('data-testid');
-  const readFibers = () => {
-    const found = { rows: null, store: null };
+  const readStore = () => {
     const node = document.querySelector(`[data-testid="${testId}"]`);
-    if (!node) return found;
+    if (!node) return null;
     const fiberKey = Object.keys(node).find((key) => key.startsWith('__reactFiber$'));
-    for (let fiber = node[fiberKey]; fiber && !found.store; fiber = fiber.return) {
-      const props = fiber.memoizedProps;
-      if (!found.rows && Array.isArray(props?.data) && props.itemContent) found.rows = props.data;
-      if (props?.store?.getState) found.store = props.store;
+    for (let fiber = node[fiberKey]; fiber; fiber = fiber.return) {
+      if (fiber.memoizedProps?.store?.getState) return fiber.memoizedProps.store;
     }
-    return found;
+    return null;
   };
   const countItems = (items = []) => items.reduce((count, item) => count + 1 + countItems(item.items), 0);
   const describeCollection = (store) => {
@@ -69,20 +73,30 @@ export const startRowPoller = (scroller: Locator, itemName: string, collectionNa
     if (!collection) return 'none';
     return `${collection.mountStatus} loading=${Boolean(collection.isLoading)} items=${countItems(collection.items)}`;
   };
+  const readRendered = () => {
+    const node = document.querySelector(`[data-testid="${testId}"]`);
+    if (!node) return { renderedCount: -1, hasItem: false };
+    const names = [...node.querySelectorAll('[data-testid="sidebar-collection-item-row"] .item-name')]
+      .map((item) => item.textContent?.trim() ?? '');
+    return {
+      renderedCount: names.length,
+      hasItem: names.includes(name)
+    };
+  };
 
   const samples: RowSample[] = [];
   const start = performance.now();
   let last = '';
   // Chromium clamps repeating timers to ~4ms, so this samples every 4ms rather than every 2ms
   const timer = setInterval(() => {
-    const { rows, store } = readFibers();
+    const rendered = readRendered();
     const sample = {
       at: Math.round(performance.now() - start),
-      rowCount: rows ? rows.length : -1,
-      hasItem: Boolean(rows?.some((row) => row.kind === 'request' && row.sortName === name)),
-      collection: describeCollection(store)
+      renderedCount: rendered.renderedCount,
+      hasItem: rendered.hasItem,
+      collection: describeCollection(readStore())
     };
-    const signature = `${sample.rowCount}:${sample.hasItem}:${sample.collection}`;
+    const signature = `${sample.renderedCount}:${sample.hasItem}:${sample.collection}`;
     if (signature !== last) samples.push(sample);
     last = signature;
   }, 2);

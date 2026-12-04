@@ -33,13 +33,10 @@ for (const cacheMode of CACHE_MODES) {
       });
 
       await test.step('extending the query finds the new file without clearing the search box', async () => {
-        const queries = ['fresh-needle-b', 'fresh-needle-be'];
-        let attempt = 0;
-        await expect(async () => {
-          await sidebar.searchInput().fill(queries[attempt % queries.length]);
-          attempt += 1;
-          await expect(sidebar.itemRow('fresh-needle-beta')).toBeVisible({ timeout: 3_000 });
-        }).toPass({ timeout: 30_000 });
+        // one extended fill only — shortening the query must not be what surfaces beta
+        await sidebar.searchInput().fill('fresh-needle-be');
+        await expect(sidebar.itemRow('fresh-needle-beta')).toBeVisible({ timeout: 30_000 });
+        await expect(sidebar.itemRow('fresh-needle-alpha')).toHaveCount(0);
       });
     } finally {
       await closeElectronApp(app);
