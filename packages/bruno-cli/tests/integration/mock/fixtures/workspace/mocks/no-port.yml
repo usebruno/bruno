@@ -1,0 +1,30 @@
+info:
+  name: no-port
+  type: mock
+
+routes:
+  - name: List orders
+    request:
+      method: GET
+      url: /orders
+    response:
+      status: 200
+      body:
+        type: json
+        data: '[{"id":1}]'
+  - name: Admin order
+    request:
+      method: GET
+      url: /orders/:id
+    response:
+      status: 200
+      body:
+        type: json
+        data: '{"admin":true}'
+    rules:
+      operator: AND
+      conditions:
+        - target: header
+          key: x-role
+          operator: equals
+          value: admin

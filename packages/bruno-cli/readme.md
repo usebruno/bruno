@@ -98,6 +98,49 @@ Import Options:
 | --auth-placement          | Where to set the spec's auth: request (default) on each request, collection on the collection for requests to inherit |
 | --request-name-source     | Field used to name requests: summary (default), operationId, description or path. Missing fields fall back in that order |
 
+## Mock Server
+
+Run the mock servers in a Bruno workspace from the command line. A mock server is a `.yml` file in the workspace's `mocks` folder, the same file the Bruno app creates and runs. Run these commands inside the workspace, or pass `--workspace-path`.
+
+```bash
+bru mock list
+bru mock get orders-api
+bru mock run orders-api
+```
+
+`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it.
+
+Port rules for `bru mock run`:
+
+- A port given with `--port`, or set in the mock file, is used as is. If it is busy, the command fails with exit code 17.
+- With no port anywhere, it uses 4000, or the next free port with a warning.
+- `--port auto` uses the first free port, starting from the mock file's port or 4000.
+
+Mock Server Options:
+
+| Command / Option                  | Details                                                                     |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| bru mock list                     | List the mock servers in the workspace                                      |
+| bru mock get &lt;mock&gt;         | Show a mock server's settings and routes                                    |
+| bru mock run &lt;mock&gt;         | Start a mock server and log its requests                                    |
+| --port [number\|auto]             | `bru mock run`: port to listen on, or `auto` for the first free port        |
+| --delay [number]                  | `bru mock run`: delay every response by this many milliseconds              |
+| --host [string]                   | `bru mock run`: address to listen on (default `127.0.0.1`; `0.0.0.0` for containers) |
+| --workspace-path [string]         | Path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
+| --json                            | `bru mock list` and `bru mock get`: print JSON                              |
+
+`<mock>` is a mock server name or the path to its `.yml` file.
+
+Mock Server Exit Codes:
+
+| Code | Meaning                                         |
+| ---- | ----------------------------------------------- |
+| 0    | Stopped with Ctrl+C or SIGTERM                  |
+| 10   | The mock file could not be parsed               |
+| 11   | No workspace found                              |
+| 17   | The configured port is in use                   |
+| 18   | No mock server with that name                   |
+
 ## Command Line Options
 
 | Option                       | Details                                                                       |

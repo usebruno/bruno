@@ -1,0 +1,189 @@
+const fs = require('fs');
+const path = require('path');
+const { theme } = require('./theme');
+const Table = require('cli-table3');
+const { getMockServerFromFile, getMocksDirPath } = require('@usebruno/mock-server');
+const { EXIT_STATUS } = require('../constants');
+const { findWorkspacePath } = require('./workspace');
+
+const MOCK_FILE_EXTENSION = '.yml';
+
+const createMockCommandError = (message, exitCode) => {
+  const error = new Error(message);
+  error.exitCode = exitCode;
+  return error;
+};
+
+const exitWithError = (error, { json = false } = {}) => {
+  const exitCode = error.exitCode || EXIT_STATUS.ERROR_GENERIC;
+
+  if (json) {
+    console.error(JSON.stringify({ error: error.message, code: exitCode }));
+  } else {
+    console.error(theme.danger(error.message));
+  }
+
+  process.exit(exitCode);
+};
+
+const isWorkspacePath = (dirPath) => fs.existsSync(path.join(dirPath, 'workspace.yml'));
+
+const resolveWorkspacePath = (workspacePathOption) => {
+  if (workspacePathOption) {
+    const workspacePath = path.resolve(workspacePathOption);
+    if (!isWorkspacePath(workspacePath)) {
+      throw createMockCommandError(
+        `Invalid workspace: workspace.yml not found in ${workspacePath}`,
+        EXIT_STATUS.ERROR_WORKSPACE_NOT_FOUND
+      );
+    }
+    return workspacePath;
+  }
+
+  const workspacePath = findWorkspacePath(process.cwd());
+  if (!workspacePath) {
+    throw createMockCommandError(
+      'Workspace not found. Run this inside a workspace or pass --workspace-path.',
+      EXIT_STATUS.ERROR_WORKSPACE_NOT_FOUND
+    );
+  }
+  return workspacePath;
+};
+
+const readMockFile = (pathname) => {
+  try {
+    return { pathname, ...getMockServerFromFile(pathname) };
+  } catch (error) {
+    return { pathname, error };
+  }
+};
+
+const loadWorkspaceMocks = (workspacePath) => {
+  const mocksDir = getMocksDirPath(workspacePath);
+  if (!fs.existsSync(mocksDir)) {
+    return [];
+  }
+
+  return fs.readdirSync(mocksDir)
+    .filter((filename) => filename.toLowerCase().endsWith(MOCK_FILE_EXTENSION))
+    .sort()
+    .map((filename) => readMockFile(path.join(mocksDir, filename)));
+};
+
+const toMockFileError = (mock) => {
+  if (mock.error.code === 'INVALID_MOCK_FILE') {
+    return createMockCommandError(`Invalid mock file ${mock.pathname}: ${mock.error.message}`, EXIT_STATUS.ERROR_INVALID_FILE);
+  }
+  return createMockCommandError(`Could not read mock file ${mock.pathname}: ${mock.error.message}`, EXIT_STATUS.ERROR_GENERIC);
+};
+
+const isMockFilePathReference = (reference) => (
+  reference.toLowerCase().endsWith(MOCK_FILE_EXTENSION) || reference.includes('/') || reference.includes(path.sep)
+);
+
+const resolveMockByPath = (reference, workspacePathOption) => {
+  const pathname = path.resolve(reference);
+  if (!fs.existsSync(pathname)) {
+    throw createMockCommandError(`Mock file not found: ${pathname}`, EXIT_STATUS.ERROR_FILE_NOT_FOUND);
+  }
+
+  const workspacePath = path.dirname(path.dirname(pathname));
+  const isInMocksDir = isWorkspacePath(workspacePath) && getMocksDirPath(workspacePath) === path.dirname(pathname);
+  if (!isInMocksDir || !pathname.toLowerCase().endsWith(MOCK_FILE_EXTENSION)) {
+    throw createMockCommandError(
+      `A mock file must be a ${MOCK_FILE_EXTENSION} file in a workspace's mocks folder: ${pathname}`,
+      EXIT_STATUS.ERROR_INVALID_FILE
+    );
+  }
+
+  if (workspacePathOption && path.resolve(workspacePathOption) !== workspacePath) {
+    throw createMockCommandError(
+      `Mock file ${pathname} is not in the workspace ${path.resolve(workspacePathOption)}`,
+      EXIT_STATUS.ERROR_GENERIC
+    );
+  }
+
+  const mock = readMockFile(pathname);
+  if (mock.error) {
+    throw toMockFileError(mock);
+  }
+  return { workspacePath, ...mock };
+};
+
+const resolveMockByName = (name, workspacePathOption) => {
+  const workspacePath = resolveWorkspacePath(workspacePathOption);
+  const mocks = loadWorkspaceMocks(workspacePath);
+  const target = name.toLowerCase();
+
+  const mock = mocks.find((entry) => entry.instance?.name.toLowerCase() === target)
+    || mocks.find((entry) => path.parse(entry.pathname).name.toLowerCase() === target);
+
+  if (!mock) {
+    throw createMockCommandError(
+      `Mock server "${name}" not found in ${getMocksDirPath(workspacePath)}`,
+      EXIT_STATUS.ERROR_MOCK_NOT_FOUND
+    );
+  }
+
+  if (mock.error) {
+    throw toMockFileError(mock);
+  }
+  return { workspacePath, ...mock };
+};
+
+const resolveMock = (reference, workspacePathOption) => (
+  isMockFilePathReference(reference)
+    ? resolveMockByPath(reference, workspacePathOption)
+    : resolveMockByName(reference, workspacePathOption)
+);
+
+const getMockSource = (instance) => ({
+  type: instance.sourceType,
+  path: instance.collectionPathname || instance.specPath || null
+});
+
+const formatMockSource = (instance) => {
+  const source = getMockSource(instance);
+  return source.path ? `${source.type} (${source.path})` : source.type;
+};
+
+const TABLE_CHARS_WITHOUT_ROW_LINES = { 'mid': '', 'left-mid': '', 'mid-mid': '', 'right-mid': '' };
+
+const createTable = (head) => new Table({
+  head: head.map((title) => theme.strong(theme.accent(title))),
+  style: { head: [], border: ['grey'] },
+  chars: TABLE_CHARS_WITHOUT_ROW_LINES
+});
+
+const formatStatusCode = (statusCode) => {
+  if (statusCode >= 500) return theme.danger(statusCode);
+  if (statusCode >= 400) return theme.warning(statusCode);
+  return theme.success(statusCode);
+};
+
+const formatPort = (port) => (port ? theme.value(port) : theme.muted('not set'));
+
+const formatRouteTable = (routes) => {
+  const table = createTable(['Method', 'Path', 'Response', 'Status']);
+  routes.forEach((route) => route.responses.forEach((response, index) => table.push([
+    index === 0 ? theme.method(route.method) : '',
+    index === 0 ? route.path : '',
+    response.name,
+    formatStatusCode(response.status)
+  ])));
+  return table.toString();
+};
+
+module.exports = {
+  createMockCommandError,
+  createTable,
+  exitWithError,
+  formatMockSource,
+  formatPort,
+  formatRouteTable,
+  formatStatusCode,
+  getMockSource,
+  loadWorkspaceMocks,
+  resolveMock,
+  resolveWorkspacePath
+};

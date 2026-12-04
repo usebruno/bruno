@@ -6,6 +6,33 @@ const COLORS = {
   ORANGE: '#FFA500'
 };
 
+const THEME_PALETTE = {
+  RED: '#ce4f3b',
+  ORANGE: '#c67a10',
+  GREEN: '#2e8a54',
+  TEAL: '#2e8a87',
+  CYAN: '#3089a6',
+  PURPLE: '#8d43b1',
+  ACCENT: '#b96f1d'
+};
+
+const THEME = {
+  methods: {
+    GET: THEME_PALETTE.GREEN,
+    POST: THEME_PALETTE.PURPLE,
+    PUT: THEME_PALETTE.ORANGE,
+    PATCH: THEME_PALETTE.PURPLE,
+    DELETE: THEME_PALETTE.RED,
+    OPTIONS: THEME_PALETTE.TEAL,
+    HEAD: THEME_PALETTE.CYAN
+  },
+  success: THEME_PALETTE.GREEN,
+  warning: THEME_PALETTE.ORANGE,
+  danger: THEME_PALETTE.RED,
+  accent: THEME_PALETTE.ACCENT,
+  value: THEME_PALETTE.CYAN
+};
+
 // Exit codes
 const EXIT_STATUS = {
   // One or more assertions, tests, or requests failed
@@ -34,6 +61,8 @@ const EXIT_STATUS = {
   ERROR_GLOBAL_ENV_REQUIRES_WORKSPACE: 12,
   // The specified global environment was not found
   ERROR_GLOBAL_ENV_NOT_FOUND: 13,
+  ERROR_PORT_IN_USE: 17,
+  ERROR_MOCK_NOT_FOUND: 18,
   // Everything else
   ERROR_GENERIC: 255
 };
@@ -42,5 +71,6 @@ module.exports = {
   CLI_EPILOGUE,
   CLI_VERSION,
   EXIT_STATUS,
-  COLORS
+  COLORS,
+  THEME
 };

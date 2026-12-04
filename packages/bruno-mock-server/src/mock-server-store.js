@@ -85,7 +85,13 @@ const readMockServerFile = (pathname) => {
   }
 
   const content = fs.readFileSync(pathname, 'utf8');
-  const data = parseMockServer(content, { format: 'yml' });
+  let data;
+  try {
+    data = parseMockServer(content, { format: 'yml' });
+  } catch (err) {
+    err.code = 'INVALID_MOCK_FILE';
+    throw err;
+  }
   data.routes = withRouteUids(pathname, data.routes);
 
   const entry = { pathname, data };
@@ -182,6 +188,7 @@ const getMockServerFromFile = (pathname, workspaceUid) => {
 
   return {
     instance: toInstance(entry, workspaceUid),
+    configuredPort: Number(entry.data.port) || null,
     responses: entry.data.routes
   };
 };
