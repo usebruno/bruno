@@ -24,7 +24,7 @@ test.describe('AI Security custom redaction', () => {
         await addCustomRedactedHeader(page, LONG_NAME_TOKEN);
       });
 
-      await test.step('Long name token stays within the custom headers section', async () => {
+      await test.step('Verify long name token stays within the custom headers section', async () => {
         const input = ai.security.customHeader(LONG_NAME_TOKEN);
         await expect(input).toBeVisible();
         await expect(input).toContainText(LONG_NAME_TOKEN);
