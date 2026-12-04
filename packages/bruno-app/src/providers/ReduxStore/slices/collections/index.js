@@ -260,7 +260,7 @@ const applyDataType = (variable, dataType) => {
   return variable;
 };
 
-const addOauth2TimelineEntry = (collection, { folderUid, itemUid, timestamp, data }) => {
+const addOauth2TimelineEntry = (collection, { folderUid, itemUid, requestUid, timestamp, data }) => {
   if (!collection.timeline) {
     collection.timeline = [];
   }
@@ -270,6 +270,7 @@ const addOauth2TimelineEntry = (collection, { folderUid, itemUid, timestamp, dat
     collectionUid: collection.uid,
     folderUid,
     itemUid,
+    requestUid,
     timestamp,
     data
   });
