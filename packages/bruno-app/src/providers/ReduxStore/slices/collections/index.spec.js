@@ -329,4 +329,17 @@ describe('requestUrlChanged — keeps query param descriptions', () => {
     expect(params.find((p) => p.name === 'page')).toMatchObject({ uid: 'q1', description: 'page number' });
     expect(params.find((p) => p.name === 'id')).toMatchObject({ uid: 'p1', description: 'user id' });
   });
+
+  it('keeps the description when a query param is renamed', () => {
+    const params = paramsAfter('https://example.com/users/:id?pageNumber=1');
+
+    expect(params.find((p) => p.name === 'pageNumber')).toMatchObject({ uid: 'q1', description: 'page number' });
+  });
+
+  it('does not give a new param the description of an existing param with the same value', () => {
+    const params = paramsAfter('https://example.com/users/:id?limit=1&page=1');
+
+    expect(params.find((p) => p.name === 'page')).toMatchObject({ uid: 'q1', description: 'page number' });
+    expect(params.find((p) => p.name === 'limit').description).toBeUndefined();
+  });
 });

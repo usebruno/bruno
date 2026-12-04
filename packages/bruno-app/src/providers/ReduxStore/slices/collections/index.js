@@ -1248,21 +1248,29 @@ export const collectionsSlice = createSlice({
           let oldPathParams = filter(item?.draft?.request?.params, (p) => p.enabled && p.type === 'path');
           let newPathParams = [];
 
-          // try and connect as much as old params uid's as possible
-          each(urlQueryParams, (urlQueryParam) => {
-            const existingQueryParam = find(
-              enabledQueryParams,
-              (p) => p?.name === urlQueryParam?.name || p?.value === urlQueryParam?.value
-            );
-            urlQueryParam.uid = existingQueryParam?.uid || uuid();
-            urlQueryParam.enabled = true;
-            urlQueryParam.type = 'query';
+          const claimExistingQueryParam = (urlQueryParam, isMatch) => {
+            const existingQueryParam = find(enabledQueryParams, isMatch);
 
             // once found, remove it - trying our best here to accommodate duplicate query params
             if (existingQueryParam) {
+              urlQueryParam.uid = existingQueryParam.uid;
               urlQueryParam.description = existingQueryParam.description;
               enabledQueryParams = filter(enabledQueryParams, (p) => p?.uid !== existingQueryParam?.uid);
             }
+          };
+
+          // try and connect as much as old params uid's as possible
+          each(urlQueryParams, (urlQueryParam) => {
+            urlQueryParam.enabled = true;
+            urlQueryParam.type = 'query';
+            claimExistingQueryParam(urlQueryParam, (p) => p?.name === urlQueryParam?.name);
+          });
+
+          each(urlQueryParams, (urlQueryParam) => {
+            if (!urlQueryParam.uid) {
+              claimExistingQueryParam(urlQueryParam, (p) => p?.value === urlQueryParam?.value);
+            }
+            urlQueryParam.uid = urlQueryParam.uid || uuid();
           });
 
           // filter the newest path param and compare with previous data that already inserted
