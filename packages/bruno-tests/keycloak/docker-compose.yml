@@ -1,0 +1,17 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    container_name: bruno-keycloak
+    command: ['start-dev', '--import-realm']
+    environment:
+      # Keycloak 26+ bootstrap admin (master realm) — http://localhost:8080/admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Older tags (<= 25) read these instead
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: 'true'
+    ports:
+      - '8080:8080'
+    volumes:
+      - ./realm-bruno.json:/opt/keycloak/data/import/realm-bruno.json:ro
