@@ -37,6 +37,34 @@
           "response": []
         },
         {
+          "name": "PUT",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nickname",
+                  "value": "tester",
+                  "type": "text",
+                  "description": "Some nickname for test"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "GET",
           "request": {
             "method": "GET",
@@ -48,7 +76,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/users/:id?page=1",
+              "raw": "{{baseUrl}}/users/:id?page=1&tag=admin&tag=beta",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -61,6 +89,16 @@
                   "key": "page",
                   "value": "1",
                   "description": "Some page for test"
+                },
+                {
+                  "key": "tag",
+                  "value": "admin",
+                  "description": "First tag for test"
+                },
+                {
+                  "key": "tag",
+                  "value": "beta",
+                  "description": "Second tag for test"
                 }
               ],
               "variable": [

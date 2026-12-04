@@ -16,7 +16,7 @@ describe('transformDescription function', () => {
     expect(brunoCollection.root.docs).toBe('');
   });
 
-  it('should import every collection variable when description content is not a string', async () => {
+  it('should import collection variable descriptions with null or object content, or an own hasOwnProperty key', async () => {
     const collection = {
       info: {
         name: 'Test Collection',
