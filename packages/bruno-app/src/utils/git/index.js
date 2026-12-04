@@ -30,6 +30,40 @@ export const getRepoNameFromUrl = (url) => {
   }
 };
 
+export const toSshRepositoryUrl = (url) => {
+  if (typeof url !== 'string') {
+    return null;
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+    return null;
+  }
+
+  const repositoryPath = parsedUrl.pathname.replace(/^\/+|\/+$/g, '');
+  if (!repositoryPath) {
+    return null;
+  }
+
+  const sshPath = repositoryPath.endsWith('.git') ? repositoryPath : `${repositoryPath}.git`;
+  return `git@${parsedUrl.hostname}:${sshPath}`;
+};
+
+const MISSING_HTTPS_CREDENTIALS_PATTERN = /could not read (?:Username|Password) for '[^']*': ([^\n]+)/i;
+
+export const getMissingHttpsCredentialsReason = (gitErrorMessage) => {
+  if (typeof gitErrorMessage !== 'string') {
+    return null;
+  }
+  const match = gitErrorMessage.match(MISSING_HTTPS_CREDENTIALS_PATTERN);
+  return match ? match[1] : null;
+};
+
 export const containsGitHubToken = (remoteUrl) => {
   const GITHUB_TOKEN_REGEX = /(ghp_|gho_|ghu_|ghs_|ghr_)[A-Za-z0-9_]{30,}/;
   return GITHUB_TOKEN_REGEX.test(remoteUrl);

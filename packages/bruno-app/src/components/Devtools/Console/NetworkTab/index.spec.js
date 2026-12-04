@@ -10,7 +10,6 @@ const makeRequest = (overrides = {}) => ({
   timestamp: overrides.timestamp ?? 1000,
   collectionUid: overrides.collectionUid ?? 'col-1',
   itemUid: overrides.itemUid ?? 'item-1',
-  collectionName: 'Test Collection',
   data: {
     request: {
       method: overrides.method ?? 'GET',
@@ -36,13 +35,6 @@ beforeEach(() => {
 const renderNetworkTab = (requests = []) => {
   const store = configureStore({
     reducer: {
-      collections: (state = {
-        collections: [{
-          uid: 'col-1',
-          name: 'Test Collection',
-          timeline: requests
-        }]
-      }) => state,
       logs: (state = {
         networkFilters: ALL_FILTERS,
         selectedRequest: null
@@ -53,7 +45,7 @@ const renderNetworkTab = (requests = []) => {
   return render(
     <Provider store={store}>
       <ThemeProvider>
-        <NetworkTab />
+        <NetworkTab requests={requests} />
       </ThemeProvider>
     </Provider>
   );

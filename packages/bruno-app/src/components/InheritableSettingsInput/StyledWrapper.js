@@ -1,25 +1,6 @@
 import styled from 'styled-components';
 
 const StyledWrapper = styled.div`
-  .inheritable-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .inheritable-tag {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 6px;
-    border: 1px solid ${(props) => props.theme.border.border2};
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    font-size: ${(props) => props.theme.font.size.xs};
-    font-weight: 400;
-    line-height: 1;
-    color: ${(props) => props.theme.colors.text.subtext2};
-  }
-
   .inheritable-control {
     display: flex;
     flex-direction: column;
@@ -41,6 +22,11 @@ const StyledWrapper = styled.div`
   }
 
   .inheritable-input {
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
+
     &::placeholder {
       color: ${(props) => props.theme.colors.text.subtext2};
       opacity: 1;
@@ -58,20 +44,19 @@ const StyledWrapper = styled.div`
     color: ${(props) => props.theme.colors.text.muted};
   }
 
-  /* The source reads as "go to it", not as an action: grey and underlined, unlike the blue links */
-  .inheritable-source {
+  .inheritable-info {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .inheritable-info-button {
+    display: inline-flex;
+    align-items: center;
     padding: 0;
     border: none;
     background: none;
-    font-size: ${(props) => props.theme.font.size.sm};
     color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
-
-    &:hover {
-      color: ${(props) => props.theme.text};
-    }
+    cursor: default;
 
     &:focus-visible {
       outline: 2px solid ${(props) => props.theme.textLink};
@@ -80,8 +65,21 @@ const StyledWrapper = styled.div`
     }
   }
 
-  .inheritable-separator {
-    color: ${(props) => props.theme.colors.text.subtext0};
+  .inheritable-source {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid ${(props) => props.theme.textLink};
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
   }
 
   .inheritable-link {

@@ -1,5 +1,10 @@
 const { ipcMain } = require('electron');
-const { cloneGitRepository, getCollectionGitRepoUrl, listBranchesForRemoteUrl } = require('../utils/git');
+const {
+  cloneGitRepository,
+  getCollectionGitRepoUrl,
+  listBranchesForRemoteUrl,
+  listSshPrivateKeys
+} = require('../utils/git');
 const { createDirectory, removeDirectory } = require('../utils/filesystem');
 
 const getCollectionGitRemoteUrl = async (collectionPath) => {
@@ -25,12 +30,12 @@ const handleListRemoteBranches = async (event, { url }) => {
 };
 
 const registerGitIpc = (mainWindow) => {
-  ipcMain.handle('renderer:clone-git-repository', async (event, { url, path, processUid, branch }) => {
+  ipcMain.handle('renderer:clone-git-repository', async (event, { url, path, processUid, branch, sshKeyName }) => {
     let directoryCreated = false;
     try {
       await createDirectory(path);
       directoryCreated = true;
-      await cloneGitRepository(mainWindow, { url, path, processUid, branch });
+      await cloneGitRepository(mainWindow, { url, path, processUid, branch, sshKeyName });
       return 'Repository cloned successfully';
     } catch (error) {
       if (directoryCreated) {
@@ -45,6 +50,8 @@ const registerGitIpc = (mainWindow) => {
   );
 
   ipcMain.handle('renderer:list-remote-branches-for-url', handleListRemoteBranches);
+
+  ipcMain.handle('renderer:list-ssh-keys', () => listSshPrivateKeys());
 };
 
 module.exports = registerGitIpc;

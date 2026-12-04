@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
 import postmanToBruno from '../../../src/postman/postman-to-bruno';
 import { isPostmanV3Collection } from '../../../src/postman/postman-v3-to-bruno';
-import { makeV3Collection, makeV3Folder, makeV3Request } from '../../common/postman-collection';
+import { makeV3Collection, makeV3Folder, makeV3GraphqlRequest, makeV3GrpcRequest, makeV3Request, V3_GRPC_METHOD_DESCRIPTORS } from '../../common/postman-collection';
 
 const basicAuth = (username) => ({
   type: 'basic',
@@ -389,28 +389,425 @@ describe('postmanToBruno with a v3 collection', () => {
     expect(collection.items[1].items[0].request.url).toBe('https://example.com/lower');
   });
 
+  describe('gRPC requests', () => {
+    it('imports a request with a method picked from a proto file', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Say Hello', {
+          description: 'Greets the caller',
+          url: '{{host}}',
+          methodPath: 'hello.HelloService.SayHello',
+          methodDescriptor: V3_GRPC_METHOD_DESCRIPTORS['hello.HelloService.SayHello'],
+          message: { content: '{"greeting": "{{greeting}}"}' },
+          schema: { source: 'file', location: '/protos/hello.proto' }
+        })
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0]).toMatchObject({
+        type: 'grpc-request',
+        name: 'Say Hello',
+        filename: 'Say Hello',
+        seq: 1,
+        request: {
+          url: '{{host}}',
+          method: '/hello.HelloService/SayHello',
+          methodType: 'unary',
+          protoPath: '/protos/hello.proto',
+          headers: [],
+          auth: { mode: 'inherit' },
+          body: { mode: 'grpc', grpc: [{ name: 'message 1', content: '{"greeting": "{{greeting}}"}' }] },
+          docs: 'Greets the caller'
+        }
+      });
+    });
+
+    it('registers each proto file in the collection settings once', async () => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('First', { schema: { source: 'file', location: '/protos/hello.proto' } }),
+        makeV3Folder('Nested', [
+          makeV3GrpcRequest('Second', { schema: { source: 'file', location: '/protos/hello.proto' } }),
+          makeV3GrpcRequest('Third', { schema: { source: 'file', location: '/protos/greet.proto' } })
+        ]),
+        makeV3GrpcRequest('Reflection', { schema: { source: 'auto' } })
+      ], { name: 'Protos' }));
+
+      expect(collection.brunoConfig).toEqual({
+        name: 'Protos',
+        type: 'collection',
+        ignore: ['node_modules', '.git'],
+        protobuf: {
+          protoFiles: [
+            { path: '/protos/hello.proto', type: 'file' },
+            { path: '/protos/greet.proto', type: 'file' }
+          ]
+        }
+      });
+    });
+
+    it('leaves the collection config unset when no request uses a proto file', async () => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3Request('Http'),
+        makeV3GrpcRequest('Reflection', { schema: { source: 'auto' } }),
+        makeV3GrpcRequest('Empty Location', { schema: { source: 'file', location: '' } })
+      ]));
+
+      expect(collection.brunoConfig).toBeUndefined();
+    });
+
+    it.each([
+      ['hello.HelloService.LotsOfReplies', 'server-streaming'],
+      ['hello.HelloService.LotsOfGreetings', 'client-streaming'],
+      ['hello.HelloService.BidiHello', 'bidi-streaming']
+    ])('reads the method type of %s from its descriptor and leaves the proto path empty for reflection', async (methodPath, methodType) => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Streaming', {
+          methodPath,
+          methodDescriptor: V3_GRPC_METHOD_DESCRIPTORS[methodPath],
+          schema: { source: 'auto' }
+        })
+      ]));
+
+      expect(collection.items[0].request).toMatchObject({ methodType, protoPath: null });
+    });
+
+    it('imports a request without a method, descriptor or message', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([makeV3GrpcRequest('Empty')]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0].request).toMatchObject({
+        url: 'grpcb.in:9001',
+        method: '',
+        methodType: '',
+        protoPath: null,
+        body: { mode: 'grpc', grpc: [{ name: 'message 1', content: '{}' }] }
+      });
+    });
+
+    it('leaves the method type empty when the descriptor cannot be read', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Broken Descriptor', { methodPath: 'hello.HelloService.SayHello', methodDescriptor: 'not base64!' })
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0].request).toMatchObject({ method: '/hello.HelloService/SayHello', methodType: '' });
+    });
+
+    it('maps metadata to headers', async () => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Metadata', {
+          metadata: [
+            { key: 'x-trace', value: 'abc', disabled: false, description: 'trace id' },
+            { key: 'x-off', value: '1', disabled: true, description: '' },
+            { key: 'blob-bin', value: 'aGVsbG8=', disabled: false, description: '' }
+          ]
+        })
+      ]));
+
+      expect(collection.items[0].request.headers).toMatchObject([
+        { name: 'x-trace', value: 'abc', description: 'trace id', enabled: true },
+        { name: 'x-off', value: '1', enabled: false },
+        { name: 'blob-bin', value: 'aGVsbG8=', enabled: true }
+      ]);
+    });
+
+    it('maps request auth and inherits when there is none', async () => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Api Key', {
+          auth: { type: 'apikey', credentials: [{ key: 'key', value: 'x-api-key' }, { key: 'value', value: 'secret' }] }
+        }),
+        makeV3GrpcRequest('No Auth', { auth: { type: 'noauth' } }),
+        makeV3GrpcRequest('Inherit')
+      ]));
+
+      const [apiKey, noAuth, inherit] = collection.items.map((item) => item.request.auth);
+      expect(apiKey).toMatchObject({ mode: 'apikey', apikey: { key: 'x-api-key', value: 'secret', placement: 'header' } });
+      expect(noAuth.mode).toBe('none');
+      expect(inherit.mode).toBe('inherit');
+    });
+
+    it.each(['digest', 'awsv4', 'ntlm', 'oauth1', 'edgegrid', 'hawk'])('reports %s auth as unsupported on gRPC and imports it as no auth', async (type) => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Unsupported Auth', { auth: { type, credentials: [{ key: 'username', value: 'user' }] } })
+      ]));
+
+      expect(collection.items[0].request.auth.mode).toBe('none');
+      expect(issues).toEqual([
+        { path: 'Unsupported Auth', severity: 'warning', message: `Auth type "${type}" is not supported on gRPC requests, imported as no auth` }
+      ]);
+    });
+
+    it('imports request scripts verbatim into the matching hooks', async () => {
+      const beforeInvoke = 'pm.request.metadata.add({ key: \'x-script\', value: \'1\' });';
+      const afterResponse = 'pm.test(\'status OK\', () => pm.response.to.have.statusCode(0));';
+
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Scripts', {
+          scripts: [
+            { type: 'beforeInvoke', code: beforeInvoke, language: 'text/javascript' },
+            { type: 'onIncomingMessage', code: 'console.log(\'message received\');', language: 'text/javascript' },
+            { type: 'afterResponse', code: afterResponse, language: 'text/javascript' }
+          ]
+        })
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0].request.script).toEqual({
+        beforeCallStart: beforeInvoke,
+        afterMessageReceive: 'console.log(\'message received\');',
+        afterCallEnd: afterResponse
+      });
+    });
+
+    it('reports a request script type it cannot place', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Odd Script', { scripts: [{ type: 'beforeRequest', code: 'console.log(1)' }] })
+      ]));
+
+      expect(collection.items[0].request.script).toEqual({});
+      expect(issues).toEqual([{ path: 'Odd Script', severity: 'warning', message: 'Unsupported script type "beforeRequest", not imported' }]);
+    });
+
+    it('drops collection and folder gRPC scripts and reports them', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3Folder('Folder', [makeV3GrpcRequest('Call')], {
+          scripts: [{ type: 'grpc:beforeInvoke', code: 'console.log("folder before invoke");' }]
+        })
+      ], {
+        scripts: [{ type: 'grpc:afterResponse', code: 'console.log("collection after response");' }]
+      }));
+
+      expect(collection.root.request.script).toEqual({});
+      expect(collection.items[0].root.request.script).toEqual({});
+      expect(collection.items[0].items[0].request.script).toEqual({});
+      expect(issues).toEqual([
+        { path: 'Collection', severity: 'warning', message: 'Unsupported script type "grpc:afterResponse", not imported' },
+        { path: 'Folder', severity: 'warning', message: 'Unsupported script type "grpc:beforeInvoke", not imported' }
+      ]);
+    });
+
+    it('drops settings and saved examples without reporting them', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GrpcRequest('Settings', {
+          settings: { secureConnection: true, strictSSL: true, connectionTimeout: 2000, includeDefaultFields: false, maxResponseMessageSize: 11 },
+          examples: [{
+            $kind: 'grpc-example',
+            name: 'Saved',
+            request: { url: '{{host}}', methodPath: '', message: { content: '' }, metadata: [] },
+            response: { code: 0, metadata: [], trailers: [], messages: [{ id: 'm1', type: 'incoming', content: '{}' }] }
+          }]
+        })
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0].examples).toBeUndefined();
+    });
+
+    it('shares the filename namespace and sequence with HTTP requests', async () => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3Request('Same'),
+        makeV3GrpcRequest('Same')
+      ]));
+
+      expect(collection.items.map((item) => [item.type, item.filename, item.seq])).toEqual([
+        ['http-request', 'Same', 1],
+        ['grpc-request', 'Same_1', 2]
+      ]);
+    });
+  });
+
+  describe('GraphQL requests', () => {
+    it('imports a request as a POST with its query, variables, headers, docs and URL query params', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GraphqlRequest('Get User', {
+          description: 'Fetches a user',
+          url: '{{gqlUrl}}?debug=true&flag#section',
+          query: 'query GetUser($id: ID!) { user(id: $id) { name } }',
+          variables: '{"id": "{{userId}}"}',
+          headers: [
+            { key: 'X-Trace', value: '1', disabled: false, description: 'trace' },
+            { key: 'X-Debug', value: '0', disabled: true, description: '' }
+          ],
+          schema: { source: 'file', location: '/abs/schema.graphql' }
+        })
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0]).toMatchObject({
+        type: 'graphql-request',
+        name: 'Get User',
+        request: {
+          url: '{{gqlUrl}}?debug=true&flag',
+          method: 'POST',
+          auth: { mode: 'inherit' },
+          headers: [
+            { name: 'X-Trace', value: '1', description: 'trace', enabled: true },
+            { name: 'X-Debug', value: '0', enabled: false }
+          ],
+          params: [
+            { name: 'debug', value: 'true', type: 'query', enabled: true },
+            { name: 'flag', value: '', type: 'query', enabled: true }
+          ],
+          body: {
+            mode: 'graphql',
+            graphql: { query: 'query GetUser($id: ID!) { user(id: $id) { name } }', variables: '{"id": "{{userId}}"}' }
+          },
+          docs: 'Fetches a user'
+        }
+      });
+    });
+
+    it('imports a request with no URL, query or variables', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        { $kind: 'graphql-request', name: 'Blank', url: '', query: '', variables: '', headers: [], schema: { source: 'none' }, scripts: [], settings: {} }
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0].request).toMatchObject({
+        url: '',
+        method: 'POST',
+        params: [],
+        body: { mode: 'graphql', graphql: { query: '', variables: '' } }
+      });
+    });
+
+    it('maps request auth', async () => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3GraphqlRequest('Api Key', {
+          auth: {
+            type: 'apikey',
+            credentials: [
+              { key: 'key', value: 'api_key' },
+              { key: 'value', value: 'secret' },
+              { key: 'in', value: 'query' }
+            ]
+          }
+        })
+      ]));
+
+      expect(collection.items[0].request.auth).toMatchObject({
+        mode: 'apikey',
+        apikey: { key: 'api_key', value: 'secret', placement: 'queryparams' }
+      });
+    });
+
+    it('imports request scripts and translates pm.* calls', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GraphqlRequest('Scripted', {
+          scripts: [
+            { type: 'beforeQuery', code: 'pm.environment.set("token", "abc");', language: 'text/javascript' },
+            { type: 'afterResponse', code: 'console.log("after response")', language: 'text/javascript' }
+          ]
+        })
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0].request.script).toEqual({
+        req: 'bru.setEnvVar("token", "abc");',
+        res: 'console.log("after response")'
+      });
+    });
+
+    it('drops collection and folder GraphQL scripts and reports them', async () => {
+      const definitionScripts = (scope) => [
+        { type: 'http:beforeRequest', code: `console.log("${scope} http pre")` },
+        { type: 'http:afterResponse', code: `console.log("${scope} http post")` },
+        { type: 'graphql:beforeQuery', code: `console.log("${scope} gql pre")` },
+        { type: 'graphql:afterResponse', code: `console.log("${scope} gql post")` }
+      ];
+
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3Folder('Folder', [makeV3GraphqlRequest('Query')], { scripts: definitionScripts('folder') })
+      ], { scripts: definitionScripts('collection') }));
+
+      expect(collection.root.request.script).toEqual({
+        req: 'console.log("collection http pre")',
+        res: 'console.log("collection http post")'
+      });
+      expect(collection.items[0].root.request.script).toEqual({
+        req: 'console.log("folder http pre")',
+        res: 'console.log("folder http post")'
+      });
+      expect(issues).toEqual([
+        { path: 'Collection', severity: 'warning', message: 'Unsupported script type "graphql:beforeQuery", not imported' },
+        { path: 'Collection', severity: 'warning', message: 'Unsupported script type "graphql:afterResponse", not imported' },
+        { path: 'Folder', severity: 'warning', message: 'Unsupported script type "graphql:beforeQuery", not imported' },
+        { path: 'Folder', severity: 'warning', message: 'Unsupported script type "graphql:afterResponse", not imported' }
+      ]);
+    });
+
+    it('drops saved examples without reporting them', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3GraphqlRequest('Saved', {
+          examples: [{
+            $kind: 'graphql-example',
+            name: 'eg 1',
+            request: { url: '{{gqlUrl}}', query: 'query { me { id } }', variables: '', headers: [], operationType: 'query', operationName: '' },
+            response: { events: [], http: { status: '400 Bad Request', headers: [], body: '{"errors":[]}' } }
+          }]
+        })
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0].examples).toBeUndefined();
+    });
+
+    it('imports an HTTP request with a GraphQL body as a GraphQL request and drops its examples', async () => {
+      const { collection, issues } = await postmanToBruno(makeV3Collection([
+        makeV3Request('Http Body', {
+          url: '{{gqlUrl}}?debug=true',
+          method: 'POST',
+          queryParams: [{ key: 'debug', value: 'true', disabled: false, description: '' }],
+          body: { type: 'graphql', content: { query: 'query { company { name } }', variables: '' } },
+          examples: [{ $kind: 'http-example', name: 'eg 1', request: {}, response: { statusCode: 200 } }]
+        })
+      ]));
+
+      expect(issues).toEqual([]);
+      expect(collection.items[0]).toMatchObject({
+        type: 'graphql-request',
+        request: {
+          method: 'POST',
+          params: [{ name: 'debug', value: 'true', type: 'query' }],
+          body: { mode: 'graphql', graphql: { query: 'query { company { name } }', variables: '' } }
+        }
+      });
+      expect(collection.items[0].examples).toBeUndefined();
+    });
+
+    it('imports an empty GraphQL body', async () => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3Request('Empty', { method: 'POST', body: { type: 'graphql', content: { query: '', variables: '' } } })
+      ]));
+
+      expect(collection.items[0].request.body).toMatchObject({ mode: 'graphql', graphql: { query: '', variables: '' } });
+    });
+
+    it('shares the filename namespace and sequence with HTTP requests', async () => {
+      const { collection } = await postmanToBruno(makeV3Collection([
+        makeV3Request('Same'),
+        makeV3GraphqlRequest('Same')
+      ]));
+
+      expect(collection.items.map((item) => [item.type, item.filename, item.seq])).toEqual([
+        ['http-request', 'Same', 1],
+        ['graphql-request', 'Same_1', 2]
+      ]);
+    });
+  });
+
   it('skips unsupported and malformed items and imports the rest', async () => {
-    const grpcItem = { $kind: 'grpc-request', name: 'Greeter', url: 'localhost:50051' };
-    const graphqlItem = {
-      $kind: 'graphql-request',
-      name: 'Get User',
-      url: 'https://example.com/graphql',
-      query: 'query { me { id } }',
-      examples: [{ $kind: 'graphql-example', name: 'Saved' }]
-    };
+    const websocketItem = { $kind: 'websocket-request', name: 'Socket', url: 'wss://example.com' };
 
     const { collection, issues } = await postmanToBruno(makeV3Collection([
       makeV3Request('Valid'),
-      grpcItem,
-      graphqlItem,
+      websocketItem,
       null
     ]));
 
     expect(collection.items.map((item) => item.name)).toEqual(['Valid']);
     expect(issues).toEqual([
-      { path: 'Greeter', severity: 'error', message: 'Unsupported item type "grpc-request", not imported', sourceItem: grpcItem },
-      { path: 'Get User', severity: 'error', message: 'Unsupported item type "graphql-request", not imported', sourceItem: graphqlItem },
-      { path: 'Item 4', severity: 'error', message: 'Malformed collection item (not an object)' }
+      { path: 'Socket', severity: 'error', message: 'Unsupported item type "websocket-request", not imported', sourceItem: websocketItem },
+      { path: 'Item 3', severity: 'error', message: 'Malformed collection item (not an object)' }
     ]);
   });
 });

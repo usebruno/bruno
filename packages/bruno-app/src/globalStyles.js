@@ -472,6 +472,13 @@ const GlobalStyle = createGlobalStyle`
     line-height: 1.25rem;
   }
 
+  .CodeMirror-hint-details {
+    width: min(28rem, calc(100vw - 1.875rem));
+    max-height: calc(100vh - 0.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .bruno-api-doc-signature {
     display: block;
     margin-bottom: 0.375rem;

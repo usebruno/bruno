@@ -1,4 +1,4 @@
-import { containsGitHubToken, getSafeGitRemoteUrls, isGitRepositoryUrl } from './index';
+import { containsGitHubToken, getMissingHttpsCredentialsReason, getSafeGitRemoteUrls, isGitRepositoryUrl, toSshRepositoryUrl } from './index';
 
 describe('containsGitHubToken', () => {
   test('should return true for a URL containing a GitHub token', () => {
@@ -108,5 +108,54 @@ describe('isGitRepositoryUrl', () => {
     expect(isGitRepositoryUrl('https://')).toBe(false);
     expect(isGitRepositoryUrl('git@')).toBe(false);
     expect(isGitRepositoryUrl('://invalid')).toBe(false);
+  });
+});
+
+describe('toSshRepositoryUrl', () => {
+  test.each([
+    ['https://github.com/usebruno/bruno.git', 'git@github.com:usebruno/bruno.git'],
+    ['https://github.com/usebruno/bruno', 'git@github.com:usebruno/bruno.git'],
+    ['https://github.com/usebruno/bruno/', 'git@github.com:usebruno/bruno.git'],
+    ['  https://github.com/usebruno/bruno.git  ', 'git@github.com:usebruno/bruno.git'],
+    ['https://user:token@bitbucket.org/team/repo.git', 'git@bitbucket.org:team/repo.git'],
+    ['https://gitlab.example.com:8443/group/sub/repo.git', 'git@gitlab.example.com:group/sub/repo.git'],
+    ['http://git.internal/team/repo', 'git@git.internal:team/repo.git']
+  ])('rewrites %s to %s', (httpsUrl, sshUrl) => {
+    expect(toSshRepositoryUrl(httpsUrl)).toBe(sshUrl);
+  });
+
+  test.each([
+    ['an scp-style SSH url', 'git@github.com:usebruno/bruno.git'],
+    ['an ssh:// url', 'ssh://git@github.com/usebruno/bruno.git'],
+    ['a url without a repository path', 'https://github.com/'],
+    ['a non-string value', null]
+  ])('returns null for %s', (_label, url) => {
+    expect(toSshRepositoryUrl(url)).toBeNull();
+  });
+});
+
+describe('getMissingHttpsCredentialsReason', () => {
+  test.each([
+    [
+      'the macOS no-terminal failure',
+      'Cloning into \'/tmp/repo\'...\nfatal: could not read Username for \'https://github.com\': Device not configured',
+      'Device not configured'
+    ],
+    [
+      'the Linux no-terminal failure',
+      'fatal: could not read Username for \'https://github.com\': No such device or address\n',
+      'No such device or address'
+    ],
+    ['disabled terminal prompts', 'fatal: could not read Password for \'https://x@github.com\': terminal prompts disabled', 'terminal prompts disabled']
+  ])('reports the reason for %s', (_label, message, reason) => {
+    expect(getMissingHttpsCredentialsReason(message)).toBe(reason);
+  });
+
+  test.each([
+    ['rejected credentials', 'remote: Invalid username or token.\nfatal: Authentication failed for \'https://github.com/o/r.git/\''],
+    ['an unreachable host', 'fatal: unable to access \'https://nope.invalid/r.git/\': Could not resolve host: nope.invalid'],
+    ['a non-string value', undefined]
+  ])('returns null for %s', (_label, message) => {
+    expect(getMissingHttpsCredentialsReason(message)).toBeNull();
   });
 });

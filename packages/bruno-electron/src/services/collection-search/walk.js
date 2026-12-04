@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const { realpath: realpathWithCallback } = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
+const { toPathKey, isSameOrInside } = require('../../utils/path-keys');
 const { isRealFolder } = require('./entry-kind');
 
 const COLLECTION_CONFIG_FILES = ['opencollection.yml', 'bruno.json'];
@@ -17,13 +18,6 @@ const PRUNED_FOLDER_SUFFIXES = ['.app', '.framework', '.xcodeproj'];
 const realpathInJs = promisify(realpathWithCallback);
 
 const getRealPath = (folderPath) => fs.realpath(folderPath).catch(() => realpathInJs(folderPath));
-
-const toPathKey = (realPath) => (process.platform === 'win32' ? realPath.toLowerCase() : realPath);
-
-const isSameOrInside = (parentKey, childKey) => {
-  const parentPrefix = parentKey.endsWith(path.sep) ? parentKey : `${parentKey}${path.sep}`;
-  return childKey === parentKey || childKey.startsWith(parentPrefix);
-};
 
 const isPrunedFolderName = (name, parentRealPath) =>
   name.startsWith('.')
@@ -157,6 +151,6 @@ class CollectionWalker {
 module.exports = {
   CollectionWalker,
   getRealPath,
-  toPathKey,
-  isSameOrInside
+  isPrunedFolderName,
+  hasCollectionConfig
 };

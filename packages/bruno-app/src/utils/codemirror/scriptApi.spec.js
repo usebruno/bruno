@@ -34,6 +34,10 @@ describe('scriptApi', () => {
       expect(paths(getApiEntries(['bru'], 'post-response')).some((path) => path.startsWith('bru.grpc'))).toBe(false);
     });
 
+    it('includes the requested globals themselves', () => {
+      expect(paths(getApiEntries(['req', 'res', 'bru'], 'post-response'))).toEqual(expect.arrayContaining(['bru', 'req', 'res']));
+    });
+
     it('offers nothing without a script type', () => {
       expect(getApiEntries(['req', 'res', 'bru'])).toEqual([]);
     });

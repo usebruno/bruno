@@ -1,0 +1,28 @@
+info:
+  name: Download 2 MB from flow-control-limited server
+  type: http
+  seq: 26
+
+http:
+  method: GET
+  url: "{{limited}}/bytes/2097152"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        if (bru.getEnvVar("mode") === "http1") {
+          test("HTTP/1.1 is rejected by the h2-only listener", function () { expect(res.getStatus()).to.be.at.least(400); });
+        } else {
+          test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+          test("full length", function () { expect(res.getHeader("content-length")).to.equal("2097152"); });
+          test("all 2 MiB received", function () { expect(res.getSize().body).to.equal(2097152); });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

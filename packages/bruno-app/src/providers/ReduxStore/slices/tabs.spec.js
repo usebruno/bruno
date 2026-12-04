@@ -1,4 +1,4 @@
-import reducer, { addTab, restoreTabs, closeTabs, setSidebarRevealRequest } from 'providers/ReduxStore/slices/tabs';
+import reducer, { addTab, restoreTabs, closeTabs, setSidebarRevealRequest, setExampleEditMode, clearExampleEditModesForItems } from 'providers/ReduxStore/slices/tabs';
 import { getApiSpecTabUid } from 'utils/api-specs';
 
 const COLLECTION_UID = 'col-1';
@@ -114,6 +114,33 @@ describe('tabs mock-server dedup', () => {
   });
 });
 
+describe('example edit mode', () => {
+  const makeExampleTabsState = () => ({
+    tabs: [
+      { uid: 'example-1', collectionUid: COLLECTION_UID, itemUid: 'item-1', type: 'response-example' },
+      { uid: 'example-2', collectionUid: COLLECTION_UID, itemUid: 'item-2', type: 'response-example', openInEditMode: true },
+      { uid: 'example-3', collectionUid: COLLECTION_UID, itemUid: 'item-3', type: 'response-example', openInEditMode: true }
+    ],
+    activeTabUid: 'example-1',
+    recentlyClosedTabs: []
+  });
+
+  it('setExampleEditMode enters and exits edit mode on the tab', () => {
+    let state = reducer(makeExampleTabsState(), setExampleEditMode({ uid: 'example-1', editMode: true }));
+    expect(state.tabs[0].openInEditMode).toBe(true);
+
+    state = reducer(state, setExampleEditMode({ uid: 'example-1', editMode: false }));
+    expect(state.tabs[0].openInEditMode).toBeUndefined();
+  });
+
+  it('clearExampleEditModesForItems exits edit mode only for tabs of the given items', () => {
+    const state = reducer(makeExampleTabsState(), clearExampleEditModesForItems({ itemUids: ['item-2'] }));
+
+    expect(state.tabs[1].openInEditMode).toBeUndefined();
+    expect(state.tabs[2].openInEditMode).toBe(true);
+  });
+});
+
 describe('API spec tabs', () => {
   it('opens a second spec alongside the first instead of replacing it', () => {
     let state = openApiSpecTab(undefined, PETSTORE_PATH, 'petstore.yaml');
@@ -164,5 +191,29 @@ describe('API spec tabs', () => {
 
     state = reducer(state, setSidebarRevealRequest({ uid: 'req-1', requestedAt: 200 }));
     expect(state.sidebarRevealRequest).toEqual({ uid: 'req-1', requestedAt: 200 });
+  });
+});
+
+describe('closeTabs fallback', () => {
+  const base = (tabs, activeTabUid) => ({ tabs, activeTabUid, recentlyClosedTabs: [] });
+
+  it('shows the start page instead of a tab from another collection', () => {
+    const state = base([
+      { uid: 'hidden', collectionUid: OTHER_COLLECTION_UID, type: 'collection-settings' },
+      { uid: 'req-1', collectionUid: COLLECTION_UID, type: 'http-request' }
+    ], 'req-1');
+
+    expect(reducer(state, closeTabs({ tabUids: ['req-1'] })).activeTabUid).toBeNull();
+  });
+
+  it('prefers a sibling tab, then the workspace overview', () => {
+    const tabs = [
+      { uid: 'scratch-overview', collectionUid: 'scratch', type: 'workspaceOverview' },
+      { uid: 'req-1', collectionUid: COLLECTION_UID, type: 'http-request' },
+      { uid: 'req-2', collectionUid: COLLECTION_UID, type: 'http-request' }
+    ];
+
+    expect(reducer(base(tabs, 'req-2'), closeTabs({ tabUids: ['req-2'] })).activeTabUid).toBe('req-1');
+    expect(reducer(base(tabs, 'req-2'), closeTabs({ tabUids: ['req-1', 'req-2'] })).activeTabUid).toBe('scratch-overview');
   });
 });

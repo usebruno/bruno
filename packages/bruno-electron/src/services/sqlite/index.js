@@ -144,11 +144,8 @@ const unavailableFiles = {
   async write() {
     throw unavailable('a file write');
   },
-  stat(id) {
-    throw unavailable(`a stat of file ${id}`);
-  },
-  async read(id) {
-    throw unavailable(`a read of file ${id}`);
+  findMany(ids) {
+    throw unavailable(`a read of files ${ids.join(', ')}`);
   },
   async remove(id) {
     throw unavailable(`a removal of file ${id}`);

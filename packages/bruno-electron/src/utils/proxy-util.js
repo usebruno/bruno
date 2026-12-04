@@ -6,12 +6,14 @@ const { SocksProxyAgent } = require('socks-proxy-agent');
 const { HttpProxyAgent } = require('http-proxy-agent');
 const { isEmpty, get, isUndefined, isNull } = require('lodash');
 const {
+  getCACertificates,
   getOrCreateHttpsAgent,
   getOrCreateHttpAgent,
   resolveAgentsFromPac,
   PatchedHttpsProxyAgent
 } = require('@usebruno/requests');
 const { preferencesUtil } = require('../store/preferences');
+const { getCachedSystemProxy } = require('../store/system-proxy');
 
 const DEFAULT_PORTS = {
   ftp: 21,
@@ -237,8 +239,190 @@ async function setupProxyAgents({
   }
 }
 
+// Same directive parse as resolveAgentsFromPac. Git cannot take Node agents, only a URI.
+const proxyUriFromPacDirective = (directive) => {
+  if (!directive) {
+    return null;
+  }
+  if (/^(PROXY|HTTPS?)\s+/i.test(directive)) {
+    const parts = directive.split(/\s+/);
+    const hostPort = parts[1];
+    if (!hostPort) {
+      return null;
+    }
+    const scheme = parts[0].toUpperCase() === 'HTTPS' ? 'https' : 'http';
+    return `${scheme}://${hostPort}`;
+  }
+  if (/^SOCKS/i.test(directive)) {
+    const parts = directive.split(/\s+/);
+    const hostPort = parts[1];
+    if (!hostPort) {
+      return null;
+    }
+    return `${/^SOCKS4\s/i.test(directive) ? 'socks4' : 'socks5'}://${hostPort}`;
+  }
+  return null;
+};
+
+const resolveHttpHttpsAgents = async (url, options = {}) => {
+  const shouldVerifyTls = options.verifyTls || preferencesUtil.shouldVerifyTls();
+  let httpsAgent;
+  let httpAgent;
+  let resolvedProxyUri = null;
+  const httpsAgentRequestFields = {
+    keepAlive: true
+  };
+  if (!shouldVerifyTls) {
+    httpsAgentRequestFields['rejectUnauthorized'] = false;
+  }
+
+  // Only load CA certificates if SSL validation is enabled (otherwise they're unused)
+  if (shouldVerifyTls) {
+    const caCertFilePath = preferencesUtil.shouldUseCustomCaCertificate() && preferencesUtil.getCustomCaCertificateFilePath();
+    const caCertificatesData = getCACertificates({
+      caCertFilePath,
+      shouldKeepDefaultCerts: preferencesUtil.shouldKeepDefaultCaCertificates()
+    });
+    httpsAgentRequestFields['ca'] = caCertificatesData.caCertificates || [];
+  }
+
+  const disableCache = options.disableCache || !preferencesUtil.isSslSessionCachingEnabled();
+  let hostname = null;
+  let isHttpsRequest = true;
+  try {
+    const parsedUrl = new URL(url);
+    hostname = parsedUrl.hostname || null;
+    isHttpsRequest = parsedUrl.protocol === 'https:';
+  } catch (e) {}
+
+  const tlsOptions = {
+    ...httpsAgentRequestFields,
+    secureProtocol: undefined,
+    minVersion: 'TLSv1',
+    rejectUnauthorized: httpsAgentRequestFields.rejectUnauthorized !== undefined ? httpsAgentRequestFields.rejectUnauthorized : true,
+    keepAlive: true
+  };
+
+  const globalProxy = preferencesUtil.getGlobalProxyConfig();
+  const globalDisabled = get(globalProxy, 'disabled', false);
+  const globalSource = get(globalProxy, 'source', 'manual');
+  const globalProxyConfigData = get(globalProxy, 'config', globalProxy);
+
+  let proxyMode = 'off';
+  if (!globalDisabled) {
+    if (globalSource === 'pac') proxyMode = 'pac';
+    else if (globalSource === 'inherit') proxyMode = 'system';
+    else proxyMode = 'on';
+  }
+
+  // Resolve agents from a PAC source and apply them.
+  const applyPacAgents = async (pacSource) => {
+    try {
+      const { httpAgent: pacHttpAgent, httpsAgent: pacHttpsAgent, directives } = await resolveAgentsFromPac({
+        pacSource,
+        requestUrl: url,
+        requestProtocol: isHttpsRequest ? 'https' : 'http',
+        tlsOptions,
+        httpsAgentRequestFields,
+        disableCache,
+        hostname
+      });
+      if (pacHttpAgent) httpAgent = pacHttpAgent;
+      if (pacHttpsAgent) httpsAgent = pacHttpsAgent;
+      resolvedProxyUri = proxyUriFromPacDirective(directives && directives[0]);
+    } catch (err) {
+      console.warn('PAC resolution failed:', err);
+    }
+  };
+
+  if (proxyMode === 'on') {
+    const hasProxyHostname = !options.skipProxyWithoutHostname || Boolean(get(globalProxyConfigData, 'hostname'));
+    const shouldProxy = hasProxyHostname && shouldUseProxy(url, get(globalProxyConfigData, 'bypassProxy', ''));
+    if (shouldProxy) {
+      const proxyProtocol = get(globalProxyConfigData, 'protocol');
+      const proxyHostname = get(globalProxyConfigData, 'hostname');
+      const proxyPort = get(globalProxyConfigData, 'port');
+      const proxyAuthEnabled = !get(globalProxyConfigData, 'auth.disabled', false);
+      const socksEnabled = proxyProtocol && proxyProtocol.includes('socks');
+      const uriPort = isUndefined(proxyPort) || isNull(proxyPort) ? '' : `:${proxyPort}`;
+      let proxyUri;
+      if (proxyAuthEnabled) {
+        const proxyAuthUsername = encodeURIComponent(get(globalProxyConfigData, 'auth.username', ''));
+        const proxyAuthPassword = encodeURIComponent(get(globalProxyConfigData, 'auth.password', ''));
+        proxyUri = `${proxyProtocol}://${proxyAuthUsername}:${proxyAuthPassword}@${proxyHostname}${uriPort}`;
+      } else {
+        proxyUri = `${proxyProtocol}://${proxyHostname}${uriPort}`;
+      }
+      resolvedProxyUri = proxyUri;
+
+      const isHttpsProxy = proxyProtocol === 'https';
+      const httpProxyAgentOptions = isHttpsProxy ? { keepAlive: true, ...tlsOptions } : { keepAlive: true };
+
+      if (socksEnabled) {
+        if (isHttpsRequest) {
+          httpsAgent = getOrCreateHttpsAgent({ AgentClass: SocksProxyAgent, options: tlsOptions, proxyUri, disableCache, hostname });
+        } else {
+          httpAgent = getOrCreateHttpAgent({ AgentClass: SocksProxyAgent, options: httpProxyAgentOptions, proxyUri, disableCache, hostname });
+        }
+      } else {
+        if (isHttpsRequest) {
+          httpsAgent = getOrCreateHttpsAgent({ AgentClass: PatchedHttpsProxyAgent, options: tlsOptions, proxyUri, disableCache, hostname });
+        } else {
+          httpAgent = getOrCreateHttpAgent({ AgentClass: HttpProxyAgent, options: httpProxyAgentOptions, proxyUri, disableCache, hostname });
+        }
+      }
+    }
+  } else if (proxyMode === 'system') {
+    const systemProxyConfig = (await getCachedSystemProxy()) || {};
+    const { http_proxy, https_proxy, no_proxy, pac_url } = systemProxyConfig;
+    if (pac_url) {
+      await applyPacAgents(pac_url);
+    } else {
+      const shouldUseSystemProxy = shouldUseProxy(url, no_proxy || '');
+      if (shouldUseSystemProxy) {
+        try {
+          if (http_proxy?.length && !isHttpsRequest) {
+            const parsedHttpProxy = new URL(http_proxy);
+            const isHttpsSystemProxy = parsedHttpProxy.protocol === 'https:';
+            const systemHttpProxyAgentOptions = isHttpsSystemProxy ? { keepAlive: true, ...tlsOptions } : { keepAlive: true };
+            httpAgent = getOrCreateHttpAgent({ AgentClass: HttpProxyAgent, options: systemHttpProxyAgentOptions, proxyUri: http_proxy, disableCache, hostname });
+            resolvedProxyUri = http_proxy;
+          }
+        } catch (error) {
+          throw new Error('Invalid system http_proxy');
+        }
+        try {
+          if (https_proxy?.length && isHttpsRequest) {
+            new URL(https_proxy);
+            httpsAgent = getOrCreateHttpsAgent({ AgentClass: PatchedHttpsProxyAgent, options: tlsOptions, proxyUri: https_proxy, disableCache, hostname });
+            resolvedProxyUri = https_proxy;
+          }
+        } catch (error) {
+          throw new Error('Invalid system https_proxy');
+        }
+      }
+    }
+  } else if (proxyMode === 'pac') {
+    const pacSource = get(globalProxy, 'pac.source');
+    if (pacSource) {
+      await applyPacAgents(pacSource);
+    }
+  }
+
+  if (!httpAgent && !httpsAgent) {
+    if (isHttpsRequest) {
+      httpsAgent = getOrCreateHttpsAgent({ AgentClass: https.Agent, options: tlsOptions, disableCache, hostname });
+    } else {
+      httpAgent = getOrCreateHttpAgent({ AgentClass: http.Agent, options: { keepAlive: true }, disableCache, hostname });
+    }
+  }
+
+  return { httpsAgent, httpAgent, proxyMode, proxyUri: resolvedProxyUri };
+};
+
 module.exports = {
   shouldUseProxy,
   PatchedHttpsProxyAgent,
-  setupProxyAgents
+  setupProxyAgents,
+  resolveHttpHttpsAgents
 };

@@ -12,6 +12,8 @@ import useChangelogOnUpdate from './useChangelogOnUpdate';
 import { version } from '../../../package.json';
 import { checkpoint, startBenchmarkFlush, stopBenchmarkFlush, flushEvents } from 'utils/benchmark';
 
+if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('bruno');
+
 export const AppContext = React.createContext();
 
 export const AppProvider = (props) => {

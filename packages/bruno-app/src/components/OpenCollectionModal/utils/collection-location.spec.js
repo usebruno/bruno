@@ -1,31 +1,35 @@
-import { getLocationInFolders, tildify } from './collection-location';
+import * as platformUtils from 'utils/common/platform';
+import { tildify } from './collection-location';
 
-describe('getLocationInFolders', () => {
-  it('gives the path inside the picked folder that holds the collection', () => {
-    expect(getLocationInFolders(['/work', '/shop'], '/shop/api/orders')).toBe('api/orders');
-  });
-
-  it('names a collection that was picked directly by its folder', () => {
-    expect(getLocationInFolders(['/work/orders'], '/work/orders')).toBe('orders');
-  });
-
-  it('names a collection by its folder when the picked folder is the disk root', () => {
-    expect(getLocationInFolders(['/'], '/work/api/orders')).toBe('orders');
-  });
-
-  it('reads Windows paths', () => {
-    expect(getLocationInFolders(['C:\\work'], 'C:\\work\\api\\orders')).toBe('api/orders');
-  });
-});
+jest.mock('utils/common/platform', () => ({
+  ...jest.requireActual('utils/common/platform'),
+  isWindowsOS: jest.fn()
+}));
 
 describe('tildify', () => {
+  beforeEach(() => {
+    platformUtils.isWindowsOS.mockReturnValue(false);
+  });
+
   it.each([
-    ['/Users/me/work/api', '~/work/api'],
-    ['/home/me/work', '~/work'],
-    ['C:\\Users\\me\\work', '~/work'],
-    ['/opt/work', '/opt/work'],
-    ['/', '/']
-  ])('shows %s as %s', (pathname, shown) => {
-    expect(tildify(pathname)).toBe(shown);
+    ['/Users/me/work/api', '/Users/me', '~/work/api'],
+    ['/Users/me', '/Users/me', '~'],
+    ['/home/me/work', '/home/me/', '~/work'],
+    ['/Users/Shared/work', '/Users/me', '/Users/Shared/work'],
+    ['/Users/alex/work', '/Users/me', '/Users/alex/work'],
+    ['/Users/meg/work', '/Users/me', '/Users/meg/work'],
+    ['/opt/work', '/Users/me', '/opt/work'],
+    ['/', '/Users/me', '/'],
+    ['/Users/me/work', null, '/Users/me/work'],
+    ['/Users/me/work', '/', '/Users/me/work']
+  ])('shows %s with the home folder %s as %s', (pathname, homePath, shown) => {
+    expect(tildify(pathname, homePath)).toBe(shown);
+  });
+
+  it('matches the home folder in any letter case on Windows, and no other account', () => {
+    platformUtils.isWindowsOS.mockReturnValue(true);
+
+    expect(tildify('C:\\Users\\Me\\work', 'c:\\users\\me')).toBe('~/work');
+    expect(tildify('C:\\Users\\Public\\work', 'C:\\Users\\Me')).toBe('C:/Users/Public/work');
   });
 });

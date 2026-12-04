@@ -1,0 +1,43 @@
+info:
+  name: Connection-specific headers are stripped on h2
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  headers:
+    - name: Connection
+      value: keep-alive
+    - name: Keep-Alive
+      value: timeout=5
+    - name: Proxy-Connection
+      value: keep-alive
+    - name: Upgrade
+      value: websocket
+    - name: HTTP2-Settings
+      value: AAMAAABkAAQAAP__
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("forbidden headers absent on h2", function () {
+          if (!(res.getHeader("x-protocol") === "2.0")) return;
+          var h = res.getBody().headers;
+          ["connection", "keep-alive", "proxy-connection", "upgrade", "http2-settings", "transfer-encoding"].forEach(function (n) {
+            expect(h, n + " must not be sent over h2").to.not.have.property(n);
+          });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

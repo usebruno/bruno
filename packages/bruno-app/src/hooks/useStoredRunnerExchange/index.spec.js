@@ -1,6 +1,11 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import useStoredRunnerExchange from './index';
 
+let mockMaxPreviewSizeMB;
+jest.mock('react-redux', () => ({
+  useSelector: (selector) => selector({ app: { preferences: { response: { maxPreviewSizeMB: mockMaxPreviewSizeMB } } } })
+}));
+
 const CHANNEL = 'datastore:runner_responses:get_runner_response';
 
 const REQUEST_SENT = { method: 'GET', url: 'https://example.com/userinfo', headers: {} };
@@ -29,6 +34,7 @@ describe('useStoredRunnerExchange', () => {
   let error;
 
   beforeEach(() => {
+    mockMaxPreviewSizeMB = undefined;
     invoke = jest.fn();
     window.ipcRenderer = { invoke };
     error = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -129,6 +135,20 @@ describe('useStoredRunnerExchange', () => {
 
     await waitFor(() => expect(result.current.responseReceived).toEqual(RESPONSE_RECEIVED));
     expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads again when the max preview size changes', async () => {
+    const heldBack = { ...RESPONSE_RECEIVED, data: null, dataBuffer: null, storedRequestUid: 'run-1' };
+    invoke.mockResolvedValueOnce({ requestSent: REQUEST_SENT, responseReceived: heldBack }).mockResolvedValueOnce(STORED_EXCHANGE);
+    mockMaxPreviewSizeMB = 3;
+    const { result, rerender } = renderHook(() => useStoredRunnerExchange(settledItem()));
+    await waitFor(() => expect(result.current.responseReceived).toEqual(heldBack));
+
+    mockMaxPreviewSizeMB = 30;
+    rerender();
+
+    await waitFor(() => expect(result.current.responseReceived).toEqual(RESPONSE_RECEIVED));
+    expect(invoke).toHaveBeenLastCalledWith(CHANNEL, { request_uid: 'run-1', max_preview_size_mb: 30 });
   });
 
   it('never shows the exchange of a previous request while the next one loads', async () => {

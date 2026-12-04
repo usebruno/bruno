@@ -1,11 +1,12 @@
-import { IconAlertTriangle, IconInfoCircle, IconX } from '@tabler/icons';
+import { IconAlertCircle, IconAlertTriangle, IconInfoCircle, IconX } from '@tabler/icons';
 import ActionIcon from 'ui/ActionIcon';
 import { focusNextTabbable } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
 
 const NOTE_ICONS = {
   info: IconInfoCircle,
-  warning: IconAlertTriangle
+  warning: IconAlertTriangle,
+  danger: IconAlertCircle
 };
 
 const Note = ({ tone, children, action, onDismiss }) => {

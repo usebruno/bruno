@@ -1,0 +1,957 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schema.opencollection.com/mockserver/v2.0.0.json",
+  "title": "Mock Server",
+  "description": "A mock server definition, stored one per file at <workspace>/mocks/<name>.yml",
+  "type": "object",
+  "properties": {
+    "mockserver": {
+      "type": "string",
+      "description": "Version of the mock server file format",
+      "pattern": "^2\\.\\d+\\.\\d+$"
+    },
+    "info": {
+      "$ref": "#/$defs/Info"
+    },
+    "config": {
+      "$ref": "#/$defs/MockServerConfig"
+    },
+    "routes": {
+      "type": "array",
+      "description": "Array of mocked routes, matched in order",
+      "items": {
+        "$ref": "#/$defs/MockRoute"
+      }
+    },
+    "extensions": {
+      "$ref": "#/$defs/Extensions"
+    }
+  },
+  "required": [
+    "mockserver",
+    "info",
+    "config"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Info": {
+      "type": "object",
+      "description": "Info about the mock server",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the mock server"
+        },
+        "summary": {
+          "type": "string",
+          "description": "A short summary of the mock server"
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of the mock server"
+        },
+        "type": {
+          "type": "string",
+          "description": "File type discriminator",
+          "const": "mock"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "MockServerConfig": {
+      "type": "object",
+      "description": "Mock server configuration",
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 4000,
+          "description": "The port the mock server listens on"
+        },
+        "delay": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Delay in milliseconds applied to every response"
+        },
+        "source": {
+          "$ref": "#/$defs/MockServerSource"
+        }
+      },
+      "required": [
+        "port"
+      ],
+      "additionalProperties": false
+    },
+    "MockServerSource": {
+      "description": "What this mock server is generated from: an OpenCollection collection, or an OpenAPI spec",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/OpenCollectionSource"
+        },
+        {
+          "$ref": "#/$defs/OpenApiSource"
+        }
+      ]
+    },
+    "OpenCollectionSource": {
+      "type": "object",
+      "description": "An OpenCollection collection; routes are generated from its request examples",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The kind of source",
+          "const": "opencollection"
+        },
+        "path": {
+          "type": "string",
+          "description": "Path to the collection directory or bundled collection file"
+        }
+      },
+      "required": [
+        "type",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "OpenApiSource": {
+      "description": "An OpenAPI spec, read from a local file or fetched from a URL",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/OpenApiFileSource"
+        },
+        {
+          "$ref": "#/$defs/OpenApiUrlSource"
+        }
+      ]
+    },
+    "OpenApiFileSource": {
+      "type": "object",
+      "description": "A local OpenAPI spec file",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The kind of source",
+          "const": "openapi"
+        },
+        "path": {
+          "type": "string",
+          "description": "Path to the OpenAPI document (.yaml, .yml or .json)"
+        }
+      },
+      "required": [
+        "type",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "OpenApiUrlSource": {
+      "type": "object",
+      "description": "A remote OpenAPI spec fetched from a URL",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The kind of source",
+          "const": "openapi"
+        },
+        "url": {
+          "type": "string",
+          "description": "URL of the OpenAPI document",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "type",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "MockRoute": {
+      "description": "A mocked route, discriminated by info.type",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HttpRoute"
+        },
+        {
+          "$ref": "#/$defs/GraphQLRoute"
+        }
+      ]
+    },
+    "HttpRoute": {
+      "type": "object",
+      "description": "A mocked Http route: a request matcher and the response to return",
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/HttpRouteInfo"
+        },
+        "http": {
+          "$ref": "#/$defs/HttpRouteDetails"
+        },
+        "match": {
+          "$ref": "#/$defs/MockMatch"
+        },
+        "origin": {
+          "$ref": "#/$defs/MockOrigin"
+        },
+        "docs": {
+          "type": "string",
+          "description": "Documentation for this route"
+        }
+      },
+      "required": [
+        "info",
+        "http"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRouteInfo": {
+      "type": "object",
+      "description": "Http route metadata",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the route"
+        },
+        "description": {
+          "$ref": "#/$defs/Description"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of route",
+          "const": "http"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRouteDetails": {
+      "type": "object",
+      "description": "Http route protocol details",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/HttpRouteRequest"
+        },
+        "response": {
+          "$ref": "#/$defs/HttpRouteResponse"
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRouteRequest": {
+      "type": "object",
+      "description": "The HTTP request this route matches",
+      "properties": {
+        "method": {
+          "type": "string",
+          "description": "HTTP method",
+          "default": "GET"
+        },
+        "url": {
+          "type": "string",
+          "description": "URL path to match; may contain path params (e.g. /users/:id)",
+          "default": "/"
+        },
+        "headers": {
+          "type": "array",
+          "description": "Array of request headers",
+          "items": {
+            "$ref": "#/$defs/HttpRequestHeader"
+          }
+        },
+        "params": {
+          "type": "array",
+          "description": "Array of request parameters",
+          "items": {
+            "$ref": "#/$defs/HttpRequestParam"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/HttpRequestBody"
+        }
+      },
+      "required": [
+        "method",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRouteResponse": {
+      "type": "object",
+      "description": "The HTTP response returned when the route matches",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "default": 200,
+          "description": "HTTP status code"
+        },
+        "statusText": {
+          "type": "string",
+          "description": "HTTP status text"
+        },
+        "headers": {
+          "type": "array",
+          "description": "Array of response headers",
+          "items": {
+            "$ref": "#/$defs/HttpRouteResponseHeader"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/HttpRouteResponseBody"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRouteResponseBody": {
+      "type": "object",
+      "description": "Response body; type sets the default content-type when no header is given",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The type of response body",
+          "enum": [
+            "json",
+            "text",
+            "xml",
+            "html"
+          ],
+          "default": "json"
+        },
+        "data": {
+          "type": "string",
+          "description": "The response body data"
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "GraphQLRoute": {
+      "type": "object",
+      "description": "A mocked GraphQL route: a request matcher and the response to return",
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/GraphQLRouteInfo"
+        },
+        "graphql": {
+          "$ref": "#/$defs/GraphQLRouteDetails"
+        },
+        "match": {
+          "$ref": "#/$defs/MockMatch"
+        },
+        "origin": {
+          "$ref": "#/$defs/MockOrigin"
+        },
+        "docs": {
+          "type": "string",
+          "description": "Documentation for this route"
+        }
+      },
+      "required": [
+        "info",
+        "graphql"
+      ],
+      "additionalProperties": false
+    },
+    "GraphQLRouteInfo": {
+      "type": "object",
+      "description": "GraphQL route metadata",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the route"
+        },
+        "description": {
+          "$ref": "#/$defs/Description"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of route",
+          "const": "graphql"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "GraphQLRouteDetails": {
+      "type": "object",
+      "description": "GraphQL route protocol details",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/GraphQLRouteRequest"
+        },
+        "response": {
+          "$ref": "#/$defs/HttpRouteResponse"
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "GraphQLRouteRequest": {
+      "type": "object",
+      "description": "The GraphQL operation this route matches",
+      "properties": {
+        "method": {
+          "type": "string",
+          "description": "HTTP method to match; when omitted, POST for any operation and GET for query operations",
+          "enum": [
+            "GET",
+            "POST"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "description": "Endpoint path of the GraphQL API",
+          "default": "/graphql"
+        },
+        "operationType": {
+          "type": "string",
+          "description": "The operation type",
+          "enum": [
+            "query",
+            "mutation",
+            "subscription"
+          ]
+        },
+        "operationName": {
+          "type": "string",
+          "description": "Name of the operation to match"
+        },
+        "headers": {
+          "type": "array",
+          "description": "Array of request headers",
+          "items": {
+            "$ref": "#/$defs/HttpRequestHeader"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/GraphQLBody"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "MockMatch": {
+      "type": "object",
+      "description": "Extra conditions that pick this route over others with the same request",
+      "properties": {
+        "operation": {
+          "type": "string",
+          "description": "all: every condition must hold; any: at least one must hold",
+          "enum": [
+            "all",
+            "any"
+          ],
+          "default": "all"
+        },
+        "conditions": {
+          "type": "array",
+          "description": "Array of conditions",
+          "items": {
+            "$ref": "#/$defs/MockMatchCondition"
+          }
+        }
+      },
+      "required": [
+        "conditions"
+      ],
+      "additionalProperties": false
+    },
+    "MockMatchCondition": {
+      "type": "object",
+      "description": "A condition evaluated against the incoming request",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Part of the incoming request to inspect",
+          "enum": [
+            "header",
+            "query",
+            "path",
+            "body"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "Header or param name, or a JSON path into the body (e.g. $.user.id)"
+        },
+        "operator": {
+          "type": "string",
+          "description": "Comparison operator",
+          "enum": [
+            "equals",
+            "notEquals",
+            "eq",
+            "neq",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "in",
+            "notIn",
+            "contains",
+            "notContains",
+            "length",
+            "matches",
+            "notMatches",
+            "startsWith",
+            "endsWith",
+            "between",
+            "isEmpty",
+            "isNotEmpty",
+            "isNull",
+            "isNotNull",
+            "isUndefined",
+            "isDefined",
+            "isTruthy",
+            "isFalsy",
+            "isJson",
+            "isNumber",
+            "isString",
+            "isBoolean",
+            "isArray"
+          ],
+          "default": "equals"
+        },
+        "value": {
+          "type": "string",
+          "description": "Expected value; lists for in, notIn and between are comma-separated"
+        }
+      },
+      "required": [
+        "source",
+        "operator"
+      ],
+      "additionalProperties": false
+    },
+    "MockOrigin": {
+      "description": "What this route was generated from, kept so the route can be re-synced when the source changes",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/OpenCollectionOrigin"
+        },
+        {
+          "$ref": "#/$defs/OpenApiOrigin"
+        }
+      ]
+    },
+    "OpenCollectionOrigin": {
+      "type": "object",
+      "description": "An OpenCollection request example",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The kind of origin",
+          "const": "opencollection"
+        },
+        "request": {
+          "type": "string",
+          "description": "Path of the request file, relative to the source collection"
+        },
+        "example": {
+          "type": "string",
+          "description": "Name of the example within that request"
+        }
+      },
+      "required": [
+        "type",
+        "request"
+      ],
+      "additionalProperties": false
+    },
+    "OpenApiOrigin": {
+      "type": "object",
+      "description": "An OpenAPI operation (and optionally one of its named examples)",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The kind of origin",
+          "const": "openapi"
+        },
+        "operationId": {
+          "type": "string",
+          "description": "The OpenAPI operationId, when the operation has one"
+        },
+        "path": {
+          "type": "string",
+          "description": "The OpenAPI path, e.g. /users/{id} (used when operationId is absent)"
+        },
+        "method": {
+          "type": "string",
+          "description": "HTTP method of the operation (used when operationId is absent)"
+        },
+        "response": {
+          "type": "string",
+          "description": "HTTP status code of the response this route returns, e.g. \"200\""
+        },
+        "example": {
+          "type": "string",
+          "description": "Name of the OpenAPI example within that response"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "Extensions": {
+      "type": "object",
+      "description": "Free-form object that allows implementers to extend the spec"
+    },
+    "Description": {
+      "description": "The description",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": "string",
+              "description": "The content of the description"
+            },
+            "type": {
+              "type": "string",
+              "description": "The MIME type of the content"
+            }
+          },
+          "required": [
+            "content",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "HttpRequestHeader": {
+      "type": "object",
+      "description": "Http header with name, value, description, and disabled state",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The header name"
+        },
+        "value": {
+          "type": "string",
+          "description": "The header value"
+        },
+        "description": {
+          "$ref": "#/$defs/Description"
+        },
+        "disabled": {
+          "type": "boolean",
+          "description": "Whether the header is disabled"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRequestParam": {
+      "type": "object",
+      "description": "A request parameter with name, value, description, type, and disabled state",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The parameter name"
+        },
+        "value": {
+          "type": "string",
+          "description": "The parameter value"
+        },
+        "description": {
+          "$ref": "#/$defs/Description"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "query",
+            "path"
+          ],
+          "description": "The type of parameter"
+        },
+        "disabled": {
+          "type": "boolean",
+          "description": "Whether the parameter is disabled"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRequestBody": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RawBody"
+        },
+        {
+          "$ref": "#/$defs/FormUrlEncodedBody"
+        },
+        {
+          "$ref": "#/$defs/MultipartFormBody"
+        },
+        {
+          "$ref": "#/$defs/FileBody"
+        }
+      ]
+    },
+    "GraphQLBody": {
+      "type": "object",
+      "description": "GraphQL request body with query and variables",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "The GraphQL query or mutation"
+        },
+        "variables": {
+          "type": "string",
+          "description": "JSON string containing GraphQL variables"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RawBody": {
+      "type": "object",
+      "description": "Raw request body with type and data",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "json",
+            "text",
+            "xml",
+            "sparql"
+          ],
+          "description": "The type of raw body content"
+        },
+        "data": {
+          "type": "string",
+          "description": "The raw body data"
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "FormUrlEncodedBody": {
+      "type": "object",
+      "description": "Form URL encoded body",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "form-urlencoded",
+          "description": "The body type identifier"
+        },
+        "data": {
+          "type": "array",
+          "description": "Form fields as array of key-value pairs",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The form field name"
+              },
+              "value": {
+                "type": "string",
+                "description": "The form field value"
+              },
+              "description": {
+                "$ref": "#/$defs/Description"
+              },
+              "disabled": {
+                "type": "boolean",
+                "description": "Whether the form field is disabled"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "MultipartFormBody": {
+      "type": "object",
+      "description": "Multipart form body",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "multipart-form",
+          "description": "The body type identifier"
+        },
+        "data": {
+          "type": "array",
+          "description": "Form parts as array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The form part name"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "file"
+                ],
+                "description": "The type of form part"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "The form part value"
+              },
+              "description": {
+                "$ref": "#/$defs/Description"
+              },
+              "contentType": {
+                "type": "string",
+                "description": "The MIME type of the form part"
+              },
+              "disabled": {
+                "type": "boolean",
+                "description": "Whether the form part is disabled"
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "FileBody": {
+      "type": "object",
+      "description": "File body",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file",
+          "description": "The body type identifier"
+        },
+        "data": {
+          "type": "array",
+          "description": "Files as array of file objects",
+          "items": {
+            "$ref": "#/$defs/FileBodyVariant"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "FileBodyVariant": {
+      "type": "object",
+      "description": "A file variant with path, content type, and selection state",
+      "properties": {
+        "filePath": {
+          "type": "string",
+          "description": "Path to the file"
+        },
+        "contentType": {
+          "type": "string",
+          "description": "MIME type of the file"
+        },
+        "selected": {
+          "type": "boolean",
+          "description": "Whether the file is selected"
+        }
+      },
+      "required": [
+        "filePath",
+        "contentType",
+        "selected"
+      ],
+      "additionalProperties": false
+    },
+    "HttpRouteResponseHeader": {
+      "type": "object",
+      "description": "A response header the mock sends; a disabled header is kept but not sent",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The header name"
+        },
+        "value": {
+          "type": "string",
+          "description": "The header value"
+        },
+        "disabled": {
+          "type": "boolean",
+          "description": "Whether the header is disabled"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
