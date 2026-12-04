@@ -1,4 +1,4 @@
-import { Page, test } from '../../playwright';
+import { Locator, Page, test } from '../../playwright';
 import { escapeRegExp } from '../../utils/helpers';
 import { readLastHopRequestHeaderLines, readRequestHops } from './network-log';
 
@@ -19,6 +19,12 @@ export const buildDevToolsLocators = (page: Page) => {
     return names.map((name, i) => `${name.trim()}: ${(values[i] ?? '').trim()}`);
   };
 
+  const networkRow = (method: string, path: string) =>
+    page
+      .getByTestId('network-request-row')
+      .filter({ has: page.getByTestId('network-row-method').filter({ hasText: new RegExp(`^${escapeRegExp(method)}$`, 'i') }) })
+      .filter({ has: page.getByTestId('network-row-path').filter({ hasText: new RegExp(`^${escapeRegExp(path)}$`) }) });
+
   return {
     trigger: () => page.locator('button[data-trigger="dev-tools"]'),
     header: () => page.getByTestId('console-header'),
@@ -28,6 +34,11 @@ export const buildDevToolsLocators = (page: Page) => {
     performanceTab: () => page.getByTestId('performance-tab'),
     terminalTab: () => page.getByTestId('terminal-tab'),
     networkRows: () => page.getByTestId('network-request-row'),
+    networkRow,
+    networkRowMethod: (row: Locator) => row.getByTestId('network-row-method'),
+    networkRowStatus: (row: Locator) => row.getByTestId('network-row-status'),
+    networkRowDomain: (row: Locator) => row.getByTestId('network-row-domain'),
+    networkRowPath: (row: Locator) => row.getByTestId('network-row-path'),
     filterDropdown: () => page.getByTestId('filter-dropdown-trigger'),
     systemResources: () => page.getByTestId('system-resources'),
     terminalSessionsHeader: () => page.getByTestId('terminal-sessions-header'),
