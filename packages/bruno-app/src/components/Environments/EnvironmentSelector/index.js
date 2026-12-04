@@ -83,7 +83,7 @@ const EnvironmentBadge = ({ environment, icon: Icon }) => {
         delayShow={1000}
         hidden={environment.name?.length < 7}
       >
-        <span className="env-text max-w-36 truncate overflow-hidden" style={colorStyle}>
+        <span className="env-text max-w-48 truncate overflow-hidden" style={colorStyle}>
           {environment.name}
         </span>
       </ToolHint>
@@ -105,7 +105,7 @@ const DropdownTrigger = forwardRef(({ collectionEnv, globalEnv }, ref) => {
         className="current-environment flex align-center justify-center cursor-pointer bg-transparent no-environments"
         data-testid="environment-selector-trigger"
       >
-        <span className="env-text-inactive max-w-36 truncate no-wrap">No Environment</span>
+        <span className="env-text-inactive max-w-48 truncate no-wrap">No Environment</span>
         <IconCaretDown className="caret flex items-center justify-center" size={12} strokeWidth={2} />
       </div>
     );
