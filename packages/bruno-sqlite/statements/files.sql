@@ -5,8 +5,8 @@ VALUES (@content_type, @size, @data, @file_name);
 -- name: get_file_meta :one
 SELECT id, content_type, size, file_name FROM files WHERE id = @id;
 
--- name: get_file_data :one
-SELECT data FROM files WHERE id = @id;
+-- name: get_files :many
+SELECT id, content_type, size, file_name, data FROM files WHERE id IN (SELECT value FROM json_each(@ids));
 
 -- name: list_file_names :many
 SELECT file_name FROM files WHERE file_name IS NOT NULL;

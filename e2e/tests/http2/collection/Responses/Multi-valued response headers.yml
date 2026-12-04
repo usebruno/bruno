@@ -1,0 +1,27 @@
+info:
+  name: Multi-valued response headers
+  type: http
+  seq: 32
+
+http:
+  method: GET
+  url: "{{dual}}/headers/multi"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("3 set-cookie values", function () {
+          var sc = res.getHeader("set-cookie");
+          expect(Array.isArray(sc) ? sc.length : String(sc).split(/,(?=\s*multi_)/).length).to.equal(3);
+        });
+        test("x-multi preserved (record shape)", function () { console.log("x-multi = " + JSON.stringify(res.getHeader("x-multi"))); expect(String(res.getHeader("x-multi"))).to.contain("second"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -9,6 +9,8 @@ import {
 } from '../../../playwright';
 import {
   buildCommonLocators,
+  openRequestTimeoutSource,
+  overrideRequestTimeout,
   resetRequestTimeoutToInherit,
   saveRequest,
   selectRequestPaneTab,
@@ -34,7 +36,7 @@ const launchWithIsolatedCollections = async ({ launchElectronApp, createTmpDir }
 };
 
 test.describe('Timeout Settings Tests', () => {
-  test('should persist inherit timeout for a bru request', async ({ launchElectronApp, createTmpDir }) => {
+  test('should persist inherit and override timeout for a bru request', async ({ launchElectronApp, createTmpDir }) => {
     const { app, page, collectionPath } = await launchWithIsolatedCollections({ launchElectronApp, createTmpDir });
 
     try {
@@ -61,7 +63,8 @@ test.describe('Timeout Settings Tests', () => {
         await sidebar.request('timeout-test').click();
         await selectRequestPaneTab(page, 'Settings');
         await resetRequestTimeoutToInherit(page);
-        await expect(requestSettings.timeoutInherited()).toHaveText('Inherited From Preferences');
+        await expect(requestSettings.timeoutInherited()).toHaveText('Inherited from Preferences');
+        await expect(requestSettings.timeoutInput()).toBeDisabled();
         await expect(requestSettings.timeoutInput()).toHaveValue('');
         await expect(requestSettings.timeoutInput()).toHaveAttribute('placeholder', '10');
         await saveRequest(page);
@@ -80,7 +83,8 @@ test.describe('Timeout Settings Tests', () => {
         await tabs.closeTab('timeout-test').click({ force: true });
         await sidebar.request('timeout-test').click();
         await selectRequestPaneTab(page, 'Settings');
-        await expect(requestSettings.timeoutInherited()).toHaveText('Inherited From Preferences');
+        await expect(requestSettings.timeoutInherited()).toHaveText('Inherited from Preferences');
+        await expect(requestSettings.timeoutInput()).toBeDisabled();
         await expect(requestSettings.timeoutInput()).toHaveValue('');
         await expect(requestSettings.timeoutInput()).toHaveAttribute('placeholder', '10');
       });
@@ -89,12 +93,29 @@ test.describe('Timeout Settings Tests', () => {
         await request.sendButton().click();
         await expect(response.pane()).toContainText('timeout of 10ms exceeded', { timeout: 15000 });
       });
+
+      await test.step('Override the inherited timeout and verify the input is editable and pre-filled', async () => {
+        await overrideRequestTimeout(page);
+        await expect(requestSettings.timeoutInput()).toBeFocused();
+        await expect(requestSettings.timeoutInput()).toHaveValue('10');
+        await expect(requestSettings.timeoutInheritButton()).toBeVisible();
+        await saveRequest(page);
+      });
+
+      await test.step('Verify the serialized .bru file stores the explicit timeout instead of inherit', async () => {
+        const savedContent = await fs.promises.readFile(
+          path.join(collectionPath, 'requests-settings-bru', 'timeout.bru'),
+          'utf-8'
+        );
+        expect(savedContent).toMatch(/timeout:\s*10\b/);
+        expect(savedContent).not.toMatch(/timeout:\s*['"]?inherit['"]?/);
+      });
     } finally {
       await closeElectronApp(app);
     }
   });
 
-  test('should persist inherit timeout for a yaml request', async ({ launchElectronApp, createTmpDir }) => {
+  test('should persist inherit and override timeout for a yaml request', async ({ launchElectronApp, createTmpDir }) => {
     const { app, page, collectionPath } = await launchWithIsolatedCollections({ launchElectronApp, createTmpDir });
 
     try {
@@ -121,7 +142,8 @@ test.describe('Timeout Settings Tests', () => {
         await sidebar.request('timeout-test-yaml').click();
         await selectRequestPaneTab(page, 'Settings');
         await resetRequestTimeoutToInherit(page);
-        await expect(requestSettings.timeoutInherited()).toHaveText('Inherited From Preferences');
+        await expect(requestSettings.timeoutInherited()).toHaveText('Inherited from Preferences');
+        await expect(requestSettings.timeoutInput()).toBeDisabled();
         await expect(requestSettings.timeoutInput()).toHaveValue('');
         await expect(requestSettings.timeoutInput()).toHaveAttribute('placeholder', '10');
         await saveRequest(page);
@@ -140,7 +162,8 @@ test.describe('Timeout Settings Tests', () => {
         await tabs.closeTab('timeout-test-yaml').click({ force: true });
         await sidebar.request('timeout-test-yaml').click();
         await selectRequestPaneTab(page, 'Settings');
-        await expect(requestSettings.timeoutInherited()).toHaveText('Inherited From Preferences');
+        await expect(requestSettings.timeoutInherited()).toHaveText('Inherited from Preferences');
+        await expect(requestSettings.timeoutInput()).toBeDisabled();
         await expect(requestSettings.timeoutInput()).toHaveValue('');
         await expect(requestSettings.timeoutInput()).toHaveAttribute('placeholder', '10');
       });
@@ -148,6 +171,49 @@ test.describe('Timeout Settings Tests', () => {
       await test.step('Send and verify the inherited timeout resolves to the preference (10ms), not the file value (5ms)', async () => {
         await request.sendButton().click();
         await expect(response.pane()).toContainText('timeout of 10ms exceeded', { timeout: 15000 });
+      });
+
+      await test.step('Override the inherited timeout and verify the input is editable and pre-filled', async () => {
+        await overrideRequestTimeout(page);
+        await expect(requestSettings.timeoutInput()).toBeFocused();
+        await expect(requestSettings.timeoutInput()).toHaveValue('10');
+        await expect(requestSettings.timeoutInheritButton()).toBeVisible();
+        await saveRequest(page);
+      });
+
+      await test.step('Verify the serialized .yml file stores the explicit timeout instead of inherit', async () => {
+        const savedContent = await fs.promises.readFile(
+          path.join(collectionPath, 'requests-settings-yml', 'timeout.yml'),
+          'utf-8'
+        );
+        expect(savedContent).toMatch(/timeout:\s*10\b/);
+        expect(savedContent).not.toMatch(/timeout:\s*['"]?inherit['"]?/);
+      });
+    } finally {
+      await closeElectronApp(app);
+    }
+  });
+
+  test('should open Preferences from the inherited timeout tooltip', async ({ launchElectronApp, createTmpDir }) => {
+    const { app, page } = await launchWithIsolatedCollections({ launchElectronApp, createTmpDir });
+
+    try {
+      const { sidebar, requestSettings, preferences } = buildCommonLocators(page);
+
+      await test.step('Open the timeout-test request and set its timeout to inherit', async () => {
+        await expect(sidebar.collection('settings-test')).toBeVisible();
+        await sidebar.collection('settings-test').click();
+        await sidebar.request('timeout-test').click();
+        await selectRequestPaneTab(page, 'Settings');
+        await resetRequestTimeoutToInherit(page);
+        await expect(requestSettings.timeoutInput()).toBeDisabled();
+      });
+
+      await openRequestTimeoutSource(page);
+
+      await test.step('Verify Preferences opens on the General tab with the request timeout field', async () => {
+        await expect(preferences.openTab()).toBeVisible();
+        await expect(preferences.general.requestTimeoutInput()).toBeVisible();
       });
     } finally {
       await closeElectronApp(app);
