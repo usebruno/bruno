@@ -56,11 +56,3 @@ docker compose down
 
 Dev mode uses an in-memory database, so this discards all state and the next `up` re-imports the
 realm clean. Use it to clear sessions if Keycloak stops prompting for login.
-
-## Notes
-
-- The realm registers `bruno://app/oauth2/callback` alongside the HTTP redirect URIs, so the
-  collections also work with **Preferences → General → "Use System Browser for OAuth2
-  Authorization"** enabled, after pointing `callback_url` at that deep link.
-- `keycloak-client-credentials/user_info_request-auth.bru` has `client_secret: {{client_secret}}a`
-  (stray trailing `a`) and fails with `invalid_client`. That's the fixture, not the server.
