@@ -13,7 +13,7 @@
         {
           "id": "e2e-mock",
           "name": "E2E Mock",
-          "baseURL": "http://127.0.0.1:18923/v1",
+          "baseURL": "http://127.0.0.1:18900/v1",
           "models": [
             {
               "id": "mock-chat",
