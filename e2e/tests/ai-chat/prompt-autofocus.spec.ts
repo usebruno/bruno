@@ -62,7 +62,7 @@ test.describe('AI chat prompt autofocus', () => {
     await test.step('Submit the second prompt', async () => {
       await chat.sendButton().click();
     });
-    await test.step('Second response completes and prompt regains focus', async () => {
+    await test.step('Verify that second response completes and prompt regains focus', async () => {
       const reply = chat.assistantMessage().filter({ hasText: SECOND_REPLY });
       await expect(reply).toBeVisible();
       await expect(reply).toHaveAttribute('data-streaming', 'false');
