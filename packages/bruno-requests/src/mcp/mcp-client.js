@@ -39,7 +39,7 @@ const withInheritedSpelling = (env = {}) => {
 
 // On Windows a server started through npx and the like is a child of cmd.exe, and ending only cmd.exe
 // would leave it running.
-const killProcessTree = ({ pid } = {}) => {
+const killProcessTree = (pid) => {
   if (process.platform !== 'win32' || !pid) return Promise.resolve();
   return new Promise((resolve) => execFile('taskkill', ['/pid', String(pid), '/T', '/F'], () => resolve()));
 };
@@ -48,8 +48,9 @@ const killProcessTree = ({ pid } = {}) => {
 const createStdioTransport = ({ command, args, cwd, env }, connection, onStderr) => {
   const transport = new StdioClientTransport({ command, args, cwd, env: withInheritedSpelling(env), stderr: 'pipe' });
 
-  transport.stderr.on('data', (chunk) => {
-    const text = chunk.toString();
+  // Decoded by the stream, which holds back a character until all of its bytes have arrived.
+  transport.stderr.setEncoding('utf8');
+  transport.stderr.on('data', (text) => {
     connection.stderr = (connection.stderr + text).slice(-MAX_STDERR_CHARS);
     onStderr(text);
   });
@@ -59,7 +60,10 @@ const createStdioTransport = ({ command, args, cwd, env }, connection, onStderr)
   const start = transport.start.bind(transport);
   transport.start = async () => {
     await start();
+    // Kept here because the transport forgets it as soon as it begins to close.
+    connection.pid = transport.pid;
     transport._process?.once('exit', (code) => {
+      connection.pid = undefined;
       connection.exitCode = code ?? undefined;
     });
     // On Windows a command that does not exist is reported here, after cmd.exe has started.
@@ -96,13 +100,15 @@ class McpClient {
     const previousClosed = this.close(itemUid);
     this.#status(itemUid, collectionUid, 'connecting');
 
+    const connection = { collectionUid, timeout, pending: new Set(), toolDefinitions: new Map(), ready: false, stderr: '' };
+    const report = (channel, payload) => this.#report(itemUid, connection, channel, payload);
     const client = new Client(CLIENT_INFO, {
       versionNegotiation: { mode: 'auto' },
       // Bruno cannot answer a server's request for more input, so the result is returned as received.
       inputRequired: { autoFulfill: false },
-      listChanged: this.#listChangedHandlers(itemUid, collectionUid)
+      listChanged: this.#listChangedHandlers(report)
     });
-    const connection = { client, collectionUid, timeout, pending: new Map(), ready: false, stderr: '' };
+    connection.client = client;
     this.#connections.set(itemUid, connection);
 
     const isSuperseded = () => this.#connections.get(itemUid) !== connection;
@@ -115,9 +121,9 @@ class McpClient {
       await previousClosed;
       if (isSuperseded()) await abandon();
       connection.transport = config.transport === 'stdio'
-        ? createStdioTransport(config, connection, (text) => this.emit('main:mcp:log', itemUid, collectionUid, { text }))
+        ? createStdioTransport(config, connection, (text) => report('main:mcp:log', { text }))
         : createHttpTransport(config);
-      tapTransport(connection.transport, (entry) => this.emit('main:mcp:message', itemUid, collectionUid, entry));
+      tapTransport(connection.transport, (entry) => report('main:mcp:message', entry));
       await client.connect(connection.transport, { timeout });
     } catch (error) {
       // A newer connect or a close owns this item now, and caused or outlived the failure.
@@ -125,6 +131,7 @@ class McpClient {
       const details = toConnectionError(error, connection);
       this.#connections.delete(itemUid);
       this.#status(itemUid, collectionUid, 'error', details);
+      await killProcessTree(connection.pid);
       await client.close().catch(() => {});
       throw details;
     }
@@ -150,7 +157,8 @@ class McpClient {
    * Everything the server offers. A list that fails is left empty and described in `errors`.
    */
   async list(itemUid) {
-    const { client, timeout } = this.#get(itemUid);
+    const connection = this.#get(itemUid);
+    const { client, timeout } = connection;
     const capabilities = client.getServerCapabilities() || {};
     const errors = [];
     const fetchList = async (capability, method, kind) => {
@@ -170,12 +178,16 @@ class McpClient {
       fetchList('resources', 'listResourceTemplates', 'resourceTemplates'),
       fetchList('prompts', 'listPrompts', 'prompts')
     ]);
+    // Passed with each call, so that arguments a tool wants in headers are sent the first time. The output
+    // schema is left out: the SDK throws away a reply that does not match it, and Bruno shows what came back.
+    connection.toolDefinitions = new Map(tools.map(({ outputSchema, ...definition }) => [definition.name, definition]));
     return { tools, resources, resourceTemplates, prompts, ...(errors.length && { errors }) };
   }
 
   callTool(itemUid, { name, arguments: args }, options) {
+    const toolDefinition = this.#connections.get(itemUid)?.toolDefinitions.get(name);
     return this.#call(itemUid, options, (client, requestOptions) =>
-      client.callTool({ name, arguments: args }, requestOptions)
+      client.callTool({ name, arguments: args }, { ...requestOptions, ...(toolDefinition && { toolDefinition }) })
     );
   }
 
@@ -192,7 +204,9 @@ class McpClient {
   }
 
   cancel(itemUid, callId) {
-    this.#connections.get(itemUid)?.pending.get(callId)?.abort(new Error('Cancelled by user'));
+    this.#connections.get(itemUid)?.pending.forEach((call) => {
+      if (call.callId === callId) call.controller.abort(new Error('Cancelled by user'));
+    });
   }
 
   isConnected(itemUid) {
@@ -205,24 +219,24 @@ class McpClient {
 
   close(itemUid) {
     const connection = this.#connections.get(itemUid);
-    const earlier = this.#closing.get(itemUid);
+    const earlier = this.#closing.get(itemUid)?.done;
     if (!connection) return earlier || Promise.resolve();
 
     const isConnecting = !connection.ready;
     this.#forget(itemUid, connection);
 
-    const closing = Promise.all([earlier, this.#end(connection, isConnecting)]).then(() => {
-      if (this.#closing.get(itemUid) === closing) this.#closing.delete(itemUid);
+    const done = Promise.all([earlier, this.#end(connection, isConnecting)]).then(() => {
+      if (this.#closing.get(itemUid)?.done === done) this.#closing.delete(itemUid);
     });
-    this.#closing.set(itemUid, closing);
-    return closing;
+    this.#closing.set(itemUid, { collectionUid: connection.collectionUid, done });
+    return done;
   }
 
   async closeForCollection(collectionUid) {
-    const itemUids = [...this.#connections]
-      .filter(([, connection]) => connection.collectionUid === collectionUid)
+    const itemUids = [...this.#connections, ...this.#closing]
+      .filter(([, entry]) => entry.collectionUid === collectionUid)
       .map(([itemUid]) => itemUid);
-    await Promise.all(itemUids.map((itemUid) => this.close(itemUid)));
+    await Promise.all([...new Set(itemUids)].map((itemUid) => this.close(itemUid)));
   }
 
   async closeAll() {
@@ -230,8 +244,8 @@ class McpClient {
     await Promise.all([...itemUids].map((itemUid) => this.close(itemUid)));
   }
 
-  async #end({ client, transport }, isConnecting) {
-    await killProcessTree(transport);
+  async #end({ client, transport, pid }, isConnecting) {
+    await killProcessTree(pid);
 
     if (isConnecting) {
       // Closing the transport is what stops a connect under way, the SDK's version probe included.
@@ -253,13 +267,14 @@ class McpClient {
 
   async #call(itemUid, { callId, timeout } = {}, run) {
     const connection = this.#get(itemUid);
-    const controller = new AbortController();
-    connection.pending.set(callId, controller);
+    // Held as its own record: ids are the caller's, and two calls may share one or have none.
+    const call = { callId, controller: new AbortController() };
+    connection.pending.add(call);
     const startedAt = Date.now();
 
     try {
       const result = await run(connection.client, {
-        signal: controller.signal,
+        signal: call.controller.signal,
         timeout: timeout ?? connection.timeout,
         allowInputRequired: true
       });
@@ -267,15 +282,15 @@ class McpClient {
     } catch (error) {
       throw toConnectionError(error, connection);
     } finally {
-      connection.pending.delete(callId);
+      connection.pending.delete(call);
     }
   }
 
   // The SDK only listens for the kinds the server says can change.
-  #listChangedHandlers(itemUid, collectionUid) {
+  #listChangedHandlers(report) {
     return Object.fromEntries(['tools', 'resources', 'prompts'].map((kind) => [
       kind,
-      { autoRefresh: false, onChanged: () => this.emit('main:mcp:list-changed', itemUid, collectionUid, { kind }) }
+      { autoRefresh: false, onChanged: () => report('main:mcp:list-changed', { kind }) }
     ]));
   }
 
@@ -287,9 +302,15 @@ class McpClient {
 
   #forget(itemUid, connection) {
     this.#connections.delete(itemUid);
-    connection.pending.forEach((controller) => controller.abort(new Error('Connection closed')));
+    connection.pending.forEach((call) => call.controller.abort(new Error('Connection closed')));
     connection.ready = false;
     this.#status(itemUid, connection.collectionUid, 'disconnected');
+  }
+
+  // A replaced connection says nothing more: what it reports would pass for the new one's.
+  #report(itemUid, connection, channel, payload) {
+    const current = this.#connections.get(itemUid);
+    if (!current || current === connection) this.emit(channel, itemUid, connection.collectionUid, payload);
   }
 
   #status(itemUid, collectionUid, status, error) {

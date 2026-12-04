@@ -234,6 +234,14 @@ describe('McpClient', () => {
       await waitFor(() => stderr().includes('pid='));
     });
 
+    it('keeps a character whose bytes arrive apart on stderr', async () => {
+      await client.connect(stdioArgs(['--split-stderr']));
+
+      await waitFor(() => stderr().includes('\u00e9\n') || stderr().includes('\ufffd'));
+
+      expect(stderr()).not.toContain('\ufffd');
+    });
+
     it('does not pass the parent environment through', async () => {
       process.env.BRUNO_PARENT_ONLY = 'leaked';
       try {
@@ -278,7 +286,8 @@ describe('McpClient', () => {
     it('close() during a connect stops the server at once and starts nothing more', async () => {
       const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-mcp-'));
       const pidFile = path.join(directory, 'pids');
-      const pids = () => (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').trim().split('\n').map(Number) : []);
+      // An empty file reads as 0, and signalling 0 would reach the test runner's own process group.
+      const pids = () => (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').split('\n').map(Number).filter((pid) => pid > 0) : []);
 
       try {
         const connecting = client.connect({ ...stdioArgs(['--silent', pidFile]), timeout: 1500 });
@@ -296,23 +305,6 @@ describe('McpClient', () => {
       } finally {
         pids().filter(isAlive).forEach((pid) => process.kill(pid, 'SIGKILL'));
         fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-      }
-    }, 15000);
-
-    it('closeAll() waits for a close that is already under way', async () => {
-      await client.connect(stdioArgs(['--linger']));
-      await waitFor(() => stderr().includes('pid='));
-      const pid = Number(stderr().match(/pid=(\d+)/)[1]);
-
-      try {
-        const closing = client.close('item1');
-        await client.closeAll();
-
-        // The last signal has been sent by now; the process takes a moment to go.
-        await waitFor(() => !isAlive(pid));
-        await closing;
-      } finally {
-        if (isAlive(pid)) process.kill(pid, 'SIGKILL');
       }
     }, 15000);
 
@@ -535,6 +527,150 @@ describe('McpClient', () => {
     await rejected;
 
     expect(Date.now() - closedAt).toBeLessThan(1000);
+  });
+
+  it.each([
+    ['closeAll()', (target) => target.closeAll()],
+    ['closeForCollection()', (target) => target.closeForCollection('col1')]
+  ])('%s waits for a close that is already under way', async (name, closeEverything) => {
+    const server = createLegacyFetch();
+    let release;
+    const ended = new Promise((resolve) => {
+      release = resolve;
+    });
+    const fetch = async (url, init = {}) => {
+      if (init.method === 'DELETE') {
+        await ended;
+        return new Response(null, { status: 200 });
+      }
+      const response = await server(url, init);
+      response.headers.set('mcp-session-id', 'session-1');
+      return response;
+    };
+    await client.connect(connectArgs(fetch));
+    const closing = client.close('item1');
+
+    let isDone = false;
+    const closingEverything = closeEverything(client).then(() => {
+      isDone = true;
+    });
+    await sleep(50);
+    expect(isDone).toBe(false);
+
+    release();
+    await Promise.all([closing, closingEverything]);
+  });
+
+  it('reports nothing from a connection that has been replaced', async () => {
+    const server = createLegacyFetch();
+    let answer;
+    const held = new Promise((resolve) => {
+      answer = resolve;
+    });
+    let asked = false;
+    const fetch = async (url, init = {}) => {
+      if (init.method === 'DELETE') return new Promise(() => {});
+      if (init.body?.includes('tools/list')) {
+        asked = true;
+        await held;
+      }
+      const response = await server(url, init);
+      response.headers.set('mcp-session-id', 'session-1');
+      return response;
+    };
+    await client.connect(connectArgs(fetch));
+    client.list('item1').catch(() => {});
+    await waitFor(() => asked);
+
+    const replacement = client.connect(connectArgs(createLegacyFetch()));
+    answer();
+    await replacement;
+
+    expect(eventsOn('main:mcp:message').filter((m) => m.message.result?.tools)).toEqual([]);
+  }, 15000);
+
+  it('keeps a call cancellable after another with the same id has finished', async () => {
+    await client.connect(connectArgs(createModernFetch()));
+    const slow = client.callTool('item1', { name: 'slow', arguments: {} }, { callId: 'c1', timeout: 2000 });
+    const assertion = expect(slow).rejects.toMatchObject({ message: expect.stringMatching(/cancel|abort/i) });
+    await echo('same id');
+
+    client.cancel('item1', 'c1');
+
+    await assertion;
+  });
+
+  it('connects and calls when reporting a message fails', async () => {
+    const report = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = new McpClient((channel) => {
+      if (channel === 'main:mcp:message') throw new Error('window is gone');
+    });
+
+    try {
+      await failing.connect(connectArgs(createLegacyFetch(), { timeout: 1000 }));
+      const { result } = await failing.callTool('item1', { name: 'echo', arguments: { text: 'hi' } }, { callId: 'c1' });
+
+      expect(result.content[0].text).toBe('hi');
+      expect(report).toHaveBeenCalled();
+    } finally {
+      await failing.closeAll();
+      report.mockRestore();
+    }
+  });
+
+  it.each([
+    ['an even', ''],
+    ['an odd', 'a']
+  ])('cuts a logged message between characters, at %s offset', async (offset, prefix) => {
+    await client.connect(connectArgs(createLegacyFetch()));
+
+    await echo(prefix + '\u00e9'.repeat(MAX_MESSAGE_BYTES / 2));
+
+    const [logged] = eventsOn('main:mcp:message').filter((m) => m.direction === 'received' && m.truncated);
+    expect(logged.message).not.toContain('\ufffd');
+    expect(Buffer.byteLength(logged.message)).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
+  });
+
+  it('keeps the message and name of a DOMException', () => {
+    expect(toMcpError(new DOMException('aborted', 'AbortError'))).toEqual({ message: 'aborted', code: 'AbortError' });
+  });
+
+  // A modern server with one tool that asks for an argument in a header, as strict servers require, and
+  // whose reply does not match its own output schema.
+  const typedTool = (calls) => {
+    const server = createModernFetch();
+    const tool = {
+      name: 'typed',
+      inputSchema: { type: 'object', properties: { region: { 'type': 'string', 'x-mcp-header': 'Region' } } },
+      outputSchema: { type: 'object', properties: { n: { type: 'string' } }, required: ['n'] }
+    };
+    return async (url, init) => {
+      const message = init.body ? JSON.parse(init.body) : null;
+      const reply = (body, status = 200) =>
+        new Response(JSON.stringify({ jsonrpc: '2.0', id: message.id, ...body }), { status, headers: { 'content-type': 'application/json' } });
+
+      if (message?.method === 'tools/list') {
+        return reply({ result: { resultType: 'complete', tools: [tool], ttlMs: 0, cacheScope: 'private' } });
+      }
+      if (message?.method === 'tools/call') {
+        const region = new Headers(init.headers).get('mcp-param-region');
+        calls.push(region);
+        if (!region) return reply({ error: { code: -32020, message: 'Header mismatch' } }, 400);
+        return reply({ result: { resultType: 'complete', content: [], structuredContent: { n: 5 } } });
+      }
+      return server(url, init);
+    };
+  };
+
+  it('sends a listed tool\'s header arguments and returns its reply as received', async () => {
+    const calls = [];
+    await client.connect(connectArgs(typedTool(calls)));
+    await client.list('item1');
+
+    const { result } = await client.callTool('item1', { name: 'typed', arguments: { region: 'eu' } }, { callId: 'c1' });
+
+    expect(calls).toEqual(['eu']);
+    expect(result.structuredContent).toEqual({ n: 5 });
   });
 
   it('lists the items that are connected', async () => {

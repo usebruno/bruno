@@ -3,8 +3,8 @@
 //   --noise             write a non-JSON line to stdout before anything else
 //   --print-env NAME    write that environment variable to stderr
 //   --echo-args         write the arguments after the flags to stderr
+//   --split-stderr      write a two-byte character to stderr one byte at a time
 //   --silent FILE       add the process id to FILE and never answer
-//   --linger            ignore SIGTERM and stay alive after stdin ends
 const fs = require('node:fs');
 const readline = require('node:readline');
 const { handleMessage } = require('./legacy-server');
@@ -17,10 +17,15 @@ if (envFlag !== -1) process.stderr.write(`env=[${process.env[flags[envFlag + 1]]
 if (flags.includes('--echo-args')) process.stderr.write(`args=${JSON.stringify(flags)}\n`);
 process.stderr.write(`pid=${process.pid}\n`);
 
+if (flags.includes('--split-stderr')) {
+  const bytes = Buffer.from('\u00e9\n');
+  process.stderr.write(bytes.subarray(0, 1));
+  setTimeout(() => process.stderr.write(bytes.subarray(1)), 50);
+}
+
 const silentFlag = flags.indexOf('--silent');
 if (silentFlag !== -1) fs.appendFileSync(flags[silentFlag + 1], `${process.pid}\n`);
-if (flags.includes('--linger')) process.on('SIGTERM', () => {});
-if (silentFlag !== -1 || flags.includes('--linger')) setInterval(() => {}, 1000);
+if (silentFlag !== -1) setInterval(() => {}, 1000);
 
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const message = JSON.parse(line);
