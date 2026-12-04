@@ -8,7 +8,7 @@ import {
 import * as fs from 'fs';
 import * as path from 'path';
 import { waitForReadyPage, waitForSnapshotApiSpecTabs } from '../../../utils';
-import { buildCommonLocators, createTransientRequest, closeAllTabs } from '../../../pages';
+import { buildCommonLocators, createTransientRequest, closeAllTabs, openRequest } from '../../../pages';
 import {
   openApiSpecFromDialog,
   openApiSpecSidebarItem,
@@ -26,7 +26,15 @@ import {
 const FIRST_SPEC = { file: 'openapi-comprehensive.yaml', name: 'Comprehensive API Test Collection' };
 const SECOND_SPEC = { file: 'openapi-path-grouping.json', name: 'Path Grouping Test API' };
 const EDITABLE_SPEC = { file: 'openapi-with-examples.yaml', name: 'API with Examples' };
+const SIMPLE_SPEC = { file: 'openapi-simple.json', name: 'Simple Test API' };
 const EDIT_MARKER = '# edited from the spec editor\n';
+const SPEC_A_MARKER = '# edit for spec A only\n';
+const SPEC_B_MARKER = '# edit for spec B only\n';
+
+const PRELOADED_COLLECTION = 'api-spec-collection-tabs';
+const PRELOADED_REQUEST = 'ping';
+const PRELOADED_REQUEST_B = 'echo';
+const PRELOADED_REQUEST_B_URL = 'https://echo.usebruno.com/get';
 
 const fixture = (name: string) => path.resolve(__dirname, 'fixtures', name);
 
@@ -134,7 +142,7 @@ test.describe('API specs open as workspace tabs', () => {
     await expect(sidebarItem(FIRST_SPEC.name)).toBeVisible();
   });
 
-  test('saves an edited spec with the keyboard shortcut while the cursor is still in the editor', async ({
+  test('TC-7373: Verify saving a spec tab writes the edit to the spec file', { tag: '@sanity' }, async ({
     page,
     electronApp,
     createTmpDir
@@ -151,16 +159,133 @@ test.describe('API specs open as workspace tabs', () => {
     await expect(locators.tabs.requestTab(EDITABLE_SPEC.file)).toBeVisible();
     await expect(specEditor()).toHaveCount(1);
 
-    await typeIntoApiSpecEditor(page, EDIT_MARKER);
-    await expect(tabUnsavedMarker(EDITABLE_SPEC.file)).toHaveClass(/has-changes/);
+    await test.step('Edit the spec in the tab and save', async () => {
+      await typeIntoApiSpecEditor(page, EDIT_MARKER);
+      await expect(tabUnsavedMarker(EDITABLE_SPEC.file)).toHaveClass(/has-changes/);
+      await pressSaveShortcut(page);
+    });
 
-    await pressSaveShortcut(page);
+    await test.step('Verify that the edit is written to the spec file and the tab is clean', async () => {
+      await expect(tabUnsavedMarker(EDITABLE_SPEC.file)).not.toHaveClass(/has-changes/);
+      await expect.poll(() => fs.readFileSync(specPath, 'utf8').startsWith(EDIT_MARKER)).toBe(true);
+      await expect(sidebarItem(EDITABLE_SPEC.name)).toBeVisible();
+    });
+  });
 
-    await expect(tabUnsavedMarker(EDITABLE_SPEC.file)).not.toHaveClass(/has-changes/);
-    await expect
-      .poll(() => fs.readFileSync(specPath, 'utf8').startsWith(EDIT_MARKER))
-      .toBe(true);
-    await expect(sidebarItem(EDITABLE_SPEC.name)).toBeVisible();
+  test('TC-7368: Verify sidebar spec opens as a workspace tab named with the file name', { tag: '@sanity' }, async ({
+    page,
+    electronApp
+  }) => {
+    const locators = buildCommonLocators(page);
+    const { specTabContent } = buildApiSpecPanelLocators(page);
+
+    await test.step('Add the API spec to the sidebar and close the tab it opens', async () => {
+      await openApiSpecFromDialog(page, electronApp, fixture(SIMPLE_SPEC.file));
+      await closeApiSpecTab(page, SIMPLE_SPEC.file);
+    });
+
+    await test.step('Click the API spec in the sidebar', async () => {
+      await openApiSpecSidebarItem(page, SIMPLE_SPEC.name);
+    });
+
+    await test.step('Verify that the tab opens with the file name', async () => {
+      await expect(locators.tabs.requestTab(SIMPLE_SPEC.file)).toBeVisible();
+      await expect(locators.tabs.activeRequestTab()).toHaveText(SIMPLE_SPEC.file);
+      await expect(locators.tabs.scrollContainer()).toBeVisible();
+      await expect(specTabContent()).toBeVisible();
+    });
+  });
+
+  test('TC-7370: Verify a second spec opens beside the first instead of replacing it', { tag: '@sanity' }, async ({
+    page,
+    electronApp,
+    createTmpDir
+  }) => {
+    const locators = buildCommonLocators(page);
+    const specsDir = await createTmpDir('api-spec-beside');
+    const firstPath = path.join(specsDir, FIRST_SPEC.file);
+    const secondPath = path.join(specsDir, SECOND_SPEC.file);
+    fs.copyFileSync(fixture(FIRST_SPEC.file), firstPath);
+    fs.copyFileSync(fixture(SECOND_SPEC.file), secondPath);
+
+    await openApiSpecFromDialog(page, electronApp, firstPath);
+    await openApiSpecFromDialog(page, electronApp, secondPath);
+
+    await test.step('Click the first spec, then the second spec', async () => {
+      await openApiSpecSidebarItem(page, FIRST_SPEC.name);
+      await openApiSpecSidebarItem(page, SECOND_SPEC.name);
+    });
+
+    await test.step('Verify that both tabs are open and the second tab is active', async () => {
+      await expect(locators.tabs.requestTab(FIRST_SPEC.file)).toBeVisible();
+      await expect(locators.tabs.requestTab(SECOND_SPEC.file)).toBeVisible();
+      await expect(locators.tabs.activeRequestTab()).toHaveText(SECOND_SPEC.file);
+      await expect(locators.tabs.requestTab(FIRST_SPEC.file)).toHaveCount(1);
+      await expect(locators.tabs.requestTab(SECOND_SPEC.file)).toHaveCount(1);
+    });
+
+    await test.step('Click the first spec in the sidebar again', async () => {
+      await openApiSpecSidebarItem(page, FIRST_SPEC.name);
+    });
+
+    await test.step('Verify that the existing first tab becomes active without a duplicate', async () => {
+      await expect(locators.tabs.activeRequestTab()).toHaveText(FIRST_SPEC.file);
+      await expect(locators.tabs.requestTab(FIRST_SPEC.file)).toHaveCount(1);
+      await expect(locators.tabs.requestTab(SECOND_SPEC.file)).toHaveCount(1);
+    });
+  });
+
+  test('TC-7371: Verify each spec tab keeps its own editor state', { tag: '@sanity' }, async ({
+    page,
+    electronApp,
+    createTmpDir
+  }) => {
+    const { specEditor } = buildApiSpecPanelLocators(page);
+    const specsDir = await createTmpDir('api-spec-editor-state');
+    const firstPath = path.join(specsDir, FIRST_SPEC.file);
+    const secondPath = path.join(specsDir, SECOND_SPEC.file);
+    fs.copyFileSync(fixture(FIRST_SPEC.file), firstPath);
+    fs.copyFileSync(fixture(SECOND_SPEC.file), secondPath);
+
+    await openApiSpecFromDialog(page, electronApp, firstPath);
+    await openApiSpecFromDialog(page, electronApp, secondPath);
+
+    await test.step('Type an unsaved edit on the first spec', async () => {
+      await openApiSpecSidebarItem(page, FIRST_SPEC.name);
+      await typeIntoApiSpecEditor(page, SPEC_A_MARKER);
+    });
+
+    await test.step('Verify that the first spec shows its edit', async () => {
+      await expect(specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_A_MARKER.trim());
+    });
+
+    await test.step('Type a different unsaved edit on the second spec', async () => {
+      await openApiSpecSidebarItem(page, SECOND_SPEC.name);
+      await typeIntoApiSpecEditor(page, SPEC_B_MARKER);
+    });
+
+    await test.step('Verify that the second spec shows only its own edit', async () => {
+      await expect(specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_B_MARKER.trim());
+      await expect(specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_A_MARKER.trim());
+    });
+
+    await test.step('Switch back to the first spec', async () => {
+      await openApiSpecSidebarItem(page, FIRST_SPEC.name);
+    });
+
+    await test.step('Verify that the first spec keeps its edit', async () => {
+      await expect(specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_A_MARKER.trim());
+      await expect(specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_B_MARKER.trim());
+    });
+
+    await test.step('Switch to the second spec', async () => {
+      await openApiSpecSidebarItem(page, SECOND_SPEC.name);
+    });
+
+    await test.step('Verify that the second spec keeps its edit', async () => {
+      await expect(specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_B_MARKER.trim());
+      await expect(specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_A_MARKER.trim());
+    });
   });
 
   test('writes unsaved spec edits to disk when the close-others prompt is answered with Save', async ({
@@ -247,6 +372,75 @@ test.describe('API specs open as workspace tabs', () => {
     await expect(sidebarItem(EDITABLE_SPEC.name)).toHaveCount(0);
     await expect(locators.tabs.requestTab(EDITABLE_SPEC.file)).toHaveCount(0);
     expect(fs.existsSync(specPath)).toBe(true);
+  });
+});
+
+test.describe('API spec tabs beside a preloaded collection', () => {
+  // Preloaded by init-user-data + fixtures/collections; do not closeAllCollections between tests.
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await removeAllApiSpecsFromWorkspace(page);
+    await closeAllTabs(page);
+  });
+
+  test('TC-7369: Verify the spec tab shares the workspace overview tab group', { tag: '@sanity' }, async ({
+    pageWithUserData: page,
+    reuseOrLaunchElectronApp
+  }, testInfo) => {
+    const locators = buildCommonLocators(page);
+    const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
+
+    await openRequest(page, PRELOADED_COLLECTION, PRELOADED_REQUEST, { persist: true });
+
+    await test.step('Open an API spec from the sidebar', async () => {
+      await openApiSpecFromDialog(page, electronApp, fixture(SIMPLE_SPEC.file));
+      await openApiSpecSidebarItem(page, SIMPLE_SPEC.name);
+    });
+
+    await test.step('Verify that the strip shows Overview and the spec, not the collection request', async () => {
+      await expect(locators.tabs.tabByName('Overview')).toBeVisible();
+      await expect(locators.tabs.requestTab(SIMPLE_SPEC.file)).toBeVisible();
+      await expect(locators.tabs.activeRequestTab()).toHaveText(SIMPLE_SPEC.file);
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST)).toHaveCount(0);
+    });
+  });
+
+  test('TC-7372: Verify opening a spec leaves collection tabs intact', { tag: '@sanity' }, async ({
+    pageWithUserData: page,
+    reuseOrLaunchElectronApp
+  }, testInfo) => {
+    const locators = buildCommonLocators(page);
+    const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
+
+    await openRequest(page, PRELOADED_COLLECTION, PRELOADED_REQUEST, { persist: true });
+    await openRequest(page, PRELOADED_COLLECTION, PRELOADED_REQUEST_B, { persist: true });
+    await expect(locators.tabs.activeRequestTab()).toHaveText(`GET${PRELOADED_REQUEST_B}`);
+    await expect(locators.request.urlLine()).toHaveText(PRELOADED_REQUEST_B_URL);
+
+    await test.step('Click an API spec in the sidebar', async () => {
+      await openApiSpecFromDialog(page, electronApp, fixture(SIMPLE_SPEC.file));
+      await openApiSpecSidebarItem(page, SIMPLE_SPEC.name);
+    });
+
+    await test.step('Verify that the workspace shows the spec tab instead of the collection requests', async () => {
+      await expect(locators.tabs.activeRequestTab()).toHaveText(SIMPLE_SPEC.file);
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST)).toHaveCount(0);
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST_B)).toHaveCount(0);
+    });
+
+    await test.step('Click the collection in the sidebar', async () => {
+      await locators.sidebar.collection(PRELOADED_COLLECTION).click();
+    });
+
+    await test.step('Verify that the collection request tabs return with their content unchanged', async () => {
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST)).toBeVisible();
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST_B)).toBeVisible();
+      await expect(locators.tabs.requestTab(SIMPLE_SPEC.file)).toHaveCount(0);
+
+      // Collection click focuses the collection Overview tab, but the request tabs stay in the strip.
+      await locators.tabs.tabByName(PRELOADED_REQUEST_B).click();
+      await expect(locators.tabs.activeRequestTab()).toHaveText(`GET${PRELOADED_REQUEST_B}`);
+      await expect(locators.request.urlLine()).toHaveText(PRELOADED_REQUEST_B_URL);
+    });
   });
 });
 
