@@ -221,6 +221,7 @@ const compareValues = (operator, actual, expected) => {
       return Array.isArray(actual);
     case 'isNotNull':
       return actual !== null && actual !== undefined;
+    case 'notEquals':
     case 'not_equals':
       return actualText !== expectedText;
     case 'eq':
@@ -290,8 +291,11 @@ const evaluateConditionDetail = (condition, context) => {
   };
 };
 
+const hasTarget = (condition) => typeof condition?.target === 'string' && condition.target.trim() !== '';
+const activeConditions = (rules) => (rules?.conditions || []).filter(hasTarget);
+
 const matchesRules = (rules, context) => {
-  const conditions = rules?.conditions || [];
+  const conditions = activeConditions(rules);
 
   if (!conditions.length) {
     return true;
@@ -306,7 +310,7 @@ const matchesRules = (rules, context) => {
 };
 
 const evaluateRulesDetail = (rules, context) => {
-  const conditions = rules?.conditions || [];
+  const conditions = activeConditions(rules);
 
   if (!conditions.length) {
     return {

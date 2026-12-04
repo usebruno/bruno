@@ -752,7 +752,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
           toast.error(err.message);
         });
     } else {
-      sendNetworkRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables)
+      sendNetworkRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, state.workspaces.activeWorkspaceUid)
         .then((response) => {
           const { requestSent, ...responseData } = response;
           // Ensure any timestamps in the response are converted to numbers
@@ -768,23 +768,18 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
             responseReceived({
               itemUid,
               collectionUid,
-              response: serializedResponse,
-              requestSent
+              response: serializedResponse
             })
           );
         })
         .then(resolve)
         .catch((err) => {
-          const request = itemCopy.draft?.request || itemCopy.request;
-          const requestSent = request ? { url: request.url, method: request.method } : undefined;
-
           if (err && err.message === 'Error invoking remote method \'send-http-request\': Error: Request cancelled') {
             dispatch(
               responseReceived({
                 itemUid,
                 collectionUid,
-                response: null,
-                requestSent
+                response: null
               })
             );
             return;
@@ -802,8 +797,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
             responseReceived({
               itemUid,
               collectionUid,
-              response: errorResponse,
-              requestSent
+              response: errorResponse
             })
           );
         });

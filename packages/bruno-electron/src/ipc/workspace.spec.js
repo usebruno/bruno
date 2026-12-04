@@ -35,8 +35,28 @@ jest.mock('../app/recent-collections', () => ({
   forgetRecentCollections: jest.fn()
 }));
 
+jest.mock('../utils/delete-workspace', () => ({
+  deleteWorkspaceFolder: jest.fn()
+}));
+
+jest.mock('../services/sqlite', () => ({
+  transaction: jest.fn((callback) => callback())
+}));
+
+jest.mock('../services/single-request-entries', () => ({
+  singleRequestEntries: { removeWorkspace: jest.fn() }
+}));
+
+jest.mock('../services/request-exchange', () => ({
+  requestExchanges: { sweep: jest.fn(async () => {}) }
+}));
+
 const registerWorkspaceIpc = require('./workspace');
 const { forgetRecentCollections } = require('../app/recent-collections');
+const { deleteWorkspaceFolder } = require('../utils/delete-workspace');
+const { singleRequestEntries } = require('../services/single-request-entries');
+const { requestExchanges } = require('../services/request-exchange');
+const { getWorkspaceUid } = require('../utils/workspace-config');
 
 describe('IPC workspace handlers', () => {
   let mainWindow;
@@ -45,6 +65,37 @@ describe('IPC workspace handlers', () => {
     jest.clearAllMocks();
     mainWindow = { webContents: { send: jest.fn() } };
     registerWorkspaceIpc(mainWindow, null);
+  });
+
+  describe('renderer:delete-workspace', () => {
+    const workspacePath = path.join(os.tmpdir(), 'team-workspace');
+    const deleteWorkspace = () => ipcMain._getHandler('renderer:delete-workspace')({}, workspacePath);
+
+    it('removes the stored requests of the workspace once its folder is deleted', async () => {
+      deleteWorkspaceFolder.mockResolvedValue({ success: true, detachedPaths: [] });
+
+      await expect(deleteWorkspace()).resolves.toEqual({ success: true, detachedPaths: [] });
+      expect(singleRequestEntries.removeWorkspace).toHaveBeenCalledWith(getWorkspaceUid(workspacePath));
+      expect(requestExchanges.sweep).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the stored requests when the folder could not be deleted', async () => {
+      deleteWorkspaceFolder.mockResolvedValue({ success: false, error: 'trash failed', detachedPaths: [] });
+
+      await deleteWorkspace();
+
+      expect(singleRequestEntries.removeWorkspace).not.toHaveBeenCalled();
+      expect(requestExchanges.sweep).not.toHaveBeenCalled();
+    });
+
+    it('still reports the deleted folder when removing its stored requests fails', async () => {
+      deleteWorkspaceFolder.mockResolvedValue({ success: true, detachedPaths: [] });
+      requestExchanges.sweep.mockRejectedValueOnce(new Error('disk full'));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(deleteWorkspace()).resolves.toEqual({ success: true, detachedPaths: [] });
+      console.error.mockRestore();
+    });
   });
 
   describe('renderer:remove-collection-from-workspace', () => {
