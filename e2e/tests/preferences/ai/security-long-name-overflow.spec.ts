@@ -1,5 +1,10 @@
 import { test, expect } from '../../../playwright';
-import { addCustomRedactedHeader, buildCommonLocators, openAiPreferences } from '../../../pages';
+import {
+  addCustomRedactedHeader,
+  buildCommonLocators,
+  getCustomHeaderChipTextOverflow,
+  openAiPreferences
+} from '../../../pages';
 
 const LONG_NAME_TOKEN
   = `X-Very-Long-Custom-${'a'.repeat(160)}-token`;
@@ -35,6 +40,9 @@ test.describe('AI Security custom redaction', () => {
         expect(inputBox).not.toBeNull();
         expect(sectionBox).not.toBeNull();
         expect(inputBox!.x + inputBox!.width).toBeLessThanOrEqual(sectionBox!.x + sectionBox!.width + 1);
+
+        const textOverflow = await getCustomHeaderChipTextOverflow(page, LONG_NAME_TOKEN);
+        expect(textOverflow.overflows).toBe(false);
       });
 
       await test.step('Long name token still stays within the section after narrowing the window', async () => {
@@ -49,6 +57,9 @@ test.describe('AI Security custom redaction', () => {
         expect(inputBox).not.toBeNull();
         expect(sectionBox).not.toBeNull();
         expect(inputBox!.x + inputBox!.width).toBeLessThanOrEqual(sectionBox!.x + sectionBox!.width + 1);
+
+        const textOverflow = await getCustomHeaderChipTextOverflow(page, LONG_NAME_TOKEN);
+        expect(textOverflow.overflows).toBe(false);
       });
     }
   );

@@ -51,6 +51,20 @@ export const addCustomRedactedHeader = async (page: Page, name: string) => {
 };
 
 /**
+ * Measure whether a custom-header chip's text content overflows its box
+ * (scrollWidth > clientWidth).
+ */
+export const getCustomHeaderChipTextOverflow = async (page: Page, name: string) => {
+  const chip = buildAiPreferencesLocators(page).security.customHeader(name);
+  const text = chip.locator('.security-chip-text');
+  return text.evaluate((el: HTMLElement) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+    overflows: el.scrollWidth > el.clientWidth
+  }));
+};
+
+/**
  * Open the AI pane of the Preferences dialog, optionally landing on a
  * specific sub-tab.
  */
