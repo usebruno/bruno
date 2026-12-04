@@ -96,19 +96,19 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
       data-testid="network-request-row"
 
     >
-      <div className="request-method">
+      <div className="request-method" data-testid="network-row-method">
         <MethodBadge method={req?.method} />
       </div>
 
-      <div className="request-status">
+      <div className="request-status" data-testid="network-row-status">
         <StatusBadge status={res?.status} statusCode={res?.statusCode} />
       </div>
 
-      <div className="request-domain" title={getDomain()}>
+      <div className="request-domain" data-testid="network-row-domain" title={getDomain()}>
         {getDomain()}
       </div>
 
-      <div className="request-path" title={getPath()}>
+      <div className="request-path" data-testid="network-row-path" title={getPath()}>
         {getPath()}
       </div>
 

@@ -535,4 +535,5 @@ export const test = baseTest.extend<
   }
 });
 
+export { expect } from '@playwright/test';
 export * from '@playwright/test';
