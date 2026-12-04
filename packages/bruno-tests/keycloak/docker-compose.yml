@@ -1,6 +1,6 @@
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:latest
+    image: quay.io/keycloak/keycloak:26.8.2
     container_name: bruno-keycloak
     command: ['start-dev', '--import-realm']
     environment:

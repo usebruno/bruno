@@ -15,7 +15,7 @@ cd packages/bruno-tests/keycloak
 docker compose up -d
 ```
 
-Docker pulls the Keycloak image on first run, so nothing else to install. The realm is imported
+Docker pulls Keycloak `26.8.2` on first run, so nothing else to install. The realm is imported
 automatically from `realm-bruno.json`. It's ready when this returns `200`:
 
 ```bash
