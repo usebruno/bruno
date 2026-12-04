@@ -1,3 +1,4 @@
+const { parseRequest, stringifyRequest } = require('@usebruno/filestore');
 const { transformRequestToSaveToFilesystem } = require('../collection');
 
 describe('transformRequestToSaveToFilesystem', () => {
@@ -212,5 +213,71 @@ describe('transformRequestToSaveToFilesystem', () => {
 
     // Verify tags are preserved for gRPC requests
     expect(result.tags).toEqual(['grpc', 'microservice']);
+  });
+
+  describe('app configuration', () => {
+    const makeItem = (overrides = {}) => ({
+      uid: 'app-req-uid',
+      type: 'http-request',
+      name: 'App Request',
+      seq: 2,
+      settings: {},
+      tags: [],
+      request: {
+        method: 'GET',
+        url: 'https://example.com',
+        params: [],
+        headers: [],
+        auth: { mode: 'none' },
+        body: { mode: 'none' },
+        script: { req: '', res: '' },
+        vars: { req: [], res: [] },
+        assertions: [],
+        tests: '',
+        docs: ''
+      },
+      ...overrides
+    });
+
+    it('should preserve an enabled app with code', () => {
+      const result = transformRequestToSaveToFilesystem(makeItem({ app: { enabled: true, code: '<div>hi</div>' } }));
+      expect(result.app).toEqual({ enabled: true, code: '<div>hi</div>' });
+    });
+
+    it('should preserve an enabled app without code', () => {
+      const result = transformRequestToSaveToFilesystem(makeItem({ app: { enabled: true, code: '' } }));
+      expect(result.app).toEqual({ enabled: true, code: null });
+    });
+
+    it('should preserve app code when the app is disabled', () => {
+      const result = transformRequestToSaveToFilesystem(makeItem({ app: { enabled: false, code: '<div>hi</div>' } }));
+      expect(result.app).toEqual({ enabled: false, code: '<div>hi</div>' });
+    });
+
+    it('should drop an empty, disabled app', () => {
+      expect(transformRequestToSaveToFilesystem(makeItem({ app: { enabled: false, code: '' } })).app).toBeNull();
+      expect(transformRequestToSaveToFilesystem(makeItem()).app).toBeNull();
+    });
+
+    it('should preserve the request description', () => {
+      const result = transformRequestToSaveToFilesystem(makeItem({ description: 'About this request' }));
+      expect(result.description).toBe('About this request');
+    });
+
+    it.each(['bru', 'yml'])('should keep app config through a resequence round trip (%s)', (format) => {
+      const original = parseRequest(
+        stringifyRequest(transformRequestToSaveToFilesystem(makeItem({ app: { enabled: true, code: '<div>hi</div>' } })), { format }),
+        { format }
+      );
+
+      // Mirrors renderer:resequence-items: the renderer sends the parsed item with a new seq
+      const resequenced = parseRequest(
+        stringifyRequest(transformRequestToSaveToFilesystem({ ...original, seq: 3 }), { format }),
+        { format }
+      );
+
+      expect(resequenced.seq).toBe(3);
+      expect(resequenced.app).toEqual({ enabled: true, code: '<div>hi</div>' });
+    });
   });
 });
