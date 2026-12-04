@@ -1,0 +1,28 @@
+{
+  "info": {
+    "name": "Postman Negated Status",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Check status",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('response is not an error', function () {",
+              "  pm.response.to.not.be.error;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8081/ping"
+      }
+    }
+  ]
+}
