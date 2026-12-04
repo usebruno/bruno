@@ -182,6 +182,8 @@ export interface BrunoConfig {
   type?: string;
   ignore?: string[];
   presets?: BrunoPresets;
+  http?: { version?: string };
+  graphql?: { httpVersion?: string };
   protobuf?: {
     protoFiles?: { path: string }[];
     importPaths?: { path: string; enabled?: boolean }[];
