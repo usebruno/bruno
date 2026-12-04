@@ -12,7 +12,8 @@ import {
   buildCommonLocators,
   createTransientRequest,
   closeAllTabs,
-  fillRequestUrl
+  fillRequestUrl,
+  openRequest
 } from '../../../pages';
 import {
   openApiSpecFromDialog,
@@ -34,7 +35,15 @@ import {
 const FIRST_SPEC = { file: 'openapi-comprehensive.yaml', name: 'Comprehensive API Test Collection' };
 const SECOND_SPEC = { file: 'openapi-path-grouping.json', name: 'Path Grouping Test API' };
 const EDITABLE_SPEC = { file: 'openapi-with-examples.yaml', name: 'API with Examples' };
+const SIMPLE_SPEC = { file: 'openapi-simple.json', name: 'Simple Test API' };
 const EDIT_MARKER = '# edited from the spec editor\n';
+const SPEC_A_MARKER = '# edit for spec A only\n';
+const SPEC_B_MARKER = '# edit for spec B only\n';
+
+const PRELOADED_COLLECTION = 'api-spec-collection-tabs';
+const PRELOADED_REQUEST = 'ping';
+const PRELOADED_REQUEST_B = 'echo';
+const PRELOADED_REQUEST_B_URL = 'https://echo.usebruno.com/get';
 
 const fixture = (name: string) => path.resolve(__dirname, 'fixtures', name);
 
@@ -496,6 +505,75 @@ test.describe('Create API spec from a Bruno collection opens as a tab', () => {
       await expect(tabs.requestTab(`${specName}.yaml`)).toBeVisible();
       await expect(tabs.activeRequestTab()).toContainText(`${specName}.yaml`);
       await expect(render.sidebarItem(specName)).toBeVisible();
+    });
+  });
+});
+
+test.describe('API spec tabs beside a preloaded collection', () => {
+  // Preloaded by init-user-data + fixtures/collections; do not closeAllCollections between tests.
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await removeAllApiSpecsFromWorkspace(page);
+    await closeAllTabs(page);
+  });
+
+  test('TC-7369: Verify the spec tab shares the workspace overview tab group', { tag: '@sanity' }, async ({
+    pageWithUserData: page,
+    reuseOrLaunchElectronApp
+  }, testInfo) => {
+    const locators = buildCommonLocators(page);
+    const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
+
+    await openRequest(page, PRELOADED_COLLECTION, PRELOADED_REQUEST, { persist: true });
+
+    await test.step('Open an API spec from the sidebar', async () => {
+      await openApiSpecFromDialog(page, electronApp, fixture(SIMPLE_SPEC.file));
+      await openApiSpecSidebarItem(page, SIMPLE_SPEC.name);
+    });
+
+    await test.step('Verify that the strip shows Overview and the spec, not the collection request', async () => {
+      await expect(locators.tabs.tabByName('Overview')).toBeVisible();
+      await expect(locators.tabs.requestTab(SIMPLE_SPEC.file)).toBeVisible();
+      await expect(locators.tabs.activeRequestTab()).toHaveText(SIMPLE_SPEC.file);
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST)).toHaveCount(0);
+    });
+  });
+
+  test('TC-7372: Verify opening a spec leaves collection tabs intact', { tag: '@sanity' }, async ({
+    pageWithUserData: page,
+    reuseOrLaunchElectronApp
+  }, testInfo) => {
+    const locators = buildCommonLocators(page);
+    const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
+
+    await openRequest(page, PRELOADED_COLLECTION, PRELOADED_REQUEST, { persist: true });
+    await openRequest(page, PRELOADED_COLLECTION, PRELOADED_REQUEST_B, { persist: true });
+    await expect(locators.tabs.activeRequestTab()).toHaveText(`GET${PRELOADED_REQUEST_B}`);
+    await expect(locators.request.urlLine()).toHaveText(PRELOADED_REQUEST_B_URL);
+
+    await test.step('Click an API spec in the sidebar', async () => {
+      await openApiSpecFromDialog(page, electronApp, fixture(SIMPLE_SPEC.file));
+      await openApiSpecSidebarItem(page, SIMPLE_SPEC.name);
+    });
+
+    await test.step('Verify that the workspace shows the spec tab instead of the collection requests', async () => {
+      await expect(locators.tabs.activeRequestTab()).toHaveText(SIMPLE_SPEC.file);
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST)).toHaveCount(0);
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST_B)).toHaveCount(0);
+    });
+
+    await test.step('Click the collection in the sidebar', async () => {
+      await locators.sidebar.collection(PRELOADED_COLLECTION).click();
+    });
+
+    await test.step('Verify that the collection request tabs return with their content unchanged', async () => {
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST)).toBeVisible();
+      await expect(locators.tabs.requestTab(PRELOADED_REQUEST_B)).toBeVisible();
+      await expect(locators.tabs.requestTab(SIMPLE_SPEC.file)).toHaveCount(0);
+
+      // Collection click focuses the collection Overview tab, but the request tabs stay in the strip.
+      await locators.tabs.tabByName(PRELOADED_REQUEST_B).click();
+      await expect(locators.tabs.activeRequestTab()).toHaveText(`GET${PRELOADED_REQUEST_B}`);
+      await expect(locators.request.urlLine()).toHaveText(PRELOADED_REQUEST_B_URL);
     });
   });
 });

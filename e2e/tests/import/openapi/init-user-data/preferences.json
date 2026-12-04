@@ -1,5 +1,9 @@
 {
   "lastOpenedCollections": [
+<<<<<<< HEAD
     "{{collectionPath}}/export-collection-to-spec"
+=======
+    "{{collectionPath}}/api-spec-collection-tabs"
+>>>>>>> d0ebcd2f4 (Add TC-7368–7373 API spec tab sanity e2e tests)
   ]
 }
