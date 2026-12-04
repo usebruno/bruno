@@ -102,7 +102,7 @@ const ExpandableEndpointRow = ({ endpoint, decision, onDecisionChange, collectio
   };
 
   return (
-    <div className={`endpoint-review-row ${showDecisions ? `decision-${decision}` : ''}`}>
+    <div className={`endpoint-review-row ${showDecisions ? `decision-${decision}` : ''}`} data-testid={`openapi-sync-endpoint-${endpoint.id}`}>
       <div
         className="review-row-header"
         role="button"
@@ -115,7 +115,7 @@ const ExpandableEndpointRow = ({ endpoint, decision, onDecisionChange, collectio
           }
         }}
       >
-        <span className="expand-toggle">
+        <span className="expand-toggle" data-testid="openapi-sync-endpoint-toggle">
           {isExpanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
         </span>
         <MethodBadge method={endpoint.method} />
@@ -125,6 +125,7 @@ const ExpandableEndpointRow = ({ endpoint, decision, onDecisionChange, collectio
         {endpoint.conflict && (
           <StatusBadge
             status="danger"
+            data-testid="openapi-sync-endpoint-conflict"
             rightSection={(
               <Help icon="info" size={11} placement="top" width={250}>
                 This endpoint was modified in both the spec and your collection. Choose which version to keep.
@@ -143,6 +144,7 @@ const ExpandableEndpointRow = ({ endpoint, decision, onDecisionChange, collectio
               className={`decision-btn keep ${decision === 'keep-mine' ? 'selected' : ''}`}
               onClick={() => onDecisionChange('keep-mine')}
               title="Keep your local version"
+              data-testid="openapi-sync-decision-keep"
             >
               <IconX size={12} /> {decisionLabels?.keep || 'Keep Mine'}
             </button>
@@ -150,6 +152,7 @@ const ExpandableEndpointRow = ({ endpoint, decision, onDecisionChange, collectio
               className={`decision-btn accept ${decision === 'accept-incoming' ? 'selected' : ''}`}
               onClick={() => onDecisionChange('accept-incoming')}
               title="Accept the spec version"
+              data-testid="openapi-sync-decision-accept"
             >
               <IconCheck size={12} /> {decisionLabels?.accept || 'Accept Spec'}
             </button>

@@ -1,7 +1,5 @@
 import {
-  IconBrandSafari,
   IconClock,
-  IconDatabase,
   IconDeviceLaptop,
   IconDownload,
   IconFolder
@@ -13,8 +11,6 @@ import RecentsPage from './RecentsPage';
 import MyComputerPage from './MyComputerPage';
 import MyComputerSubtitle from './MyComputerPage/MyComputerSubtitle';
 import LocationsPage from './LocationsPage';
-import RegistryPage from './RegistryPage';
-import ApiCatalogPage from './ApiCatalogPage';
 
 /**
  * Pages of the Open collection modal, in menu order.
@@ -33,10 +29,18 @@ import ApiCatalogPage from './ApiCatalogPage';
 /** @type {OpenCollectionPage[]} */
 export const OPEN_COLLECTION_PAGES = [
   {
+    id: OPEN_COLLECTION_PAGE.RECENTS,
+    label: 'Recents',
+    title: 'Recents',
+    description: 'Collections you recently closed or opened',
+    icon: IconClock,
+    component: RecentsPage
+  },
+  {
     id: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER,
-    label: 'Choose folder…',
+    label: 'Choose folder',
     title: 'Choose folder',
-    description: 'Pick one or more collection folders to open them in the current workspace.',
+    description: 'Collections from any folder you pick or drop here',
     icon: IconFolder,
     component: ChooseFolderPage
   },
@@ -44,17 +48,9 @@ export const OPEN_COLLECTION_PAGES = [
     id: OPEN_COLLECTION_PAGE.IMPORT,
     label: 'Import file or URL',
     title: 'Import',
-    description: 'From Postman, Insomnia, OpenAPI, WSDL or a Bruno export file',
+    description: 'Collections from export files and URLs',
     icon: IconDownload,
     component: ImportPage
-  },
-  {
-    id: OPEN_COLLECTION_PAGE.RECENTS,
-    label: 'Recents',
-    title: 'Recents',
-    description: 'Collections you opened recently, including ones you closed',
-    icon: IconClock,
-    component: RecentsPage
   },
   {
     id: OPEN_COLLECTION_PAGE.MY_COMPUTER,
@@ -64,24 +60,6 @@ export const OPEN_COLLECTION_PAGES = [
     icon: IconDeviceLaptop,
     group: 'sources',
     component: MyComputerPage
-  },
-  {
-    id: OPEN_COLLECTION_PAGE.REGISTRY,
-    label: 'Registry',
-    title: 'Registry',
-    description: 'Collections published to your team’s private registry',
-    icon: IconDatabase,
-    group: 'sources',
-    component: RegistryPage
-  },
-  {
-    id: OPEN_COLLECTION_PAGE.API_CATALOG,
-    label: 'API Catalog',
-    title: 'API Catalog',
-    description: 'Every public Bruno collection indexed from GitHub',
-    icon: IconBrandSafari,
-    group: 'sources',
-    component: ApiCatalogPage
   }
 ];
 

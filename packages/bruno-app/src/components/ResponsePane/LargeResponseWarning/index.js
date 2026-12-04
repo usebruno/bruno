@@ -1,4 +1,5 @@
 import React from 'react';
+import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
 import { useDispatch } from 'react-redux';
 import { IconDownload, IconCopy, IconEye, IconAlertTriangle } from '@tabler/icons';
 import toast from 'react-hot-toast';
@@ -9,10 +10,11 @@ import Button from 'ui/Button/index';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 
-const LargeResponseWarning = ({ item, collectionUid, responseSize, isDownloadOnly, onRevealResponse }) => {
+const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealResponse }) => {
   const { ipcRenderer } = window;
   const dispatch = useDispatch();
   const response = item.response || {};
+  const isDownloadOnly = Boolean(response.isBodyHeldBack) || responseSize > MAX_PREVIEW_SIZE_LIMIT_MB * 1024 * 1024;
 
   const openPreferences = () => {
     dispatch(updateActivePreferencesTab({ tab: 'general' }));
@@ -67,7 +69,7 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, isDownloadOnl
             <br />
             Current response size: <span className="size-highlight current-size">{formatSize(responseSize)}</span>
             <br />
-            You can increase the maximum response size in <button className="text-link" onClick={openPreferences} data-testid="large-response-open-preferences">Preferences</button> to preview larger responses. Higher limits may impact performance and memory usage.
+            You can configure this limit in <button className="text-link" onClick={openPreferences} data-testid="large-response-open-preferences">Preferences</button>.
           </div>
         </div>
       </div>
@@ -90,11 +92,11 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, isDownloadOnl
           onClick={downloadResponseToFile}
           disabled={!response.dataBuffer && !response.storedRequestUid}
           data-testid="large-response-download"
-          title="Download response to file"
+          title="Save response to file"
           color="secondary"
           size="sm"
         >
-          Save response to file
+          Download
         </Button>
         <Button
           icon={<IconCopy size={18} strokeWidth={1.5} />}

@@ -28,6 +28,7 @@
     "markdown-it": "^14.2.0",
     "mime-types": "^3.0.2",
     "nanoid": "3.3.18",
+    "protobufjs": "^7.6.5",
     "xml2js": "^0.6.2"
   },
   "devDependencies": {

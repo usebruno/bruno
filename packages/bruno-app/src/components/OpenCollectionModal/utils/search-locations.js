@@ -1,7 +1,7 @@
 import { SEARCH_LOCATION_KINDS } from '@usebruno/common';
 import { tildify } from './collection-location';
 
-const GROUP_STATUS_PRECEDENCE = ['scanning', 'denied', 'missing', 'idle'];
+const GROUP_STATUS_PRECEDENCE = ['scanning', 'denied', 'missing'];
 const WHOLE_COMPUTER_KINDS = new Set([SEARCH_LOCATION_KINDS.HOME, SEARCH_LOCATION_KINDS.COMPUTER]);
 
 const isWorkspace = (location) => location.kind === SEARCH_LOCATION_KINDS.WORKSPACE;
@@ -15,20 +15,28 @@ export const countSearchLocations = (locations) => {
   return separateCount + (locations.some(isWorkspace) ? 1 : 0) + (searchesWholeComputer(locations) ? 1 : 0);
 };
 
-const toWorkspaceGroupRow = (workspaces) => ({
+const toWorkspaceGroupStatus = (workspaces) => {
+  const status = GROUP_STATUS_PRECEDENCE.find((candidate) => workspaces.some((workspace) => workspace.status === candidate));
+  if (status) {
+    return status;
+  }
+  return workspaces.every((workspace) => workspace.status === 'idle') ? 'idle' : 'done';
+};
+
+const toWorkspaceGroupRow = (workspaces, homePath) => ({
   id: 'all-workspaces',
   kind: SEARCH_LOCATION_KINDS.WORKSPACE,
   path: null,
-  title: workspaces.map((workspace) => tildify(workspace.path)).join('\n'),
-  status: GROUP_STATUS_PRECEDENCE.find((status) => workspaces.some((workspace) => workspace.status === status)) || 'done',
+  title: workspaces.map((workspace) => tildify(workspace.path, homePath)).join('\n'),
+  status: toWorkspaceGroupStatus(workspaces),
   found: workspaces.reduce((sum, workspace) => sum + workspace.found, 0)
 });
 
-export const toLocationRows = (locations) => {
+export const toLocationRows = (locations, homePath) => {
   const workspaces = locations.filter(isWorkspace);
   return locations
     .filter((location) => !isWholeComputer(location) && (!isWorkspace(location) || location === workspaces[0]))
-    .map((location) => (isWorkspace(location) ? toWorkspaceGroupRow(workspaces) : { ...location, title: location.path }));
+    .map((location) => (isWorkspace(location) ? toWorkspaceGroupRow(workspaces, homePath) : { ...location, title: location.path }));
 };
 
 export const describeLocationStatus = ({ status, found }) => {
