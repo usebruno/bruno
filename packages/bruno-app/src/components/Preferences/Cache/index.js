@@ -11,6 +11,24 @@ import ActionIcon from 'ui/ActionIcon';
 import StyledWrapper from './StyledWrapper';
 import { formatSize } from 'utils/common';
 
+/*
+ * Electron raises Chromium's per-origin localStorage quota from 10 MiB to 100 MiB
+ * (electron/patches/chromium/dom_storage_limits.patch). Chromium counts usage as
+ * UTF-16: 2 bytes per character of every key and value.
+ */
+const LOCAL_STORAGE_LIMIT_BYTES = 100 * 1024 * 1024;
+
+const getLocalStorageUsedBytes = () => {
+  try {
+    return Object.keys(localStorage).reduce(
+      (total, key) => total + (key.length + (localStorage.getItem(key) || '').length) * 2,
+      0
+    );
+  } catch {
+    return null;
+  }
+};
+
 const Cache = () => {
   const preferences = useSelector((state) => state.app.preferences);
   const dispatch = useDispatch();
@@ -20,6 +38,7 @@ const Cache = () => {
   const sslSessionEnabled = get(preferences, 'cache.sslSession.enabled', false);
 
   const { size: fileCacheSize, clear: clearFileCache } = useFileCache();
+  const localStorageUsed = getLocalStorageUsedBytes();
 
   const persist = (next) => {
     dispatch(savePreferences({ ...preferences, cache: next })).catch(() => {
@@ -126,6 +145,31 @@ const Cache = () => {
           >
             <IconEraser size={16} strokeWidth={1.5} />
           </ActionIcon>
+        </div>
+      </div>
+
+      <div className="cache-item">
+        <div className="cache-item-header">
+          <div className="cache-item-title-group">
+            <span className="cache-item-title">Local storage</span>
+          </div>
+        </div>
+        <div className="cache-item-body">
+          <div className="cache-item-body-text">
+            <p className="cache-item-description">
+              Stores UI state such as scroll positions, editor state and layout preferences.
+            </p>
+            <p className="cache-item-size" data-testid="local-storage-usage">
+              Used <strong>{localStorageUsed === null ? '—' : formatSize(localStorageUsed)}</strong> of{' '}
+              <strong>{formatSize(LOCAL_STORAGE_LIMIT_BYTES)}</strong>
+              {localStorageUsed === null ? null : (
+                <>
+                  {' '}
+                  (<strong>{formatSize(Math.max(LOCAL_STORAGE_LIMIT_BYTES - localStorageUsed, 0))}</strong> left)
+                </>
+              )}
+            </p>
+          </div>
         </div>
       </div>
     </StyledWrapper>
