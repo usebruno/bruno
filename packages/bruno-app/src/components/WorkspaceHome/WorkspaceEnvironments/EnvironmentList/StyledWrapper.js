@@ -26,10 +26,34 @@ const StyledWrapper = styled.div`
 
   /* Left Sidebar */
   .sidebar {
-    width: 240px;
-    min-width: 240px;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-resize-handle {
+    flex: 0 0 1px;
+    cursor: col-resize;
+    background: ${(props) => props.theme.border.border0};
+    position: relative;
+    user-select: none;
+    z-index: 5;
+    transition: background-color 0.15s ease;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -3px;
+      right: -3px;
+    }
+
+    &:hover,
+    &.dragging {
+      background: ${(props) => props.theme.sidebar.dragbar.activeBorder};
+    }
   }
 
 
@@ -113,7 +137,6 @@ const StyledWrapper = styled.div`
     flex-direction: column;
     overflow: hidden;
     padding: 8px;
-    border-right: 1px solid ${(props) => props.theme.border.border0};
   }
 
   .section-header {
