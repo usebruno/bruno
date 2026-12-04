@@ -242,6 +242,12 @@ const MockServerDashboard = ({ instance, collection }) => {
     }
   };
 
+  // Settings edits the saved delay; an unsaved inline draft would otherwise mask the value saved there
+  const handleOpenSettings = () => {
+    setDelayDraft(null);
+    setSettingsOpen(true);
+  };
+
   const handleCopyUrl = async () => {
     if (!baseUrl) return;
     try {
@@ -334,7 +340,7 @@ const MockServerDashboard = ({ instance, collection }) => {
         </div>
         <ActionIcon
           label="Mock server settings"
-          onClick={() => setSettingsOpen(true)}
+          onClick={handleOpenSettings}
           data-testid="mock-server-settings-btn"
         >
           <IconSettings size={16} stroke={1.5} aria-hidden="true" />
