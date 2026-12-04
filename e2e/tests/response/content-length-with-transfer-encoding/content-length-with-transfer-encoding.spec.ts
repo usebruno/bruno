@@ -24,4 +24,22 @@ test.describe('Responses with both Content-Length and Transfer-Encoding', () => 
     await sendRequest(page, 200);
     await expect(response.pane()).toContainText('world');
   });
+
+  for (const requestName of ['uppercase-header-names', 'lowercase-header-names']) {
+    test(`reads a response with both headers in ${requestName}`, async ({ pageWithUserData: page }) => {
+      const { response } = buildCommonLocators(page);
+      await openRequest(page, COLLECTION_NAME, requestName);
+      await sendRequest(page, 200);
+      await expect(response.pane()).toContainText('world');
+    });
+  }
+
+  for (const requestName of ['gzip-then-chunked', 'chunked-then-gzip', 'gzip-only', 'compress-only', 'deflate-only', 'identity-only']) {
+    test(`ignores Content-Length when Transfer-Encoding is ${requestName}`, async ({ pageWithUserData: page }) => {
+      const { response } = buildCommonLocators(page);
+      await openRequest(page, COLLECTION_NAME, requestName);
+      await sendRequest(page, 200);
+      await expect(response.pane()).toContainText('world');
+    });
+  }
 });

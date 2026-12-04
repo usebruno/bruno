@@ -1,7 +1,5 @@
 // Agents whose responses may have both Content-Length and Transfer-Encoding
-const lenientAgents = new WeakSet();
-
-let isParserPatched = false;
+const kLenientChunkedLength = Symbol.for('bruno.lenientChunkedLength');
 
 /**
  * Lets Node's HTTP parser accept Content-Length together with Transfer-Encoding, for requests on marked agents only.
@@ -12,16 +10,15 @@ let isParserPatched = false;
  * nothing is patched and it returns false, so responses with both headers keep failing as they do without these changes.
  */
 const patchHttpParser = () => {
-  if (isParserPatched) {
-    return true;
-  }
-
   let HTTPParser;
   try {
     // _http_common is Node's internal module that holds the class which parses every HTTP response
     ({ HTTPParser } = require('_http_common'));
   } catch (err) {
     return false;
+  }
+  if (HTTPParser?.prototype?.initialize?.[kLenientChunkedLength]) {
+    return true;
   }
 
   /*
@@ -37,8 +34,8 @@ const patchHttpParser = () => {
   }
 
   const originalInitialize = HTTPParser.prototype.initialize;
-  HTTPParser.prototype.initialize = function (type, resource, maxHeaderSize, lenientFlags, ...rest) {
-    const isMarkedRequest = lenientAgents.has(resource?.req?.agent);
+  const wrappedInitialize = function (type, resource, maxHeaderSize, lenientFlags, ...rest) {
+    const isMarkedRequest = resource?.req?.agent?.[kLenientChunkedLength] === true;
     // Requests on marked agents also accept Content-Length with Transfer-Encoding; every other flag is unchanged
     const flagsForRequest = isMarkedRequest && typeof lenientFlags === 'number'
       ? lenientFlags | HTTPParser.kLenientChunkedLength
@@ -46,7 +43,8 @@ const patchHttpParser = () => {
     return originalInitialize.bind(this)(type, resource, maxHeaderSize, flagsForRequest, ...rest);
   };
 
-  isParserPatched = true;
+  wrappedInitialize[kLenientChunkedLength] = true;
+  HTTPParser.prototype.initialize = wrappedInitialize;
   return true;
 };
 
@@ -59,20 +57,18 @@ export const markAgentLenient = (agent) => {
   if (!agent || !patchHttpParser()) {
     return;
   }
-  lenientAgents.add(agent);
+  agent[kLenientChunkedLength] = true;
 
   /*
    * RFC 9112 6.3: a response with both headers "ought to be handled as an error", so its connection is closed instead
-   * of going back to the keep-alive pool. keepSocketAlive is the Agent hook for that decision.
-   * socket._httpMessage is the request whose response just ended.
+   * of being reused. The Agent's 'free' event hands a finished socket to a queued request or the keep-alive pool,
+   * so it is destroyed before that. socket._httpMessage is the request whose response just ended.
    */
-  if (typeof agent.keepSocketAlive === 'function') {
-    const keepSocketAlive = agent.keepSocketAlive;
-    agent.keepSocketAlive = function (socket) {
+  if (typeof agent.prependListener === 'function') {
+    agent.prependListener('free', (socket) => {
       if (hasContentLengthWithTransferEncoding(socket?._httpMessage?.res)) {
-        return false;
+        socket.destroy();
       }
-      return keepSocketAlive.call(this, socket);
-    };
+    });
   }
 };

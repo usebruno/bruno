@@ -53,8 +53,8 @@ const get = (url: string, agent: http.Agent): Promise<Result> => new Promise((re
   }).on('error', (err: Error & { code?: string }) => resolve({ errorCode: err.code }));
 });
 
-const cachedAgent = ({ disableCache = false, keepAlive = false, timeline = null as any[] | null } = {}) =>
-  getOrCreateHttpAgent({ AgentClass: http.Agent, options: { keepAlive }, timeline, disableCache }) as http.Agent;
+const cachedAgent = ({ disableCache = false, keepAlive = false, maxSockets = Infinity, timeline = null as any[] | null } = {}) =>
+  getOrCreateHttpAgent({ AgentClass: http.Agent, options: { keepAlive, maxSockets }, timeline, disableCache }) as http.Agent;
 
 describe('responses with both Content-Length and Transfer-Encoding', () => {
   let server: RawServer;
@@ -118,6 +118,17 @@ describe('responses with both Content-Length and Transfer-Encoding', () => {
     }
 
     expect(connectionsAfter).toEqual([1, 1, 1, 2, 2]);
+  });
+
+  it('does not hand the connection of a response with both headers to a queued request', async () => {
+    server = await startRawServer((path) => (path === '/both' ? bothHeaders() : CONTENT_LENGTH_ONLY), { keepOpen: true });
+    const agent = cachedAgent({ keepAlive: true, maxSockets: 1 });
+
+    const [both, queued] = await Promise.all([get(`${server.url}/both`, agent), get(`${server.url}/normal`, agent)]);
+
+    expect(both.body).toBe(BODY);
+    expect(queued.body).toBe(BODY);
+    expect(server.connections()).toBe(2);
   });
 
   it('still rejects the response on agents that did not come from the cache', async () => {
