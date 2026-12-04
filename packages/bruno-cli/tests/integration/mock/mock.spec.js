@@ -1,7 +1,6 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
 const path = require('path');
-const { runCli } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
 const {
@@ -10,6 +9,7 @@ const {
   getFreePort,
   holdPort,
   releasePort,
+  runMockCli,
   setMockFilePort,
   startMock,
   waitFor
@@ -78,7 +78,7 @@ describe('bru mock', () => {
       const blocker = await holdPort(port);
 
       try {
-        const result = await runCli(['mock', 'run', 'orders-api'], workspaceDir);
+        const result = await runMockCli(['mock', 'run', 'orders-api'], workspaceDir);
         expect(result.code).toBe(17);
         expect(stripAnsi(result.stderr)).toContain(`Port ${port} is already in use`);
       } finally {
@@ -114,14 +114,14 @@ describe('bru mock', () => {
     }, TEST_TIMEOUT);
 
     it('exits 18 for an unknown mock server', async () => {
-      const result = await runCli(['mock', 'run', 'unknown'], workspaceDir);
+      const result = await runMockCli(['mock', 'run', 'unknown'], workspaceDir);
       expect(result.code).toBe(18);
       expect(stripAnsi(result.stderr)).toContain('Mock server "unknown" not found');
     }, TEST_TIMEOUT);
 
     it('exits 10 for a mock file that does not parse', async () => {
       fs.writeFileSync(path.join(workspaceDir, 'mocks', 'broken.yml'), 'info: [\n  bad');
-      const result = await runCli(['mock', 'run', 'broken'], workspaceDir);
+      const result = await runMockCli(['mock', 'run', 'broken'], workspaceDir);
       expect(result.code).toBe(10);
       expect(stripAnsi(result.stderr)).toContain('Invalid mock file');
     }, TEST_TIMEOUT);
@@ -129,7 +129,7 @@ describe('bru mock', () => {
     it('exits 11 outside a workspace', async () => {
       const outsideDir = createTmpDir('mock-outside');
       try {
-        const result = await runCli(['mock', 'run', 'orders-api'], outsideDir);
+        const result = await runMockCli(['mock', 'run', 'orders-api'], outsideDir);
         expect(result.code).toBe(11);
       } finally {
         removeTmpDir(outsideDir);
@@ -139,7 +139,7 @@ describe('bru mock', () => {
 
   describe('bru mock list', () => {
     it('prints the mock servers as JSON', async () => {
-      const result = await runCli(['mock', 'list', '--json'], workspaceDir);
+      const result = await runMockCli(['mock', 'list', '--json'], workspaceDir);
       expect(result.code).toBe(0);
 
       const mocks = JSON.parse(result.stdout);
@@ -151,7 +151,7 @@ describe('bru mock', () => {
 
     it('skips an unreadable mock file with a warning', async () => {
       fs.writeFileSync(path.join(workspaceDir, 'mocks', 'broken.yml'), 'info: [\n  bad');
-      const result = await runCli(['mock', 'list', '--json'], workspaceDir);
+      const result = await runMockCli(['mock', 'list', '--json'], workspaceDir);
       expect(result.code).toBe(0);
       expect(JSON.parse(result.stdout)).toHaveLength(2);
       expect(stripAnsi(result.stderr)).toContain('Skipped unreadable mock file');
@@ -160,7 +160,7 @@ describe('bru mock', () => {
 
   describe('bru mock get', () => {
     it('prints a mock server and its routes as JSON, found by file path', async () => {
-      const result = await runCli(['mock', 'get', path.join('mocks', 'orders-api.yml'), '--json'], workspaceDir);
+      const result = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api.yml'), '--json'], workspaceDir);
       expect(result.code).toBe(0);
 
       const mock = JSON.parse(result.stdout);
@@ -169,7 +169,7 @@ describe('bru mock', () => {
     }, TEST_TIMEOUT);
 
     it('prints a JSON error and exits 18 for an unknown mock server', async () => {
-      const result = await runCli(['mock', 'get', 'unknown', '--json'], workspaceDir);
+      const result = await runMockCli(['mock', 'get', 'unknown', '--json'], workspaceDir);
       expect(result.code).toBe(18);
       expect(JSON.parse(result.stderr)).toMatchObject({ code: 18 });
     }, TEST_TIMEOUT);

@@ -87,7 +87,7 @@ const registerMockServerIpc = (mainWindow) => {
 
   ipcMain.handle('renderer:mock-server-start', async (_event, payload) => {
     try {
-      const result = await mockServer.start(payload);
+      const result = await mockServer.start({ ...payload, startedBy: 'app' });
       return { success: true, ...result };
     } catch (err) {
       return { success: false, error: err.message };

@@ -436,6 +436,7 @@ module.exports = {
   listMockResponses,
   listMockServers,
   removeMockServerFileFromCache,
+  resolveMockServerPathname,
   saveMockResponse,
   saveMockServer,
   setMockServerResponses

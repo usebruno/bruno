@@ -51,14 +51,14 @@ const toWorkspaceSpecPath = (workspacePath, specPath) => {
   return posixifyPath(parentSteps > MAX_PARENT_STEPS_FOR_RELATIVE_SPEC_PATH ? specPath : relativePath);
 };
 
-const isSameSpecEntry = (workspacePath, entry, specPath) => {
+const isSameWorkspaceEntry = (workspacePath, entry, filePath) => {
   if (!entry?.path) {
     return false;
   }
 
   const entryPath = posixifyPath(String(entry.path));
   const absoluteEntryPath = path.isAbsolute(entryPath) ? entryPath : path.resolve(workspacePath, entryPath);
-  return pathKey(path.normalize(absoluteEntryPath)) === pathKey(path.normalize(specPath));
+  return pathKey(path.normalize(absoluteEntryPath)) === pathKey(path.normalize(filePath));
 };
 
 const getSpecDisplayName = (spec, specPath) => {
@@ -66,18 +66,26 @@ const getSpecDisplayName = (spec, specPath) => {
   return title || path.basename(specPath, path.extname(specPath));
 };
 
+const getWorkspaceFilePath = (workspacePath) => path.join(workspacePath, 'workspace.yml');
+
+const readWorkspaceConfig = (workspacePath) => yaml.load(fs.readFileSync(getWorkspaceFilePath(workspacePath), 'utf8')) || {};
+
+const isWorkspaceCollection = (workspacePath, collectionPath) => {
+  const { collections } = readWorkspaceConfig(workspacePath);
+  return Array.isArray(collections) && collections.some((entry) => isSameWorkspaceEntry(workspacePath, entry, collectionPath));
+};
+
 const registerWorkspaceSpec = (workspacePath, specPath, spec) => {
-  const workspaceFilePath = path.join(workspacePath, 'workspace.yml');
-  const config = yaml.load(fs.readFileSync(workspaceFilePath, 'utf8')) || {};
+  const config = readWorkspaceConfig(workspacePath);
   const specs = Array.isArray(config.specs) ? config.specs : [];
 
-  if (specs.some((entry) => isSameSpecEntry(workspacePath, entry, specPath))) {
+  if (specs.some((entry) => isSameWorkspaceEntry(workspacePath, entry, specPath))) {
     return null;
   }
 
   const entry = { name: getSpecDisplayName(spec, specPath), path: toWorkspaceSpecPath(workspacePath, specPath) };
   config.specs = [...specs, entry];
-  fs.writeFileSync(workspaceFilePath, yaml.dump(config, { lineWidth: -1, noRefs: true }), 'utf8');
+  fs.writeFileSync(getWorkspaceFilePath(workspacePath), yaml.dump(config, { lineWidth: -1, noRefs: true }), 'utf8');
   return entry;
 };
 
@@ -88,6 +96,7 @@ const isInsideDirectory = (directory, filePath) => {
 
 module.exports = {
   isInsideDirectory,
+  isWorkspaceCollection,
   readCollectionExamples,
   readSpecResponses,
   registerWorkspaceSpec

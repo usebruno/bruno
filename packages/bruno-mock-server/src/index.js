@@ -4,6 +4,7 @@ const mockRuleMatcher = require('./mock-rule-matcher');
 const mockResponseRoutes = require('./mock-response-routes');
 const mockSpecRoutes = require('./mock-spec-routes');
 const mockExampleGenerator = require('./mock-example-generator');
+const mockRunState = require('./mock-run-state');
 
 module.exports = {
   mockServer,
@@ -11,5 +12,6 @@ module.exports = {
   ...mockRuleMatcher,
   ...mockResponseRoutes,
   ...mockSpecRoutes,
-  ...mockExampleGenerator
+  ...mockExampleGenerator,
+  ...mockRunState
 };

@@ -9,8 +9,10 @@ const {
 const { EXIT_STATUS } = require('../../constants');
 const { theme } = require('../../utils/theme');
 const {
+  ALL_INTERFACES_HOSTS,
   createMockCommandError,
   exitWithError,
+  formatMockUrl,
   formatRouteTable,
   parseDelayOption,
   parsePortNumber,
@@ -24,7 +26,6 @@ const desc = 'Start a mock server and log the requests it receives';
 const DEFAULT_PORT = 4000;
 const DEFAULT_HOST = '127.0.0.1';
 const REQUEST_LOG_CHANNEL = 'main:mock-server-request-log-batch';
-const ALL_INTERFACES_HOSTS = ['0.0.0.0', '::'];
 const WATCH_DEBOUNCE_MS = 150;
 
 const builder = (yargs) => {
@@ -85,13 +86,6 @@ const resolvePort = async (portOption, configuredPort) => {
     console.warn(theme.warning(`Port ${DEFAULT_PORT} is in use, using ${port}`));
   }
   return port;
-};
-
-const formatUrl = (host, port) => {
-  if (ALL_INTERFACES_HOSTS.includes(host)) {
-    return `http://localhost:${port}`;
-  }
-  return host.includes(':') ? `http://[${host}]:${port}` : `http://${host}:${port}`;
 };
 
 const getRouteTable = (mockServerUid, workspacePath) => (
@@ -183,16 +177,18 @@ const handler = async (argv) => {
       port,
       host: argv.host,
       globalDelay,
-      logRequestDetails: argv.verbose
+      logRequestDetails: argv.verbose,
+      startedBy: 'cli'
     });
   } catch (error) {
-    const exitCode = error.code === 'PORT_IN_USE' ? EXIT_STATUS.ERROR_PORT_IN_USE : EXIT_STATUS.ERROR_GENERIC;
+    const isInUse = error.code === 'PORT_IN_USE' || error.code === 'ALREADY_RUNNING';
+    const exitCode = isInUse ? EXIT_STATUS.ERROR_PORT_IN_USE : EXIT_STATUS.ERROR_GENERIC;
     exitWithError(createMockCommandError(error.message, exitCode));
   }
 
   stopOnSignal(instance.uid);
 
-  console.log(theme.success(`Mock server "${instance.name}" running at ${formatUrl(argv.host, port)}`));
+  console.log(theme.success(`Mock server "${instance.name}" running at ${formatMockUrl(argv.host, port)}`));
   if (ALL_INTERFACES_HOSTS.includes(argv.host)) {
     console.log(theme.muted(`Listening on all interfaces (${argv.host})`));
   }

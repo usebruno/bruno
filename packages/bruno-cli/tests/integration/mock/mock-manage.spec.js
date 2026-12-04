@@ -2,15 +2,14 @@ const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals')
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
-const { runCli } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
-const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, startMock, waitFor } = require('./mock-helpers');
+const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, runMockCli, startMock, waitFor } = require('./mock-helpers');
 
 const readMockFile = (workspaceDir, name) => fs.readFileSync(path.join(workspaceDir, 'mocks', `${name}.yml`), 'utf8');
 
 const runJson = async (args, cwd) => {
-  const result = await runCli([...args, '--json'], cwd);
+  const result = await runMockCli([...args, '--json'], cwd);
   if (result.code !== 0) {
     throw new Error(`bru ${args.join(' ')} exited with ${result.code}:\n${result.stderr}`);
   }
@@ -65,6 +64,19 @@ describe('bru mock create, sync and delete', () => {
       expect(workspaceAfter.specs).toHaveLength(1);
     }, TEST_TIMEOUT);
 
+    it('warns when the collection is not listed in workspace.yml, and not when it is', async () => {
+      const unlisted = await runMockCli(['mock', 'create', 'unlisted', '--from-collection', 'collections/orders'], workspaceDir);
+      expect(unlisted.code).toBe(0);
+      expect(stripAnsi(unlisted.stdout)).toContain('isn\'t listed in workspace.yml');
+
+      const workspaceFile = path.join(workspaceDir, 'workspace.yml');
+      fs.writeFileSync(workspaceFile, fs.readFileSync(workspaceFile, 'utf8').replace('collections:\n', 'collections:\n  - name: orders\n    path: collections/orders\n'));
+
+      const listed = await runMockCli(['mock', 'create', 'listed', '--from-collection', 'collections/orders'], workspaceDir);
+      expect(listed.code).toBe(0);
+      expect(stripAnsi(listed.stdout)).not.toContain('isn\'t listed in workspace.yml');
+    }, TEST_TIMEOUT);
+
     it('creates an empty mock with a delay', async () => {
       const created = await runJson(['mock', 'create', 'sandbox', '--empty', '--port', '4999', '--delay', '50'], workspaceDir);
       expect(created).toMatchObject({ name: 'sandbox', port: 4999, delay: 50, routeCount: 0, source: { type: 'manual', path: null } });
@@ -77,7 +89,7 @@ describe('bru mock create, sync and delete', () => {
       ['a missing spec', ['mock', 'create', 'x', '--from-spec', 'missing.yml'], 5],
       ['a folder that is not a collection', ['mock', 'create', 'x', '--from-collection', 'specs'], 4]
     ])('rejects %s', async (_label, args, exitCode) => {
-      const result = await runCli(args, workspaceDir);
+      const result = await runMockCli(args, workspaceDir);
       expect(result.code).toBe(exitCode);
       expect(fs.existsSync(path.join(workspaceDir, 'mocks', 'x.yml'))).toBe(false);
     }, TEST_TIMEOUT);
@@ -103,7 +115,7 @@ describe('bru mock create, sync and delete', () => {
     }, TEST_TIMEOUT);
 
     it('exits 255 for a mock with no source', async () => {
-      const result = await runCli(['mock', 'sync', 'orders-api'], workspaceDir);
+      const result = await runMockCli(['mock', 'sync', 'orders-api'], workspaceDir);
       expect(result.code).toBe(255);
       expect(stripAnsi(result.stderr)).toContain('no collection or spec to sync from');
     }, TEST_TIMEOUT);
@@ -117,7 +129,7 @@ describe('bru mock create, sync and delete', () => {
     }, TEST_TIMEOUT);
 
     it('refuses to delete without --yes when there is no terminal to ask', async () => {
-      const result = await runCli(['mock', 'delete', 'orders-api'], workspaceDir);
+      const result = await runMockCli(['mock', 'delete', 'orders-api'], workspaceDir);
       expect(result.code).toBe(255);
       expect(fs.existsSync(path.join(workspaceDir, 'mocks', 'orders-api.yml'))).toBe(true);
     }, TEST_TIMEOUT);

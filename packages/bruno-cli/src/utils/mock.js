@@ -193,6 +193,15 @@ const parseDelayOption = (value) => {
   return value;
 };
 
+const ALL_INTERFACES_HOSTS = ['0.0.0.0', '::'];
+
+const formatMockUrl = (host, port) => {
+  if (!host || ALL_INTERFACES_HOSTS.includes(host)) {
+    return `http://localhost:${port}`;
+  }
+  return host.includes(':') ? `http://[${host}]:${port}` : `http://${host}:${port}`;
+};
+
 const formatRouteTable = (routes) => {
   const table = createTable(['Method', 'Path', 'Response', 'Status']);
   routes.forEach((route) => route.responses.forEach((response, index) => table.push([
@@ -205,10 +214,12 @@ const formatRouteTable = (routes) => {
 };
 
 module.exports = {
+  ALL_INTERFACES_HOSTS,
   createMockCommandError,
   createTable,
   exitWithError,
   formatMockSource,
+  formatMockUrl,
   formatPort,
   formatRouteTable,
   formatStatusCode,

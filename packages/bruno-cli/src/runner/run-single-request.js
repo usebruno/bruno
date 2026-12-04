@@ -10,6 +10,7 @@ const { stripExtension } = require('../utils/filesystem');
 const { getOptions } = require('../utils/bru');
 const { applyVariableUpdates, persistVariableUpdates } = require('../utils/persist-variables');
 const { makeAxiosInstance } = require('../utils/axios-instance');
+const { redirectToMock } = require('../utils/mock-redirect');
 const { refreshExplicitHeaderNames, shouldOmitConnection, HttpVersionMode } = require('@usebruno/common');
 const { addAwsV4Interceptor, resolveAwsV4Credentials } = require('./awsv4auth-helper');
 const { setupProxyAgents } = require('../utils/proxy-util');
@@ -113,7 +114,8 @@ const runSingleRequest = async function (
   runSingleRequestByPathname,
   globalEnvVars = {},
   persistPaths = {},
-  runAbortSignal = null
+  runAbortSignal = null,
+  mockRedirects = []
 ) {
   const syncVariableUpdates = (result, currentRequest) => {
     if (!result) return;
@@ -397,6 +399,8 @@ const runSingleRequest = async function (
     if (request.settings?.encodeUrl) {
       request.url = encodeUrl(request.url);
     }
+
+    request.url = redirectToMock(request.url, mockRedirects);
 
     const insecure = get(options, 'insecure', false);
     const noproxy = get(options, 'noproxy', false);

@@ -7,6 +7,8 @@ const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { buildRequestContext, evaluateResponseCandidates } = require('./mock-rule-matcher');
+const { resolveMockServerPathname } = require('./mock-server-store');
+const { describeRunStateOwner, getRunState, listRunStates, removeRunState, writeRunState } = require('./mock-run-state');
 const DEFAULT_GATEWAY_PORT = 4000;
 
 const MAX_LOG_ENTRIES = 500;
@@ -595,6 +597,35 @@ const closeHttpServer = (httpServer) => new Promise((resolve) => {
 
 const MOCK_SERVER_DISABLED_ERROR = 'Mock server might be disabled as a feature';
 
+const findMockFile = (workspacePath, mockServerUid) => {
+  try {
+    return resolveMockServerPathname(workspacePath, mockServerUid);
+  } catch {
+    return null;
+  }
+};
+
+const assertNotRunningElsewhere = async (mockFile, serverName) => {
+  const running = await getRunState(mockFile);
+  if (running && running.pid !== process.pid) {
+    const error = new Error(`Mock server "${serverName}" is already running from ${describeRunStateOwner(running)} (pid ${running.pid}) on port ${running.port}.`);
+    error.code = 'ALREADY_RUNNING';
+    throw error;
+  }
+};
+
+const withRunStatePortDetails = async (error, port) => {
+  if (error.code !== 'PORT_IN_USE') {
+    return error;
+  }
+
+  const holder = (await listRunStates()).find((state) => state.port === port && state.pid !== process.pid);
+  if (holder) {
+    error.message = `Port ${port} is already used by mock server "${holder.name}" running from ${describeRunStateOwner(holder)} (pid ${holder.pid}).`;
+  }
+  return error;
+};
+
 const start = async ({
   mockServerUid,
   serverName,
@@ -607,7 +638,8 @@ const start = async ({
   port = DEFAULT_GATEWAY_PORT,
   host = LOCALHOST_IPV4,
   globalDelay = 0,
-  logRequestDetails = false
+  logRequestDetails = false,
+  startedBy = null
 }) => {
   if (!isMockServerEnabled()) {
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
@@ -621,6 +653,11 @@ const start = async ({
     await stop(mockServerUid);
   }
 
+  const runStateFile = startedBy ? findMockFile(workspacePath, mockServerUid) : null;
+  if (runStateFile) {
+    await assertNotRunningElsewhere(runStateFile, serverName || collectionName);
+  }
+
   const routeMap = buildRouteMapFromMockResponses({
     mockServerUid,
     sourceType,
@@ -629,13 +666,18 @@ const start = async ({
   });
 
   let resolvedPort = Number(port) || DEFAULT_GATEWAY_PORT;
-  resolvedPort = await resolveIsolatedPort(resolvedPort, mockServerUid);
+  let httpServer;
+  try {
+    resolvedPort = await resolveIsolatedPort(resolvedPort, mockServerUid);
 
-  const app = express();
-  applyMockMiddleware(app);
-  app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
+    const app = express();
+    applyMockMiddleware(app);
+    app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
 
-  const httpServer = await listenOnPort(app, resolvedPort, host);
+    httpServer = await listenOnPort(app, resolvedPort, host);
+  } catch (error) {
+    throw await withRunStatePortDetails(error, resolvedPort);
+  }
   if (!isMockServerEnabled()) {
     await closeHttpServer(httpServer);
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
@@ -657,10 +699,27 @@ const start = async ({
     globalDelay,
     logRequestDetails,
     specPath,
+    runStateFile,
     requestLog: []
   };
   setCollectionRouteMap(collectionState, routeMap);
   collections.set(mockServerUid, collectionState);
+
+  if (runStateFile) {
+    try {
+      writeRunState({
+        mockFile: runStateFile,
+        workspacePath,
+        name: serverName || collectionName,
+        pid: process.pid,
+        port: resolvedPort,
+        host,
+        startedBy
+      });
+    } catch (error) {
+      console.warn(`[MockServer] Could not record the running mock server: ${error.message}`);
+    }
+  }
 
   const routeCount = routeMap.size;
   const exampleCount = countRouteResponses(routeMap);
@@ -701,6 +760,10 @@ const stop = async (mockServerUid) => {
   }
   isolatedServers.delete(mockServerUid);
   flushLogBroadcasts();
+
+  if (collection.runStateFile) {
+    removeRunState(collection.runStateFile);
+  }
 
   collections.delete(mockServerUid);
 

@@ -1,5 +1,5 @@
 import get from 'lodash/get';
-import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
+import { isSensitiveName, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { callIpc } from 'utils/common/ipc';
 import {
   findEnvironmentInCollection,
@@ -113,30 +113,6 @@ export const buildAiRequestContext = (item) => {
     responseStatus: get(item, 'response.status', null),
     responseData: get(item, 'response.data', null)
   };
-};
-
-/**
- * Sensitive name patterns kept in sync with the backend (context.js). The
- * renderer uses these to redact secret values BEFORE sending over IPC so the
- * payload itself never carries them — a belt-and-suspenders measure on top
- * of the backend masking.
- */
-const SENSITIVE_NAME_PATTERNS = [
-  /api[_-]?key/i,
-  // Catches refresh_token, id_token, csrfToken, plain TOKEN, etc. on top of
-  // the specific access/auth-token forms below.
-  /token/i,
-  /access[_-]?token/i,
-  /auth[_-]?token/i,
-  /secret/i,
-  /password/i,
-  /^authorization$/i,
-  /^cookie$/i
-];
-
-const isSensitiveName = (name) => {
-  if (!name) return false;
-  return SENSITIVE_NAME_PATTERNS.some((re) => re.test(name));
 };
 
 /**

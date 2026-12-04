@@ -11,7 +11,13 @@ const {
   parsePortNumber,
   resolveWorkspacePath
 } = require('../../utils/mock');
-const { isInsideDirectory, readCollectionExamples, readSpecResponses, registerWorkspaceSpec } = require('../../utils/mock-source');
+const {
+  isInsideDirectory,
+  isWorkspaceCollection,
+  readCollectionExamples,
+  readSpecResponses,
+  registerWorkspaceSpec
+} = require('../../utils/mock-source');
 
 const command = 'create <name>';
 const desc = 'Create a mock server from a collection, an OpenAPI spec, or empty';
@@ -122,6 +128,9 @@ const handler = async (argv) => {
       if (!isInsideDirectory(workspacePath, instance.specPath)) {
         notes.push(theme.warning('The spec is outside the workspace folder, so teammates and CI won\'t have it'));
       }
+    }
+    if (sourceType === 'collection' && !isWorkspaceCollection(workspacePath, instance.collectionPathname)) {
+      notes.push(theme.warning('The collection isn\'t listed in workspace.yml, so the Bruno app won\'t find it to sync this mock. Add it to the workspace in the app.'));
     }
     if (sourceType === 'collection' && !responses.length) {
       notes.push(theme.warning('The collection has no saved examples, so the mock has no routes yet'));

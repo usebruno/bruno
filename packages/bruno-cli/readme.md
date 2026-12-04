@@ -108,12 +108,19 @@ bru mock list
 bru mock get orders-api
 bru mock run orders-api
 bru mock sync orders-api --dry-run
+bru mock status
+bru mock stop orders-api
 bru mock delete orders-api
+bru run --mock "https://api.example.com=orders-api"
 ```
 
 `bru mock create` builds the routes from a collection's saved examples (`--from-collection`), from an OpenAPI file (`--from-spec`), or starts empty (`--empty`). A spec that isn't listed in `workspace.yml` is added there, so the Bruno app can sync the mock too.
 
 `bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, with sensitive values such as `Authorization`, tokens and API keys shown as `[redacted]`.
+
+`bru mock status` lists the mock servers running on this machine, whether started with `bru mock run` or in the Bruno app. `bru mock stop` stops one started with `bru mock run` from any shell (or all of them with `--all`); a mock running in the Bruno app is left for the app to stop. Running the same mock twice is refused with a message saying where it already runs. Running mocks are recorded in `~/.bruno/mock-servers/`.
+
+`bru run --mock "<origin>=<mock>"` starts the mock for the run and sends every request whose URL starts with that origin to it, keeping the path and query. Use it more than once to mock several origins. The mocks stop when the run ends.
 
 `bru mock sync` rebuilds the routes from the mock's collection or spec, keeping route rules, as the app's Sync does. `--dry-run` shows what would change without writing.
 
@@ -133,6 +140,9 @@ Mock Server Commands:
 | bru mock run &lt;mock&gt;                 | Start a mock server and log its requests                                    |
 | bru mock sync &lt;mock&gt;                | Rebuild the routes from the mock's collection or spec                       |
 | bru mock delete &lt;mock&gt;              | Delete the mock file, after asking for confirmation                         |
+| bru mock status                           | List the mock servers running on this machine                               |
+| bru mock stop &lt;mock&gt;                | Stop a mock server started with `bru mock run`; `--all` stops every one     |
+| bru run --mock "&lt;origin&gt;=&lt;mock&gt;" | Run a collection with requests for that origin answered by the mock      |
 
 Mock Server Options:
 
@@ -145,6 +155,8 @@ Mock Server Options:
 | --verbose                         | `bru mock run`: log request headers, query and body, with sensitive values redacted |
 | --dry-run                         | `bru mock sync`: show the changes without writing them                      |
 | --yes, -y                         | `bru mock delete`: delete without asking (required when there is no terminal, as in CI) |
+| --all                             | `bru mock stop`: stop every mock server started with `bru mock run`         |
+| --timeout [number]                | `bru mock stop`: seconds to wait for a clean stop before forcing it (default 10) |
 | --workspace-path [string]         | Path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
 | --json                            | Every command except `bru mock run`: print JSON                             |
 
@@ -159,9 +171,9 @@ Mock Server Exit Codes:
 | 5    | A mock file, collection or spec was not found   |
 | 10   | The mock file or spec could not be parsed       |
 | 11   | No workspace found                              |
-| 17   | The configured port is in use                   |
+| 17   | The configured port is in use, or the mock is already running |
 | 18   | No mock server with that name                   |
-| 255  | Anything else, such as an invalid option or a duplicate name |
+| 255  | Anything else, such as an invalid option, a duplicate name, or stopping a mock that runs in the Bruno app |
 
 ## Command Line Options
 

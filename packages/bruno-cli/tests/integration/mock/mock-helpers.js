@@ -2,7 +2,7 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { spawn } = require('child_process');
-const { CLI_BIN } = require('../helpers/run-cli');
+const { CLI_BIN, runCli } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
 
 const TEST_TIMEOUT = 60000;
@@ -39,8 +39,12 @@ const waitFor = async (predicate, timeoutMs = STARTUP_TIMEOUT) => {
   throw new Error('Timed out waiting for condition');
 };
 
-const startMock = (args, cwd) => new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, [CLI_BIN, 'mock', 'run', ...args], { cwd, env: { ...process.env } });
+const homeEnv = (homeDir) => ({ HOME: homeDir, USERPROFILE: homeDir });
+
+const runMockCli = (args, cwd) => runCli(args, cwd, homeEnv(path.join(cwd, '.home')));
+
+const startMock = (args, cwd, env = homeEnv(path.join(cwd, '.home'))) => new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, [CLI_BIN, 'mock', 'run', ...args], { cwd, env: { ...process.env, ...env } });
   let output = '';
   const exited = new Promise((resolveExit) => child.on('close', (code) => resolveExit(code)));
   const getOutput = () => stripAnsi(output);
@@ -70,7 +74,9 @@ module.exports = {
   TEST_TIMEOUT,
   getFreePort,
   holdPort,
+  homeEnv,
   releasePort,
+  runMockCli,
   setMockFilePort,
   startMock,
   waitFor
