@@ -7,7 +7,7 @@ A local OIDC server backing the three OAuth2 fixture collections in this package
 - `keycloak-password-credentials`
 - `keycloak-implicit`
 
-They all expect realm `bruno` and client `account` at `{{key-host}}` = `http://localhost:8080`.
+They all expect realm `bruno` and client `bruno` at `{{key-host}}` = `http://localhost:8080`.
 
 ## Start
 
@@ -37,7 +37,7 @@ The realm accepts redirects on any localhost port, so nothing else needs changin
 | | |
 |---|---|
 | Realm | `bruno` |
-| Client | `account` |
+| Client | `bruno` |
 | Client secret | `bruno-secret` |
 | Users | `bruno` / `bruno`, `admin` / `admin` |
 | Admin console | http://localhost:8080/admin — `admin` / `admin` |
@@ -68,7 +68,7 @@ the server for a test — add users or clients, toggle grant types, edit scopes.
 |---|---|
 | Token refresh without waiting 5 minutes | Realm settings → Tokens → **Access Token Lifespan** (default 300s; drop it to 1 minute) |
 | A user with different claims | Users → Add user, then Credentials → Set password |
-| A public client, or one without PKCE | Clients → `account` → Settings |
+| A public client, or one without PKCE | Clients → `bruno` → Settings |
 | What a request actually sent | Realm settings → Sessions, or the container logs via `docker compose logs -f` |
 
 Changes made this way live only in the running container. `docker compose down` discards them and
