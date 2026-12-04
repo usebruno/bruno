@@ -538,6 +538,19 @@ describe('mock-server-store', () => {
       expect(listMockResponses(location)).toEqual([]);
       expect(listMockServers(workspacePath, 'workspace-1')[0].port).toBe(4040);
     });
+
+    it('keeps a route on its uid after a refused rename', () => {
+      const pathname = path.join(workspacePath, 'mocks', 'future.yml');
+      fs.mkdirSync(path.dirname(pathname), { recursive: true });
+      fs.writeFileSync(pathname, NEWER.replace('routes: []', 'routes:\n  - info: { name: Get dog, type: http }\n    http: { request: { method: GET, url: /dogs }, response: { status: 200 } }'), 'utf8');
+      const location = { mockServerUid: getMockServerUid(pathname), workspacePath };
+      const [route] = listMockResponses(location);
+
+      expect(() => saveMockResponse(location, { ...route, name: 'Renamed' })).toThrow(/newer version of Bruno/);
+
+      invalidateMockServerFile(pathname);
+      expect(listMockResponses(location).map(({ name, uid }) => [name, uid])).toEqual([['Get dog', route.uid]]);
+    });
   });
 
   describe('legacy v1 files', () => {

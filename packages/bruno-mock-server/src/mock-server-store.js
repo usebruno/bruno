@@ -420,12 +420,6 @@ const saveMockResponse = (location, response) => {
   if (index >= 0) {
     nextResponse = { ...response };
     routes[index] = nextResponse;
-
-    // A rename keeps the uid — re-map names so re-reads of the file hydrate every
-    // route, including other occurrences of the old name, with the same uid this session.
-    if (normalizedName && normalizedName !== currentName) {
-      syncRouteUidMap(entry.pathname, routes);
-    }
   } else {
     nextResponse = {
       ...response,
@@ -436,6 +430,10 @@ const saveMockResponse = (location, response) => {
 
   entry.data.routes = routes;
   writeMockServerFile(entry);
+
+  if (index >= 0 && normalizedName && normalizedName !== currentName) {
+    syncRouteUidMap(entry.pathname, routes);
+  }
   return nextResponse;
 };
 
