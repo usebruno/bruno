@@ -3,7 +3,11 @@ import { DiffKind } from '../../common/diff-kind';
 // Kept apart from transformDescription so a bug in the importer cannot hide on both sides of the diff.
 const descriptionToText = (description) => {
   if (description && typeof description === 'object') {
-    return description.content || '';
+    const { content } = description;
+    if (content === undefined || content === null) {
+      return '';
+    }
+    return typeof content === 'string' ? content : JSON.stringify(content);
   }
   return description || '';
 };

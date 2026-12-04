@@ -1,7 +1,7 @@
 import postmanToBruno from '../../../src/postman/postman-to-bruno';
 import brunoToPostman from '../../../src/postman/bruno-to-postman';
 import { diffAuthNodes } from './compare-auth';
-import { fixtureFiles, readFixture } from './helpers';
+import { fixtureFiles, formatDiff, readFixture } from './helpers';
 import { DiffKind } from '../../common/diff-kind';
 
 /**
@@ -93,22 +93,7 @@ const isWhitelisted = (fixture, diff) =>
       && (!w.grantType || (diff.grantType != null && w.grantType.includes(diff.grantType)))
   );
 
-// Readable one-liner for each diff, used in the failure message.
-const formatDiff = (d) => {
-  const loc = `[${d.node}]${d.key ? ` ${d.authType}.${d.key}` : d.authType ? ` (${d.authType})` : ''}`;
-  switch (d.kind) {
-    case DiffKind.KEY_MISSING_IN_ROUNDTRIP:
-      return `${loc} DROPPED on round-trip (original=${JSON.stringify(d.original)})`;
-    case DiffKind.KEY_ONLY_IN_ROUNDTRIP:
-      return `${loc} ADDED on round-trip (roundtrip=${JSON.stringify(d.roundTripped)})`;
-    case DiffKind.VALUE_MISMATCH:
-      return `${loc} CHANGED original=${JSON.stringify(d.original)} roundtrip=${JSON.stringify(d.roundTripped)}`;
-    case DiffKind.TYPE_MISMATCH:
-      return `${loc} TYPE CHANGED original=${JSON.stringify(d.original)} roundtrip=${JSON.stringify(d.roundTripped)}`;
-    default:
-      return `${loc} ${d.kind}`;
-  }
-};
+const formatAuthLocation = (d) => `[${d.node}]${d.key ? ` ${d.authType}.${d.key}` : d.authType ? ` (${d.authType})` : ''}`;
 
 describe('auth round-trip (Postman -> Bruno -> Postman)', () => {
   it.each(fixtureFiles)('preserves the auth subtree of %s', async (fixture) => {
@@ -122,7 +107,7 @@ describe('auth round-trip (Postman -> Bruno -> Postman)', () => {
     if (unexpected.length) {
       // Surface a human-readable summary alongside Jest's structured dump.
       console.log(`\n[${fixture}] ${unexpected.length} un-whitelisted auth diff(s):`);
-      unexpected.forEach((d) => console.log('  ' + formatDiff(d)));
+      unexpected.forEach((d) => console.log('  ' + formatDiff(d, formatAuthLocation(d))));
     }
 
     expect(unexpected).toEqual([]);
