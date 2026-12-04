@@ -207,6 +207,31 @@ test.describe('Variables sidebar', () => {
     });
   });
 
+  test('clears all runtime variables and leaves the other scopes untouched', async ({ page }) => {
+    const { variablesSidebar } = buildCommonLocators(page);
+
+    await seedVariables(page);
+    await openVariablesSidebar(page);
+    await expect(variablesSidebar.sectionCount('runtime')).toHaveText('3');
+
+    await test.step('Clear removes every runtime variable', async () => {
+      await variablesSidebar.runtimeClear().click();
+      await expect(variablesSidebar.section('runtime')).toHaveCount(0);
+      await expect(variablesSidebar.runtimeClear()).toHaveCount(0);
+      await expect(variablesSidebar.row('environment', 'host')).toBeVisible();
+    });
+
+    await test.step('The next request runs without the cleared variables', async () => {
+      // `set-session` sets only `session_id`, so any other runtime row would be a cleared value coming back.
+      await closeVariablesSidebar(page);
+      await openFolderRequest(page, COLLECTION_NAME, FOLDER_NAME, 'set-session');
+      await sendRequest(page, 200);
+      await openVariablesSidebar(page);
+      await expect(variablesSidebar.sectionCount('runtime')).toHaveText('1');
+      await expect(variablesSidebar.row('runtime', 'session_id')).toBeVisible();
+    });
+  });
+
   test('renders each value in the form that matches its data type', async ({ page }) => {
     const { variablesSidebar } = buildCommonLocators(page);
 
