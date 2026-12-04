@@ -32,7 +32,7 @@ test.describe('AI chat prompt autofocus', () => {
     await test.step('Enter a valid prompt', async () => {
       await aiChat.promptInput().fill('Say hello');
     });
-    await test.step('Prompt is entered', async () => {
+    await test.step('Verify entered prompt is visible', async () => {
       await expect(aiChat.promptInput()).toHaveValue('Say hello');
     });
 
