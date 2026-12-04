@@ -2,6 +2,7 @@ import http from 'node:http';
 import {
   makeAxiosInstance,
   applyIpv6ZoneSupport,
+  getZonedSourceUrl,
   resolveZonedRedirectUrl,
   cleanupRedirectIpv6Metadata
 } from './axios-instance';
@@ -187,9 +188,9 @@ describe('IPv6 link-local zone identifier support (HTTP/1.1, redirects, HTTP/2)'
 
     const sameZoneTarget = resolveZonedRedirectUrl(reqConfig, '/api/next');
     expect(sameZoneTarget).toBe('http://[fe80::1%25eth1]:8080/api/next');
-    expect(isSameOrigin(resolveZonedRedirectUrl(reqConfig, reqConfig.url), sameZoneTarget)).toBe(true);
+    expect(isSameOrigin(getZonedSourceUrl(reqConfig), sameZoneTarget)).toBe(true);
 
     const crossZoneTarget = 'http://[fe80::1%25eth2]:8080/api/next';
-    expect(isSameOrigin(resolveZonedRedirectUrl(reqConfig, reqConfig.url), crossZoneTarget)).toBe(false);
+    expect(isSameOrigin(getZonedSourceUrl(reqConfig), crossZoneTarget)).toBe(false);
   });
 });

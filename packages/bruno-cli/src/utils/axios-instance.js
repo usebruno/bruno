@@ -14,6 +14,7 @@ const {
   applyHttp2Transport,
   addHttp2RetryInterceptor,
   applyIpv6ZoneSupport,
+  getZonedSourceUrl,
   resolveZonedRedirectUrl,
   cleanupRedirectIpv6Metadata
 } = require('@usebruno/requests');
@@ -205,7 +206,7 @@ function makeAxiosInstance({
 
           handleNtlmRedirect(requestConfig, error.config.url, redirectUrl, forwardAuthorizationHeader);
 
-          const sourceOriginUrl = resolveZonedRedirectUrl(error.config, error.config.url);
+          const sourceOriginUrl = getZonedSourceUrl(error.config);
           if (!isSameOrigin(sourceOriginUrl, redirectUrl)) {
             /* AWS SigV4 signs a request for a specific host; re-signing after a cross-origin
             * redirect would send a freshly valid signature to an unrelated host, regardless of
