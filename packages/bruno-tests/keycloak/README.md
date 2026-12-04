@@ -84,6 +84,14 @@ cp realm-bruno.json realm-mine.json
 KC_REALM_FILE=./realm-mine.json docker compose up -d
 ```
 
+On Windows PowerShell:
+
+```powershell
+Copy-Item realm-bruno.json realm-mine.json
+$env:KC_REALM_FILE = './realm-mine.json'
+docker compose up -d
+```
+
 ## Stop / reset
 
 ```bash
