@@ -57,7 +57,6 @@ export const showTerminalSessionPath = async (page: Page, sessionName: string) =
   });
 };
 
-/** Terminal sessions live in the main process and outlive the test, so specs close the ones they open. */
 export const closeTerminalSession = async (page: Page, sessionName: string) => {
   await test.step(`Close terminal session "${sessionName}"`, async () => {
     const devtools = buildDevToolsLocators(page);

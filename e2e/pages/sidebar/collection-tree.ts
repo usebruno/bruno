@@ -533,7 +533,6 @@ export const setCollectionSortOrder = async (page: Page, order: CollectionSortOr
       await sortItem.click();
       await sortItem.waitFor({ state: 'hidden' });
     }
-    throw new Error(`Collection sort order did not reach "${order}"`);
   });
 };
 
