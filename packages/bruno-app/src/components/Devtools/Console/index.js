@@ -470,7 +470,6 @@ const Console = () => {
           <button
             className={`console-tab ${activeTab === 'terminal' ? 'active' : ''}`}
             onClick={() => handleTabChange('terminal')}
-            data-testid="console-terminal-tab"
           >
             <IconTerminal2 size={16} strokeWidth={1.5} />
             <span>Terminal</span>

@@ -55,7 +55,6 @@ export const buildSidebarLocators = (page: Page) => {
     },
     collectionsActionsMenu: () => page.getByTestId('collections-header-actions-menu'),
     closeAllCollectionsButton: () => page.getByTestId('collections-header-actions-menu-close-all'),
-    // Cycles Sort A-Z → Sort Z-A → Clear sort; its label names the next order, not the current one.
     sortCollectionsMenuItem: () => page.getByTestId('collections-header-actions-menu-sort'),
     saveAllButton: () => page.getByTestId('collections-header-actions-menu-save-all'),
     newCollectionButton: () => page.getByTestId('collections-header-new'),

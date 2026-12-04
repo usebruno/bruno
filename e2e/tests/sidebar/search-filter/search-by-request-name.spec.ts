@@ -11,7 +11,7 @@ test.describe('Sidebar search by request name', () => {
     await closeAllCollections(page);
   });
 
-  test('TC-2617 : should show the matching request when searching a valid request name', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+  test('TC-2617: should show the matching request when searching a valid request name', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
     const { sidebar } = buildCommonLocators(page);
 
     await openCollection(page, COLLECTION_NAME);

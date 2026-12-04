@@ -19,7 +19,6 @@ export const buildDevToolsLocators = (page: Page) => {
     return names.map((name, i) => `${name.trim()}: ${(values[i] ?? '').trim()}`);
   };
 
-  /** Sessions are named after the last segment of their working directory. */
   const terminalSessionByName = (name: string) =>
     page.getByTestId(/^session-list-\d+$/).filter({ has: page.getByText(name, { exact: true }) });
 
@@ -44,7 +43,6 @@ export const buildDevToolsLocators = (page: Page) => {
     lastHopRequestHeaderLines: () => readLastHopRequestHeaderLines(page.getByTestId('details-panel')),
     requestHops: () => readRequestHops(page.getByTestId('details-panel')),
     terminalSession: (index: number) => page.getByTestId(`session-list-${index}`),
-    terminalTab: () => page.getByTestId('console-terminal-tab'),
     terminalSessionByName,
     terminalSessionCloseButton: (name: string) => terminalSessionByName(name).getByTestId(/^session-close-\d+$/),
     terminalSessionPath: () => page.getByTestId(/^terminal-session-path-/)
@@ -64,9 +62,6 @@ export const closeTerminalSession = async (page: Page, sessionName: string) => {
   await test.step(`Close terminal session "${sessionName}"`, async () => {
     const devtools = buildDevToolsLocators(page);
     const session = devtools.terminalSessionByName(sessionName);
-    if ((await session.count()) === 0) {
-      return;
-    }
     await session.hover();
     await devtools.terminalSessionCloseButton(sessionName).click();
     await session.waitFor({ state: 'detached' });

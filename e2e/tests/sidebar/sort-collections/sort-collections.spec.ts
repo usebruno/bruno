@@ -10,7 +10,7 @@ test.describe('Sidebar collection sorting', () => {
     await closeAllCollections(page);
   });
 
-  test('TC-2636 : should sort collections in A-Z order', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+  test('TC-2636: should sort collections in A-Z order', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
     const { sidebar } = buildCommonLocators(page);
 
     await expect(sidebar.collection()).toHaveText(OPENED_ORDER);

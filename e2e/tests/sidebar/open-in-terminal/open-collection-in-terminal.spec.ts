@@ -12,7 +12,7 @@ test.describe('Open collection in terminal', () => {
     await closeAllCollections(page);
   });
 
-  test('TC-2637 : should open a terminal session at the collection root path', { tag: '@sanity' }, async ({ pageWithUserData: page, collectionFixturePath }) => {
+  test('TC-2637: should open a terminal session at the collection root path', { tag: '@sanity' }, async ({ pageWithUserData: page, collectionFixturePath }) => {
     const { devtools } = buildCommonLocators(page);
     const collectionRootPath = [collectionFixturePath!, COLLECTION_DIR].join('/');
     await openCollectionInTerminal(page, COLLECTION_NAME, COLLECTION_DIR);
