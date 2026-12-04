@@ -45,6 +45,8 @@ bugs to the shared logic, not the reporting surface.
 | Environments & persisted vars | `utils/environments.js` | `utils/environment.js`, `utils/persist-variables.js` |
 | Proxy · OAuth 2.0 · form-data · filesystem | `utils/{proxy-util,oauth2,form-data,filesystem}.js` | `utils/{proxy-util,oauth2,form-data,filesystem}.js` |
 | AWS SigV4 | `ipc/network/awsv4auth-helper.js` | `runner/awsv4auth-helper.js` |
+| Mock servers (runtime and spec parsing shared in `@usebruno/mock-server`; example-to-route and Sync merge shared in `@usebruno/common` `utils/mock-responses.ts`; each side resolves the mock and port) | `ipc/mock-server/index.js` | `commands/mock/`, `utils/mock.js` |
+| Registering a spec in `workspace.yml` (copied: same relative-path and duplicate rules) | `utils/workspace-config.js` (`addApiSpecToWorkspace`) | `utils/mock-source.js` (`registerWorkspaceSpec`) |
 
 - A new app runner option (tags, delay, bail) needs a `bru run` flag, or a stated reason.
 - Import: the app imports Postman, Insomnia, OpenAPI, WSDL and OpenCollection; `bru import`

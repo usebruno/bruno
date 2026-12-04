@@ -140,17 +140,23 @@ const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPo
   return { available: true, reason: null };
 };
 
+const createPortInUseError = (message) => {
+  const error = new Error(message);
+  error.code = 'PORT_IN_USE';
+  return error;
+};
+
 const assertIsolatedPortAvailable = async (requestedPort, mockServerUid) => {
   const port = Number(requestedPort) || DEFAULT_GATEWAY_PORT;
   const result = await checkPortAvailable(port, { mockServerUid });
 
   if (!result.available) {
     if (result.reason === 'bruno' || result.reason === 'bruno-config') {
-      throw new Error(`Port ${port} is already used by another mock server in Bruno.`);
+      throw createPortInUseError(`Port ${port} is already used by another mock server in Bruno.`);
     }
 
     if (result.reason === 'system') {
-      throw new Error(`Port ${port} is already in use on this system.`);
+      throw createPortInUseError(`Port ${port} is already in use on this system. It may be used by a bru mock run process or another app.`);
     }
 
     throw new Error(`Port ${port} is not available.`);
@@ -205,6 +211,7 @@ const getAvailableRoutes = (collection) => (
 );
 
 const flushLogBroadcasts = () => {
+  clearTimeout(logFlushTimer);
   logFlushTimer = null;
 
   for (const [mockServerUid, entries] of pendingLogBroadcasts) {
@@ -294,6 +301,14 @@ const logRequest = (collection, mockServerUid, data) => {
     duration: data.duration || 0
   };
 
+  if (collection.logRequestDetails && data.req) {
+    entry.request = {
+      headers: { ...data.req.headers },
+      query: { ...data.req.query },
+      body: data.req.body ?? null
+    };
+  }
+
   collection.requestLog.push(entry);
   if (collection.requestLog.length > MAX_LOG_ENTRIES) {
     collection.requestLog.shift();
@@ -307,6 +322,7 @@ const isCorsPreflight = (headers) => Boolean(headers.origin)
 
 const respondToOptions = (collection, mockServerUid, { req, reqPath, startTime, matchTrace = null }, res) => {
   logRequest(collection, mockServerUid, {
+    req,
     method: 'OPTIONS',
     path: reqPath,
     matched: true,
@@ -346,6 +362,7 @@ const handleRequest = (mockServerUid, req, res) => {
     }
 
     logRequest(collection, mockServerUid, {
+      req,
       method: req.method,
       path: reqPath,
       matched: false,
@@ -386,6 +403,7 @@ const handleRequest = (mockServerUid, req, res) => {
     }
 
     logRequest(collection, mockServerUid, {
+      req,
       method: req.method,
       path: reqPath,
       matched: false,
@@ -410,6 +428,7 @@ const handleRequest = (mockServerUid, req, res) => {
   const sendResponse = () => {
     const statusCode = selected.response.status || 200;
     const logEntry = {
+      req,
       method: req.method,
       path: reqPath,
       matched: true,
@@ -553,11 +572,11 @@ const tryMockRequest = ({ url, method = 'GET', headers = {}, body = null }) => n
   req.end();
 });
 
-const listenOnPort = (app, port) => new Promise((resolve, reject) => {
-  const server = app.listen(port, LOCALHOST_IPV4, () => resolve(server));
+const listenOnPort = (app, port, host) => new Promise((resolve, reject) => {
+  const server = app.listen(port, host, () => resolve(server));
   server.once('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      reject(new Error(`Port ${port} is already in use. Choose a different port.`));
+      reject(createPortInUseError(`Port ${port} is already in use. Choose a different port.`));
       return;
     }
     reject(err);
@@ -586,7 +605,9 @@ const start = async ({
   specPath,
   workspacePath,
   port = DEFAULT_GATEWAY_PORT,
-  globalDelay = 0
+  host = LOCALHOST_IPV4,
+  globalDelay = 0,
+  logRequestDetails = false
 }) => {
   if (!isMockServerEnabled()) {
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
@@ -614,7 +635,7 @@ const start = async ({
   applyMockMiddleware(app);
   app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
 
-  const httpServer = await listenOnPort(app, resolvedPort);
+  const httpServer = await listenOnPort(app, resolvedPort, host);
   if (!isMockServerEnabled()) {
     await closeHttpServer(httpServer);
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
@@ -634,6 +655,7 @@ const start = async ({
     routeMap: null,
     sortedRouteKeys: [],
     globalDelay,
+    logRequestDetails,
     specPath,
     requestLog: []
   };
@@ -678,6 +700,7 @@ const stop = async (mockServerUid) => {
     await closeHttpServer(isolated.httpServer);
   }
   isolatedServers.delete(mockServerUid);
+  flushLogBroadcasts();
 
   collections.delete(mockServerUid);
 

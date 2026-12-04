@@ -98,6 +98,71 @@ Import Options:
 | --auth-placement          | Where to set the spec's auth: request (default) on each request, collection on the collection for requests to inherit |
 | --request-name-source     | Field used to name requests: summary (default), operationId, description or path. Missing fields fall back in that order |
 
+## Mock Server
+
+Create, run and manage the mock servers in a Bruno workspace from the command line. A mock server is a `.yml` file in the workspace's `mocks` folder, the same file the Bruno app creates and runs. Run these commands inside the workspace, or pass `--workspace-path`.
+
+```bash
+bru mock create orders-api --from-collection collections/orders
+bru mock list
+bru mock get orders-api
+bru mock run orders-api
+bru mock sync orders-api --dry-run
+bru mock delete orders-api
+```
+
+`bru mock create` builds the routes from a collection's saved examples (`--from-collection`), from an OpenAPI file (`--from-spec`), or starts empty (`--empty`). A spec that isn't listed in `workspace.yml` is added there, so the Bruno app can sync the mock too.
+
+`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, with sensitive values such as `Authorization`, tokens and API keys shown as `[redacted]`.
+
+`bru mock sync` rebuilds the routes from the mock's collection or spec, keeping route rules, as the app's Sync does. `--dry-run` shows what would change without writing.
+
+Port rules for `bru mock run`:
+
+- A port given with `--port`, or set in the mock file, is used as is. If it is busy, the command fails with exit code 17.
+- With no port anywhere, it uses 4000, or the next free port with a warning.
+- `--port auto` uses the first free port, starting from the mock file's port or 4000.
+
+Mock Server Commands:
+
+| Command                                   | Details                                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| bru mock create &lt;name&gt;              | Create a mock from `--from-collection <dir>`, `--from-spec <file>` or `--empty`; also takes `--port` and `--delay` |
+| bru mock list                             | List the mock servers in the workspace                                      |
+| bru mock get &lt;mock&gt;                 | Show a mock server's settings and routes                                    |
+| bru mock run &lt;mock&gt;                 | Start a mock server and log its requests                                    |
+| bru mock sync &lt;mock&gt;                | Rebuild the routes from the mock's collection or spec                       |
+| bru mock delete &lt;mock&gt;              | Delete the mock file, after asking for confirmation                         |
+
+Mock Server Options:
+
+| Option                            | Details                                                                     |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| --port [number\|auto]             | `bru mock run`: port to listen on, or `auto` for the first free port. `bru mock create`: port to save (defaults to the first free port from 4000) |
+| --delay [number]                  | `bru mock run` and `bru mock create`: delay every response by this many milliseconds |
+| --host [string]                   | `bru mock run`: address to listen on (default `127.0.0.1`; `0.0.0.0` for containers) |
+| --watch                           | `bru mock run`: reload the routes when the mock file changes                |
+| --verbose                         | `bru mock run`: log request headers, query and body, with sensitive values redacted |
+| --dry-run                         | `bru mock sync`: show the changes without writing them                      |
+| --yes, -y                         | `bru mock delete`: delete without asking (required when there is no terminal, as in CI) |
+| --workspace-path [string]         | Path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
+| --json                            | Every command except `bru mock run`: print JSON                             |
+
+`<mock>` is a mock server name or the path to its `.yml` file.
+
+Mock Server Exit Codes:
+
+| Code | Meaning                                         |
+| ---- | ----------------------------------------------- |
+| 0    | Success, or stopped with Ctrl+C or SIGTERM      |
+| 4    | `--from-collection` is not a Bruno collection   |
+| 5    | A mock file, collection or spec was not found   |
+| 10   | The mock file or spec could not be parsed       |
+| 11   | No workspace found                              |
+| 17   | The configured port is in use                   |
+| 18   | No mock server with that name                   |
+| 255  | Anything else, such as an invalid option or a duplicate name |
+
 ## Command Line Options
 
 | Option                       | Details                                                                       |

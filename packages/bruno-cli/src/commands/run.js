@@ -20,6 +20,7 @@ const { createSkippedFileResults } = require('../utils/run');
 const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
 const { getSystemProxy } = require('@usebruno/requests');
 const { loadEnvironmentFromFile } = require('../utils/environment');
+const { findWorkspacePath } = require('../utils/workspace');
 const command = 'run [paths...]';
 const desc = 'Run one or more requests/folders';
 
@@ -526,18 +527,6 @@ const handler = async function (argv) {
     }
 
     if (globalEnv) {
-      const findWorkspacePath = (startPath) => {
-        let currentPath = startPath;
-        while (currentPath !== path.dirname(currentPath)) {
-          const workspaceYmlPath = path.join(currentPath, 'workspace.yml');
-          if (fs.existsSync(workspaceYmlPath)) {
-            return currentPath;
-          }
-          currentPath = path.dirname(currentPath);
-        }
-        return null;
-      };
-
       if (!workspacePath) {
         workspacePath = findWorkspacePath(collectionPath);
       }
