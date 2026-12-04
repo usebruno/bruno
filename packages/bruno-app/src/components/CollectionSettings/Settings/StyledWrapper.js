@@ -1,6 +1,10 @@
 import styled from 'styled-components';
 
 const StyledWrapper = styled.div`
+  .settings-content .form-field-label {
+    font-size: ${(props) => props.theme.font.size.sm};
+  }
+
   .settings-sidebar {
     width: 200px;
     min-width: 200px;

@@ -23,11 +23,13 @@ const ListItem = ({ children, item, context, ...props }) => (
 
 const Scroller = ({ tabIndex, context, ...props }) => <div {...props} />;
 
-const ListNoMatch = ({ context }) => context.noMatch;
+const ListEmpty = ({ context }) => context.empty;
 
 const ListFooter = ({ context }) => context.footer;
 
 const CHOOSE_FOLDER_TITLE = 'Choose a collection folder to open it in place';
+
+const NO_PATH_KEYS = new Set();
 
 const describeHiddenCollections = (hiddenCount, showHidden) => {
   if (showHidden) {
@@ -39,8 +41,11 @@ const describeHiddenCollections = (hiddenCount, showHidden) => {
 const CollectionList = ({
   collections,
   openPathKeys,
-  hiddenPathKeys,
+  hiddenPathKeys = NO_PATH_KEYS,
   getMeta,
+  searchPlaceholder = 'Search collections',
+  banner = null,
+  emptyText = null,
   noMatchText,
   testIdPrefix,
   onChooseFolder,
@@ -131,7 +136,7 @@ const CollectionList = ({
           <input
             ref={searchInput}
             type="text"
-            placeholder="Search collections"
+            placeholder={searchPlaceholder}
             aria-label="Search collections"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
@@ -167,6 +172,8 @@ const CollectionList = ({
         </Button>
       </div>
 
+      {banner}
+
       <div ref={rowsElement} className="collection-list-rows" data-testid={`${testIdPrefix}-list`}>
         <Virtuoso
           ref={virtuoso}
@@ -175,7 +182,7 @@ const CollectionList = ({
           increaseViewportBy={600}
           context={{
             lastIndex: rows.length - 1,
-            noMatch: query ? (
+            empty: query ? (
               <NoMatch
                 query={searchText.trim()}
                 action={(
@@ -194,7 +201,11 @@ const CollectionList = ({
               >
                 {noMatchText}
               </NoMatch>
-            ) : null,
+            ) : emptyText && (
+              <p className="collection-list-empty" data-testid={`${testIdPrefix}-list-empty`}>
+                {emptyText}
+              </p>
+            ),
             footer: hiddenCount > 0 ? (
               <p className="collection-list-open-line" data-testid={`${testIdPrefix}-open-line`}>
                 {describeHiddenCollections(hiddenCount, showHidden)}{' '}
@@ -210,7 +221,7 @@ const CollectionList = ({
             ) : null
           }}
           computeItemKey={(_index, collection) => toPathKey(collection.path)}
-          components={{ Scroller, Item: ListItem, EmptyPlaceholder: ListNoMatch, Footer: ListFooter }}
+          components={{ Scroller, Item: ListItem, EmptyPlaceholder: ListEmpty, Footer: ListFooter }}
           itemContent={(index, collection) => (
             <CollectionListRow
               collection={collection}

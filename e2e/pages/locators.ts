@@ -28,8 +28,10 @@ import { buildEnvironmentLocators } from './environment/environment';
 import { buildTimelineHeaderLocators, buildTimelineLocators } from './response/timeline';
 import { buildSetAsVariableLocators } from './variable/set-as-variable';
 import { buildDevToolsLocators } from './app-shell/devtools';
-import { buildVariablesTabLocators } from './variable/variables-tab';
+import { buildVariablesSidebarLocators } from './variable/variables-sidebar';
 import { buildWorkspaceOverviewLocators } from './workspace/workspace-overview';
+import { buildStartPageLocators } from './workspace/start-page';
+import { buildDeleteWorkspaceModalLocators } from './workspace/delete-workspace-modal';
 import { buildManageWorkspaceLocators } from './workspace/manage-workspace';
 import { buildCreateWorkspaceModalLocators } from './workspace/create-workspace-modal';
 import { buildTitleBarLocators } from './app-shell/title-bar';
@@ -54,6 +56,7 @@ import { buildCollectionsPlusMenuLocators } from './collection/manage';
 import { buildImportCollectionLocators } from './collection/import';
 import { buildExportCollectionLocators } from './collection/export';
 import { buildCollectionPresetsLocators } from './collection/settings';
+import { buildCollectionSettingsHeadersLocators } from './collection/settings-headers';
 import { buildTagsLocators } from './shared-ui/tags';
 import { buildVarInfoPopupLocators } from './variable/tooltip';
 import { buildAiAssistLocators } from './request/script';
@@ -94,13 +97,16 @@ export const buildCommonLocators = (page: Page) => ({
   openPreferences: () => page.getByRole('button', { name: 'Open Preferences' }),
   sidebar: buildSidebarLocators(page),
   workspaceOverview: buildWorkspaceOverviewLocators(page),
+  startPage: buildStartPageLocators(page),
+  appCrashScreen: () => page.getByText('Oops! Something went wrong'),
+  deleteWorkspaceModal: buildDeleteWorkspaceModalLocators(page),
   manageWorkspace: buildManageWorkspaceLocators(page),
   createWorkspaceModal: buildCreateWorkspaceModalLocators(page),
   cloneGitRepository: buildCloneGitRepositoryLocators(page),
   migrateToYml: buildMigrateToYmlLocators(page),
   renameCollection: buildRenameCollectionLocators(page),
   environment: buildEnvironmentLocators(page),
-  variablesTab: buildVariablesTabLocators(page),
+  variablesSidebar: buildVariablesSidebarLocators(page),
   actions: buildItemActionLocators(page),
   dropdown: buildDropdownLocators(page),
   tabs: buildRequestTabsLocators(page),
@@ -118,6 +124,7 @@ export const buildCommonLocators = (page: Page) => ({
   varInfoPopup: buildVarInfoPopupLocators(page),
   auth: buildAuthLocators(page),
   presets: buildCollectionPresetsLocators(page),
+  collectionSettingsHeaders: buildCollectionSettingsHeadersLocators(page),
   tags: buildTagsLocators(page),
   generateDocs: buildGenerateDocsLocators(page),
   runnerResults: buildRunnerResultsLocators(page),
