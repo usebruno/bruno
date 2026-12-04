@@ -55,7 +55,7 @@ test.describe('AI chat prompt autofocus', () => {
     await test.step('Type a follow-up without clicking', async () => {
       await page.keyboard.type('Follow up without clicking');
     });
-    await test.step('Follow-up text is in the prompt input', async () => {
+    await test.step('Verify that follow-up text is in the prompt input', async () => {
       await expect(chat.promptInput()).toHaveValue('Follow up without clicking');
     });
 
