@@ -148,7 +148,12 @@ export const applyIpv6ZoneSupport = (config: any, rawUrl?: string): void => {
     return;
   }
 
-  const ipv6ZoneInfo = parseIpv6ZoneUrl(sourceUrl);
+  let ipv6ZoneInfo = parseIpv6ZoneUrl(sourceUrl);
+  // Preserve zone metadata on same-request retries (e.g., HTTP/2 REFUSED_STREAM) where config.url was already normalized
+  if (!ipv6ZoneInfo.hasIpv6ZoneId && !rawUrl && config.__ipv6ZoneInfo?.hasIpv6ZoneId && config.__ipv6ZoneInfo.normalizedUrl === sourceUrl) {
+    ipv6ZoneInfo = config.__ipv6ZoneInfo;
+  }
+
   if (!ipv6ZoneInfo.hasIpv6ZoneId || !ipv6ZoneInfo.ipv6HostWithZone) {
     delete config.__ipv6ZoneInfo;
     delete config.__ipv6ZonedOrigin;
@@ -165,11 +170,11 @@ export const applyIpv6ZoneSupport = (config: any, rawUrl?: string): void => {
   }
 
   const normalizedIpv6Host = normalizeHost(parsedNormalized.hostname);
-  const zonedAuthority = ipv6ZoneInfo.hostHeaderWithZone || `[${ipv6ZoneInfo.encodedHostWithZone}]`;
+  const zonedAuthority = ipv6ZoneInfo.hostHeaderWithZone;
 
   config.url = ipv6ZoneInfo.normalizedUrl;
   config.__ipv6ZoneInfo = ipv6ZoneInfo;
-  config.__ipv6ZonedOrigin = `${parsedNormalized.protocol}//${zonedAuthority}`;
+  config.__ipv6ZonedOrigin = zonedAuthority ? `${parsedNormalized.protocol}//${zonedAuthority}` : undefined;
 
   if (ipv6ZoneInfo.hostHeaderWithZone && !hasHostHeader(config.headers)) {
     setHostHeader(config.headers, ipv6ZoneInfo.hostHeaderWithZone);

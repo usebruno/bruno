@@ -110,7 +110,7 @@ const negotiateHttp2ThroughProxy = async ({
   const offered = mode === HttpVersionMode.Auto ? ['h2', 'http/1.1'] : ['h2'];
 
   // A pooled session already proved the proxy speaks h2; skip a wasteful tunnel.
-  if (hasLiveSession({ origin, tlsOptions, proxyUri: proxyKey } as any)) {
+  if (hasLiveSession({ origin, tlsOptions, proxyUri: proxyKey, ipv6HostWithZone: config.__ipv6ZoneInfo?.ipv6HostWithZone })) {
     return { httpVersion: 2, socket: null, reason: `reusing pooled HTTP/2 session via ${safeProxy}`, alpn: null };
   }
 

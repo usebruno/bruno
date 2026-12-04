@@ -324,9 +324,14 @@ const getMockResponseRouteKey = (response?: MockResponseRouteKeyInput | null): s
 
 const isSameOrigin = (url1: string, url2: string): boolean => {
   try {
-    const parsed1 = new URL(url1);
-    const parsed2 = new URL(url2);
-    return parsed1.origin === parsed2.origin;
+    const zone1 = parseIpv6ZoneUrl(url1);
+    const zone2 = parseIpv6ZoneUrl(url2);
+    const parsed1 = new URL(zone1.normalizedUrl);
+    const parsed2 = new URL(zone2.normalizedUrl);
+    if (parsed1.origin !== parsed2.origin) {
+      return false;
+    }
+    return (zone1.ipv6HostWithZone || '') === (zone2.ipv6HostWithZone || '');
   } catch (err) {
     return false;
   }

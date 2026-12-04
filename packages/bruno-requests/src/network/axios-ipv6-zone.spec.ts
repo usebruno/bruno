@@ -5,8 +5,9 @@ import {
   resolveZonedRedirectUrl,
   cleanupRedirectIpv6Metadata
 } from './axios-instance';
-import { getSessionKey, buildTlsConnectOptions } from '../utils/http2';
+import { getSessionKey, buildTlsConnectOptions, hasLiveSession } from '../utils/http2';
 import { HttpVersionMode } from '@usebruno/common';
+import { isSameOrigin } from '@usebruno/common/utils';
 
 describe('IPv6 link-local zone identifier support (HTTP/1.1, redirects, HTTP/2)', () => {
   it('normalizes bracketed IPv6 zone URL, preserves Host header, and passes decoded zone ID to agent socket', async () => {
@@ -137,5 +138,28 @@ describe('IPv6 link-local zone identifier support (HTTP/1.1, redirects, HTTP/2)'
     });
     expect(tlsConnectOpts.host).toBe('fe80::1%eth1');
     expect(tlsConnectOpts.servername).toBeUndefined();
+  });
+
+  it('retains IPv6 zone metadata across same-request HTTP/2 retries and compares zoned origins accurately', () => {
+    const config: any = {
+      url: 'https://[fe80::1%25eth1]:443/stream',
+      headers: {}
+    };
+    applyIpv6ZoneSupport(config);
+    expect(config.url).toBe('https://[fe80::1]:443/stream');
+    expect(config.__ipv6ZoneInfo?.ipv6HostWithZone).toBe('fe80::1%eth1');
+
+    // Simulate HTTP/2 retry resubmitting config with already-normalized URL
+    applyIpv6ZoneSupport(config);
+    expect(config.__ipv6ZoneInfo?.ipv6HostWithZone).toBe('fe80::1%eth1');
+    expect(config.headers.Host).toBe('[fe80::1%25eth1]:443');
+
+    // Same-zone origin matches; cross-zone or cross-host origin does not
+    expect(isSameOrigin('http://[fe80::1%25eth1]:8080/a', 'http://[fe80::1%25eth1]:8080/b')).toBe(true);
+    expect(isSameOrigin('http://[fe80::1%25eth1]:8080/a', 'http://[fe80::1%25eth2]:8080/b')).toBe(false);
+    expect(isSameOrigin('http://[fe80::1%25eth1]:8080/a', 'http://example.com:8080/b')).toBe(false);
+
+    // hasLiveSession accepts zone parameter without throwing
+    expect(hasLiveSession({ origin: 'https://[fe80::1]:443', ipv6HostWithZone: 'fe80::1%eth1' })).toBe(false);
   });
 });
