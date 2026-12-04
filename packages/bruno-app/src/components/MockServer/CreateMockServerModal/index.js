@@ -36,7 +36,10 @@ import {
   suggestAvailableMockServerPort,
   updateMockServerTabName,
   toMockServerDelayInputValue,
-  blockMockServerDelayKeys
+  blockMockServerDelayKeys,
+  getMockServerDelayError,
+  MOCK_SERVER_DELAY_HINT,
+  MOCK_SERVER_DELAY_MAX_MS
 } from 'utils/mock-server/mock-server-instances';
 
 const resolveSelectedSpecUid = (editingInstance, apiSpecs) => {
@@ -273,7 +276,10 @@ const CreateMockServerModal = ({
       const error = getMockServerPortRangeError(value);
       return error ? this.createError({ message: error }) : true;
     }),
-    globalDelay: Yup.number().min(0, 'Delay cannot be negative'),
+    globalDelay: Yup.mixed().test('delay', function (value) {
+      const error = getMockServerDelayError(value);
+      return error ? this.createError({ message: error }) : true;
+    }),
     syncOnCreate: Yup.boolean()
   }), [requiresPortField, existingInstances, editingInstance?.uid]);
 
@@ -740,16 +746,21 @@ const CreateMockServerModal = ({
                     name="globalDelay"
                     className="block textbox w-full mt-2"
                     min={0}
+                    max={MOCK_SERVER_DELAY_MAX_MS}
                     step={100}
                     value={formik.values.globalDelay}
                     onChange={(event) => formik.setFieldValue('globalDelay', toMockServerDelayInputValue(event.target.value))}
                     onKeyDown={blockMockServerDelayKeys}
                     onBlur={formik.handleBlur}
+                    aria-invalid={Boolean(formik.errors.globalDelay)}
+                    aria-describedby="mock-server-settings-delay-message"
                     data-testid="mock-server-settings-delay-input"
                   />
                   {formik.touched.globalDelay && formik.errors.globalDelay ? (
-                    <div className="text-red-500 mt-1">{formik.errors.globalDelay}</div>
-                  ) : null}
+                    <div id="mock-server-settings-delay-message" className="text-red-500 mt-1">{formik.errors.globalDelay}</div>
+                  ) : (
+                    <div id="mock-server-settings-delay-message" className="text-xs mt-1 opacity-70">{MOCK_SERVER_DELAY_HINT}</div>
+                  )}
                 </div>
               </>
             ) : (

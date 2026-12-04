@@ -21,7 +21,10 @@ import {
   resolveMockServerWorkspacePath,
   updateMockServerTabName,
   toMockServerDelayInputValue,
-  blockMockServerDelayKeys
+  blockMockServerDelayKeys,
+  getMockServerDelayError,
+  MOCK_SERVER_DELAY_HINT,
+  MOCK_SERVER_DELAY_MAX_MS
 } from 'utils/mock-server/mock-server-instances';
 import MockResponsesList from 'components/MockServer/MockResponse/MockResponsesList';
 import Tab from 'components/Tab';
@@ -49,6 +52,7 @@ const MockServerDashboard = ({ instance, collection }) => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(null);
   const [delayDraft, setDelayDraft] = useState(null);
+  const [isDelayFocused, setIsDelayFocused] = useState(false);
   const [portError, setPortError] = useState(null);
   const apiSpecs = useSelector((state) => state.apiSpec.apiSpecs);
   const workspaces = useSelector((state) => state.workspaces.workspaces);
@@ -84,6 +88,7 @@ const MockServerDashboard = ({ instance, collection }) => {
   const activeDelay = isRunning ? (serverState.globalDelay || 0) : (storedInstance.globalDelay || 0);
   const nameValue = nameDraft ?? storedInstance.name;
   const delayValue = delayDraft ?? activeDelay;
+  const delayError = getMockServerDelayError(delayValue);
 
   const resolvePortError = async (value) => {
     const rangeError = getMockServerPortRangeError(value);
@@ -215,6 +220,12 @@ const MockServerDashboard = ({ instance, collection }) => {
   };
 
   const handleDelayBlur = async () => {
+    setIsDelayFocused(false);
+
+    if (delayError) {
+      return;
+    }
+
     const newDelay = Number(delayValue) || 0;
 
     if (newDelay === activeDelay) {
@@ -229,6 +240,12 @@ const MockServerDashboard = ({ instance, collection }) => {
     } finally {
       setDelayDraft(null);
     }
+  };
+
+  // Settings edits the saved delay; an unsaved inline draft would otherwise mask the value saved there
+  const handleOpenSettings = () => {
+    setDelayDraft(null);
+    setSettingsOpen(true);
   };
 
   const handleCopyUrl = async () => {
@@ -323,7 +340,7 @@ const MockServerDashboard = ({ instance, collection }) => {
         </div>
         <ActionIcon
           label="Mock server settings"
-          onClick={() => setSettingsOpen(true)}
+          onClick={handleOpenSettings}
           data-testid="mock-server-settings-btn"
         >
           <IconSettings size={16} stroke={1.5} aria-hidden="true" />
@@ -360,10 +377,14 @@ const MockServerDashboard = ({ instance, collection }) => {
                 value={delayValue}
                 onChange={handleDelayChange}
                 onKeyDown={blockMockServerDelayKeys}
+                onFocus={() => setIsDelayFocused(true)}
                 onBlur={handleDelayBlur}
                 disabled={isRunning || isStarting || isStopping}
                 min={0}
+                max={MOCK_SERVER_DELAY_MAX_MS}
                 step={100}
+                aria-invalid={Boolean(delayError)}
+                aria-describedby={delayError || isDelayFocused ? 'mock-server-delay-message' : undefined}
                 data-testid="mock-server-delay-input"
               />
             </div>
@@ -373,7 +394,7 @@ const MockServerDashboard = ({ instance, collection }) => {
                 size="sm"
                 icon={<IconPlayerPlay size={14} stroke={1.5} />}
                 onClick={handleStart}
-                disabled={isStarting || Boolean(portError)}
+                disabled={isStarting || Boolean(portError) || Boolean(delayError)}
                 data-testid="mock-server-start-btn"
               >
                 {isStarting ? 'Starting...' : 'Start Server'}
@@ -400,6 +421,12 @@ const MockServerDashboard = ({ instance, collection }) => {
             )}
           </div>
         </div>
+
+        {delayError ? (
+          <div id="mock-server-delay-message" className="server-error" data-testid="mock-server-delay-error">{delayError}</div>
+        ) : isDelayFocused && (
+          <div id="mock-server-delay-message" className="server-hint" data-testid="mock-server-delay-hint">{MOCK_SERVER_DELAY_HINT}</div>
+        )}
 
         {isRunning && storedInstance.port && serverState.port && Number(storedInstance.port) !== Number(serverState.port) && (
           <div className="server-notice" data-testid="mock-server-port-mismatch">

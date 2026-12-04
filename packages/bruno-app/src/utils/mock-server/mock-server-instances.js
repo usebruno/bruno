@@ -14,6 +14,29 @@ import {
 export const DEFAULT_MOCK_SERVER_PORT = 4000;
 export const MOCK_SERVER_PORT_MIN = 1;
 export const MOCK_SERVER_PORT_MAX = 65535;
+// Kept well under the 30s timeout of a Try request in @usebruno/mock-server,
+// so a delayed response can still be tried from the app.
+export const MOCK_SERVER_DELAY_MAX_MS = 20000;
+
+export const MOCK_SERVER_DELAY_HINT = `Whole number of milliseconds, 0 to ${MOCK_SERVER_DELAY_MAX_MS}.`;
+
+export const getMockServerDelayError = (delay) => {
+  const value = String(delay ?? '').trim();
+
+  if (!value.length) {
+    return '';
+  }
+
+  if (!/^\d+$/.test(value)) {
+    return 'Delay must be a whole number of milliseconds';
+  }
+
+  if (Number(value) > MOCK_SERVER_DELAY_MAX_MS) {
+    return `Delay must be ${MOCK_SERVER_DELAY_MAX_MS} ms or less`;
+  }
+
+  return '';
+};
 
 export const getMockServerPortRangeError = (port) => {
   const trimmedPort = typeof port === 'string' ? port.trim() : port;
@@ -294,6 +317,11 @@ export const resolveMockServerWorkspacePath = (instance, workspaces = [], active
 };
 
 export const resolveMockServerStartPayload = (instance, { collection, apiSpecs, workspacePath }) => {
+  const delayError = getMockServerDelayError(instance.globalDelay);
+  if (delayError) {
+    throw new Error(delayError);
+  }
+
   const mockServerUid = instance.uid;
   const resolvedWorkspacePath = workspacePath || null;
 
