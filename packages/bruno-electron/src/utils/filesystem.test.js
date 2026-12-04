@@ -22,6 +22,15 @@ const path = require('path');
 const testOnPosix = process.platform === 'win32' ? test.skip : test;
 const modeOf = (filePath) => fs.statSync(filePath).mode & 0o777;
 
+// `fs.writeFile`'s `mode` option is ANDed with the process umask, so a fixture
+// written with `{ mode: 0o644 }` can silently land at a stricter mode on a system
+// with a tighter umask (e.g. 0o077 yields 0o600) — chmod afterward to pin the exact
+// mode a test's premise depends on, regardless of the umask it happens to run under.
+const writeFixture = async (filePath, content, mode) => {
+  await fs.writeFile(filePath, content);
+  fs.chmodSync(filePath, mode);
+};
+
 describe('sanitizeName', () => {
   it('should replace invalid characters with hyphens', () => {
     expect(sanitizeName(
@@ -216,7 +225,7 @@ describe('moveCollectionDirectory', () => {
     const envDir = path.join(source, 'environments');
     await fs.ensureDir(envDir);
     // A move preserves the source's mode — simulate a pre-existing insecure file.
-    await fs.writeFile(path.join(envDir, 'prod.bru'), 'vars { apiKey: secret }', { mode: 0o644 });
+    await writeFixture(path.join(envDir, 'prod.bru'), 'vars { apiKey: secret }', 0o644);
 
     await moveCollectionDirectory(source, destination);
 
@@ -273,7 +282,7 @@ describe('restrictEnvironmentFilePermissions', () => {
     const envDir = path.join(workDir, 'environments');
     await fs.ensureDir(envDir);
     const envFile = path.join(envDir, 'prod.bru');
-    await fs.writeFile(envFile, 'vars {}', { mode: 0o644 });
+    await writeFixture(envFile, 'vars {}', 0o644);
 
     restrictEnvironmentFilePermissions(envFile);
 
@@ -282,7 +291,7 @@ describe('restrictEnvironmentFilePermissions', () => {
 
   testOnPosix('leaves a non-environment file untouched', async () => {
     const requestFile = path.join(workDir, 'login.bru');
-    await fs.writeFile(requestFile, 'meta {}', { mode: 0o644 });
+    await writeFixture(requestFile, 'meta {}', 0o644);
 
     restrictEnvironmentFilePermissions(requestFile);
 
@@ -293,7 +302,7 @@ describe('restrictEnvironmentFilePermissions', () => {
     const envDir = path.join(workDir, 'environments');
     await fs.ensureDir(envDir);
     const envFile = path.join(envDir, 'prod.bru');
-    await fs.writeFile(envFile, 'vars {}', { mode: 0o644 });
+    await writeFixture(envFile, 'vars {}', 0o644);
 
     const platformSpy = jest.spyOn(os, 'platform').mockReturnValue('win32');
     try {
@@ -316,7 +325,7 @@ describe('restrictEnvironmentFilePermissions', () => {
     const envDir = path.join(workDir, 'environments');
     await fs.ensureDir(envDir);
     const target = path.join(workDir, 'outside-the-collection.txt');
-    await fs.writeFile(target, 'not an environment file', { mode: 0o644 });
+    await writeFixture(target, 'not an environment file', 0o644);
     const envFile = path.join(envDir, 'linked.bru');
     fs.symlinkSync(target, envFile);
 
@@ -340,7 +349,13 @@ describe('restrictEnvironmentFilePermissions', () => {
     safeWriteFileSync(envFile, 'vars { apiKey: secret }');
 
     expect(fs.existsSync(target)).toBe(true);
-    expect(modeOf(target)).not.toBe(ENVIRONMENT_FILE_MODE);
+    // Compare against a plain write with no mode option, rather than assuming the
+    // OS-default mode differs from ENVIRONMENT_FILE_MODE — under a tight process
+    // umask (e.g. 0o077) a plain write already lands at 0o600 on its own, which
+    // would make that a false assumption rather than evidence this code chmod'd it.
+    const control = path.join(workDir, 'control.txt');
+    fs.writeFileSync(control, 'control');
+    expect(modeOf(target)).toBe(modeOf(control));
   });
 });
 
@@ -383,7 +398,12 @@ describe('safeWriteFileSync / safeWriteFile and environment permissions', () => 
 
     safeWriteFileSync(requestFile, 'meta {}');
 
-    expect(modeOf(requestFile)).not.toBe(ENVIRONMENT_FILE_MODE);
+    // Same reasoning as the dangling-symlink test above: compare against a plain
+    // write rather than assuming the OS-default mode isn't already 0o600 under
+    // whatever umask this happens to run under.
+    const control = path.join(workDir, 'control.txt');
+    fs.writeFileSync(control, 'control');
+    expect(modeOf(requestFile)).toBe(modeOf(control));
   });
 
   testOnPosix('re-writing a pre-existing, overly permissive environment file self-heals it to 600', async () => {
@@ -391,7 +411,7 @@ describe('safeWriteFileSync / safeWriteFile and environment permissions', () => 
     await fs.ensureDir(envDir);
     const envFile = path.join(envDir, 'legacy.bru');
     // Simulates a file left over from before environment files were restricted.
-    await fs.writeFile(envFile, 'vars {}', { mode: 0o644 });
+    await writeFixture(envFile, 'vars {}', 0o644);
     expect(modeOf(envFile)).toBe(0o644);
 
     await safeWriteFile(envFile, 'vars {\n  apiKey: rotated\n}');
@@ -439,7 +459,7 @@ describe('safeWriteFileSync / safeWriteFile and environment permissions', () => 
     const envDir = path.join(workDir, 'environments');
     await fs.ensureDir(envDir);
     const target = path.join(workDir, 'outside-the-collection.txt');
-    await fs.writeFile(target, 'original content', { mode: 0o644 });
+    await writeFixture(target, 'original content', 0o644);
     const envFile = path.join(envDir, 'linked.bru');
     fs.symlinkSync(target, envFile);
 
@@ -473,8 +493,8 @@ describe('restrictEnvironmentFilePermissionsRecursive', () => {
     const envDirB = path.join(workDir, 'workspace', 'collection-b', 'environments');
     await fs.ensureDir(envDirA);
     await fs.ensureDir(envDirB);
-    await fs.writeFile(path.join(envDirA, 'prod.bru'), 'vars {}', { mode: 0o644 });
-    await fs.writeFile(path.join(envDirB, 'staging.yml'), 'vars: {}', { mode: 0o644 });
+    await writeFixture(path.join(envDirA, 'prod.bru'), 'vars {}', 0o644);
+    await writeFixture(path.join(envDirB, 'staging.yml'), 'vars: {}', 0o644);
 
     restrictEnvironmentFilePermissionsRecursive(workDir);
 
@@ -485,8 +505,8 @@ describe('restrictEnvironmentFilePermissionsRecursive', () => {
   testOnPosix('leaves non-environment files in the same tree untouched', async () => {
     const collectionDir = path.join(workDir, 'collection-a');
     await fs.ensureDir(path.join(collectionDir, 'environments'));
-    await fs.writeFile(path.join(collectionDir, 'bruno.json'), '{}', { mode: 0o644 });
-    await fs.writeFile(path.join(collectionDir, 'login.bru'), 'meta {}', { mode: 0o644 });
+    await writeFixture(path.join(collectionDir, 'bruno.json'), '{}', 0o644);
+    await writeFixture(path.join(collectionDir, 'login.bru'), 'meta {}', 0o644);
 
     restrictEnvironmentFilePermissionsRecursive(workDir);
 
@@ -497,7 +517,7 @@ describe('restrictEnvironmentFilePermissionsRecursive', () => {
   testOnPosix('does not follow a symlinked directory into another part of the tree', async () => {
     const realEnvDir = path.join(workDir, 'real-environments');
     await fs.ensureDir(realEnvDir);
-    await fs.writeFile(path.join(realEnvDir, 'prod.bru'), 'vars {}', { mode: 0o644 });
+    await writeFixture(path.join(realEnvDir, 'prod.bru'), 'vars {}', 0o644);
     const collectionDir = path.join(workDir, 'collection-a');
     await fs.ensureDir(collectionDir);
     fs.symlinkSync(realEnvDir, path.join(collectionDir, 'environments'));
@@ -511,7 +531,7 @@ describe('restrictEnvironmentFilePermissionsRecursive', () => {
 
   testOnPosix('does not follow a symlinked file', async () => {
     const target = path.join(workDir, 'outside.txt');
-    await fs.writeFile(target, 'secret', { mode: 0o644 });
+    await writeFixture(target, 'secret', 0o644);
     const envDir = path.join(workDir, 'collection-a', 'environments');
     await fs.ensureDir(envDir);
     fs.symlinkSync(target, path.join(envDir, 'linked.bru'));
@@ -524,7 +544,7 @@ describe('restrictEnvironmentFilePermissionsRecursive', () => {
   it('does not touch permissions on Windows', async () => {
     const envDir = path.join(workDir, 'collection-a', 'environments');
     await fs.ensureDir(envDir);
-    await fs.writeFile(path.join(envDir, 'prod.bru'), 'vars {}', { mode: 0o644 });
+    await writeFixture(path.join(envDir, 'prod.bru'), 'vars {}', 0o644);
 
     const platformSpy = jest.spyOn(os, 'platform').mockReturnValue('win32');
     try {

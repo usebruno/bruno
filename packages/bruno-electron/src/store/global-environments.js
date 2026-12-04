@@ -9,7 +9,13 @@ class GlobalEnvironmentsStore {
   constructor() {
     this.store = new Store({
       name: 'global-environments',
-      clearInvalidConfig: true
+      clearInvalidConfig: true,
+      // electron-store's writes are atomic (write a new temp file, then rename it
+      // over the target), so this mode is re-applied on every write, not only on
+      // first creation — a store left over at the previous default (0o666, i.e.
+      // 0o644 under a typical umask) is restricted the next time it's written, the
+      // same way a pre-fix environment file self-heals on its next save.
+      configFileMode: 0o600
     });
   }
 

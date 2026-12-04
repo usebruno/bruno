@@ -2729,7 +2729,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       }
 
       const tempDir = path.join(os.tmpdir(), `bruno_zip_import_${Date.now()}`);
-      await fsExtra.ensureDir(tempDir);
+      // Owner-only: os.tmpdir() itself is usually world-traversable, and an
+      // environment file briefly sits here, extracted but not yet restricted.
+      await fsExtra.ensureDir(tempDir, { mode: 0o700 });
 
       const MAX_SYMLINK_PATH_LENGTH = 60;
       const SYMLINK_PATH_HEAD_LENGTH = 20;
@@ -2766,6 +2768,11 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         validateNoExternalSymlinks(tempDir, tempDir);
         await removeGitMetadata(tempDir);
+        // Restrict before the eventual move below, not only after: extract-zip writes
+        // at the archive's own mode (0644 by default), and the owner-only staging dir
+        // above only keeps other local accounts from reaching in — it doesn't change
+        // the extracted files' own mode, which is what actually governs direct access.
+        restrictEnvironmentFilePermissionsRecursive(tempDir);
 
         const extractedItems = fs.readdirSync(tempDir);
         let collectionDir = tempDir;
@@ -2825,9 +2832,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
 
         await fsExtra.move(collectionDir, finalCollectionPath);
-        // The extracted tree never went through safeWriteFile/safeWriteFileSync, so
-        // its environment files (if any) carry whatever permissions the zip produced,
-        // not necessarily this app's own 0600.
+        // Already restricted in the staging dir above; repeated here in case the move
+        // crossed devices and fell back to a copy that doesn't preserve source mode.
         restrictEnvironmentFilePermissionsRecursive(finalCollectionPath);
         if (tempDir !== collectionDir) {
           await fsExtra.remove(tempDir).catch(() => { });

@@ -405,11 +405,17 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
       }
 
       const tempDir = path.join(extractLocation, `_bruno_temp_${Date.now()}`);
-      await fsExtra.ensureDir(tempDir);
+      // Owner-only: an environment file briefly sits here, extracted but not yet restricted.
+      await fsExtra.ensureDir(tempDir, { mode: 0o700 });
 
       try {
         await extractZip(zipFilePath, { dir: tempDir });
         await removeGitMetadata(tempDir);
+        // Restrict before the eventual move below, not only after: extract-zip writes
+        // at the archive's own mode (0644 by default), and the owner-only staging dir
+        // above only keeps other local accounts from reaching in — it doesn't change
+        // the extracted files' own mode, which is what actually governs direct access.
+        restrictEnvironmentFilePermissionsRecursive(tempDir);
 
         const extractedItems = fs.readdirSync(tempDir);
         let workspaceDir = tempDir;
@@ -444,9 +450,8 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
           await fsExtra.move(tempDir, finalWorkspacePath);
         }
 
-        // The extracted tree never went through safeWriteFile/safeWriteFileSync, so
-        // environment files in any collection it contains carry whatever permissions
-        // the zip produced, not necessarily this app's own 0600.
+        // Already restricted in the staging dir above; repeated here in case the move
+        // crossed devices and fell back to a copy that doesn't preserve source mode.
         restrictEnvironmentFilePermissionsRecursive(finalWorkspacePath);
 
         validateWorkspacePath(finalWorkspacePath);

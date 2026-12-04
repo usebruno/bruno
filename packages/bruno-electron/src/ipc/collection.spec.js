@@ -589,6 +589,21 @@ describe('IPC collection handlers', () => {
       expect(recordRecentCollections).toHaveBeenCalledWith([{ path: path.join(collectionsFolder, 'Orders API'), name: 'Orders API' }], 'opened');
     });
 
+    (process.platform === 'win32' ? it.skip : it)('restricts an environment file extracted from a ZIP to owner-only permissions', async () => {
+      // extract-zip writes entries at the archive's own mode, which defaults to 0644
+      // when the zip (built here without any explicit unix permissions) carries none.
+      const zipPath = path.join(collectionsFolder, 'orders-with-env.zip');
+      const zip = new AdmZip();
+      zip.addFile('orders/bruno.json', Buffer.from(JSON.stringify({ version: '1', name: 'Orders API', type: 'collection' })));
+      zip.addFile('orders/environments/prod.bru', Buffer.from('vars {\n  apiKey: secret\n}'));
+      zip.writeZip(zipPath);
+
+      await ipcMain._getHandler('renderer:import-collection-zip')({}, zipPath, collectionsFolder);
+
+      const envFilePath = path.join(collectionsFolder, 'Orders API', 'environments', 'prod.bru');
+      expect(fs.statSync(envFilePath).mode & 0o777).toBe(0o600);
+    });
+
     it('renames the row of a collection it renames', async () => {
       const ordersCollection = writeCollection('orders', 'Orders API');
 
