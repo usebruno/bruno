@@ -48,7 +48,7 @@ test.describe('AI chat prompt autofocus', () => {
       await expect(reply).toHaveAttribute('data-streaming', 'false');
     });
 
-    await test.step('Prompt input regains focus after the response', async () => {
+    await test.step('Verify that prompt input regains focus after the response', async () => {
       await expect(chat.promptInput()).toBeFocused();
     });
 
