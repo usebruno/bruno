@@ -1,0 +1,37 @@
+info:
+  name: Get order
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/orders/:id"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+examples:
+  - name: Found
+    request:
+      url: "{{baseUrl}}/orders/1"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      body:
+        type: json
+        data: '{"id":1}'
+  - name: Missing
+    request:
+      url: "{{baseUrl}}/orders/9"
+      method: GET
+    response:
+      status: 404
+      statusText: Not Found
+      body:
+        type: json
+        data: '{"error":"not found"}'

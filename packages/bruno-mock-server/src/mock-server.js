@@ -301,6 +301,14 @@ const logRequest = (collection, mockServerUid, data) => {
     duration: data.duration || 0
   };
 
+  if (collection.logRequestDetails && data.req) {
+    entry.request = {
+      headers: { ...data.req.headers },
+      query: { ...data.req.query },
+      body: data.req.body ?? null
+    };
+  }
+
   collection.requestLog.push(entry);
   if (collection.requestLog.length > MAX_LOG_ENTRIES) {
     collection.requestLog.shift();
@@ -314,6 +322,7 @@ const isCorsPreflight = (headers) => Boolean(headers.origin)
 
 const respondToOptions = (collection, mockServerUid, { req, reqPath, startTime, matchTrace = null }, res) => {
   logRequest(collection, mockServerUid, {
+    req,
     method: 'OPTIONS',
     path: reqPath,
     matched: true,
@@ -353,6 +362,7 @@ const handleRequest = (mockServerUid, req, res) => {
     }
 
     logRequest(collection, mockServerUid, {
+      req,
       method: req.method,
       path: reqPath,
       matched: false,
@@ -393,6 +403,7 @@ const handleRequest = (mockServerUid, req, res) => {
     }
 
     logRequest(collection, mockServerUid, {
+      req,
       method: req.method,
       path: reqPath,
       matched: false,
@@ -417,6 +428,7 @@ const handleRequest = (mockServerUid, req, res) => {
   const sendResponse = () => {
     const statusCode = selected.response.status || 200;
     const logEntry = {
+      req,
       method: req.method,
       path: reqPath,
       matched: true,
@@ -594,7 +606,8 @@ const start = async ({
   workspacePath,
   port = DEFAULT_GATEWAY_PORT,
   host = LOCALHOST_IPV4,
-  globalDelay = 0
+  globalDelay = 0,
+  logRequestDetails = false
 }) => {
   if (!isMockServerEnabled()) {
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
@@ -642,6 +655,7 @@ const start = async ({
     routeMap: null,
     sortedRouteKeys: [],
     globalDelay,
+    logRequestDetails,
     specPath,
     requestLog: []
   };

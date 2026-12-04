@@ -1,71 +1,19 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
-const net = require('net');
 const path = require('path');
-const { spawn } = require('child_process');
-const { CLI_BIN, runCli } = require('../helpers/run-cli');
+const { runCli } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
-
-const TEST_TIMEOUT = 60000;
-const STARTUP_TIMEOUT = 20000;
-const FIXTURE_DIR = path.join(__dirname, 'fixtures', 'workspace');
-const RUNNING_AT_PATTERN = /running at (http:\/\/\S+:(\d+))/;
-const STARTUP_DONE_LINE = 'Press Ctrl+C to stop';
-
-const getFreePort = () => new Promise((resolve, reject) => {
-  const server = net.createServer();
-  server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => {
-    const { port } = server.address();
-    server.close(() => resolve(port));
-  });
-});
-
-const holdPort = (port) => new Promise((resolve) => {
-  const server = net.createServer();
-  server.once('error', () => resolve(null));
-  server.listen(port, '127.0.0.1', () => resolve(server));
-});
-
-const releasePort = (server) => new Promise((resolve) => (server ? server.close(resolve) : resolve()));
-
-const waitFor = async (predicate, timeoutMs = STARTUP_TIMEOUT) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error('Timed out waiting for condition');
-};
-
-const startMock = (args, cwd) => new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, [CLI_BIN, 'mock', 'run', ...args], { cwd, env: { ...process.env } });
-  let output = '';
-  const exited = new Promise((resolveExit) => child.on('close', (code) => resolveExit(code)));
-  const getOutput = () => stripAnsi(output);
-
-  const onData = (chunk) => {
-    output += chunk;
-    const match = getOutput().match(RUNNING_AT_PATTERN);
-    if (match && getOutput().includes(STARTUP_DONE_LINE)) {
-      resolve({ child, exited, getOutput, baseUrl: `http://127.0.0.1:${match[2]}`, port: Number(match[2]) });
-    }
-  };
-
-  child.stdout.on('data', onData);
-  child.stderr.on('data', onData);
-  child.on('error', reject);
-  exited.then((code) => reject(new Error(`bru mock run exited with ${code} before starting:\n${getOutput()}`)));
-  setTimeout(() => reject(new Error(`bru mock run did not start:\n${getOutput()}`)), STARTUP_TIMEOUT).unref();
-});
-
-const setMockFilePort = (workspaceDir, port) => {
-  const mockFile = path.join(workspaceDir, 'mocks', 'orders-api.yml');
-  fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace(/port: \d+/, `port: ${port}`));
-};
+const {
+  FIXTURE_DIR,
+  TEST_TIMEOUT,
+  getFreePort,
+  holdPort,
+  releasePort,
+  setMockFilePort,
+  startMock,
+  waitFor
+} = require('./mock-helpers');
 
 describe('bru mock', () => {
   let workspaceDir;

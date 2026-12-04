@@ -47,7 +47,7 @@ const handler = (argv) => {
     console.log(`  ${theme.muted('File')}    ${theme.muted(path.relative(workspacePath, mock.pathname))}`);
     console.log(`  ${theme.muted('Port')}    ${formatPort(mock.configuredPort)}`);
     console.log(`  ${theme.muted('Delay')}   ${instance.globalDelay} ms`);
-    console.log(`  ${theme.muted('Source')}  ${formatMockSource(instance)}`);
+    console.log(`  ${theme.muted('Source')}  ${formatMockSource(instance, workspacePath)}`);
 
     if (!routes.length) {
       console.log(theme.muted('\nNo routes'));

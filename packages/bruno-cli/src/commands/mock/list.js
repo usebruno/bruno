@@ -61,7 +61,7 @@ const handler = (argv) => {
       theme.strong(mock.instance.name),
       formatPort(mock.configuredPort),
       mock.responses.length,
-      formatMockSource(mock.instance),
+      formatMockSource(mock.instance, workspacePath),
       theme.muted(path.relative(workspacePath, mock.pathname))
     ]));
     console.log(table.toString());

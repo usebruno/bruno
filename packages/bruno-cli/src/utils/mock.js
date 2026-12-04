@@ -142,9 +142,15 @@ const getMockSource = (instance) => ({
   path: instance.collectionPathname || instance.specPath || null
 });
 
-const formatMockSource = (instance) => {
+const formatMockSource = (instance, workspacePath) => {
   const source = getMockSource(instance);
-  return source.path ? `${source.type} (${source.path})` : source.type;
+  if (!source.path) {
+    return source.type;
+  }
+
+  const relativePath = path.relative(workspacePath, source.path);
+  const displayPath = relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath) ? relativePath : source.path;
+  return `${source.type} (${displayPath})`;
 };
 
 const TABLE_CHARS_WITHOUT_ROW_LINES = { 'mid': '', 'left-mid': '', 'mid-mid': '', 'right-mid': '' };
@@ -162,6 +168,30 @@ const formatStatusCode = (statusCode) => {
 };
 
 const formatPort = (port) => (port ? theme.value(port) : theme.muted('not set'));
+
+const parsePortNumber = (value, { allowAuto = false } = {}) => {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    const choices = allowAuto ? 'a number from 1 to 65535, or auto' : 'a number from 1 to 65535';
+    throw createMockCommandError(`Invalid port "${value}". Use ${choices}.`, EXIT_STATUS.ERROR_GENERIC);
+  }
+  return port;
+};
+
+const parseDelayOption = (value) => {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!Number.isInteger(value) || value < 0) {
+    throw createMockCommandError('Invalid delay. Use a whole number of milliseconds, 0 or more.', EXIT_STATUS.ERROR_GENERIC);
+  }
+  return value;
+};
 
 const formatRouteTable = (routes) => {
   const table = createTable(['Method', 'Path', 'Response', 'Status']);
@@ -184,6 +214,8 @@ module.exports = {
   formatStatusCode,
   getMockSource,
   loadWorkspaceMocks,
+  parseDelayOption,
+  parsePortNumber,
   resolveMock,
   resolveWorkspacePath
 };

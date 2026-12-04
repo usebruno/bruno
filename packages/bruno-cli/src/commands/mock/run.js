@@ -1,6 +1,9 @@
+const fs = require('fs');
+const path = require('path');
 const {
   mockServer,
   buildRouteMapFromMockResponses,
+  invalidateMockServerFile,
   routeMapToRouteTable
 } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../../constants');
@@ -9,9 +12,11 @@ const {
   createMockCommandError,
   exitWithError,
   formatRouteTable,
-  formatStatusCode,
+  parseDelayOption,
+  parsePortNumber,
   resolveMock
 } = require('../../utils/mock');
+const { formatLogEntry } = require('../../utils/mock-log');
 
 const command = 'run <mock>';
 const desc = 'Start a mock server and log the requests it receives';
@@ -20,6 +25,7 @@ const DEFAULT_PORT = 4000;
 const DEFAULT_HOST = '127.0.0.1';
 const REQUEST_LOG_CHANNEL = 'main:mock-server-request-log-batch';
 const ALL_INTERFACES_HOSTS = ['0.0.0.0', '::'];
+const WATCH_DEBOUNCE_MS = 150;
 
 const builder = (yargs) => {
   return yargs
@@ -44,35 +50,26 @@ const builder = (yargs) => {
       type: 'string',
       description: 'Path to the workspace (defaults to the nearest folder with a workspace.yml)'
     })
+    .option('watch', {
+      type: 'boolean',
+      default: false,
+      description: 'Reload the routes when the mock file changes'
+    })
+    .option('verbose', {
+      type: 'boolean',
+      default: false,
+      description: 'Log each request\'s headers, query and body, with sensitive values redacted'
+    })
     .example('$0 mock run orders-api', 'Start the orders-api mock server on the port in its file')
     .example('$0 mock run orders-api --port 4001', 'Start on port 4001, failing if it is busy')
     .example('$0 mock run orders-api --port auto', 'Start on the first free port')
     .example('$0 mock run orders-api --delay 500', 'Delay every response by 500 ms')
-    .example('$0 mock run orders-api --host 0.0.0.0', 'Accept connections from other machines or containers');
+    .example('$0 mock run orders-api --host 0.0.0.0', 'Accept connections from other machines or containers')
+    .example('$0 mock run orders-api --watch', 'Reload the routes whenever the mock file is saved')
+    .example('$0 mock run orders-api --verbose', 'Also log request headers, query and body');
 };
 
-const parsePortOption = (value) => {
-  if (value === undefined || value === 'auto') {
-    return value;
-  }
-
-  const port = Number(value);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw createMockCommandError(`Invalid port "${value}". Use a number from 1 to 65535, or auto.`, EXIT_STATUS.ERROR_GENERIC);
-  }
-  return port;
-};
-
-const parseDelayOption = (value) => {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  if (!Number.isInteger(value) || value < 0) {
-    throw createMockCommandError('Invalid delay. Use a whole number of milliseconds, 0 or more.', EXIT_STATUS.ERROR_GENERIC);
-  }
-  return value;
-};
+const parsePortOption = (value) => (value === 'auto' ? value : parsePortNumber(value, { allowAuto: true }));
 
 const resolvePort = async (portOption, configuredPort) => {
   if (portOption === 'auto') {
@@ -97,28 +94,42 @@ const formatUrl = (host, port) => {
   return host.includes(':') ? `http://[${host}]:${port}` : `http://${host}:${port}`;
 };
 
-const describeMiss = (matchTrace) => {
-  if (matchTrace?.failureReason === 'no_rule_match') {
-    return 'no response rules matched';
-  }
-  return 'no route matched';
+const getRouteTable = (mockServerUid, workspacePath) => (
+  routeMapToRouteTable(buildRouteMapFromMockResponses({ mockServerUid, workspacePath }))
+);
+
+const printRouteTable = (routes) => {
+  console.log(routes.length ? formatRouteTable(routes) : theme.warning('No routes defined; every request will get a 404'));
 };
 
-const formatLogEntry = (entry) => {
-  const parts = [
-    theme.muted(new Date(entry.timestamp).toTimeString().slice(0, 8)),
-    theme.method(entry.method),
-    entry.path,
-    formatStatusCode(entry.statusCode),
-    entry.matched ? entry.matchedMockResponseName : theme.warning(describeMiss(entry.matchTrace))
-  ];
+const watchMockFile = ({ pathname, mockServerUid, workspacePath }) => {
+  const filename = path.basename(pathname);
+  let reloadTimer = null;
 
-  if (entry.error) {
-    parts.push(theme.danger(entry.error));
-  }
-  parts.push(theme.muted(`${entry.duration}ms`));
+  const reload = async () => {
+    reloadTimer = null;
+    if (!fs.existsSync(pathname)) {
+      console.warn(theme.warning(`${filename} was removed; keeping the current routes`));
+      return;
+    }
 
-  return parts.filter(Boolean).join('  ');
+    invalidateMockServerFile(pathname);
+    try {
+      await mockServer.refreshRoutes(mockServerUid, { mockServerUid, workspacePath });
+      console.log(theme.success(`Reloaded ${filename}`));
+      printRouteTable(getRouteTable(mockServerUid, workspacePath));
+    } catch (error) {
+      console.warn(theme.warning(`Could not reload ${filename}, keeping the current routes: ${error.message}`));
+    }
+  };
+
+  fs.watch(path.dirname(pathname), (_eventType, changedFile) => {
+    if (changedFile && changedFile.toString() !== filename) {
+      return;
+    }
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(reload, WATCH_DEBOUNCE_MS);
+  });
 };
 
 const stopOnSignal = (mockServerUid) => {
@@ -157,7 +168,7 @@ const handler = async (argv) => {
 
   mockServer.setEmitter((channel, data) => {
     if (channel === REQUEST_LOG_CHANNEL) {
-      data.entries.forEach((entry) => console.log(formatLogEntry(entry)));
+      data.entries.forEach((entry) => console.log(formatLogEntry(entry, { verbose: argv.verbose })));
     }
   });
 
@@ -171,7 +182,8 @@ const handler = async (argv) => {
       workspacePath,
       port,
       host: argv.host,
-      globalDelay
+      globalDelay,
+      logRequestDetails: argv.verbose
     });
   } catch (error) {
     const exitCode = error.code === 'PORT_IN_USE' ? EXIT_STATUS.ERROR_PORT_IN_USE : EXIT_STATUS.ERROR_GENERIC;
@@ -180,8 +192,6 @@ const handler = async (argv) => {
 
   stopOnSignal(instance.uid);
 
-  const routes = routeMapToRouteTable(buildRouteMapFromMockResponses({ mockServerUid: instance.uid, workspacePath }));
-
   console.log(theme.success(`Mock server "${instance.name}" running at ${formatUrl(argv.host, port)}`));
   if (ALL_INTERFACES_HOSTS.includes(argv.host)) {
     console.log(theme.muted(`Listening on all interfaces (${argv.host})`));
@@ -189,7 +199,11 @@ const handler = async (argv) => {
   if (globalDelay) {
     console.log(theme.muted(`Responses delayed by ${globalDelay} ms`));
   }
-  console.log(routes.length ? formatRouteTable(routes) : theme.warning('No routes defined; every request will get a 404'));
+  printRouteTable(getRouteTable(instance.uid, workspacePath));
+  if (argv.watch) {
+    watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath });
+    console.log(theme.muted(`Watching ${path.basename(mock.pathname)} for route changes (port and delay changes need a restart)`));
+  }
   console.log(theme.muted('Press Ctrl+C to stop'));
 };
 

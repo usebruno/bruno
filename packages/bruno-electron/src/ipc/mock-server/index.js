@@ -2,7 +2,6 @@ const { ipcMain, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { getWorkspaceApiSpecs, validateWorkspacePath } = require('../../utils/workspace-config');
-const { parseAndValidateApiSpec } = require('../../utils/apiSpecs');
 const {
   mockServer,
   buildMockResponsesFromSpec,
@@ -13,6 +12,7 @@ const {
   deleteMockServer,
   listMockResponses,
   listMockServers,
+  parseAndValidateApiSpec,
   saveMockResponse,
   saveMockServer,
   setMockServerResponses
