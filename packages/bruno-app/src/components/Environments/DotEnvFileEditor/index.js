@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useMemo, useEffect, useState } from 'react'
 import { useTheme } from 'providers/Theme';
 import { uuid } from 'utils/common';
 import { useFormik } from 'formik';
+import { normalizeLineEndings } from '@usebruno/common';
 import { variableNameRegex } from 'utils/common/regex';
 import { INVALID_VARIABLE_NAME_ERROR } from 'utils/common/variables';
 import toast from 'react-hot-toast';
@@ -91,7 +92,7 @@ const DotEnvFileEditor = ({
     if (viewMode !== prevViewMode) {
       if (viewMode === 'raw' && prevViewMode === 'table') {
         const currentVars = formikRef.current.values.filter((v) => v.name && v.name.trim() !== '');
-        const newRawValue = variablesToRaw(currentVars);
+        const newRawValue = variablesToRaw(currentVars, rawValue);
         setRawValue(newRawValue);
       } else if (viewMode === 'table' && prevViewMode === 'raw') {
         const parsedVars = rawToVariables(rawValue);
@@ -117,7 +118,7 @@ const DotEnvFileEditor = ({
 
   useEffect(() => {
     if (viewMode === 'raw') {
-      const hasRawChanges = rawValue !== baselineRaw;
+      const hasRawChanges = normalizeLineEndings(rawValue) !== normalizeLineEndings(baselineRaw);
       setIsModified(hasRawChanges);
     } else {
       const currentValuesJson = JSON.stringify(normalizeForComparison(formik.values));

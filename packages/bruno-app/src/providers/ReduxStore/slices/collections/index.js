@@ -675,7 +675,7 @@ export const collectionsSlice = createSlice({
       });
     },
     setDotEnvVariables: (state, action) => {
-      const { collectionUid, variables, exists, filename = '.env' } = action.payload;
+      const { collectionUid, variables, content, exists, filename = '.env' } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
@@ -686,12 +686,12 @@ export const collectionsSlice = createSlice({
         const existingIndex = collection.dotEnvFiles.findIndex((f) => f.filename === filename);
         if (existingIndex >= 0) {
           if (exists) {
-            collection.dotEnvFiles[existingIndex] = { filename, variables, exists };
+            collection.dotEnvFiles[existingIndex] = { filename, variables, content, exists };
           } else {
             collection.dotEnvFiles.splice(existingIndex, 1);
           }
         } else if (exists) {
-          collection.dotEnvFiles.push({ filename, variables, exists });
+          collection.dotEnvFiles.push({ filename, variables, content, exists });
         }
 
         collection.dotEnvFiles.sort((a, b) => {
