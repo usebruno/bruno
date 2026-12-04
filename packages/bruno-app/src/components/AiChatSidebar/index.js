@@ -742,7 +742,12 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     const timeline = buildMessageTimeline(content, activities);
 
     return (
-      <div key={index} className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}>
+      <div
+        key={index}
+        className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}
+        data-testid="ai-sidebar-message"
+        data-streaming={isStreaming ? 'true' : 'false'}
+      >
         <div className="message-content">
           {isUser ? content : (
             <>
@@ -882,7 +887,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
           <div className="drag-border" />
         </div>
       )}
-      <div className="ai-sidebar">
+      <div className="ai-sidebar" data-testid="ai-sidebar">
         <div className="ai-sidebar-header">
           <span className="header-title">AI Assistant</span>
           <button className="icon-btn close-btn" onClick={handleClose} title="Close">
@@ -974,6 +979,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
             <div className="input-container">
               <textarea
                 ref={textareaRef}
+                data-testid="ai-sidebar-prompt-input"
                 value={input}
                 onChange={handleTextareaChange}
                 onKeyDown={handleKeyDown}
@@ -1008,6 +1014,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
                 ) : (
                   <button
                     className="send-btn"
+                    data-testid="ai-sidebar-send"
                     onClick={handleSubmit}
                     title="Send (Enter)"
                     disabled={!input.trim()}
