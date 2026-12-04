@@ -207,7 +207,8 @@ class SearchService {
       try {
         return (await isIndexedVersion(path.join(root, relativePath), indexed)) ? null : relativePath;
       } catch (_) {
-        return null;
+        // unreadable or deleted — do not trust the index row
+        return relativePath;
       }
     }));
     return results.filter(Boolean);

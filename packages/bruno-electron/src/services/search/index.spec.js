@@ -217,6 +217,7 @@ describe('SearchService', () => {
   });
 
   it('hydrates resolveWindow from search_index rows without parsing indexed paths', async () => {
+    const hitStat = fs.statSync(path.join(collectionPath, 'hit.bru'), { bigint: true });
     mockSearchIndex.rowsForCollection.mockReturnValue([{
       requestPath: 'hit.bru',
       requestName: 'Hit',
@@ -225,11 +226,11 @@ describe('SearchService', () => {
       requestType: 'GET',
       requestUrl: 'https://example.com/hit'
     }]);
-    mockSearchIndex.entriesFor.mockReturnValue(new Map([['hit.bru', { mtime: 1n, hash: 'h' }]]));
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([['hit.bru', { mtime: hitStat.mtimeNs, hash: 'h' }]]));
 
     const service = new SearchService();
-    const id = service.search({ roots: ['/c'], query: 'hit' }, () => {});
-    const result = await service.resolveWindow({ id, collectionPath: '/c', relativePaths: ['hit.bru'] });
+    const id = service.search({ roots: [collectionPath], query: 'hit' }, () => {});
+    const result = await service.resolveWindow({ id, collectionPath, relativePaths: ['hit.bru'] });
 
     expect(result.stale).toBeFalsy();
     expect(result.items).toEqual(expect.arrayContaining([
@@ -239,24 +240,55 @@ describe('SearchService', () => {
   });
 
   it('hydrates an indexed request without a method the same way as a parsed one', async () => {
+    const relativePath = 'socket.bru';
+    fs.writeFileSync(path.join(collectionPath, relativePath), 'meta { name: Socket }');
+    const socketStat = fs.statSync(path.join(collectionPath, relativePath), { bigint: true });
     mockSearchIndex.rowsForCollection.mockReturnValue([{
-      requestPath: 'socket.bru',
+      requestPath: relativePath,
       requestName: 'Socket',
       requestProtocol: 'ws-request',
       requestSeq: null,
       requestType: null,
       requestUrl: null
     }]);
-    mockSearchIndex.entriesFor.mockReturnValue(new Map([['socket.bru', { mtime: 1n, hash: 'h' }]]));
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([[relativePath, { mtime: socketStat.mtimeNs, hash: 'h' }]]));
 
     const service = new SearchService();
-    const id = service.search({ roots: ['/c'], query: 'socket' }, () => {});
-    const result = await service.resolveWindow({ id, collectionPath: '/c', relativePaths: ['socket.bru'] });
+    const id = service.search({ roots: [collectionPath], query: 'socket' }, () => {});
+    const result = await service.resolveWindow({ id, collectionPath, relativePaths: [relativePath] });
 
     const [item] = result.items;
     expect(item).toEqual(expect.objectContaining({ name: 'Socket', type: 'ws-request' }));
     expect(item.request.method).toBeUndefined();
     expect(item.request.url).toBeUndefined();
+  });
+
+  it('does not serve an index row when the request file is gone', async () => {
+    const relativePath = 'gone.bru';
+    const absolutePath = path.join(collectionPath, relativePath);
+    fs.writeFileSync(absolutePath, 'meta { name: Gone }');
+    const indexedStat = fs.statSync(absolutePath, { bigint: true });
+
+    mockSearchIndex.rowsForCollection.mockReturnValue([{
+      requestPath: relativePath,
+      requestName: 'Gone',
+      requestProtocol: 'http-request',
+      requestSeq: 1,
+      requestType: 'GET',
+      requestUrl: 'https://example.com/gone'
+    }]);
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([[relativePath, { mtime: indexedStat.mtimeNs, hash: 'h' }]]));
+    fs.unlinkSync(absolutePath);
+
+    const service = new SearchService();
+    const id = service.search({ roots: [collectionPath], query: 'gone' }, () => {});
+    const windowPromise = service.resolveWindow({ id, collectionPath, relativePaths: [relativePath] });
+
+    await waitFor(() => expect(mockPool.run).toHaveBeenCalledTimes(1));
+    mockJobs[0].resolve(null);
+
+    const result = await windowPromise;
+    expect(result.items).toEqual([]);
   });
 
   it('reparses an indexed request whose on-disk content changed before serving the window', async () => {
