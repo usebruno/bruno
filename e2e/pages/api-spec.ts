@@ -18,6 +18,7 @@ export const buildApiSpecPanelLocators = (page: Page) => ({
   sidebarItems: () => page.locator('.api-spec-item'),
   sidebarItem: (name: string) => page.locator('.api-spec-item').filter({ hasText: name }),
   specEditor: () => page.locator('.api-spec-left-pane .CodeMirror'),
+  specTabContent: () => page.getByTestId('api-spec-tab'),
   specTab: (tabLabel: string) => page.locator('.request-tab').filter({ hasText: tabLabel }),
   tabUnsavedMarker: (tabLabel: string) =>
     page.locator('.request-tab').filter({ hasText: tabLabel }).locator('.close-gradient'),
