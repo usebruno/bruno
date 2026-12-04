@@ -2,13 +2,13 @@ import { test, expect } from '../../../playwright';
 import translateCode from '../../../../packages/bruno-converters/src/utils/postman-to-bruno-translator';
 
 test.describe('Postman response translation', () => {
-  test('TC-1462: Data-Driven Refactoring Regression (pm.response.to.be.success)', { tag: '@sanity' }, () => {
+  test('TC-1462: Verify Status Code & Assertion Variants Under Data-Driven Execution (pm.response.to.be.success)', { tag: '@sanity' }, () => {
     const code = 'pm.response.to.be.success;';
     const translatedCode = translateCode(code);
     expect(translatedCode).toContain('expect(res.getStatus()).to.be.within(200, 299)');
   });
 
-  test('TC-1462: Data-Driven Refactoring Regression (pm.response.to.be.redirection)', { tag: '@sanity' }, () => {
+  test('TC-1462: Verify Status Code & Assertion Variants Under Data-Driven Execution (pm.response.to.be.redirection)', { tag: '@sanity' }, () => {
     const code = 'pm.response.to.be.redirection;';
     const translatedCode = translateCode(code);
     expect(translatedCode).toContain('expect(res.getStatus()).to.be.within(300, 399)');
