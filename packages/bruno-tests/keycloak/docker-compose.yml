@@ -12,6 +12,7 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: admin
       KC_HEALTH_ENABLED: 'true'
     ports:
-      - '8080:8080'
+      # Bound to loopback: this realm ships a known admin password and client secret.
+      - '127.0.0.1:8080:8080'
     volumes:
       - ./realm-bruno.json:/opt/keycloak/data/import/realm-bruno.json:ro
