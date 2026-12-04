@@ -54,13 +54,6 @@ const BETA_FEATURES = [
     action: { label: 'Go to Cache settings', tab: 'cache' }
   },
   {
-    id: BETA_FEATURE_IDS.AKAMAI_EDGEGRID,
-    label: 'Akamai EdgeGrid',
-    description:
-      'Sign requests with the Akamai EdgeGrid authentication scheme. Select it from the Auth type dropdown on any request, folder, or collection.',
-    docsUrl: 'https://link.usebruno.com/docs/auth'
-  },
-  {
     id: BETA_FEATURE_IDS.GRPC_SCRIPTING,
     label: 'gRPC Scripting',
     description: 'Write scripts for gRPC requests. Inspect messages, metadata, and status across the call lifecycle.',
