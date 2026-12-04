@@ -6,6 +6,7 @@ import TimelineItem from './TimelineItem/index';
 import GrpcTimelineItem from './GrpcTimelineItem/index';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useTrackScroll } from 'hooks/useTrackScroll';
+import { storedExchangeToTimelineEntry } from 'utils/timeline';
 import { buildTimelineEntries, getEntryKind, countByKind } from './buildEntries';
 import { FILTER_CHIPS } from './entryMeta';
 
@@ -47,7 +48,9 @@ const getEffectiveAuthSource = (collection, item) => {
   return effectiveSource;
 };
 
-const Timeline = ({ collection, item }) => {
+const NO_ROWS = [];
+
+const Timeline = ({ collection, item, storedRows = NO_ROWS }) => {
   const wrapperRef = useRef(null);
   const [scroll, setScroll] = usePersistedState({ key: `response-timeline-scroll-${item.uid}`, default: 0 });
   useTrackScroll({ ref: wrapperRef, selector: null, onChange: setScroll, initialValue: scroll });
@@ -61,9 +64,14 @@ const Timeline = ({ collection, item }) => {
   );
   const isGrpcRequest = item.type === 'grpc-request' || item.type === 'ws-request';
 
+  const timeline = useMemo(
+    () => [...(collection.timeline || []), ...storedRows.map(storedExchangeToTimelineEntry)],
+    [collection.timeline, storedRows]
+  );
+
   const entries = useMemo(
-    () => buildTimelineEntries(collection?.timeline, item.uid, authSource),
-    [collection?.timeline, item.uid, authSource]
+    () => buildTimelineEntries(timeline, item.uid, authSource),
+    [timeline, item.uid, authSource]
   );
   const counts = useMemo(() => countByKind(entries), [entries]);
 
@@ -128,6 +136,7 @@ const Timeline = ({ collection, item }) => {
               <div key={index} className="timeline-event" data-testid="timeline-item">
                 <TimelineItem
                   timestamp={timestamp}
+                  requestUid={entry.requestUid}
                   request={request}
                   response={response}
                   item={item}

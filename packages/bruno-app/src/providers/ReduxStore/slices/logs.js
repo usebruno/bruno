@@ -34,6 +34,7 @@ const initialState = {
     OPTIONS: true
   },
   selectedRequest: null,
+  networkRequestsClearedAt: {},
   selectedError: null
 };
 
@@ -114,6 +115,10 @@ export const logsSlice = createSlice({
     setSelectedRequest: (state, action) => {
       state.selectedRequest = action.payload;
     },
+    clearNetworkRequests: (state, action) => {
+      state.networkRequestsClearedAt[action.payload.workspaceUid] = action.payload.clearedAt;
+      state.selectedRequest = null;
+    },
     clearSelectedRequest: (state) => {
       state.selectedRequest = null;
     },
@@ -139,6 +144,7 @@ export const {
   updateNetworkFilter,
   toggleAllNetworkFilters,
   setSelectedRequest,
+  clearNetworkRequests,
   clearSelectedRequest,
   setSelectedError,
   clearSelectedError
