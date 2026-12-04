@@ -1,36 +1,38 @@
 // How McpClient behaves on Windows, simulated elsewhere: cross-spawn takes its Windows path and a
-// shell script stands in for cmd.exe. Real Windows is covered by mcp-client.spec.js.
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
+// shell script stands in for cmd.exe. Real Windows is covered by mcp-client.spec.ts.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type * as nodeChildProcess from 'node:child_process';
+import type { McpClient as McpClientClass, McpEvents, McpStdioConfig } from './mcp-client';
 
-const STDIO_SERVER = path.join(__dirname, 'test-support/stdio-server.js');
+const STDIO_SERVER = path.join(__dirname, 'test-support/stdio-server.ts');
 const simulated = process.platform === 'win32' ? describe.skip : describe;
 
 simulated('McpClient on Windows', () => {
-  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
   const comspec = process.env.comspec;
-  let childProcess;
-  let directory;
-  let McpClient;
-  let client;
-  let logs;
+  let childProcess: jest.Mocked<typeof nodeChildProcess>;
+  let directory: string;
+  let McpClient: typeof McpClientClass;
+  let client: McpClientClass;
+  let logs: string[];
 
   // Stands in for cmd.exe: the arguments cmd would receive are ignored.
-  const useShell = (script) => {
+  const useShell = (script: string) => {
     const shell = path.join(directory, 'cmd');
     fs.writeFileSync(shell, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
     process.env.comspec = shell;
   };
   const stderr = () => logs.join('');
-  const connect = (config, timeout = 5000) =>
+  const connect = (config: Partial<McpStdioConfig> = {}, timeout = 5000) =>
     client.connect({
       itemUid: 'item1',
       collectionUid: 'col1',
       config: { transport: 'stdio', command: 'bruno-shim', args: [], cwd: directory, env: {}, ...config },
       timeout
     });
-  const waitForStderr = async (pattern) => {
+  const waitForStderr = async (pattern: RegExp) => {
     for (let attempt = 0; attempt < 500; attempt++) {
       const match = stderr().match(pattern);
       if (match) return match;
@@ -52,7 +54,7 @@ simulated('McpClient on Windows', () => {
     ({ McpClient } = require('./mcp-client'));
     logs = [];
     client = new McpClient((channel, itemUid, collectionUid, payload) => {
-      if (channel === 'main:mcp:log') logs.push(payload.text);
+      if (channel === 'main:mcp:log') logs.push((payload as McpEvents['main:mcp:log']).text);
     });
   });
 
@@ -89,7 +91,7 @@ simulated('McpClient on Windows', () => {
     await expect(connect({}, 1000)).rejects.toMatchObject({ message: expect.any(String) });
 
     const started = fs.readFileSync(pidFile, 'utf8').split('\n').filter(Boolean);
-    expect(childProcess.execFile).toHaveBeenCalledWith('taskkill', ['/pid', started.at(-1), '/T', '/F'], expect.any(Function));
+    expect(childProcess.execFile).toHaveBeenCalledWith('taskkill', ['/pid', started[started.length - 1], '/T', '/F'], expect.any(Function));
   }, 15000);
 
   it('lets a configured variable replace an inherited one written in another case', async () => {

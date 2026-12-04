@@ -5,9 +5,14 @@
 //   --echo-args         write the arguments after the flags to stderr
 //   --split-stderr      write a two-byte character to stderr one byte at a time
 //   --silent FILE       add the process id to FILE and never answer
-const fs = require('node:fs');
-const readline = require('node:readline');
-const { handleMessage } = require('./legacy-server');
+// Run by plain node, which strips the types: values are required, and only types are imported.
+import type * as nodeFs from 'node:fs';
+import type * as nodeReadline from 'node:readline';
+import type { ReceivedMessage } from './legacy-server';
+
+const fs: typeof nodeFs = require('node:fs');
+const readline: typeof nodeReadline = require('node:readline');
+const { handleMessage } = require('./legacy-server.ts') as typeof import('./legacy-server');
 
 const flags = process.argv.slice(2);
 const envFlag = flags.indexOf('--print-env');
@@ -28,7 +33,7 @@ if (silentFlag !== -1) fs.appendFileSync(flags[silentFlag + 1], `${process.pid}\
 if (silentFlag !== -1) setInterval(() => {}, 1000);
 
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
-  const message = JSON.parse(line);
+  const message: ReceivedMessage = JSON.parse(line);
   if (flags.includes('--exit-on-call') && message.method === 'tools/call') {
     process.exit(3);
   }

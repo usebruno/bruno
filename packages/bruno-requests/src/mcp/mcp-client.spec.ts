@@ -1,16 +1,29 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { McpClient } from './mcp-client';
+import type { FetchLike } from '@modelcontextprotocol/client';
+import { McpClient, type McpEvents, type McpStdioConfig } from './mcp-client';
 import { toMcpError } from './mcp-error';
 import { MAX_MESSAGE_BYTES } from './message-tap';
 import { createModernFetch } from './test-support/modern-server';
-import { createLegacyFetch, handleMessage } from './test-support/legacy-server';
+import { createLegacyFetch, handleMessage, type Override, type ReceivedMessage, type Reply } from './test-support/legacy-server';
+
+type ConnectArgs = Parameters<McpClient['connect']>[0];
+
+interface Emitted {
+  channel: keyof McpEvents;
+  itemUid: string;
+  collectionUid: string;
+  payload: McpEvents[keyof McpEvents];
+}
+
+// A logged message as the tests read it.
+type Traffic = ReceivedMessage & { result?: Record<string, unknown> };
 
 const URL_UNDER_TEST = 'http://mcp.test/mcp';
-const STDIO_SERVER = path.join(__dirname, 'test-support/stdio-server.js');
+const STDIO_SERVER = path.join(__dirname, 'test-support/stdio-server.ts');
 
-const waitFor = async (check) => {
+const waitFor = async (check: () => boolean) => {
   for (let attempt = 0; attempt < 200; attempt++) {
     if (check()) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -18,7 +31,7 @@ const waitFor = async (check) => {
   throw new Error('condition not met');
 };
 
-const isAlive = (pid) => {
+const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;
@@ -27,16 +40,31 @@ const isAlive = (pid) => {
   }
 };
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const jsonResponse = (body) =>
+// The request a fetch was asked to send, if it has a body.
+const sentIn = (init?: RequestInit): ReceivedMessage | null => (init?.body ? JSON.parse(init.body as string) : null);
+
+const never = () => new Promise<Response>(() => {});
+
+const deferred = () => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+};
+
+const textOf = (content: unknown) => (content as { text: string }).text;
+
+const jsonResponse = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
 // A modern server whose answer to `method` is replaced with `result`.
-const createOverriddenFetch = (method, result, seen = []) => {
+const createOverriddenFetch = (method: string, result: unknown, seen: ReceivedMessage[] = []): FetchLike => {
   const server = createModernFetch();
   return async (url, init) => {
-    const message = init.body ? JSON.parse(init.body) : null;
+    const message = sentIn(init);
     if (message?.method !== method) return server(url, init);
     seen.push(message);
     return jsonResponse({ jsonrpc: '2.0', id: message.id, result });
@@ -44,10 +72,10 @@ const createOverriddenFetch = (method, result, seen = []) => {
 };
 
 describe('McpClient', () => {
-  let events;
-  let client;
+  let events: Emitted[];
+  let client: McpClient;
 
-  const connectArgs = (fetch, extra = {}) => ({
+  const connectArgs = (fetch?: FetchLike, extra: Partial<ConnectArgs> = {}): ConnectArgs => ({
     itemUid: 'item1',
     collectionUid: 'col1',
     config: { transport: 'http', url: URL_UNDER_TEST, headers: {}, fetch },
@@ -55,9 +83,12 @@ describe('McpClient', () => {
     ...extra
   });
 
-  const eventsOn = (channel) => events.filter((event) => event.channel === channel).map((event) => event.payload);
+  const eventsOn = <Channel extends keyof McpEvents>(channel: Channel) =>
+    events.filter((event) => event.channel === channel).map((event) => event.payload as McpEvents[Channel]);
+  const traffic = () =>
+    eventsOn('main:mcp:message').map((payload) => ({ ...payload, message: payload.message as Traffic }));
   const statuses = () => eventsOn('main:mcp:status').map((payload) => payload.status);
-  const echo = (text, options = { callId: 'c1' }) =>
+  const echo = (text: string, options = { callId: 'c1' }) =>
     client.callTool('item1', { name: 'echo', arguments: { text } }, options);
 
   beforeEach(() => {
@@ -77,13 +108,13 @@ describe('McpClient', () => {
   ])('connects and calls a tool on a %s server', async (era, makeFetch) => {
     const session = await client.connect(connectArgs(makeFetch()));
     expect(session.era).toBe(era);
-    expect(session.serverInfo.name).toBe(`${era}-test`);
+    expect(session.serverInfo?.name).toBe(`${era}-test`);
 
     const { tools } = await client.list('item1');
     expect(tools.map((tool) => tool.name)).toContain('echo');
 
     const { result, durationMs } = await echo('hi');
-    expect(result.content[0].text).toBe('hi');
+    expect(textOf(result.content[0])).toBe('hi');
     expect(durationMs).toBeGreaterThanOrEqual(0);
   });
 
@@ -105,19 +136,19 @@ describe('McpClient', () => {
     await client.connect(connectArgs(createLegacyFetch()));
     await echo('hi');
 
-    const messages = eventsOn('main:mcp:message');
+    const messages = traffic();
     const initialize = messages.find((m) => m.direction === 'sent' && m.message.method === 'initialize');
     const sent = messages.find((m) => m.direction === 'sent' && m.message.method === 'tools/call');
     expect(initialize).toBeDefined();
     expect(sent).toBeDefined();
-    expect(messages.some((m) => m.direction === 'received' && m.message.id === sent.message.id)).toBe(true);
+    expect(messages.some((m) => m.direction === 'received' && m.message.id === sent?.message.id)).toBe(true);
   });
 
   it('sends configured headers', async () => {
-    const seen = [];
+    const seen: unknown[] = [];
     const server = createLegacyFetch();
-    const fetch = (url, init) => {
-      seen.push(new Headers(init.headers).get('x-test'));
+    const fetch: FetchLike = async (url, init) => {
+      seen.push(new Headers(init?.headers).get('x-test'));
       return server(url, init);
     };
 
@@ -128,7 +159,7 @@ describe('McpClient', () => {
   });
 
   it('reports HTTP status and body on 401', async () => {
-    const fetch = async () => new Response('token expired', { status: 401 });
+    const fetch: FetchLike = async () => new Response('token expired', { status: 401 });
 
     await expect(client.connect(connectArgs(fetch))).rejects.toMatchObject({
       status: 401,
@@ -136,19 +167,19 @@ describe('McpClient', () => {
       message: expect.any(String)
     });
     expect(statuses()).toEqual(['connecting', 'error']);
-    expect(eventsOn('main:mcp:status')[1].error.status).toBe(401);
+    expect(eventsOn('main:mcp:status')[1].error?.status).toBe(401);
     expect(client.isConnected('item1')).toBe(false);
   });
 
   it('keeps a response the SDK rejects visible in messages', async () => {
     const fetch = createLegacyFetch((message) =>
-      message.method === 'tools/call' ? { jsonrpc: '2.0', id: message.id, result: { content: 5 } } : null
+      message.method === 'tools/call' ? { jsonrpc: '2.0', id: message.id as number, result: { content: 5 } } : null
     );
     await client.connect(connectArgs(fetch));
 
     await expect(echo('hi')).rejects.toMatchObject({ message: expect.any(String) });
 
-    const received = eventsOn('main:mcp:message').filter((m) => m.direction === 'received');
+    const received = traffic().filter((m) => m.direction === 'received');
     expect(received.some((m) => m.message.result?.content === 5)).toBe(true);
   });
 
@@ -188,7 +219,7 @@ describe('McpClient', () => {
     await client.connect(connectArgs(createLegacyFetch()));
 
     expect(statuses()).toEqual(['connecting', 'connected', 'disconnected', 'connecting', 'connected']);
-    expect((await echo('again')).result.content[0].text).toBe('again');
+    expect(textOf((await echo('again')).result.content[0])).toBe('again');
   });
 
   it('closeForCollection() closes only that collection', async () => {
@@ -207,15 +238,15 @@ describe('McpClient', () => {
 
     const { result } = await echo(big);
 
-    expect(result.content[0].text).toHaveLength(big.length);
-    const received = eventsOn('main:mcp:message').filter((m) => m.direction === 'received' && m.truncated);
+    expect(textOf(result.content[0])).toHaveLength(big.length);
+    const received = traffic().filter((m) => m.direction === 'received' && m.truncated);
     expect(received).toHaveLength(1);
     expect(typeof received[0].message).toBe('string');
-    expect(received[0].message.length).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
+    expect((received[0].message as unknown as string).length).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
   });
 
   describe('stdio', () => {
-    const stdioArgs = (flags = [], config = {}) => ({
+    const stdioArgs = (flags: string[] = [], config: Partial<McpStdioConfig> = {}): ConnectArgs => ({
       itemUid: 'item1',
       collectionUid: 'col1',
       config: { transport: 'stdio', command: process.execPath, args: [STDIO_SERVER, ...flags], cwd: __dirname, env: {}, ...config },
@@ -226,7 +257,7 @@ describe('McpClient', () => {
     it('connects over stdio and calls echo', async () => {
       const session = await client.connect(stdioArgs());
       expect(session.era).toBe('legacy');
-      expect((await echo('over stdio')).result.content[0].text).toBe('over stdio');
+      expect(textOf((await echo('over stdio')).result.content[0])).toBe('over stdio');
     });
 
     it('emits stderr as log events', async () => {
@@ -280,7 +311,7 @@ describe('McpClient', () => {
 
     it('survives a non-JSON line on stdout', async () => {
       await client.connect(stdioArgs(['--noise']));
-      expect((await echo('still here')).result.content[0].text).toBe('still here');
+      expect(textOf((await echo('still here')).result.content[0])).toBe('still here');
     });
 
     it('close() during a connect stops the server at once and starts nothing more', async () => {
@@ -311,7 +342,7 @@ describe('McpClient', () => {
     it('closeAll() leaves no child process', async () => {
       await client.connect(stdioArgs());
       await waitFor(() => stderr().includes('pid='));
-      const pid = Number(stderr().match(/pid=(\d+)/)[1]);
+      const pid = Number(stderr().match(/pid=(\d+)/)?.[1]);
 
       await client.closeAll();
 
@@ -326,14 +357,14 @@ describe('McpClient', () => {
     expect(lists.prompts.map((prompt) => prompt.name)).toEqual(['greet']);
 
     const resource = await client.readResource('item1', { uri: 'notes://one' }, { callId: 'r1' });
-    expect(resource.result.contents[0].text).toBe('first note');
+    expect(textOf(resource.result.contents[0])).toBe('first note');
 
     const prompt = await client.getPrompt('item1', { name: 'greet', arguments: { name: 'Ada' } }, { callId: 'p1' });
-    expect(prompt.result.messages[0].content.text).toBe('Greet Ada');
+    expect(textOf(prompt.result.messages[0].content)).toBe('Greet Ada');
   });
 
   it('asks the server every time instead of serving cached results', async () => {
-    const seen = [];
+    const seen: ReceivedMessage[] = [];
     const fetch = createOverriddenFetch(
       'resources/read',
       { resultType: 'complete', contents: [{ uri: 'notes://one', text: 'x' }], ttlMs: 60000, cacheScope: 'private' },
@@ -348,19 +379,19 @@ describe('McpClient', () => {
   });
 
   // A legacy server with the given capabilities, answering every other method as usual.
-  const legacyWith = (capabilities, override) => createLegacyFetch((message) => {
+  const legacyWith = (capabilities: Record<string, unknown>, override?: Override) => createLegacyFetch((message) => {
     if (message.method === 'initialize') {
       const answer = handleMessage(message);
-      return { ...answer, result: { ...answer.result, capabilities } };
+      return answer && { ...answer, result: { ...answer.result, capabilities } };
     }
     return override?.(message);
   });
 
-  const failure = (message, code) => ({ jsonrpc: '2.0', id: message.id, error: { code, message: 'broken' } });
+  const failure = (message: ReceivedMessage, code: number): Reply => ({ jsonrpc: '2.0', id: message.id as number, error: { code, message: 'broken' } });
 
   it('lists nothing for a list method the server does not implement', async () => {
     const fetch = legacyWith({ tools: {}, resources: {} }, (message) => {
-      if (message.method === 'resources/list') return { jsonrpc: '2.0', id: message.id, result: { resources: [] } };
+      if (message.method === 'resources/list') return { jsonrpc: '2.0', id: message.id as number, result: { resources: [] } };
       return null;
     });
     await client.connect(connectArgs(fetch));
@@ -385,9 +416,9 @@ describe('McpClient', () => {
   });
 
   it('follows a list over its pages', async () => {
-    const page = (message, name, nextCursor) => ({
+    const page = (message: ReceivedMessage, name: string, nextCursor?: string): Reply => ({
       jsonrpc: '2.0',
-      id: message.id,
+      id: message.id as number,
       result: { tools: [{ name, inputSchema: { type: 'object' } }], ...(nextCursor && { nextCursor }) }
     });
     const fetch = legacyWith({ tools: {} }, (message) => {
@@ -403,13 +434,13 @@ describe('McpClient', () => {
 
   it('reports a list-changed notice with its kind', async () => {
     const server = legacyWith({ tools: { listChanged: true } });
-    const fetch = async (url, init = {}) => {
-      const message = init.body ? JSON.parse(init.body) : null;
+    const fetch: FetchLike = async (url, init = {}) => {
+      const message = sentIn(init);
       if (message?.method !== 'tools/call') return server(url, init);
 
       const serverEvents = [
         { jsonrpc: '2.0', method: 'notifications/tools/list_changed' },
-        { jsonrpc: '2.0', id: message.id, result: { content: [] } }
+        { jsonrpc: '2.0', id: message.id as number, result: { content: [] } }
       ];
       return new Response(serverEvents.map((event) => `event: message\ndata: ${JSON.stringify(event)}\n\n`).join(''), {
         status: 200,
@@ -426,8 +457,8 @@ describe('McpClient', () => {
 
   it('does not wait on a server that never answers the end of its session', async () => {
     const server = createLegacyFetch();
-    const fetch = async (url, init = {}) => {
-      if (init.method === 'DELETE') return new Promise(() => {});
+    const fetch: FetchLike = async (url, init = {}) => {
+      if (init?.method === 'DELETE') return never();
       const response = await server(url, init);
       response.headers.set('mcp-session-id', 'session-1');
       return response;
@@ -441,13 +472,10 @@ describe('McpClient', () => {
 
   it('does not come back connected when closed while connecting', async () => {
     const server = createLegacyFetch();
-    let release;
-    const held = new Promise((resolve) => {
-      release = resolve;
-    });
+    const { held, release } = deferred();
     let asked = false;
-    const fetch = async (url, init) => {
-      if (init.body?.includes('"initialize"')) {
+    const fetch: FetchLike = async (url, init) => {
+      if (String(init?.body).includes('"initialize"')) {
         asked = true;
         await held;
       }
@@ -466,27 +494,27 @@ describe('McpClient', () => {
   });
 
   // A legacy server whose session never confirms it ended, so closing it takes a while.
-  const slowToClose = () => {
+  const slowToClose = (): FetchLike => {
     const server = createLegacyFetch();
-    return async (url, init = {}) => {
-      if (init.method === 'DELETE') return new Promise(() => {});
+    return async (url: string | URL, init: RequestInit = {}) => {
+      if (init?.method === 'DELETE') return never();
       const response = await server(url, init);
       response.headers.set('mcp-session-id', 'session-1');
       return response;
     };
   };
 
-  const recording = (seen) => {
+  const recording = (seen: unknown[]): FetchLike => {
     const server = createLegacyFetch();
-    return (url, init = {}) => {
-      if (init.body?.includes('tools/call')) seen.push(url);
+    return (url: string | URL, init: RequestInit = {}) => {
+      if (String(init?.body).includes('tools/call')) seen.push(url);
       return server(url, init);
     };
   };
 
   it('keeps the newest connection when connecting again while the previous one is still ending', async () => {
-    const older = [];
-    const newer = [];
+    const older: unknown[] = [];
+    const newer: unknown[] = [];
     await client.connect(connectArgs(slowToClose()));
 
     const second = client.connect(connectArgs(recording(older)));
@@ -512,10 +540,10 @@ describe('McpClient', () => {
 
   it('close() ends a connect that the server never answers', async () => {
     let asked = false;
-    const fetch = (url, init = {}) => {
+    const fetch: FetchLike = (url, init = {}) => {
       asked = true;
-      return new Promise((resolve, reject) => {
-        init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      return new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
       });
     };
     const connecting = client.connect(connectArgs(fetch, { timeout: 3000 }));
@@ -530,16 +558,13 @@ describe('McpClient', () => {
   });
 
   it.each([
-    ['closeAll()', (target) => target.closeAll()],
-    ['closeForCollection()', (target) => target.closeForCollection('col1')]
+    ['closeAll()', (target: McpClient) => target.closeAll()],
+    ['closeForCollection()', (target: McpClient) => target.closeForCollection('col1')]
   ])('%s waits for a close that is already under way', async (name, closeEverything) => {
     const server = createLegacyFetch();
-    let release;
-    const ended = new Promise((resolve) => {
-      release = resolve;
-    });
-    const fetch = async (url, init = {}) => {
-      if (init.method === 'DELETE') {
+    const { held: ended, release } = deferred();
+    const fetch: FetchLike = async (url, init = {}) => {
+      if (init?.method === 'DELETE') {
         await ended;
         return new Response(null, { status: 200 });
       }
@@ -563,14 +588,11 @@ describe('McpClient', () => {
 
   it('reports nothing from a connection that has been replaced', async () => {
     const server = createLegacyFetch();
-    let answer;
-    const held = new Promise((resolve) => {
-      answer = resolve;
-    });
+    const { held, release: answer } = deferred();
     let asked = false;
-    const fetch = async (url, init = {}) => {
-      if (init.method === 'DELETE') return new Promise(() => {});
-      if (init.body?.includes('tools/list')) {
+    const fetch: FetchLike = async (url, init = {}) => {
+      if (init?.method === 'DELETE') return never();
+      if (String(init?.body).includes('tools/list')) {
         asked = true;
         await held;
       }
@@ -586,7 +608,7 @@ describe('McpClient', () => {
     answer();
     await replacement;
 
-    expect(eventsOn('main:mcp:message').filter((m) => m.message.result?.tools)).toEqual([]);
+    expect(traffic().filter((m) => m.message.result?.tools)).toEqual([]);
   }, 15000);
 
   it('keeps a call cancellable after another with the same id has finished', async () => {
@@ -610,7 +632,7 @@ describe('McpClient', () => {
       await failing.connect(connectArgs(createLegacyFetch(), { timeout: 1000 }));
       const { result } = await failing.callTool('item1', { name: 'echo', arguments: { text: 'hi' } }, { callId: 'c1' });
 
-      expect(result.content[0].text).toBe('hi');
+      expect(textOf(result.content[0])).toBe('hi');
       expect(report).toHaveBeenCalled();
     } finally {
       await failing.closeAll();
@@ -626,9 +648,10 @@ describe('McpClient', () => {
 
     await echo(prefix + '\u00e9'.repeat(MAX_MESSAGE_BYTES / 2));
 
-    const [logged] = eventsOn('main:mcp:message').filter((m) => m.direction === 'received' && m.truncated);
-    expect(logged.message).not.toContain('\ufffd');
-    expect(Buffer.byteLength(logged.message)).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
+    const [logged] = traffic().filter((m) => m.direction === 'received' && m.truncated);
+    const text = logged.message as unknown as string;
+    expect(text).not.toContain('\ufffd');
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
   });
 
   it('keeps the message and name of a DOMException', () => {
@@ -637,7 +660,7 @@ describe('McpClient', () => {
 
   // A modern server with one tool that asks for an argument in a header, as strict servers require, and
   // whose reply does not match its own output schema.
-  const typedTool = (calls) => {
+  const typedTool = (calls: (string | null)[]): FetchLike => {
     const server = createModernFetch();
     const tool = {
       name: 'typed',
@@ -645,15 +668,15 @@ describe('McpClient', () => {
       outputSchema: { type: 'object', properties: { n: { type: 'string' } }, required: ['n'] }
     };
     return async (url, init) => {
-      const message = init.body ? JSON.parse(init.body) : null;
-      const reply = (body, status = 200) =>
-        new Response(JSON.stringify({ jsonrpc: '2.0', id: message.id, ...body }), { status, headers: { 'content-type': 'application/json' } });
+      const message = sentIn(init);
+      const reply = (body: Record<string, unknown>, status = 200) =>
+        new Response(JSON.stringify({ jsonrpc: '2.0', id: message?.id, ...body }), { status, headers: { 'content-type': 'application/json' } });
 
       if (message?.method === 'tools/list') {
         return reply({ result: { resultType: 'complete', tools: [tool], ttlMs: 0, cacheScope: 'private' } });
       }
       if (message?.method === 'tools/call') {
-        const region = new Headers(init.headers).get('mcp-param-region');
+        const region = new Headers(init?.headers).get('mcp-param-region');
         calls.push(region);
         if (!region) return reply({ error: { code: -32020, message: 'Header mismatch' } }, 400);
         return reply({ result: { resultType: 'complete', content: [], structuredContent: { n: 5 } } });
@@ -663,7 +686,7 @@ describe('McpClient', () => {
   };
 
   it('sends a listed tool\'s header arguments and returns its reply as received', async () => {
-    const calls = [];
+    const calls: (string | null)[] = [];
     await client.connect(connectArgs(typedTool(calls)));
     await client.list('item1');
 
@@ -674,23 +697,24 @@ describe('McpClient', () => {
   });
 
   describe('a call the server never answers, on an older server', () => {
-    let signals;
-    let cancelled;
+    let signals: AbortSignal[];
+    let cancelled: unknown[];
 
     // Calls of the tool `hang` never get a response; `signals` holds the signal of each one's request.
     const hanging = () => {
       const server = createLegacyFetch();
-      return (url, init = {}) => {
-        const message = init.body ? JSON.parse(init.body) : null;
-        if (message?.method === 'notifications/cancelled') cancelled.push(message.params.requestId);
+      return (url: string | URL, init: RequestInit = {}) => {
+        const message = sentIn(init);
+        if (message?.method === 'notifications/cancelled') cancelled.push(message.params?.requestId);
         if (message?.params?.name !== 'hang') return server(url, init);
-        return new Promise((resolve, reject) => {
-          signals.push(init.signal);
-          init.signal.addEventListener('abort', () => reject(init.signal.reason));
+        return new Promise<Response>((resolve, reject) => {
+          const signal = init.signal as AbortSignal;
+          signals.push(signal);
+          signal.addEventListener('abort', () => reject(signal.reason));
         });
       };
     };
-    const hang = (callId, timeout) => client.callTool('item1', { name: 'hang', arguments: {} }, { callId, timeout });
+    const hang = (callId: string, timeout?: number) => client.callTool('item1', { name: 'hang', arguments: {} }, { callId, timeout });
 
     beforeEach(async () => {
       signals = [];
@@ -703,7 +727,7 @@ describe('McpClient', () => {
 
       expect(signals[0].aborted).toBe(true);
       expect(cancelled).toHaveLength(1);
-      expect((await echo('after')).result.content[0].text).toBe('after');
+      expect(textOf((await echo('after')).result.content[0])).toBe('after');
     });
 
     it('closes only the request of the call that is cancelled', async () => {
@@ -732,12 +756,12 @@ describe('McpClient', () => {
 
   describe('a tool with an output schema', () => {
     const outputSchema = { type: 'object', properties: { n: { type: 'string' } }, required: ['n'] };
-    const replying = async (reply, schema = outputSchema) => {
+    const replying = async (reply: Record<string, unknown>, schema: Record<string, unknown> = outputSchema) => {
       const fetch = legacyWith({ tools: {} }, (message) => {
         if (message.method === 'tools/list') {
-          return { jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'echo', inputSchema: { type: 'object' }, outputSchema: schema }] } };
+          return { jsonrpc: '2.0', id: message.id as number, result: { tools: [{ name: 'echo', inputSchema: { type: 'object' }, outputSchema: schema }] } };
         }
-        return message.method === 'tools/call' ? { jsonrpc: '2.0', id: message.id, result: reply } : null;
+        return message.method === 'tools/call' ? { jsonrpc: '2.0', id: message.id as number, result: reply } : null;
       });
       await client.connect(connectArgs(fetch));
       await client.list('item1');
@@ -780,9 +804,9 @@ describe('McpClient', () => {
   });
 
   it('names a header that cannot be sent without repeating its value', async () => {
-    const config = { transport: 'http', url: URL_UNDER_TEST, headers: { Authorization: 'Bearer abc\nsecret' }, fetch: createLegacyFetch() };
+    const config = { transport: 'http' as const, url: URL_UNDER_TEST, headers: { Authorization: 'Bearer abc\nsecret' }, fetch: createLegacyFetch() };
 
-    await expect(client.connect(connectArgs(null, { config }))).rejects.toEqual({
+    await expect(client.connect(connectArgs(undefined, { config }))).rejects.toEqual({
       message: 'The value of the header "Authorization" cannot be sent. Check it for line breaks and unusual characters.'
     });
     expect(JSON.stringify(events)).not.toContain('secret');
@@ -791,7 +815,7 @@ describe('McpClient', () => {
   it('keeps the data of a server error as the server sent it', async () => {
     const data = { status: 'rejected', text: 't', field: 'name' };
     const fetch = legacyWith({ tools: {} }, (message) =>
-      message.method === 'tools/call' ? { jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'bad', data } } : null
+      message.method === 'tools/call' ? { jsonrpc: '2.0', id: message.id as number, error: { code: -32000, message: 'bad', data } } : null
     );
     await client.connect(connectArgs(fetch));
 
