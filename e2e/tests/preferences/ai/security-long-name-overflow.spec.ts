@@ -15,7 +15,7 @@ test.describe('AI Security custom redaction', () => {
 
       await openAiPreferences(page, 'security');
 
-      await test.step('Security pane shows custom redacted headers', async () => {
+      await test.step('Verify security pane shows custom redacted headers', async () => {
         await expect(ai.security.pane()).toBeVisible();
         await expect(ai.security.customHeadersSection()).toBeVisible();
       });
