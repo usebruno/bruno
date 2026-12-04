@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { saveMockResponse } from 'providers/ReduxStore/slices/mock-server/index';
 import { updateTabMeta } from 'providers/ReduxStore/slices/tabs';
 import { syncMockResponseEditorSaved } from 'providers/ReduxStore/slices/collections';
-import { cloneMockResponseRecord } from 'utils/mock-server/mock-responses';
+import { cloneMockResponseRecord, getUnsupportedMockResponseLabel, isUnsupportedMockResponse } from 'utils/mock-server/mock-responses';
 import { openMockResponseTab } from 'utils/mock-server/mock-server-instances';
 import RenameMockResponseModal from 'components/MockServer/MockResponse/RenameMockResponseModal';
 import DeleteMockResponseModal from 'components/MockServer/MockResponse/DeleteMockResponseModal';
@@ -85,8 +85,9 @@ const MockResponseSidebarItem = ({
     }
   };
 
+  const isUnsupported = isUnsupportedMockResponse(response);
   const menuItems = [
-    {
+    ...(isUnsupported ? [] : [{
       id: 'rename',
       leftSection: IconPencil,
       label: 'Rename',
@@ -100,7 +101,7 @@ const MockResponseSidebarItem = ({
       disabled: isCloning,
       testId: `mock-response-sidebar-clone-${response.uid}`,
       onClick: handleClone
-    },
+    }]),
     {
       id: 'delete',
       leftSection: IconTrash,
@@ -145,7 +146,9 @@ const MockResponseSidebarItem = ({
             'flex-1 min-w-0 text-left h-full pl-8 pr-1 flex items-center gap-2',
             { 'font-medium': activeTabUid === response.uid }
           )}
-          onClick={() => openResponseTab(response)}
+          onClick={isUnsupported ? undefined : () => openResponseTab(response)}
+          disabled={isUnsupported}
+          title={isUnsupported ? getUnsupportedMockResponseLabel(response) : undefined}
         >
           <IconServer2 size={14} stroke={1.5} className="flex-shrink-0 opacity-80" aria-hidden="true" />
           <span className="truncate">{response.name}</span>

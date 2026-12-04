@@ -1,0 +1,36 @@
+info:
+  name: Large JSON body (5 MB, generated)
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{dual}}/upload"
+  body:
+    type: json
+    data: "{}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        var rows = [];
+        for (var i = 0; i < 50000; i++) rows.push({ id: i, name: "row-" + i, payload: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" });
+        req.setBody({ rows: rows });
+        bru.setVar("largeBodyRows", 50000);
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("all rows received", function () { expect(res.getBody().body.json.rows.length).to.equal(50000); });
+        test("size > 4 MB", function () { expect(res.getBody().body.size).to.be.greaterThan(4 * 1024 * 1024); });
+
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

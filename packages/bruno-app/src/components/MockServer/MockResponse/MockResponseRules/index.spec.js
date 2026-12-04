@@ -106,6 +106,16 @@ describe('MockResponseRules', () => {
     });
   });
 
+  it.each(['notEquals', 'not_equals'])('keeps a %s operator (text inequality) when another cell of the rule is edited', (operator) => {
+    const { onChange } = renderRules({ rules: { operator: 'AND', conditions: [{ target: 'query', key: 'q', operator, value: '1' }] } });
+
+    fireEvent.change(screen.getByDisplayValue('1'), { target: { value: '2' } });
+
+    expect(onChange).toHaveBeenCalled();
+    const { conditions } = onChange.mock.calls.at(-1)[0];
+    expect(conditions[0]).toEqual(expect.objectContaining({ target: 'query', key: 'q', operator, value: '2' }));
+  });
+
   it('keeps an Add Rule button above existing rules outside edit mode', () => {
     const { onAddRule } = renderRules({ editMode: false, rules: { operator: 'AND', conditions: [pathRule('userId')] } });
 

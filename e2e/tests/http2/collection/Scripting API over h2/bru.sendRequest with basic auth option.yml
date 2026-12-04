@@ -1,0 +1,28 @@
+info:
+  name: bru.sendRequest with basic auth option
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        var r = await bru.sendRequest({ method: "GET", url: bru.interpolate("{{dual}}/basic-auth/sr/pw"), auth: { username: "sr", password: "pw" } }).catch(function (e) { return e.response || { status: "error", data: {} }; });
+        bru.setVar("srAuthStatus", r.status);
+        bru.setVar("srAuthProtocol", r.data && r.data.protocol);
+    - type: tests
+      code: |-
+        test("authenticated via auth option (status 200)", function () { expect(Number(bru.getVar("srAuthStatus"))).to.equal(200); });
+        test("scripted request uses the expected HTTP version", function () { expect(bru.getVar("srAuthProtocol")).to.equal(bru.getEnvVar("expectDual")); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

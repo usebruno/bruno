@@ -398,7 +398,7 @@ const MockResponse = ({ instance, collection, responseUid }) => {
         onSave={handleSave}
         onCancel={handleCancel}
         onDelete={() => setShowDeleteModal(true)}
-        copiedFrom={editor.savedMockResponse?.copiedFrom}
+        origin={editor.savedMockResponse?.origin}
       />
 
       <section ref={mainSectionRef} className={`main wrapper flex mt-4 ${isVerticalLayout ? 'flex-col' : ''} flex-grow pb-4 relative overflow-auto scrollbar-hover`}>

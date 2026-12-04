@@ -29,6 +29,7 @@ export const buildMockServerLocators = (page: Page) => ({
   tabLog: () => page.getByTestId('mock-server-tab-log'),
 
   responseOpenBtn: (name: string) => page.locator('[data-testid^="mock-response-open-"]').filter({ hasText: name }),
+  responseUnsupportedRow: (name: string) => page.locator('[data-testid^="mock-response-unsupported-"]').filter({ hasText: name }),
   responseTitle: () => page.getByTestId('mock-response-title'),
   responseNameInput: () => page.getByTestId('mock-response-name-input'),
   responseEditBtn: () => page.getByTestId('mock-response-edit-btn'),
@@ -76,6 +77,10 @@ export const buildMockServerLocators = (page: Page) => ({
     page.getByText(`File does not exist at "${specPath}". Please check the selected file and retry.`),
   settingsBtn: () => page.getByTestId('mock-server-settings-btn'),
   sidebarItem: (name: string) => page.locator('.mock-server-item').filter({ hasText: name }),
+  sidebarItemActions: (name: string) =>
+    page.locator('.mock-server-item').filter({ hasText: name }).getByRole('button', { name: 'Mock server actions' }),
+  sidebarMenuItem: (label: string) => page.getByRole('menuitem', { name: label, exact: true }),
+  deleteModalConfirm: () => page.getByTestId('delete-mock-server-modal-submit-btn'),
   sidebarSection: () => page.locator('.sidebar-section').filter({ hasText: 'Mock Servers' }),
 
   routeSearch: () => page.getByTestId('mock-server-route-search'),
@@ -222,5 +227,42 @@ export const createMockServerFromSpecFile = async (
     await expect(ms.specSelect()).toHaveValue(specPath, { timeout: 10000 });
     await ms.modalSubmit().click();
     await ms.dashboard().waitFor({ state: 'visible', timeout: 10000 });
+  });
+};
+
+// Delete a mock server through its sidebar row menu and the confirmation modal.
+export const deleteMockServerFromSidebar = async (page: Page, serverName: string) => {
+  await test.step(`Delete mock server "${serverName}" from the sidebar`, async () => {
+    const ms = buildMockServerLocators(page);
+    await ms.sidebarItem(serverName).hover();
+    await ms.sidebarItemActions(serverName).click();
+    await ms.sidebarMenuItem('Delete').click();
+    await ms.deleteModalConfirm().click();
+    await ms.sidebarItem(serverName).waitFor({ state: 'detached', timeout: 10000 });
+  });
+};
+
+// Rename a mock response of the open mock server through its editor and save it.
+export const renameMockResponse = async (page: Page, currentName: string, newName: string) => {
+  await test.step(`Rename mock response "${currentName}" to "${newName}"`, async () => {
+    const ms = buildMockServerLocators(page);
+    await ms.tabResponses().click();
+    await ms.responseOpenBtn(currentName).click();
+    await ms.responseEditBtn().click();
+    await ms.responseNameInput().fill(newName);
+    await ms.responseSaveBtn().click();
+    await ms.responseTitle().filter({ hasText: newName }).waitFor({ state: 'visible', timeout: 10000 });
+  });
+};
+
+// Change a mock server's port through its Settings modal (edit mode shows the port field already).
+export const setMockServerPort = async (page: Page, serverName: string, port: number) => {
+  await test.step(`Set the port of mock server "${serverName}" to ${port}`, async () => {
+    const ms = buildMockServerLocators(page);
+    await openMockServerSettings(page, serverName);
+    await ms.portInput().fill(String(port));
+    await ms.portInput().blur();
+    await ms.modalSubmit().click();
+    await ms.createModal().waitFor({ state: 'hidden', timeout: 10000 });
   });
 };

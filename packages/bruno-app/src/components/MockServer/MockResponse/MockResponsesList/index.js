@@ -15,7 +15,9 @@ import {
   copyExampleToMockResponse,
   resolveMockResponseLocation,
   syncMockResponsesFromExamples as mergeMockResponsesFromExamples,
-  syncMockResponsesFromSpec as mergeMockResponsesFromSpec
+  syncMockResponsesFromSpec as mergeMockResponsesFromSpec,
+  getUnsupportedMockResponseLabel,
+  isUnsupportedMockResponse
 } from 'utils/mock-server/mock-responses';
 import { openMockResponseTab, resolveInstanceSpec } from 'utils/mock-server/mock-server-instances';
 import { IconCopy, IconPlus, IconServer2, IconTrash } from '@tabler/icons';
@@ -336,13 +338,15 @@ const MockResponsesList = ({ instance, collection }) => {
             leading={<IconServer2 size={14} stroke={1.5} className="response-item-icon" aria-hidden="true" />}
             actions={(
               <>
-                <ActionIcon
-                  label="Copy mock URL"
-                  onClick={() => handleCopyUrl(response)}
-                  data-testid={`mock-response-copy-${response.uid}`}
-                >
-                  <IconCopy size={15} stroke={1.5} aria-hidden="true" />
-                </ActionIcon>
+                {isUnsupportedMockResponse(response) ? null : (
+                  <ActionIcon
+                    label="Copy mock URL"
+                    onClick={() => handleCopyUrl(response)}
+                    data-testid={`mock-response-copy-${response.uid}`}
+                  >
+                    <IconCopy size={15} stroke={1.5} aria-hidden="true" />
+                  </ActionIcon>
+                )}
                 <ActionIcon
                   label="Delete mock response"
                   onClick={() => setDeletingResponse(response)}
@@ -354,22 +358,30 @@ const MockResponsesList = ({ instance, collection }) => {
             )}
             className="response-item"
           >
-            <button
-              type="button"
-              className="response-item-open"
-              onClick={() => openResponseTab(response)}
-              data-testid={`mock-response-open-${response.uid}`}
-            >
-              <div className="response-item-name">{response.name}</div>
-              <div className="response-item-endpoint">
-                {(response.request?.method || 'GET').toUpperCase()} {response.request?.url}
+            {isUnsupportedMockResponse(response) ? (
+              <div className="response-item-open" data-testid={`mock-response-unsupported-${response.uid}`}>
+                <div className="response-item-name">{response.name}</div>
+                <div className="response-item-endpoint">{getUnsupportedMockResponseLabel(response)}</div>
+                <div className="response-item-rules">Kept in the file, not served</div>
               </div>
-              <div className="response-item-rules">
-                {response.rules?.conditions?.length
-                  ? `${response.rules.conditions.length} rule(s), ${response.rules.operator || 'AND'}`
-                  : 'No rules (default match)'}
-              </div>
-            </button>
+            ) : (
+              <button
+                type="button"
+                className="response-item-open"
+                onClick={() => openResponseTab(response)}
+                data-testid={`mock-response-open-${response.uid}`}
+              >
+                <div className="response-item-name">{response.name}</div>
+                <div className="response-item-endpoint">
+                  {(response.request?.method || 'GET').toUpperCase()} {response.request?.url}
+                </div>
+                <div className="response-item-rules">
+                  {response.rules?.conditions?.length
+                    ? `${response.rules.conditions.length} rule(s), ${response.rules.operator || 'AND'}`
+                    : 'No rules (default match)'}
+                </div>
+              </button>
+            )}
           </ListGroup.Item>
         )}
       />

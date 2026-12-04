@@ -71,6 +71,20 @@ describe('CollectionScanner', () => {
     }]]);
   });
 
+  it('answers a Windows network share as not scanned from the start, since the scanner never reads one', async () => {
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const share = { id: '\\\\server\\share', path: '\\\\server\\share', kind: 'user' };
+    readLocations.mockResolvedValueOnce([share, work]);
+
+    try {
+      await expect(scanner.start('scan-1')).resolves.toEqual({ locations: [{ ...share, status: 'idle' }, work] });
+      expect(children[0].postMessage.mock.calls[0][0].locations).toEqual([share, work]);
+    } finally {
+      Object.defineProperty(process, 'platform', originalPlatform);
+    }
+  });
+
   it('relays found collections, then sends done with each location’s status and count matched by id', async () => {
     await scanner.start('scan-1');
 

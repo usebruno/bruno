@@ -13,26 +13,27 @@ import openCollectionModalReducer, {
   myComputerCollectionsFound,
   myComputerScanFinished
 } from './index';
-import { readImportableFile, readImportFiles, readImportUrl } from 'utils/importers/import-sources';
+import { readImportableFiles, readImportFiles, readImportText } from 'utils/importers/import-sources';
+import { openWorkspaceAtPath } from 'providers/ReduxStore/slices/workspaces/actions';
 import {
   addFolderResultToSearch,
   addSearchFolders,
   cancelCollectionSearch,
   closeOpenCollectionModal,
   findCollectionsInFolders,
-  loadImportableFile,
+  loadImportableFiles,
   loadImportFiles,
-  loadImportUrl,
+  loadImportText,
   loadRecentCollections,
   openCollectionModal,
   openCollectionModalOnLastPage,
   openCollectionsFromModal,
   openDroppedItems,
+  openWorkspaceFromModal,
   pickCollectionFolders,
   pickSearchFolder,
   recentCollectionsChangedEvent,
   removeSearchFolder,
-  saveAutoOpenFolderPicker,
   saveSearchWholeComputer,
   scanMyComputer,
   switchToCollection
@@ -51,9 +52,10 @@ jest.mock('react-hot-toast', () => {
 jest.mock('utils/common/ipc', () => ({ callIpc: jest.fn() }));
 jest.mock('utils/importers/import-sources', () => ({
   readImportFiles: jest.fn(),
-  readImportUrl: jest.fn(),
-  readImportableFile: jest.fn()
+  readImportText: jest.fn(),
+  readImportableFiles: jest.fn()
 }));
+jest.mock('providers/ReduxStore/slices/workspaces/actions', () => ({ openWorkspaceAtPath: jest.fn() }));
 jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   browseDirectories: jest.fn(),
   browseDirectory: jest.fn(),
@@ -68,6 +70,7 @@ const START_SCAN = 'renderer:collection-scan:start';
 const CANCEL_SCAN = 'renderer:collection-scan:cancel';
 const SAVE_SEARCH_FOLDERS = 'renderer:save-search-folders';
 const SAVE_SEARCH_WHOLE_COMPUTER = 'renderer:save-search-whole-computer';
+const GET_HOME_PATH = 'renderer:get-home-path';
 
 const workspace = { uid: 'workspace-1', collections: [{ path: '/work/open' }, { path: '/work/open-too' }] };
 const openCollectionInRedux = {
@@ -185,50 +188,37 @@ describe('open collection modal actions', () => {
   });
 
   describe('openCollectionModal', () => {
-    it('opens on Choose folder and opens the folder picker', async () => {
-      pickerReturns(Promise.resolve([]));
+    it('opens on Choose folder without the folder picker', () => {
       const { store } = createStore();
 
       store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
+
+      expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER });
+      expect(browseDirectories).not.toHaveBeenCalled();
+    });
+
+    it('opens on Choose folder and opens the folder picker when asked to pick folders', async () => {
+      pickerReturns(Promise.resolve([]));
+      const { store } = createStore();
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
       await flushPromises();
 
       expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER });
       expect(browseDirectories).toHaveBeenCalledTimes(1);
-    });
-
-    it('leaves the folder picker closed when the setting is off', () => {
-      const { store } = createStore({ preferences: { openCollection: { autoOpenFolderPicker: false } } });
-
-      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
-
-      expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-      expect(browseDirectories).not.toHaveBeenCalled();
     });
 
     it('opens other pages without the folder picker', () => {
       const { store } = createStore();
 
-      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS, { pickFolders: true }));
 
       expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.RECENTS });
       expect(browseDirectories).not.toHaveBeenCalled();
     });
 
-    it('starts Choose folder afresh and picks again when it was showing found collections', async () => {
-      pickerReturns(Promise.resolve([]));
+    it('keeps the found collections when Choose folder is shown again', () => {
       const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.RECENTS, { ...closedModal.chooseFolder, result: listResult }) });
-
-      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
-      await flushPromises();
-
-      expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER });
-      expect(modalState(store).chooseFolder.result).toBeNull();
-      expect(browseDirectories).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps the found collections and leaves the folder picker closed while collections are opening', () => {
-      const chooseFolder = { ...closedModal.chooseFolder, result: listResult };
-      const { store } = createStore({ modal: { ...openOn(OPEN_COLLECTION_PAGE.RECENTS, chooseFolder), openingId: 'opening-1' } });
 
       store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
 
@@ -237,16 +227,59 @@ describe('open collection modal actions', () => {
       expect(browseDirectories).not.toHaveBeenCalled();
     });
 
-    it('starts Choose folder afresh instead of showing an earlier message', async () => {
+    it('opens the folder picker over the found collections and keeps them when the pick is cancelled', async () => {
       pickerReturns(Promise.resolve([]));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.RECENTS, { ...closedModal.chooseFolder, result: listResult }) });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
+      await flushPromises();
+
+      expect(browseDirectories).toHaveBeenCalledTimes(1);
+      expect(modalState(store).chooseFolder).toMatchObject({ status: 'idle', result: { ...listResult, note: null } });
+    });
+
+    it('leaves the folder picker closed while collections are opening', () => {
+      const chooseFolder = { ...closedModal.chooseFolder, result: listResult };
+      const { store } = createStore({ modal: { ...openOn(OPEN_COLLECTION_PAGE.RECENTS, chooseFolder), openingId: 'opening-1' } });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
+
+      expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
+      expect(browseDirectories).not.toHaveBeenCalled();
+    });
+
+    it('drops the note of an earlier message when Choose folder is shown again', () => {
       const messageResult = { id: 'search-0', type: 'message', note: { tone: 'info', text: 'notes isn’t a Bruno collection.' } };
       const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.RECENTS, { ...closedModal.chooseFolder, result: messageResult }) });
 
       store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
+
+      expect(modalState(store).chooseFolder.result).toEqual({ ...messageResult, note: null });
+      expect(browseDirectories).not.toHaveBeenCalled();
+    });
+
+    it('asks for the home folder on the first open and keeps it for the next ones', async () => {
+      callIpc.mockImplementation((channel) => Promise.resolve(channel === GET_HOME_PATH ? '/Users/me' : undefined));
+      const { store } = createStore();
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
+      await flushPromises();
+      store.dispatch(closeOpenCollectionModal());
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
       await flushPromises();
 
-      expect(modalState(store).chooseFolder.result).toBeNull();
-      expect(browseDirectories).toHaveBeenCalledTimes(1);
+      expect(modalState(store).homePath).toBe('/Users/me');
+      expect(callsTo(GET_HOME_PATH)).toHaveLength(1);
+    });
+
+    it('opens without the home folder when Bruno cannot read it', async () => {
+      callIpc.mockImplementation((channel) => (channel === GET_HOME_PATH ? Promise.reject(new Error('no home')) : Promise.resolve()));
+      const { store } = createStore();
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
+      await flushPromises();
+
+      expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.RECENTS, homePath: null });
     });
   });
 
@@ -259,15 +292,13 @@ describe('open collection modal actions', () => {
       return store;
     };
 
-    it('opens on the default page and opens the folder picker the first time', async () => {
-      pickerReturns(Promise.resolve([]));
+    it('opens on the default page the first time, without the folder picker', () => {
       const { store } = createStore();
 
       store.dispatch(openCollectionModalOnLastPage());
-      await flushPromises();
 
       expect(modalState(store)).toMatchObject({ isOpen: true, page: DEFAULT_OPEN_COLLECTION_PAGE });
-      expect(browseDirectories).toHaveBeenCalledTimes(1);
+      expect(browseDirectories).not.toHaveBeenCalled();
     });
 
     it('opens again on the menu page shown last and loads Recents without the folder picker', () => {
@@ -302,7 +333,6 @@ describe('open collection modal actions', () => {
 
     it('starts on the default page again once Bruno restarts', () => {
       showPagesAndClose(OPEN_COLLECTION_PAGE.RECENTS);
-      pickerReturns(Promise.resolve([]));
       const { store } = createStore();
 
       store.dispatch(openCollectionModalOnLastPage());
@@ -410,6 +440,24 @@ describe('open collection modal actions', () => {
 
       expect(toast.error).toHaveBeenCalledWith('Failed to open api. Unable to parse bruno.json');
       expect(modalState(store)).toMatchObject({ isOpen: true, chooseFolder: { status: 'idle', result: null } });
+    });
+
+    it('goes to Import and asks for the export files of a picked folder to be imported', async () => {
+      const exportFile = { path: '/work/exports/orders.postman_collection.json', name: 'orders.postman_collection.json', format: 'postman' };
+      const zipFile = { path: '/work/exports/orders.zip', name: 'orders.zip', format: 'zip' };
+      searchReturns(Promise.resolve(folderResult([{ path: '/work/exports', status: 'folder', collectionPaths: [], importableFiles: [exportFile, zipFile] }], [])));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
+
+      await store.dispatch(findCollectionsInFolders(['/work/exports']));
+
+      expect(modalState(store)).toMatchObject({
+        isOpen: true,
+        page: OPEN_COLLECTION_PAGE.IMPORT,
+        importRequest: { files: [exportFile] },
+        chooseFolder: { status: 'idle', searchId: null, result: null }
+      });
+      expect(toast).toHaveBeenCalledTimes(1);
+      expect(toast).toHaveBeenCalledWith('orders.zip wasn’t imported. Use Import file or URL to import it.');
     });
 
     it('brings back the last list when the next search is cancelled', () => {
@@ -603,19 +651,19 @@ describe('open collection modal actions', () => {
     });
 
     it('marks the page as loading while it reads', () => {
-      readImportUrl.mockReturnValue(new Promise(() => {}));
+      readImportText.mockReturnValue(new Promise(() => {}));
       const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
 
-      store.dispatch(loadImportUrl('https://example.com/spec.yaml'));
+      store.dispatch(loadImportText('https://example.com/spec.yaml'));
 
       expect(modalState(store).importLoadId).toEqual(expect.any(String));
     });
 
     it('shows why in a toast when it cannot be read, without the IPC prefix', async () => {
-      readImportUrl.mockRejectedValue(new Error('Error invoking remote method \'renderer:x\': Error: No such file'));
+      readImportText.mockRejectedValue(new Error('Error invoking remote method \'renderer:x\': Error: No such file'));
       const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
 
-      await expect(store.dispatch(loadImportUrl('https://example.com/spec.yaml'))).resolves.toBeNull();
+      await expect(store.dispatch(loadImportText('https://example.com/spec.yaml'))).resolves.toBeNull();
 
       expect(toast.error).toHaveBeenCalledWith('No such file');
       expect(modalState(store).importLoadId).toBeNull();
@@ -623,10 +671,10 @@ describe('open collection modal actions', () => {
 
     it('ignores a read that finishes after the page was left', async () => {
       const reading = deferred();
-      readImportUrl.mockReturnValue(reading.promise);
+      readImportText.mockReturnValue(reading.promise);
       const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
 
-      const loading = store.dispatch(loadImportUrl('https://example.com/spec.yaml'));
+      const loading = store.dispatch(loadImportText('https://example.com/spec.yaml'));
       store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
       reading.resolve(importData);
 
@@ -636,10 +684,10 @@ describe('open collection modal actions', () => {
 
     it('stays quiet about a failed read after the page was left', async () => {
       const reading = deferred();
-      readImportUrl.mockReturnValue(reading.promise);
+      readImportText.mockReturnValue(reading.promise);
       const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
 
-      const loading = store.dispatch(loadImportUrl('https://example.com/spec.yaml'));
+      const loading = store.dispatch(loadImportText('https://example.com/spec.yaml'));
       store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
       reading.reject(new Error('Nope'));
 
@@ -658,15 +706,25 @@ describe('open collection modal actions', () => {
       expect(modalState(store).chooseFolder).toMatchObject({ status: 'idle', searchId: null });
     });
 
-    it('shows the Import page before reading a file named in a note', async () => {
-      readImportableFile.mockResolvedValue(importData);
+    it('shows the Import page before reading files found in a folder', async () => {
+      readImportableFiles.mockResolvedValue(importData);
       const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
       const file = { path: '/work/openapi.yaml', name: 'openapi.yaml', format: 'openapi' };
 
-      await expect(store.dispatch(loadImportableFile(file))).resolves.toEqual(importData);
+      await expect(store.dispatch(loadImportableFiles([file]))).resolves.toEqual(importData);
 
-      expect(readImportableFile).toHaveBeenCalledWith(file);
+      expect(readImportableFiles).toHaveBeenCalledWith([file]);
       expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.IMPORT);
+    });
+
+    it('says which files found in a folder were skipped when it loads the rest', async () => {
+      const severalFiles = { type: 'multiple', filesData: [{ file: droppedFile, data: importData.rawData, type: 'openapi' }], skippedFileNames: ['notes.json'] };
+      readImportableFiles.mockResolvedValue(severalFiles);
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      await store.dispatch(loadImportableFiles([{ path: '/work/openapi.yaml', name: 'openapi.yaml' }, { path: '/work/notes.json', name: 'notes.json' }]));
+
+      expect(toast).toHaveBeenCalledWith('notes.json isn’t a valid collection, so it was skipped.');
     });
   });
 
@@ -733,6 +791,52 @@ describe('open collection modal actions', () => {
 
       expect(callIpc).not.toHaveBeenCalledWith(FIND_IN_FOLDERS, expect.anything());
       expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.RECENTS);
+    });
+  });
+
+  describe('openWorkspaceFromModal', () => {
+    const workspacePath = '/work/petstore';
+
+    it('opens the workspace, then closes the modal', async () => {
+      const opening = deferred();
+      openWorkspaceAtPath.mockReturnValue(() => opening.promise);
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
+
+      const finished = store.dispatch(openWorkspaceFromModal(workspacePath));
+      expect(modalState(store).openingId).toEqual(expect.any(String));
+      opening.resolve();
+      await finished;
+
+      expect(openWorkspaceAtPath).toHaveBeenCalledWith(workspacePath);
+      expect(modalState(store)).toMatchObject({ isOpen: false, openingId: null });
+    });
+
+    it('shows why the workspace could not be opened and keeps the modal open', async () => {
+      openWorkspaceAtPath.mockReturnValue(() => Promise.reject(new Error('Error invoking remote method \'renderer:open-workspace\': Error: Invalid workspace: workspace.yml is malformed')));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
+
+      await store.dispatch(openWorkspaceFromModal(workspacePath));
+
+      expect(toast.error).toHaveBeenCalledWith('Invalid workspace: workspace.yml is malformed');
+      expect(modalState(store)).toMatchObject({ isOpen: true, openingId: null });
+    });
+
+    it('falls back to a general message when the error says nothing', async () => {
+      openWorkspaceAtPath.mockReturnValue(() => Promise.reject(new Error('')));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
+
+      await store.dispatch(openWorkspaceFromModal(workspacePath));
+
+      expect(toast.error).toHaveBeenCalledWith('Could not open the workspace');
+    });
+
+    it('does nothing while something is already opening', async () => {
+      const { store } = createStore({ modal: { ...openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER), openingId: 'opening-1' } });
+
+      await store.dispatch(openWorkspaceFromModal(workspacePath));
+
+      expect(openWorkspaceAtPath).not.toHaveBeenCalled();
+      expect(modalState(store)).toMatchObject({ isOpen: true, openingId: 'opening-1' });
     });
   });
 
@@ -827,50 +931,6 @@ describe('open collection modal actions', () => {
 
       expect(toast.error).toHaveBeenCalledWith('An error occurred while opening the collections');
       expect(modalState(store)).toMatchObject({ isOpen: true, openingId: null });
-    });
-  });
-
-  describe('saveAutoOpenFolderPicker', () => {
-    beforeEach(() => {
-      window.ipcRenderer = { invoke: jest.fn().mockResolvedValue(undefined) };
-    });
-
-    afterEach(() => {
-      delete window.ipcRenderer;
-    });
-
-    it('shows the new setting at once and saves it with the other preferences', async () => {
-      const { store } = createStore({ preferences: { general: { defaultLocation: '/collections' } } });
-
-      await store.dispatch(saveAutoOpenFolderPicker(false));
-
-      const updated = { general: { defaultLocation: '/collections' }, openCollection: { autoOpenFolderPicker: false } };
-      expect(store.getState().app.preferences).toEqual(updated);
-      expect(window.ipcRenderer.invoke).toHaveBeenCalledWith('renderer:save-preferences', updated);
-    });
-
-    it('puts the setting back and says so when saving fails', async () => {
-      window.ipcRenderer.invoke.mockRejectedValue(new Error('disk full'));
-      const preferences = { openCollection: { autoOpenFolderPicker: true } };
-      const { store } = createStore({ preferences });
-
-      await store.dispatch(saveAutoOpenFolderPicker(false));
-
-      expect(store.getState().app.preferences).toEqual(preferences);
-      expect(toast.error).toHaveBeenCalledWith('Failed to save preferences');
-    });
-
-    it('keeps newer preferences when an older save fails', async () => {
-      const save = deferred();
-      window.ipcRenderer.invoke.mockReturnValue(save.promise);
-      const { store } = createStore();
-
-      const saving = store.dispatch(saveAutoOpenFolderPicker(false));
-      store.dispatch(updatePreferences({ display: { zoomPercentage: 120 } }));
-      save.reject(new Error('disk full'));
-      await saving;
-
-      expect(store.getState().app.preferences).toEqual({ display: { zoomPercentage: 120 } });
     });
   });
 
@@ -974,14 +1034,14 @@ describe('open collection modal actions', () => {
   describe('saveSearchWholeComputer', () => {
     it('shows the new setting at once and saves only that setting', async () => {
       const { store } = createStore({
-        preferences: { general: { defaultLocation: '/collections' }, openCollection: { autoOpenFolderPicker: false } }
+        preferences: { general: { defaultLocation: '/collections' }, openCollection: { searchFolders: ['/work'] } }
       });
 
       const saving = store.dispatch(saveSearchWholeComputer(true));
 
       expect(store.getState().app.preferences).toEqual({
         general: { defaultLocation: '/collections' },
-        openCollection: { autoOpenFolderPicker: false, searchWholeComputer: true }
+        openCollection: { searchFolders: ['/work'], searchWholeComputer: true }
       });
       await expect(saving).resolves.toBe(true);
       expect(callIpc).toHaveBeenCalledWith(SAVE_SEARCH_WHOLE_COMPUTER, true);

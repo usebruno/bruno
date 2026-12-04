@@ -18,7 +18,7 @@ const toAssertionOperator = (value) => {
   if (!value || value === 'equals') {
     return 'eq';
   }
-  if (value === 'not_equals') {
+  if (value === 'not_equals' || value === 'notEquals') {
     return 'neq';
   }
   if (value === 'regex') {

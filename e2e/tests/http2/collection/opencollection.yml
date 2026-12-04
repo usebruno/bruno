@@ -1,0 +1,39 @@
+opencollection: 1.0.0
+
+info:
+  name: http2-testbed
+  version: "1"
+config:
+  proxy:
+    inherit: false
+    config:
+      protocol: http
+      hostname: localhost
+      port: "3129"
+      auth:
+        username: bruno
+        password: proxypass
+      bypassProxy: localhost,127.0.0.1,[::1]
+  clientCertificates:
+    - domain: localhost:8446
+      type: pem
+      certificateFilePath: ../server/certs/client.crt
+      privateKeyFilePath: ../server/certs/client.key
+
+request:
+  variables:
+    - name: dual
+      value: https://localhost:8443
+    - name: mtls
+      value: https://localhost:8446
+    - name: limited
+      value: https://localhost:8447
+    - name: proxied
+      value: https://proxied.localhost:8443
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
+      - fixtures

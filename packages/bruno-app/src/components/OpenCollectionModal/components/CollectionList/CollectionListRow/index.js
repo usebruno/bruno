@@ -13,6 +13,7 @@ const keepTextUnselectedOnShiftClick = (event) => {
 
 const CollectionListRow = ({
   collection,
+  homePath,
   meta,
   isOpen,
   isSelected,
@@ -73,7 +74,7 @@ const CollectionListRow = ({
           {collection.name}
         </span>
         <span className="collection-list-row-path" title={collection.path} data-testid={`${testIdPrefix}-row-path`}>
-          {formatRowPath(collection.path, collection.name)}
+          {formatRowPath(collection.path, collection.name, homePath)}
         </span>
       </span>
       <span className="collection-list-row-end">
