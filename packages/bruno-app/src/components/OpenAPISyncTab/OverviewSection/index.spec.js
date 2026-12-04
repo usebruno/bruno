@@ -4,7 +4,7 @@ import { fireEvent } from '@testing-library/react';
 import { renderWithWorkspaceSpecs } from 'components/OpenAPISyncTab/testUtils';
 import OverviewSection from './index';
 
-const renderOverview = (syncConfig, drift = {}) => renderWithWorkspaceSpecs(
+const renderOverview = ({ autoCheck, autoCheckInterval, ...syncConfig } = {}, drift = {}) => renderWithWorkspaceSpecs(
   <OverviewSection
     collection={{
       uid: 'pets-api',
@@ -14,7 +14,9 @@ const renderOverview = (syncConfig, drift = {}) => renderWithWorkspaceSpecs(
     {...drift}
     onTabSelect={jest.fn()}
     onOpenSettings={jest.fn()}
-  />
+  />,
+  [],
+  { sourceStates: { 'pets-api': { status: 'approved', autoCheck: autoCheck !== false, autoCheckInterval: autoCheckInterval || 5 } } }
 );
 
 const renamedEndpointDrift = (conflictingFields) => {
