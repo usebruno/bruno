@@ -746,7 +746,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
       <div
         key={index}
         className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}
-        data-testid={`ai-sidebar-message-${msg.role}`}
+        data-testid="ai-sidebar-message"
         data-streaming={isStreaming ? 'true' : 'false'}
       >
         <div className="message-content">

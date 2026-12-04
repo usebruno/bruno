@@ -39,27 +39,27 @@ test.describe('AI chat prompt autofocus', () => {
     await test.step('Submit the prompt', async () => {
       await aiChat.sendButton().click();
     });
-    await test.step('AI response is complete', async () => {
+    await test.step('Verify that AI response is visible and completed', async () => {
       const reply = aiChat.assistantMessage().filter({ hasText: FIRST_REPLY });
       await expect(reply).toBeVisible();
       await expect(reply).toHaveAttribute('data-streaming', 'false');
     });
 
-    await test.step('Prompt input regains focus after the response', async () => {
+    await test.step('Verify that prompt input regains focus after the response', async () => {
       await expect(aiChat.promptInput()).toBeFocused();
     });
 
     await test.step('Type a follow-up without clicking', async () => {
       await page.keyboard.type('Follow up without clicking');
     });
-    await test.step('Follow-up text is in the prompt input', async () => {
+    await test.step('Verify that follow-up text is in the prompt input', async () => {
       await expect(aiChat.promptInput()).toHaveValue('Follow up without clicking');
     });
 
     await test.step('Submit the second prompt', async () => {
       await aiChat.sendButton().click();
     });
-    await test.step('Second response completes and prompt regains focus', async () => {
+    await test.step('Verify that second response completes and prompt regains focus', async () => {
       const reply = aiChat.assistantMessage().filter({ hasText: SECOND_REPLY });
       await expect(reply).toBeVisible();
       await expect(reply).toHaveAttribute('data-streaming', 'false');
