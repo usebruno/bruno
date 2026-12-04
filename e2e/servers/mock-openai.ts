@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'http';
 import { once } from 'events';
 
 /** Must match the baseURL in e2e/tests/ai-chat/init-user-data/preferences.json. */
-export const MOCK_OPENAI_PORT = 18923;
+export const MOCK_OPENAI_PORT = 18900;
 
 const drain = (req: IncomingMessage) =>
   new Promise<void>((resolve, reject) => {
