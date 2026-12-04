@@ -107,6 +107,26 @@ export const selectCollectionPaneTab = async (page: Page, tabName: string) => {
 };
 
 /**
+ * Set the collection's HTTP version (Settings > HTTP) and save it.
+ * @param page - The page object
+ * @param collectionName - The name of the collection
+ * @param label - The option label ('Inherit', 'Auto', 'HTTP/1.1' or 'HTTP/2')
+ */
+export const setCollectionHttpVersion = async (page: Page, collectionName: string, label: string) => {
+  await test.step(`Set the collection HTTP version to ${label}`, async () => {
+    const http = buildCollectionHttpLocators(page);
+    const tabs = buildRequestTabsLocators(page);
+    await openCollectionSettings(page, collectionName);
+    await selectCollectionPaneTab(page, 'http');
+    await http.versionTrigger().click();
+    await http.versionOption(label).click();
+    await expect(http.versionTrigger()).toContainText(label);
+    await http.saveBtn().click();
+    await expect(tabs.tabDraftIndicator(tabs.collectionSettingsTab())).toBeHidden();
+  });
+};
+
+/**
  * Set the collection's default request type preset and save it
  * @param page - The page object
  * @param collectionName - The name of the collection
