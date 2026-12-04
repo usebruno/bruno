@@ -16,8 +16,8 @@ const renderRow = (row) => {
   const onRemove = jest.fn();
   render(
     <ThemeProvider>
-      <LocationRow row={row} onRemove={onRemove} />
-      <button type="button">Add folder…</button>
+      <LocationRow row={row} homePath="/Users/me" onRemove={onRemove} />
+      <button type="button">Add folder</button>
     </ThemeProvider>
   );
   return { onRemove };
@@ -56,6 +56,12 @@ describe('LocationRow', () => {
     expect(label()).toHaveAttribute('title', '/Users/me/projects/api');
   });
 
+  it('shows an added folder in another person’s home folder by its full path', () => {
+    renderRow({ ...addedFolder, id: '/Users/sam/api', path: '/Users/sam/api', title: '/Users/sam/api' });
+
+    expect(label().textContent).toBe('/Users/sam/api');
+  });
+
   it.each([
     ['scanning', 0, 'Scanning…', false],
     ['done', 12, '12 found', false],
@@ -78,6 +84,6 @@ describe('LocationRow', () => {
     fireEvent.click(remove);
 
     expect(onRemove).toHaveBeenCalledWith('/Users/me/projects/api');
-    expect(screen.getByRole('button', { name: 'Add folder…' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Add folder' })).toHaveFocus();
   });
 });

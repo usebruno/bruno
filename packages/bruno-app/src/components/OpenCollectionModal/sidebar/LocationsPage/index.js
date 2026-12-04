@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons';
+import { IconAlertTriangle, IconInfoCircle, IconPlus } from '@tabler/icons';
 import ToggleSwitch from 'components/ToggleSwitch';
 import ToolHint from 'components/ToolHint';
 import { useTheme } from 'providers/Theme';
@@ -8,7 +8,7 @@ import {
   removeSearchFolder,
   saveSearchWholeComputer
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { selectSearchWholeComputer } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { selectHomePath, selectSearchWholeComputer } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { toLocationRows } from '../../utils/search-locations';
 import LocationRow from './LocationRow';
 import StyledWrapper from './StyledWrapper';
@@ -20,7 +20,8 @@ const LocationsPage = () => {
   const { theme } = useTheme();
   const { locations, error } = useSelector((state) => state.openCollectionModal.myComputer);
   const searchWholeComputer = useSelector(selectSearchWholeComputer);
-  const rows = toLocationRows(locations);
+  const homePath = useSelector(selectHomePath);
+  const rows = toLocationRows(locations, homePath);
 
   return (
     <StyledWrapper>
@@ -68,7 +69,7 @@ const LocationsPage = () => {
 
       <div className="locations-list" data-testid="locations-list">
         {rows.map((row) => (
-          <LocationRow key={row.id} row={row} onRemove={(folderPath) => dispatch(removeSearchFolder(folderPath))} />
+          <LocationRow key={row.id} row={row} homePath={homePath} onRemove={(folderPath) => dispatch(removeSearchFolder(folderPath))} />
         ))}
         {rows.length === 0 && (
           <div className="locations-empty" data-testid="locations-empty">
@@ -78,11 +79,12 @@ const LocationsPage = () => {
         <div className="locations-list-foot">
           <button
             type="button"
-            className="text-link hover:underline whitespace-nowrap"
+            className="inline-flex items-center gap-2.5 text-link hover:underline whitespace-nowrap"
             onClick={() => dispatch(pickSearchFolder())}
             data-testid="locations-add-folder"
           >
-            Add folder…
+            <IconPlus size={15} strokeWidth={1.6} aria-hidden="true" />
+            Add folder
           </button>
         </div>
       </div>
