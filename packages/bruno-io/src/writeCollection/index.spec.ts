@@ -220,6 +220,20 @@ describe('writeCollection methods', () => {
       expect(fs.existsSync(path.join(outputDir, 'Parent', 'Untitled Folder', `Get Users.${format}`))).toBe(true);
     });
 
+    it('writes sibling folders whose names resolve to the same directory to separate directories', async () => {
+      await write(collectionWith({
+        items: [
+          { type: 'folder', name: '...', root: { meta: { name: '...' } }, items: [httpItem({ name: 'First' })] },
+          { type: 'folder', name: 'Untitled Folder', root: { meta: { name: 'Untitled Folder' } }, items: [httpItem({ name: 'Second' })] }
+        ]
+      }));
+
+      expect(parseFolder(read('Untitled Folder', `folder.${format}`), { format })).toHaveProperty('meta.name', '...');
+      expect(parseFolder(read('Untitled Folder (1)', `folder.${format}`), { format })).toHaveProperty('meta.name', 'Untitled Folder');
+      expect(readRequest('Untitled Folder', `First.${format}`)).toHaveProperty('name', 'First');
+      expect(readRequest('Untitled Folder (1)', `Second.${format}`)).toHaveProperty('name', 'Second');
+    });
+
     it('writes request examples', async () => {
       await write(collectionWith({
         items: [
