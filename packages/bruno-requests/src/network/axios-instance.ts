@@ -130,6 +130,19 @@ const deleteHostHeader = (headers: any): void => {
   }
 };
 
+export const getZonedSourceUrl = (config: any): string => {
+  const rawUrl = config?.url;
+  if (typeof rawUrl !== 'string' || !config?.__ipv6ZonedOrigin) {
+    return rawUrl;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    return `${config.__ipv6ZonedOrigin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return rawUrl;
+  }
+};
+
 export const applyIpv6ZoneSupport = (config: any, rawUrl?: string): void => {
   if (!config) {
     return;
