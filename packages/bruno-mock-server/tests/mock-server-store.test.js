@@ -13,7 +13,8 @@ const {
   listMockResponses,
   listMockServers,
   saveMockResponse,
-  saveMockServer
+  saveMockServer,
+  setMockServerResponses
 } = require('../src/mock-server-store');
 const { matchesRules } = require('../src/mock-rule-matcher');
 
@@ -435,6 +436,28 @@ describe('mock-server-store', () => {
       expect(matchesRules(reloaded.rules, { body: { n: '1.0' } })).toBe(false);
     });
 
+    it('writes hand-authored docs back when synced responses replace the list', () => {
+      fs.writeFileSync(instance.pathname, [
+        'mockserver: "2.0.0"',
+        'info: { name: Dog API Mock, type: mock }',
+        'config: { port: 4001 }',
+        'routes:',
+        '  - info: { name: Get dog, type: http }',
+        '    http: { request: { method: GET, url: /dogs/:id }, response: { status: 200 } }',
+        '    docs: Hand-written notes',
+        ''
+      ].join('\n'), 'utf8');
+      invalidateMockServerFile(instance.pathname);
+      const [route] = listMockResponses(location);
+
+      setMockServerResponses(location, [{ ...route, response: { ...route.response, body: { type: 'json', content: '{"id": 3}' } } }]);
+      invalidateMockServerFile(instance.pathname);
+      const [reloaded] = listMockResponses(location);
+
+      expect(reloaded.response.body.content).toBe('{"id": 3}');
+      expect(reloaded.docs).toBe('Hand-written notes');
+    });
+
     it('rejects duplicate response names', () => {
       saveMockResponse(location, buildResponse('Get dogs'));
       expect(() => saveMockResponse(location, buildResponse('get dogs'))).toThrow(/already exists/);
@@ -510,6 +533,7 @@ describe('mock-server-store', () => {
 
       expect(() => saveMockResponse(location, createEmptyMockResponse('New'))).toThrow(/newer version of Bruno \(format 2\.4\.0\)/);
       expect(() => saveMockServer(workspacePath, { ...instance, port: 4041 })).toThrow(/newer version of Bruno/);
+      expect(() => setMockServerResponses(location, [createEmptyMockResponse('Synced')])).toThrow(/newer version of Bruno/);
       expect(fs.readFileSync(pathname, 'utf8')).toBe(NEWER);
       expect(listMockResponses(location)).toEqual([]);
       expect(listMockServers(workspacePath, 'workspace-1')[0].port).toBe(4040);

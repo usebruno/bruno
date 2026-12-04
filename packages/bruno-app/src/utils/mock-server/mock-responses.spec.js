@@ -25,7 +25,8 @@ import {
   MOCK_RESPONSE_NAME_MAX_LENGTH,
   resolveMockResponseCollection,
   resolveMockResponseEditorCollection,
-  syncMockResponsesFromExamples
+  syncMockResponsesFromExamples,
+  syncMockResponsesFromSpec
 } from './mock-responses';
 
 describe('mock-responses', () => {
@@ -465,6 +466,17 @@ describe('copyExampleToMockResponse', () => {
     expect(synced.docs).toBe('# Pet lookup\nReturns one pet.');
     expect(synced.uid).toBe('response-1');
     expect(synced.origin).toEqual(first.origin);
+  });
+
+  it('keeps saved docs when a spec re-sync replaces the response', () => {
+    const request = { method: 'GET', url: '/pets/:id' };
+    const existing = { uid: 'response-1', name: 'Get pet', request, response: { status: 200, body: { type: 'json', content: '{"id": 1}' } }, docs: 'Hand-written notes' };
+    const specResponse = { name: 'Get pet', request, response: { status: 200, body: { type: 'json', content: '{"id": 3}' } } };
+
+    const [synced] = syncMockResponsesFromSpec([existing], [specResponse]);
+
+    expect(synced.response.body.content).toBe('{"id": 3}');
+    expect(synced.docs).toBe('Hand-written notes');
   });
 
   it('does not duplicate a migrated route whose origin has only a request path when its unnamed example re-syncs', () => {
