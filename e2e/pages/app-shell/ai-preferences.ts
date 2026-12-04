@@ -38,7 +38,7 @@ export const buildAiPreferencesLocators = (page: Page) => ({
     customHeadersSection: () => page.getByTestId('ai-security-custom-headers'),
     customHeaderInput: () => page.getByTestId('ai-security-custom-header-input'),
     customHeader: (name: string) => page.getByTestId(`ai-security-custom-header-chip-${name}`)
-  }
+  },
   compatEndpoint: (endpointId: string) => ({
     header: () => page.getByTestId(`ai-endpoint-${endpointId}-header`),
     expandedHeader: () =>
