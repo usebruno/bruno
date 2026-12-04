@@ -201,6 +201,30 @@ export const setEnvironmentVariableValue = async (page: Page, name: string, valu
 };
 
 /**
+ * Set the description of an existing environment variable row. The row must already be on the
+ * active tab.
+ * @param page - The page object
+ * @param name - The name of the row to fill
+ * @param description - The description to type
+ * @returns void
+ */
+export const setEnvironmentVariableDescription = async (page: Page, name: string, description: string) => {
+  await test.step(`Set environment variable "${name}" description to "${description}"`, async () => {
+    const row = page.getByTestId(`env-var-row-${name}`).getByTestId(/^test-multiline-editor-\d+\.description$/);
+    const editor = row.locator('.CodeMirror').first();
+    await scrollEnvironmentTableTo(page, editor);
+    await editor.scrollIntoViewIfNeeded();
+    await editor.click({ position: { x: 5, y: 5 } });
+    // Synchronization only, gating the keystrokes below: confirms the click landed focus before typing.
+    await row.locator('.CodeMirror.CodeMirror-focused').waitFor({ state: 'visible' });
+    await page.keyboard.type(description);
+    // Synchronization only: confirms the keystrokes landed before the caller moves on. The typed
+    // content itself is the caller's outcome to assert, not this helper's.
+    await row.locator('.CodeMirror:not(.CodeMirror-empty)').waitFor({ state: 'visible' });
+  });
+};
+
+/**
  * Uncheck the enabled checkbox of an environment variable row. The row must already be on the
  * active tab.
  * @param page - The page object
