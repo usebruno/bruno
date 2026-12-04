@@ -32,7 +32,7 @@ export const startMockOpenAiServer = async (replies: string[]) => {
 
     if (req.method === 'GET' && url.includes('/models')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ data: [{ id: 'mock-chat' }] }));
+      res.end(JSON.stringify({ data: [{ id: 'mock-model-1.0' }] }));
       return;
     }
 
