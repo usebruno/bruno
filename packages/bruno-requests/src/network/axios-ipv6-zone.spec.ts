@@ -164,27 +164,16 @@ describe('IPv6 link-local zone identifier support (HTTP/1.1, redirects, HTTP/2)'
     expect(hasLiveSession({ origin: 'https://[fe80::1]:443', ipv6HostWithZone: 'fe80::1%eth1' })).toBe(false);
   });
 
-  it('handles CLI setupProxyAgents and preserves zone isolation across proxy and redirect flows', async () => {
-    const { setupProxyAgents } = require('../../../bruno-cli/src/utils/proxy-util');
-
+  it('reconstructs zoned source URL via getZonedSourceUrl and preserves zone isolation across redirect origin checks', () => {
     const reqConfig: any = {
-      url: 'http://[fe80::1%25eth1]:8080/api/status',
+      url: 'http://[fe80::1%25eth1]:8080/api/status?foo=1',
       headers: { Authorization: 'Bearer secret-token' }
     };
 
-    await setupProxyAgents({
-      requestConfig: reqConfig,
-      proxyMode: 'off',
-      httpsAgentRequestFields: { keepAlive: true }
-    });
-
-    // Original zoned URL is preserved for the Axios request interceptor
-    expect(reqConfig.url).toBe('http://[fe80::1%25eth1]:8080/api/status');
-
-    // Apply IPv6 zone support and verify same-zone vs cross-zone origin classification
     applyIpv6ZoneSupport(reqConfig);
-    expect(reqConfig.url).toBe('http://[fe80::1]:8080/api/status');
+    expect(reqConfig.url).toBe('http://[fe80::1]:8080/api/status?foo=1');
     expect(reqConfig.headers.Host).toBe('[fe80::1%25eth1]:8080');
+    expect(getZonedSourceUrl(reqConfig)).toBe('http://[fe80::1%25eth1]:8080/api/status?foo=1');
 
     const sameZoneTarget = resolveZonedRedirectUrl(reqConfig, '/api/next');
     expect(sameZoneTarget).toBe('http://[fe80::1%25eth1]:8080/api/next');

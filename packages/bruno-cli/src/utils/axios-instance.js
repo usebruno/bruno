@@ -204,9 +204,8 @@ function makeAxiosInstance({
 
           const requestConfig = createRedirectConfig(error, redirectUrl);
 
-          handleNtlmRedirect(requestConfig, error.config.url, redirectUrl, forwardAuthorizationHeader);
-
           const sourceOriginUrl = getZonedSourceUrl(error.config);
+          handleNtlmRedirect(requestConfig, sourceOriginUrl, redirectUrl, forwardAuthorizationHeader);
           if (!isSameOrigin(sourceOriginUrl, redirectUrl)) {
             /* AWS SigV4 signs a request for a specific host; re-signing after a cross-origin
             * redirect would send a freshly valid signature to an unrelated host, regardless of
