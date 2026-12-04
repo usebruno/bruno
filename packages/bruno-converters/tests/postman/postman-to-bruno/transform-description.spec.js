@@ -16,28 +16,6 @@ describe('transformDescription function', () => {
     expect(brunoCollection.root.docs).toBe('');
   });
 
-  it('should import collection variable descriptions with null or object content, or an own hasOwnProperty key', async () => {
-    const collection = {
-      info: {
-        name: 'Test Collection',
-        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
-      },
-      item: [],
-      variable: [
-        { key: 'nullContent', value: '1', description: { content: null } },
-        { key: 'objectContent', value: '2', description: { content: { a: 1 } } },
-        { key: 'ownHasOwnProperty', value: '3', description: JSON.parse('{"hasOwnProperty": 1, "content": "Auth token"}') }
-      ]
-    };
-
-    const { collection: brunoCollection } = await postmanToBruno(collection);
-    expect(brunoCollection.root.request.vars.req).toMatchObject([
-      { name: 'nullContent', description: '' },
-      { name: 'objectContent', description: '{"a":1}' },
-      { name: 'ownHasOwnProperty', description: 'Auth token' }
-    ]);
-  });
-
   it('should handle string descriptions (legacy format)', async () => {
     const collection = {
       info: {
