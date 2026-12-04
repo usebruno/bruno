@@ -1477,16 +1477,17 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         // Recursive function to parse the collection items and create files/folders
         const parseCollectionItems = async (items = [], currentPath) => {
-          const requestFilenames = new Set();
+          const claimedNames = new Set();
           await Promise.all(items.map(async (item) => {
             if (['http-request', 'graphql-request', 'grpc-request', 'ws-request'].includes(item.type)) {
-              const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), requestFilenames);
+              const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), claimedNames);
               const content = await stringifyRequestViaWorker(item, { format });
               const filePath = path.join(currentPath, sanitizedFilename);
               safeWriteFileSync(filePath, content);
             }
             if (item.type === 'folder') {
-              const sanitizedFolderName = sanitizeName(item?.filename || item?.name);
+              // A name like `...` sanitizes to '', which would join to currentPath and merge the folder into its parent
+              const sanitizedFolderName = claimUniqueFilename(sanitizeName(item?.filename || item?.name) || 'Untitled Folder', claimedNames);
               const folderPath = path.join(currentPath, sanitizedFolderName);
               fs.mkdirSync(folderPath, { recursive: true });
 

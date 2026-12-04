@@ -200,6 +200,26 @@ describe('writeCollection methods', () => {
       expect(fs.readdirSync(path.join(outputDir, 'Bare'))).toEqual([`Get Users.${format}`]);
     });
 
+    it('keeps a folder whose name sanitizes to nothing inside its own directory', async () => {
+      await write(collectionWith({
+        items: [{
+          type: 'folder',
+          name: 'Parent',
+          root: { meta: { name: 'Parent' } },
+          items: [{
+            type: 'folder',
+            name: '...',
+            root: { meta: { name: '...' } },
+            items: [httpItem()]
+          }]
+        }]
+      }));
+
+      expect(parseFolder(read('Parent', `folder.${format}`), { format })).toHaveProperty('meta.name', 'Parent');
+      expect(parseFolder(read('Parent', 'Untitled Folder', `folder.${format}`), { format })).toHaveProperty('meta.name', '...');
+      expect(fs.existsSync(path.join(outputDir, 'Parent', 'Untitled Folder', `Get Users.${format}`))).toBe(true);
+    });
+
     it('writes request examples', async () => {
       await write(collectionWith({
         items: [
