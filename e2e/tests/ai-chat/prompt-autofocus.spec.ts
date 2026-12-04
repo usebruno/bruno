@@ -42,7 +42,7 @@ test.describe('AI chat prompt autofocus', () => {
     await test.step('Submit the prompt', async () => {
       await chat.sendButton().click();
     });
-    await test.step('AI response is complete', async () => {
+    await test.step('Verify that AI response is visible and completed', async () => {
       const reply = chat.assistantMessage().filter({ hasText: FIRST_REPLY });
       await expect(reply).toBeVisible();
       await expect(reply).toHaveAttribute('data-streaming', 'false');
