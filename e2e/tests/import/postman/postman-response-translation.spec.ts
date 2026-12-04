@@ -1,100 +1,63 @@
-import { test, expect } from '../../../playwright';
-import translateCode from '../../../../packages/bruno-converters/src/utils/postman-to-bruno-translator';
+import * as path from 'node:path';
+import { test, expect, type Page } from '../../../playwright';
+import { buildCommonLocators, closeAllCollections, importCollection, readScriptContent } from '../../../pages';
 
-test.describe('Postman response translation', () => {
-  test('TC-1462: Verify Status Code & Assertion Variants Under Data-Driven Execution (pm.response.to.be.success)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.success;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.be.within(200, 299)');
+const collectionFile = path.resolve(__dirname, 'fixtures', 'postman-status-assertions.json');
+const collectionName = 'Postman Status Assertions';
+
+const importAndReadScript = async (page: Page, destination: string, requestName: string) => {
+  const { sidebar } = buildCommonLocators(page);
+  await importCollection(page, collectionFile, destination, { expectedCollectionName: collectionName });
+  await sidebar.request(requestName).click();
+  return readScriptContent(page, 'post-response');
+};
+
+test.describe('Postman response status assertions', () => {
+  test.afterEach(async ({ page }) => {
+    await closeAllCollections(page);
   });
 
-  test('TC-1462: Verify Status Code & Assertion Variants Under Data-Driven Execution (pm.response.to.be.redirection)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.redirection;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.be.within(300, 399)');
+  test('TC-1459: Verify New Positive Status Assertions', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
+    const script = await importAndReadScript(page, await createTmpDir(), 'Positive status assertions');
+
+    expect(script).toBe([
+      'expect(res.getStatus()).to.be.within(100, 199);',
+      'expect(res.getStatus()).to.equal(202);',
+      'expect(res.getStatus()).to.equal(400);',
+      'expect(res.getStatus()).to.equal(401);',
+      'expect(res.getStatus()).to.equal(403);',
+      'expect(res.getStatus()).to.equal(404);',
+      'expect(res.getStatus()).to.equal(429);',
+      'expect(res.getBody()).to.not.equal(undefined);'
+    ].join('\n'));
   });
 
-  test('TC-1459: Verify New Positive Status Assertions (pm.response.to.be.info)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.info;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.be.within(100, 199)');
+  test('TC-1460: Verify Negated .not.be Status Assertions', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
+    const script = await importAndReadScript(page, await createTmpDir(), 'Negated status assertions');
+
+    expect(script).toBe([
+      'expect(res.getStatus()).to.not.be.within(200, 299);',
+      'expect(res.getStatus()).to.not.be.at.least(400);',
+      'expect(res.getStatus()).to.not.be.within(500, 599);'
+    ].join('\n'));
   });
 
-  test('TC-1459: Verify New Positive Status Assertions (pm.response.to.be.accepted)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.accepted;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.equal(202)');
+  test('TC-1461: Verify Negated .not.have Assertions (Headers & Body)', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
+    const script = await importAndReadScript(page, await createTmpDir(), 'Negated status header and body assertions');
+
+    expect(script).toBe([
+      'expect(res.getStatus()).to.not.equal(404);',
+      'expect(res.getHeaders()).to.not.have.property("X-Error".toLowerCase());',
+      'expect(res.getBody()).to.not.equal("error");'
+    ].join('\n'));
   });
 
-  test('TC-1459: Verify New Positive Status Assertions (pm.response.to.be.badRequest)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.badRequest;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.equal(400)');
-  });
+  test('TC-1462: Verify Status Code & Assertion Variants Under Data-Driven Execution', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
+    const script = await importAndReadScript(page, await createTmpDir(), 'Success and redirection assertions');
 
-  test('TC-1459: Verify New Positive Status Assertions (pm.response.to.be.unauthorized)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.unauthorized;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.equal(401)');
-  });
-
-  test('TC-1459: Verify New Positive Status Assertions (pm.response.to.be.forbidden)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.forbidden;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.equal(403)');
-  });
-
-  test('TC-1459: Verify New Positive Status Assertions (pm.response.to.be.notFound)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.notFound;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.equal(404)');
-  });
-
-  test('TC-1459: Verify New Positive Status Assertions (pm.response.to.be.rateLimited)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.rateLimited;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.equal(429)');
-  });
-
-  test('TC-1459: Verify New Positive Status Assertions (pm.response.to.be.withBody)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.be.withBody;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toBe('expect(res.getBody()).to.not.equal(undefined);');
-  });
-
-  test('TC-1460: Verify Negated .not.be Status Assertions (pm.response.to.not.be.ok)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.not.be.ok;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.not.be.within(200, 299)');
-  });
-
-  test('TC-1460: Verify Negated .not.be Status Assertions (pm.response.to.not.be.serverError)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.not.be.serverError;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.not.be.within(500, 599)');
-  });
-
-  test('TC-1460: Verify Negated .not.be Status Assertions (pm.response.to.not.be.error)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.not.be.error;';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toContain('expect(res.getStatus()).to.not.be.at.least(400)');
-  });
-
-  test('TC-1461: Verify Negated .not.have Assertions (Headers & Body) (pm.response.to.not.have.status)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.not.have.status(404);';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toBe('expect(res.getStatus()).to.not.equal(404);');
-  });
-
-  test('TC-1461: Verify Negated .not.have Assertions (Headers & Body) (pm.response.to.not.have.header)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.not.have.header("X-Error");';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toBe('expect(res.getHeaders()).to.not.have.property("X-Error".toLowerCase());');
-  });
-
-  test('TC-1461: Verify Negated .not.have Assertions (Headers & Body) (pm.response.to.not.have.body)', { tag: '@sanity' }, () => {
-    const code = 'pm.response.to.not.have.body("error");';
-    const translatedCode = translateCode(code);
-    expect(translatedCode).toBe('expect(res.getBody()).to.not.equal("error");');
+    expect(script).toBe([
+      'expect(res.getStatus()).to.be.within(200, 299);',
+      'expect(res.getStatus()).to.be.within(300, 399);'
+    ].join('\n'));
   });
 });
