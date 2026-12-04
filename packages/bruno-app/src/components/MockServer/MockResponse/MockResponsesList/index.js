@@ -3,14 +3,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
 import {
   createMockResponse,
-  deleteMockResponse,
   loadMockResponses,
   loadMockResponsesFromSpec,
   saveMockResponse,
   syncMockResponsesFromExamples
 } from 'providers/ReduxStore/slices/mock-server/index';
-import { closeTabs, updateTabMeta } from 'providers/ReduxStore/slices/tabs';
-import { removeMockResponseEditor } from 'providers/ReduxStore/slices/collections';
+import { updateTabMeta } from 'providers/ReduxStore/slices/tabs';
 import {
   buildMockServerTryUrl,
   collectCollectionExamples,
@@ -25,6 +23,7 @@ import { openMockResponseTab, resolveInstanceSpec } from 'utils/mock-server/mock
 import { IconCopy, IconPlus, IconServer2, IconTrash } from '@tabler/icons';
 import CreateMockResponseModal from '../CreateMockResponseModal';
 import MockConfirmModal from 'components/MockServer/MockConfirmModal';
+import DeleteMockResponseModal from '../DeleteMockResponseModal';
 import MockSearchInput from 'components/MockServer/MockSearchInput';
 import Button from 'ui/Button';
 import ActionIcon from 'ui/ActionIcon';
@@ -35,7 +34,6 @@ const MockResponsesList = ({ instance, collection }) => {
   const dispatch = useDispatch();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [deletingResponse, setDeletingResponse] = useState(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -174,7 +172,7 @@ const MockResponsesList = ({ instance, collection }) => {
     try {
       const { responses: currentResponses } = await dispatch(loadMockResponses(location)).unwrap();
       const { responses: specResponses } = await dispatch(loadMockResponsesFromSpec({
-        workspacePath: location.workspacePath,
+        ...location,
         specPath: spec.pathname
       })).unwrap();
 
@@ -191,29 +189,6 @@ const MockResponsesList = ({ instance, collection }) => {
       toast.error(err.message || 'Failed to sync mock responses with spec');
     } finally {
       setIsSyncingSpec(false);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deletingResponse) {
-      return;
-    }
-
-    setIsDeleting(true);
-    try {
-      await dispatch(deleteMockResponse({
-        ...location,
-        responseUid: deletingResponse.uid
-      })).unwrap();
-
-      dispatch(closeTabs({ tabUids: [deletingResponse.uid] }));
-      dispatch(removeMockResponseEditor({ responseUid: deletingResponse.uid }));
-      setDeletingResponse(null);
-      toast.success('Mock response deleted');
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete mock response');
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -234,24 +209,11 @@ const MockResponsesList = ({ instance, collection }) => {
   return (
     <StyledWrapper>
       {deletingResponse ? (
-        <MockConfirmModal
-          title="Delete Mock Response"
-          confirmText={isDeleting ? 'Deleting...' : 'Delete'}
-          confirmDisabled={isDeleting}
-          confirmButtonColor="danger"
-          dataTestId="delete-mock-response-modal"
-          onClose={() => {
-            if (!isDeleting) {
-              setDeletingResponse(null);
-            }
-          }}
-          onConfirm={handleConfirmDelete}
-        >
-          Are you sure you want to delete the mock response
-          {' '}
-          <span className="font-medium">{deletingResponse?.name}</span>
-          ?
-        </MockConfirmModal>
+        <DeleteMockResponseModal
+          location={location}
+          response={deletingResponse}
+          onClose={() => setDeletingResponse(null)}
+        />
       ) : null}
 
       {showSyncModal ? (
