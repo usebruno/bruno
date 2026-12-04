@@ -23,7 +23,7 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
       "serviceAccountsEnabled": true,
-      "implicitFlowEnabled": false,
+      "implicitFlowEnabled": true,
       "fullScopeAllowed": true,
       "rootUrl": "${authBaseUrl}",
       "baseUrl": "/realms/bruno/account/",
