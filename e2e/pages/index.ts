@@ -9,6 +9,7 @@ export * from './runner';
 
 // app-shell
 export * from './app-shell/ai-preferences';
+export * from './app-shell/devtools';
 export * from './app-shell/preferences';
 export * from './app-shell/tabs';
 export * from './app-shell/unsaved-changes-modal';
