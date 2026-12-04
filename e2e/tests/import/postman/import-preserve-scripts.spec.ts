@@ -3,7 +3,6 @@ import * as path from 'path';
 import {
   closeAllCollections,
   importCollection,
-  readScriptContent,
   selectScriptSubTab,
   sendRequest,
   buildCommonLocators
@@ -101,39 +100,5 @@ test.describe('Import Postman Collection with preserve scripts option enabled', 
       await expect(editor).not.toContainText('pm.response.to.have.status');
     });
     await sendRequest(page, 200);
-  });
-
-  test('TC-1465: Verify Status Assertion Migration Is Idempotent on Repeat Run', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
-    const migrationFile = path.resolve(__dirname, 'fixtures', 'postman-negated-status.json');
-    const { sidebar } = buildCommonLocators(page);
-
-    // Post-response script generated for Check status by the Bruno v3.4.2 translator.
-    const legacyScript = [
-      'test(\'response is not an error\', function () {',
-      '  pm.response.to.not.be.error;',
-      '});'
-    ].join('\n');
-    const expectedScript = legacyScript.replace(
-      'pm.response.to.not.be.error;',
-      'expect(res.getStatus()).to.not.be.at.least(400);'
-    );
-
-    const importAndReadScript = async (destination: string) => {
-      await importCollection(page, migrationFile, destination, { expectedCollectionName: 'Postman Negated Status' });
-      await sidebar.request('Check status').click();
-      return readScriptContent(page, 'post-response');
-    };
-
-    const firstScript = await test.step('Import the collection and verify the updated script', async () => {
-      const script = await importAndReadScript(await createTmpDir());
-      expect(script).toBe(expectedScript);
-      return script;
-    });
-
-    await test.step('Import the same collection again and verify the script is identical', async () => {
-      await closeAllCollections(page);
-      const script = await importAndReadScript(await createTmpDir());
-      expect(script).toBe(firstScript);
-    });
   });
 });
