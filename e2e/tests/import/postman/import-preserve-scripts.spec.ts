@@ -103,7 +103,7 @@ test.describe('Import Postman Collection with preserve scripts option enabled', 
     await sendRequest(page, 200);
   });
 
-  test('TC-1465: Migration Logic Versioning (Idempotency)', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
+  test('TC-1465: Verify Status Assertion Migration Is Idempotent on Repeat Run', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const migrationFile = path.resolve(__dirname, 'fixtures', 'postman-negated-status.json');
     const { sidebar } = buildCommonLocators(page);
 
