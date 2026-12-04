@@ -3859,18 +3859,6 @@ export const fetchBranchesForRepositoryUrl = (url) => (dispatch, getState) => {
   return ipcRenderer.invoke('renderer:list-remote-branches-for-url', { url });
 };
 
-export const scanForBrunoFiles = (dir) => (dispatch, getState) => {
-  const { ipcRenderer } = window;
-  return new Promise((resolve, reject) => {
-    ipcRenderer
-      .invoke('renderer:scan-for-bruno-files', dir)
-      .then(resolve)
-      .catch((err) => {
-        reject();
-      });
-  });
-};
-
 const UNREADABLE_FOLDER_STATUSES = ['not-found', 'no-access', 'not-a-folder', 'unreadable'];
 
 export const findCollectionsInClonedRepository = (dir) => async () => {
