@@ -70,6 +70,7 @@ You can explore our [paid versions](https://www.usebruno.com/pricing) to see if 
 - [Trademark](#trademark)
 - [Contribute 👩‍💻🧑‍💻](#contribute-%E2%80%8D%E2%80%8D)
 - [Authors](#authors)
+- [Thanks 🙏](#thanks-)
 - [License 📄](#license-)
 
 ## Installation
@@ -219,6 +220,17 @@ Even if you are not able to make contributions via code, please don't hesitate t
         <img src="https://contrib.rocks/image?repo=usebruno/bruno" />
     </a>
 </div>
+
+## Thanks 🙏
+
+Bruno's code reviews are supported by [CodeRabbit](https://www.coderabbit.ai/?utm_source=bruno&utm_medium=github&utm_content=readme).
+
+<a href="https://www.coderabbit.ai/?utm_source=bruno&utm_medium=github&utm_content=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.coderabbit.ai/content/assets/white-typemark.svg">
+    <img alt="CodeRabbit" src="https://www.coderabbit.ai/content/assets/orange-typemark.svg" width="140">
+  </picture>
+</a>
 
 ## License 📄
 
