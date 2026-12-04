@@ -1,0 +1,44 @@
+/**
+ * Flattens SDK, network and process errors into a plain object that survives IPC.
+ * A plain object with a message of its own has been flattened already and is returned as it is.
+ */
+export interface McpError {
+  message: string;
+  code?: string | number;
+  status?: number;
+  data?: unknown;
+  exitCode?: number;
+  stderr?: string;
+}
+
+// What is read from whatever was thrown.
+interface ThrownError {
+  name?: string;
+  message?: string;
+  code?: string | number;
+  data?: unknown;
+}
+
+export const toMcpError = (error: unknown): McpError => {
+  // Read from the tag, not `instanceof`: errors raised by child processes can come from another JavaScript realm.
+  const tag = Object.prototype.toString.call(error);
+  if (tag === '[object Object]' && Object.prototype.hasOwnProperty.call(error, 'message')) return error as McpError;
+
+  const thrown = error as ThrownError | null | undefined;
+  // The numeric code of a DOMException is a legacy one; its name says what happened.
+  const code = tag === '[object DOMException]' ? thrown?.name : thrown?.code;
+
+  // An error from the server has a numeric JSON-RPC code, and its data is the server's own. Otherwise
+  // the data is what the SDK knows of an HTTP response.
+  const isServerError = typeof code === 'number';
+  const response = thrown?.data as { status?: number; text?: unknown } | undefined;
+  const details = {
+    message: thrown?.message || String(error),
+    code,
+    status: isServerError ? undefined : response?.status,
+    data: isServerError ? thrown?.data : response?.text ?? thrown?.data
+  };
+
+  const present = Object.entries(details).filter(([, value]) => value !== undefined && value !== null);
+  return Object.fromEntries(present) as unknown as McpError;
+};
