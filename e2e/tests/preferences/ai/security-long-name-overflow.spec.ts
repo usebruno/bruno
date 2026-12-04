@@ -20,7 +20,7 @@ test.describe('AI Security custom redaction', () => {
 
       await openAiPreferences(page, 'security');
 
-      await test.step('Security pane shows custom redacted headers', async () => {
+      await test.step('Verify security pane shows custom redacted headers', async () => {
         await expect(ai.security.pane()).toBeVisible();
         await expect(ai.security.customHeadersSection()).toBeVisible();
       });
@@ -29,7 +29,7 @@ test.describe('AI Security custom redaction', () => {
         await addCustomRedactedHeader(page, LONG_NAME_TOKEN);
       });
 
-      await test.step('Long name token stays within the custom headers section', async () => {
+      await test.step('Verify long name token stays within the custom headers section', async () => {
         const input = ai.security.customHeader(LONG_NAME_TOKEN);
         await expect(input).toBeVisible();
         await expect(input).toContainText(LONG_NAME_TOKEN);
