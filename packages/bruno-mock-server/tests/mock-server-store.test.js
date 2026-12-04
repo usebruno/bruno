@@ -15,6 +15,7 @@ const {
   saveMockResponse,
   saveMockServer
 } = require('../src/mock-server-store');
+const { matchesRules } = require('../src/mock-rule-matcher');
 
 describe('mock-server-store', () => {
   let workspacePath;
@@ -359,6 +360,79 @@ describe('mock-server-store', () => {
         ['Same', '/a', first.uid],
         ['Renamed', '/b', second.uid]
       ]);
+    });
+
+    describe('routes that share a name', () => {
+      const writeRoutes = (routes) => {
+        fs.writeFileSync(instance.pathname, [
+          'mockserver: "2.0.0"',
+          'info: { name: Dog API Mock, type: mock }',
+          'config: { port: 4001 }',
+          'routes:',
+          ...routes.flatMap(([name, url]) => [
+            `  - info: { name: ${name}, type: http }`,
+            `    http: { request: { method: GET, url: ${url} }, response: { status: 200 } }`
+          ]),
+          ''
+        ].join('\n'), 'utf8');
+        invalidateMockServerFile(instance.pathname);
+      };
+
+      const reload = () => {
+        invalidateMockServerFile(instance.pathname);
+        return listMockResponses(location).map((route) => [route.name, route.request.url, route.uid]);
+      };
+
+      it('moves the uid of the renamed second occurrence, so a later same-named route gets its own uid', () => {
+        writeRoutes([['Same', '/a'], ['Same', '/b']]);
+        const [first, second] = listMockResponses(location);
+
+        saveMockResponse(location, { ...second, name: 'Renamed' });
+        // Someone adds another "Same" route to the file by hand; it becomes occurrence 2 again.
+        writeRoutes([['Same', '/a'], ['Renamed', '/b'], ['Same', '/c']]);
+        const reloaded = reload();
+
+        expect(reloaded.slice(0, 2)).toEqual([['Same', '/a', first.uid], ['Renamed', '/b', second.uid]]);
+        expect(new Set(reloaded.map(([, , uid]) => uid)).size).toBe(3);
+      });
+
+      it('keeps the second occurrence on its uid when the first occurrence is renamed', () => {
+        writeRoutes([['Same', '/a'], ['Same', '/b']]);
+        const [first, second] = listMockResponses(location);
+
+        saveMockResponse(location, { ...first, name: 'Renamed' });
+
+        expect(reload()).toEqual([['Renamed', '/a', first.uid], ['Same', '/b', second.uid]]);
+      });
+    });
+
+    it.each([
+      ['a notEquals rule', 'notEquals', 'notEquals'],
+      ['a migrated v1 not_equals rule', 'not_equals', 'notEquals']
+    ])('saves %s as text inequality and still matches it as text', (_label, operator, savedOperator) => {
+      fs.writeFileSync(instance.pathname, [
+        'info: { name: Dog API Mock, type: mock }',
+        'mock: { port: 4001 }',
+        'routes:',
+        '  - name: Not one',
+        '    request: { method: POST, url: /dogs }',
+        '    rules:',
+        `      conditions: [{ target: body, key: $.n, operator: ${operator}, value: "1.0" }]`,
+        ''
+      ].join('\n'), 'utf8');
+      invalidateMockServerFile(instance.pathname);
+
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, response: { ...route.response, status: 201 } });
+
+      expect(fs.readFileSync(instance.pathname, 'utf8')).toContain(`operator: ${savedOperator}\n`);
+
+      invalidateMockServerFile(instance.pathname);
+      const [reloaded] = listMockResponses(location);
+      // Text inequality: the number 1 reads as "1", which differs from "1.0"; a typed `neq` coerces "1.0" to 1 and calls them equal.
+      expect(matchesRules(reloaded.rules, { body: { n: 1 } })).toBe(true);
+      expect(matchesRules({ ...reloaded.rules, conditions: [{ ...reloaded.rules.conditions[0], operator: 'neq' }] }, { body: { n: 1 } })).toBe(false);
+      expect(matchesRules(reloaded.rules, { body: { n: '1.0' } })).toBe(false);
     });
 
     it('rejects duplicate response names', () => {

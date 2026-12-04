@@ -40,10 +40,33 @@ const resolveRouteUid = (pathname, nameKey) => {
   const uidMap = getRouteUidMap(pathname);
 
   if (!uidMap.has(nameKey)) {
-    uidMap.set(nameKey, generateUidBasedOnHash(`${pathname}::route::${nameKey}`));
+    // A renamed route keeps the uid hashed from its old name; salt so a new route under that old name can't reuse it.
+    const taken = new Set(uidMap.values());
+    let uid = generateUidBasedOnHash(`${pathname}::route::${nameKey}`);
+    for (let salt = 1; taken.has(uid); salt += 1) {
+      uid = generateUidBasedOnHash(`${pathname}::route::${nameKey}::${salt}`);
+    }
+    uidMap.set(nameKey, uid);
   }
 
   return uidMap.get(nameKey);
+};
+
+// Re-points every name→uid entry of a file at the routes as they now stand, so
+// same-named routes keep their uids after one of them is renamed.
+const syncRouteUidMap = (pathname, routes) => {
+  const uidMap = getRouteUidMap(pathname);
+  const occurrences = new Map();
+
+  uidMap.clear();
+  for (const route of routes) {
+    const normalized = (route.name || '').trim().toLowerCase();
+    const occurrence = (occurrences.get(normalized) || 0) + 1;
+    occurrences.set(normalized, occurrence);
+    if (route.uid) {
+      uidMap.set(routeNameKey(route.name, occurrence), route.uid);
+    }
+  }
 };
 
 // Assigns uids to a routes array, keeping uids passed in by callers and
@@ -395,16 +418,14 @@ const saveMockResponse = (location, response) => {
   let nextResponse;
 
   if (index >= 0) {
-    // A rename keeps the uid — move the name→uid mapping so re-reads of the file
-    // hydrate the renamed route with the same uid this session.
-    if (normalizedName && normalizedName !== currentName) {
-      const uidMap = getRouteUidMap(entry.pathname);
-      uidMap.delete(routeNameKey(routes[index].name, 1));
-      uidMap.set(routeNameKey(response.name, 1), response.uid);
-    }
-
     nextResponse = { ...response };
     routes[index] = nextResponse;
+
+    // A rename keeps the uid — re-map names so re-reads of the file hydrate every
+    // route, including other occurrences of the old name, with the same uid this session.
+    if (normalizedName && normalizedName !== currentName) {
+      syncRouteUidMap(entry.pathname, routes);
+    }
   } else {
     nextResponse = {
       ...response,

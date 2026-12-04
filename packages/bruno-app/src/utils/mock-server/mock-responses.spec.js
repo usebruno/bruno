@@ -453,6 +453,35 @@ describe('copyExampleToMockResponse', () => {
     expect(synced[0].response.body.content).toBe('{"id": 2}');
     expect(synced[0].rules).toEqual(existing.rules);
   });
+
+  it('keeps saved docs and other fields the example does not carry when a re-sync updates the body', () => {
+    const [first] = syncMockResponsesFromExamples([], [{ item: parentRequest, example }]);
+    const existing = { ...first, uid: 'response-1', docs: '# Pet lookup\nReturns one pet.' };
+
+    const changedExample = { ...example, response: { status: 200, body: { type: 'json', content: '{"id": 2}' } } };
+    const [synced] = syncMockResponsesFromExamples([existing], [{ item: parentRequest, example: changedExample }]);
+
+    expect(synced.response.body.content).toBe('{"id": 2}');
+    expect(synced.docs).toBe('# Pet lookup\nReturns one pet.');
+    expect(synced.uid).toBe('response-1');
+    expect(synced.origin).toEqual(first.origin);
+  });
+
+  it('does not duplicate a migrated route whose origin has only a request path when its unnamed example re-syncs', () => {
+    const unnamedExample = { ...example, name: '' };
+    // What a v1 `copiedFrom: { requestPath }` (no example name) migrates to.
+    const migrated = {
+      ...copyExampleToMockResponse(unnamedExample, parentRequest),
+      uid: 'migrated-1',
+      name: 'Pet lookup',
+      origin: { type: 'opencollection', request: parentRequest.pathname }
+    };
+
+    const synced = syncMockResponsesFromExamples([migrated], [{ item: parentRequest, example: unnamedExample }]);
+
+    expect(synced).toHaveLength(1);
+    expect(synced[0].uid).toBe('migrated-1');
+  });
 });
 
 describe('buildMockRouteTable', () => {

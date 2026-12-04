@@ -80,7 +80,9 @@ const mergeMockResponsesByRouteKey = (existingResponses = [], nextResponses = []
 
     if (existingIndex !== undefined) {
       const existing = responses[existingIndex];
+      // Start from the saved route so fields the source doesn't carry (docs, …) survive a re-sync.
       responses[existingIndex] = {
+        ...existing,
         ...nextResponse,
         uid: existing.uid,
         name: keepExistingName ? existing.name : nextResponse.name,
