@@ -1260,6 +1260,7 @@ export const collectionsSlice = createSlice({
 
             // once found, remove it - trying our best here to accommodate duplicate query params
             if (existingQueryParam) {
+              urlQueryParam.description = existingQueryParam.description;
               enabledQueryParams = filter(enabledQueryParams, (p) => p?.uid !== existingQueryParam?.uid);
             }
           });

@@ -1,3 +1,7 @@
+jest.mock('nanoid', () => ({
+  customAlphabet: () => () => 'mock-uid'
+}));
+
 import { collectionsSlice } from './index';
 
 const {
@@ -12,7 +16,8 @@ const {
   clearSidebarSelection,
   setLastClickedSidebarUid,
   collapseItem,
-  expandItem
+  expandItem,
+  requestUrlChanged
 } = collectionsSlice.actions;
 const reducer = collectionsSlice.reducer;
 
@@ -292,5 +297,36 @@ describe('updateVar — dataType is only changed when the caller says so', () =>
     const vars = reqVarsAfter({ uid: 'v1', name: 'count', value: 'true', enabled: true, dataType: 'boolean' });
 
     expect(vars[0]).toMatchObject({ value: 'true', dataType: 'boolean' });
+  });
+});
+
+describe('requestUrlChanged — keeps query param descriptions', () => {
+  const itemWithDescribedParams = () => ({
+    uid: 'item1',
+    type: 'http-request',
+    request: {
+      url: 'https://example.com/users/:id?page=1',
+      params: [
+        { uid: 'q1', name: 'page', value: '1', description: 'page number', type: 'query', enabled: true },
+        { uid: 'p1', name: 'id', value: '7', description: 'user id', type: 'path', enabled: true }
+      ]
+    }
+  });
+
+  const paramsAfter = (url) =>
+    reducer(makeStateWith(itemWithDescribedParams()), requestUrlChanged({ collectionUid: 'col1', itemUid: 'item1', url }))
+      .collections[0].items[0].draft.request.params;
+
+  it('keeps the description when a query param value changes', () => {
+    const params = paramsAfter('https://example.com/users/:id?page=2');
+
+    expect(params.find((p) => p.name === 'page')).toMatchObject({ uid: 'q1', value: '2', description: 'page number' });
+  });
+
+  it('keeps existing descriptions when a new query param is added', () => {
+    const params = paramsAfter('https://example.com/users/:id?page=1&limit=10');
+
+    expect(params.find((p) => p.name === 'page')).toMatchObject({ uid: 'q1', description: 'page number' });
+    expect(params.find((p) => p.name === 'id')).toMatchObject({ uid: 'p1', description: 'user id' });
   });
 });
