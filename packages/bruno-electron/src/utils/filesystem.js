@@ -566,20 +566,35 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
-// Bruno environment files (collection, workspace and global) all live directly
-// inside a directory literally named "environments" and end in .bru or .yml.
-// Detecting them by location, rather than threading a flag through every call
-// site that can write one (create/save/rename/import/extends-rewrite/...), means
-// a future write path that forgets to say "this is an environment file" still
-// gets the restriction, instead of silently falling back to the OS default (644).
+// Bruno environment files (collection and workspace — not the legacy, non-workspace
+// global environments store, which is JSON in electron-store, not a file under an
+// "environments" directory) live directly inside a directory literally named
+// "environments" and end in .bru or .yml. Detecting them by location, rather than
+// threading a flag through every call site that can write one
+// (create/save/rename/import/extends-rewrite/...), means a future write path that
+// forgets to say "this is an environment file" still gets the restriction, instead
+// of silently falling back to the OS default (644).
 const ENVIRONMENT_FILE_MODE = 0o600;
 
 const isEnvironmentFilePath = (pathname) => {
-  const ext = path.extname(pathname).toLowerCase();
-  if (ext !== '.bru' && ext !== '.yml') {
+  if (!hasRequestExtension(pathname)) {
     return false;
   }
   return path.basename(path.dirname(pathname)) === 'environments';
+};
+
+// Unlike the module's `isSymbolicLink`, this never follows the link to check whether
+// its target exists: `isSymbolicLink`'s `existsSync` pre-check is correct for ITS
+// callers (resolving a link to a real target), but here it would misclassify a
+// dangling symlink — one whose target doesn't exist yet — as "not a symlink", and a
+// dangling symlink is exactly the shape of a crafted one: writing through it is what
+// creates the target, at an attacker-chosen path outside the collection.
+const isPathItselfASymlink = (pathname) => {
+  try {
+    return fs.lstatSync(pathname).isSymbolicLink();
+  } catch (_) {
+    return false;
+  }
 };
 
 // Whether `pathname` is a case where chmod expresses the intended restriction.
@@ -589,16 +604,19 @@ const isEnvironmentFilePath = (pathname) => {
 // whatever file it points at instead — in a shared/cloned collection, that can be
 // a path outside the collection the user never meant to touch.
 const canSecureEnvironmentFile = (pathname) => {
-  return !isWindowsOS() && isEnvironmentFilePath(pathname) && !isSymbolicLink(pathname);
+  return !isWindowsOS() && isEnvironmentFilePath(pathname) && !isPathItselfASymlink(pathname);
 };
 
 // Restricts an environment file to owner-only read/write so other local accounts
 // on the same machine can't read credentials stored in it (see usebruno/bruno#2016).
+// `canSecure` lets a caller that already evaluated `canSecureEnvironmentFile` for the
+// same path (nothing about that answer changes between the write and this call) pass
+// it straight through instead of re-running the symlink lstat a second time.
 // A chmod failure is logged, not thrown: the file content has already been written
 // at this point, so surfacing the error here would just report-and-fail the write
 // without undoing the fact that the data is already on disk.
-const restrictEnvironmentFilePermissions = (pathname) => {
-  if (!canSecureEnvironmentFile(pathname)) {
+const restrictEnvironmentFilePermissions = (pathname, canSecure = canSecureEnvironmentFile(pathname)) => {
+  if (!canSecure) {
     return;
   }
 
@@ -609,19 +627,57 @@ const restrictEnvironmentFilePermissions = (pathname) => {
   }
 };
 
+// Directory-level counterpart to restrictEnvironmentFilePermissions, for operations
+// that place a whole tree on disk without ever calling safeWriteFile/safeWriteFileSync
+// on the files in it — moving a collection, or extracting a zip import. Per-write
+// detection can't restrict a file it never saw written, so these call sites need an
+// explicit pass over the tree they just created instead. Never follows a symlinked
+// entry, file or directory, for the same reason a single symlinked environment file
+// is skipped in restrictEnvironmentFilePermissions.
+const restrictEnvironmentFilePermissionsRecursive = (rootDir) => {
+  if (isWindowsOS()) {
+    return;
+  }
+
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (err) {
+      console.error(`Could not read directory ${dir} while restricting environment file permissions:`, err);
+      return;
+    }
+
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) {
+        continue;
+      }
+      const entryPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(entryPath);
+      } else if (entry.isFile()) {
+        restrictEnvironmentFilePermissions(entryPath);
+      }
+    }
+  };
+
+  walk(rootDir);
+};
+
 async function safeWriteFile(filePath, data, options) {
   const safePath = getSafePathToWrite(filePath);
 
   try {
     const fsExtra = require('fs-extra');
+    const canSecure = canSecureEnvironmentFile(safePath);
     // `mode` is only honored by the underlying `open()` call when it creates the file,
     // so a brand-new environment file never exists at the OS-default (world-readable)
     // mode even for the instant between the write and the chmod below. The chmod still
     // runs unconditionally to cover the case where the file already existed — `mode` is
     // silently ignored by `open()` then.
-    const writeOptions = canSecureEnvironmentFile(safePath) ? { ...options, mode: ENVIRONMENT_FILE_MODE } : options;
+    const writeOptions = canSecure ? { ...options, mode: ENVIRONMENT_FILE_MODE } : options;
     fsExtra.outputFileSync(safePath, data, writeOptions);
-    restrictEnvironmentFilePermissions(safePath);
+    restrictEnvironmentFilePermissions(safePath, canSecure);
   } catch (err) {
     console.error(`Error writing file at ${safePath}:`, err);
     return Promise.reject(err);
@@ -630,9 +686,10 @@ async function safeWriteFile(filePath, data, options) {
 
 function safeWriteFileSync(filePath, data) {
   const safePath = getSafePathToWrite(filePath);
-  const writeOptions = canSecureEnvironmentFile(safePath) ? { mode: ENVIRONMENT_FILE_MODE } : undefined;
+  const canSecure = canSecureEnvironmentFile(safePath);
+  const writeOptions = canSecure ? { mode: ENVIRONMENT_FILE_MODE } : undefined;
   fs.writeFileSync(safePath, data, writeOptions);
-  restrictEnvironmentFilePermissions(safePath);
+  restrictEnvironmentFilePermissions(safePath, canSecure);
 }
 
 // Recursively removes a source <file/directory>.
@@ -676,6 +733,10 @@ const moveCollectionDirectory = async (source, destination) => {
   const needsWindowsSafeMove = isWindowsOS() && !isWSLPath(source) && hasSubDirectories(source);
   if (!needsWindowsSafeMove) {
     await fs.move(source, destination, { overwrite: false });
+    // A move preserves the source files' modes, so a pre-existing insecure
+    // environment file lands at `destination` still insecure — this never went
+    // through safeWriteFile/safeWriteFileSync, so per-write detection never saw it.
+    restrictEnvironmentFilePermissionsRecursive(destination);
     return;
   }
 
@@ -684,6 +745,7 @@ const moveCollectionDirectory = async (source, destination) => {
     await fs.copy(source, tempDir);
     await fs.remove(source);
     await fs.move(tempDir, destination, { overwrite: false });
+    restrictEnvironmentFilePermissionsRecursive(destination);
     await fs.remove(tempDir);
   } catch (error) {
     // restore the source if the windows safe move left files in the temp dir
@@ -843,6 +905,7 @@ module.exports = {
   ENVIRONMENT_FILE_MODE,
   isEnvironmentFilePath,
   restrictEnvironmentFilePermissions,
+  restrictEnvironmentFilePermissionsRecursive,
   removePath,
   isGitMetadataName,
   removeGitMetadata,

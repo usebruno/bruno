@@ -8,6 +8,7 @@ const {
   moveCollectionDirectory,
   isEnvironmentFilePath,
   restrictEnvironmentFilePermissions,
+  restrictEnvironmentFilePermissionsRecursive,
   safeWriteFile,
   safeWriteFileSync,
   ENVIRONMENT_FILE_MODE
@@ -208,6 +209,19 @@ describe('moveCollectionDirectory', () => {
     // source must remain untouched so the caller can safely retry / roll back
     expect(fs.existsSync(path.join(source, 'bruno.json'))).toBe(true);
   });
+
+  testOnPosix('restricts a moved collection\'s environment files, which never pass through safeWriteFile', async () => {
+    const source = path.join(workDir, 'source-collection');
+    const destination = path.join(workDir, 'collections', 'source-collection');
+    const envDir = path.join(source, 'environments');
+    await fs.ensureDir(envDir);
+    // A move preserves the source's mode — simulate a pre-existing insecure file.
+    await fs.writeFile(path.join(envDir, 'prod.bru'), 'vars { apiKey: secret }', { mode: 0o644 });
+
+    await moveCollectionDirectory(source, destination);
+
+    expect(modeOf(path.join(destination, 'environments', 'prod.bru'))).toBe(ENVIRONMENT_FILE_MODE);
+  });
 });
 
 // usebruno/bruno#2016: environment files hold credentials and were being created
@@ -310,6 +324,24 @@ describe('restrictEnvironmentFilePermissions', () => {
 
     expect(modeOf(target)).toBe(0o644);
   });
+
+  testOnPosix('does not chmod through a dangling symlink either, even though its target does not exist yet', async () => {
+    // A dangling symlink is the shape a crafted one actually takes: nothing to chmod
+    // exists until the write creates it. `isSymbolicLink`'s existsSync-gated check
+    // would follow the link, find no target, and misreport "not a symlink" — this
+    // must detect the link itself regardless of whether its target exists.
+    const envDir = path.join(workDir, 'environments');
+    await fs.ensureDir(envDir);
+    const target = path.join(workDir, 'outside-the-collection.txt');
+    const envFile = path.join(envDir, 'dangling.bru');
+    fs.symlinkSync(target, envFile);
+    expect(fs.existsSync(target)).toBe(false);
+
+    safeWriteFileSync(envFile, 'vars { apiKey: secret }');
+
+    expect(fs.existsSync(target)).toBe(true);
+    expect(modeOf(target)).not.toBe(ENVIRONMENT_FILE_MODE);
+  });
 });
 
 describe('safeWriteFileSync / safeWriteFile and environment permissions', () => {
@@ -358,7 +390,7 @@ describe('safeWriteFileSync / safeWriteFile and environment permissions', () => 
     const envDir = path.join(workDir, 'environments');
     await fs.ensureDir(envDir);
     const envFile = path.join(envDir, 'legacy.bru');
-    // Simulate a file created before this fix shipped.
+    // Simulates a file left over from before environment files were restricted.
     await fs.writeFile(envFile, 'vars {}', { mode: 0o644 });
     expect(modeOf(envFile)).toBe(0o644);
 
@@ -418,5 +450,96 @@ describe('safeWriteFileSync / safeWriteFile and environment permissions', () => 
     // is a file outside the collection the fix has no business restricting.
     expect(fs.readFileSync(target, 'utf8')).toBe('vars { apiKey: secret }');
     expect(modeOf(target)).toBe(0o644);
+  });
+});
+
+// Counterpart to restrictEnvironmentFilePermissions for trees placed on disk by a
+// move or a zip-import extraction, which never call safeWriteFile/safeWriteFileSync
+// on the files inside — moveCollectionDirectory, renderer:import-collection-zip and
+// renderer:import-workspace all rely on this to cover what per-write detection can't.
+describe('restrictEnvironmentFilePermissionsRecursive', () => {
+  let workDir;
+
+  beforeEach(async () => {
+    workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-env-recursive-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.remove(workDir);
+  });
+
+  testOnPosix('restricts every environment file found anywhere under the tree', async () => {
+    const envDirA = path.join(workDir, 'collection-a', 'environments');
+    const envDirB = path.join(workDir, 'workspace', 'collection-b', 'environments');
+    await fs.ensureDir(envDirA);
+    await fs.ensureDir(envDirB);
+    await fs.writeFile(path.join(envDirA, 'prod.bru'), 'vars {}', { mode: 0o644 });
+    await fs.writeFile(path.join(envDirB, 'staging.yml'), 'vars: {}', { mode: 0o644 });
+
+    restrictEnvironmentFilePermissionsRecursive(workDir);
+
+    expect(modeOf(path.join(envDirA, 'prod.bru'))).toBe(ENVIRONMENT_FILE_MODE);
+    expect(modeOf(path.join(envDirB, 'staging.yml'))).toBe(ENVIRONMENT_FILE_MODE);
+  });
+
+  testOnPosix('leaves non-environment files in the same tree untouched', async () => {
+    const collectionDir = path.join(workDir, 'collection-a');
+    await fs.ensureDir(path.join(collectionDir, 'environments'));
+    await fs.writeFile(path.join(collectionDir, 'bruno.json'), '{}', { mode: 0o644 });
+    await fs.writeFile(path.join(collectionDir, 'login.bru'), 'meta {}', { mode: 0o644 });
+
+    restrictEnvironmentFilePermissionsRecursive(workDir);
+
+    expect(modeOf(path.join(collectionDir, 'bruno.json'))).toBe(0o644);
+    expect(modeOf(path.join(collectionDir, 'login.bru'))).toBe(0o644);
+  });
+
+  testOnPosix('does not follow a symlinked directory into another part of the tree', async () => {
+    const realEnvDir = path.join(workDir, 'real-environments');
+    await fs.ensureDir(realEnvDir);
+    await fs.writeFile(path.join(realEnvDir, 'prod.bru'), 'vars {}', { mode: 0o644 });
+    const collectionDir = path.join(workDir, 'collection-a');
+    await fs.ensureDir(collectionDir);
+    fs.symlinkSync(realEnvDir, path.join(collectionDir, 'environments'));
+
+    restrictEnvironmentFilePermissionsRecursive(workDir);
+
+    // The walk must not descend through the symlinked "environments" directory —
+    // the real file it points at, elsewhere in the tree, is left alone.
+    expect(modeOf(path.join(realEnvDir, 'prod.bru'))).toBe(0o644);
+  });
+
+  testOnPosix('does not follow a symlinked file', async () => {
+    const target = path.join(workDir, 'outside.txt');
+    await fs.writeFile(target, 'secret', { mode: 0o644 });
+    const envDir = path.join(workDir, 'collection-a', 'environments');
+    await fs.ensureDir(envDir);
+    fs.symlinkSync(target, path.join(envDir, 'linked.bru'));
+
+    restrictEnvironmentFilePermissionsRecursive(workDir);
+
+    expect(modeOf(target)).toBe(0o644);
+  });
+
+  it('does not touch permissions on Windows', async () => {
+    const envDir = path.join(workDir, 'collection-a', 'environments');
+    await fs.ensureDir(envDir);
+    await fs.writeFile(path.join(envDir, 'prod.bru'), 'vars {}', { mode: 0o644 });
+
+    const platformSpy = jest.spyOn(os, 'platform').mockReturnValue('win32');
+    try {
+      restrictEnvironmentFilePermissionsRecursive(workDir);
+    } finally {
+      platformSpy.mockRestore();
+    }
+
+    if (process.platform !== 'win32') {
+      expect(modeOf(path.join(envDir, 'prod.bru'))).toBe(0o644);
+    }
+  });
+
+  it('swallows the error instead of throwing when the root directory does not exist', () => {
+    const missing = path.join(workDir, 'does-not-exist');
+    expect(() => restrictEnvironmentFilePermissionsRecursive(missing)).not.toThrow();
   });
 });

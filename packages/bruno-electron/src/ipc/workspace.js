@@ -5,7 +5,7 @@ const archiver = require('archiver');
 const extractZip = require('extract-zip');
 const { ipcMain, dialog, shell } = require('electron');
 const isDev = require('electron-is-dev');
-const { createDirectory, isDirectory, mkdirUnique, sanitizeName, writeFile, DEFAULT_GITIGNORE, removeGitMetadata } = require('../utils/filesystem');
+const { createDirectory, isDirectory, mkdirUnique, sanitizeName, writeFile, DEFAULT_GITIGNORE, removeGitMetadata, restrictEnvironmentFilePermissionsRecursive } = require('../utils/filesystem');
 const yaml = require('js-yaml');
 const LastOpenedWorkspaces = require('../store/last-opened-workspaces');
 const { deleteWorkspaceFolder } = require('../utils/delete-workspace');
@@ -443,6 +443,11 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
         } else {
           await fsExtra.move(tempDir, finalWorkspacePath);
         }
+
+        // The extracted tree never went through safeWriteFile/safeWriteFileSync, so
+        // environment files in any collection it contains carry whatever permissions
+        // the zip produced, not necessarily this app's own 0600.
+        restrictEnvironmentFilePermissionsRecursive(finalWorkspacePath);
 
         validateWorkspacePath(finalWorkspacePath);
 
