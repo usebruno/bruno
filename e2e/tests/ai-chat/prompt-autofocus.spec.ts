@@ -25,7 +25,7 @@ test.describe('AI chat prompt autofocus', () => {
 
     await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
     await openAiChatSidebar(page);
-    await test.step('Prompt input is available', async () => {
+    await test.step('Verify prompt input section is visible', async () => {
       await expect(aiChat.promptInput()).toBeVisible();
     });
 
