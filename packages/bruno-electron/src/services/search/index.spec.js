@@ -225,6 +225,7 @@ describe('SearchService', () => {
       requestType: 'GET',
       requestUrl: 'https://example.com/hit'
     }]);
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([['hit.bru', { mtime: 1n, hash: 'h' }]]));
 
     const service = new SearchService();
     const id = service.search({ roots: ['/c'], query: 'hit' }, () => {});
@@ -246,6 +247,7 @@ describe('SearchService', () => {
       requestType: null,
       requestUrl: null
     }]);
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([['socket.bru', { mtime: 1n, hash: 'h' }]]));
 
     const service = new SearchService();
     const id = service.search({ roots: ['/c'], query: 'socket' }, () => {});
@@ -255,5 +257,44 @@ describe('SearchService', () => {
     expect(item).toEqual(expect.objectContaining({ name: 'Socket', type: 'ws-request' }));
     expect(item.request.method).toBeUndefined();
     expect(item.request.url).toBeUndefined();
+  });
+
+  it('reparses an indexed request whose on-disk content changed before serving the window', async () => {
+    const relativePath = 'users.bru';
+    const absolutePath = path.join(collectionPath, relativePath);
+    fs.writeFileSync(absolutePath, 'meta {\n  name: Get users\n}\nget {\n  url: https://example.com/users\n}\n');
+    const indexedStat = fs.statSync(absolutePath, { bigint: true });
+
+    mockSearchIndex.rowsForCollection.mockReturnValue([{
+      requestPath: relativePath,
+      requestName: 'Get users',
+      requestProtocol: 'http-request',
+      requestSeq: 1,
+      requestType: 'GET',
+      requestUrl: 'https://example.com/users'
+    }]);
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([[relativePath, { mtime: indexedStat.mtimeNs, hash: 'old' }]]));
+
+    // simulate an unmounted git pull that renames the request after it was indexed
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    fs.writeFileSync(absolutePath, 'meta {\n  name: List users\n}\nget {\n  url: https://example.com/users\n}\n');
+
+    const service = new SearchService();
+    const id = service.search({ roots: [collectionPath], query: 'list' }, () => {});
+    const windowPromise = service.resolveWindow({ id, collectionPath, relativePaths: [relativePath] });
+
+    await waitFor(() => expect(mockPool.run).toHaveBeenCalledTimes(1));
+    expect(mockJobs[0].args).toEqual(expect.objectContaining({ collectionPath, relativePath }));
+    mockJobs[0].resolve({
+      relativePath,
+      mtime: fs.statSync(absolutePath, { bigint: true }).mtimeNs,
+      hash: 'new',
+      data: { name: 'List users', type: 'http-request', request: { method: 'GET', url: 'https://example.com/users' } }
+    });
+
+    const result = await windowPromise;
+    expect(result.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'List users', type: 'http-request' })
+    ]));
   });
 });

@@ -37,9 +37,15 @@ describe('registerSqliteIpc', () => {
     ]);
   });
 
-  it('reads the file index size', () => {
-    expect(invoke('datastore:file-index:file_index_size')).toBe('result');
+  it('reads the file index size as a plain byte count', () => {
+    statements.execute.mockReturnValue({ bytes: 4096 });
+    expect(invoke('datastore:file-index:file_index_size')).toBe(4096);
     expect(statements.execute).toHaveBeenCalledWith('file_index_size');
+  });
+
+  it('returns 0 when the file index size row is missing', () => {
+    statements.execute.mockReturnValue(undefined);
+    expect(invoke('datastore:file-index:file_index_size')).toBe(0);
   });
 
   it('clears the file index', () => {
@@ -48,10 +54,10 @@ describe('registerSqliteIpc', () => {
   });
 
   it('looks the statements up on every call', () => {
-    const replacement = { execute: jest.fn(() => 'replacement') };
+    const replacement = { execute: jest.fn(() => ({ bytes: 128 })) };
     getStatements.mockReturnValue(replacement);
 
-    expect(invoke('datastore:file-index:file_index_size')).toBe('replacement');
+    expect(invoke('datastore:file-index:file_index_size')).toBe(128);
     expect(statements.execute).not.toHaveBeenCalled();
   });
 

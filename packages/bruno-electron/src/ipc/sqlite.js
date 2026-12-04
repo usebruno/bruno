@@ -18,7 +18,7 @@ const resolveMaxPreviewSizeMB = (value) => (Number.isFinite(value) && value > 0
 
 const registerSqliteIpc = () => {
   ipcMain.handle('datastore:file-index:file_index_size', () => {
-    return getStatements().execute('file_index_size');
+    return Number(getStatements().execute('file_index_size')?.bytes ?? 0);
   });
 
   ipcMain.handle('datastore:file-index:file_index_clear', () => {

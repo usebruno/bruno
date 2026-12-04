@@ -1,23 +1,17 @@
 import React from 'react';
+import escapeRegExp from 'lodash/escapeRegExp';
 
 const highlightSearchMatch = (text, query) => {
   if (typeof text !== 'string') return text;
-  const needle = query?.trim().toLowerCase();
+  const needle = query?.trim();
   if (!needle) return text;
 
-  const parts = [];
-  const lowerText = text.toLowerCase();
-  let cursor = 0;
-  let match = lowerText.indexOf(needle);
+  const parts = text.split(new RegExp(`(${escapeRegExp(needle)})`, 'giu'));
+  if (parts.length === 1) return text;
 
-  while (match !== -1) {
-    parts.push(text.slice(cursor, match));
-    parts.push(<span className="search-match" key={match}>{text.slice(match, match + needle.length)}</span>);
-    cursor = match + needle.length;
-    match = lowerText.indexOf(needle, cursor);
-  }
-
-  return parts.length ? [...parts, text.slice(cursor)] : text;
+  return parts.map((part, index) => (index % 2 === 1
+    ? <span className="search-match" key={index}>{part}</span>
+    : part));
 };
 
 export default highlightSearchMatch;

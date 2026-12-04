@@ -11,8 +11,6 @@ import ActionIcon from 'ui/ActionIcon';
 import StyledWrapper from './StyledWrapper';
 import { formatSize } from 'utils/common';
 
-const fileIndexBytes = (row) => row?.bytes ?? null;
-
 const Cache = () => {
   const preferences = useSelector((state) => state.app.preferences);
   const dispatch = useDispatch();
@@ -21,15 +19,11 @@ const Cache = () => {
   const fileCacheEnabled = get(preferences, 'cache.file.enabled', false);
   const sslSessionEnabled = get(preferences, 'cache.sslSession.enabled', false);
 
-  const { size: fileCacheSize, clear: clearFileCache } = useCacheSize({
-    sizeChannel: 'datastore:file-index:file_index_size',
-    clearChannel: 'datastore:file-index:file_index_clear',
-    toSize: fileIndexBytes
-  });
-  const { size: searchIndexSize, clear: clearSearchIndex } = useCacheSize({
-    sizeChannel: 'datastore:search-index:search_index_size',
-    clearChannel: 'datastore:search-index:search_index_clear'
-  });
+  const { fileIndex, searchIndex } = useCacheSize({ fileIndex: true, searchIndex: true });
+  const fileCacheSize = fileIndex?.bytes;
+  const searchIndexSize = searchIndex?.bytes;
+  const clearFileCache = fileIndex?.clear;
+  const clearSearchIndex = searchIndex?.clear;
 
   const persist = (next) => {
     dispatch(savePreferences({ ...preferences, cache: next })).catch(() => {

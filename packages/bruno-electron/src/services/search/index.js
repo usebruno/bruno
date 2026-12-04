@@ -282,11 +282,16 @@ class SearchService {
     const { rowsByPath, foldersByPath } = collection;
 
     const wanted = withFolderFiles(collection.probedDirs, relativePaths).filter((relativePath) => !collection.resolved.has(relativePath));
+    // version-check request rows before serving them; folder files use a different table
+    const requestPaths = wanted.filter((relativePath) => defaultClassify(relativePath)?.type !== 'folder');
+    const changed = new Set(await this.#unindexed(active, collectionPath, requestPaths));
+    if (this.#active !== active) return { stale: true };
+
     const windowEntries = new Map();
     const toParse = [];
 
     for (const relativePath of wanted) {
-      const entry = fromIndex(relativePath, rowsByPath, foldersByPath);
+      const entry = !changed.has(relativePath) && fromIndex(relativePath, rowsByPath, foldersByPath);
       if (entry) {
         windowEntries.set(relativePath, entry);
       } else {

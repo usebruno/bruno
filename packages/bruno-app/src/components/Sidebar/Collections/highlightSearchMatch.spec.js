@@ -31,4 +31,9 @@ describe('highlightSearchMatch', () => {
     expect(highlightSearchMatch(undefined, 'a')).toBeUndefined();
     expect(highlightSearchMatch(42, '4')).toBe(42);
   });
+
+  it('keeps original-text offsets when lowercasing changes character length', () => {
+    // "İ".toLowerCase() is "i̇" (2 code units), which used to shift the highlight onto "PI"
+    expect(render('İstanbul API', 'api')).toBe('İstanbul <span class="search-match">API</span>');
+  });
 });

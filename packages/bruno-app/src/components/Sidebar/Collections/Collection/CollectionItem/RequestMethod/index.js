@@ -12,8 +12,7 @@ const getMethodText = (item, { isGrpc, isWS, isGraphQL }) => {
   if (isGrpc) return 'grpc';
   if (isWS) return 'ws';
   if (isGraphQL) return 'gql';
-  const method = item.request?.method;
-  if (!method) return '';
+  const method = item.request?.method ?? '';
   return method.length > 5 ? method.substring(0, 3) : method;
 };
 
