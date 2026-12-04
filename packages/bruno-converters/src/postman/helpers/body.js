@@ -23,6 +23,12 @@ export const toBrunoRawBody = (language, content) => {
   return { ...emptyBody(), mode: 'text', text: content };
 };
 
+export const toBrunoGraphqlBody = (query, variables) => ({
+  ...emptyBody(),
+  mode: 'graphql',
+  graphql: { query: ensureString(query), variables: ensureString(variables) }
+});
+
 export const toBrunoMultipartBody = (fields) => ({
   ...emptyBody(),
   mode: 'multipartForm',

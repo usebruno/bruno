@@ -1,3 +1,4 @@
+import { parseQueryParams } from '@usebruno/common/utils';
 import { uuid } from '../../common';
 import { ensureString, transformDescription } from './values';
 
@@ -48,6 +49,14 @@ export const toBrunoQueryParams = (params) => (Array.isArray(params) ? params : 
     type: 'query',
     enabled: !param.disabled
   }));
+
+export const toBrunoUrlQueryParams = (url) => {
+  const queryStart = ensureString(url).indexOf('?');
+  if (queryStart === -1) return [];
+
+  const params = parseQueryParams(url.slice(queryStart + 1)).map(({ name, value }) => ({ key: name, value }));
+  return toBrunoQueryParams(params);
+};
 
 export const toBrunoPathParams = (params) => (Array.isArray(params) ? params : [])
   .filter(isEntry)
