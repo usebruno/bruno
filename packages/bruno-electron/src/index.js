@@ -42,10 +42,11 @@ if (isBenchmarkEnabled()) {
 }
 
 const menuTemplate = require('./app/menu-template');
-const { openCollection } = require('./app/collections');
+const { openCollectionFromRecentMenu, setRecentCollectionsWindow } = require('./app/recent-collections');
 const registerNetworkIpc = require('./ipc/network');
 const registerCollectionsIpc = require('./ipc/collection');
 const { registerCollectionSearchIpc } = require('./ipc/collection-search');
+const { registerCollectionScanIpc, stopCollectionScan } = require('./ipc/collection-scan');
 const { registerYmlMigrationIpc } = require('./ipc/yml-migration');
 const registerFilesystemIpc = require('./ipc/filesystem');
 const registerPreferencesIpc = require('./ipc/preferences');
@@ -58,7 +59,7 @@ const registerOpenAPISyncIpc = require('./ipc/openapi-sync');
 const registerMockServerIpc = require('./ipc/mock-server');
 const registerAiIpc = require('./ipc/ai');
 const registerAiAutocompleteIpc = require('./ipc/ai/autocomplete');
-const { registerMountIpc } = require('./ipc/mount');
+const { registerMountIpc, pruneMissingCollectionIndexes } = require('./ipc/mount');
 const { registerSqliteIpc } = require('./ipc/sqlite');
 const sqliteService = require('./services/sqlite');
 const { clearAllRunnerResponses } = require('./services/runner-exchange');
@@ -556,7 +557,7 @@ app.on('ready', async () => {
   registerYmlMigrationIpc(mainWindow, collectionWatcher);
   registerPreferencesIpc(mainWindow, collectionWatcher);
   registerSnapshotIpc();
-  registerWorkspaceIpc(mainWindow, workspaceWatcher);
+  registerWorkspaceIpc(mainWindow, workspaceWatcher, terminalManager);
   registerApiSpecIpc(mainWindow, apiSpecWatcher);
   registerNotificationsIpc(mainWindow, collectionWatcher);
   registerFilesystemIpc(mainWindow);
@@ -569,11 +570,14 @@ app.on('ready', async () => {
   registerMountIpc();
   sqliteService.openDatabase();
   clearAllRunnerResponses().catch((err) => console.warn('[runner] failed to clear stored responses', err));
+  pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
   registerSqliteIpc();
   appDocuments.handleProtocol();
   registerAppDocumentIpc(appDocuments, mainWindow);
   registerWsdlIpc();
   registerCollectionSearchIpc();
+  setRecentCollectionsWindow(mainWindow);
+  registerCollectionScanIpc(mainWindow);
 
   // Internal delegator
   ipcMain.handle('main:cache-clear', async () => {
@@ -594,6 +598,8 @@ app.on('before-quit', (event) => {
   event.preventDefault();
 
   (async () => {
+    stopCollectionScan();
+
     try {
       await stopBenchmark();
     } catch (err) {
@@ -642,7 +648,7 @@ app.on('window-all-closed', app.quit);
 
 // Open collection from Recent menu (#1521)
 app.on('open-file', (event, path) => {
-  openCollection(mainWindow, collectionWatcher, path);
+  openCollectionFromRecentMenu(mainWindow, collectionWatcher, path);
 });
 
 // Register the global shortcuts

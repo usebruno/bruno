@@ -39,6 +39,15 @@ export const buildAiPreferencesLocators = (page: Page) => ({
     customHeaderInput: () => page.getByTestId('ai-security-custom-header-input'),
     customHeader: (name: string) => page.getByTestId(`ai-security-custom-header-chip-${name}`)
   }
+  compatEndpoint: (endpointId: string) => ({
+    header: () => page.getByTestId(`ai-endpoint-${endpointId}-header`),
+    expandedHeader: () =>
+      page.getByTestId(`ai-endpoint-${endpointId}-header`).and(page.locator('[aria-expanded="true"]')),
+    testConnectionButton: () => page.getByTestId(`ai-endpoint-${endpointId}-test`),
+    readyTestConnectionButton: () =>
+      page.getByTestId(`ai-endpoint-${endpointId}-test`).and(page.locator(':enabled')),
+    feedback: () => page.getByTestId(`ai-endpoint-${endpointId}`).getByRole('status')
+  })
 });
 
 export const addCustomRedactedHeader = async (page: Page, name: string) => {
@@ -88,5 +97,18 @@ export const expandCopilotCard = async (page: Page) => {
       await header.click();
     }
     await expect(header).toHaveAttribute('aria-expanded', 'true');
+  });
+};
+
+export const testCompatEndpointConnection = async (page: Page, endpointId: string) => {
+  await test.step(`Test the connection of endpoint "${endpointId}"`, async () => {
+    const { header, expandedHeader, testConnectionButton, readyTestConnectionButton }
+      = buildAiPreferencesLocators(page).compatEndpoint(endpointId);
+    await readyTestConnectionButton().waitFor({ state: 'attached' });
+    await expandedHeader()
+      .waitFor({ timeout: 2000 })
+      .catch(() => header().click());
+    await expandedHeader().waitFor();
+    await testConnectionButton().click();
   });
 };

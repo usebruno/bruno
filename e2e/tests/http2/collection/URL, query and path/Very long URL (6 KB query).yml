@@ -1,0 +1,28 @@
+info:
+  name: Very long URL (6 KB query)
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: var v = ""; for (var i = 0; i < 6000; i++) v += "q"; req.setUrl(req.getUrl() + "?long=" + v);
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("long query intact", function () { expect(res.getBody().query.long.length).to.equal(6000); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
