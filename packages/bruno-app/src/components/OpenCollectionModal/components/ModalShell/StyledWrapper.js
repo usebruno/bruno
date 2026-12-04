@@ -66,6 +66,10 @@ const StyledWrapper = styled.div`
     flex-direction: column;
   }
 
+  .modal-card:has(.is-drag-over) .drop-overlay {
+    display: none;
+  }
+
   .modal-page {
     position: relative;
     flex: 1;
@@ -79,6 +83,14 @@ const StyledWrapper = styled.div`
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  .modal-page-slot {
+    display: contents;
+  }
+
+  .modal-page-slot[hidden] {
+    display: none;
   }
 `;
 
