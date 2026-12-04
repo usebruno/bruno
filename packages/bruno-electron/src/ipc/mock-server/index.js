@@ -1,6 +1,6 @@
 const { ipcMain, BrowserWindow } = require('electron');
 const { validateWorkspacePath } = require('../../utils/workspace-config');
-const { browseMockServerSpec, readMockServerSpec } = require('./spec-source');
+const { assertSpecSourceLinkable, browseMockServerSpec, readMockServerSpec } = require('./spec-source');
 const {
   mockServer,
   buildMockResponsesFromSpec,
@@ -218,6 +218,7 @@ const registerMockServerIpc = (mainWindow) => {
       const { workspacePath, instance } = payload;
 
       validateWorkspacePath(workspacePath);
+      assertSpecSourceLinkable(workspacePath, instance);
 
       const savedInstance = saveMockServer(workspacePath, instance);
       return { success: true, instance: savedInstance };

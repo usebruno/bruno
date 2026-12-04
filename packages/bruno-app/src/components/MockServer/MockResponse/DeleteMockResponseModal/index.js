@@ -29,6 +29,7 @@ const DeleteMockResponseModal = ({ location, response, onClose }) => {
       title="Delete Mock Response"
       confirmText={isDeleting ? 'Deleting...' : 'Delete'}
       confirmDisabled={isDeleting}
+      closeDisabled={isDeleting}
       confirmButtonColor="danger"
       dataTestId="delete-mock-response-modal"
       onClose={onClose}

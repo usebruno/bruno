@@ -49,7 +49,7 @@ const getPathRuleKeyError = (row, pathParamNames) => {
     return null;
   }
 
-  return `The URL has no :${row.key} path param, so this rule never matches.`;
+  return `The URL has no :${row.key} path param, so this rule always sees it as undefined.`;
 };
 
 const PathParamKeySelect = ({ value, pathParamNames, disabled, onChange }) => {

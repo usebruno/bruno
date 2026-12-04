@@ -36,8 +36,29 @@ const isLinkedToMockServer = ({ workspacePath, mockServerUid }, resolvedPath) =>
   return Boolean(instance?.specPath) && path.resolve(instance.specPath) === resolvedPath;
 };
 
+const isLinkedToAnyMockServer = (workspacePath, resolvedPath) => listMockServers(workspacePath)
+  .some((server) => Boolean(server.specPath) && path.resolve(server.specPath) === resolvedPath);
+
 const isWorkspaceSpec = (workspacePath, resolvedPath) => getWorkspaceApiSpecs(workspacePath)
   .some((spec) => spec.path && path.resolve(spec.path) === resolvedPath);
+
+// A saved spec link authorises readMockServerSpec to read that file later, so a mock server
+// may only link a file the user chose: a workspace API spec, a file picked in the dialog
+// above, or one a mock server in this workspace already links to (an unchanged link or a clone).
+const assertSpecSourceLinkable = (workspacePath, instance) => {
+  if (instance?.sourceType !== 'spec' || !instance.specPath) {
+    return;
+  }
+
+  const resolvedPath = path.resolve(instance.specPath);
+  const isLinkable = browsedSpecPaths.has(resolvedPath)
+    || isWorkspaceSpec(workspacePath, resolvedPath)
+    || isLinkedToAnyMockServer(workspacePath, resolvedPath);
+
+  if (!isLinkable) {
+    throw new Error('This API spec was not selected for the mock server. Select the file again and retry.');
+  }
+};
 
 // The renderer names the file to read, so only paths the user chose are honoured: a
 // workspace API spec, a file picked in the dialog above, or the spec the mock server
@@ -66,6 +87,7 @@ const readMockServerSpec = (location, specPath) => {
 };
 
 module.exports = {
+  assertSpecSourceLinkable,
   browseMockServerSpec,
   readMockServerSpec
 };

@@ -8,7 +8,7 @@ jest.mock('electron', () => ({
 }));
 
 const { dialog } = require('electron');
-const { browseMockServerSpec, readMockServerSpec } = require('./spec-source');
+const { assertSpecSourceLinkable, browseMockServerSpec, readMockServerSpec } = require('./spec-source');
 
 const SPEC_YAML = [
   'openapi: 3.0.0',
@@ -139,5 +139,37 @@ describe('mock server spec source', () => {
     const location = { workspacePath, mockServerUid: linkedServerUid(workspacePath) };
     expect(() => readMockServerSpec(location, specPath)).toThrow('This API spec is not linked to the mock server.');
     expect(() => readMockServerSpec({ workspacePath }, path.join(specDir, 'missing.yaml'))).toThrow('not linked');
+  });
+
+  describe('linking a spec to a saved mock server', () => {
+    const specInstance = (specPath) => ({ name: 'Orders', sourceType: 'spec', specPath });
+
+    it('allows a file picked in the dialog, a workspace spec, or a spec another mock server links to', async () => {
+      const browsedPath = writeSpec('browsed.yaml');
+      dialog.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: [browsedPath] });
+      await browseMockServerSpec(null);
+
+      const registeredPath = writeSpec('registered.yaml');
+      writeWorkspace(workspacePath, [registeredPath]);
+
+      const linkedPath = writeSpec('linked.yaml');
+      writeLinkedMockServer(workspacePath, linkedPath);
+
+      for (const specPath of [browsedPath, registeredPath, linkedPath]) {
+        expect(() => assertSpecSourceLinkable(workspacePath, specInstance(specPath))).not.toThrow();
+      }
+    });
+
+    it('refuses a path the user never chose, so saving cannot grant a read', () => {
+      const unrelatedPath = writeSpec('unrelated.yaml');
+
+      expect(() => assertSpecSourceLinkable(workspacePath, specInstance(unrelatedPath))).toThrow(
+        'This API spec was not selected for the mock server.'
+      );
+    });
+
+    it('ignores mock servers that are not backed by a spec', () => {
+      expect(() => assertSpecSourceLinkable(workspacePath, { name: 'Manual', sourceType: 'manual' })).not.toThrow();
+    });
   });
 });

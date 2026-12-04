@@ -76,6 +76,18 @@ describe('DeleteMockResponseModal', () => {
     expect(toast.success).toHaveBeenCalledWith('Mock response deleted');
   });
 
+  it('cannot be dismissed while the delete is in flight', async () => {
+    renderModal(new Promise(() => {}));
+
+    const isCancelHidden = () => Boolean(screen.getByRole('button', { name: 'Cancel' }).closest('.hidden'));
+    expect(isCancelHidden()).toBe(false);
+    fireEvent.click(screen.getByTestId('delete-mock-response-modal-submit-btn'));
+
+    await waitFor(() => expect(screen.getByText('Deleting...')).toBeInTheDocument());
+    expect(isCancelHidden()).toBe(true);
+    expect(screen.queryByTestId('modal-close-button')).not.toBeInTheDocument();
+  });
+
   it('keeps the modal open and reports the error when deleting fails', async () => {
     const { onClose } = renderModal(Promise.reject(new Error('Mock server not found.')));
 
