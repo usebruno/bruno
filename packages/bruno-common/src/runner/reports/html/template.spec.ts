@@ -2,12 +2,13 @@ import { generateHtmlReport } from './generate-report';
 import htmlTemplateString, { formatTotalRunDuration, getFilteredRequestResults } from './template';
 import vm from 'vm';
 
-const readEmbeddedIterations = (html: string) => {
+const readEmbeddedReport = (html: string) => {
   const match = html.match(/const rawResults = ([\s\S]*?);\s*\n\s*const res = computed/);
   if (!match) {
     throw new Error('The report did not embed its results as a JSON payload');
   }
-  return JSON.parse(match[1]).results;
+  return JSON.parse(match[1]);
+};
 
 const formatTotalRunDurationInVm = (runStartTime?: string, runCompletionTime?: string) => {
   const ctx = vm.createContext({ runStartTime, runCompletionTime });
