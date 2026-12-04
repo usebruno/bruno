@@ -1,5 +1,7 @@
 import {
   DEFAULT_MOCK_SERVER_PORT,
+  MOCK_SERVER_MAX_DELAY_MS,
+  getMockServerDelayError,
   getMockServerNameError,
   getMockServerPortError,
   getMockServerPortRangeError,
@@ -209,5 +211,27 @@ describe('mock server name validation', () => {
     expect(getMockServerNameError(null)).toBe('Name is required');
     expect(getMockServerNameError('a'.repeat(256))).toBe('Must be 255 characters or less');
     expect(getMockServerNameError('a'.repeat(255))).toBe('');
+  });
+});
+
+describe('getMockServerDelayError', () => {
+  it('accepts empty input and whole numbers within range', () => {
+    expect(getMockServerDelayError('')).toBe('');
+    expect(getMockServerDelayError(null)).toBe('');
+    expect(getMockServerDelayError(0)).toBe('');
+    expect(getMockServerDelayError('1000')).toBe('');
+    expect(getMockServerDelayError(MOCK_SERVER_MAX_DELAY_MS)).toBe('');
+  });
+
+  it('rejects decimals, negatives and non-numeric values', () => {
+    expect(getMockServerDelayError(1.5)).toBe('Delay must be a whole number of milliseconds');
+    expect(getMockServerDelayError(-100)).toBe('Delay must be a whole number of milliseconds');
+    expect(getMockServerDelayError('abc')).toBe('Delay must be a whole number of milliseconds');
+    expect(getMockServerDelayError(1e21)).toBe('Delay must be a whole number of milliseconds');
+  });
+
+  it('rejects delays above the maximum', () => {
+    expect(getMockServerDelayError(MOCK_SERVER_MAX_DELAY_MS + 1)).toBe(`Delay must be ${MOCK_SERVER_MAX_DELAY_MS} ms or less`);
+    expect(getMockServerDelayError('99999999999999999999')).toBe(`Delay must be ${MOCK_SERVER_MAX_DELAY_MS} ms or less`);
   });
 });
