@@ -1,15 +1,13 @@
-import { parseYml } from './utils';
-import { ensureString, isNonEmptyString } from '../../utils';
-import { toBrunoHttpHeaders } from './common/headers';
-import { toBrunoParams } from './common/params';
-import { toBrunoBody } from './common/body';
-import type {
-  MockServerFile,
-  MockRouteEntry,
-  BrunoMockServer,
-  BrunoMockRoute,
-  MockRuleCondition
-} from './mockServerTypes';
+import { parseYml } from '../../utils';
+import { ensureString, isNonEmptyString } from '../../../../utils';
+import { toBrunoHttpHeaders } from '../../common/headers';
+import { toBrunoParams } from '../../common/params';
+import { toBrunoBody } from '../../common/body';
+type MockServerFile = any;
+type MockRouteEntry = any;
+type BrunoMockServer = any;
+type BrunoMockRoute = any;
+type MockRuleCondition = any;
 
 const emptyRequestBody = () => ({
   mode: 'none',
@@ -80,7 +78,7 @@ const toBrunoMockRoute = (route: MockRouteEntry): BrunoMockRoute => {
   return brunoRoute;
 };
 
-const parseMockServer = (content: string): BrunoMockServer => {
+const parseMockServerV1 = (content: string): BrunoMockServer => {
   const parsed: MockServerFile = parseYml(content);
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -110,4 +108,4 @@ const parseMockServer = (content: string): BrunoMockServer => {
   return brunoMockServer;
 };
 
-export default parseMockServer;
+export default parseMockServerV1;
