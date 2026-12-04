@@ -55,13 +55,13 @@ const fromOpenCollectionConfig = (oc: OpenCollection): BrunoConfig => {
 
   // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
   const requestSettings = (oc.request as any)?.settings;
-  const isSetVersion = (version: unknown): version is string => typeof version === 'string' && version !== '' && version !== 'inherit';
+  const isHttpVersionOverride = (version: unknown): version is string => typeof version === 'string' && version !== '' && version !== 'inherit';
   const graphqlHttpVersion = requestSettings?.graphql?.httpVersion;
-  if (isSetVersion(graphqlHttpVersion)) {
+  if (isHttpVersionOverride(graphqlHttpVersion)) {
     brunoConfig.graphql = { httpVersion: graphqlHttpVersion };
   }
   const httpVersion = requestSettings?.http?.httpVersion;
-  if (isSetVersion(httpVersion)) {
+  if (isHttpVersionOverride(httpVersion)) {
     brunoConfig.http = { version: httpVersion };
   }
 
