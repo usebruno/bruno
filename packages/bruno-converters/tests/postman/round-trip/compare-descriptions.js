@@ -28,12 +28,20 @@ const describeItems = (items = [], parentPath) =>
     return describeRequest(item.request, itemPath);
   });
 
+const numberRepeatedNodes = (descriptions) => {
+  const occurrences = {};
+  return descriptions.map(([node, text]) => {
+    occurrences[node] = (occurrences[node] ?? 0) + 1;
+    return [occurrences[node] > 1 ? `${node} #${occurrences[node]}` : node, text];
+  });
+};
+
 const collectDescriptions = (collection) => {
-  const descriptions = [
+  const descriptions = numberRepeatedNodes([
     ['collection', descriptionToText(collection.info?.description)],
     ...describeEntries(collection.variable, 'collection variable'),
     ...describeItems(collection.item, 'collection')
-  ];
+  ]);
   return Object.fromEntries(descriptions.filter(([, text]) => text !== ''));
 };
 
