@@ -84,9 +84,7 @@ const ResponsePane = ({ item, collection }) => {
     dispatch(updateResponseViewTab({ uid: item.uid, responseViewTab: newViewTab }));
   }, [dispatch, item.uid]);
 
-  const requestTimeline = ([...(collection.timeline || [])]).filter((obj) => {
-    if (obj.itemUid === item.uid) return true;
-  });
+  const requestTimeline = (collection.timeline || []).filter((entry) => entry.itemUid === item.uid && !entry.timelineHidden);
 
   const selectTab = (tab) => {
     dispatch(

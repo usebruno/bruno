@@ -10,6 +10,7 @@ import { clearSelectedRequest } from 'providers/ReduxStore/slices/logs';
 import QueryResponse from 'components/ResponsePane/QueryResponse/index';
 import Network from 'components/ResponsePane/Timeline/TimelineItem/Network';
 import { sentHeadersFromTimeline } from 'utils/timeline';
+import useStoredRequestHistory from 'hooks/useStoredRequestHistory';
 import StyledWrapper from './StyledWrapper';
 import { uuid } from 'utils/common/index';
 
@@ -158,10 +159,11 @@ const RequestDetailsPanel = () => {
   const { selectedRequest } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
   const [activeTab, setActiveTab] = useState('request');
+  const exchange = useStoredRequestHistory(selectedRequest?.historyId);
 
   if (!selectedRequest) return null;
 
-  const { data } = selectedRequest;
+  const data = exchange ?? selectedRequest.data;
   const { request, response } = data;
 
   const collection = collections.find((c) => c.uid === selectedRequest.collectionUid);
@@ -176,6 +178,9 @@ const RequestDetailsPanel = () => {
   };
 
   const getTabContent = () => {
+    if (selectedRequest.historyId && !exchange) {
+      return <div className="empty-state">{exchange === null ? 'Request details are unavailable' : 'Loading request details…'}</div>;
+    }
     switch (activeTab) {
       case 'request':
         return <RequestTab request={request} response={response} />;

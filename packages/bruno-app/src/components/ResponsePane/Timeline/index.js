@@ -125,11 +125,12 @@ const Timeline = ({ collection, item }) => {
             }
 
             return (
-              <div key={index} className="timeline-event" data-testid="timeline-item">
+              <div key={entry.historyId ?? index} className="timeline-event" data-testid="timeline-item">
                 <TimelineItem
                   timestamp={timestamp}
                   request={request}
                   response={response}
+                  historyId={entry.historyId}
                   item={item}
                   collection={collection}
                   source="main"

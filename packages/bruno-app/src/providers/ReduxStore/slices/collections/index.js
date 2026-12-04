@@ -28,6 +28,7 @@ import { DEFAULT_HTTP_ITEM_SETTINGS, GRPC_SCRIPT_KEYS, SCRIPT_TYPES } from '@use
 import * as exampleReducers from './exampleReducers';
 import * as mockResponseEditorReducers from './mockResponseEditorReducers';
 import { closeTabs, closeAllCollectionTabs } from 'providers/ReduxStore/slices/tabs';
+import { requestAppearsInNetwork } from 'utils/network/request-history';
 
 const FILE_DERIVED_REQUEST_FIELDS = [
   'name',
@@ -203,6 +204,7 @@ const removeCopyNameReservations = (collection, shouldRemove) => {
 
 const initialState = {
   collections: [],
+  networkGeneration: 0,
   collectionSortOrder: 'default',
   activeConnections: [],
   selectedSidebarUids: [],
@@ -728,21 +730,26 @@ export const collectionsSlice = createSlice({
       }
     },
     responseReceived: (state, action) => {
-      const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
+      const { collectionUid, itemUid, requestUid, requestSent, response, historyId } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        const item = findItemInCollection(collection, action.payload.itemUid);
+        const item = findItemInCollection(collection, itemUid);
         if (item) {
-          item.requestState = 'received';
-          item.response = action.payload.response;
-          item.cancelTokenUid = item.response.stream?.running ? item.cancelTokenUid : null;
-          item.requestStartTime = null;
+          const isCurrent = !requestUid || item.requestUid === requestUid;
+          if (isCurrent) {
+            item.requestState = 'received';
+            item.response = response;
+            item.cancelTokenUid = response?.stream?.running ? item.cancelTokenUid : null;
+            item.requestStartTime = null;
+          }
+          if (!response) return;
 
           if (!collection.timeline) {
             collection.timeline = [];
           }
 
-          const timelineRequest = action.payload.requestSent || item.requestSent || item.request;
+          const timelineRequest = requestSent || (isCurrent ? item.requestSent : null) || item.request;
 
           // Ensure timestamp is a number (milliseconds since epoch)
           const timestamp = timelineRequest?.timestamp instanceof Date
@@ -755,11 +762,13 @@ export const collectionsSlice = createSlice({
             collectionUid: collection.uid,
             folderUid: null,
             itemUid: item.uid,
-            requestUid: item.requestUid,
+            requestUid: requestUid ?? item.requestUid,
+            networkGeneration: action.payload.networkGeneration ?? item.networkGeneration ?? 0,
+            ...(historyId ? { historyId } : {}),
             timestamp: timestamp,
             data: {
-              request: timelineRequest,
-              response: action.payload.response,
+              request: historyId ? pick(timelineRequest, ['url', 'method']) : timelineRequest,
+              response: historyId ? pick(response, ['status', 'statusCode', 'statusText', 'duration', 'size', 'isError']) : response,
               timestamp: timestamp
             }
           });
@@ -792,6 +801,7 @@ export const collectionsSlice = createSlice({
       collection.timeline.push({
         type: 'request',
         eventType: eventType, // Add the specific gRPC event type
+        networkGeneration: item.networkGeneration ?? 0,
         collectionUid: collection.uid,
         folderUid: null,
         itemUid: item.uid,
@@ -913,6 +923,7 @@ export const collectionsSlice = createSlice({
       collection.timeline.push({
         type: 'request',
         eventType: eventType, // Add the specific gRPC event type
+        networkGeneration: item.networkGeneration ?? 0,
         collectionUid: collection.uid,
         folderUid: null,
         itemUid: item.uid,
@@ -1006,8 +1017,12 @@ export const collectionsSlice = createSlice({
     clearTimeline: (state, action) => {
       const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
 
-      if (collection) {
-        collection.timeline = [];
+      if (collection) collection.timeline = [];
+    },
+    clearNetworkHistory: (state) => {
+      state.networkGeneration = (state.networkGeneration ?? 0) + 1;
+      for (const collection of state.collections) {
+        if (collection.timeline) collection.timeline = collection.timeline.filter((entry) => !entry.timelineHidden);
       }
     },
     clearRequestTimeline: (state, action) => {
@@ -1016,7 +1031,12 @@ export const collectionsSlice = createSlice({
 
       if (collection) {
         if (itemUid) {
-          collection.timeline = collection?.timeline?.filter((t) => t?.itemUid !== itemUid);
+          collection.timeline = collection.timeline?.filter((entry) => {
+            if (entry.itemUid !== itemUid) return true;
+            if (!requestAppearsInNetwork(entry, state.networkGeneration ?? 0)) return false;
+            entry.timelineHidden = true;
+            return true;
+          });
         }
       }
     },
@@ -3505,6 +3525,7 @@ export const collectionsSlice = createSlice({
 
       item.requestState = null;
       item.requestUid = requestUid;
+      item.networkGeneration = state.networkGeneration ?? 0;
       item.requestStartTime = Date.now();
       item.testResults = [];
       item.preRequestTestResults = [];
@@ -3580,7 +3601,7 @@ export const collectionsSlice = createSlice({
               for (let i = collection.timeline.length - 1; i >= 0; i--) {
                 const entry = collection.timeline[i];
                 if (entry.itemUid === item.uid && entry.requestUid === requestUid && entry.type === 'request') {
-                  entry.data.request = requestSent;
+                  entry.data.request = entry.historyId ? pick(requestSent, ['url', 'method']) : requestSent;
                   if (requestSent.timestamp) {
                     entry.timestamp = requestSent.timestamp;
                     entry.data.timestamp = requestSent.timestamp;
@@ -4154,7 +4175,7 @@ export const collectionsSlice = createSlice({
       state.activeConnections = [...action.payload.activeConnectionIds];
     },
     runWsRequestEvent: (state, action) => {
-      const { itemUid, collectionUid, eventType, eventData } = action.payload;
+      const { itemUid, collectionUid, eventType, eventData, networkGeneration } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
       if (!collection) return;
 
@@ -4179,6 +4200,7 @@ export const collectionsSlice = createSlice({
       collection.timeline.push({
         type: 'request',
         eventType: eventType,
+        networkGeneration: networkGeneration ?? item.networkGeneration ?? 0,
         collectionUid: collection.uid,
         folderUid: null,
         itemUid: item.uid,
@@ -4188,6 +4210,30 @@ export const collectionsSlice = createSlice({
           timestamp: Date.now(),
           eventData: eventData
         }
+      });
+    },
+    recordWsNetworkActivity: (state, action) => {
+      const { itemUid, collectionUid, networkGeneration, url, timestamp } = action.payload;
+      if (networkGeneration !== (state.networkGeneration ?? 0)) return;
+
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      const item = findItemInCollection(collection, itemUid);
+      if (!item || item.type !== 'ws-request') return;
+
+      const timeline = (collection.timeline ||= []);
+      if (timeline.some((entry) => entry.itemUid === itemUid && requestAppearsInNetwork(entry, networkGeneration))) return;
+
+      // A send on an existing socket adds Network activity without replaying its handshake in Timeline.
+      timeline.push({
+        type: 'request',
+        timelineHidden: true,
+        networkGeneration,
+        collectionUid,
+        itemUid,
+        timestamp,
+        data: { request: { url: item.requestSent?.url ?? url }, timestamp }
       });
     },
     wsResponseReceived: (state, action) => {
@@ -4453,6 +4499,7 @@ export const {
   dismissUnresolvedVariables,
   responseCleared,
   clearTimeline,
+  clearNetworkHistory,
   clearRequestTimeline,
   saveRequest,
   saveRequests,
@@ -4589,6 +4636,7 @@ export const {
   updateCollectionTagsList,
   updateActiveConnections,
   runWsRequestEvent,
+  recordWsNetworkActivity,
   wsResponseReceived,
   wsUpdateResponseSortOrder,
   setSidebarSelection,

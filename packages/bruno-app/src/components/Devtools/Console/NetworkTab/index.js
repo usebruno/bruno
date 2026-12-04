@@ -127,7 +127,7 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
   );
 };
 
-const NetworkTab = () => {
+const NetworkTab = ({ requests = [], onClear }) => {
   const dispatch = useDispatch();
   const [sortConfig, setSortConfig] = usePersistedState({ key: 'devtools-network-sort', default: { key: null, direction: null } });
   const [savedColWidths, setSavedColWidths] = usePersistedState({ key: 'devtools-network-col-widths', default: null });
@@ -146,32 +146,12 @@ const NetworkTab = () => {
   });
 
   const { networkFilters, selectedRequest } = useSelector((state) => state.logs);
-  const collections = useSelector((state) => state.collections.collections);
-
-  const allRequests = useMemo(() => {
-    const requests = [];
-    collections.forEach((collection) => {
-      if (collection.timeline) {
-        collection.timeline
-          .filter((entry) => entry.type === 'request')
-          .forEach((entry) => {
-            requests.push({
-              ...entry,
-              collectionName: collection.name,
-              collectionUid: collection.uid
-            });
-          });
-      }
-    });
-    return requests.sort((a, b) => a.timestamp - b.timestamp);
-  }, [collections]);
-
   const filteredRequests = useMemo(() => {
-    return allRequests.filter((request) => {
+    return requests.filter((request) => {
       const method = request.data?.request?.method?.toUpperCase() || 'GET';
       return networkFilters[method];
     });
-  }, [allRequests, networkFilters]);
+  }, [requests, networkFilters]);
 
   const handleRequestClick = (request) => dispatch(setSelectedRequest(request));
 
@@ -192,10 +172,17 @@ const NetworkTab = () => {
     <StyledWrapper>
       <div className="network-content">
         {filteredRequests.length === 0 ? (
-          <div className="network-empty">
+          <div className="network-empty" data-testid="network-empty">
             <IconNetwork size={48} strokeWidth={1} />
             <p>No network requests</p>
-            <span>Requests will appear here as you make API calls</span>
+            {requests.length > 0
+              ? (
+                  <>
+                    <span>No requests match the current filters</span>
+                    <button type="button" className="text-link" onClick={onClear}>Clear Network history</button>
+                  </>
+                )
+              : <span>Requests will appear here as you make API calls</span>}
           </div>
         ) : (
           <div className={`requests-container${resizingIdx !== null ? ' is-resizing' : ''}`}>
@@ -220,11 +207,13 @@ const NetworkTab = () => {
             <div ref={containerRef} className="requests-list">
               {sortedRequests.map((request, index) => (
                 <RequestRow
-                  key={`${request.collectionUid}-${request.itemUid}-${request.timestamp}-${index}`}
+                  key={request.historyId ?? `${request.collectionUid}-${request.itemUid}-${request.timestamp}-${index}`}
                   request={request}
                   isSelected={
-                    selectedRequest?.timestamp === request.timestamp
-                    && selectedRequest?.itemUid === request.itemUid
+                    request.historyId
+                      ? selectedRequest?.historyId === request.historyId
+                      : selectedRequest?.timestamp === request.timestamp
+                        && selectedRequest?.itemUid === request.itemUid
                   }
                   onClick={() => handleRequestClick(request)}
                   gridTemplateColumns={gridTemplateColumns}

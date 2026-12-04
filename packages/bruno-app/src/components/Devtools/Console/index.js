@@ -14,6 +14,7 @@ import {
 import {
   closeConsole,
   clearLogs,
+  clearSelectedRequest,
   updateFilter,
   toggleAllFilters,
   setActiveTab,
@@ -32,6 +33,8 @@ import ErrorDetailsPanel from './ErrorDetailsPanel';
 import Performance from '../Performance';
 import StyledWrapper from './StyledWrapper';
 import { useResizablePanel } from 'hooks/useResizablePanel';
+import { clearNetworkHistory } from 'providers/ReduxStore/slices/collections';
+import { requestAppearsInNetwork } from 'utils/network/request-history';
 
 const MIN_DETAILS_PANEL_WIDTH = 280;
 const DETAILS_PANEL_MAX_RATIO = 0.7;
@@ -235,6 +238,7 @@ const Console = () => {
   const dispatch = useDispatch();
   const { logs, filters, activeTab, selectedRequest, selectedError, networkFilters, debugErrors } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
+  const networkGeneration = useSelector((state) => state.collections.networkGeneration ?? 0);
   const [savedDetailsPanelWidth, setSavedDetailsPanelWidth] = usePersistedState({ key: 'devtools-details-panel-width', default: 400 });
   const consoleRef = useRef(null);
   const [consoleWidth, setConsoleWidth] = useState(0);
@@ -275,7 +279,7 @@ const Console = () => {
     collections.forEach((collection) => {
       if (collection.timeline) {
         collection.timeline
-          .filter((entry) => entry.type === 'request')
+          .filter((entry) => requestAppearsInNetwork(entry, networkGeneration))
           .forEach((entry) => {
             requests.push({
               ...entry,
@@ -287,13 +291,7 @@ const Console = () => {
     });
 
     return requests.sort((a, b) => a.timestamp - b.timestamp);
-  }, [collections]);
-
-  const filteredLogs = logs.filter((log) => filters[log.type]);
-  const filteredRequests = allRequests.filter((request) => {
-    const method = request.data?.request?.method?.toUpperCase() || 'GET';
-    return networkFilters[method];
-  });
+  }, [collections, networkGeneration]);
 
   const requestCounts = allRequests.reduce((counts, request) => {
     const method = request.data?.request?.method?.toUpperCase() || 'GET';
@@ -311,6 +309,11 @@ const Console = () => {
 
   const handleClearLogs = () => {
     dispatch(clearLogs());
+  };
+
+  const handleClearNetwork = () => {
+    dispatch(clearNetworkHistory());
+    dispatch(clearSelectedRequest());
   };
 
   const handleClearDebugErrors = () => {
@@ -347,7 +350,7 @@ const Console = () => {
           />
         );
       case 'network':
-        return <NetworkTab />;
+        return <NetworkTab requests={allRequests} onClear={handleClearNetwork} />;
       case 'performance':
         return <Performance />;
       case 'terminal':
@@ -407,6 +410,18 @@ const Console = () => {
                 headerLabel="Filter by Method"
                 title="Filter requests by method"
               />
+            </div>
+            <div className="action-controls">
+              <button
+                type="button"
+                className="control-button"
+                onClick={handleClearNetwork}
+                title="Clear Network history"
+                data-testid="clear-network-logs"
+                disabled={allRequests.length === 0}
+              >
+                <IconTrash size={16} strokeWidth={1.5} />
+              </button>
             </div>
           </div>
         );

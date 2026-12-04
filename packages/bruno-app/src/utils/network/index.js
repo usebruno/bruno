@@ -1,7 +1,7 @@
-export const sendNetworkRequest = async (item, collection, environment, runtimeVariables) => {
+export const sendNetworkRequest = async (item, collection, environment, runtimeVariables, options) => {
   return new Promise((resolve, reject) => {
     if (['http-request', 'graphql-request'].includes(item.type)) {
-      sendHttpRequest(item, collection, environment, runtimeVariables)
+      sendHttpRequest(item, collection, environment, runtimeVariables, options)
         .then((response) => {
           // if there is an error, we return the response object as is
           if (response?.error) {
@@ -21,6 +21,7 @@ export const sendNetworkRequest = async (item, collection, environment, runtimeV
             duration: response.duration,
             timeline: response.timeline,
             stream: response.stream,
+            historyId: response.historyId,
             requestSent: response.requestSent
           });
         })
@@ -44,12 +45,12 @@ export const sendGrpcRequest = async (item, collection, environment, runtimeVari
   });
 };
 
-const sendHttpRequest = async (item, collection, environment, runtimeVariables) => {
+const sendHttpRequest = async (item, collection, environment, runtimeVariables, options) => {
   return new Promise((resolve, reject) => {
     const { ipcRenderer } = window;
 
     ipcRenderer
-      .invoke('send-http-request', item, collection, environment, runtimeVariables)
+      .invoke('send-http-request', item, collection, environment, runtimeVariables, options)
       .then(resolve)
       .catch(reject);
   });
@@ -230,7 +231,7 @@ export const connectWS = async (item, collection, environment, runtimeVariables,
  * While CONNECTING, callers should just queueMessage — open flushes the queue.
  * While DISCONNECTING, wait for close to finish then open a fresh connection.
  */
-export const ensureWsConnection = async (item, collection, environment, runtimeVariables) => {
+export const ensureWsConnection = async (item, collection, environment, runtimeVariables, networkGeneration) => {
   let { status } = await getWsConnectionStatus(item.uid);
 
   if (status === 'disconnecting') {
@@ -242,19 +243,19 @@ export const ensureWsConnection = async (item, collection, environment, runtimeV
     return;
   }
 
-  await connectWS(item, collection, environment, runtimeVariables, { connectOnly: true });
+  await connectWS(item, collection, environment, runtimeVariables, { connectOnly: true, networkGeneration });
 };
 
-export const sendWsRequest = async (item, collection, environment, runtimeVariables, selectedMessageIndex = 0) => {
-  await ensureWsConnection(item, collection, environment, runtimeVariables);
+export const sendWsRequest = async (item, collection, environment, runtimeVariables, selectedMessageIndex = 0, networkGeneration) => {
+  await ensureWsConnection(item, collection, environment, runtimeVariables, networkGeneration);
 
   // Send only the selected message by index
-  const result = await queueWsMessage(item, collection, environment, runtimeVariables, selectedMessageIndex);
+  const result = await queueWsMessage(item, collection, environment, runtimeVariables, selectedMessageIndex, networkGeneration);
 
   if (result.success) {
     return {};
   } else {
-    throw new Error(result.error || 'Failed to queue messages');
+    throw new Error(result.error || 'Failed to send message');
   }
 };
 
@@ -265,9 +266,10 @@ export const sendWsRequest = async (item, collection, environment, runtimeVariab
  * @param {Object} environment - The environment variables
  * @param {Object} runtimeVariables - The runtime variables
  * @param {number} selectedMessageIndex - Index of the message to queue
+ * @param {number} networkGeneration - Network history generation when the send started
  * @returns {Promise<Object>} - The result of the queue operation
  */
-export const queueWsMessage = async (item, collection, environment, runtimeVariables, selectedMessageIndex) => {
+export const queueWsMessage = async (item, collection, environment, runtimeVariables, selectedMessageIndex, networkGeneration) => {
   return new Promise((resolve, reject) => {
     const { ipcRenderer } = window;
     ipcRenderer.invoke('renderer:ws:queue-message', {
@@ -275,7 +277,8 @@ export const queueWsMessage = async (item, collection, environment, runtimeVaria
       collection,
       environment,
       runtimeVariables,
-      selectedMessageIndex
+      selectedMessageIndex,
+      networkGeneration
     }).then(resolve).catch(reject);
   });
 };

@@ -7,8 +7,8 @@ import { updateRequestBody } from 'providers/ReduxStore/slices/collections';
 import { saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { useTheme } from 'providers/Theme';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import { queueWsMessage, ensureWsConnection } from 'utils/network/index';
+import { useDispatch, useSelector, useStore } from 'react-redux';
+import { sendWsRequest } from 'utils/network/index';
 import { findCollectionByUid, findEnvironmentInCollection } from 'utils/collections/index';
 import toast from 'react-hot-toast';
 import { REQUEST_BODY_EDITOR_CLASS } from 'utils/common/constants';
@@ -45,6 +45,7 @@ export const SingleWSMessage = ({
   paneHeight
 }) => {
   const dispatch = useDispatch();
+  const store = useStore();
   const { displayedTheme } = useTheme();
   const preferences = useSelector((state) => state.app.preferences);
   const body = item.draft ? get(item, 'draft.request.body') : get(item, 'request.body');
@@ -162,6 +163,7 @@ export const SingleWSMessage = ({
   };
 
   const onSendMessage = useCallback(async () => {
+    const networkGeneration = store.getState().collections.networkGeneration ?? 0;
     try {
       const col = findCollectionByUid(collections, collection.uid);
       const environment = resolveEnvironmentInheritance({
@@ -169,17 +171,11 @@ export const SingleWSMessage = ({
         targetEnvironment: findEnvironmentInCollection(col, col?.activeEnvironmentUid)
       });
 
-      // Auto-connect if needed; while CONNECTING just queue — open flushes.
-      await ensureWsConnection(item, col, environment, col?.runtimeVariables);
-
-      const result = await queueWsMessage(item, col, environment, col?.runtimeVariables, index);
-      if (!result.success) {
-        toast.error(result.error || 'Failed to send message');
-      }
+      await sendWsRequest(item, col, environment, col?.runtimeVariables, index, networkGeneration);
     } catch (err) {
       toast.error(err.message || 'Failed to send message');
     }
-  }, [collections]);
+  }, [collections, collection.uid, item, index, store]);
 
   return (
     <StyledWrapper

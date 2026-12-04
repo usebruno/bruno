@@ -48,6 +48,7 @@ const { getCertsAndProxyConfig, buildCertsAndProxyConfig } = require('./cert-uti
 const { easterEggResponse } = require('../../utils/woof');
 const { createRunnerExchangeEmitters } = require('./runner-exchange');
 const { saveRunnerResponseBody } = require('../../services/runner-exchange');
+const { storeRequestHistory } = require('../../services/request-history');
 const { buildFormUrlEncodedPayload, isFormData, getMediaType, extractBoundaryFromContentType } = require('@usebruno/common').utils;
 
 const ERROR_OCCURRED_WHILE_EXECUTING_REQUEST = 'Error occurred while executing the request!';
@@ -1330,6 +1331,7 @@ const registerNetworkIpc = (mainWindow) => {
         dataBuffer: response.dataBuffer.toString('base64'),
         size: Buffer.byteLength(response.dataBuffer),
         duration: responseTime ?? 0,
+        disableParsingResponseJson: request.__brunoDisableParsingResponseJson,
         url: response.request ? response.request.protocol + '//' + response.request.host + response.request.path : null,
         timeline: response.timeline,
         requestSent
@@ -1395,12 +1397,13 @@ const registerNetworkIpc = (mainWindow) => {
   };
 
   // handler for sending http request
-  ipcMain.handle('send-http-request', async (event, item, collection, environment, runtimeVariables) => {
+  ipcMain.handle('send-http-request', async (event, item, collection, environment, runtimeVariables, { recordHistory = false } = {}) => {
     let seq = 0;
     const collectionUid = collection.uid;
     const envVars = getEnvVars(environment);
     const processEnvVars = getProcessEnvVars(collectionUid);
-    const response = await runRequest({ item, collection, envVars, processEnvVars, runtimeVariables, runInBackground: false });
+    const { disableParsingResponseJson, ...response } = await runRequest({ item, collection, envVars, processEnvVars, runtimeVariables, runInBackground: false });
+    // Stream bodies are incomplete here, and a history write would delay stream initialization.
     if (response.stream) {
       const stream = response.stream;
       response.stream = { running: response.status >= 200 && response.status < 300 };
@@ -1433,6 +1436,9 @@ const registerNetworkIpc = (mainWindow) => {
 
         deleteCancelToken(response.cancelTokenUid);
       });
+    } else if (recordHistory) {
+      const { url, method } = item.draft?.request || item.request || {};
+      response.historyId = await storeRequestHistory(event.sender.id, response.requestSent || { url, method }, response, disableParsingResponseJson);
     }
     return response;
   });
