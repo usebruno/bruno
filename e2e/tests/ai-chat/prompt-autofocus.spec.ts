@@ -1,6 +1,5 @@
 import { test, expect } from '../../playwright';
-import { openRequest } from '../../pages';
-import { buildAiChatLocators, openAiChatSidebar } from '../../pages/app-shell/ai-chat';
+import { openRequest, buildCommonLocators, openAiChatSidebar } from '../../pages';
 import { startMockOpenAiServer } from '../../servers';
 
 const FIRST_REPLY = 'Mock reply for the first prompt.';
@@ -9,8 +8,6 @@ const COLLECTION_NAME = 'ai-chat-autofocus';
 const REQUEST_NAME = 'request-1';
 
 test.describe('AI chat prompt autofocus', () => {
-  test.describe.configure({ timeout: 120_000 });
-
   let mockServer: Awaited<ReturnType<typeof startMockOpenAiServer>>;
 
   test.beforeAll(async () => {
@@ -24,49 +21,49 @@ test.describe('AI chat prompt autofocus', () => {
   test('TC-4330: Prompt input auto-focuses after AI response', { tag: '@sanity' }, async ({
     pageWithUserData: page
   }) => {
-    const chat = buildAiChatLocators(page);
+    const { aiChat } = buildCommonLocators(page);
 
     await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
     await openAiChatSidebar(page);
     await test.step('Prompt input is available', async () => {
-      await expect(chat.promptInput()).toBeVisible();
+      await expect(aiChat.promptInput()).toBeVisible();
     });
 
     await test.step('Enter a valid prompt', async () => {
-      await chat.promptInput().fill('Say hello');
+      await aiChat.promptInput().fill('Say hello');
     });
     await test.step('Prompt is entered', async () => {
-      await expect(chat.promptInput()).toHaveValue('Say hello');
+      await expect(aiChat.promptInput()).toHaveValue('Say hello');
     });
 
     await test.step('Submit the prompt', async () => {
-      await chat.sendButton().click();
+      await aiChat.sendButton().click();
     });
     await test.step('AI response is complete', async () => {
-      const reply = chat.assistantMessage().filter({ hasText: FIRST_REPLY });
+      const reply = aiChat.assistantMessage().filter({ hasText: FIRST_REPLY });
       await expect(reply).toBeVisible();
       await expect(reply).toHaveAttribute('data-streaming', 'false');
     });
 
     await test.step('Prompt input regains focus after the response', async () => {
-      await expect(chat.promptInput()).toBeFocused();
+      await expect(aiChat.promptInput()).toBeFocused();
     });
 
     await test.step('Type a follow-up without clicking', async () => {
       await page.keyboard.type('Follow up without clicking');
     });
     await test.step('Follow-up text is in the prompt input', async () => {
-      await expect(chat.promptInput()).toHaveValue('Follow up without clicking');
+      await expect(aiChat.promptInput()).toHaveValue('Follow up without clicking');
     });
 
     await test.step('Submit the second prompt', async () => {
-      await chat.sendButton().click();
+      await aiChat.sendButton().click();
     });
     await test.step('Second response completes and prompt regains focus', async () => {
-      const reply = chat.assistantMessage().filter({ hasText: SECOND_REPLY });
+      const reply = aiChat.assistantMessage().filter({ hasText: SECOND_REPLY });
       await expect(reply).toBeVisible();
       await expect(reply).toHaveAttribute('data-streaming', 'false');
-      await expect(chat.promptInput()).toBeFocused();
+      await expect(aiChat.promptInput()).toBeFocused();
     });
   });
 });
