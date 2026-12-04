@@ -136,7 +136,7 @@ export const getZonedSourceUrl = (config: any): string => {
     return rawUrl;
   }
   try {
-    const parsed = new URL(rawUrl);
+    const parsed = new globalThis.URL(rawUrl);
     return `${config.__ipv6ZonedOrigin}${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return rawUrl;
