@@ -56,7 +56,7 @@ All packages live under `packages/`:
 | `bruno-converters` | Import/export converters (Postman, Insomnia, OpenAPI, etc.) |
 | `bruno-filestore` | File storage and parsing of collection files |
 | `bruno-io` | Writes a converted collection to disk |
-| `bruno-sqlite` | SQLite storage layer |
+| `bruno-sqlite` | SQLite storage layer ([schema viewer](https://sqlite-schema-viewer.usebruno.com/)) |
 | `bruno-lang` | `.bru` language parser |
 | `bruno-toml` | TOML parser |
 | `bruno-schema` / `bruno-schema-types` | Schema validation and shared types |
