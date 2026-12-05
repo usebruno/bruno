@@ -9,9 +9,8 @@ const RG_PATH = binPathFor({ os: process.platform, arch: process.arch }).replace
 const BATCH_SIZE = 200;
 const NARROW_LIMIT = 2000;
 const HISTORY_SIZE = 10;
-// Narrowing reuses an earlier result as the file list for a longer query, so files created or edited
-// since then would be missed. Bounding the result's age keeps that window short without a watcher,
-// which collections that are not mounted do not have.
+// Narrowing reuses an earlier result as the file list for a fast first pass. Results older than
+// this are skipped so we go straight to a full-root scan instead of narrow-then-rescan.
 const NARROW_MAX_AGE_MS = 2000;
 const ARGS_LENGTH_LIMIT = 30000;
 const RG_ARGS = [
@@ -68,8 +67,7 @@ const findNarrowing = (entries = [], query, key, now = Date.now()) => {
   return best;
 };
 
-// searchedAt is when the files were last read from disk, so a result narrowed from an earlier one
-// keeps that earlier time instead of looking fresh.
+// searchedAt is when the files were last read from a full-root (or sole) disk scan.
 const remember = (root, query, paths, key, searchedAt) => {
   if (paths.length > NARROW_LIMIT) return;
   history.set(root, [{ query, paths, patternsKey: key, searchedAt }, ...(history.get(root) || [])].slice(0, HISTORY_SIZE));
@@ -164,8 +162,18 @@ const search = async ({ id, roots, query, ignore }) => {
         failed = failed || result.failed;
       }
     }
+    // Narrowing only sees prior paths, so files created since then are missing until a full
+    // rescan. Share `seen` so batches emit only the newly discovered matches.
+    if (prior && !failed) {
+      for (const nameless of [false, true]) {
+        const result = await searchRoot(id, root, query, [root], false, patterns, { nameless, seen });
+        if (!isCurrent(id)) return;
+        if (rootMatches.length <= NARROW_LIMIT) rootMatches.push(...result.matched);
+        failed = failed || result.failed;
+      }
+    }
     if (failed) history.delete(root);
-    else remember(root, query, rootMatches, key, prior ? prior.searchedAt : startedAt);
+    else remember(root, query, rootMatches, key, startedAt);
   }
 
   if (isCurrent(id)) {

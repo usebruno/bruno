@@ -126,7 +126,7 @@ describe('ripgrep process', () => {
   });
 
   describe('narrowing a longer query', () => {
-    it('reuses a recent result, then searches the disk again once it is too old', async () => {
+    it('rescans the collection root after a narrowed pass so files added since the prior search are found', async () => {
       const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
       writeRequest(root, 'hit-one.bru', 'hit-one');
       await search({ id: 1, query: 'hit' });
@@ -134,11 +134,7 @@ describe('ripgrep process', () => {
       writeRequest(root, 'hit-two.bru', 'hit-two');
       messages.length = 0;
       now.mockReturnValue(1500);
-      expect(await search({ id: 2, query: 'hit-t' })).toEqual([]);
-
-      messages.length = 0;
-      now.mockReturnValue(1000 + 2001);
-      expect(await search({ id: 3, query: 'hit-tw' })).toEqual(['hit-two.bru']);
+      expect(await search({ id: 2, query: 'hit-t' })).toEqual(['hit-two.bru']);
       now.mockRestore();
     });
   });
