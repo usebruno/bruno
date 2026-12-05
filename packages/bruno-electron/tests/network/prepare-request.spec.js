@@ -241,7 +241,7 @@ describe('prepare-request: prepareRequest', () => {
 
     afterAll(() => {
       if (tempDir) {
-        fs.rmSync(tempDir, { recursive: true, force: true });
+        fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
       }
     });
 
@@ -291,6 +291,32 @@ describe('prepare-request: prepareRequest', () => {
 
       const result = await prepareRequest(item);
       expect(result.headers['content-type']).toBe('text/csv');
+    });
+
+    it('preserves custom non-UTF-8 charsets in file body Content-Type even when fileContentTypeCharset is false', async () => {
+      const item = {
+        uid: 'file-req-3',
+        type: 'http-request',
+        settings: {
+          encodeUrl: false,
+          fileContentTypeCharset: false
+        },
+        request: {
+          method: 'PUT',
+          headers: [],
+          params: [],
+          url: 'https://s3.example.com/presigned',
+          body: {
+            mode: 'file',
+            file: [
+              { filePath: csvFilePath, contentType: 'text/csv; charset=iso-8859-1', selected: true }
+            ]
+          }
+        }
+      };
+
+      const result = await prepareRequest(item);
+      expect(result.headers['content-type']).toBe('text/csv; charset=iso-8859-1');
     });
   });
 });

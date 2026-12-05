@@ -2,10 +2,21 @@ const splitContentTypeParameters = (contentType: string): string[] => {
   const parts: string[] = [];
   let current = '';
   let inQuotes = false;
+  let escaped = false;
 
   for (let i = 0; i < contentType.length; i++) {
     const ch = contentType[i];
-    if (ch === '"' && contentType[i - 1] !== '\\') {
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (inQuotes && ch === '\\') {
+      current += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
       inQuotes = !inQuotes;
     }
     if (ch === ';' && !inQuotes) {
@@ -21,10 +32,13 @@ const splitContentTypeParameters = (contentType: string): string[] => {
 };
 
 /**
- * Strips any `charset` parameter from a Content-Type header value while preserving
- * the media type and any other parameters (such as `boundary`).
+ * Strips any `charset` parameter (or only UTF-8 when `onlyUtf8` is true) from a
+ * Content-Type header value while preserving the media type and other parameters.
  */
-export const stripCharsetFromContentType = (contentType: unknown): string => {
+export const stripCharsetFromContentType = (
+  contentType: unknown,
+  options?: { onlyUtf8?: boolean }
+): string => {
   if (typeof contentType !== 'string') {
     return '';
   }
@@ -43,7 +57,15 @@ export const stripCharsetFromContentType = (contentType: unknown): string => {
   const remainingParams = params.filter((param) => {
     const equalsIndex = param.indexOf('=');
     const paramName = (equalsIndex >= 0 ? param.slice(0, equalsIndex) : param).trim().toLowerCase();
-    return paramName !== 'charset';
+    if (paramName !== 'charset') {
+      return true;
+    }
+    if (!options?.onlyUtf8) {
+      return false;
+    }
+    const rawValue = equalsIndex >= 0 ? param.slice(equalsIndex + 1).trim() : '';
+    const unquotedValue = rawValue.replace(/^"(.*)"$/, '$1').trim().toLowerCase();
+    return unquotedValue !== 'utf-8';
   });
 
   return [mediaType, ...remainingParams].join('; ');

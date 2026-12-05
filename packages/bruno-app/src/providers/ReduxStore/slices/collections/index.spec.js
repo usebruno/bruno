@@ -363,7 +363,7 @@ describe('fileContentTypeCharset setting in updateFile and updateItemSettings', 
     expect(next.collections[0].items[0].draft.request.body.file[0].contentType).toBe('text/csv; charset=utf-8');
   });
 
-  it('updates auto-detected file content types when toggling fileContentTypeCharset and preserves custom ones', () => {
+  it('strips auto-detected UTF-8 charset when disabling fileContentTypeCharset while preserving custom types on re-enable', () => {
     const item = {
       uid: 'item1',
       type: 'http-request',
@@ -373,7 +373,8 @@ describe('fileContentTypeCharset setting in updateFile and updateItemSettings', 
           mode: 'file',
           file: [
             { uid: 'f1', filePath: '/tmp/data.csv', contentType: 'text/csv; charset=utf-8', selected: true },
-            { uid: 'f2', filePath: '/tmp/custom.csv', contentType: 'application/vnd.custom', selected: false }
+            { uid: 'f2', filePath: '/tmp/custom.csv', contentType: 'application/vnd.custom', selected: false },
+            { uid: 'f3', filePath: '/tmp/latin.csv', contentType: 'text/csv; charset=iso-8859-1', selected: false }
           ]
         }
       }
@@ -391,6 +392,7 @@ describe('fileContentTypeCharset setting in updateFile and updateItemSettings', 
     const disabledFiles = disabled.collections[0].items[0].draft.request.body.file;
     expect(disabledFiles[0].contentType).toBe('text/csv');
     expect(disabledFiles[1].contentType).toBe('application/vnd.custom');
+    expect(disabledFiles[2].contentType).toBe('text/csv; charset=iso-8859-1');
 
     const reenabled = reducer(
       disabled,
@@ -402,7 +404,8 @@ describe('fileContentTypeCharset setting in updateFile and updateItemSettings', 
     );
 
     const reenabledFiles = reenabled.collections[0].items[0].draft.request.body.file;
-    expect(reenabledFiles[0].contentType).toBe('text/csv; charset=utf-8');
+    expect(reenabledFiles[0].contentType).toBe('text/csv');
     expect(reenabledFiles[1].contentType).toBe('application/vnd.custom');
+    expect(reenabledFiles[2].contentType).toBe('text/csv; charset=iso-8859-1');
   });
 });

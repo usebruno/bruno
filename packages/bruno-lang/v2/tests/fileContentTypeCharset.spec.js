@@ -80,4 +80,29 @@ settings {
 
     expect(reparsed.settings.fileContentTypeCharset).toBe(false);
   });
+
+  it('keeps an empty fileContentTypeCharset value enabled by default', () => {
+    const input = `
+meta {
+  name: Empty charset setting
+}
+
+put {
+  url: https://example.com/upload
+}
+
+settings {
+  encodeUrl: false
+  timeout: 0
+  fileContentTypeCharset:
+}
+`;
+
+    const output = parser(input);
+
+    expect(output.settings).toEqual({
+      encodeUrl: false,
+      timeout: 0
+    });
+  });
 });

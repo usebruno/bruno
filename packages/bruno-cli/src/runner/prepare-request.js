@@ -397,7 +397,7 @@ const prepareRequest = async (item = {}, collection = {}) => {
       let { filePath, contentType } = bodyFile;
 
       if (!shouldAddFileContentTypeCharset(axiosRequest.settings) && contentType) {
-        contentType = stripCharsetFromContentType(contentType);
+        contentType = stripCharsetFromContentType(contentType, { onlyUtf8: true });
       }
 
       axiosRequest.headers['content-type'] = contentType;

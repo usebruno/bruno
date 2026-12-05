@@ -575,7 +575,7 @@ const buildPostData = (body: BrunoBody | undefined, includeFileCharset = true): 
       const rawContentType = selected?.contentType || 'application/octet-stream';
       const fileContentType = includeFileCharset
         ? rawContentType
-        : (stripCharsetFromContentType(rawContentType) || 'application/octet-stream');
+        : (stripCharsetFromContentType(rawContentType, { onlyUtf8: true }) || 'application/octet-stream');
       return {
         mimeType: fileContentType,
         text: filePath,

@@ -1299,16 +1299,16 @@ export const collectionsSlice = createSlice({
           item.draft.settings = { ...item.draft.settings, ...action.payload.settings };
           const nextIncludeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
 
-          if (prevIncludeCharset !== nextIncludeCharset && Array.isArray(item.draft.request?.body?.file)) {
+          if (prevIncludeCharset && !nextIncludeCharset && Array.isArray(item.draft.request?.body?.file)) {
             item.draft.request.body.file = item.draft.request.body.file.map((fileParam) => {
               if (!fileParam?.filePath) {
                 return fileParam;
               }
-              const expectedPrevContentType = detectFileContentType(fileParam.filePath, prevIncludeCharset);
-              if (fileParam.contentType === expectedPrevContentType) {
+              const expectedAutoContentType = detectFileContentType(fileParam.filePath, true);
+              if (fileParam.contentType === expectedAutoContentType) {
                 return {
                   ...fileParam,
-                  contentType: detectFileContentType(fileParam.filePath, nextIncludeCharset)
+                  contentType: detectFileContentType(fileParam.filePath, false)
                 };
               }
               return fileParam;

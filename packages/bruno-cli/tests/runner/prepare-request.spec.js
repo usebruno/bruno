@@ -661,6 +661,38 @@ describe('prepare-request: prepareRequest', () => {
 
       expect(result.headers['content-type']).toBe('text/csv');
     });
+
+    it('should preserve custom non-UTF-8 file charset when fileContentTypeCharset is false', async () => {
+      filesystemUtils.isLargeFile.mockReturnValue(false);
+      jest.spyOn(require('node:fs'), 'readFileSync').mockReturnValue(Buffer.from('a,b\n1,2'));
+
+      const item = {
+        name: 'File Request Custom Charset',
+        type: 'http-request',
+        settings: {
+          encodeUrl: false,
+          fileContentTypeCharset: false
+        },
+        request: {
+          method: 'PUT',
+          headers: [],
+          params: [],
+          url: 'https://s3.example.com/presigned',
+          body: {
+            mode: 'file',
+            file: [{
+              contentType: 'text/csv; charset=iso-8859-1',
+              filePath: '/path/to/data.csv',
+              selected: true
+            }]
+          }
+        }
+      };
+
+      const result = await prepareRequest(item);
+
+      expect(result.headers['content-type']).toBe('text/csv; charset=iso-8859-1');
+    });
   });
 
   describe('Multipart form body mode', () => {

@@ -118,6 +118,30 @@ describe('RequestPane Settings — File Content-Type Charset toggle', () => {
     );
   });
 
+  it('normalizes nullable fileContentTypeCharset to checked and dispatches false when toggled', () => {
+    renderSettings({
+      uid: 'req-1',
+      type: 'http-request',
+      settings: { encodeUrl: false, fileContentTypeCharset: null }
+    });
+
+    const toggle = screen.getByTestId('file-content-type-charset-toggle');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(toggle);
+
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'collections/updateItemSettings',
+        payload: expect.objectContaining({
+          settings: expect.objectContaining({
+            fileContentTypeCharset: false
+          })
+        })
+      })
+    );
+  });
+
   it('does not render for graphql-request items', () => {
     renderSettings({
       uid: 'gql-1',

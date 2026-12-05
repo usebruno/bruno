@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import get from 'lodash/get';
-import { utils } from '@usebruno/common';
+import { utils, shouldAddFileContentTypeCharset } from '@usebruno/common';
 import Toggle from 'ui/Toggle';
 import SettingsInput from 'components/SettingsInput';
 import InheritableSettingsInput from 'components/InheritableSettingsInput';
@@ -34,7 +34,8 @@ const Settings = ({ item, collection }) => {
 
   const rawSettings = getPropertyFromDraftOrRequest('settings') || {};
   const settings = { ...DEFAULT_SETTINGS, ...rawSettings };
-  const { encodeUrl, followRedirects, maxRedirects, timeout, forwardAuthorizationHeader, fileContentTypeCharset } = settings;
+  const { encodeUrl, followRedirects, maxRedirects, timeout, forwardAuthorizationHeader } = settings;
+  const includeFileContentTypeCharset = shouldAddFileContentTypeCharset(settings);
   const enableApp = getPropertyFromDraftOrRequest('app.enabled') === true;
 
   // Reusable function to update settings
@@ -52,7 +53,7 @@ const Settings = ({ item, collection }) => {
     updateSetting({ encodeUrl: !encodeUrl }), [encodeUrl, updateSetting]);
 
   const onToggleFileContentTypeCharset = useCallback(() =>
-    updateSetting({ fileContentTypeCharset: !fileContentTypeCharset }), [fileContentTypeCharset, updateSetting]);
+    updateSetting({ fileContentTypeCharset: !includeFileContentTypeCharset }), [includeFileContentTypeCharset, updateSetting]);
 
   const onToggleFollowRedirects = useCallback(() =>
     updateSetting({ followRedirects: !followRedirects }), [followRedirects, updateSetting]);
@@ -138,7 +139,7 @@ const Settings = ({ item, collection }) => {
           />
           {item.type === 'http-request' && (
             <Toggle
-              checked={fileContentTypeCharset}
+              checked={includeFileContentTypeCharset}
               onChange={onToggleFileContentTypeCharset}
               label="File Content-Type Charset"
               description="Automatically include charset in the Content-Type for file/binary body options"

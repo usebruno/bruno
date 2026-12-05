@@ -565,8 +565,12 @@ const sem = grammar.createSemantics().addAttribute('ast', {
       parsedSettings.forwardAuthorizationHeader = toBool(settings.forwardAuthorizationHeader);
     }
 
-    if (settings.fileContentTypeCharset !== undefined) {
-      parsedSettings.fileContentTypeCharset = toBool(settings.fileContentTypeCharset);
+    if (settings.fileContentTypeCharset !== undefined && settings.fileContentTypeCharset !== '') {
+      if (settings.fileContentTypeCharset === false || settings.fileContentTypeCharset === 'false') {
+        parsedSettings.fileContentTypeCharset = false;
+      } else if (settings.fileContentTypeCharset === true || settings.fileContentTypeCharset === 'true') {
+        parsedSettings.fileContentTypeCharset = true;
+      }
     }
 
     // Number, not parseInt: parseInt stops at the exponent, so 1e+21 reads back as 1. The truthy
