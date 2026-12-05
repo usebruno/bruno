@@ -19,6 +19,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
   const dispatch = useDispatch();
   const preferences = useSelector((state) => state.app.preferences);
   const useSystemBrowser = get(preferences, 'request.oauth2.useSystemBrowser', false);
+  const spawnLocalhostListener = get(preferences, 'request.oauth2.spawnLocalhostListener', false);
   const { storedTheme } = useTheme();
   const oAuth = get(request, 'auth.oauth2', {});
   const {
@@ -102,6 +103,32 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
       });
   };
 
+  const handleSpawnLocalhostListenerToggle = (e) => {
+    if (readOnly) {
+      return;
+    }
+    const newValue = e.target.checked;
+    dispatch(
+      savePreferences({
+        ...preferences,
+        request: {
+          ...preferences.request,
+          oauth2: {
+            ...preferences.request.oauth2,
+            spawnLocalhostListener: newValue
+          }
+        }
+      })
+    )
+      .then(() => {
+        toast.success('Preference updated successfully');
+      })
+      .catch((err) => {
+        console.error(err);
+        toast.error('Failed to update preference');
+      });
+  };
+
   return (
     <Wrapper className="mt-2 flex w-full gap-4 flex-col">
       <Oauth2TokenViewer handleRun={handleRun} collection={collection} item={item} url={authorizationUrl} credentialsId={credentialsId} />
@@ -135,24 +162,35 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
       <div className="flex items-center gap-4 w-full" key="input-use-system-browser">
         <label className="block min-w-[140px]"></label>
         <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={Boolean(useSystemBrowser)}
-            onChange={handleUseSystemBrowserToggle}
-            className="cursor-pointer"
-            disabled={readOnly}
-          />
-          <label
-            className={`block ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-            onClick={(e) => {
-              e.preventDefault();
-              handleUseSystemBrowserToggle({ target: { checked: !useSystemBrowser } });
-            }}
-          >
+          <label className={`flex items-center gap-2 ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+            <input
+              type="checkbox"
+              checked={Boolean(useSystemBrowser)}
+              onChange={handleUseSystemBrowserToggle}
+              className="cursor-pointer"
+              disabled={readOnly}
+            />
             Use system browser for OAuth
           </label>
         </div>
       </div>
+      {useSystemBrowser && (
+        <div className="flex items-center gap-4 w-full" key="input-spawn-localhost-listener">
+          <label className="block min-w-[140px]"></label>
+          <div className="flex items-center gap-2">
+            <label className={`flex items-center gap-2 ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+              <input
+                type="checkbox"
+                checked={Boolean(spawnLocalhostListener)}
+                onChange={handleSpawnLocalhostListenerToggle}
+                className="cursor-pointer"
+                disabled={readOnly}
+              />
+              Spawn localhost listener for callback
+            </label>
+          </div>
+        </div>
+      )}
       {inputsConfig.map((input) => {
         const { key, label, isSecret } = input;
         return (
