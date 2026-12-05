@@ -283,6 +283,39 @@ const prepareWsRequest = async (item, collection, environment, runtimeVariables,
   return wsRequest;
 };
 
+const queueWsMessage = async (
+  { item, collection, environment, runtimeVariables, selectedMessageIndex, networkContext },
+  { wsClient, sendEvent }
+) => {
+  try {
+    const itemCopy = cloneDeep(item);
+    const preparedRequest = await prepareWsRequest(itemCopy, collection, environment, runtimeVariables, {});
+
+    const messages = preparedRequest.body?.ws;
+    if (!Array.isArray(messages)) {
+      return { success: true };
+    }
+
+    const message = messages[selectedMessageIndex];
+    if (message?.content) {
+      const status = wsClient.connectionStatus(preparedRequest.uid);
+      wsClient.queueMessage(preparedRequest.uid, collection.uid, message.content, message.type);
+      if (networkContext?.workspaceUid && (status === 'connected' || status === 'connecting')) {
+        sendEvent('main:ws:message-queued', preparedRequest.uid, collection.uid, {
+          networkContext,
+          url: preparedRequest.url,
+          timestamp: Date.now()
+        });
+      }
+    }
+
+    return { success: true };
+  } catch (error) {
+    console.error('Error queuing WebSocket message:', error);
+    return { success: false, error: error.message };
+  }
+};
+
 // Creating wsClient at module level so it can be accessed from window-all-closed event
 let wsClient;
 
@@ -401,35 +434,7 @@ const registerWsEventHandlers = (window) => {
 
   ipcMain.handle(
     'renderer:ws:queue-message',
-    async (event, { item, collection, environment, runtimeVariables, selectedMessageIndex, networkContext }) => {
-      try {
-        const itemCopy = cloneDeep(item);
-        const preparedRequest = await prepareWsRequest(itemCopy, collection, environment, runtimeVariables, {});
-
-        const messages = preparedRequest.body?.ws;
-        if (!messages || !Array.isArray(messages)) {
-          return { success: true };
-        }
-
-        const message = messages[selectedMessageIndex];
-        if (message && message.content) {
-          const status = wsClient.connectionStatus(preparedRequest.uid);
-          wsClient.queueMessage(preparedRequest.uid, collection.uid, message.content, message.type);
-          if (networkContext?.workspaceUid && (status === 'connected' || status === 'connecting')) {
-            sendEvent('main:ws:message-queued', preparedRequest.uid, collection.uid, {
-              networkContext,
-              url: preparedRequest.url,
-              timestamp: Date.now()
-            });
-          }
-        }
-
-        return { success: true };
-      } catch (error) {
-        console.error('Error queuing WebSocket message:', error);
-        return { success: false, error: error.message };
-      }
-    }
+    (_event, params) => queueWsMessage(params, { wsClient, sendEvent })
   );
 
   // Send a message to an existing WebSocket connection
@@ -496,5 +501,6 @@ const getWsClient = () => wsClient;
 module.exports = {
   registerWsEventHandlers,
   getWsClient,
-  prepareWsRequest
+  prepareWsRequest,
+  queueWsMessage
 };
