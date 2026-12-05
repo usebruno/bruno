@@ -103,6 +103,22 @@ describe('interpolate-vars: interpolateVars', () => {
     ]);
   });
 
+  it('interpolates variable names in form-urlencoded fields', () => {
+    const request = {
+      method: 'POST',
+      mode: 'formUrlEncoded',
+      url: 'https://api.example/submit',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      data: [{ name: '{{var1}}', value: 'static', enabled: true }]
+    };
+
+    const result = interpolateVars(request, { var1: 'resolved-key' }, null, null);
+
+    expect(result.data).toEqual([
+      { name: 'resolved-key', value: 'static', enabled: true }
+    ]);
+  });
+
   it.each(FORM_URL_ENCODED_CONTENT_TYPES)('interpolates a form-urlencoded string body when Content-Type is "%s"', (contentType) => {
     const request = {
       method: 'POST',
