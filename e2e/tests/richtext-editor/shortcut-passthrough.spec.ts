@@ -1,6 +1,5 @@
 import { test, expect } from '../../playwright';
-import { closeAllCollections, setRequestUrlAndSave } from '../../pages';
-import { setupRequestDocs } from './actions';
+import { buildCommonLocators, closeAllCollections, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
 import {
   modifier,
   pressShortcut,
@@ -10,17 +9,30 @@ import {
 
 // keybinding which is bound in Tiptap and also has a global handler (Cmd/Ctrl+B) should not trigger the global handler when docs is focused.
 // keybinding which is not bound in Tiptap (Cmd/Ctrl+,) should still trigger the global handler when docs is focused.
+
+// All tests in this file share one app, so the collection is closed once at the end.
+test.afterAll(async ({ pageWithUserData: page }) => {
+  await closeAllCollections(page);
+});
+
 test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys', () => {
-  test.afterEach(async ({ page }) => {
-    await closeAllCollections(page);
+  test.beforeEach(async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
+    await openRequest(page, 'richtext-docs', 'docs-req');
+    await selectRequestPaneTab(page, 'Docs');
+    await locators.docs.editToggle().click();
+    await locators.docs.proseMirror().waitFor({ state: 'visible' });
   });
 
-  test('a shortcut Tiptap does not bind still reaches the global handler while docs is focused', async ({ page, createTmpDir }) => {
-    const locators = await setupRequestDocs(page, createTmpDir, 'test-docs-shortcut-passthrough');
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await closeAllOpenTabs(page);
+  });
+
+  test('a shortcut Tiptap does not bind still reaches the global handler while docs is focused', async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
     const prosemirror = locators.docs.proseMirror();
 
     await test.step('Type into docs', async () => {
-      await expect(prosemirror).toBeVisible();
       await prosemirror.click();
       await page.keyboard.type('Some docs content');
     });
@@ -31,12 +43,11 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
     });
   });
 
-  test('Cmd/Ctrl+N (no Tiptap binding) opens the New Request modal while docs is focused', async ({ page, createTmpDir }) => {
-    const locators = await setupRequestDocs(page, createTmpDir, 'test-docs-shortcut-new-request');
+  test('Cmd/Ctrl+N (no Tiptap binding) opens the New Request modal while docs is focused', async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
     const prosemirror = locators.docs.proseMirror();
 
     await test.step('Type into docs', async () => {
-      await expect(prosemirror).toBeVisible();
       await prosemirror.click();
       await page.keyboard.type('Some docs content');
     });
@@ -49,14 +60,11 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
     });
   });
 
-  test('Cmd/Ctrl+Enter inside docs inserts a hard break, not the global Send Request shortcut', async ({ page, createTmpDir }) => {
-    const locators = await setupRequestDocs(page, createTmpDir, 'test-docs-shortcut-send-request');
+  test('Cmd/Ctrl+Enter inside docs inserts a hard break, not the global Send Request shortcut', async ({ pageWithUserData: page }) => {
+    // The fixture request already has a real URL (echo.usebruno.com), so a regression
+    // (Send Request also firing) would be unambiguous.
+    const locators = buildCommonLocators(page);
     const prosemirror = locators.docs.proseMirror();
-
-    await test.step('Give the request a real URL, so a regression (Send Request also firing) would be unambiguous', async () => {
-      await setRequestUrlAndSave(page, 'https://echo.usebruno.com');
-      await expect(prosemirror).toBeVisible();
-    });
 
     await test.step('Cmd/Ctrl+Enter inserts a hard break (Tiptap\'s HardBreak binding)', async () => {
       await prosemirror.click();
@@ -81,12 +89,11 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
     });
   });
 
-  test('typing the bare "b" key (no modifier) just inserts text', async ({ page, createTmpDir }) => {
-    const locators = await setupRequestDocs(page, createTmpDir, 'test-docs-shortcut-bare-key');
+  test('typing the bare "b" key (no modifier) just inserts text', async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
     const prosemirror = locators.docs.proseMirror();
 
     await test.step('Type a bare "b"', async () => {
-      await expect(prosemirror).toBeVisible();
       await prosemirror.click();
       await page.keyboard.type('b');
     });
@@ -94,6 +101,65 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
     await test.step('It is inserted as plain text, not bolded', async () => {
       await expect(prosemirror).toContainText('b');
       await expect(prosemirror.locator('strong')).toHaveCount(0);
+    });
+  });
+
+  test('TC-6483: App shortcuts that Docs does not use still work while the cursor is inside Docs', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
+    const prosemirror = locators.docs.proseMirror();
+    const newRequestModal = locators.modal.byTitle('New Request');
+
+    await test.step('Typed text shows in the editor', async () => {
+      await prosemirror.click();
+      await page.keyboard.type('shortcut check');
+
+      await expect(prosemirror).toContainText('shortcut check');
+    });
+
+    await test.step('Cmd/Ctrl+N opens the New Request dialog from inside the editor', async () => {
+      await pressShortcut(page, modifier, 'KeyN');
+
+      await expect(newRequestModal).toBeVisible();
+    });
+
+    await test.step('Esc closes the dialog and the caret goes back into the editor', async () => {
+      await page.keyboard.press('Escape');
+      await expect(newRequestModal).toBeHidden();
+
+      await prosemirror.click();
+      await expect(prosemirror).toBeFocused();
+    });
+
+    await test.step('Cmd/Ctrl+B bolds the selected word', async () => {
+      await page.keyboard.press('Home');
+      for (let i = 0; i < 'shortcut'.length; i++) {
+        await page.keyboard.press('Shift+ArrowRight');
+      }
+      await pressShortcut(page, modifier, 'KeyB');
+
+      await expect(prosemirror.locator('strong')).toHaveText('shortcut');
+    });
+
+    await test.step('Cmd/Ctrl+Enter adds a line break and does not send the request', async () => {
+      // Collapse the selection to the end of "shortcut", then step over " check" to reach the end.
+      await page.keyboard.press('ArrowRight');
+      for (let i = 0; i < ' check'.length; i++) {
+        await page.keyboard.press('ArrowRight');
+      }
+      await pressShortcut(page, modifier, 'Enter');
+
+      // A break at the end of a line also gets ProseMirror's placeholder <br>, so skip that one.
+      await expect(prosemirror.locator('p br:not(.ProseMirror-trailingBreak)')).toHaveCount(1);
+      await expect(locators.request.sendButton()).not.toHaveAttribute('data-action', 'cancel');
+      await expect(locators.response.statusCode()).toHaveCount(0);
+    });
+
+    await test.step('A bare "b" is typed as text and no shortcut fires', async () => {
+      await page.keyboard.type('b');
+
+      // The <br> adds no text, so the paragraph reads "shortcut checkb".
+      await expect(prosemirror.locator('p')).toHaveText('shortcut checkb');
+      await expect(prosemirror.locator('strong')).toHaveText('shortcut');
     });
   });
 });
@@ -104,19 +170,23 @@ test.describe('Rich Text Editor - Keyboard Shortcut with Global Hotkeys (remappe
 
   test.afterEach(async ({ pageWithUserData: page }) => {
     await resetKeybindings(page);
-    await closeAllCollections(page);
+    await closeAllOpenTabs(page);
   });
 
-  test('a shortcut Tiptap does bind only runs the editor action, not a colliding global shortcut', async ({ pageWithUserData: page, createTmpDir }) => {
+  test('a shortcut Tiptap does bind only runs the editor action, not a colliding global shortcut', async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
+    const prosemirror = locators.docs.proseMirror();
+
     await test.step('Remap Open Preferences shortcut to Cmd/Ctrl+B which is same combo Tiptap Bold binds', async () => {
       await remapKeybinding(page, 'openPreferences', modifier, 'KeyB');
     });
 
-    const locators = await setupRequestDocs(page, createTmpDir, 'test-docs-shortcut-collision');
-    const prosemirror = locators.docs.proseMirror();
+    await openRequest(page, 'richtext-docs', 'docs-req');
+    await selectRequestPaneTab(page, 'Docs');
+    await locators.docs.editToggle().click();
+    await prosemirror.waitFor({ state: 'visible' });
 
     await test.step('Select text in docs', async () => {
-      await expect(prosemirror).toBeVisible();
       await prosemirror.click();
       await page.keyboard.type('Hello World');
       await page.keyboard.down('Shift');

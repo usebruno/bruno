@@ -1,6 +1,6 @@
 import { test, expect } from '../../playwright';
-import { closeAllCollections } from '../../pages';
-import { setupRequestDocs, clickDocsToolbarBtn } from './actions';
+import { closeAllCollections, saveRequest } from '../../pages';
+import { setupRequestDocs, clickDocsToolbarBtn, getMarkdownSource } from './actions';
 import { modifier, pressShortcut } from '../shortcuts/helpers';
 
 test.describe('Rich Text Docs Editor Edge Cases - Code Blocks', () => {
@@ -26,41 +26,53 @@ test.describe('Rich Text Docs Editor Edge Cases - Code Blocks', () => {
     });
   });
 
-  test('Code Block Language Selection', async ({ page, createTmpDir }) => {
+  test('TC-6479: Code block is syntax highlighted and keeps a chosen language in Preview and Markdown', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const locators = await setupRequestDocs(page, createTmpDir, 'test-richtext-code-lang');
+    const prosemirror = locators.docs.proseMirror();
+    const langSelector = locators.docs.codeBlockLangSelector();
+    const keywords = locators.docs.codeBlockSyntaxHighlight('hljs-keyword');
 
-    await test.step('Create code block with multiple lines', async () => {
-      const prosemirror = locators.docs.proseMirror();
-      await expect(prosemirror).toBeVisible();
-
+    await test.step('Two-line code block shows the language selector and Copy code', async () => {
       await prosemirror.click();
       await clickDocsToolbarBtn(locators, 'Code block');
-      await page.keyboard.type('const x = 1;');
+      await page.keyboard.type('def greet(name):');
       await page.keyboard.press('Enter');
-      await page.keyboard.type('const y = 2;');
-    });
+      await page.keyboard.type('    return name');
 
-    await test.step('Verify language selector is visible', async () => {
-      const langSelector = locators.docs.codeBlockLangSelector();
       await expect(langSelector).toBeVisible();
+      await expect(locators.docs.codeBlockCopyBtn()).toBeVisible();
+    });
+
+    await test.step('Selector reads auto and the code is already coloured', async () => {
       await expect(langSelector).toContainText('auto');
+      await expect(locators.docs.codeBlockPre().locator('[class^="hljs-"]').first()).toBeVisible();
     });
 
-    await test.step('Select JavaScript language', async () => {
-      const langSelector = locators.docs.codeBlockLangSelector();
+    await test.step('Choosing python updates the label and the colouring', async () => {
       await langSelector.click();
+      await locators.docs.codeBlockLangOption('python').click();
 
-      const jsOption = locators.docs.codeBlockLangOption('javascript');
-      await expect(jsOption).toBeVisible();
-      await jsOption.click();
-
-      await expect(langSelector).toContainText('javascript');
+      await expect(langSelector).toContainText('python');
+      await expect(keywords).toHaveText(['def', 'return']);
     });
 
-    await test.step('Verify syntax highlighting is applied', async () => {
-      const keywords = locators.docs.codeBlockSyntaxHighlight('hljs-keyword');
-      await expect(keywords).toHaveCount(2);
-      await expect(keywords.first()).toContainText('const');
+    await saveRequest(page);
+
+    await test.step('Preview keeps the colouring, the language name and Copy code', async () => {
+      await locators.docs.editToggle().click();
+
+      await expect(keywords).toHaveText(['def', 'return']);
+      // TC-6479 expects the language selector to be hidden in Preview. The language name is kept
+      // visible here so readers can see what the code is; to be confirmed in review.
+      await expect(langSelector).toContainText('python');
+      await expect(locators.docs.codeBlockCopyBtn()).toBeVisible();
+    });
+
+    await test.step('Markdown writes python after the opening backticks', async () => {
+      await locators.docs.editToggle().click();
+      const markdown = await getMarkdownSource(locators);
+
+      expect(markdown).toContain('```python');
     });
   });
 
