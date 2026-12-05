@@ -20,6 +20,7 @@ const CLIENT_INFO = { name: 'bruno', version: '1.0.0' };
 
 const MAX_STDERR_CHARS = 100000;
 const SESSION_END_TIMEOUT = 2000;
+const PROBE_EXIT_TIMEOUT = 5000;
 const METHOD_NOT_FOUND = -32601;
 const SCHEMA_CHECK_TIMEOUT = 1000;
 const LOST_CONNECTION_GRACE = 1000;
@@ -73,6 +74,11 @@ interface Connection {
   timeout: number;
   pending: Set<{ callId?: string; controller: AbortController }>;
   tools: Map<string, Tool>;
+  // Which tools/list was sent last, and which one `tools` comes from.
+  toolsRequested: number;
+  toolsKept: number;
+  // The SDK's own connect, which settles only once its version probe's process has exited.
+  attempt?: Promise<unknown>;
   ready: boolean;
   stderr: string;
   pid?: number;
@@ -175,18 +181,30 @@ const findSchemaError = (
   try {
     // An asynchronous schema answers with a promise, which would read as a match.
     if ('$async' in outputSchema) throw new Error('asynchronous schemas are not supported');
-    // A validator of its own: a shared one would keep the first schema it saw for an `$id`.
-    const validate = new AjvJsonSchemaValidator().getValidator(outputSchema);
-    // The server chooses the schema, and one pattern in it can run for minutes. A vm timeout interrupts it.
-    const { valid, errorMessage }: ReturnType<typeof validate> = runInNewContext(
+    // The server chooses the schema, and preparing it or one pattern in it can run for minutes. A vm timeout
+    // interrupts both. The validator is new each time: a shared one would keep the first schema it saw for
+    // an `$id`.
+    const { valid, errorMessage }: { valid: boolean; errorMessage?: string } = runInNewContext(
       'check()',
-      { check: () => validate(result.structuredContent) },
+      { check: () => new AjvJsonSchemaValidator().getValidator(outputSchema)(result.structuredContent) },
       { timeout: SCHEMA_CHECK_TIMEOUT }
     );
     return valid ? undefined : errorMessage;
   } catch (error) {
     return `The tool's output schema could not be checked: ${(error as Error).message}`;
   }
+};
+
+// Waits for `work` to succeed or fail, but no longer than `timeout`.
+const settledWithin = async (work: Promise<unknown> | undefined, timeout: number) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    work?.catch(() => {}),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeout);
+    })
+  ]);
+  clearTimeout(timer);
 };
 
 const toConnectionError = (error: unknown, { exitCode, stderr, spawnError }: Connection): McpError => ({
@@ -218,7 +236,6 @@ class McpClient {
   }) {
     // Closing forgets the previous connection at once, so the new one owns the item before anything is awaited.
     const previousClosed = this.close(itemUid);
-    this.#status(itemUid, collectionUid, 'connecting');
 
     // The client is added once built: it takes handlers that report for this connection.
     const record: Omit<Connection, 'client'> = {
@@ -226,6 +243,8 @@ class McpClient {
       timeout,
       pending: new Set(),
       tools: new Map(),
+      toolsRequested: 0,
+      toolsKept: 0,
       ready: false,
       stderr: ''
     };
@@ -238,6 +257,8 @@ class McpClient {
     });
     const connection: Connection = Object.assign(record, { client });
     this.#connections.set(itemUid, connection);
+    // Told once the connection can be found, so that whoever hears of it can close it.
+    this.#status(itemUid, collectionUid, 'connecting');
 
     const isSuperseded = () => this.#connections.get(itemUid) !== connection;
     const abandon = async (): Promise<never> => {
@@ -268,7 +289,8 @@ class McpClient {
         ? createStdioTransport(config, connection, (text) => report('main:mcp:log', { text }))
         : createHttpTransport(config);
       tapTransport(connection.transport, (entry) => report('main:mcp:message', entry));
-      await Promise.race([client.connect(connection.transport, { timeout }), lost]);
+      connection.attempt = client.connect(connection.transport, { timeout });
+      await Promise.race([connection.attempt, lost]);
       if (isLost) throw new Error(LOST_CONNECTION_MESSAGE);
     } catch (error) {
       // A newer connect or a close owns this item now, and caused or outlived the failure.
@@ -319,17 +341,13 @@ class McpClient {
     };
 
     const [tools, resources, resourceTemplates, prompts] = await Promise.all([
-      fetchList('tools', 'tools', async () => (await client.listTools(undefined, options)).tools),
+      fetchList('tools', 'tools', () => this.#listTools(connection, options)),
       fetchList('resources', 'resources', async () => (await client.listResources(undefined, options)).resources),
       fetchList('resources', 'resourceTemplates', async () =>
         (await client.listResourceTemplates(undefined, options)).resourceTemplates
       ),
       fetchList('prompts', 'prompts', async () => (await client.listPrompts(undefined, options)).prompts)
     ]);
-    // A failed fetch says nothing about the tools, so what is known of them is kept.
-    if (!errors.some((error) => error.kind === 'tools')) {
-      connection.tools = new Map(tools.map((tool) => [tool.name, tool]));
-    }
     return { tools, resources, resourceTemplates, prompts, ...(errors.length && { errors }) };
   }
 
@@ -337,15 +355,21 @@ class McpClient {
    * `schemaError` says why the reply does not match the output the tool declares.
    */
   async callTool(itemUid: string, { name, arguments: args }: { name: string; arguments?: Record<string, unknown> }, options?: McpCallOptions) {
-    const { outputSchema, ...toolDefinition } = this.#connections.get(itemUid)?.tools.get(name) || {} as Partial<Tool>;
-    const response = await this.#call(itemUid, options, (client, requestOptions) =>
-      client.callTool({ name, arguments: args }, {
+    let outputSchema: Tool['outputSchema'];
+    const response = await this.#call(itemUid, options, async (client, requestOptions, connection) => {
+      // Without a definition, the SDK may fetch one itself and then discard a reply that does not match it.
+      // A tool that still cannot be found is called as it is.
+      if (!connection.tools.has(name)) await this.#listTools(connection, requestOptions).catch(() => {});
+      const { outputSchema: declared, ...toolDefinition } = connection.tools.get(name) || {} as Partial<Tool>;
+      outputSchema = declared;
+
+      return client.callTool({ name, arguments: args }, {
         ...requestOptions,
         // Passed so that arguments the tool wants in headers are sent the first time. The output schema is
         // left out: the SDK would throw away a reply that does not match it.
         ...(toolDefinition.name && { toolDefinition: toolDefinition as Omit<Tool, 'outputSchema'> })
-      })
-    );
+      });
+    });
     const schemaError = findSchemaError(outputSchema, response.result);
     return { ...response, ...(schemaError && { schemaError }) };
   }
@@ -382,14 +406,18 @@ class McpClient {
 
     const isConnecting = !connection.ready;
     this.#forget(itemUid, connection);
-    return this.#trackClosing(itemUid, connection, this.#end(connection, isConnecting));
+    const ended = this.#end(connection, isConnecting);
+    // A connect cut short is waited for, so that no process of it is left when this resolves.
+    const ending = isConnecting ? ended.then(() => settledWithin(connection.attempt, PROBE_EXIT_TIMEOUT)) : ended;
+    return this.#trackClosing(itemUid, connection, ending);
   }
 
   async closeForCollection(collectionUid: string) {
-    const itemUids = [...this.#connections, ...this.#closing]
-      .filter(([, entry]) => entry.collectionUid === collectionUid)
-      .map(([itemUid]) => itemUid);
-    await Promise.all([...new Set(itemUids)].map((itemUid) => this.close(itemUid)));
+    const isIts = ([, entry]: [string, { collectionUid: string }]) => entry.collectionUid === collectionUid;
+    const closing = [...this.#connections].filter(isIts).map(([itemUid]) => this.close(itemUid));
+    // Awaited as they are: closing by item would end a newer connection of another collection.
+    const underWay = [...this.#closing].filter(isIts).map(([, { done }]) => done);
+    await Promise.all([...closing, ...underWay]);
   }
 
   async closeAll() {
@@ -413,15 +441,9 @@ class McpClient {
       await transport?.close().catch(() => {});
     } else {
       // Servers may refuse or ignore session termination; closing must not depend on it.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([
-        // Only the HTTP transport has a session to end.
-        transport instanceof StreamableHTTPClientTransport ? transport.terminateSession().catch(() => {}) : undefined,
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, SESSION_END_TIMEOUT);
-        })
-      ]);
-      clearTimeout(timer);
+      // Only the HTTP transport has a session to end.
+      const ended = transport instanceof StreamableHTTPClientTransport ? transport.terminateSession() : undefined;
+      await settledWithin(ended, SESSION_END_TIMEOUT);
     }
 
     await client.close().catch(() => {});
@@ -430,7 +452,7 @@ class McpClient {
   async #call<Result>(
     itemUid: string,
     { callId, timeout }: McpCallOptions = {},
-    run: (client: Client, options: RequestOptions & { allowInputRequired: true }) => Promise<Result>
+    run: (client: Client, options: RequestOptions & { allowInputRequired: true }, connection: Connection) => Promise<Result>
   ) {
     const connection = this.#get(itemUid);
     // Held as its own record: ids are the caller's, and two calls may share one or have none.
@@ -443,13 +465,25 @@ class McpClient {
         signal: call.controller.signal,
         timeout: timeout ?? connection.timeout,
         allowInputRequired: true
-      });
+      }, connection);
       return { result, durationMs: Date.now() - startedAt };
     } catch (error) {
       throw toConnectionError(error, connection);
     } finally {
       connection.pending.delete(call);
     }
+  }
+
+  // Keeps what the server says of its tools, for header arguments and output checks. A request that fails
+  // or is overtaken by a later one changes nothing.
+  async #listTools(connection: Connection, options: RequestOptions) {
+    const request = ++connection.toolsRequested;
+    const { tools } = await connection.client.listTools(undefined, { ...options, cacheMode: 'bypass' });
+    if (request > connection.toolsKept) {
+      connection.toolsKept = request;
+      connection.tools = new Map(tools.map((tool) => [tool.name, tool]));
+    }
+    return tools;
   }
 
   // The SDK only listens for the kinds the server says can change.
@@ -479,11 +513,20 @@ class McpClient {
     payload: McpEvents[Channel]
   ) {
     const current = this.#connections.get(itemUid);
-    if (!current || current === connection) this.emit(channel, itemUid, connection.collectionUid, payload);
+    if (!current || current === connection) this.#send(channel, itemUid, connection.collectionUid, payload);
   }
 
   #status(itemUid: string, collectionUid: string, status: McpStatus, error?: McpError) {
-    this.emit('main:mcp:status', itemUid, collectionUid, error ? { status, error } : { status });
+    this.#send('main:mcp:status', itemUid, collectionUid, error ? { status, error } : { status });
+  }
+
+  // Reporting must never stop a connection from being made or torn down.
+  #send<Channel extends keyof McpEvents>(channel: Channel, itemUid: string, collectionUid: string, payload: McpEvents[Channel]) {
+    try {
+      this.emit(channel, itemUid, collectionUid, payload);
+    } catch (error) {
+      console.error(error);
+    }
   }
 }
 

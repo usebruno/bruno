@@ -29,9 +29,12 @@ export const abortCancelledRequests = (send: FetchLike): FetchLike => {
     const { id, method, params } = readMessage(init?.body);
 
     if (method === 'notifications/cancelled' && params?.requestId !== undefined) {
-      const sent = send(url, init);
-      unanswered.get(params.requestId)?.abort();
-      return sent;
+      try {
+        return send(url, init);
+      } finally {
+        // Even when the notice cannot be sent.
+        unanswered.get(params.requestId)?.abort();
+      }
     }
     if (id === undefined || !method) return send(url, init);
 

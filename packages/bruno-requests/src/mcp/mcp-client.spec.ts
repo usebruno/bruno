@@ -241,6 +241,74 @@ describe('McpClient', () => {
     expect(client.isConnected('item2')).toBe(true);
   });
 
+  it('closeForCollection() spares the connection that replaced one of its items in another collection', async () => {
+    const server = createLegacyFetch();
+    const { held: ended, release } = deferred();
+    const fetch: FetchLike = async (url, init = {}) => {
+      if (init?.method === 'DELETE') {
+        await ended;
+        return new Response(null, { status: 200 });
+      }
+      const response = await server(url, init);
+      response.headers.set('mcp-session-id', 'session-1');
+      return response;
+    };
+    await client.connect(connectArgs(fetch));
+    const replacement = client.connect(connectArgs(createLegacyFetch(), { collectionUid: 'col2' }));
+
+    let isDone = false;
+    const closing = client.closeForCollection('col1').then(() => {
+      isDone = true;
+    });
+    await sleep(50);
+    expect(isDone).toBe(false);
+
+    release();
+    await Promise.all([closing, replacement]);
+    expect(client.isConnected('item1')).toBe(true);
+  });
+
+  it('does not connect when closed on hearing that it is connecting', async () => {
+    const methods: unknown[] = [];
+    const server = createLegacyFetch();
+    const closing: McpClient = new McpClient((channel, itemUid, collectionUid, payload) => {
+      if ((payload as McpEvents['main:mcp:status']).status === 'connecting') closing.close(itemUid);
+    });
+
+    await expect(closing.connect(connectArgs(async (url, init) => {
+      methods.push(sentIn(init)?.method);
+      return server(url, init);
+    }))).rejects.toEqual({ message: 'Connection closed' });
+
+    expect(closing.isConnected('item1')).toBe(false);
+    expect(methods).toEqual([]);
+  });
+
+  it('ends the session even when reporting the disconnect fails', async () => {
+    const report = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const methods: unknown[] = [];
+    const server = createLegacyFetch();
+    const failing = new McpClient((channel, itemUid, collectionUid, payload) => {
+      if ((payload as McpEvents['main:mcp:status']).status === 'disconnected') throw new Error('window is gone');
+    });
+
+    try {
+      await failing.connect(connectArgs(async (url, init = {}) => {
+        methods.push(init.method);
+        const response = await server(url, init);
+        response.headers.set('mcp-session-id', 'session-1');
+        return response;
+      }));
+
+      await failing.close('item1');
+
+      expect(methods).toContain('DELETE');
+      expect(report).toHaveBeenCalled();
+    } finally {
+      report.mockRestore();
+    }
+  });
+
   it('truncates a logged message over 1048576 bytes but returns the full result', async () => {
     await client.connect(connectArgs(createLegacyFetch()));
     const big = 'a'.repeat(MAX_MESSAGE_BYTES + 10);
@@ -262,6 +330,9 @@ describe('McpClient', () => {
       timeout: 5000
     });
     const stderr = () => eventsOn('main:mcp:log').map((payload) => payload.text).join('');
+    // An empty file reads as 0, and signalling 0 would reach the test runner's own process group.
+    const recordedPids = (pidFile: string) =>
+      (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').split('\n').map(Number).filter((pid) => pid > 0) : []);
 
     it('connects over stdio and calls echo', async () => {
       const session = await client.connect(stdioArgs());
@@ -326,8 +397,7 @@ describe('McpClient', () => {
     it('close() during a connect stops the server at once and starts nothing more', async () => {
       const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-mcp-'));
       const pidFile = path.join(directory, 'pids');
-      // An empty file reads as 0, and signalling 0 would reach the test runner's own process group.
-      const pids = () => (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').split('\n').map(Number).filter((pid) => pid > 0) : []);
+      const pids = () => recordedPids(pidFile);
 
       try {
         const connecting = client.connect({ ...stdioArgs(['--silent', pidFile]), timeout: 1500 });
@@ -362,7 +432,7 @@ describe('McpClient', () => {
     it('leaves no server behind when a connect fails', async () => {
       const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-mcp-'));
       const pidFile = path.join(directory, 'pids');
-      const pids = () => fs.readFileSync(pidFile, 'utf8').split('\n').map(Number).filter((pid) => pid > 0);
+      const pids = () => recordedPids(pidFile);
 
       try {
         await expect(client.connect({ ...stdioArgs(['--silent', pidFile, '--ignore-sigterm']), timeout: 500 })).rejects.toMatchObject({
@@ -370,7 +440,28 @@ describe('McpClient', () => {
         });
         await client.closeAll();
 
-        await waitFor(() => !pids().some(isAlive));
+        await waitFor(() => pids().length > 0 && !pids().some(isAlive));
+      } finally {
+        pids().filter(isAlive).forEach((pid) => process.kill(pid, 'SIGKILL'));
+        fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      }
+    }, 20000);
+
+    it('close() does not finish while the probed server is still running', async () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-mcp-'));
+      const pidFile = path.join(directory, 'pids');
+      const pids = () => recordedPids(pidFile);
+
+      try {
+        const connecting = client.connect(stdioArgs(['--silent', pidFile, '--ignore-sigterm'])).catch(() => {});
+        await waitFor(() => pids().length > 0);
+        // Long enough for the server to have set up ignoring SIGTERM.
+        await sleep(300);
+
+        await client.close('item1');
+
+        expect(pids().filter(isAlive)).toEqual([]);
+        await connecting;
       } finally {
         pids().filter(isAlive).forEach((pid) => process.kill(pid, 'SIGKILL'));
         fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
@@ -729,6 +820,41 @@ describe('McpClient', () => {
     expect(result.structuredContent).toEqual({ n: 5 });
   });
 
+  it('sends header arguments and keeps the reply of a tool that was not listed first', async () => {
+    const calls: (string | null)[] = [];
+    await client.connect(connectArgs(typedTool(calls)));
+
+    const response = await client.callTool('item1', { name: 'typed', arguments: { region: 'eu' } }, { callId: 'c1' });
+
+    expect(calls).toEqual(['eu']);
+    expect(response.result.structuredContent).toEqual({ n: 5 });
+    expect(response.schemaError).toBe('data/n must be string');
+  });
+
+  it('calls a tool whose definition cannot be fetched', async () => {
+    const fetch = legacyWith({ tools: {} }, (message) => (message.method === 'tools/list' ? failure(message, -32603) : null));
+    await client.connect(connectArgs(fetch));
+
+    expect(textOf((await echo('anyway')).result.content[0])).toBe('anyway');
+  });
+
+  it('sends no call that was cancelled while its definition was being fetched', async () => {
+    const server = legacyWith({ tools: {} });
+    const methods: unknown[] = [];
+    await client.connect(connectArgs((url, init) => {
+      const method = sentIn(init)?.method;
+      methods.push(method);
+      return method === 'tools/list' ? never() : server(url, init);
+    }));
+
+    const cancelled = expect(echo('hi')).rejects.toMatchObject({ message: expect.stringMatching(/cancel|abort/i) });
+    await waitFor(() => methods.includes('tools/list'));
+    client.cancel('item1', 'c1');
+
+    await cancelled;
+    expect(methods).not.toContain('tools/call');
+  });
+
   describe('a call the server never answers, on an older server', () => {
     let signals: AbortSignal[];
     let cancelled: unknown[];
@@ -774,6 +900,18 @@ describe('McpClient', () => {
       expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
       await client.close('item1');
       await second;
+    });
+
+    it('closes the request even when the cancellation cannot be sent', async () => {
+      const server = hanging();
+      await client.connect(connectArgs((url, init) => {
+        if (sentIn(init)?.method === 'notifications/cancelled') throw new Error('offline');
+        return server(url as string, init);
+      }));
+
+      await expect(hang('c1', 50)).rejects.toMatchObject({ message: expect.stringMatching(/timed? ?out/i) });
+
+      await waitFor(() => signals[0].aborted);
     });
 
     it('closes the request when the connection is closed', async () => {
@@ -825,7 +963,7 @@ describe('McpClient', () => {
       [
         'takes too long to check',
         { type: 'object', properties: { n: { type: 'string', pattern: '^(a+)+$' } } },
-        { n: `${'a'.repeat(28)}!` }
+        { n: `${'a'.repeat(40)}!` }
       ]
     ])('returns the reply and says it was not checked when the schema %s', async (problem, schema, structuredContent) => {
       const startedAt = Date.now();
@@ -837,13 +975,16 @@ describe('McpClient', () => {
       expect(Date.now() - startedAt).toBeLessThan(3000);
     }, 30000);
 
-    it('still checks against a tool it knows when listing the tools fails', async () => {
+    it.each([
+      ['fails', -32603],
+      ['is no longer found', -32601]
+    ])('still checks against a tool it knows when listing the tools %s', async (how, code) => {
       let isBroken = false;
       const fetch = legacyWith({ tools: {} }, (message) => {
         const id = message.id as number;
         if (message.method === 'tools/list') {
           return isBroken
-            ? failure(message, -32603)
+            ? failure(message, code)
             : { jsonrpc: '2.0', id, result: { tools: [{ name: 'echo', inputSchema: { type: 'object' }, outputSchema }] } };
         }
         return message.method === 'tools/call' ? { jsonrpc: '2.0', id, result: { content: [], structuredContent: { n: 5 } } } : null;
@@ -855,6 +996,42 @@ describe('McpClient', () => {
 
       expect((await echo('hi')).schemaError).toBe('data/n must be string');
     });
+
+    it('keeps the newest tool definitions when an older list finishes last', async () => {
+      let type = 'string';
+      const server = legacyWith({ tools: {} }, (message) => {
+        const id = message.id as number;
+        if (message.method === 'tools/list') {
+          const schema = { type: 'object', properties: { n: { type } } };
+          return { jsonrpc: '2.0', id, result: { tools: [{ name: 'echo', inputSchema: { type: 'object' }, outputSchema: schema }] } };
+        }
+        return message.method === 'tools/call' ? { jsonrpc: '2.0', id, result: { content: [], structuredContent: { n: 5 } } } : null;
+      });
+      const { held, release } = deferred();
+      let lists = 0;
+      await client.connect(connectArgs(async (url, init) => {
+        const response = await server(url, init);
+        if (sentIn(init)?.method === 'tools/list' && ++lists === 1) await held;
+        return response;
+      }));
+      const older = client.list('item1');
+      await waitFor(() => lists === 1);
+      type = 'number';
+      await client.list('item1');
+      release();
+      await older;
+
+      expect(await echo('hi')).not.toHaveProperty('schemaError');
+    });
+
+    it('counts preparing the schema against the time limit', async () => {
+      // Preparing this takes seconds; checking a reply against it, once prepared, is quick.
+      const anyOf = Array.from({ length: 40000 }, (_, index) => ({ const: index }));
+
+      const response = await replying({ content: [], structuredContent: { a: 1 } }, { type: 'object', properties: { a: { anyOf } } });
+
+      expect(response.schemaError).toMatch(/^The tool's output schema could not be checked: .*timed out/);
+    }, 60000);
 
     it('does not check a request for more input', async () => {
       const server = createOverriddenFetch('tools/call', { resultType: 'input_required', requestState: 'abc' });
@@ -920,6 +1097,23 @@ describe('McpClient', () => {
 
     expect(error).toMatchObject({ code: -32000, data });
     expect(error.status).toBeUndefined();
+  });
+
+  it('keeps a null the server sent as error data', async () => {
+    const fetch = legacyWith({ tools: {} }, (message) =>
+      message.method === 'tools/call' ? { jsonrpc: '2.0', id: message.id as number, error: { code: -32000, message: 'bad', data: null } } : null
+    );
+    await client.connect(connectArgs(fetch));
+
+    const error = await echo('hi').catch((caught) => caught);
+
+    expect(error).toHaveProperty('data', null);
+  });
+
+  it('keeps a message that spreading the thrown object would lose', () => {
+    const thrown = Object.defineProperty({}, 'message', { value: 'kept' });
+
+    expect({ ...toMcpError(thrown) }).toEqual({ message: 'kept' });
   });
 
   it('passes through an error that is already plain', () => {

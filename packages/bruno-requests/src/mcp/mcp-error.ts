@@ -31,12 +31,12 @@ const findRootCause = (thrown: ThrownError | null | undefined) => {
 
 /**
  * Flattens SDK, network and process errors into a plain object that survives IPC.
- * A plain object with a message of its own has been flattened already and is returned as it is.
+ * A plain object whose own message survives copying has been flattened already and is returned as it is.
  */
 export const toMcpError = (error: unknown): McpError => {
   // Read from the tag, not `instanceof`: errors raised by child processes can come from another JavaScript realm.
   const tag = Object.prototype.toString.call(error);
-  if (tag === '[object Object]' && Object.prototype.hasOwnProperty.call(error, 'message')) return error as McpError;
+  if (tag === '[object Object]' && Object.prototype.propertyIsEnumerable.call(error, 'message')) return error as McpError;
 
   const thrown = error as ThrownError | null | undefined;
   // The numeric code of a DOMException is a legacy one; its name says what happened.
@@ -56,6 +56,9 @@ export const toMcpError = (error: unknown): McpError => {
     data: isServerError ? thrown?.data : response?.text ?? (response?.cause ? undefined : thrown?.data)
   };
 
-  const present = Object.entries(details).filter(([, value]) => value !== undefined && value !== null);
+  // A server can send `data: null`, which is not the same as sending none.
+  const present = Object.entries(details).filter(([key, value]) =>
+    value !== undefined && (value !== null || (key === 'data' && isServerError))
+  );
   return Object.fromEntries(present) as unknown as McpError;
 };
