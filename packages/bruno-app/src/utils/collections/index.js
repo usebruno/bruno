@@ -1526,6 +1526,27 @@ export const getTreePathFromCollectionToItem = (collection, _item) => {
   return collectTreePath(collection?.items || [], _item.uid, path) ? path : [];
 };
 
+export const getEnabledFolderVarsFromTreePath = (requestTreePath = []) => {
+  const folderVarsByName = new Map();
+
+  for (const i of requestTreePath) {
+    if (!i || i.type !== 'folder') {
+      continue;
+    }
+
+    // Check draft first, then fall back to root
+    const folderRoot = i.draft || i.root;
+    const vars = get(folderRoot, 'request.vars.req', []);
+    vars.forEach((_var) => {
+      if (_var.enabled) {
+        folderVarsByName.set(_var.name, _var);
+      }
+    });
+  }
+
+  return Array.from(folderVarsByName.values());
+};
+
 const mergeVars = (collection, requestTreePath = []) => {
   let collectionVariables = {};
   let folderVariables = {};
@@ -1537,28 +1558,22 @@ const mergeVars = (collection, requestTreePath = []) => {
       collectionVariables[_var.name] = _var.value;
     }
   });
-  for (let i of requestTreePath) {
-    if (!i) {
+
+  getEnabledFolderVarsFromTreePath(requestTreePath).forEach((_var) => {
+    folderVariables[_var.name] = _var.value;
+  });
+
+  for (const i of requestTreePath) {
+    if (!i || i.type === 'folder') {
       continue;
     }
 
-    if (i.type === 'folder') {
-      // Check draft first, then fall back to root
-      const folderRoot = i.draft || i.root;
-      let vars = get(folderRoot, 'request.vars.req', []);
-      vars.forEach((_var) => {
-        if (_var.enabled) {
-          folderVariables[_var.name] = _var.value;
-        }
-      });
-    } else {
-      let vars = i.draft ? get(i, 'draft.request.vars.req', []) : get(i, 'request.vars.req', []);
-      vars.forEach((_var) => {
-        if (_var.enabled) {
-          requestVariables[_var.name] = _var.value;
-        }
-      });
-    }
+    const vars = i.draft ? get(i, 'draft.request.vars.req', []) : get(i, 'request.vars.req', []);
+    vars.forEach((_var) => {
+      if (_var.enabled) {
+        requestVariables[_var.name] = _var.value;
+      }
+    });
   }
   return {
     collectionVariables,
