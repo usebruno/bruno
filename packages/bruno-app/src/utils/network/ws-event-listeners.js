@@ -1,12 +1,15 @@
 import { useEffect } from 'react';
 import { wsResponseReceived, runWsRequestEvent } from 'providers/ReduxStore/slices/collections/index';
-import { useDispatch } from 'react-redux';
+import { recordWsNetworkRequest } from 'providers/ReduxStore/slices/logs';
+import { useDispatch, useStore } from 'react-redux';
 import { isElectron } from 'utils/common/platform';
+import { findCollectionByUid, findItemInCollection } from 'utils/collections';
 import { updateActiveConnectionsInStore } from 'providers/ReduxStore/slices/collections/actions';
 
 const useWsEventListeners = () => {
   const { ipcRenderer } = window;
   const dispatch = useDispatch();
+  const store = useStore();
 
   useEffect(() => {
     if (!isElectron()) {
@@ -14,13 +17,35 @@ const useWsEventListeners = () => {
     }
 
     // Handle WebSocket requestSent event
-    const removeWsRequestSentListener = ipcRenderer.on('main:ws:request', (requestId, collectionUid, eventData) => {
+    const removeWsRequestSentListener = ipcRenderer.on('main:ws:request', (requestId, collectionUid, eventData, networkContext) => {
       dispatch(runWsRequestEvent({
         eventType: 'request',
         itemUid: requestId,
         collectionUid: collectionUid,
         requestUid: requestId,
         eventData
+      }));
+      dispatch(recordWsNetworkRequest({
+        ...networkContext,
+        itemUid: requestId,
+        collectionUid,
+        request: { url: eventData.url, headers: eventData.headers },
+        timestamp: eventData.timestamp
+      }));
+    });
+
+    const removeWsMessageQueuedListener = ipcRenderer.on('main:ws:message-queued', (requestId, collectionUid, { url, timestamp, networkContext }) => {
+      const collection = findCollectionByUid(store.getState().collections.collections, collectionUid);
+      const item = collection && findItemInCollection(collection, requestId);
+      if (!item) return;
+
+      dispatch(recordWsNetworkRequest({
+        ...networkContext,
+        itemUid: requestId,
+        collectionUid,
+        request: { url: item.requestSent?.url ?? url },
+        timestamp,
+        isMessage: true
       }));
     });
 
@@ -108,6 +133,7 @@ const useWsEventListeners = () => {
 
     return () => {
       removeWsRequestSentListener();
+      removeWsMessageQueuedListener();
       removeWsUpgradeListener();
       removeWsRedirectListener();
       removeWsMessageListener();
@@ -118,7 +144,7 @@ const useWsEventListeners = () => {
       removeWsDisconnectingListener();
       removeWsConnectionsChangedListener();
     };
-  }, [isElectron]);
+  }, [dispatch, ipcRenderer, store]);
 };
 
 export default useWsEventListeners;

@@ -229,7 +229,7 @@ export const connectWS = async (item, collection, environment, runtimeVariables,
  * While CONNECTING, callers should just queueMessage — open flushes the queue.
  * While DISCONNECTING, wait for close to finish then open a fresh connection.
  */
-export const ensureWsConnection = async (item, collection, environment, runtimeVariables) => {
+export const ensureWsConnection = async (item, collection, environment, runtimeVariables, networkContext) => {
   let { status } = await getWsConnectionStatus(item.uid);
 
   if (status === 'disconnecting') {
@@ -241,19 +241,19 @@ export const ensureWsConnection = async (item, collection, environment, runtimeV
     return;
   }
 
-  await connectWS(item, collection, environment, runtimeVariables, { connectOnly: true });
+  await connectWS(item, collection, environment, runtimeVariables, { connectOnly: true, networkContext });
 };
 
-export const sendWsRequest = async (item, collection, environment, runtimeVariables, selectedMessageIndex = 0) => {
-  await ensureWsConnection(item, collection, environment, runtimeVariables);
+export const sendWsRequest = async (item, collection, environment, runtimeVariables, selectedMessageIndex = 0, networkContext) => {
+  await ensureWsConnection(item, collection, environment, runtimeVariables, networkContext);
 
   // Send only the selected message by index
-  const result = await queueWsMessage(item, collection, environment, runtimeVariables, selectedMessageIndex);
+  const result = await queueWsMessage(item, collection, environment, runtimeVariables, selectedMessageIndex, networkContext);
 
   if (result.success) {
     return {};
   } else {
-    throw new Error(result.error || 'Failed to queue messages');
+    throw new Error(result.error || 'Failed to send message');
   }
 };
 
@@ -264,9 +264,10 @@ export const sendWsRequest = async (item, collection, environment, runtimeVariab
  * @param {Object} environment - The environment variables
  * @param {Object} runtimeVariables - The runtime variables
  * @param {number} selectedMessageIndex - Index of the message to queue
+ * @param {Object} networkContext - Workspace and clear timestamp captured when Send started
  * @returns {Promise<Object>} - The result of the queue operation
  */
-export const queueWsMessage = async (item, collection, environment, runtimeVariables, selectedMessageIndex) => {
+export const queueWsMessage = async (item, collection, environment, runtimeVariables, selectedMessageIndex, networkContext) => {
   return new Promise((resolve, reject) => {
     const { ipcRenderer } = window;
     ipcRenderer.invoke('renderer:ws:queue-message', {
@@ -274,7 +275,8 @@ export const queueWsMessage = async (item, collection, environment, runtimeVaria
       collection,
       environment,
       runtimeVariables,
-      selectedMessageIndex
+      selectedMessageIndex,
+      networkContext
     }).then(resolve).catch(reject);
   });
 };

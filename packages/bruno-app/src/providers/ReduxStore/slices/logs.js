@@ -12,6 +12,14 @@ export const TAB_IDENFIERS = Object.values(TABS);
 const MAX_LOGS = 1000;
 const MAX_DEBUG_ERRORS = 500;
 
+export const getWsNetworkContext = (state) => {
+  const workspaceUid = state.workspaces?.activeWorkspaceUid;
+  return {
+    workspaceUid,
+    clearedAt: state.logs?.networkRequestsClearedAt?.[workspaceUid] ?? 0
+  };
+};
+
 const initialState = {
   logs: [],
   debugErrors: [],
@@ -35,6 +43,7 @@ const initialState = {
   },
   selectedRequest: null,
   networkRequestsClearedAt: {},
+  wsNetworkRequests: {},
   selectedError: null
 };
 
@@ -116,8 +125,27 @@ export const logsSlice = createSlice({
       state.selectedRequest = action.payload;
     },
     clearNetworkRequests: (state, action) => {
-      state.networkRequestsClearedAt[action.payload.workspaceUid] = action.payload.clearedAt;
+      const { workspaceUid, clearedAt } = action.payload;
+      state.networkRequestsClearedAt[workspaceUid] = clearedAt;
+      delete state.wsNetworkRequests[workspaceUid];
       state.selectedRequest = null;
+    },
+    recordWsNetworkRequest: (state, action) => {
+      const { workspaceUid, clearedAt, collectionUid, itemUid, request, timestamp, isMessage } = action.payload;
+      // Handshakes and sends that started before Clear must not put a row back.
+      if (!workspaceUid || clearedAt !== (state.networkRequestsClearedAt[workspaceUid] ?? 0)) return;
+
+      const entries = (state.wsNetworkRequests[workspaceUid] ||= []);
+      // A send on an already-listed connection does not need a second row.
+      if (isMessage && entries.some((entry) => entry.collectionUid === collectionUid && entry.itemUid === itemUid)) return;
+
+      entries.push({
+        type: 'request',
+        collectionUid,
+        itemUid,
+        timestamp,
+        data: { request, timestamp }
+      });
     },
     clearSelectedRequest: (state) => {
       state.selectedRequest = null;
@@ -145,6 +173,7 @@ export const {
   toggleAllNetworkFilters,
   setSelectedRequest,
   clearNetworkRequests,
+  recordWsNetworkRequest,
   clearSelectedRequest,
   setSelectedError,
   clearSelectedError

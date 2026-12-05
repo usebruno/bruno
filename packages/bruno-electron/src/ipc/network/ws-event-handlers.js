@@ -360,7 +360,7 @@ const registerWsEventHandlers = (window) => {
           }
         });
 
-        sendEvent('main:ws:request', preparedRequest.uid, collection.uid, requestSent);
+        sendEvent('main:ws:request', preparedRequest.uid, collection.uid, requestSent, options?.networkContext);
 
         // Send OAuth credentials update if available
         if (preparedRequest?.oauth2Credentials) {
@@ -401,7 +401,7 @@ const registerWsEventHandlers = (window) => {
 
   ipcMain.handle(
     'renderer:ws:queue-message',
-    async (event, { item, collection, environment, runtimeVariables, selectedMessageIndex }) => {
+    async (event, { item, collection, environment, runtimeVariables, selectedMessageIndex, networkContext }) => {
       try {
         const itemCopy = cloneDeep(item);
         const preparedRequest = await prepareWsRequest(itemCopy, collection, environment, runtimeVariables, {});
@@ -413,7 +413,15 @@ const registerWsEventHandlers = (window) => {
 
         const message = messages[selectedMessageIndex];
         if (message && message.content) {
+          const status = wsClient.connectionStatus(preparedRequest.uid);
           wsClient.queueMessage(preparedRequest.uid, collection.uid, message.content, message.type);
+          if (networkContext?.workspaceUid && (status === 'connected' || status === 'connecting')) {
+            sendEvent('main:ws:message-queued', preparedRequest.uid, collection.uid, {
+              networkContext,
+              url: preparedRequest.url,
+              timestamp: Date.now()
+            });
+          }
         }
 
         return { success: true };
