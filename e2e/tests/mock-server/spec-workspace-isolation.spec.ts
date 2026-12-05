@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import { test, expect, closeElectronApp } from '../../playwright';
-import { waitForReadyPage } from '../../utils';
+import { waitForReadyPage, stubOpenDirectoryDialog } from '../../utils';
 import {
   openWorkspaceFromDialog,
   buildMockServerLocators,
@@ -36,6 +36,7 @@ const SPEC_FIXTURE = path.resolve(__dirname, '..', 'import', 'openapi', 'fixture
 const SPEC_TITLE = 'Comprehensive API Test Collection';
 const SPEC_FILENAME = 'openapi-comprehensive.yaml';
 const STALE_SPEC_SERVER = 'Stale Spec Mock';
+const BROWSED_SERVER = 'Browsed Spec Mock';
 
 const buildStaleSpecMockYml = (specPath: string) => [
   'info:',
@@ -105,9 +106,71 @@ test.describe('Mock server API spec source is scoped to the active workspace', (
         await expect(ms.sourceManualRadio()).toBeChecked();
       });
 
-      await test.step('The Collection and API Spec sources stay unavailable', async () => {
+      await test.step('The Collection source stays unavailable', async () => {
         await expect(ms.sourceCollectionRadio()).toBeDisabled();
-        await expect(ms.sourceSpecRadio()).toBeDisabled();
+      });
+
+      await test.step('The API Spec source only offers to browse for a file', async () => {
+        await ms.sourceSpecRadio().check();
+        await expect(ms.specSelect()).toHaveCount(0);
+        await expect(ms.specBrowseBtn()).toBeVisible();
+      });
+    } finally {
+      await closeElectronApp(app);
+    }
+  });
+
+  test('a spec browsed from the create modal is linked without joining the workspace', async ({
+    launchElectronApp,
+    createTmpDir
+  }) => {
+    test.setTimeout(60000);
+
+    const { userDataPath, workspacePath } = await seedWorkspace(createTmpDir);
+    const browsedSpecPath = path.join(await createTmpDir('browsed-spec'), SPEC_FILENAME);
+    fs.copyFileSync(SPEC_FIXTURE, browsedSpecPath);
+    const app = await launchElectronApp({ userDataPath });
+
+    try {
+      const page = await waitForReadyPage(app);
+      const titleBar = buildTitleBarLocators(page);
+      const ms = buildMockServerLocators(page);
+
+      await test.step('Open a workspace that has no specs', async () => {
+        await openWorkspaceFromDialog(app, page, workspacePath);
+        await expect(titleBar.activeWorkspaceName()).toHaveText('EmptyWorkspace', { timeout: 10000 });
+      });
+
+      await openCreateMockServerModal(page);
+
+      await test.step('Browse for a spec file from the API Spec source', async () => {
+        await ms.nameInput().fill(BROWSED_SERVER);
+        await ms.sourceSpecRadio().check();
+        await stubOpenDirectoryDialog(app, [browsedSpecPath]);
+        await ms.specBrowseBtn().click();
+        await expect(ms.specSelectedOption()).toHaveText(SPEC_FILENAME, { timeout: 10000 });
+      });
+
+      await test.step('Creating the mock server generates routes from the spec, path params included', async () => {
+        await ms.modalSubmit().click();
+        await expect(ms.dashboard()).toBeVisible({ timeout: 10000 });
+        await expect(ms.responseOpenBtn('GET /users/:userId').first()).toBeVisible({ timeout: 10000 });
+      });
+
+      await test.step('The spec is linked to the mock server but not added to the workspace', async () => {
+        const workspaceYml = fs.readFileSync(path.join(workspacePath, 'workspace.yml'), 'utf8');
+        expect(workspaceYml).not.toContain(SPEC_FILENAME);
+        const mockFiles = fs.readdirSync(path.join(workspacePath, 'mocks'));
+        const mockYml = mockFiles.map((file) => fs.readFileSync(path.join(workspacePath, 'mocks', file), 'utf8')).join('\n');
+        expect(mockYml).toContain(SPEC_FILENAME);
+      });
+
+      await test.step('Syncing after the spec file is deleted names the missing path', async () => {
+        fs.rmSync(browsedSpecPath);
+        await ms.tabResponses().click();
+        await ms.syncSpecBtn().click();
+        await ms.syncSpecSubmit().click();
+        await expect(ms.syncSpecMissingFileError(browsedSpecPath)).toBeVisible();
       });
     } finally {
       await closeElectronApp(app);

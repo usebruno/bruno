@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import cloneDeep from 'lodash/cloneDeep';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { sendNetworkRequest } from 'utils/network/index';
 import { findEnvironmentInCollection } from 'utils/collections';
@@ -147,6 +147,7 @@ const REQUEST_CTX_BOOTSTRAP = `<script>
 
 const AppView = ({ item, collection, code }) => {
   const dispatch = useDispatch();
+  const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
   const { displayedTheme, theme, themeVariantLight, themeVariantDark } = useTheme();
   const { url: src, error: appDocumentError } = useAppDocumentUrl(`request:${item.uid}`, REQUEST_CTX_BOOTSTRAP, code);
 
@@ -200,7 +201,7 @@ const AppView = ({ item, collection, code }) => {
           ...runtimeOverrides
         };
 
-        const result = await sendNetworkRequest(requestItem, collection, environment, mergedRuntime);
+        const result = await sendNetworkRequest(requestItem, collection, environment, mergedRuntime, activeWorkspaceUid);
 
         // sendNetworkRequest resolves on network/request errors with `error` set —
         // surface as a guest-side promise rejection rather than a fake success.
@@ -234,7 +235,7 @@ const AppView = ({ item, collection, code }) => {
         push({ type: 'response', requestId, error: err?.message || 'Request failed' });
       }
     },
-    [item, collection, environment, dispatch]
+    [item, collection, environment, activeWorkspaceUid, dispatch]
   );
 
   const handleGuestMessage = useCallback(
