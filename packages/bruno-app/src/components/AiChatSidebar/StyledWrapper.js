@@ -836,6 +836,45 @@ const StyledWrapper = styled.div`
     }
   }
 
+  .typewriter-root {
+    display: contents;
+  }
+
+  .stream-text {
+    .ch { animation: aiFade 0.26s ease-out both; }
+    .ch.hz {
+      display: inline-block;
+      animation: aiRise 0.34s cubic-bezier(0.25, 0.8, 0.35, 1) both;
+    }
+    .caret {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      margin-left: 2px;
+      vertical-align: text-bottom;
+      background: ${(props) => props.theme.brand};
+      animation: blink 1s infinite;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stream-text .ch,
+    .stream-text .ch.hz {
+      animation: none;
+    }
+  }
+
+  @keyframes aiFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes aiRise {
+    0% { opacity: 0; transform: translateY(6px); color: ${(props) => props.theme.brand}; }
+    65% { opacity: 1; transform: translateY(-1.5px); }
+    100% { opacity: 1; transform: none; }
+  }
+
   @keyframes fadeIn {
     from { opacity: 0; transform: translateY(10px); }
     to { opacity: 1; transform: translateY(0); }
