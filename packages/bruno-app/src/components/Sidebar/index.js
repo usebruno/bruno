@@ -83,7 +83,7 @@ const Sidebar = () => {
   const handleMouseMove = (e) => {
     e.preventDefault();
     if (!movedRef.current) {
-      // click will faild to open the sidebar if pointer moves a bit on click. It will be consdier as drag
+      // click will failed to open the sidebar if pointer moves a bit on click. It will be consdier as drag
       // Until the pointer has moved a few pixels from where it was pressed, treat it as a click (not a drag)
       if (Math.abs(e.clientX - dragStartXRef.current) < MIN_DRAG_DISTANCE) return;
       movedRef.current = true;
