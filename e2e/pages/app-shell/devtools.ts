@@ -1,4 +1,4 @@
-import { Page, test } from '../../playwright';
+import { Page, test, expect } from '../../playwright';
 import { escapeRegExp } from '../../utils/helpers';
 import { readLastHopRequestHeaderLines, readRequestHops } from './network-log';
 
@@ -29,6 +29,7 @@ export const buildDevToolsLocators = (page: Page) => {
     logEntry: (text: string) => page.getByTestId('console-log-entry').filter({ hasText: text }),
     networkTab: () => page.getByTestId('network-tab'),
     networkRows: () => page.getByTestId('network-request-row'),
+    clearNetworkRequests: () => page.getByTestId('clear-network-requests'),
     closeButton: () => page.getByTitle('Close console'),
     detailsPanel: () => page.getByTestId('details-panel'),
     requestDetailsTab: () => page.getByTestId('request-details-tab'),
@@ -72,6 +73,15 @@ export const openDevTools = async (page: Page) => {
     const devtools = buildDevToolsLocators(page);
     await devtools.trigger().click();
     await devtools.header().waitFor({ state: 'visible' });
+  });
+};
+
+export const openNetworkTab = async (page: Page) => {
+  await test.step('Open DevTools → Network', async () => {
+    await openDevTools(page);
+    const tab = buildDevToolsLocators(page).networkTab();
+    await tab.click();
+    await expect(tab).toHaveClass(/active/);
   });
 };
 

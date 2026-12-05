@@ -4159,6 +4159,7 @@ export const collectionsSlice = createSlice({
 
       collection.timeline.push({
         type: 'request',
+        protocol: 'ws',
         eventType: eventType,
         collectionUid: collection.uid,
         folderUid: null,

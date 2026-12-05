@@ -42,3 +42,66 @@ describe('ws-event-handlers', () => {
     expect(clearAllConnections).toHaveBeenCalled();
   });
 });
+
+describe('queueWsMessage', () => {
+  const item = {
+    uid: 'request',
+    request: {
+      url: 'ws://localhost:9000/echo',
+      body: { mode: 'ws', ws: [{ content: '' }, { content: 'hello', type: 'raw' }] }
+    }
+  };
+  const collection = { uid: 'collection', items: [], brunoConfig: {} };
+  const networkContext = { workspaceUid: 'workspace', clearedAt: 42 };
+  const params = { item, collection, selectedMessageIndex: 1, networkContext };
+  let queueWsMessage;
+  let wsClient;
+  let sendEvent;
+
+  beforeEach(() => {
+    ({ queueWsMessage } = require('./ws-event-handlers'));
+    wsClient = {
+      connectionStatus: jest.fn().mockReturnValue('connected'),
+      queueMessage: jest.fn()
+    };
+    sendEvent = jest.fn();
+  });
+
+  it.each(['connected', 'connecting'])('reports a queued send on a %s socket with the original clear context', async (status) => {
+    wsClient.connectionStatus.mockReturnValue(status);
+
+    await expect(queueWsMessage(params, { wsClient, sendEvent })).resolves.toEqual({ success: true });
+
+    expect(wsClient.queueMessage).toHaveBeenCalledWith(item.uid, collection.uid, 'hello', 'raw');
+    expect(sendEvent).toHaveBeenCalledWith('main:ws:message-queued', item.uid, collection.uid, {
+      networkContext,
+      url: item.request.url,
+      timestamp: expect.any(Number)
+    });
+  });
+
+  it.each(['disconnected', 'disconnecting'])('does not report Network activity for a %s socket', async (status) => {
+    wsClient.connectionStatus.mockReturnValue(status);
+
+    await expect(queueWsMessage(params, { wsClient, sendEvent })).resolves.toEqual({ success: true });
+
+    expect(wsClient.queueMessage).toHaveBeenCalledWith(item.uid, collection.uid, 'hello', 'raw');
+    expect(sendEvent).not.toHaveBeenCalled();
+  });
+
+  it('queues a message without workspace context without reporting Network activity', async () => {
+    await expect(queueWsMessage({ ...params, networkContext: undefined }, { wsClient, sendEvent }))
+      .resolves.toEqual({ success: true });
+
+    expect(wsClient.queueMessage).toHaveBeenCalledWith(item.uid, collection.uid, 'hello', 'raw');
+    expect(sendEvent).not.toHaveBeenCalled();
+  });
+
+  it('does not queue or report an empty message', async () => {
+    await expect(queueWsMessage({ ...params, selectedMessageIndex: 0 }, { wsClient, sendEvent }))
+      .resolves.toEqual({ success: true });
+
+    expect(wsClient.queueMessage).not.toHaveBeenCalled();
+    expect(sendEvent).not.toHaveBeenCalled();
+  });
+});

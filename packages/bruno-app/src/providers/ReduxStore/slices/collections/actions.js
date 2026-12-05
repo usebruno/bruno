@@ -123,6 +123,7 @@ import { safeParseJSON, safeStringifyJSON } from 'utils/common/index';
 import { resolveInheritedAuth } from 'utils/auth';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
+import { getWsNetworkContext } from 'providers/ReduxStore/slices/logs';
 import { getNeighbourCollectionUid, getWorkspaceTab } from 'utils/tabs';
 import { updateSettingsSelectedTab } from './index';
 import { migrationStarted, migrationCancelRequested, migrationEnded } from 'providers/ReduxStore/slices/collection-migration';
@@ -603,7 +604,10 @@ export const wsConnectOnly = (item, collectionUid) => (dispatch, getState) => {
 
     // WS connect does not run user scripts — no baseline to clear.
 
-    connectWS(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, { connectOnly: true })
+    connectWS(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, {
+      connectOnly: true,
+      networkContext: getWsNetworkContext(state)
+    })
       .then(resolve)
       .catch((err) => {
         toast.error(err.message);
@@ -747,7 +751,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
     } else if (isWsRequest) {
       const wsMessages = itemCopy.draft?.request?.body?.ws || itemCopy.request?.body?.ws || [];
       const wsSelectedMessageIndex = Math.max(0, wsMessages.findIndex((msg) => msg.selected));
-      sendWsRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, wsSelectedMessageIndex)
+      sendWsRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, wsSelectedMessageIndex, getWsNetworkContext(state))
         .then(resolve)
         .catch((err) => {
           toast.error(err.message);
