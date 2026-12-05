@@ -20,10 +20,14 @@ const {
   applyHttp2Transport,
   getHttp2RequestDetails,
   addHttp2RetryInterceptor,
-  configureHybridTlsDefaults
+  configureHybridTlsDefaults,
+  applyIpv6ZoneSupport,
+  getZonedSourceUrl,
+  resolveZonedRedirectUrl,
+  cleanupRedirectIpv6Metadata
 } = require('@usebruno/requests');
 const { STATUS_CODES } = require('http');
-const { isSameOrigin, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
+const { isSameOrigin, DEFAULT_MAX_REDIRECTS, parseIpv6ZoneUrl } = require('@usebruno/common').utils;
 const { applyOmitHeaders, HttpVersionMode } = require('@usebruno/common');
 
 // Same entry as CLI (bru.js): OpenSSL advertise-without-share when supported; no-op on BoringSSL.
@@ -153,6 +157,11 @@ function makeAxiosInstance({
   // rely on content-negotiation to receive requests with no Accept header.
   instance.defaults.headers.common['User-Agent'] = `bruno-runtime/${version}`;
   instance.interceptors.request.use(async (config) => {
+    const originalRequestUrl = config.url;
+    const ipv6ZoneInfo = typeof config.url === 'string' ? parseIpv6ZoneUrl(config.url) : null;
+    if (ipv6ZoneInfo?.hasIpv6ZoneId) {
+      config.url = ipv6ZoneInfo.normalizedUrl;
+    }
     const url = URL.parse(config.url);
     config.metadata = config.metadata || {};
     completeOpenHop(config);
@@ -166,7 +175,7 @@ function makeAxiosInstance({
     timeline.push({
       timestamp: new Date(),
       type: 'info',
-      message: `Preparing request to ${config.url}`
+      message: `Preparing request to ${originalRequestUrl}`
     });
     timeline.push({
       timestamp: new Date(),
@@ -247,6 +256,8 @@ function makeAxiosInstance({
         message: `Error setting up proxy agents: ${err?.message}`
       });
     }
+
+    applyIpv6ZoneSupport(config, originalRequestUrl);
 
     if (omitConnection) {
       applyOmitConnectionToAxiosConfig(config);
@@ -456,8 +467,8 @@ function makeAxiosInstance({
 
           // Handle relative URLs by resolving them against the original request URL
           if (locationHeader && !locationHeader.match(/^https?:\/\//i)) {
-            // It's a relative URL, resolve it against the original URL
-            redirectUrl = URL.resolve(error.config.url, locationHeader);
+            // It's a relative URL, resolve it against the original URL (preserving any IPv6 zone identifier)
+            redirectUrl = resolveZonedRedirectUrl(error.config, locationHeader);
 
             timeline.push({
               timestamp: new Date(),
@@ -478,10 +489,11 @@ function makeAxiosInstance({
               ...error.config.headers
             }
           };
+          cleanupRedirectIpv6Metadata(requestConfig);
 
-          handleNtlmRedirect(requestConfig, error.config.url, redirectUrl, forwardAuthorizationHeader);
-
-          if (!isSameOrigin(error.config.url, redirectUrl)) {
+          const sourceOriginUrl = getZonedSourceUrl(error.config);
+          handleNtlmRedirect(requestConfig, sourceOriginUrl, redirectUrl, forwardAuthorizationHeader);
+          if (!isSameOrigin(sourceOriginUrl, redirectUrl)) {
             /* AWS SigV4 signs a request for a specific host; re-signing after a cross-origin
             * redirect would send a freshly valid signature to an unrelated host, regardless of
             * the forwardAuthorizationHeader setting below.

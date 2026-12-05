@@ -23,6 +23,7 @@ export type AcquireSessionParams = {
   tlsOptions?: object;
   lookup?: LookupFunction;
   proxyUri?: string | null;
+  ipv6HostWithZone?: string;
   createConnection?: (authority: URL, options: http2.SecureClientSessionOptions) => Duplex;
   idleMs?: number;
   timeline?: TimelineEntry[] | null;
@@ -186,14 +187,16 @@ function parseOrigin(origin: string): { url: URL; hostname: string; port: number
 export function getSessionKey({
   origin,
   tlsOptions = {},
-  proxyUri = null
-}: Pick<AcquireSessionParams, 'origin' | 'tlsOptions' | 'proxyUri'>): string {
+  proxyUri = null,
+  ipv6HostWithZone
+}: Pick<AcquireSessionParams, 'origin' | 'tlsOptions' | 'proxyUri' | 'ipv6HostWithZone'>): string {
   const { url, port } = parseOrigin(origin);
   const picked = pickTlsFields(tlsOptions);
   const base = getAgentCacheKey(HTTP2_AGENT_CLASS_ID, picked as any, proxyUri, null);
   // The scheme is in the origin, so an http:// (h2c) session and an https:// (h2) session to the
   // same host:port never share a key.
-  return `${base}|${url.protocol}//${url.hostname}:${port}|${secureContextToken((picked as any).secureContext)}`;
+  const zoneSuffix = ipv6HostWithZone ? `|zone:${ipv6HostWithZone}` : '';
+  return `${base}|${url.protocol}//${url.hostname}:${port}|${secureContextToken((picked as any).secureContext)}${zoneSuffix}`;
 }
 
 /**
@@ -211,12 +214,13 @@ export function acquireSession(params: AcquireSessionParams): AcquireResult {
     tlsOptions = {},
     lookup,
     proxyUri = null,
+    ipv6HostWithZone,
     createConnection,
     idleMs = DEFAULT_SESSION_IDLE_MS,
     timeline
   } = params;
 
-  const sessionKey = getSessionKey({ origin, tlsOptions, proxyUri });
+  const sessionKey = getSessionKey({ origin, tlsOptions, proxyUri, ipv6HostWithZone });
   const { url, hostname, port } = parseOrigin(origin);
 
   const existing = sessions.get(sessionKey);
@@ -249,11 +253,12 @@ export function acquireSession(params: AcquireSessionParams): AcquireResult {
 
   let options: http2.SecureClientSessionOptions;
   if (url.protocol === 'https:') {
-    options = buildTlsConnectOptions({ hostname, port, tlsOptions, mode: HttpVersionMode.Http2, lookup });
-  } else if (lookup) {
-    options = { lookup: wrapLookup(lookup) };
+    options = buildTlsConnectOptions({ hostname, port, tlsOptions, mode: HttpVersionMode.Http2, lookup, ipv6HostWithZone });
   } else {
-    options = {};
+    options = {
+      ...(lookup ? { lookup: wrapLookup(lookup) } : {}),
+      ...(ipv6HostWithZone ? { host: ipv6HostWithZone } : {})
+    };
   }
 
   // tell node to use an existing socket from a proxy tunnel
@@ -287,7 +292,7 @@ export function closeAllSessions(): void {
 }
 
 export function hasLiveSession(
-  params: Pick<AcquireSessionParams, 'origin' | 'tlsOptions' | 'proxyUri'>
+  params: Pick<AcquireSessionParams, 'origin' | 'tlsOptions' | 'proxyUri' | 'ipv6HostWithZone'>
 ): boolean {
   const existing = sessions.get(getSessionKey(params));
   return !!existing && isUsable(existing);

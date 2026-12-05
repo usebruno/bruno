@@ -26,6 +26,10 @@ export * as scripting from './scripting';
 
 export {
   makeAxiosInstance,
+  applyIpv6ZoneSupport,
+  getZonedSourceUrl,
+  resolveZonedRedirectUrl,
+  cleanupRedirectIpv6Metadata,
   getSystemProxy,
   getSentHeaders,
   applySentHeadersToRequest,

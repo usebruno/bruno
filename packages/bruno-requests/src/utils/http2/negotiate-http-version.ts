@@ -12,6 +12,7 @@ export type NegotiateHttpVersionParams = {
   tlsOptions?: object;
   lookup?: LookupFunction;
   proxyUri?: string | null;
+  ipv6HostWithZone?: string;
   ttlMs?: number;
 };
 
@@ -59,6 +60,7 @@ export async function negotiateHttpVersion(
     tlsOptions,
     lookup,
     proxyUri = null,
+    ipv6HostWithZone,
     ttlMs = DEFAULT_ALPN_TTL_MS
   } = params;
 
@@ -95,7 +97,7 @@ export async function negotiateHttpVersion(
   // In auto mode, negotiate ALPN and cache the result for this origin.
   const port = Number(parsedUrl.port) || 443;
   const origin = `${parsedUrl.protocol}//${bracketIpv6(parsedUrl.hostname)}:${port}`;
-  const cacheKey = getSessionKey({ origin, tlsOptions, proxyUri });
+  const cacheKey = getSessionKey({ origin, tlsOptions, proxyUri, ipv6HostWithZone });
 
   const cached = alpnCache.get(cacheKey);
 
@@ -117,6 +119,7 @@ export async function negotiateHttpVersion(
       tlsOptions,
       mode: HttpVersionMode.Auto,
       lookup,
+      ipv6HostWithZone,
       timeoutMs: PROBE_TIMEOUT_MS
     });
   } catch (error) {

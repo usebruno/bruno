@@ -9,7 +9,9 @@ export {
   safeDecodeURIComponent,
   extractMockRoutePath,
   getMockResponseRouteKey,
-  isSameOrigin
+  isSameOrigin,
+  parseIpv6ZoneUrl,
+  type Ipv6ZoneUrlInfo
 } from './url';
 
 export {

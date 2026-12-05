@@ -12,7 +12,11 @@ const {
   startHop,
   completeHop,
   applyHttp2Transport,
-  addHttp2RetryInterceptor
+  addHttp2RetryInterceptor,
+  applyIpv6ZoneSupport,
+  getZonedSourceUrl,
+  resolveZonedRedirectUrl,
+  cleanupRedirectIpv6Metadata
 } = require('@usebruno/requests');
 const { STATUS_CODES } = require('http');
 
@@ -38,6 +42,7 @@ const createRedirectConfig = (error, redirectUrl) => {
     url: redirectUrl,
     headers: { ...error.config.headers }
   };
+  cleanupRedirectIpv6Metadata(requestConfig);
 
   const statusCode = error.response.status;
   const originalMethod = (error.config.method || 'get').toLowerCase();
@@ -116,6 +121,7 @@ function makeAxiosInstance({
 
   instance.interceptors.request.use(async (config) => {
     config.metadata = config.metadata || {};
+    applyIpv6ZoneSupport(config);
 
     // Omit listed defaults and script-deleted headers. set(null) so Axios
     // does not put User-Agent / Accept-Encoding back.
@@ -189,8 +195,7 @@ function makeAxiosInstance({
           let redirectUrl = locationHeader;
 
           if (!locationHeader.match(/^https?:\/\//i)) {
-            const URL = require('url');
-            redirectUrl = URL.resolve(error.config.url, locationHeader);
+            redirectUrl = resolveZonedRedirectUrl(error.config, locationHeader);
           }
 
           if (!disableCookies) {
@@ -199,9 +204,9 @@ function makeAxiosInstance({
 
           const requestConfig = createRedirectConfig(error, redirectUrl);
 
-          handleNtlmRedirect(requestConfig, error.config.url, redirectUrl, forwardAuthorizationHeader);
-
-          if (!isSameOrigin(error.config.url, redirectUrl)) {
+          const sourceOriginUrl = getZonedSourceUrl(error.config);
+          handleNtlmRedirect(requestConfig, sourceOriginUrl, redirectUrl, forwardAuthorizationHeader);
+          if (!isSameOrigin(sourceOriginUrl, redirectUrl)) {
             /* AWS SigV4 signs a request for a specific host; re-signing after a cross-origin
             * redirect would send a freshly valid signature to an unrelated host, regardless of
             * the forwardAuthorizationHeader setting below.
