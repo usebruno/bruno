@@ -67,6 +67,8 @@ export interface McpCallOptions {
   timeout?: number;
 }
 
+type CallRequestOptions = RequestOptions & { signal: AbortSignal; timeout: number; allowInputRequired: true };
+
 interface Connection {
   client: Client;
   transport?: Transport;
@@ -357,14 +359,15 @@ class McpClient {
   async callTool(itemUid: string, { name, arguments: args }: { name: string; arguments?: Record<string, unknown> }, options?: McpCallOptions) {
     let outputSchema: Tool['outputSchema'];
     const response = await this.#call(itemUid, options, async (client, requestOptions, connection) => {
-      // Without a definition, the SDK may fetch one itself and then discard a reply that does not match it.
-      // A tool that still cannot be found is called as it is.
-      if (!connection.tools.has(name)) await this.#listTools(connection, requestOptions).catch(() => {});
+      const timeout = connection.tools.has(name)
+        ? requestOptions.timeout
+        : await this.#findTools(connection, requestOptions);
       const { outputSchema: declared, ...toolDefinition } = connection.tools.get(name) || {} as Partial<Tool>;
       outputSchema = declared;
 
       return client.callTool({ name, arguments: args }, {
         ...requestOptions,
+        timeout,
         // Passed so that arguments the tool wants in headers are sent the first time. The output schema is
         // left out: the SDK would throw away a reply that does not match it.
         ...(toolDefinition.name && { toolDefinition: toolDefinition as Omit<Tool, 'outputSchema'> })
@@ -452,7 +455,7 @@ class McpClient {
   async #call<Result>(
     itemUid: string,
     { callId, timeout }: McpCallOptions = {},
-    run: (client: Client, options: RequestOptions & { allowInputRequired: true }, connection: Connection) => Promise<Result>
+    run: (client: Client, options: CallRequestOptions, connection: Connection) => Promise<Result>
   ) {
     const connection = this.#get(itemUid);
     // Held as its own record: ids are the caller's, and two calls may share one or have none.
@@ -484,6 +487,23 @@ class McpClient {
       connection.tools = new Map(tools.map((tool) => [tool.name, tool]));
     }
     return tools;
+  }
+
+  // Lists the tools ahead of a call, within the call's own time limit, and returns what is left of it.
+  // Without a definition the SDK may fetch one itself and then discard a reply that does not match it. A
+  // tool that cannot be found for any other reason is called as it is.
+  async #findTools(connection: Connection, options: CallRequestOptions) {
+    const startedAt = Date.now();
+    // The SDK gives each request, and so each page, the whole timeout. This limit covers them all. It is a
+    // timer of its own: `AbortSignal.timeout` refuses a fraction, which a setting can hold.
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), options.timeout);
+    await this.#listTools(connection, { ...options, signal: AbortSignal.any([options.signal, limit.signal]) }).catch(() => {});
+    clearTimeout(timer);
+
+    const left = options.timeout - (Date.now() - startedAt);
+    if (limit.signal.aborted || left <= 0) throw { message: 'Request timed out', code: 'REQUEST_TIMEOUT' };
+    return left;
   }
 
   // The SDK only listens for the kinds the server says can change.

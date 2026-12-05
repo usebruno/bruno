@@ -855,6 +855,58 @@ describe('McpClient', () => {
     expect(methods).not.toContain('tools/call');
   });
 
+  describe('the time limit of a call to a tool that has not been listed', () => {
+    // A server that takes `delay` to answer each page of its tool list, and never answers a call.
+    const slowToList = async (delay: number, pages = 1) => {
+      const server = legacyWith({ tools: {} }, (message) => {
+        if (message.method !== 'tools/list') return null;
+        const page = Number(message.params?.cursor || 1);
+        return { jsonrpc: '2.0', id: message.id as number, result: { tools: [], ...(page < pages && { nextCursor: `${page + 1}` }) } };
+      });
+      const methods: unknown[] = [];
+      await client.connect(connectArgs(async (url, init) => {
+        const method = sentIn(init)?.method;
+        methods.push(method);
+        if (method === 'tools/call') return never();
+        if (method === 'tools/list') await sleep(delay);
+        return server(url, init);
+      }));
+      return methods;
+    };
+
+    const timeCall = async () => {
+      const startedAt = Date.now();
+      await expect(client.callTool('item1', { name: 'echo', arguments: {} }, { timeout: 500 }))
+        .rejects.toMatchObject({ code: 'REQUEST_TIMEOUT', message: 'Request timed out' });
+      return Date.now() - startedAt;
+    };
+
+    it.each([
+      ['the list takes longer', 5000, 1],
+      ['its pages together take longer', 300, 3]
+    ])('does not send the call when %s', async (when, delay, pages) => {
+      const methods = await slowToList(delay, pages);
+
+      expect(await timeCall()).toBeLessThan(750);
+      expect(methods).not.toContain('tools/call');
+    }, 20000);
+
+    it('accepts a time limit that is not a whole number', async () => {
+      await client.connect(connectArgs(createLegacyFetch()));
+
+      const { result } = await client.callTool('item1', { name: 'echo', arguments: { text: 'hi' } }, { timeout: 1500.5 });
+
+      expect(textOf(result.content[0])).toBe('hi');
+    });
+
+    it('gives the call only what the list left over', async () => {
+      const methods = await slowToList(300);
+
+      expect(await timeCall()).toBeLessThan(750);
+      expect(methods).toContain('tools/call');
+    });
+  });
+
   describe('a call the server never answers, on an older server', () => {
     let signals: AbortSignal[];
     let cancelled: unknown[];
