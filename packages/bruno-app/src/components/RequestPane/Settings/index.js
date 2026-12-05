@@ -20,7 +20,8 @@ const DEFAULT_SETTINGS = {
   followRedirects: true,
   maxRedirects: utils.DEFAULT_MAX_REDIRECTS,
   timeout: 'inherit',
-  forwardAuthorizationHeader: true
+  forwardAuthorizationHeader: true,
+  fileContentTypeCharset: true
 };
 
 const Settings = ({ item, collection }) => {
@@ -33,7 +34,7 @@ const Settings = ({ item, collection }) => {
 
   const rawSettings = getPropertyFromDraftOrRequest('settings') || {};
   const settings = { ...DEFAULT_SETTINGS, ...rawSettings };
-  const { encodeUrl, followRedirects, maxRedirects, timeout, forwardAuthorizationHeader } = settings;
+  const { encodeUrl, followRedirects, maxRedirects, timeout, forwardAuthorizationHeader, fileContentTypeCharset } = settings;
   const enableApp = getPropertyFromDraftOrRequest('app.enabled') === true;
 
   // Reusable function to update settings
@@ -49,6 +50,9 @@ const Settings = ({ item, collection }) => {
   // Setting change handlers
   const onToggleUrlEncoding = useCallback(() =>
     updateSetting({ encodeUrl: !encodeUrl }), [encodeUrl, updateSetting]);
+
+  const onToggleFileContentTypeCharset = useCallback(() =>
+    updateSetting({ fileContentTypeCharset: !fileContentTypeCharset }), [fileContentTypeCharset, updateSetting]);
 
   const onToggleFollowRedirects = useCallback(() =>
     updateSetting({ followRedirects: !followRedirects }), [followRedirects, updateSetting]);
@@ -132,6 +136,16 @@ const Settings = ({ item, collection }) => {
             size="medium"
             data-testid="encode-url-toggle"
           />
+          {item.type === 'http-request' && (
+            <Toggle
+              checked={fileContentTypeCharset}
+              onChange={onToggleFileContentTypeCharset}
+              label="File Content-Type Charset"
+              description="Automatically include charset in the Content-Type for file/binary body options"
+              size="medium"
+              data-testid="file-content-type-charset-toggle"
+            />
+          )}
           <Toggle
             checked={followRedirects}
             onChange={onToggleFollowRedirects}

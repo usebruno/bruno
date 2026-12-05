@@ -565,6 +565,10 @@ const sem = grammar.createSemantics().addAttribute('ast', {
       parsedSettings.forwardAuthorizationHeader = toBool(settings.forwardAuthorizationHeader);
     }
 
+    if (settings.fileContentTypeCharset !== undefined) {
+      parsedSettings.fileContentTypeCharset = toBool(settings.fileContentTypeCharset);
+    }
+
     // Number, not parseInt: parseInt stops at the exponent, so 1e+21 reads back as 1. The truthy
     // check skips a blank, which Number reads as 0, meaning "no redirects" rather than "unset"; a
     // real 0 survives as '0'. Mirrors toMaxRedirects in @usebruno/common (unimportable: bruno-lang
@@ -604,6 +608,10 @@ const sem = grammar.createSemantics().addAttribute('ast', {
 
     if (parsedSettings.forwardAuthorizationHeader !== undefined) {
       _settings.forwardAuthorizationHeader = parsedSettings.forwardAuthorizationHeader;
+    }
+
+    if (parsedSettings.fileContentTypeCharset !== undefined) {
+      _settings.fileContentTypeCharset = parsedSettings.fileContentTypeCharset;
     }
 
     if (keepAliveInterval) {

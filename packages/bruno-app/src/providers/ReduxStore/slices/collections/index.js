@@ -24,10 +24,18 @@ import toast from 'react-hot-toast';
 import mime from 'mime-types';
 import path from 'utils/common/path';
 import { getUniqueTagsFromItems } from 'utils/collections/index';
-import { DEFAULT_HTTP_ITEM_SETTINGS, GRPC_SCRIPT_KEYS, SCRIPT_TYPES } from '@usebruno/common';
+import { DEFAULT_HTTP_ITEM_SETTINGS, GRPC_SCRIPT_KEYS, SCRIPT_TYPES, shouldAddFileContentTypeCharset } from '@usebruno/common';
 import * as exampleReducers from './exampleReducers';
 import * as mockResponseEditorReducers from './mockResponseEditorReducers';
 import { closeTabs, closeAllCollectionTabs } from 'providers/ReduxStore/slices/tabs';
+
+const detectFileContentType = (filePath, includeCharset = true) => {
+  if (!filePath) {
+    return '';
+  }
+  const ext = path.extname(filePath);
+  return (includeCharset ? mime.contentType(ext) : mime.lookup(ext)) || '';
+};
 
 const FILE_DERIVED_REQUEST_FIELDS = [
   'name',
@@ -1287,7 +1295,25 @@ export const collectionsSlice = createSlice({
           if (!item.draft) {
             item.draft = cloneDeep(item);
           }
+          const prevIncludeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
           item.draft.settings = { ...item.draft.settings, ...action.payload.settings };
+          const nextIncludeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
+
+          if (prevIncludeCharset !== nextIncludeCharset && Array.isArray(item.draft.request?.body?.file)) {
+            item.draft.request.body.file = item.draft.request.body.file.map((fileParam) => {
+              if (!fileParam?.filePath) {
+                return fileParam;
+              }
+              const expectedPrevContentType = detectFileContentType(fileParam.filePath, prevIncludeCharset);
+              if (fileParam.contentType === expectedPrevContentType) {
+                return {
+                  ...fileParam,
+                  contentType: detectFileContentType(fileParam.filePath, nextIncludeCharset)
+                };
+              }
+              return fileParam;
+            });
+          }
         }
       }
     },
@@ -1943,9 +1969,10 @@ export const collectionsSlice = createSlice({
           const param = find(item.draft.request.body.file, (p) => p.uid === action.payload.param.uid);
 
           if (param) {
-            const contentType = mime.contentType(path.extname(action.payload.param.filePath));
+            const includeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
+            const contentType = detectFileContentType(action.payload.param.filePath, includeCharset);
             param.filePath = action.payload.param.filePath;
-            param.contentType = action.payload.param.contentType || contentType || '';
+            param.contentType = action.payload.param.contentType || contentType;
             param.description = action.payload.param.description ?? param.description ?? '';
 
             if (typeof action.payload.param.selected === 'boolean') {

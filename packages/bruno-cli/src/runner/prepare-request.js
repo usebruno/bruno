@@ -5,7 +5,7 @@ const decomment = require('decomment');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { mergeHeaders, mergeScripts, mergeVars, mergeAuth, getTreePathFromCollectionToItem } = require('../utils/collection');
-const { getEffectiveTags, getOwnTags, getInheritedTagsFromTreePath } = require('@usebruno/common');
+const { getEffectiveTags, getOwnTags, getInheritedTagsFromTreePath, shouldAddFileContentTypeCharset, stripCharsetFromContentType } = require('@usebruno/common');
 const { buildHeaderEntries } = require('@usebruno/js');
 const path = require('node:path');
 const { isLargeFile } = require('../utils/filesystem');
@@ -395,6 +395,10 @@ const prepareRequest = async (item = {}, collection = {}) => {
     const bodyFile = find(request.body.file, (param) => param.selected);
     if (bodyFile) {
       let { filePath, contentType } = bodyFile;
+
+      if (!shouldAddFileContentTypeCharset(axiosRequest.settings) && contentType) {
+        contentType = stripCharsetFromContentType(contentType);
+      }
 
       axiosRequest.headers['content-type'] = contentType;
 

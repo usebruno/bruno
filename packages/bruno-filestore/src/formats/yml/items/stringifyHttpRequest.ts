@@ -22,6 +22,10 @@ import { isNonEmptyString } from '../../../utils';
 import { resolveTimeoutSetting, toMaxRedirects } from '@usebruno/common/utils';
 import { HTTP_SCRIPT_KEYS } from '@usebruno/common';
 
+type OpenCollectionHttpSettings = HttpRequestSettings & {
+  fileContentTypeCharset?: boolean;
+};
+
 const stringifyHttpRequest = (item: BrunoItem): string => {
   try {
     const ocRequest: HttpRequest = {};
@@ -136,6 +140,10 @@ const stringifyHttpRequest = (item: BrunoItem): string => {
     settings.maxRedirects = toMaxRedirects(httpSettings?.maxRedirects);
 
     settings.forwardAuthorizationHeader = httpSettings?.forwardAuthorizationHeader ?? true;
+
+    if (httpSettings?.fileContentTypeCharset === false) {
+      (settings as OpenCollectionHttpSettings).fileContentTypeCharset = false;
+    }
 
     const omitHeaders = normalizeOmitHeaders(httpSettings?.omitHeaders);
     if (omitHeaders) {

@@ -225,4 +225,72 @@ describe('prepare-request: prepareRequest', () => {
       expect(result.data.variables).toBe('{"apiPermissions": {{permissionsJSON}}}');
     });
   });
+
+  describe('File body content-type charset handling', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+
+    let tempDir;
+    let csvFilePath;
+
+    beforeAll(() => {
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-file-charset-'));
+      csvFilePath = path.join(tempDir, 'data.csv');
+      fs.writeFileSync(csvFilePath, 'col1,col2\n1,2\n');
+    });
+
+    afterAll(() => {
+      if (tempDir) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it('preserves charset in Content-Type by default when fileContentTypeCharset is unset', async () => {
+      const item = {
+        uid: 'file-req-1',
+        type: 'http-request',
+        request: {
+          method: 'PUT',
+          headers: [],
+          params: [],
+          url: 'https://s3.example.com/presigned',
+          body: {
+            mode: 'file',
+            file: [
+              { filePath: csvFilePath, contentType: 'text/csv; charset=utf-8', selected: true }
+            ]
+          }
+        }
+      };
+
+      const result = await prepareRequest(item);
+      expect(result.headers['content-type']).toBe('text/csv; charset=utf-8');
+    });
+
+    it('strips charset from file body Content-Type when settings.fileContentTypeCharset is false', async () => {
+      const item = {
+        uid: 'file-req-2',
+        type: 'http-request',
+        settings: {
+          encodeUrl: false,
+          fileContentTypeCharset: false
+        },
+        request: {
+          method: 'PUT',
+          headers: [],
+          params: [],
+          url: 'https://s3.example.com/presigned',
+          body: {
+            mode: 'file',
+            file: [
+              { filePath: csvFilePath, contentType: 'text/csv; charset=utf-8', selected: true }
+            ]
+          }
+        }
+      };
+
+      const result = await prepareRequest(item);
+      expect(result.headers['content-type']).toBe('text/csv');
+    });
+  });
 });
