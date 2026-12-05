@@ -29,6 +29,9 @@ export const buildApiSpecPanelLocators = (page: Page) => ({
   createApiSpecMenuItem: () => page.getByTestId('api-specs-header-add-menu-create-api-spec'),
   createApiSpecModal: () => page.locator('.bruno-modal').filter({ hasText: 'Create API Spec' }),
   createApiSpecCollectionLocation: () => page.getByTestId('api-spec-collection-location'),
+  workspaceCollectionDropdown: () => page.getByTestId('api-spec-collection-trigger'),
+  workspaceCollectionMenuItem: (collectionName: string) =>
+    page.locator('.tippy-box').getByRole('menuitem', { name: collectionName, exact: true }),
   createApiSpecName: () => page.getByTestId('api-spec-name-input'),
   createApiSpecLocation: () => page.locator('.bruno-modal').filter({ hasText: 'Create API Spec' }).getByTestId('api-spec-location'),
   swaggerOperation: (specPath: string) =>
@@ -161,6 +164,44 @@ export const createApiSpecFromCollection = async (
 
     await modal.getByTestId('modal-submit-btn').click();
     await modal.waitFor({ state: 'detached' });
+    await page.locator('.request-tab.active').filter({ hasText: `${name}.yaml` }).waitFor({ state: 'visible' });
+  });
+};
+
+export const createApiSpecFromWorkspaceCollection = async (
+  page: Page,
+  { name, collectionName }: { name: string; collectionName: string }
+): Promise<void> => {
+  await test.step(`Create API spec "${name}" from workspace collection "${collectionName}"`, async () => {
+    const {
+      addMenuButton,
+      createApiSpecMenuItem,
+      createApiSpecModal,
+      workspaceCollectionDropdown,
+      workspaceCollectionMenuItem,
+      createApiSpecName,
+      createApiSpecLocation
+    } = buildApiSpecPanelLocators(page);
+
+    await addMenuButton().click();
+    await createApiSpecMenuItem().click();
+
+    const modal = createApiSpecModal();
+    await expect(modal).toBeVisible();
+    await modal.getByLabel('Bruno Collection').check();
+    await modal.getByTestId('api-spec-collection-source').getByRole('radio', { name: 'From workspace', exact: true }).check();
+
+    await workspaceCollectionDropdown().click();
+    await workspaceCollectionMenuItem(collectionName).click();
+    await expect(workspaceCollectionDropdown()).toContainText(collectionName);
+
+    await createApiSpecName().fill(name);
+    // Use the app's default API Spec location — no folder picker / electronApp stub needed.
+    await expect(createApiSpecLocation()).not.toHaveValue('');
+
+    await modal.getByTestId('modal-submit-btn').click();
+    await expect(modal).toHaveCount(0);
+    await page.locator('.request-tab.active').filter({ hasText: `${name}.yaml` }).waitFor({ state: 'visible' });
   });
 };
 
@@ -207,8 +248,8 @@ export const closeApiSpecTab = async (page: Page, tabLabel: string): Promise<voi
   await test.step(`Close the "${tabLabel}" tab`, async () => {
     const { specTab } = buildApiSpecPanelLocators(page);
     const tab = specTab(tabLabel);
-    await tab.hover();
-    await tab.getByTestId('request-tab-close-icon').click();
+    await tab.locator('.tab-label').click({ button: 'middle', position: { x: 5, y: 5 } });
+    await tab.waitFor({ state: 'detached' });
   });
 };
 
