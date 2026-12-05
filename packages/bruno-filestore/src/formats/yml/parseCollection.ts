@@ -139,9 +139,14 @@ const parseCollection = (ymlString: string): ParsedCollection => {
       // If not in newer format, use default (inherit: true)
     }
 
-    const httpVersion = brunoExtension?.http?.version ?? (oc.config as any)?.http?.version;
-    if (httpVersion) {
-      brunoConfig.http = { version: httpVersion };
+    // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
+    const requestSettings = (oc.request as any)?.settings;
+    const isHttpVersionOverride = (version: unknown): version is string => typeof version === 'string' && version !== '' && version !== 'inherit';
+    if (isHttpVersionOverride(requestSettings?.http?.httpVersion)) {
+      brunoConfig.http = { version: requestSettings.http.httpVersion };
+    }
+    if (isHttpVersionOverride(requestSettings?.graphql?.httpVersion)) {
+      brunoConfig.graphql = { httpVersion: requestSettings.graphql.httpVersion };
     }
 
     // client certificates
