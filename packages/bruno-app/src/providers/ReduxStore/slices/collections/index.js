@@ -24,10 +24,18 @@ import toast from 'react-hot-toast';
 import mime from 'mime-types';
 import path from 'utils/common/path';
 import { getUniqueTagsFromItems } from 'utils/collections/index';
-import { DEFAULT_HTTP_ITEM_SETTINGS, GRPC_SCRIPT_KEYS, SCRIPT_TYPES } from '@usebruno/common';
+import { DEFAULT_HTTP_ITEM_SETTINGS, GRPC_SCRIPT_KEYS, SCRIPT_TYPES, shouldAddFileContentTypeCharset } from '@usebruno/common';
 import * as exampleReducers from './exampleReducers';
 import * as mockResponseEditorReducers from './mockResponseEditorReducers';
 import { closeTabs, closeAllCollectionTabs } from 'providers/ReduxStore/slices/tabs';
+
+const detectFileContentType = (filePath, includeCharset = true) => {
+  if (!filePath) {
+    return '';
+  }
+  const ext = path.extname(filePath);
+  return (includeCharset ? mime.contentType(ext) : mime.lookup(ext)) || '';
+};
 
 const FILE_DERIVED_REQUEST_FIELDS = [
   'name',
@@ -209,7 +217,25 @@ const initialState = {
   lastClickedSidebarUid: null,
   tempDirectories: {},
   saveTransientRequestModals: [],
-  mockResponseEditors: {}
+  mockResponseEditors: {},
+  autoStrippedFileContentTypes: {}
+};
+
+const getItemTrackingKey = (collectionUid, itemUid) => `${collectionUid}:${itemUid}`;
+
+const clearAutoStrippedFileContentType = (state, collectionUid, itemUid, paramUid) => {
+  const itemKey = getItemTrackingKey(collectionUid, itemUid);
+  if (!state.autoStrippedFileContentTypes?.[itemKey]) {
+    return;
+  }
+  if (paramUid === undefined) {
+    delete state.autoStrippedFileContentTypes[itemKey];
+    return;
+  }
+  delete state.autoStrippedFileContentTypes[itemKey][paramUid];
+  if (Object.keys(state.autoStrippedFileContentTypes[itemKey]).length === 0) {
+    delete state.autoStrippedFileContentTypes[itemKey];
+  }
 };
 
 const initiatedGrpcResponse = {
@@ -1038,6 +1064,7 @@ export const collectionsSlice = createSlice({
 
         if (item && item.draft) {
           item.draft = null;
+          clearAutoStrippedFileContentType(state, collection.uid, item.uid);
         }
       }
     },
@@ -1287,7 +1314,62 @@ export const collectionsSlice = createSlice({
           if (!item.draft) {
             item.draft = cloneDeep(item);
           }
+          const prevIncludeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
           item.draft.settings = { ...item.draft.settings, ...action.payload.settings };
+          const nextIncludeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
+          const itemKey = getItemTrackingKey(collection.uid, item.uid);
+
+          if (prevIncludeCharset && !nextIncludeCharset && Array.isArray(item.draft.request?.body?.file)) {
+            const trackedForItem = { ...(state.autoStrippedFileContentTypes?.[itemKey] || {}) };
+            item.draft.request.body.file = item.draft.request.body.file.map((fileParam) => {
+              if (!fileParam?.filePath) {
+                return fileParam;
+              }
+              const expectedAutoContentType = detectFileContentType(fileParam.filePath, true);
+              const strippedContentType = detectFileContentType(fileParam.filePath, false);
+              if (
+                fileParam.uid
+                && fileParam.contentType === expectedAutoContentType
+                && strippedContentType
+                && strippedContentType !== expectedAutoContentType
+              ) {
+                trackedForItem[fileParam.uid] = {
+                  filePath: fileParam.filePath,
+                  contentType: strippedContentType,
+                  originalContentType: expectedAutoContentType
+                };
+                return {
+                  ...fileParam,
+                  contentType: strippedContentType
+                };
+              }
+              return fileParam;
+            });
+
+            if (Object.keys(trackedForItem).length > 0) {
+              state.autoStrippedFileContentTypes = state.autoStrippedFileContentTypes || {};
+              state.autoStrippedFileContentTypes[itemKey] = trackedForItem;
+            }
+          } else if (!prevIncludeCharset && nextIncludeCharset && Array.isArray(item.draft.request?.body?.file)) {
+            const trackedForItem = state.autoStrippedFileContentTypes?.[itemKey];
+            if (trackedForItem) {
+              item.draft.request.body.file = item.draft.request.body.file.map((fileParam) => {
+                const tracked = fileParam?.uid ? trackedForItem[fileParam.uid] : null;
+                if (
+                  tracked
+                  && fileParam.filePath === tracked.filePath
+                  && fileParam.contentType === tracked.contentType
+                ) {
+                  return {
+                    ...fileParam,
+                    contentType: tracked.originalContentType
+                  };
+                }
+                return fileParam;
+              });
+              clearAutoStrippedFileContentType(state, collection.uid, item.uid);
+            }
+          }
         }
       }
     },
@@ -1943,10 +2025,18 @@ export const collectionsSlice = createSlice({
           const param = find(item.draft.request.body.file, (p) => p.uid === action.payload.param.uid);
 
           if (param) {
-            const contentType = mime.contentType(path.extname(action.payload.param.filePath));
+            const prevFilePath = param.filePath;
+            const prevContentType = param.contentType;
+            const includeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
+            const contentType = detectFileContentType(action.payload.param.filePath, includeCharset);
+            const nextContentType = action.payload.param.contentType || contentType;
             param.filePath = action.payload.param.filePath;
-            param.contentType = action.payload.param.contentType || contentType || '';
+            param.contentType = nextContentType;
             param.description = action.payload.param.description ?? param.description ?? '';
+
+            if (param.filePath !== prevFilePath || nextContentType !== prevContentType) {
+              clearAutoStrippedFileContentType(state, collection.uid, item.uid, param.uid);
+            }
 
             if (typeof action.payload.param.selected === 'boolean') {
               param.selected = action.payload.param.selected;
@@ -1981,6 +2071,7 @@ export const collectionsSlice = createSlice({
           if (item.draft.request.body.file.length > 0) {
             item.draft.request.body.file[0].selected = true;
           }
+          clearAutoStrippedFileContentType(state, collection.uid, item.uid, action.payload.paramUid);
         }
       }
     },

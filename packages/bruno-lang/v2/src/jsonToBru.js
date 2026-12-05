@@ -817,6 +817,9 @@ ${indentString(tests)}
     const omitHeaders = settings.omitHeaders;
     const settingsWithoutOmitHeaders = { ...settings };
     delete settingsWithoutOmitHeaders.omitHeaders;
+    if (settingsWithoutOmitHeaders.fileContentTypeCharset !== false) {
+      delete settingsWithoutOmitHeaders.fileContentTypeCharset;
+    }
 
     const hasOmitHeaders = Array.isArray(omitHeaders) && omitHeaders.some((name) => name && String(name).trim().length);
     const hasOtherSettings = Object.keys(settingsWithoutOmitHeaders).length > 0;

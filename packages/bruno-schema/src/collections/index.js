@@ -653,6 +653,7 @@ const itemSchema = Yup.object({
         maxRedirects: Yup.number().integer().min(0).nullable(),
         timeout: Yup.mixed().nullable(),
         forwardAuthorizationHeader: Yup.boolean().nullable(),
+        fileContentTypeCharset: Yup.boolean().nullable(),
         omitHeaders: Yup.array().of(Yup.string().min(1)).nullable()
       }).noUnknown(true)
     .nullable()

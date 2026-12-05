@@ -13,6 +13,7 @@ import FilePickerEditor from 'components/FilePickerEditor/index';
 import SingleLineEditor from 'components/SingleLineEditor/index';
 import RadioButton from 'components/RadioButton';
 import { AUTOCOMPLETE_TRIGGER } from 'utils/common/constants';
+import { shouldAddFileContentTypeCharset } from '@usebruno/common';
 
 const ResponseExampleFileBody = ({ item, collection, exampleUid, editMode = false }) => {
   const dispatch = useDispatch();
@@ -50,6 +51,12 @@ const ResponseExampleFileBody = ({ item, collection, exampleUid, editMode = fals
   const handleFilePathChange = useCallback((row, newFilePath, onChange) => {
     if (!editMode) return;
 
+    const itemSettings = item.draft ? get(item, 'draft.settings') : get(item, 'settings');
+    const includeCharset = shouldAddFileContentTypeCharset(itemSettings);
+    const detectedContentType = newFilePath
+      ? (includeCharset ? mime.contentType(path.extname(newFilePath)) : mime.lookup(path.extname(newFilePath))) || ''
+      : '';
+
     const currentParams = params || [];
     const existingParam = currentParams.find((p) => p.uid === row.uid);
 
@@ -58,15 +65,11 @@ const ResponseExampleFileBody = ({ item, collection, exampleUid, editMode = fals
       // Update existing param
       updatedParams = currentParams.map((p) => {
         if (p.uid === row.uid) {
-          const updated = { ...p, filePath: newFilePath };
-          // Auto-detect content type from file extension
-          if (newFilePath) {
-            const contentType = mime.contentType(path.extname(newFilePath));
-            updated.contentType = contentType || '';
-          } else {
-            updated.contentType = '';
-          }
-          return updated;
+          return {
+            ...p,
+            filePath: newFilePath,
+            contentType: detectedContentType
+          };
         }
         return p;
       });
@@ -77,20 +80,15 @@ const ResponseExampleFileBody = ({ item, collection, exampleUid, editMode = fals
       const newParam = {
         uid: row.uid,
         filePath: newFilePath,
-        contentType: '',
+        contentType: detectedContentType,
         description: '',
         selected: true
       };
-      // Auto-detect content type from file extension
-      if (newFilePath) {
-        const contentType = mime.contentType(path.extname(newFilePath));
-        newParam.contentType = contentType || '';
-      }
       updatedParams = [...deselectedParams, newParam];
     }
 
     handleParamsChange(updatedParams);
-  }, [editMode, params, handleParamsChange]);
+  }, [editMode, item, params, handleParamsChange]);
 
   const handleSelectedChange = useCallback((row, checked) => {
     if (!editMode) return;

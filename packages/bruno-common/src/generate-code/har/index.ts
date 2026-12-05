@@ -29,7 +29,7 @@
 
 import { cloneDeep, find, get } from 'lodash';
 import interpolate, { interpolateObject } from '../../interpolate';
-import { DEFAULT_SCHEME, encodeUrl, getExplicitScheme, hasExplicitScheme, parseQueryParams, patternHasher } from '../../utils';
+import { DEFAULT_SCHEME, encodeUrl, getExplicitScheme, hasExplicitScheme, parseQueryParams, patternHasher, shouldAddFileContentTypeCharset, stripCharsetFromContentType } from '../../utils';
 import { signEdgeGridRequest } from './edgegrid';
 
 // ---------------------------------------------------------------------------
@@ -61,7 +61,10 @@ export type BrunoRequest = {
   headers?: BrunoKV[];
   body?: BrunoBody;
   auth?: BrunoAuth;
-  settings?: { encodeUrl?: boolean };
+  settings?: {
+    encodeUrl?: boolean;
+    fileContentTypeCharset?: boolean | null;
+  };
 };
 
 /**
@@ -534,7 +537,7 @@ const buildQueryString = (
 };
 
 /** HAR `postData` for the request body. Mirrors the body-mode contract. */
-const buildPostData = (body: BrunoBody | undefined): any => {
+const buildPostData = (body: BrunoBody | undefined, includeFileCharset = true): any => {
   if (!body || !body.mode) return undefined;
   const mimeType = contentTypeFromBodyMode(body.mode);
 
@@ -569,15 +572,19 @@ const buildPostData = (body: BrunoBody | undefined): any => {
       const files: any[] = Array.isArray(body.file) ? body.file : [];
       const selected = files.find((f) => f.selected) || files[0];
       const filePath = selected?.filePath || '';
+      const rawContentType = selected?.contentType || 'application/octet-stream';
+      const fileContentType = includeFileCharset
+        ? rawContentType
+        : (stripCharsetFromContentType(rawContentType, { onlyUtf8: true }) || 'application/octet-stream');
       return {
-        mimeType: selected?.contentType || 'application/octet-stream',
+        mimeType: fileContentType,
         text: filePath,
         params: filePath
           ? [{
               name: selected?.name || 'file',
               value: filePath,
               fileName: filePath,
-              contentType: selected?.contentType || 'application/octet-stream'
+              contentType: fileContentType
             }]
           : []
       };
@@ -668,13 +675,15 @@ export async function buildHar(input: BuildHarInput): Promise<BuildHarOutput> {
     throw new Error('invalid request url');
   }
 
+  const includeFileCharset = shouldAddFileContentTypeCharset(working.settings);
+
   // Step 5 — Auth → headers. Append to request headers. Request-signing auth (EdgeGrid) must
   // sign the same `encodedUrl` the snippet transmits, or the signature won't cover the sent bytes.
   const authHeaders = await authToHeaders(working.auth, variables, input.oauth2Credentials, input.collectionUid, {
     method: working.method || 'GET',
     url: encodedUrl,
     headers: working.headers,
-    bodyText: buildPostData(working.body)?.text
+    bodyText: buildPostData(working.body, includeFileCharset)?.text
   });
   const allHeaders = mergeAndDedupeHeaders(working.headers, authHeaders);
 
@@ -716,7 +725,7 @@ export async function buildHar(input: BuildHarInput): Promise<BuildHarOutput> {
     cookies: [],
     headers: harHeaders,
     queryString: harQueryString,
-    postData: buildPostData(working.body),
+    postData: buildPostData(working.body, includeFileCharset),
     headersSize: 0,
     bodySize: 0,
     binary: true

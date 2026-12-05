@@ -51,3 +51,35 @@ describe('stringifyItem — typed runtime.variables', () => {
     expect(reqVars[4].dataType).toBeUndefined();
   });
 });
+
+describe('stringifyItem / parseItem — settings.fileContentTypeCharset', () => {
+  const baseHttpItem = (settings?: Record<string, unknown>) => ({
+    uid: 'i1',
+    type: 'http-request',
+    name: 'upload',
+    seq: 1,
+    request: {
+      url: 'https://example.com/upload',
+      method: 'PUT',
+      headers: [],
+      params: [],
+      body: { mode: 'file', file: [] },
+      auth: { mode: 'none' },
+      script: { req: null, res: null },
+      tests: null,
+      vars: { req: [], res: [] }
+    },
+    ...(settings ? { settings } : {})
+  }) as any;
+
+  it('persists fileContentTypeCharset: false on YAML roundtrip and omits default true', () => {
+    const ymlFalse = stringifyItem(baseHttpItem({ encodeUrl: false, fileContentTypeCharset: false }));
+    expect(ymlFalse).toContain('fileContentTypeCharset: false');
+
+    const reparsedFalse = parseItem(ymlFalse);
+    expect((reparsedFalse.settings as any)?.fileContentTypeCharset).toBe(false);
+
+    const ymlTrue = stringifyItem(baseHttpItem({ encodeUrl: false, fileContentTypeCharset: true }));
+    expect(ymlTrue).not.toContain('fileContentTypeCharset');
+  });
+});

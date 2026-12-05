@@ -195,4 +195,29 @@ describe('Item Schema Validation', () => {
 
     await expect(itemSchema.validate(item)).rejects.toBeTruthy();
   });
+
+  it('item schema accepts settings.fileContentTypeCharset boolean for http-request', async () => {
+    const item = {
+      uid: uuid(),
+      name: 'File charset setting',
+      type: 'http-request',
+      request: {
+        url: 'https://example.com',
+        method: 'POST',
+        headers: [],
+        params: [],
+        body: {
+          mode: 'file',
+          file: []
+        }
+      },
+      settings: {
+        encodeUrl: false,
+        fileContentTypeCharset: false
+      }
+    };
+
+    const validated = await itemSchema.validate(item);
+    expect(validated.settings.fileContentTypeCharset).toBe(false);
+  });
 });

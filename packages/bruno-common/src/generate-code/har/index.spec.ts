@@ -589,6 +589,39 @@ describe('buildHar — body / postData', () => {
     ]);
   });
 
+  it('file with fileContentTypeCharset: false strips charset parameter from postData', async () => {
+    const { har } = await buildHar({
+      request: baseRequest({
+        body: {
+          mode: 'file',
+          file: [
+            { name: 'upload', filePath: '/tmp/data.csv', contentType: 'text/csv; charset=utf-8', selected: true }
+          ]
+        },
+        settings: { fileContentTypeCharset: false }
+      }),
+      shouldInterpolate: false
+    });
+    expect(har.postData.mimeType).toBe('text/csv');
+    expect(har.postData.params).toEqual([
+      { name: 'upload', value: '/tmp/data.csv', fileName: '/tmp/data.csv', contentType: 'text/csv' }
+    ]);
+
+    const { har: customHar } = await buildHar({
+      request: baseRequest({
+        body: {
+          mode: 'file',
+          file: [
+            { name: 'upload', filePath: '/tmp/data.csv', contentType: 'text/csv; charset=iso-8859-1', selected: true }
+          ]
+        },
+        settings: { fileContentTypeCharset: false }
+      }),
+      shouldInterpolate: false
+    });
+    expect(customHar.postData.mimeType).toBe('text/csv; charset=iso-8859-1');
+  });
+
   it('file with no `selected` flag → falls back to first entry', async () => {
     const { har } = await buildHar({
       request: baseRequest({

@@ -5,6 +5,7 @@ const {
   setRequestVars,
   setFolderVars,
   setCollectionVars,
+  updateItemSettings,
   updateFile,
   wsResponseReceived,
   toggleSidebarSelection,
@@ -292,5 +293,195 @@ describe('updateVar — dataType is only changed when the caller says so', () =>
     const vars = reqVarsAfter({ uid: 'v1', name: 'count', value: 'true', enabled: true, dataType: 'boolean' });
 
     expect(vars[0]).toMatchObject({ value: 'true', dataType: 'boolean' });
+  });
+});
+
+describe('fileContentTypeCharset setting in updateFile and updateItemSettings', () => {
+  it('omits charset when updating a file while settings.fileContentTypeCharset is false', () => {
+    const item = {
+      uid: 'item1',
+      type: 'http-request',
+      settings: {
+        encodeUrl: false,
+        fileContentTypeCharset: false
+      },
+      request: {
+        body: {
+          mode: 'file',
+          file: [
+            { uid: 'f1', filePath: '', contentType: '', selected: true, description: '' }
+          ]
+        }
+      }
+    };
+
+    const next = reducer(
+      makeStateWith(item),
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        param: {
+          uid: 'f1',
+          filePath: '/tmp/data.csv',
+          contentType: '',
+          selected: true
+        }
+      })
+    );
+
+    expect(next.collections[0].items[0].draft.request.body.file[0].contentType).toBe('text/csv');
+  });
+
+  it('includes charset by default when updating a file', () => {
+    const item = {
+      uid: 'item1',
+      type: 'http-request',
+      request: {
+        body: {
+          mode: 'file',
+          file: [
+            { uid: 'f1', filePath: '', contentType: '', selected: true, description: '' }
+          ]
+        }
+      }
+    };
+
+    const next = reducer(
+      makeStateWith(item),
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        param: {
+          uid: 'f1',
+          filePath: '/tmp/data.csv',
+          contentType: '',
+          selected: true
+        }
+      })
+    );
+
+    expect(next.collections[0].items[0].draft.request.body.file[0].contentType).toBe('text/csv; charset=utf-8');
+  });
+
+  it('strips auto-detected UTF-8 charset when disabling fileContentTypeCharset and restores untouched values on re-enable', () => {
+    const item = {
+      uid: 'item1',
+      type: 'http-request',
+      settings: { encodeUrl: false },
+      request: {
+        body: {
+          mode: 'file',
+          file: [
+            { uid: 'f1', filePath: '/tmp/data.csv', contentType: 'text/csv; charset=utf-8', selected: true },
+            { uid: 'f2', filePath: '/tmp/custom.csv', contentType: 'application/vnd.custom', selected: false },
+            { uid: 'f3', filePath: '/tmp/latin.csv', contentType: 'text/csv; charset=iso-8859-1', selected: false }
+          ]
+        }
+      }
+    };
+
+    const disabled = reducer(
+      makeStateWith(item),
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        settings: { encodeUrl: false, fileContentTypeCharset: false }
+      })
+    );
+
+    const disabledFiles = disabled.collections[0].items[0].draft.request.body.file;
+    expect(disabledFiles[0].contentType).toBe('text/csv');
+    expect(disabledFiles[1].contentType).toBe('application/vnd.custom');
+    expect(disabledFiles[2].contentType).toBe('text/csv; charset=iso-8859-1');
+
+    // Updating non-content-type fields (e.g. description) should not drop restoration tracking.
+    const descriptionUpdated = reducer(
+      disabled,
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        param: { ...disabledFiles[0], description: 'CSV payload' }
+      })
+    );
+
+    const reenabled = reducer(
+      descriptionUpdated,
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        settings: { encodeUrl: false, fileContentTypeCharset: true }
+      })
+    );
+
+    const reenabledFiles = reenabled.collections[0].items[0].draft.request.body.file;
+    expect(reenabledFiles[0].contentType).toBe('text/csv; charset=utf-8');
+    expect(reenabledFiles[1].contentType).toBe('application/vnd.custom');
+    expect(reenabledFiles[2].contentType).toBe('text/csv; charset=iso-8859-1');
+  });
+
+  it('does not overwrite explicit or user-edited file contentType values when re-enabling fileContentTypeCharset', () => {
+    const preExistingDisabled = {
+      uid: 'item1',
+      type: 'http-request',
+      settings: { encodeUrl: false, fileContentTypeCharset: false },
+      request: {
+        body: {
+          mode: 'file',
+          file: [
+            { uid: 'f1', filePath: '/tmp/data.csv', contentType: 'text/csv', selected: true }
+          ]
+        }
+      }
+    };
+
+    const reenabledPreExisting = reducer(
+      makeStateWith(preExistingDisabled),
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        settings: { encodeUrl: false, fileContentTypeCharset: true }
+      })
+    );
+    expect(reenabledPreExisting.collections[0].items[0].draft.request.body.file[0].contentType).toBe('text/csv');
+
+    const initiallyEnabled = {
+      uid: 'item2',
+      type: 'http-request',
+      settings: { encodeUrl: false, fileContentTypeCharset: true },
+      request: {
+        body: {
+          mode: 'file',
+          file: [
+            { uid: 'f1', filePath: '/tmp/data.csv', contentType: 'text/csv; charset=utf-8', selected: true }
+          ]
+        }
+      }
+    };
+
+    const disabled = reducer(
+      makeStateWith(initiallyEnabled),
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item2',
+        settings: { encodeUrl: false, fileContentTypeCharset: false }
+      })
+    );
+    const edited = reducer(
+      disabled,
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item2',
+        param: { ...disabled.collections[0].items[0].draft.request.body.file[0], contentType: 'application/csv' }
+      })
+    );
+    const reenabledEdited = reducer(
+      edited,
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item2',
+        settings: { encodeUrl: false, fileContentTypeCharset: true }
+      })
+    );
+    expect(reenabledEdited.collections[0].items[0].draft.request.body.file[0].contentType).toBe('application/csv');
   });
 });

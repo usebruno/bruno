@@ -629,6 +629,70 @@ describe('prepare-request: prepareRequest', () => {
       expect(createReadStreamSpy).toHaveBeenCalled();
       expect(readFileSyncSpy).not.toHaveBeenCalled();
     });
+
+    it('should strip charset from file content-type when fileContentTypeCharset is false', async () => {
+      filesystemUtils.isLargeFile.mockReturnValue(false);
+      jest.spyOn(require('node:fs'), 'readFileSync').mockReturnValue(Buffer.from('a,b\n1,2'));
+
+      const item = {
+        name: 'File Request Without Charset',
+        type: 'http-request',
+        settings: {
+          encodeUrl: false,
+          fileContentTypeCharset: false
+        },
+        request: {
+          method: 'PUT',
+          headers: [],
+          params: [],
+          url: 'https://s3.example.com/presigned',
+          body: {
+            mode: 'file',
+            file: [{
+              contentType: 'text/csv; charset=utf-8',
+              filePath: '/path/to/data.csv',
+              selected: true
+            }]
+          }
+        }
+      };
+
+      const result = await prepareRequest(item);
+
+      expect(result.headers['content-type']).toBe('text/csv');
+    });
+
+    it('should preserve custom non-UTF-8 file charset when fileContentTypeCharset is false', async () => {
+      filesystemUtils.isLargeFile.mockReturnValue(false);
+      jest.spyOn(require('node:fs'), 'readFileSync').mockReturnValue(Buffer.from('a,b\n1,2'));
+
+      const item = {
+        name: 'File Request Custom Charset',
+        type: 'http-request',
+        settings: {
+          encodeUrl: false,
+          fileContentTypeCharset: false
+        },
+        request: {
+          method: 'PUT',
+          headers: [],
+          params: [],
+          url: 'https://s3.example.com/presigned',
+          body: {
+            mode: 'file',
+            file: [{
+              contentType: 'text/csv; charset=iso-8859-1',
+              filePath: '/path/to/data.csv',
+              selected: true
+            }]
+          }
+        }
+      };
+
+      const result = await prepareRequest(item);
+
+      expect(result.headers['content-type']).toBe('text/csv; charset=iso-8859-1');
+    });
   });
 
   describe('Multipart form body mode', () => {
