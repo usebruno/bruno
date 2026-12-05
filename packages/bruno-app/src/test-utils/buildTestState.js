@@ -19,7 +19,8 @@ const defaults = () => ({
     lastClickedSidebarUid: null,
     tempDirectories: {},
     saveTransientRequestModals: [],
-    mockResponseEditors: {}
+    mockResponseEditors: {},
+    autoStrippedFileContentTypes: {}
   },
   tabs: {
     tabs: [],
