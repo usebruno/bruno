@@ -9,6 +9,8 @@ export {
 } from './auth';
 export { GrpcClient, generateGrpcSampleMessage } from './grpc';
 export { WsClient } from './ws/ws-client';
+export { McpClient } from './mcp/mcp-client';
+export { toMcpError } from './mcp/mcp-error';
 export { default as cookies } from './cookies';
 
 export { getCACertificates } from './utils/ca-cert';
