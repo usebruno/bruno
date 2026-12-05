@@ -1,7 +1,3 @@
-/**
- * Flattens SDK, network and process errors into a plain object that survives IPC.
- * A plain object with a message of its own has been flattened already and is returned as it is.
- */
 export interface McpError {
   message: string;
   code?: string | number;
@@ -17,8 +13,26 @@ interface ThrownError {
   message?: string;
   code?: string | number;
   data?: unknown;
+  cause?: unknown;
+  errors?: ThrownError[];
 }
 
+// `fetch` says only "fetch failed": what went wrong is down its chain of causes.
+const findRootCause = (thrown: ThrownError | null | undefined) => {
+  let cause = (thrown?.cause ?? (thrown?.data as ThrownError | undefined)?.cause) as ThrownError | undefined;
+  let message: string | undefined;
+  for (let depth = 0; cause && depth < 5; depth++) {
+    // Failing on every address of a host gives an AggregateError with no message of its own.
+    message = cause.message || cause.errors?.[0]?.message || message;
+    cause = cause.cause as ThrownError | undefined;
+  }
+  return message;
+};
+
+/**
+ * Flattens SDK, network and process errors into a plain object that survives IPC.
+ * A plain object with a message of its own has been flattened already and is returned as it is.
+ */
 export const toMcpError = (error: unknown): McpError => {
   // Read from the tag, not `instanceof`: errors raised by child processes can come from another JavaScript realm.
   const tag = Object.prototype.toString.call(error);
@@ -31,12 +45,15 @@ export const toMcpError = (error: unknown): McpError => {
   // An error from the server has a numeric JSON-RPC code, and its data is the server's own. Otherwise
   // the data is what the SDK knows of an HTTP response.
   const isServerError = typeof code === 'number';
-  const response = thrown?.data as { status?: number; text?: unknown } | undefined;
+  const response = thrown?.data as { status?: number; text?: unknown; cause?: unknown } | undefined;
+  const message = thrown?.message || String(error);
+  const rootCause = isServerError ? undefined : findRootCause(thrown);
   const details = {
-    message: thrown?.message || String(error),
+    message: rootCause && !message.includes(rootCause) ? `${message}: ${rootCause}` : message,
     code,
     status: isServerError ? undefined : response?.status,
-    data: isServerError ? thrown?.data : response?.text ?? thrown?.data
+    // A cause is an Error, which reaches the app as an empty object; its message is in the one above.
+    data: isServerError ? thrown?.data : response?.text ?? (response?.cause ? undefined : thrown?.data)
   };
 
   const present = Object.entries(details).filter(([, value]) => value !== undefined && value !== null);

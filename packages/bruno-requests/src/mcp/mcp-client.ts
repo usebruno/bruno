@@ -1,5 +1,6 @@
 import { execFile, type ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
+import { runInNewContext } from 'node:vm';
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -20,6 +21,9 @@ const CLIENT_INFO = { name: 'bruno', version: '1.0.0' };
 const MAX_STDERR_CHARS = 100000;
 const SESSION_END_TIMEOUT = 2000;
 const METHOD_NOT_FOUND = -32601;
+const SCHEMA_CHECK_TIMEOUT = 1000;
+const LOST_CONNECTION_GRACE = 1000;
+const LOST_CONNECTION_MESSAGE = 'The server closed the connection';
 
 export interface McpHttpConfig {
   transport: 'http';
@@ -89,7 +93,12 @@ const assertSendable = (headers: Record<string, string> = {}) => {
 
 const createHttpTransport = ({ url, headers, fetch = globalThis.fetch }: McpHttpConfig) => {
   assertSendable(headers);
-  return new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers }, fetch: abortCancelledRequests(fetch) });
+  const target = new URL(url);
+  // The error fetch raises for these repeats the whole URL, password included.
+  if (target.username || target.password) {
+    throw new Error('A username or password in the URL cannot be sent. Use an Authorization header instead.');
+  }
+  return new StreamableHTTPClientTransport(target, { requestInit: { headers }, fetch: abortCancelledRequests(fetch) });
 };
 
 // Windows ignores the case of variable names. The SDK adds inherited ones in upper case, which would
@@ -125,6 +134,16 @@ const createStdioTransport = (
     onStderr(text);
   });
 
+  // A second close returns at once while the first is still ending the process, so callers share the first.
+  const close = transport.close.bind(transport);
+  let closing: Promise<void> | undefined;
+  transport.close = () => {
+    closing ||= close().finally(() => {
+      closing = undefined;
+    });
+    return closing;
+  };
+
   // Patched on the instance for the same reason as tapTransport. The SDK discards the exit code,
   // so it is read from its child process.
   const start = transport.start.bind(transport);
@@ -154,9 +173,16 @@ const findSchemaError = (
   if (!outputSchema || result.isError || result.resultType === 'input_required') return undefined;
   if (result.structuredContent === undefined) return 'The tool declares an output schema but returned no structured content';
   try {
+    // An asynchronous schema answers with a promise, which would read as a match.
+    if ('$async' in outputSchema) throw new Error('asynchronous schemas are not supported');
     // A validator of its own: a shared one would keep the first schema it saw for an `$id`.
     const validate = new AjvJsonSchemaValidator().getValidator(outputSchema);
-    const { valid, errorMessage } = validate(result.structuredContent);
+    // The server chooses the schema, and one pattern in it can run for minutes. A vm timeout interrupts it.
+    const { valid, errorMessage }: ReturnType<typeof validate> = runInNewContext(
+      'check()',
+      { check: () => validate(result.structuredContent) },
+      { timeout: SCHEMA_CHECK_TIMEOUT }
+    );
     return valid ? undefined : errorMessage;
   } catch (error) {
     return `The tool's output schema could not be checked: ${(error as Error).message}`;
@@ -195,22 +221,22 @@ class McpClient {
     this.#status(itemUid, collectionUid, 'connecting');
 
     // The client is added once built: it takes handlers that report for this connection.
-    const connection = {
+    const record: Omit<Connection, 'client'> = {
       collectionUid,
       timeout,
       pending: new Set(),
       tools: new Map(),
       ready: false,
       stderr: ''
-    } as unknown as Connection;
-    const report: Report = (channel, payload) => this.#report(itemUid, connection, channel, payload);
+    };
+    const report: Report = (channel, payload) => this.#report(itemUid, record, channel, payload);
     const client = new Client(CLIENT_INFO, {
       versionNegotiation: { mode: 'auto' },
       // Bruno cannot answer a server's request for more input, so the result is returned as received.
       inputRequired: { autoFulfill: false },
       listChanged: this.#listChangedHandlers(report)
     });
-    connection.client = client;
+    const connection: Connection = Object.assign(record, { client });
     this.#connections.set(itemUid, connection);
 
     const isSuperseded = () => this.#connections.get(itemUid) !== connection;
@@ -219,6 +245,22 @@ class McpClient {
       throw { message: 'Connection closed' };
     };
 
+    // Watched from before the connect: a server can go while it is under way, and the SDK then either
+    // reports success or never settles.
+    let isLost = false;
+    const lost = new Promise<never>((_, reject) => {
+      client.onclose = () => {
+        if (connection.ready) {
+          if (!isSuperseded()) this.#forget(itemUid, connection);
+          return;
+        }
+        isLost = true;
+        // A failing connect usually says why by itself, so it is given the chance to.
+        setTimeout(() => reject(new Error(LOST_CONNECTION_MESSAGE)), LOST_CONNECTION_GRACE);
+      };
+    });
+    lost.catch(() => {});
+
     try {
       await previousClosed;
       if (isSuperseded()) await abandon();
@@ -226,24 +268,21 @@ class McpClient {
         ? createStdioTransport(config, connection, (text) => report('main:mcp:log', { text }))
         : createHttpTransport(config);
       tapTransport(connection.transport, (entry) => report('main:mcp:message', entry));
-      await client.connect(connection.transport, { timeout });
+      await Promise.race([client.connect(connection.transport, { timeout }), lost]);
+      if (isLost) throw new Error(LOST_CONNECTION_MESSAGE);
     } catch (error) {
       // A newer connect or a close owns this item now, and caused or outlived the failure.
       if (isSuperseded()) await abandon();
       const details = toConnectionError(error, connection);
       this.#connections.delete(itemUid);
       this.#status(itemUid, collectionUid, 'error', details);
-      await killProcessTree(connection.pid);
-      await client.close().catch(() => {});
+      await this.#trackClosing(itemUid, connection, this.#end(connection, true));
       throw details;
     }
 
     if (isSuperseded()) await abandon();
 
     connection.ready = true;
-    client.onclose = () => {
-      if (!isSuperseded()) this.#forget(itemUid, connection);
-    };
     this.#status(itemUid, collectionUid, 'connected');
 
     return {
@@ -287,7 +326,10 @@ class McpClient {
       ),
       fetchList('prompts', 'prompts', async () => (await client.listPrompts(undefined, options)).prompts)
     ]);
-    connection.tools = new Map(tools.map((tool) => [tool.name, tool]));
+    // A failed fetch says nothing about the tools, so what is known of them is kept.
+    if (!errors.some((error) => error.kind === 'tools')) {
+      connection.tools = new Map(tools.map((tool) => [tool.name, tool]));
+    }
     return { tools, resources, resourceTemplates, prompts, ...(errors.length && { errors }) };
   }
 
@@ -336,17 +378,11 @@ class McpClient {
 
   close(itemUid: string): Promise<void> {
     const connection = this.#connections.get(itemUid);
-    const earlier = this.#closing.get(itemUid)?.done;
-    if (!connection) return earlier || Promise.resolve();
+    if (!connection) return this.#closing.get(itemUid)?.done || Promise.resolve();
 
     const isConnecting = !connection.ready;
     this.#forget(itemUid, connection);
-
-    const done: Promise<void> = Promise.all([earlier, this.#end(connection, isConnecting)]).then(() => {
-      if (this.#closing.get(itemUid)?.done === done) this.#closing.delete(itemUid);
-    });
-    this.#closing.set(itemUid, { collectionUid: connection.collectionUid, done });
-    return done;
+    return this.#trackClosing(itemUid, connection, this.#end(connection, isConnecting));
   }
 
   async closeForCollection(collectionUid: string) {
@@ -361,6 +397,14 @@ class McpClient {
     await Promise.all([...itemUids].map((itemUid) => this.close(itemUid)));
   }
 
+  #trackClosing(itemUid: string, { collectionUid }: Connection, ending: Promise<void>) {
+    const done: Promise<void> = Promise.all([this.#closing.get(itemUid)?.done, ending]).then(() => {
+      if (this.#closing.get(itemUid)?.done === done) this.#closing.delete(itemUid);
+    });
+    this.#closing.set(itemUid, { collectionUid, done });
+    return done;
+  }
+
   async #end({ client, transport, pid }: Connection, isConnecting: boolean) {
     await killProcessTree(pid);
 
@@ -370,10 +414,9 @@ class McpClient {
     } else {
       // Servers may refuse or ignore session termination; closing must not depend on it.
       let timer: ReturnType<typeof setTimeout> | undefined;
-      // Only the HTTP transport has a session to end.
-      const { terminateSession } = (transport || {}) as Partial<StreamableHTTPClientTransport>;
       await Promise.race([
-        terminateSession?.call(transport).catch(() => {}),
+        // Only the HTTP transport has a session to end.
+        transport instanceof StreamableHTTPClientTransport ? transport.terminateSession().catch(() => {}) : undefined,
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, SESSION_END_TIMEOUT);
         })
@@ -429,7 +472,12 @@ class McpClient {
   }
 
   // A replaced connection says nothing more: what it reports would pass for the new one's.
-  #report<Channel extends keyof McpEvents>(itemUid: string, connection: Connection, channel: Channel, payload: McpEvents[Channel]) {
+  #report<Channel extends keyof McpEvents>(
+    itemUid: string,
+    connection: Pick<Connection, 'collectionUid'>,
+    channel: Channel,
+    payload: McpEvents[Channel]
+  ) {
     const current = this.#connections.get(itemUid);
     if (!current || current === connection) this.emit(channel, itemUid, connection.collectionUid, payload);
   }

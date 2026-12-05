@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { FetchLike } from '@modelcontextprotocol/client';
@@ -57,8 +58,16 @@ const deferred = () => {
 
 const textOf = (content: unknown) => (content as { text: string }).text;
 
-const jsonResponse = (body: unknown) =>
-  new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const unusedPort = () =>
+  new Promise<number>((resolve) => {
+    const server = net.createServer().listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as net.AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
 
 // A modern server whose answer to `method` is replaced with `result`.
 const createOverriddenFetch = (method: string, result: unknown, seen: ReceivedMessage[] = []): FetchLike => {
@@ -339,6 +348,35 @@ describe('McpClient', () => {
       }
     }, 15000);
 
+    it.each([
+      ['right after the handshake', '--exit-after-initialize'],
+      ['as soon as it is listened to', '--exit-on-listen']
+    ])('does not stay connecting or connected when the server exits %s', async (when, flag) => {
+      const outcome = client.connect(stdioArgs([flag])).then(() => 'settled', () => 'settled');
+
+      expect(await Promise.race([outcome, sleep(4000).then(() => 'hung')])).toBe('settled');
+      await waitFor(() => !client.isConnected('item1'));
+      expect(['error', 'disconnected']).toContain(statuses()[statuses().length - 1]);
+    }, 15000);
+
+    it('leaves no server behind when a connect fails', async () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-mcp-'));
+      const pidFile = path.join(directory, 'pids');
+      const pids = () => fs.readFileSync(pidFile, 'utf8').split('\n').map(Number).filter((pid) => pid > 0);
+
+      try {
+        await expect(client.connect({ ...stdioArgs(['--silent', pidFile, '--ignore-sigterm']), timeout: 500 })).rejects.toMatchObject({
+          message: expect.any(String)
+        });
+        await client.closeAll();
+
+        await waitFor(() => !pids().some(isAlive));
+      } finally {
+        pids().filter(isAlive).forEach((pid) => process.kill(pid, 'SIGKILL'));
+        fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      }
+    }, 20000);
+
     it('closeAll() leaves no child process', async () => {
       await client.connect(stdioArgs());
       await waitFor(() => stderr().includes('pid='));
@@ -494,8 +532,7 @@ describe('McpClient', () => {
   });
 
   // A legacy server whose session never confirms it ended, so closing it takes a while.
-  const slowToClose = (): FetchLike => {
-    const server = createLegacyFetch();
+  const slowToClose = (server: FetchLike = createLegacyFetch()): FetchLike => {
     return async (url: string | URL, init: RequestInit = {}) => {
       if (init?.method === 'DELETE') return never();
       const response = await server(url, init);
@@ -590,16 +627,13 @@ describe('McpClient', () => {
     const server = createLegacyFetch();
     const { held, release: answer } = deferred();
     let asked = false;
-    const fetch: FetchLike = async (url, init = {}) => {
-      if (init?.method === 'DELETE') return never();
+    const fetch = slowToClose(async (url, init) => {
       if (String(init?.body).includes('tools/list')) {
         asked = true;
         await held;
       }
-      const response = await server(url, init);
-      response.headers.set('mcp-session-id', 'session-1');
-      return response;
-    };
+      return server(url, init);
+    });
     await client.connect(connectArgs(fetch));
     client.list('item1').catch(() => {});
     await waitFor(() => asked);
@@ -669,8 +703,7 @@ describe('McpClient', () => {
     };
     return async (url, init) => {
       const message = sentIn(init);
-      const reply = (body: Record<string, unknown>, status = 200) =>
-        new Response(JSON.stringify({ jsonrpc: '2.0', id: message?.id, ...body }), { status, headers: { 'content-type': 'application/json' } });
+      const reply = (body: Record<string, unknown>, status?: number) => jsonResponse({ jsonrpc: '2.0', id: message?.id, ...body }, status);
 
       if (message?.method === 'tools/list') {
         return reply({ result: { resultType: 'complete', tools: [tool], ttlMs: 0, cacheScope: 'private' } });
@@ -787,11 +820,75 @@ describe('McpClient', () => {
       expect(response).not.toHaveProperty('schemaError');
     });
 
+    it.each([
+      ['is asynchronous', { $async: true, type: 'object', required: ['x'] }, {}],
+      [
+        'takes too long to check',
+        { type: 'object', properties: { n: { type: 'string', pattern: '^(a+)+$' } } },
+        { n: `${'a'.repeat(28)}!` }
+      ]
+    ])('returns the reply and says it was not checked when the schema %s', async (problem, schema, structuredContent) => {
+      const startedAt = Date.now();
+
+      const response = await replying({ content: [], structuredContent }, schema);
+
+      expect(response.result.structuredContent).toEqual(structuredContent);
+      expect(response.schemaError).toMatch(/^The tool's output schema could not be checked: /);
+      expect(Date.now() - startedAt).toBeLessThan(3000);
+    }, 30000);
+
+    it('still checks against a tool it knows when listing the tools fails', async () => {
+      let isBroken = false;
+      const fetch = legacyWith({ tools: {} }, (message) => {
+        const id = message.id as number;
+        if (message.method === 'tools/list') {
+          return isBroken
+            ? failure(message, -32603)
+            : { jsonrpc: '2.0', id, result: { tools: [{ name: 'echo', inputSchema: { type: 'object' }, outputSchema }] } };
+        }
+        return message.method === 'tools/call' ? { jsonrpc: '2.0', id, result: { content: [], structuredContent: { n: 5 } } } : null;
+      });
+      await client.connect(connectArgs(fetch));
+      await client.list('item1');
+      isBroken = true;
+      await client.list('item1');
+
+      expect((await echo('hi')).schemaError).toBe('data/n must be string');
+    });
+
+    it('does not check a request for more input', async () => {
+      const server = createOverriddenFetch('tools/call', { resultType: 'input_required', requestState: 'abc' });
+      const fetch = createOverriddenFetch('tools/list', {
+        resultType: 'complete', tools: [{ name: 'echo', inputSchema: { type: 'object' }, outputSchema }], ttlMs: 0, cacheScope: 'private'
+      });
+      await client.connect(connectArgs(async (url, init) => (String(init?.body).includes('tools/list') ? fetch(url, init) : server(url, init))));
+      await client.list('item1');
+
+      expect(await echo('hi')).not.toHaveProperty('schemaError');
+    });
+
     it('returns the reply when the schema itself cannot be read', async () => {
       const response = await replying({ content: [], structuredContent: { n: 'a' } }, { type: 'object', properties: { n: { type: 'nope' } } });
 
       expect(response.result.structuredContent).toEqual({ n: 'a' });
       expect(response.schemaError).toMatch(/^The tool's output schema could not be checked: /);
+    });
+  });
+
+  it('refuses a username and password in the URL without repeating them', async () => {
+    const config = { transport: 'http' as const, url: 'http://ada:hunter2@mcp.test/mcp', fetch: createLegacyFetch() };
+
+    await expect(client.connect(connectArgs(undefined, { config }))).rejects.toEqual({
+      message: 'A username or password in the URL cannot be sent. Use an Authorization header instead.'
+    });
+    expect(JSON.stringify(events)).not.toContain('hunter2');
+  });
+
+  it('says why a server could not be reached', async () => {
+    const config = { transport: 'http' as const, url: `http://127.0.0.1:${await unusedPort()}/mcp` };
+
+    await expect(client.connect(connectArgs(undefined, { config }))).rejects.toMatchObject({
+      message: expect.stringContaining('ECONNREFUSED')
     });
   });
 
