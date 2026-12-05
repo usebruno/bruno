@@ -856,54 +856,122 @@ describe('McpClient', () => {
   });
 
   describe('the time limit of a call to a tool that has not been listed', () => {
-    // A server that takes `delay` to answer each page of its tool list, and never answers a call.
-    const slowToList = async (delay: number, pages = 1) => {
+    // The test moves the clock. `nextTick` and `setImmediate` stay real, so that messages still flow.
+    const controlTime = () => jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+
+    // `waitFor` for a stopped clock: it counts turns of the event loop instead of time.
+    const until = async (check: () => boolean) => {
+      for (let turn = 0; turn < 1000; turn++) {
+        if (check()) return;
+        await new Promise(setImmediate);
+      }
+      throw new Error('condition not met');
+    };
+
+    // A server that holds each page of its tool list until released, and never answers a call.
+    const holdingList = async (pages = 1) => {
       const server = legacyWith({ tools: {} }, (message) => {
         if (message.method !== 'tools/list') return null;
         const page = Number(message.params?.cursor || 1);
         return { jsonrpc: '2.0', id: message.id as number, result: { tools: [], ...(page < pages && { nextCursor: `${page + 1}` }) } };
       });
       const methods: unknown[] = [];
+      const releases: (() => void)[] = [];
       await client.connect(connectArgs(async (url, init) => {
         const method = sentIn(init)?.method;
         methods.push(method);
         if (method === 'tools/call') return never();
-        if (method === 'tools/list') await sleep(delay);
+        if (method === 'tools/list') {
+          const { held, release } = deferred();
+          releases.push(release);
+          await held;
+        }
         return server(url, init);
       }));
-      return methods;
+      return { methods, releases };
     };
 
-    const timeCall = async () => {
-      const startedAt = Date.now();
-      await expect(client.callTool('item1', { name: 'echo', arguments: {} }, { timeout: 500 }))
-        .rejects.toMatchObject({ code: 'REQUEST_TIMEOUT', message: 'Request timed out' });
-      return Date.now() - startedAt;
+    // A call with a limit of 500 ms. `failure` stays unset for as long as the call is waiting.
+    const startCall = () => {
+      const call: { failure?: unknown } = {};
+      client.callTool('item1', { name: 'echo', arguments: {} }, { timeout: 500 }).catch((error) => {
+        call.failure = error;
+      });
+      return call;
     };
 
-    it.each([
-      ['the list takes longer', 5000, 1],
-      ['its pages together take longer', 300, 3]
-    ])('does not send the call when %s', async (when, delay, pages) => {
-      const methods = await slowToList(delay, pages);
+    const expectTimeoutAfter = async (call: { failure?: unknown }, ms: number) => {
+      await jest.advanceTimersByTimeAsync(ms - 1);
+      expect(call.failure).toBeUndefined();
 
-      expect(await timeCall()).toBeLessThan(750);
+      await jest.advanceTimersByTimeAsync(1);
+      await until(() => call.failure !== undefined);
+      expect(call.failure).toMatchObject({ code: 'REQUEST_TIMEOUT', message: 'Request timed out' });
+    };
+
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    it('does not send the call when the list takes longer', async () => {
+      const { methods } = await holdingList();
+      controlTime();
+
+      await expectTimeoutAfter(startCall(), 500);
+
       expect(methods).not.toContain('tools/call');
-    }, 20000);
+    });
+
+    it('does not send the call when its pages together take longer', async () => {
+      const { methods, releases } = await holdingList(3);
+      controlTime();
+      const call = startCall();
+
+      await until(() => releases.length === 1);
+      await jest.advanceTimersByTimeAsync(300);
+      releases[0]();
+      await until(() => releases.length === 2);
+      await expectTimeoutAfter(call, 200);
+
+      expect(methods).not.toContain('tools/call');
+    });
 
     it('accepts a time limit that is not a whole number', async () => {
       await client.connect(connectArgs(createLegacyFetch()));
+      controlTime();
 
       const { result } = await client.callTool('item1', { name: 'echo', arguments: { text: 'hi' } }, { timeout: 1500.5 });
 
       expect(textOf(result.content[0])).toBe('hi');
     });
 
-    it('gives the call only what the list left over', async () => {
-      const methods = await slowToList(300);
+    it('is not affected by a change of the system clock', async () => {
+      const server = createLegacyFetch();
+      const realNow = Date.now;
+      let jump = 0;
+      jest.spyOn(Date, 'now').mockImplementation(() => realNow() + jump);
+      await client.connect(connectArgs((url, init) => {
+        if (sentIn(init)?.method === 'tools/list') jump = 60000;
+        return server(url, init);
+      }));
 
-      expect(await timeCall()).toBeLessThan(750);
-      expect(methods).toContain('tools/call');
+      const { result } = await client.callTool('item1', { name: 'echo', arguments: { text: 'hi' } }, { timeout: 30000 });
+
+      expect(textOf(result.content[0])).toBe('hi');
+    });
+
+    it('gives the call only what the list left over', async () => {
+      const { methods, releases } = await holdingList();
+      controlTime();
+      const call = startCall();
+
+      await until(() => releases.length === 1);
+      await jest.advanceTimersByTimeAsync(300);
+      releases[0]();
+      await until(() => methods.includes('tools/call'));
+
+      await expectTimeoutAfter(call, 200);
     });
   });
 

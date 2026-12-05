@@ -493,7 +493,7 @@ class McpClient {
   // Without a definition the SDK may fetch one itself and then discard a reply that does not match it. A
   // tool that cannot be found for any other reason is called as it is.
   async #findTools(connection: Connection, options: CallRequestOptions) {
-    const startedAt = Date.now();
+    const startedAt = performance.now();
     // The SDK gives each request, and so each page, the whole timeout. This limit covers them all. It is a
     // timer of its own: `AbortSignal.timeout` refuses a fraction, which a setting can hold.
     const limit = new AbortController();
@@ -501,7 +501,7 @@ class McpClient {
     await this.#listTools(connection, { ...options, signal: AbortSignal.any([options.signal, limit.signal]) }).catch(() => {});
     clearTimeout(timer);
 
-    const left = options.timeout - (Date.now() - startedAt);
+    const left = options.timeout - (performance.now() - startedAt);
     if (limit.signal.aborted || left <= 0) throw { message: 'Request timed out', code: 'REQUEST_TIMEOUT' };
     return left;
   }
