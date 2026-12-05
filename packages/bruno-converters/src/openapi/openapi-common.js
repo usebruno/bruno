@@ -2,7 +2,7 @@ import each from 'lodash/each';
 import isPlainObject from 'lodash/isPlainObject';
 import MarkdownIt from 'markdown-it';
 import { DEFAULT_REQUEST_NAME_SOURCE, REQUEST_NAME_SOURCES } from '@usebruno/common';
-import { sanitizeName } from '@usebruno/common/utils';
+import { getMediaType, sanitizeName } from '@usebruno/common/utils';
 import {
   resolveSchemaComposition,
   cycleKeyOf,
@@ -124,8 +124,7 @@ export const getBodyTypeFromContentType = (contentType) => {
     return 'text';
   }
 
-  // Normalize: lowercase (object keys may vary in case, but shouldn't have parameters or whitespace)
-  const normalizedContentType = contentType.toLowerCase();
+  const normalizedContentType = getMediaType(contentType);
 
   if (CONTENT_TYPE_PATTERNS.JSON.test(normalizedContentType)) {
     return 'json';
@@ -575,8 +574,7 @@ export const getExampleFromSchema = (rawSchema) => generateFromRoot(rawSchema, '
 export const populateRequestBody = ({ body, bodySchema, contentType }) => {
   if (!contentType || typeof contentType !== 'string') return;
 
-  // Normalize: lowercase (content types from OpenAPI spec object keys may vary in case)
-  const normalizedContentType = contentType.toLowerCase();
+  const normalizedContentType = getMediaType(contentType);
 
   // Find matching handler and use it (same as main request body)
   const handler = BODY_TYPE_HANDLERS.find((h) => h.match(normalizedContentType));
