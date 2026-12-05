@@ -1,5 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { describe, it, expect } = require('@jest/globals');
 const constants = require('../../src/constants');
 const { createCollectionJsonFromPathname, getCollectionFormat, FORMAT_CONFIG } = require('../../src/utils/collection');
@@ -210,6 +211,43 @@ describe('create collection json from pathname', () => {
     expect(getUsersReq).toHaveProperty('request.method', 'GET');
     expect(getUsersReq).toHaveProperty('request.url', 'https://api.example.com/users');
     expect(getUsersReq.pathname).toContain('get-users.yml');
+  });
+
+  it('skips folders and files listed in the ignore config', () => {
+    const collectionPathname = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-ignore-'));
+    fs.writeFileSync(path.join(collectionPathname, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: Ignore\nextensions:\n  bruno:\n    ignore:\n      - ci/\n      - .gitlab-ci.yml\n      - 123\n      - docs/folder.yml\n');
+    fs.mkdirSync(path.join(collectionPathname, 'ci'));
+    fs.writeFileSync(path.join(collectionPathname, 'ci', 'pipeline.yml'), 'stages: [build]\n');
+    fs.writeFileSync(path.join(collectionPathname, '.gitlab-ci.yml'), 'stages: [build]\n');
+    fs.mkdirSync(path.join(collectionPathname, 'docs'));
+    fs.writeFileSync(path.join(collectionPathname, 'docs', 'folder.yml'), 'info: [unclosed\n');
+
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
+    try {
+      const c = createCollectionJsonFromPathname(collectionPathname);
+
+      expect(c.items).toHaveLength(1);
+      expect(c.items[0]).toMatchObject({ name: 'docs', items: [] });
+      expect(c.items[0].root).toBeUndefined();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      jest.restoreAllMocks();
+      fs.rmSync(collectionPathname, { recursive: true, force: true });
+    }
+  });
+
+  it('does not read collection.bru when it is listed in the ignore config', () => {
+    const collectionPathname = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-ignore-'));
+    fs.writeFileSync(path.join(collectionPathname, 'bruno.json'), JSON.stringify({ version: '1', name: 'Ignore', type: 'collection', ignore: ['collection.bru'] }));
+    fs.writeFileSync(path.join(collectionPathname, 'collection.bru'), 'headers {\n  x-ignored: true\n}\n');
+
+    try {
+      const c = createCollectionJsonFromPathname(collectionPathname);
+
+      expect(c.root).toEqual({});
+    } finally {
+      fs.rmSync(collectionPathname, { recursive: true, force: true });
+    }
   });
 });
 
