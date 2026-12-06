@@ -1,9 +1,12 @@
 import { toPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 
+// Sorts rows so the most recently used comes first.
 const byNewestFirst = (a, b) => b.updatedAt - a.updatedAt;
 
-const getOpenedAt = (recent, importedAt) => (recent?.lastEvent === 'opened' ? recent.updatedAt : importedAt);
+// The time to show for an open collection: its recorded open time, or when it was loaded if Recents has no open time for it.
+const getOpenedTime = (recent, importedAt) => (recent?.lastEvent === 'opened' ? recent.updatedAt : importedAt);
 
+// Whether two lists of open collections would produce the same Recents rows.
 export const isSameOpenCollections = (previous, next) =>
   previous.length === next.length
   && previous.every((collection, index) =>
@@ -11,35 +14,36 @@ export const isSameOpenCollections = (previous, next) =>
     && collection.name === next[index].name
     && collection.importedAt === next[index].importedAt);
 
-export const mergeOpenCollections = (recents, openCollections) => {
-  const recentsByKey = new Map(recents.map((recent) => [toPathKey(recent.path), recent]));
-  const openKeys = openCollections.map((collection) => toPathKey(collection.pathname));
-  const openPathKeys = new Set(openKeys);
+// Builds the Recents rows: the recorded collections and the ones open in this workspace, newest first.
+export const mergeRecentsWithOpenCollections = (recents, openCollections) => {
+  const recentByPathKey = new Map(recents.map((recent) => [toPathKey(recent.path), recent]));
+  const openPathKeyList = openCollections.map((collection) => toPathKey(collection.pathname));
+  const openPathKeys = new Set(openPathKeyList);
 
-  const open = openCollections
+  const openRows = openCollections
     .map((collection, index) => ({
       path: collection.pathname,
       name: collection.name,
-      updatedAt: getOpenedAt(recentsByKey.get(openKeys[index]), collection.importedAt),
+      updatedAt: getOpenedTime(recentByPathKey.get(openPathKeyList[index]), collection.importedAt),
       lastEvent: 'opened'
     }))
     .sort(byNewestFirst);
-  const closed = recents.filter((recent) => !openPathKeys.has(toPathKey(recent.path)));
+  const notOpenRows = recents.filter((recent) => !openPathKeys.has(toPathKey(recent.path)));
 
-  const collections = [];
-  let nextOpen = 0;
-  closed.forEach((recent) => {
-    while (nextOpen < open.length && open[nextOpen].updatedAt >= recent.updatedAt) {
-      collections.push(open[nextOpen]);
-      nextOpen += 1;
+  const rows = [];
+  let nextOpenRowIndex = 0;
+  notOpenRows.forEach((recent) => {
+    while (nextOpenRowIndex < openRows.length && openRows[nextOpenRowIndex].updatedAt >= recent.updatedAt) {
+      rows.push(openRows[nextOpenRowIndex]);
+      nextOpenRowIndex += 1;
     }
-    collections.push(recent);
+    rows.push(recent);
   });
-  collections.push(...open.slice(nextOpen));
+  rows.push(...openRows.slice(nextOpenRowIndex));
 
   return {
-    collections,
+    rows,
     openPathKeys,
-    unrecordedPathKeys: new Set(openKeys.filter((key) => !recentsByKey.has(key)))
+    unrecordedOpenPathKeys: new Set(openPathKeyList.filter((key) => !recentByPathKey.has(key)))
   };
 };

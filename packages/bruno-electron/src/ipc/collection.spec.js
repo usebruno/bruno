@@ -68,9 +68,9 @@ jest.mock('@usebruno/filestore', () => ({
 jest.mock('../app/recent-collections', () => ({
   recordRecentCollections: jest.fn(),
   recordRecentCollectionClose: jest.fn(),
-  forgetMissingRecentCollections: jest.fn(),
-  moveRecentCollection: jest.fn(),
-  renameRecentCollection: jest.fn()
+  removeDeletedRecentCollections: jest.fn(),
+  updateRecentCollectionPath: jest.fn(),
+  updateRecentCollectionName: jest.fn()
 }));
 
 jest.mock('./mount', () => ({
@@ -97,7 +97,7 @@ const registerCollectionsIpc = require('./collection');
 const { copyPathTo, posixifyPath } = require('../utils/filesystem');
 const { generateUidBasedOnHash } = require('../utils/common');
 const { moveRequestUid } = require('../cache/requestUids');
-const { recordRecentCollections, recordRecentCollectionClose, forgetMissingRecentCollections, moveRecentCollection, renameRecentCollection } = require('../app/recent-collections');
+const { recordRecentCollections, recordRecentCollectionClose, removeDeletedRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
 const { clearCollectionIndex, moveCollectionIndex } = require('./mount');
 const { addCollectionToWorkspace, isCollectionInAnyOpenWorkspace } = require('../utils/workspace-config');
 
@@ -458,11 +458,11 @@ describe('IPC collection handlers', () => {
         invalid: [deletedFolder]
       });
       expect(recordRecentCollections).toHaveBeenCalledWith([{ path: ordersCollection, name: 'Orders API' }], 'opened');
-      expect(forgetMissingRecentCollections).toHaveBeenCalledWith([deletedFolder, folderWithoutCollection]);
+      expect(removeDeletedRecentCollections).toHaveBeenCalledWith([deletedFolder, folderWithoutCollection]);
     });
 
     it('replies without waiting for Recents to check the volumes of missing folders', async () => {
-      forgetMissingRecentCollections.mockReturnValueOnce(new Promise(() => {}));
+      removeDeletedRecentCollections.mockReturnValueOnce(new Promise(() => {}));
 
       await expect(openMultipleCollectionsHandler({}, [deletedFolder], { recordRecent: true })).resolves.toEqual({
         opened: [],
@@ -487,7 +487,7 @@ describe('IPC collection handlers', () => {
       await openMultipleCollectionsHandler({}, [ordersCollection, deletedFolder], options);
 
       expect(recordRecentCollections).not.toHaveBeenCalled();
-      expect(forgetMissingRecentCollections).not.toHaveBeenCalled();
+      expect(removeDeletedRecentCollections).not.toHaveBeenCalled();
     });
   });
 
@@ -594,7 +594,7 @@ describe('IPC collection handlers', () => {
 
       await ipcMain._getHandler('renderer:rename-collection')({}, 'Orders', ordersCollection);
 
-      expect(renameRecentCollection).toHaveBeenCalledWith(ordersCollection, 'Orders');
+      expect(updateRecentCollectionName).toHaveBeenCalledWith(ordersCollection, 'Orders');
     });
 
     it('points the row of a collection it moves into a workspace at the new folder', async () => {
@@ -616,7 +616,7 @@ describe('IPC collection handlers', () => {
         collectionName: 'Orders API'
       });
 
-      expect(moveRecentCollection).toHaveBeenCalledWith(ordersCollection, path.join(workspacePath, 'collections', 'orders'));
+      expect(updateRecentCollectionPath).toHaveBeenCalledWith(ordersCollection, path.join(workspacePath, 'collections', 'orders'));
     });
 
     describe('when the change cannot be saved', () => {
@@ -641,7 +641,7 @@ describe('IPC collection handlers', () => {
 
         await expect(ipcMain._getHandler('renderer:rename-collection')({}, 'Orders', ordersCollection)).rejects.toThrow('EACCES');
 
-        expect(renameRecentCollection).not.toHaveBeenCalled();
+        expect(updateRecentCollectionName).not.toHaveBeenCalled();
       });
 
       it('keeps the row on the old folder when a move into a workspace is rolled back', async () => {
@@ -665,7 +665,7 @@ describe('IPC collection handlers', () => {
         })).rejects.toThrow('Invalid collection');
 
         expect(fs.existsSync(ordersCollection)).toBe(true);
-        expect(moveRecentCollection).not.toHaveBeenCalled();
+        expect(updateRecentCollectionPath).not.toHaveBeenCalled();
       });
     });
   });

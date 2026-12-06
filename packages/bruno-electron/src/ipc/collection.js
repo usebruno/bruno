@@ -90,7 +90,7 @@ const { cancelOAuth2AuthorizationRequest, isOauth2AuthorizationRequestInProgress
 const { findUniqueFolderName } = require('../utils/collection-import');
 const { renameEnvironmentExtendsReferences } = require('../utils/environments');
 const { saveSpecAndUpdateMetadata, cleanupSpecFilesForCollection } = require('./openapi-sync');
-const { recordRecentCollections, recordRecentCollectionClose, forgetMissingRecentCollections, moveRecentCollection, renameRecentCollection } = require('../app/recent-collections');
+const { recordRecentCollections, recordRecentCollectionClose, removeDeletedRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
 const {
   validateWorkspacePath,
   normalizeCollectionEntry,
@@ -455,7 +455,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         console.error('Error updating last opened collections after move:', error);
       }
 
-      moveRecentCollection(collectionPath, newPath);
+      updateRecentCollectionPath(collectionPath, newPath);
 
       // process env cleanup for the old uid
       try {
@@ -505,7 +505,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         collectionPathname,
         newName
       });
-      renameRecentCollection(collectionPathname, newName);
+      updateRecentCollectionName(collectionPathname, newName);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -1372,7 +1372,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       const { openedCollections, ...result } = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
       if (options.recordRecent === true) {
         recordRecentCollections(openedCollections, 'opened');
-        forgetMissingRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
+        removeDeletedRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
       }
       if (options.workspacePath) {
         const { setCollectionWorkspace } = require('../store/process-env');
