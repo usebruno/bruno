@@ -37,7 +37,7 @@ const ClearDomainCookiesModal = ({ onClose, domain, onClear }) => (
 );
 
 const DeleteCookieModal = ({ onClose, cookieName, onDelete }) => (
-  <Modal onClose={onClose} handleCancel={onClose} title="Delete Cookie" hideFooter={true}>
+  <Modal onClose={onClose} handleCancel={onClose} title="Delete Cookie" hideFooter={true} dataTestId="delete-cookie-modal">
     <div className="flex items-center font-normal">
       <IconAlertTriangle size={32} strokeWidth={1.5} className="warning-icon" />
       <h1 className="ml-2 text-lg font-medium">Hold on..</h1>
@@ -53,7 +53,7 @@ const DeleteCookieModal = ({ onClose, cookieName, onDelete }) => (
         </Button>
       </div>
       <div>
-        <Button color="danger" onClick={onDelete}>
+        <Button color="danger" onClick={onDelete} data-testid="delete-cookie-confirm-button">
           Delete
         </Button>
       </div>
@@ -129,9 +129,10 @@ const CollectionProperties = ({ onClose }) => {
         title="Cookies"
         hideFooter={true}
         handleCancel={onClose}
+        dataTestId="cookies-modal"
         customHeader={shouldShowHeader ? (
           <StyledWrapper className="header flex items-center justify-between w-full">
-            <h2 className="text-xs font-medium">Cookies</h2>
+            <h2 className="text-xs font-medium" data-testid="modal-title">Cookies</h2>
             <input
               type="search"
               placeholder="Search by domain"
@@ -144,6 +145,7 @@ const CollectionProperties = ({ onClose }) => {
               type="submit"
               size="sm"
               className="mx-4"
+              data-testid="cookies-add-button"
               icon={<IconCirclePlus strokeWidth={1.5} size={16} />}
               onClick={(e) => {
                 e.stopPropagation();
@@ -157,8 +159,7 @@ const CollectionProperties = ({ onClose }) => {
       >
         <StyledWrapper>
           {!cookies || !cookies.length ? (
-            // No cookies found
-            <div className="flex items-center justify-center flex-col">
+            <div className="flex items-center justify-center flex-col" data-testid="cookies-empty-state">
               <IconCookieOff size={48} strokeWidth={1.5} className="empty-icon" />
               <h2 className="text-lg font-medium mt-4">No cookies found</h2>
               <p className="empty-text mt-2">Add cookies to get started</p>
@@ -166,6 +167,7 @@ const CollectionProperties = ({ onClose }) => {
                 type="submit"
                 size="sm"
                 className="mt-8"
+                data-testid="cookies-add-button"
                 icon={<IconCirclePlus strokeWidth={1.5} size={16} />}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -187,10 +189,10 @@ const CollectionProperties = ({ onClose }) => {
             <div className="scroll-box">
               <Accordion defaultIndex={0}>
                 {filteredCookies.map((domainWithCookies, i) => (
-                  <Accordion.Item key={i} index={i}>
+                  <Accordion.Item key={i} index={i} data-testid="cookie-domain-item">
                     <Accordion.Header index={i} className="flex items-center">
                       <div className="flex items-center">
-                        <span>{domainWithCookies.domain}</span>
+                        <span data-testid="cookie-domain">{domainWithCookies.domain}</span>
                         <span className="domain-count ml-2 text-xs">
                           ({domainWithCookies.cookies.length}{' '}
                           {domainWithCookies.cookies.length === 1 ? 'cookie' : 'cookies'})
@@ -234,9 +236,9 @@ const CollectionProperties = ({ onClose }) => {
                           </thead>
                           <tbody>
                             {domainWithCookies.cookies.map((cookie) => (
-                              <tr key={cookie.key}>
+                              <tr key={cookie.key} data-testid="cookie-row">
                                 <td className="py-2 px-4 truncate">
-                                  <span id={`cookie-key-${cookie.key}`}>{cookie.key}</span>
+                                  <span id={`cookie-key-${cookie.key}`} data-testid="cookie-key">{cookie.key}</span>
                                   <Tooltip
                                     anchorId={`cookie-key-${cookie.key}`}
                                     className="tooltip-mod"
@@ -244,7 +246,7 @@ const CollectionProperties = ({ onClose }) => {
                                   />
                                 </td>
                                 <td className="py-2 px-4 truncate">
-                                  <span id={`cookie-value-${cookie.key}`}>{cookie.value}</span>
+                                  <span id={`cookie-value-${cookie.key}`} data-testid="cookie-value">{cookie.value}</span>
                                   <Tooltip
                                     anchorId={`cookie-value-${cookie.key}`}
                                     className="tooltip-mod"
@@ -276,6 +278,7 @@ const CollectionProperties = ({ onClose }) => {
                                         handleEditCookie(domainWithCookies.domain, cookie);
                                       }}
                                       className="edit-button"
+                                      data-testid="cookie-edit-button"
                                     >
                                       <IconEdit strokeWidth={1.5} size={16} />
                                     </button>
@@ -285,6 +288,7 @@ const CollectionProperties = ({ onClose }) => {
                                         handleDeleteCookie(domainWithCookies.domain, cookie.path, cookie.key);
                                       }}
                                       className="delete-button"
+                                      data-testid="cookie-delete-button"
                                     >
                                       <IconTrash strokeWidth={1.5} size={16} />
                                     </button>
