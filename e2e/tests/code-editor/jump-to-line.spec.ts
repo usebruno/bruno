@@ -5,7 +5,9 @@ import {
   createCollection,
   createRequest,
   focusCodeEditor,
-  openPreRequestScriptEditor
+  openPreRequestScriptEditor,
+  typeSwissGermanAtShortcut,
+  openCodeEditorJumpToLine
 } from '../../pages';
 
 test.afterEach(async ({ page }) => {
@@ -23,18 +25,13 @@ test('Jump to Line respects the platform shortcut and macOS Option text input', 
 
   if (process.platform === 'darwin') {
     await test.step('Type @ with Swiss German Option+G', async () => {
-      // Supply the layout-specific text independently of the host input layout.
-      const session = await page.context().newCDPSession(page);
-      const key = { modifiers: 1, key: '@', code: 'KeyG', windowsVirtualKeyCode: 71 };
-      await session.send('Input.dispatchKeyEvent', { ...key, type: 'keyDown', text: '@' });
-      await session.send('Input.dispatchKeyEvent', { ...key, type: 'keyUp' });
-      await session.detach();
+      await typeSwissGermanAtShortcut(page);
       await expect(editor).toContainText('@');
     });
   }
 
   await test.step('Open Jump to Line with the platform shortcut', async () => {
-    await page.keyboard.press(process.platform === 'darwin' ? 'Control+g' : 'Alt+g');
+    await openCodeEditorJumpToLine(page);
     await expect(editor).toContainText('Jump to line:');
     await page.keyboard.press('Escape');
   });
