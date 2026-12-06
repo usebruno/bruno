@@ -5,7 +5,7 @@ import { isHttpUrl } from 'utils/url';
 
 const linkify = new LinkifyIt();
 
-const TextPreview = memo(({ data, onLinkClick }) => {
+const TextPreview = memo(({ data, onLinkClick, maxCharacters }) => {
   const displayData = useMemo(() => {
     if (data === null || data === undefined) {
       return String(data);
@@ -20,16 +20,19 @@ const TextPreview = memo(({ data, onLinkClick }) => {
     return String(data);
   }, [data]);
 
+  const isTruncated = Number.isFinite(maxCharacters) && displayData.length > maxCharacters;
+  const visibleData = isTruncated ? displayData.slice(0, maxCharacters) : displayData;
+
   // Split into plain-text and URL segments so only genuine http(s) links (never a bare
   // //host, ftp:, or mailto: match) become clickable - everything else renders as-is.
   const segments = useMemo(() => {
     if (typeof onLinkClick !== 'function') {
-      return [{ text: displayData }];
+      return [{ text: visibleData }];
     }
 
-    const matches = linkify.match(displayData);
+    const matches = linkify.match(visibleData);
     if (!matches?.length) {
-      return [{ text: displayData }];
+      return [{ text: visibleData }];
     }
 
     const parts = [];
@@ -37,16 +40,16 @@ const TextPreview = memo(({ data, onLinkClick }) => {
     matches.forEach((match) => {
       if (!isHttpUrl(match.url)) return;
       if (match.index > cursor) {
-        parts.push({ text: displayData.slice(cursor, match.index) });
+        parts.push({ text: visibleData.slice(cursor, match.index) });
       }
       parts.push({ text: match.raw, url: match.url });
       cursor = match.lastIndex;
     });
-    if (cursor < displayData.length) {
-      parts.push({ text: displayData.slice(cursor) });
+    if (cursor < visibleData.length) {
+      parts.push({ text: visibleData.slice(cursor) });
     }
     return parts;
-  }, [displayData, onLinkClick]);
+  }, [visibleData, onLinkClick]);
 
   const [visibleCount, sentinelRef] = useChunkedReveal(segments.length);
 
@@ -70,6 +73,11 @@ const TextPreview = memo(({ data, onLinkClick }) => {
         )
       )}
       {visibleCount < segments.length && <div ref={sentinelRef} data-testid="text-preview-reveal-sentinel" />}
+      {isTruncated && (
+        <div className="mt-3 text-xs text-gray-500 dark:text-gray-400" role="status">
+          Preview limited to the first {maxCharacters.toLocaleString()} characters to keep Bruno responsive. The original response is unchanged.
+        </div>
+      )}
     </div>
   );
 });

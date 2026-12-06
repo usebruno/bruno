@@ -1,4 +1,4 @@
-import { debounce } from 'lodash';
+import { MAX_INLINE_RESPONSE_SIZE_BYTES } from './responseLimits';
 import { useTheme } from 'providers/Theme/index';
 import React, { useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
@@ -128,16 +128,16 @@ const QueryResult = ({
 
   const detectedContentType = useMemo(() => {
     return detectContentTypeFromBase64(dataBuffer);
-  }, [dataBuffer, isLargeResponse]);
+  }, [dataBuffer]);
 
   const formattedData = useMemo(
     () => {
-      if (isLargeResponse && !showLargeResponse) {
+      if (selectedTab === 'preview' || responseSize > MAX_INLINE_RESPONSE_SIZE_BYTES || (isLargeResponse && !showLargeResponse)) {
         return '';
       }
       return formatResponse(data, dataBuffer, selectedFormat, filter);
     },
-    [data, dataBuffer, selectedFormat, filter, isLargeResponse, showLargeResponse]
+    [data, dataBuffer, selectedFormat, filter, isLargeResponse, showLargeResponse, selectedTab, responseSize]
   );
 
   const handleFilterChange = (value) => {
@@ -196,42 +196,47 @@ const QueryResult = ({
             </div>
           ) : null}
         </div>
-      ) : isLargeResponse && !showLargeResponse ? (
-        <LargeResponseWarning
-          item={item}
-          collectionUid={collection?.uid}
-          responseSize={responseSize}
-          onRevealResponse={() => setShowLargeResponse(true)}
-        />
       ) : (
         <div className="h-full flex flex-col">
-          <div className="flex-1 relative">
-            <div className="absolute top-0 left-0 h-full w-full" data-testid="response-preview-container">
-              <QueryResultPreview
-                selectedTab={selectedTab}
-                data={data}
-                dataBuffer={dataBuffer}
-                formattedData={formattedData}
-                item={item}
-                contentType={detectedContentType ?? contentType}
-                previewMode={previewMode}
-                codeMirrorMode={codeMirrorMode}
-                collection={collection}
-                disableRunEventListener={disableRunEventListener}
-                displayedTheme={displayedTheme}
-                docKey={docKey}
-              />
+          {isLargeResponse && (
+            <LargeResponseWarning
+              item={item}
+              collectionUid={collection?.uid}
+              responseSize={responseSize}
+              showResponse={showLargeResponse}
+              onRevealResponse={() => setShowLargeResponse((current) => !current)}
+            />
+          )}
+          {(!isLargeResponse || showLargeResponse) && (
+            <div className="flex-1 relative">
+              <div className="absolute top-0 left-0 h-full w-full" data-testid="response-preview-container">
+                <QueryResultPreview
+                  selectedTab={selectedTab}
+                  data={data}
+                  dataBuffer={dataBuffer}
+                  formattedData={formattedData}
+                  item={item}
+                  contentType={detectedContentType ?? contentType}
+                  previewMode={previewMode}
+                  codeMirrorMode={codeMirrorMode}
+                  collection={collection}
+                  disableRunEventListener={disableRunEventListener}
+                  displayedTheme={displayedTheme}
+                  docKey={docKey}
+                  responseSize={responseSize}
+                />
+              </div>
+              {queryFilterEnabled && (
+                <QueryResultFilter
+                  filter={filter}
+                  filterExpanded={filterExpanded}
+                  onChange={handleFilterChange}
+                  onExpandChange={onFilterExpandChange}
+                  mode={codeMirrorMode}
+                />
+              )}
             </div>
-            {queryFilterEnabled && (
-              <QueryResultFilter
-                filter={filter}
-                filterExpanded={filterExpanded}
-                onChange={handleFilterChange}
-                onExpandChange={onFilterExpandChange}
-                mode={codeMirrorMode}
-              />
-            )}
-          </div>
+          )}
         </div>
       )}
     </StyledWrapper>

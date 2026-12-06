@@ -1,3 +1,4 @@
+import { MAX_INLINE_RESPONSE_SIZE_BYTES, MAX_RESPONSE_PREVIEW_CHARACTERS } from '../responseLimits';
 import React, { useMemo, useState, useRef } from 'react';
 import CodeEditor from 'components/CodeEditor/index';
 import { get } from 'lodash';
@@ -29,7 +30,8 @@ const QueryResultPreview = ({
   previewMode,
   disableRunEventListener,
   displayedTheme,
-  docKey
+  docKey,
+  responseSize
 }) => {
   const preferences = useSelector((state) => state.app.preferences);
   const dispatch = useDispatch();
@@ -57,6 +59,22 @@ const QueryResultPreview = ({
     [item, collection]
   );
 
+  if (responseSize > MAX_INLINE_RESPONSE_SIZE_BYTES) {
+    return (
+      <div className="h-full flex flex-col">
+        <div className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300" role="status">
+          Inline rendering is limited for responses larger than 1 MB to keep Bruno responsive.
+        </div>
+        <div className="flex-1 min-h-0">
+          <TextPreview
+            data={data}
+            maxCharacters={MAX_RESPONSE_PREVIEW_CHARACTERS}
+            onLinkClick={handleResponseLinkClick}
+          />
+        </div>
+      </div>
+    );
+  }
   if (selectedTab === 'editor') {
     return (
       <CodeEditor
@@ -81,7 +99,7 @@ const QueryResultPreview = ({
   switch (previewMode) {
     case 'preview-web': {
       const baseUrl = item.requestSent?.url || '';
-      return <HtmlPreview data={data} baseUrl={baseUrl} />;
+      return <HtmlPreview data={data} baseUrl={baseUrl} responseSize={responseSize} />;
     }
     case 'preview-image': {
       return <img src={`data:${contentType.replace(/\;(.*)/, '')};base64,${dataBuffer}`} />;
