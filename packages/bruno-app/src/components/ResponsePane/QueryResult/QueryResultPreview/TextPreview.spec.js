@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import TextPreview from './TextPreview';
 
 describe('TextPreview', () => {
@@ -20,5 +20,43 @@ describe('TextPreview', () => {
 
     expect(screen.getByTestId('text-preview-container')).toHaveTextContent(input);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('does not make a URL clickable when truncation cuts it off', () => {
+    const onLinkClick = jest.fn();
+    const input = 'https://example.com/users/12345';
+    const maxCharacters = input.indexOf('12345') + 2;
+
+    render(
+      <TextPreview
+        data={input}
+        maxCharacters={maxCharacters}
+        onLinkClick={onLinkClick}
+      />
+    );
+
+    expect(screen.queryByTestId('text-preview-link')).toBeNull();
+    expect(screen.getByTestId('text-preview-container')).toHaveTextContent('https://example.com/users/12');
+  });
+
+  it('keeps complete URLs before the truncation boundary clickable', () => {
+    const onLinkClick = jest.fn();
+    const completeUrl = 'https://example.com/complete';
+    const input = `${completeUrl} https://example.com/users/12345`;
+    const maxCharacters = completeUrl.length + 1 + 'https://example.com/users/12'.length;
+
+    render(
+      <TextPreview
+        data={input}
+        maxCharacters={maxCharacters}
+        onLinkClick={onLinkClick}
+      />
+    );
+
+    const link = screen.getByTestId('text-preview-link');
+    expect(link).toHaveTextContent(completeUrl);
+
+    fireEvent.click(link);
+    expect(onLinkClick).toHaveBeenCalledWith(completeUrl);
   });
 });
