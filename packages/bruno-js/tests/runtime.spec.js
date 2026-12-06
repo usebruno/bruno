@@ -2,6 +2,7 @@ const { describe, it, expect, beforeAll } = require('@jest/globals');
 const TestRuntime = require('../src/runtime/test-runtime');
 const ScriptRuntime = require('../src/runtime/script-runtime');
 const AssertRuntime = require('../src/runtime/assert-runtime');
+const VarsRuntime = require('../src/runtime/vars-runtime');
 const { loader: quickJsLoader } = require('../src/sandbox/quickjs');
 
 describe('runtime', () => {
@@ -468,6 +469,28 @@ describe('runtime', () => {
       });
     });
 
+    describe.each(['quickjs', 'nodevm'])('expressions that fail to evaluate (%s)', (runtime) => {
+      it('should fail an assertion whose expression has a syntax error', () => {
+        const results = runAssertions(
+          [{ name: 'res.body..value', value: 'isNotEmpty', enabled: true }],
+          makeResponse({ id: 1 }),
+          runtime
+        );
+        expect(results[0].status).toBe('fail');
+        expect(results[0].error).toEqual(expect.any(String));
+      });
+
+      it('should fail an assertion whose expression throws', () => {
+        const results = runAssertions(
+          [{ name: 'res.body.user.name', value: 'isDefined', enabled: true }],
+          makeResponse({ id: 1 }),
+          runtime
+        );
+        expect(results[0].status).toBe('fail');
+        expect(results[0].error).toMatch(/undefined/);
+      });
+    });
+
     describe('isJson', () => {
       it('should pass for a plain object', () => {
         const results = runAssertions(
@@ -647,6 +670,31 @@ describe('runtime', () => {
           required: ['name', 'age']
         };
         chai.expect(body).to.have.jsonSchema(schema);
+      });
+    });
+  });
+
+  describe('vars-runtime', () => {
+    beforeAll(async () => {
+      await quickJsLoader();
+    });
+
+    describe.each(['quickjs', 'nodevm'])('%s', (runtime) => {
+      it('should report a post-response var whose expression throws instead of storing the error', () => {
+        const varsRuntime = new VarsRuntime({ runtime });
+        const runtimeVariables = {};
+        const result = varsRuntime.runPostResponseVars(
+          [{ name: 'userName', value: 'res.body.user.name', enabled: true }],
+          { method: 'GET', url: 'http://localhost:3000/', headers: {} },
+          { status: 200, statusText: 'OK', data: { id: 1 }, headers: {} },
+          {},
+          runtimeVariables,
+          '.',
+          process.env
+        );
+
+        expect(runtimeVariables).not.toHaveProperty('userName');
+        expect(result.error).toMatch(/userName: .*undefined/);
       });
     });
   });

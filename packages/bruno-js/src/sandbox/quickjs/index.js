@@ -119,6 +119,7 @@ const executeQuickJsVm = ({ script: externalScript, context: externalContext, sc
     externalScript = removeQuotes(externalScript);
   }
   let managedQuickJsContext;
+  let evaluationError;
   const quickJsModule = QuickJSModule;
   try {
     managedQuickJsContext = createManagedQuickJsContext(quickJsModule);
@@ -140,9 +141,15 @@ const executeQuickJsVm = ({ script: externalScript, context: externalContext, sc
 
     const result = vm.evalCodeRetained(scriptText);
     if (result.error) {
-      let e = vm.dump(result.error);
+      // Thrown after teardown, as the node-vm runtime does, so a failed expression fails its
+      // assertion or post-response var instead of being used as the value. A plain Error keeps
+      // the disposed VM out of the thrown value.
+      const dumpedError = vm.dump(result.error);
       result.error.dispose();
-      return e;
+      evaluationError = new Error(dumpedError?.message ?? String(dumpedError));
+      if (dumpedError?.name) {
+        evaluationError.name = dumpedError.name;
+      }
     } else {
       let v = vm.dump(result.value);
       result.value.dispose();
@@ -158,6 +165,10 @@ const executeQuickJsVm = ({ script: externalScript, context: externalContext, sc
         console.error('Error disposing QuickJS context', teardownError);
       }
     }
+  }
+
+  if (evaluationError) {
+    throw evaluationError;
   }
 };
 

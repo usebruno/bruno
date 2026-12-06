@@ -227,13 +227,13 @@ describe('QuickJS VM handle lifecycle', () => {
     });
 
     it('clears tracked handles when script evaluation fails', () => {
-      const result = executeQuickJsVm({
-        script: 'throw new Error("sync failure")',
-        context: { bru: makeBru() },
-        scriptType: 'expression'
-      });
-
-      expect(result).toMatchObject({ message: 'sync failure' });
+      expect(() =>
+        executeQuickJsVm({
+          script: 'throw new Error("sync failure")',
+          context: { bru: makeBru() },
+          scriptType: 'expression'
+        })
+      ).toThrow('sync failure');
       assertHandlesWereCleared();
     });
 
