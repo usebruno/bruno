@@ -15,6 +15,19 @@ const StyledWrapper = styled.div`
     max-width: 480px;
   }
 
+  .warning-container--compact {
+    margin-top: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .warning-container--compact .warning-icon {
+    display: none;
+  }
+
+  .warning-container--compact .warning-title {
+    margin-bottom: 0.5rem;
+  }
+
   .warning-icon {
     margin-bottom: 1rem;
     color: ${(props) => props.theme.colors.text.yellow};
