@@ -39,6 +39,8 @@ const TextPreview = memo(({ data, onLinkClick, maxCharacters }) => {
     let cursor = 0;
     matches.forEach((match) => {
       if (!isHttpUrl(match.url)) return;
+      // The URL may continue beyond the visible preview boundary.
+      if (isTruncated && match.lastIndex === visibleData.length) return;
       if (match.index > cursor) {
         parts.push({ text: visibleData.slice(cursor, match.index) });
       }
@@ -49,7 +51,7 @@ const TextPreview = memo(({ data, onLinkClick, maxCharacters }) => {
       parts.push({ text: visibleData.slice(cursor) });
     }
     return parts;
-  }, [visibleData, onLinkClick]);
+  }, [visibleData, onLinkClick, isTruncated]);
 
   const [visibleCount, sentinelRef] = useChunkedReveal(segments.length);
 

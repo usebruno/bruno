@@ -59,7 +59,9 @@ const QueryResultPreview = ({
     [item, collection]
   );
 
-  if (responseSize > MAX_INLINE_RESPONSE_SIZE_BYTES) {
+  const isBinaryPreview = ['preview-image', 'preview-pdf', 'preview-audio', 'preview-video'].includes(previewMode);
+
+  if (responseSize > MAX_INLINE_RESPONSE_SIZE_BYTES && !isBinaryPreview) {
     return (
       <div className="h-full flex flex-col">
         <div className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300" role="status">
