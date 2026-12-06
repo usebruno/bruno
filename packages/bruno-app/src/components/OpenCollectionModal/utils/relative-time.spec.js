@@ -42,6 +42,6 @@ describe('describeLastUse', () => {
     ['opened', 'Opened 5m ago'],
     ['closed', 'Closed 5m ago']
   ])('says when a collection was last %s', (lastEvent, shown) => {
-    expect(describeLastUse({ lastEvent, usedAt: ago(5 * MINUTE) })).toBe(shown);
+    expect(describeLastUse({ lastEvent, updatedAt: ago(5 * MINUTE) })).toBe(shown);
   });
 });

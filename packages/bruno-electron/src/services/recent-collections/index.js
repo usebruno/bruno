@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { getStatements, transaction } = require('../sqlite');
 const { transientManager } = require('../transient');
@@ -10,6 +11,8 @@ const getPathApi = () => (process.platform === 'win32' ? path.win32 : path.posix
 
 const toName = (value) => (typeof value === 'string' && value.trim() !== '' ? value.slice(0, MAX_NAME_LENGTH) : null);
 
+const toId = (pathKey) => createHash('sha256').update(pathKey).digest('hex');
+
 const toEntry = (value) => {
   const pathApi = getPathApi();
   if (typeof value !== 'string' || !pathApi.isAbsolute(value)) {
@@ -21,7 +24,7 @@ const toEntry = (value) => {
   if (key === transientKey || key.startsWith(`${transientKey}${pathApi.sep}`)) {
     return null;
   }
-  return { path: resolvedPath, key };
+  return { path: resolvedPath, id: toId(key) };
 };
 
 const update = (action, change) => {
@@ -40,32 +43,34 @@ const update = (action, change) => {
 const list = () => getStatements().execute('list_recent_collections', { max_rows: MAX_ROWS });
 
 const record = (collections, lastEvent) => update('record', (statements) => {
-  const usedAt = Date.now();
-  let hasChanged = false;
-  [...collections].reverse().forEach((collection) => {
+  const entries = new Map();
+  collections.forEach((collection) => {
     const entry = toEntry(collection.path);
-    if (!entry) {
-      return;
+    if (entry && !entries.has(entry.id)) {
+      entries.set(entry.id, { ...entry, name: toName(collection.name) });
     }
+  });
+  const latestUpdatedAt = statements.execute('get_latest_recent_collection_update', {}).updatedAt ?? 0;
+  const newestUpdatedAt = Math.max(Date.now(), latestUpdatedAt + 1) + entries.size - 1;
+  [...entries.values()].forEach((entry, index) => {
     statements.execute('record_recent_collection', {
-      path_key: entry.key,
+      id: entry.id,
       path: entry.path,
-      name: toName(collection.name),
+      name: entry.name,
       folder_name: getPathApi().basename(entry.path) || entry.path,
-      used_at: usedAt,
+      updated_at: newestUpdatedAt - index,
       last_event: lastEvent
     });
-    hasChanged = true;
   });
   statements.execute('trim_recent_collections', { max_rows: MAX_ROWS });
-  return hasChanged;
+  return entries.size > 0;
 });
 
 const forget = (paths) => update('forget', (statements) => {
   let hasChanged = false;
   paths.forEach((value) => {
     const entry = toEntry(value);
-    if (entry && statements.execute('forget_recent_collection', { path_key: entry.key }).changes > 0) {
+    if (entry && statements.execute('forget_recent_collection', { id: entry.id }).changes > 0) {
       hasChanged = true;
     }
   });
@@ -78,7 +83,7 @@ const move = (fromPath, toPath) => update('move', (statements) => {
   if (!from || !to) {
     return false;
   }
-  return statements.execute('move_recent_collection', { from_path_key: from.key, to_path_key: to.key, to_path: to.path }).changes > 0;
+  return statements.execute('move_recent_collection', { from_id: from.id, to_id: to.id, to_path: to.path }).changes > 0;
 });
 
 const rename = (collectionPath, name) => update('rename', (statements) => {
@@ -87,7 +92,7 @@ const rename = (collectionPath, name) => update('rename', (statements) => {
   if (!entry || !nextName) {
     return false;
   }
-  return statements.execute('rename_recent_collection', { path_key: entry.key, name: nextName }).changes > 0;
+  return statements.execute('rename_recent_collection', { id: entry.id, name: nextName }).changes > 0;
 });
 
 module.exports = {

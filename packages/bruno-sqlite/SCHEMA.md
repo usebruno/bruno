@@ -29,11 +29,10 @@ erDiagram
     INTEGER updated_at "NOT NULL"
   }
   recent_collections {
-    INTEGER id PK
-    TEXT path_key "NOT NULL"
+    TEXT id PK
     TEXT path "NOT NULL"
     TEXT name "NOT NULL"
-    INTEGER used_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
     TEXT last_event "NOT NULL"
   }
   request_exchanges {
@@ -116,16 +115,15 @@ erDiagram
 
 | Column | Type | Not null | Default | Key |
 |---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `path_key` | TEXT | yes |  |  |
+| `id` | TEXT | yes |  | PK |
 | `path` | TEXT | yes |  |  |
 | `name` | TEXT | yes |  |  |
-| `used_at` | INTEGER | yes |  |  |
+| `updated_at` | INTEGER | yes |  |  |
 | `last_event` | TEXT | yes |  |  |
 
 **Indexes**
 
-- `idx_recent_collections_path_key` (unique) on (`path_key`)
+- `idx_recent_collections_updated_at` on (`updated_at`)
 
 ## `request_exchanges`
 

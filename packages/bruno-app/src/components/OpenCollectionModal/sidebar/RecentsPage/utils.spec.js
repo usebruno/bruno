@@ -1,6 +1,6 @@
 import { isSameOpenCollections, mergeOpenCollections } from './utils';
 
-const recent = (path, usedAt, lastEvent) => ({ path, name: path.split('/').pop(), usedAt, lastEvent });
+const recent = (path, updatedAt, lastEvent) => ({ path, name: path.split('/').pop(), updatedAt, lastEvent });
 const open = (pathname, name, importedAt) => ({ pathname, name, importedAt });
 const paths = ({ collections }) => collections.map((collection) => collection.path);
 
@@ -18,7 +18,7 @@ describe('mergeOpenCollections', () => {
   it('adds every collection open in the workspace, dated from when it was opened, and marks the unrecorded ones', () => {
     const merged = mergeOpenCollections([], [open('/work/payments', 'Payments', 1000)]);
 
-    expect(merged.collections).toEqual([{ path: '/work/payments', name: 'Payments', usedAt: 1000, lastEvent: 'opened' }]);
+    expect(merged.collections).toEqual([{ path: '/work/payments', name: 'Payments', updatedAt: 1000, lastEvent: 'opened' }]);
     expect([...merged.openPathKeys]).toEqual(['/work/payments']);
     expect([...merged.unrecordedPathKeys]).toEqual(['/work/payments']);
   });
@@ -28,7 +28,7 @@ describe('mergeOpenCollections', () => {
 
     const merged = mergeOpenCollections(recents, [open('/work/payments', 'Payments', 1000)]);
 
-    expect(merged.collections).toEqual([{ path: '/work/payments', name: 'Payments', usedAt: 2500, lastEvent: 'opened' }]);
+    expect(merged.collections).toEqual([{ path: '/work/payments', name: 'Payments', updatedAt: 2500, lastEvent: 'opened' }]);
     expect(merged.unrecordedPathKeys.size).toBe(0);
   });
 
@@ -37,7 +37,7 @@ describe('mergeOpenCollections', () => {
 
     const merged = mergeOpenCollections(recents, [open('/work/billing', 'Billing', 1000)]);
 
-    expect(merged.collections).toEqual([{ path: '/work/billing', name: 'Billing', usedAt: 400, lastEvent: 'opened' }]);
+    expect(merged.collections).toEqual([{ path: '/work/billing', name: 'Billing', updatedAt: 400, lastEvent: 'opened' }]);
   });
 
   it('counts a collection recorded as closed as opened when it is open now, dated from when it was loaded', () => {
@@ -45,7 +45,7 @@ describe('mergeOpenCollections', () => {
 
     const merged = mergeOpenCollections(recents, [open('/work/orders', 'Orders', 1000)]);
 
-    expect(merged.collections).toEqual([{ path: '/work/orders', name: 'Orders', usedAt: 1000, lastEvent: 'opened' }]);
+    expect(merged.collections).toEqual([{ path: '/work/orders', name: 'Orders', updatedAt: 1000, lastEvent: 'opened' }]);
   });
 
   it('keeps a collection restored at startup below a collection used after it was opened', () => {
@@ -55,7 +55,7 @@ describe('mergeOpenCollections', () => {
 
     expect(merged.collections).toEqual([
       recent('/work/tuesday', 2000, 'closed'),
-      { path: '/work/monday', name: 'monday', usedAt: 1000, lastEvent: 'opened' }
+      { path: '/work/monday', name: 'monday', updatedAt: 1000, lastEvent: 'opened' }
     ]);
   });
 
@@ -66,7 +66,7 @@ describe('mergeOpenCollections', () => {
 
     expect(merged.collections).toEqual([
       recent('/work/billing', 3000, 'closed'),
-      { path: '/work/payments', name: 'Payments', usedAt: 1000, lastEvent: 'opened' }
+      { path: '/work/payments', name: 'Payments', updatedAt: 1000, lastEvent: 'opened' }
     ]);
   });
 

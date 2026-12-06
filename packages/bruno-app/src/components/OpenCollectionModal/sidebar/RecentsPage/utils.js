@@ -1,8 +1,8 @@
 import { toPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 
-const byNewestFirst = (a, b) => b.usedAt - a.usedAt;
+const byNewestFirst = (a, b) => b.updatedAt - a.updatedAt;
 
-const getOpenedAt = (recent, importedAt) => (recent?.lastEvent === 'opened' ? recent.usedAt : importedAt);
+const getOpenedAt = (recent, importedAt) => (recent?.lastEvent === 'opened' ? recent.updatedAt : importedAt);
 
 export const isSameOpenCollections = (previous, next) =>
   previous.length === next.length
@@ -20,7 +20,7 @@ export const mergeOpenCollections = (recents, openCollections) => {
     .map((collection, index) => ({
       path: collection.pathname,
       name: collection.name,
-      usedAt: getOpenedAt(recentsByKey.get(openKeys[index]), collection.importedAt),
+      updatedAt: getOpenedAt(recentsByKey.get(openKeys[index]), collection.importedAt),
       lastEvent: 'opened'
     }))
     .sort(byNewestFirst);
@@ -29,7 +29,7 @@ export const mergeOpenCollections = (recents, openCollections) => {
   const collections = [];
   let nextOpen = 0;
   closed.forEach((recent) => {
-    while (nextOpen < open.length && open[nextOpen].usedAt >= recent.usedAt) {
+    while (nextOpen < open.length && open[nextOpen].updatedAt >= recent.updatedAt) {
       collections.push(open[nextOpen]);
       nextOpen += 1;
     }

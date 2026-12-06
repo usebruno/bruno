@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -62,24 +63,24 @@ describe('recent collections service', () => {
     recentCollections.record([{ path: orders, name: 'Orders API' }], 'closed');
 
     expect(recentCollections.list()).toEqual([
-      { path: orders, name: 'Orders API', usedAt: expect.any(Number), lastEvent: 'closed' },
-      { path: users, name: 'Users API', usedAt: expect.any(Number), lastEvent: 'opened' }
+      { path: orders, name: 'Orders API', updatedAt: expect.any(Number), lastEvent: 'closed' },
+      { path: users, name: 'Users API', updatedAt: expect.any(Number), lastEvent: 'opened' }
     ]);
     expect(storedRowCount()).toBe(2);
   });
 
-  it('puts a batch on top in the order given, at one time, in one transaction', () => {
+  it('puts a batch on top in the order given, one millisecond apart, in one transaction', () => {
     expect(recentCollections.record([{ path: orders }, { path: users }, { path: payments }], 'opened')).toBe(true);
 
     const rows = recentCollections.list();
     expect(pathsOf(rows)).toEqual([orders, users, payments]);
-    rows.forEach((row) => expect(row.usedAt).toBe(rows[0].usedAt));
+    expect(rows.map((row) => rows[0].updatedAt - row.updatedAt)).toEqual([0, 1, 2]);
     expect(transaction).toHaveBeenCalledTimes(1);
   });
 
-  it('puts a new batch on top and keeps every stored time when the clock moves back', () => {
+  it('puts a new batch just above the newest row and keeps that row\'s time when the clock moves back', () => {
     recentCollections.record([{ path: orders }], 'opened');
-    const [{ usedAt: ordersUsedAt }] = recentCollections.list();
+    const [{ updatedAt: ordersUpdatedAt }] = recentCollections.list();
     const now = Date.now;
     jest.spyOn(Date, 'now').mockImplementation(() => now() - DAY);
 
@@ -88,23 +89,22 @@ describe('recent collections service', () => {
 
     const rows = recentCollections.list();
     expect(pathsOf(rows)).toEqual([users, payments, orders]);
-    expect(rows[0].usedAt).toBeLessThan(ordersUsedAt);
-    expect(rows[2].usedAt).toBe(ordersUsedAt);
+    expect(rows.map((row) => row.updatedAt)).toEqual([ordersUpdatedAt + 2, ordersUpdatedAt + 1, ordersUpdatedAt]);
   });
 
-  it('stamps rows recorded after a row from a clock a year ahead with the real time, above that row', () => {
+  it('keeps rows recorded after a row from a clock a year ahead above that row', () => {
     const now = Date.now;
     jest.spyOn(Date, 'now').mockImplementation(() => now() + YEAR);
     recentCollections.record([{ path: orders }], 'opened');
     Date.now.mockRestore();
+    const [{ updatedAt: ordersUpdatedAt }] = recentCollections.list();
 
     recentCollections.record([{ path: users }], 'opened');
     recentCollections.record([{ path: payments }], 'closed');
 
     const rows = recentCollections.list();
     expect(pathsOf(rows)).toEqual([payments, users, orders]);
-    expect(rows[0].usedAt).toBeLessThanOrEqual(Date.now());
-    expect(rows[1].usedAt).toBeLessThanOrEqual(Date.now());
+    expect(rows.map((row) => row.updatedAt)).toEqual([ordersUpdatedAt + 2, ordersUpdatedAt + 1, ordersUpdatedAt]);
   });
 
   it('lists a later record above a row stamped at the latest time a date can hold', () => {
@@ -115,8 +115,16 @@ describe('recent collections service', () => {
 
     const rows = recentCollections.list();
     expect(pathsOf(rows)).toEqual([users, orders]);
-    expect(rows[0].usedAt).toBeLessThanOrEqual(Date.now());
-    expect(rows[1].usedAt).toBe(8.64e15);
+    expect(rows.map((row) => row.updatedAt)).toEqual([8.64e15 + 1, 8.64e15]);
+  });
+
+  it('stores each row under the SHA-256 of its path key', () => {
+    onPlatform('win32');
+
+    recentCollections.record([{ path: 'C:\\Users\\Me\\API' }], 'opened');
+
+    const { id } = opened.db._db.prepare('SELECT id FROM recent_collections').get();
+    expect(id).toBe(createHash('sha256').update('c:\\users\\me\\api').digest('hex'));
   });
 
   it('keeps the 50 newest collections', () => {
@@ -155,7 +163,7 @@ describe('recent collections service', () => {
     recentCollections.record([{ path: 'C:\\Users\\me\\api' }], 'closed');
     recentCollections.record([{ path: 'c:\\users\\me\\api\\' }], 'opened');
 
-    expect(recentCollections.list()).toEqual([{ path: 'C:\\Users\\me\\api', name: 'API', usedAt: expect.any(Number), lastEvent: 'opened' }]);
+    expect(recentCollections.list()).toEqual([{ path: 'C:\\Users\\me\\api', name: 'API', updatedAt: expect.any(Number), lastEvent: 'opened' }]);
     expect(recentCollections.move('C:\\Users\\me\\api', 'C:\\Users\\Me\\API')).toBe(true);
     expect(pathsOf(recentCollections.list())).toEqual(['C:\\Users\\Me\\API']);
     expect(recentCollections.forget(['C:/USERS/ME/API'])).toBe(true);
@@ -229,8 +237,8 @@ describe('recent collections service', () => {
 
     expect(console.error).toHaveBeenCalledWith('[recent-collections] record failed:', writeError);
     expect(recentCollections.list()).toEqual([
-      { path: orders, name: 'Orders API', usedAt: 20, lastEvent: 'opened' },
-      { path: users, name: 'Users API', usedAt: 10, lastEvent: 'opened' }
+      { path: orders, name: 'Orders API', updatedAt: 20, lastEvent: 'opened' },
+      { path: users, name: 'Users API', updatedAt: 10, lastEvent: 'opened' }
     ]);
   });
 
@@ -260,8 +268,8 @@ describe('recent collections service', () => {
 
     expect(recentCollections.rename(orders, 'Orders')).toBe(true);
     expect(recentCollections.list()).toEqual([
-      { path: users, name: 'Users API', usedAt: 20, lastEvent: 'closed' },
-      { path: orders, name: 'Orders', usedAt: 10, lastEvent: 'opened' }
+      { path: users, name: 'Users API', updatedAt: 20, lastEvent: 'closed' },
+      { path: orders, name: 'Orders', updatedAt: 10, lastEvent: 'opened' }
     ]);
     expect(recentCollections.rename(orders, 'Orders')).toBe(false);
     expect(recentCollections.rename(orders, '  ')).toBe(false);
@@ -277,8 +285,8 @@ describe('recent collections service', () => {
 
     expect(recentCollections.move(orders, movedOrders)).toBe(true);
     expect(recentCollections.list()).toEqual([
-      { path: users, name: 'Users API', usedAt: 30, lastEvent: 'opened' },
-      { path: movedOrders, name: 'Orders API', usedAt: 20, lastEvent: 'closed' }
+      { path: users, name: 'Users API', updatedAt: 30, lastEvent: 'opened' },
+      { path: movedOrders, name: 'Orders API', updatedAt: 20, lastEvent: 'closed' }
     ]);
     expect(recentCollections.move(payments, movedOrders)).toBe(false);
     expect(recentCollections.move(movedOrders, 'workspace/collections/orders')).toBe(false);
@@ -309,9 +317,9 @@ describe('recent collections service', () => {
     recentCollections.record([{ path: payments, name: 'Payments' }], 'opened');
 
     expect(recentCollections.list()).toEqual([
-      { path: payments, name: 'Payments', usedAt: 30, lastEvent: 'opened' },
-      { path: users, name: 'Users API', usedAt: 20, lastEvent: 'opened' },
-      { path: orders, name: 'Orders API', usedAt: 10, lastEvent: 'closed' }
+      { path: payments, name: 'Payments', updatedAt: 30, lastEvent: 'opened' },
+      { path: users, name: 'Users API', updatedAt: 20, lastEvent: 'opened' },
+      { path: orders, name: 'Orders API', updatedAt: 10, lastEvent: 'closed' }
     ]);
   });
 });

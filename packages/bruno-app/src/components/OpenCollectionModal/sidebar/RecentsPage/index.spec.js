@@ -35,9 +35,9 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const billing = { path: '/Users/me/work/billing', name: 'Billing', usedAt: Date.now() - 5 * MINUTE, lastEvent: 'closed' };
-const openOne = { path: '/Users/me/work/open', name: 'Open One', usedAt: Date.now() - 2 * HOUR, lastEvent: 'opened' };
-const orders = { path: '/Users/me/shop/orders', name: 'Orders', usedAt: Date.now() - 3 * DAY, lastEvent: 'opened' };
+const billing = { path: '/Users/me/work/billing', name: 'Billing', updatedAt: Date.now() - 5 * MINUTE, lastEvent: 'closed' };
+const openOne = { path: '/Users/me/work/open', name: 'Open One', updatedAt: Date.now() - 2 * HOUR, lastEvent: 'opened' };
+const orders = { path: '/Users/me/shop/orders', name: 'Orders', updatedAt: Date.now() - 3 * DAY, lastEvent: 'opened' };
 const recentCollections = [billing, openOne, orders];
 
 const openedInRedux = (uid, pathname, name) => ({ uid, pathname, name, importedAt: Date.now() - 10 * MINUTE, mountStatus: 'mounted', collapsed: false });

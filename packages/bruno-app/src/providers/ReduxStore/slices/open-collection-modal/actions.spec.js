@@ -1363,8 +1363,8 @@ describe('open collection modal actions', () => {
 
   describe('recent collections', () => {
     const recentItems = [
-      { path: '/work/billing', name: 'Billing', usedAt: 1700000002000, lastEvent: 'closed' },
-      { path: '/work/api', name: 'API', usedAt: 1700000001000, lastEvent: 'opened' }
+      { path: '/work/billing', name: 'Billing', updatedAt: 1700000002000, lastEvent: 'closed' },
+      { path: '/work/api', name: 'API', updatedAt: 1700000001000, lastEvent: 'opened' }
     ];
 
     const recentsReturn = (result) =>

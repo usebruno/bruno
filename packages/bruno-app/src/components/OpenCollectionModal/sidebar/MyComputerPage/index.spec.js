@@ -56,8 +56,8 @@ const openOne = { path: '/Users/me/work/team/open', name: 'Open One', mtime: Dat
 const orders = { path: '/Users/me/shop/orders', name: 'Orders', mtime: Date.now() - 3 * DAY, locationId: '/Users/me/shop' };
 
 const recentCollections = [
-  { path: '/Users/me/shop/orders', name: 'Orders', usedAt: Date.now() - 5 * MINUTE, lastEvent: 'closed' },
-  { path: '/Users/me/work/team/open', name: 'Open One', usedAt: Date.now() - 2 * HOUR, lastEvent: 'opened' }
+  { path: '/Users/me/shop/orders', name: 'Orders', updatedAt: Date.now() - 5 * MINUTE, lastEvent: 'closed' },
+  { path: '/Users/me/work/team/open', name: 'Open One', updatedAt: Date.now() - 2 * HOUR, lastEvent: 'opened' }
 ];
 
 const openCollectionInRedux = { uid: 'collection-1', pathname: '/Users/me/work/team/open', mountStatus: 'mounted', collapsed: false };
