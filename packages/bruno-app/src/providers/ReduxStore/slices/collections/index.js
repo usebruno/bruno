@@ -223,8 +223,8 @@ const initialState = {
 
 const getItemTrackingKey = (collectionUid, itemUid) => `${collectionUid}:${itemUid}`;
 
-const getActiveAutoStrippedFileContentTypes = (state, collectionUid, itemUid) => {
-  const entry = state.autoStrippedFileContentTypes?.[getItemTrackingKey(collectionUid, itemUid)];
+export const getActiveAutoStrippedFileContentTypes = (state, collectionUid, itemUid) => {
+  const entry = state?.autoStrippedFileContentTypes?.[getItemTrackingKey(collectionUid, itemUid)];
   if (!entry) {
     return null;
   }
@@ -270,16 +270,33 @@ const clearDraftAutoStrippedFileContentType = (state, collectionUid, itemUid, pa
   pruneAutoStrippedFileContentTypes(state, itemKey);
 };
 
-const commitSavedAutoStrippedFileContentTypes = (state, collectionUid, item, savedDraft) => {
+const resolveSavedTrackingSource = (entry, savedTrackingSnapshot) => {
+  if (savedTrackingSnapshot !== undefined) {
+    return savedTrackingSnapshot || {};
+  }
+  if (!entry) {
+    return null;
+  }
+  return entry.draft !== undefined ? entry.draft : entry.saved || {};
+};
+
+const commitSavedAutoStrippedFileContentTypes = (
+  state,
+  collectionUid,
+  item,
+  savedDraft,
+  savedTrackingSnapshot
+) => {
   if (!item || !savedDraft) {
     return;
   }
   const itemKey = getItemTrackingKey(collectionUid, item.uid);
   const entry = state.autoStrippedFileContentTypes?.[itemKey];
-  if (!entry) {
+  const source = resolveSavedTrackingSource(entry, savedTrackingSnapshot);
+  if (!source) {
     return;
   }
-  const source = entry.draft !== undefined ? entry.draft : entry.saved || {};
+
   const savedFiles = Array.isArray(savedDraft.request?.body?.file) ? savedDraft.request.body.file : [];
   const nextSaved = {};
 
@@ -296,19 +313,22 @@ const commitSavedAutoStrippedFileContentTypes = (state, collectionUid, item, sav
     });
   }
 
-  entry.saved = nextSaved;
-  if (!item.draft) {
-    delete entry.draft;
+  const hasNextSaved = Object.keys(nextSaved).length > 0;
+  if (!entry && !hasNextSaved) {
+    return;
   }
-  pruneAutoStrippedFileContentTypes(state, itemKey);
-};
 
-const saveItemDraft = (state, collectionUid, item, savedDraft) => {
-  const hadDraft = Boolean(item?.draft);
-  acknowledgeSavedDraft(item, savedDraft);
-  if (hadDraft && savedDraft) {
-    commitSavedAutoStrippedFileContentTypes(state, collectionUid, item, savedDraft);
+  state.autoStrippedFileContentTypes = state.autoStrippedFileContentTypes || {};
+  const targetEntry = entry || {
+    saved: {},
+    ...(item.draft ? { draft: {} } : {})
+  };
+  targetEntry.saved = nextSaved;
+  if (!item.draft) {
+    delete targetEntry.draft;
   }
+  state.autoStrippedFileContentTypes[itemKey] = targetEntry;
+  pruneAutoStrippedFileContentTypes(state, itemKey);
 };
 
 const initiatedGrpcResponse = {
@@ -388,6 +408,20 @@ const acknowledgeSavedDraft = (item, savedDraft) => {
   }
   if (isEqual(current(item.draft), savedDraft)) {
     item.draft = null;
+  }
+};
+
+const saveItemDraft = (state, collectionUid, item, savedDraft, savedAutoStrippedFileContentTypes) => {
+  const hadDraft = Boolean(item?.draft);
+  acknowledgeSavedDraft(item, savedDraft);
+  if (hadDraft && savedDraft) {
+    commitSavedAutoStrippedFileContentTypes(
+      state,
+      collectionUid,
+      item,
+      savedDraft,
+      savedAutoStrippedFileContentTypes
+    );
   }
 };
 
@@ -1109,11 +1143,17 @@ export const collectionsSlice = createSlice({
       }
     },
     saveRequest: (state, action) => {
-      const { collectionUid, itemUid, savedDraft } = action.payload;
+      const { collectionUid, itemUid, savedDraft, savedAutoStrippedFileContentTypes } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        saveItemDraft(state, collection.uid, findItemInCollection(collection, itemUid), savedDraft);
+        saveItemDraft(
+          state,
+          collection.uid,
+          findItemInCollection(collection, itemUid),
+          savedDraft,
+          savedAutoStrippedFileContentTypes
+        );
       }
     },
     saveRequests: (state, action) => {
@@ -1121,10 +1161,16 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        const savedDraftsByItemUid = new Map(savedDrafts.map(({ itemUid, savedDraft }) => [itemUid, savedDraft]));
+        const savedDraftsByItemUid = new Map(
+          savedDrafts.map(({ itemUid, savedDraft, savedAutoStrippedFileContentTypes }) => [
+            itemUid,
+            { savedDraft, savedAutoStrippedFileContentTypes }
+          ])
+        );
         flattenItems(collection.items).forEach((item) => {
           if (savedDraftsByItemUid.has(item.uid)) {
-            saveItemDraft(state, collection.uid, item, savedDraftsByItemUid.get(item.uid));
+            const { savedDraft, savedAutoStrippedFileContentTypes } = savedDraftsByItemUid.get(item.uid);
+            saveItemDraft(state, collection.uid, item, savedDraft, savedAutoStrippedFileContentTypes);
           }
         });
       }

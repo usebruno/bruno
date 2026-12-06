@@ -8,6 +8,7 @@ const {
   updateItemSettings,
   updateFile,
   saveRequest,
+  saveRequests,
   deleteRequestDraft,
   wsResponseReceived,
   toggleSidebarSelection,
@@ -616,5 +617,105 @@ describe('fileContentTypeCharset setting in updateFile and updateItemSettings', 
       })
     );
     expect(finalReenable.collections[0].items[0].draft.request.body.file[0].contentType).toBe('text/plain');
+  });
+
+  it('commits saved tracking snapshots even when draft tracking is cleared before saveRequest or saveRequests completes', () => {
+    const baseItem = {
+      uid: 'item1',
+      type: 'http-request',
+      settings: { encodeUrl: false, fileContentTypeCharset: true },
+      request: {
+        body: {
+          mode: 'file',
+          file: [
+            { uid: 'f1', filePath: '/tmp/data.csv', contentType: 'text/csv; charset=utf-8', selected: true }
+          ]
+        }
+      }
+    };
+
+    const disabled = reducer(
+      makeStateWith(baseItem),
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        settings: { encodeUrl: false, fileContentTypeCharset: false }
+      })
+    );
+    const savedDraft = JSON.parse(JSON.stringify(disabled.collections[0].items[0].draft));
+    const savedSnapshot = JSON.parse(JSON.stringify(disabled.autoStrippedFileContentTypes['col1:item1'].draft));
+
+    // Simulate user editing the row before async save completion prunes draft tracking.
+    const editedMidSave = reducer(
+      disabled,
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        param: { ...disabled.collections[0].items[0].draft.request.body.file[0], contentType: 'application/csv' }
+      })
+    );
+    expect(editedMidSave.autoStrippedFileContentTypes['col1:item1']).toBeUndefined();
+
+    // Test single saveRequest completion
+    const completedSingle = reducer(
+      editedMidSave,
+      saveRequest({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        savedDraft,
+        savedAutoStrippedFileContentTypes: savedSnapshot
+      })
+    );
+    // Active unedited custom draft stays untouched if toggled without discarding...
+    const reenabledWithoutDiscard = reducer(
+      completedSingle,
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        settings: { encodeUrl: false, fileContentTypeCharset: true }
+      })
+    );
+    expect(reenabledWithoutDiscard.collections[0].items[0].draft.request.body.file[0].contentType).toBe('application/csv');
+
+    // ...while discarding the newer edit restores saved tracking and allows re-enable to restore UTF-8 charset
+    const discardedSingle = reducer(completedSingle, deleteRequestDraft({ collectionUid: 'col1', itemUid: 'item1' }));
+    const reenabledAfterDiscardSingle = reducer(
+      discardedSingle,
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        settings: { encodeUrl: false, fileContentTypeCharset: true }
+      })
+    );
+    expect(reenabledAfterDiscardSingle.collections[0].items[0].draft.request.body.file[0].contentType).toBe(
+      'text/csv; charset=utf-8'
+    );
+
+    // Test bulk saveRequests completion
+    const completedBulk = reducer(
+      editedMidSave,
+      saveRequests({
+        collectionUid: 'col1',
+        savedDrafts: [
+          {
+            itemUid: 'item1',
+            savedDraft,
+            savedAutoStrippedFileContentTypes: savedSnapshot
+          }
+        ]
+      })
+    );
+    const discardedBulk = reducer(completedBulk, deleteRequestDraft({ collectionUid: 'col1', itemUid: 'item1' }));
+    const reenabledAfterDiscardBulk = reducer(
+      discardedBulk,
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        settings: { encodeUrl: false, fileContentTypeCharset: true }
+      })
+    );
+    expect(reenabledAfterDiscardBulk.collections[0].items[0].draft.request.body.file[0].contentType).toBe(
+      'text/csv; charset=utf-8'
+    );
   });
 });

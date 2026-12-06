@@ -62,6 +62,7 @@ import {
   updateActiveConnections,
   saveRequest as _saveRequest,
   saveRequests as _saveRequests,
+  getActiveAutoStrippedFileContentTypes,
   saveEnvironment as _saveEnvironment,
   saveEnvironmentExtends as _saveEnvironmentExtends,
   updateEnvironmentColor as _updateEnvironmentColor,
@@ -172,6 +173,9 @@ export const saveRequest = (itemUid, collectionUid, silent = false) => (dispatch
     }
 
     const savedDraft = findItemInCollection(collection, itemUid).draft;
+    const savedAutoStrippedFileContentTypes = cloneDeep(
+      getActiveAutoStrippedFileContentTypes(state.collections, collectionUid, itemUid)
+    );
     const itemToSave = transformRequestToSaveToFilesystem(item);
     const { ipcRenderer } = window;
 
@@ -186,7 +190,8 @@ export const saveRequest = (itemUid, collectionUid, silent = false) => (dispatch
           _saveRequest({
             itemUid,
             collectionUid,
-            savedDraft
+            savedDraft,
+            savedAutoStrippedFileContentTypes
           })
         );
       })
@@ -257,9 +262,14 @@ export const saveMultipleRequests = (items) => (dispatch, getState) => {
 
   return new Promise((resolve, reject) => {
     const itemsToSave = [];
+    const snapshotByItemKey = new Map();
     each(items, (item) => {
       const collection = findCollectionByUid(collections, item.collectionUid);
       if (collection) {
+        snapshotByItemKey.set(
+          `${item.collectionUid}:${item.uid}`,
+          cloneDeep(getActiveAutoStrippedFileContentTypes(state.collections, item.collectionUid, item.uid))
+        );
         const itemToSave = transformRequestToSaveToFilesystem(item);
         const validatedItem = itemSchema.validateSync(itemToSave);
         if (validatedItem) {
@@ -282,7 +292,11 @@ export const saveMultipleRequests = (items) => (dispatch, getState) => {
           if (!savedDraftsByCollection.has(item.collectionUid)) {
             savedDraftsByCollection.set(item.collectionUid, []);
           }
-          savedDraftsByCollection.get(item.collectionUid).push({ itemUid: item.uid, savedDraft: item.draft });
+          savedDraftsByCollection.get(item.collectionUid).push({
+            itemUid: item.uid,
+            savedDraft: item.draft,
+            savedAutoStrippedFileContentTypes: snapshotByItemKey.get(`${item.collectionUid}:${item.uid}`) ?? null
+          });
         });
         savedDraftsByCollection.forEach((savedDrafts, collectionUid) => {
           dispatch(_saveRequests({ collectionUid, savedDrafts }));
