@@ -209,6 +209,11 @@ const builder = async (yargs) => {
       type: 'boolean',
       description: 'Only run requests that have a test or active assertion'
     })
+    .option('failures-only', {
+      type: 'boolean',
+      default: false,
+      description: 'Hide passing assertion and test details in terminal output; keep full reports and summary'
+    })
     .option('bail', {
       type: 'boolean',
       description: 'Stop execution after a failure of a request, test, or assertion'
@@ -360,6 +365,7 @@ const handler = async function (argv) {
       cacheModules: cacheModulesFlag,
       experimentalCacheModules,
       testsOnly,
+      failuresOnly,
       bail,
       reporterSkipAllHeaders,
       reporterSkipHeaders,
@@ -637,6 +643,7 @@ const handler = async function (argv) {
     }
 
     const options = getOptions();
+    options['failuresOnly'] = failuresOnly === true;
     if (bail) {
       options['bail'] = true;
     }
