@@ -101,6 +101,54 @@ describe('Select scrolling while open', () => {
     expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('stays open with fitToSpace on a scroll over the padding around the list', () => {
+    Dropdown.mockImplementation(({ icon, children, onCreate }) => (
+      <>
+        {icon}
+        <div ref={(popper) => popper && onCreate?.({ popper })}>
+          <span data-testid="popper-padding" />
+          {children}
+        </div>
+      </>
+    ));
+    renderSelect({ fitToSpace: true });
+    openSelect();
+
+    fireEvent.wheel(screen.getByTestId('popper-padding'));
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('closes with fitToSpace even when the scrolled element stops the event from bubbling', () => {
+    const outside = document.createElement('div');
+    outside.addEventListener('wheel', (event) => event.stopPropagation());
+    document.body.appendChild(outside);
+    renderSelect({ fitToSpace: true });
+    openSelect();
+
+    fireEvent.wheel(outside);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'false');
+    outside.remove();
+  });
+
+  it('stops listening for scrolls once the list closes', () => {
+    const add = jest.spyOn(document, 'addEventListener');
+    const remove = jest.spyOn(document, 'removeEventListener');
+    renderSelect({ fitToSpace: true });
+    openSelect();
+    const added = add.mock.calls.filter(([type]) => type === 'wheel' || type === 'touchmove');
+
+    fireEvent.click(screen.getByRole('combobox'));
+
+    expect(added).toHaveLength(2);
+    added.forEach(([type, listener, options]) => {
+      expect(remove).toHaveBeenCalledWith(type, listener, options);
+    });
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
   it('stays open on a scroll outside the list without fitToSpace', () => {
     renderSelect();
     openSelect();

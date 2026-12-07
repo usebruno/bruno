@@ -473,7 +473,7 @@ test.describe('Git page', () => {
     try {
       const page = await waitForReadyPage(app);
       const gitPage = buildGitPageLocators(page);
-      await setWindowContentSize(app, page, VERY_SHORT_WINDOW);
+      await setWindowContentSize(app, page, ROOM_BELOW_WINDOW);
       await openGitPage(page);
       await gitPage.urlInput().fill(server.url);
       await expect(gitPage.branchSelect()).toContainText('main');
