@@ -1,0 +1,42 @@
+info:
+  name: Parallel requests multiplex on one session
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        var started = Date.now();
+        var urls = [];
+        for (var i = 0; i < 10; i++) urls.push(bru.interpolate("{{dual}}/delay/400?i=" + i));
+        var results = await Promise.all(urls.map(function (u) { return bru.sendRequest({ method: "GET", url: u }); }));
+        bru.setVar("parallelElapsed", Date.now() - started);
+        bru.setVar("parallelConnIds", JSON.stringify(results.map(function (r) { return r.headers["x-connection-id"]; })));
+        bru.setVar("parallelProtocols", JSON.stringify(results.map(function (r) { return r.data.protocol; })));
+    - type: tests
+      code: |-
+        var ids = JSON.parse(bru.getVar("parallelConnIds") || "[]");
+        var protos = JSON.parse(bru.getVar("parallelProtocols") || "[]");
+        test("10 responses", function () { expect(ids.length).to.equal(10); });
+        test("ran concurrently (< 2500 ms total)", function () { expect(Number(bru.getVar("parallelElapsed"))).to.be.below(2500); });
+        test("scripted requests use HTTP/" + bru.getEnvVar("expectDual") + " (mode=" + bru.getEnvVar("mode") + ")", function () {
+          protos.forEach(function (p) { expect(p).to.equal(bru.getEnvVar("expectDual")); });
+        });
+        test("h2: one session for all 10", function () {
+          if (protos[0] !== "2.0") return;
+          var unique = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+          expect(unique.length, "connection ids: " + JSON.stringify(ids)).to.equal(1);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

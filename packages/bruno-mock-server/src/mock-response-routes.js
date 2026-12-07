@@ -37,6 +37,10 @@ const buildRouteMapFromMockResponses = ({ mockServerUid, workspacePath }) => {
   }
 
   for (const mockResponse of responses) {
+    if (mockResponse.raw !== undefined) {
+      continue;
+    }
+
     const method = (mockResponse.request?.method || 'GET').toUpperCase();
     const routePath = extractRoutePath(mockResponse.request?.url);
 

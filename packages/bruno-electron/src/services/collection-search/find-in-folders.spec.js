@@ -55,6 +55,17 @@ describe('findCollectionsInFolders', () => {
     importableFiles
   });
 
+  const makeWorkspace = (collectionEntries, ...segments) => {
+    const folderPath = makeFolder(...segments);
+    const collections = collectionEntries.map(({ name, path: collectionPath, remote }) =>
+      `  - name: ${name}\n    path: ${JSON.stringify(collectionPath)}${remote ? `\n    remote: ${remote}` : ''}`);
+    fs.writeFileSync(
+      path.join(folderPath, 'workspace.yml'),
+      `opencollection: 1.0.0\ninfo:\n  name: Petstore\n  type: workspace\ncollections:${collections.length > 0 ? `\n${collections.join('\n')}` : ' []'}\n`
+    );
+    return folderPath;
+  };
+
   it('reports a picked collection with the name from its config', async () => {
     const bru = makeBruCollection('Payments', 'payments');
     const yml = makeYmlCollection('Orders', 'orders');
@@ -192,6 +203,92 @@ describe('findCollectionsInFolders', () => {
         { path: path.join(exports, 'Orders.postman_collection.json'), name: 'Orders.postman_collection.json', format: 'postman' }
       ])
     ]);
+  });
+
+  describe('a picked Bruno workspace', () => {
+    it('lists the collections inside its folder like any folder, whatever its workspace.yml names', async () => {
+      const outside = makeYmlCollection('Auth', 'shared', 'auth');
+      const workspace = makeWorkspace([
+        { name: 'Orders', path: 'collections/orders' },
+        { name: 'Auth', path: outside },
+        { name: 'Gone', path: 'collections/gone' },
+        { name: 'Remote', path: 'collections/remote', remote: 'https://example.com/remote.git' }
+      ], 'petstore');
+      const orders = makeYmlCollection('Orders', 'petstore', 'collections', 'orders');
+      const billingCopy = makeYmlCollection('Billing copy', 'petstore', 'old', 'billing-copy');
+
+      const result = await findCollectionsInFolders([workspace]);
+
+      expect(result.folders).toEqual([folderSummary(workspace, 'workspace', expect.arrayContaining([orders, billingCopy]))]);
+      expect(result.folders[0].collectionPaths).toHaveLength(2);
+      expect(result.collections).toEqual(expect.arrayContaining([{ path: orders, name: 'Orders' }, { path: billingCopy, name: 'Billing copy' }]));
+      expect(result.collections).toHaveLength(2);
+    });
+
+    it('reports a collection inside it whose config cannot be read as one that cannot be opened', async () => {
+      const workspace = makeWorkspace([{ name: 'Broken', path: 'collections/broken' }], 'petstore');
+      const broken = makeBrokenCollection('petstore', 'collections', 'broken');
+
+      const result = await findCollectionsInFolders([workspace]);
+
+      expect(result.folders).toEqual([folderSummary(workspace, 'workspace')]);
+      expect(result.brokenCollectionPaths).toEqual([broken]);
+    });
+
+    it('does not look for importable files in a workspace', async () => {
+      const workspace = makeWorkspace([], 'petstore');
+      fs.writeFileSync(path.join(workspace, 'openapi.yaml'), 'openapi: 3.0.0\n');
+
+      const result = await findCollectionsInFolders([workspace]);
+
+      expect(result.folders).toEqual([folderSummary(workspace, 'workspace')]);
+    });
+
+    it('reports a workspace that is a collection too as a workspace that holds that collection', async () => {
+      const workspace = makeWorkspace([], 'petstore');
+      makeBruCollection('Petstore', 'petstore');
+
+      const result = await findCollectionsInFolders([workspace]);
+
+      expect(result.folders).toEqual([folderSummary(workspace, 'workspace', [workspace])]);
+      expect(result.collections).toEqual([{ path: workspace, name: 'Petstore' }]);
+    });
+
+    it('searches a folder whose workspace.yml belongs to another tool like any folder', async () => {
+      const folderPath = makeFolder('build');
+      fs.writeFileSync(path.join(folderPath, 'workspace.yml'), 'name: build\nsteps: []\n');
+      const collection = makeBruCollection('Api', 'build', 'api');
+
+      const result = await findCollectionsInFolders([folderPath]);
+
+      expect(result.folders).toEqual([folderSummary(folderPath, 'folder', [collection])]);
+    });
+
+    it('reports each workspace among several picked folders with the collections inside it', async () => {
+      const workspace = makeWorkspace([], 'petstore');
+      const inside = makeYmlCollection('Orders', 'petstore', 'collections', 'orders');
+      const emptyWorkspace = makeWorkspace([], 'team');
+      const collection = makeBruCollection('Api', 'api');
+
+      const result = await findCollectionsInFolders([workspace, emptyWorkspace, collection]);
+
+      expect(result.folders).toEqual([
+        folderSummary(workspace, 'workspace', [inside]),
+        folderSummary(emptyWorkspace, 'workspace'),
+        folderSummary(collection, 'collection', [collection])
+      ]);
+    });
+
+    (canMakePipes ? it : it.skip)('does not wait on a named pipe or a link to one in place of workspace.yml', async () => {
+      const pipeFolder = makeFolder('pipe');
+      execFileSync('mkfifo', [path.join(pipeFolder, 'workspace.yml')]);
+      const linkFolder = makeFolder('link');
+      fs.symlinkSync(path.join(pipeFolder, 'workspace.yml'), path.join(linkFolder, 'workspace.yml'));
+
+      const result = await findCollectionsInFolders([pipeFolder, linkFolder]);
+
+      expect(result.folders).toEqual([folderSummary(pipeFolder, 'folder'), folderSummary(linkFolder, 'folder')]);
+    });
   });
 
   it('does not look for importable files when several folders are picked', async () => {

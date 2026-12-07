@@ -5,12 +5,14 @@ import { formatIpcError } from 'utils/common/error';
 import { callIpc } from 'utils/common/ipc';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import { selectCollections } from 'src/selectors/collections';
-import { savePreferences, updatePreferences } from 'providers/ReduxStore/slices/app';
+import { updatePreferences } from 'providers/ReduxStore/slices/app';
 import { browseDirectories, browseDirectory, mountCollection, openMultipleCollections } from 'providers/ReduxStore/slices/collections/actions';
 import { expandCollection } from 'providers/ReduxStore/slices/collections';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openWorkspaceAtPath } from 'providers/ReduxStore/slices/workspaces/actions';
 import {
   showOpenCollectionModal,
+  homePathLoaded,
   showOpenCollectionPage,
   hideOpenCollectionModal,
   folderPickStarted,
@@ -21,6 +23,7 @@ import {
   folderResultCleared,
   importLoadStarted,
   importLoadEnded,
+  importRequested,
   collectionsOpeningStarted,
   collectionsOpeningEnded,
   recentsLoadStarted,
@@ -31,10 +34,10 @@ import {
   myComputerScanFailed,
   myComputerCollectionsGone
 } from './index';
-import { selectAutoOpenFolderPicker, selectOpenCollectionPathKeys } from './selectors';
+import { selectOpenCollectionPathKeys } from './selectors';
 import { countOf, getFolderSearchOutcome } from './folder-results';
 import { getFolderName, toPathKey } from './collection-paths';
-import { readImportableFile, readImportFiles, readImportUrl } from 'utils/importers/import-sources';
+import { readImportableFiles, readImportFiles, readImportText } from 'utils/importers/import-sources';
 
 const getSearchLabel = (folderPaths) =>
   folderPaths.length === 1 ? getFolderName(folderPaths[0]) : `${folderPaths.length} folders`;
@@ -118,6 +121,25 @@ export const openCollectionsFromModal = (collectionPaths) => async (dispatch, ge
   }
 };
 
+export const openWorkspaceFromModal = (workspacePath) => async (dispatch, getState) => {
+  if (getState().openCollectionModal.openingId) {
+    return;
+  }
+  const openingId = uuid();
+  dispatch(collectionsOpeningStarted(openingId));
+
+  try {
+    await dispatch(openWorkspaceAtPath(workspacePath));
+  } catch (error) {
+    dispatch(collectionsOpeningEnded(openingId));
+    toast.error(formatIpcError(error) || 'Could not open the workspace');
+    return;
+  }
+
+  dispatch(collectionsOpeningEnded(openingId));
+  dispatch(closeOpenCollectionModal());
+};
+
 export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) => async (dispatch, getState) => {
   const { searchId: runningSearchId } = getState().openCollectionModal.chooseFolder;
   if (runningSearchId) {
@@ -158,6 +180,9 @@ export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) => a
   } else if (outcome.type === 'switch') {
     toast.success(`${outcome.name} is already open`);
     dispatch(switchToCollection(outcome.path));
+  } else if (outcome.type === 'import') {
+    dispatch(showOpenCollectionPage(OPEN_COLLECTION_PAGE.IMPORT));
+    dispatch(importRequested({ files: outcome.files }));
   } else {
     toast.success('Those collections are already open');
     dispatch(closeOpenCollectionModal());
@@ -181,6 +206,10 @@ const loadImportData = (read) => async (dispatch, getState) => {
     const importData = await read();
     if (isCurrentLoad()) {
       dispatch(importLoadEnded());
+      const skippedFileNames = importData.skippedFileNames ?? [];
+      if (skippedFileNames.length > 0) {
+        toast(`${skippedFileNames.join(', ')} ${skippedFileNames.length === 1 ? 'isn’t a valid collection, so it was' : 'aren’t valid collections, so they were'} skipped.`);
+      }
       return importData;
     }
   } catch (error) {
@@ -192,20 +221,13 @@ const loadImportData = (read) => async (dispatch, getState) => {
   return null;
 };
 
-export const loadImportFiles = (files) => async (dispatch) => {
-  const importData = await dispatch(loadImportData(() => readImportFiles(files)));
-  const skippedFileNames = importData?.skippedFileNames ?? [];
-  if (skippedFileNames.length > 0) {
-    toast(`${skippedFileNames.join(', ')} ${skippedFileNames.length === 1 ? 'isn’t a valid collection, so it was' : 'aren’t valid collections, so they were'} skipped.`);
-  }
-  return importData;
-};
+export const loadImportFiles = (files) => loadImportData(() => readImportFiles(files));
 
-export const loadImportUrl = (url) => loadImportData(() => readImportUrl(url));
+export const loadImportText = (text) => loadImportData(() => readImportText(text));
 
-export const loadImportableFile = (file) => (dispatch) => {
+export const loadImportableFiles = (files) => (dispatch) => {
   dispatch(showOpenCollectionPage(OPEN_COLLECTION_PAGE.IMPORT));
-  return dispatch(loadImportData(() => readImportableFile(file)));
+  return dispatch(loadImportData(() => readImportableFiles(files)));
 };
 
 export const openDroppedItems = ({ folderPaths, hasFolders, files }) => async (dispatch, getState) => {
@@ -249,14 +271,6 @@ export const pickCollectionFolders = () => async (dispatch, getState) => {
     return;
   }
   await dispatch(findCollectionsInFolders(folderPaths));
-};
-
-export const saveAutoOpenFolderPicker = (enabled) => (dispatch, getState) => {
-  const { preferences } = getState().app;
-  const updated = { ...preferences, openCollection: { ...preferences.openCollection, autoOpenFolderPicker: enabled } };
-  return dispatch(savePreferences(updated)).catch(() => {
-    toast.error('Failed to save preferences');
-  });
 };
 
 export const loadRecentCollections = () => async (dispatch) => {
@@ -360,27 +374,32 @@ export const addFolderResultToSearch = () => async (dispatch, getState) => {
   }
 };
 
-export const openCollectionModal = (page) => (dispatch, getState) => {
-  const { isOpen, openingId, chooseFolder, myComputer } = getState().openCollectionModal;
+const loadHomePath = () => async (dispatch) => {
+  try {
+    const homePath = await callIpc('renderer:get-home-path');
+    if (homePath) {
+      dispatch(homePathLoaded(homePath));
+    }
+  } catch (error) {}
+};
+
+export const openCollectionModal = (page, { pickFolders = false } = {}) => (dispatch, getState) => {
+  const { isOpen, chooseFolder, myComputer, homePath } = getState().openCollectionModal;
   const isFirstMyComputerVisit = page === OPEN_COLLECTION_PAGE.MY_COMPUTER && myComputer.status === 'idle';
   if (page !== OPEN_COLLECTION_PAGE.CHOOSE_FOLDER && chooseFolder.searchId) {
     dispatch(cancelCollectionSearch());
   }
   dispatch(isOpen ? showOpenCollectionPage(page) : showOpenCollectionModal(page));
+  if (!homePath) {
+    dispatch(loadHomePath());
+  }
   if (!isOpen || page === OPEN_COLLECTION_PAGE.RECENTS || isFirstMyComputerVisit) {
     dispatch(loadRecentCollections());
   }
   if (isFirstMyComputerVisit) {
     dispatch(scanMyComputer());
   }
-
-  if (page !== OPEN_COLLECTION_PAGE.CHOOSE_FOLDER || openingId) {
-    return;
-  }
-  if (chooseFolder.result) {
-    dispatch(folderResultCleared());
-  }
-  if (selectAutoOpenFolderPicker(getState())) {
+  if (pickFolders && page === OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) {
     dispatch(pickCollectionFolders());
   }
 };
