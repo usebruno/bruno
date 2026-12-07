@@ -2153,13 +2153,6 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           });
         }
 
-        const handleOAuth2Response = (response) => {
-          if (response.error && !response.debugInfo) {
-            throw new Error(response.error);
-          }
-          return response;
-        };
-
         switch (grantType) {
           case 'authorization_code':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2169,7 +2162,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'client_credentials':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2179,7 +2172,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'password':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2189,7 +2182,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'implicit':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2197,7 +2190,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               request: requestCopy,
               collectionUid,
               forceFetch: true
-            }).then(handleOAuth2Response);
+            });
 
           default:
             return {
@@ -2210,7 +2203,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
       }
     } catch (error) {
-      return Promise.reject(error);
+      return { error: error.message, debugInfo: error.debugInfo };
     }
   });
 
@@ -2413,7 +2406,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname }) => {
+  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname }) => {
     let tempDirectoryPath = null;
     try {
       // Ensure the transient base directory exists
@@ -2440,7 +2433,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         || (filesCount > MAX_COLLECTION_FILES_COUNT)
         || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
 
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null });
+    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
 
     // Add watcher for transient directory
     watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);

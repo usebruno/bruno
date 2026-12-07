@@ -349,7 +349,7 @@ const buildRequestContext = (req, pathParams = {}) => {
   };
 };
 
-const evaluateResponseCandidates = (candidates, context) => {
+const evaluateCandidateEntries = (entries) => {
   const trace = {
     candidates: [],
     selectedResponseUid: null,
@@ -358,12 +358,12 @@ const evaluateResponseCandidates = (candidates, context) => {
     failureReason: null
   };
 
-  if (!candidates?.length) {
+  if (!entries.length) {
     trace.failureReason = 'no_route';
     return { selected: null, trace };
   }
 
-  const evaluated = candidates.map((candidate) => {
+  const evaluated = entries.map(({ candidate, context }) => {
     const ruleEval = evaluateRulesDetail(candidate.rules, context);
     return {
       candidate,
@@ -401,6 +401,19 @@ const evaluateResponseCandidates = (candidates, context) => {
   return { selected: null, trace };
 };
 
+const evaluateResponseCandidates = (candidates, context) => (
+  evaluateCandidateEntries((candidates || []).map((candidate) => ({ candidate, context })))
+);
+
+// Routes of one shape (/users/:id and /users/:userId) are the same endpoint, so their
+// responses compete together, each evaluated against its own route's param names.
+const evaluateRouteMatches = (routeMatches, req) => evaluateCandidateEntries(
+  routeMatches.flatMap(({ examples, params }) => {
+    const context = buildRequestContext(req, params);
+    return examples.map((candidate) => ({ candidate, context }));
+  })
+);
+
 const selectMatchingResponse = (candidates, context) => (
   evaluateResponseCandidates(candidates, context).selected
 );
@@ -411,6 +424,7 @@ module.exports = {
   evaluateCondition,
   evaluateConditionDetail,
   evaluateResponseCandidates,
+  evaluateRouteMatches,
   evaluateRulesDetail,
   getJsonPathValue,
   matchesRules,

@@ -7,10 +7,9 @@ import { IconCaretDown, IconTrash } from '@tabler/icons';
 import Portal from 'components/Portal';
 import Modal from 'components/Modal';
 import Button from 'ui/Button';
-import { normalizePath } from 'utils/common/path';
 import { areItemsLoading, getWorkspaceCollections } from 'utils/collections';
 import useWorkspaceApiSpecs from 'hooks/useWorkspaceApiSpecs';
-import { getSpecLabel } from 'utils/api-specs';
+import { findApiSpecByPathname, getSpecLabel } from 'utils/api-specs';
 import { mountCollection } from 'providers/ReduxStore/slices/collections/actions';
 import {
   generateMockResponsesFromSpec,
@@ -38,56 +37,25 @@ import {
   toMockServerDelayInputValue,
   blockMockServerDelayKeys
 } from 'utils/mock-server/mock-server-instances';
+import SpecSourceField from './SpecSourceField';
 
-const resolveSelectedSpecUid = (editingInstance, apiSpecs) => {
-  if (!editingInstance?.specPath) {
-    return '';
+// A selected spec that is not loaded stays listed by filename: a just-browsed file before
+// its watcher event arrives, or a linked spec that is no longer in this workspace.
+const buildSpecSelectOptions = (workspaceSpecs, selectedSpecPath) => {
+  const options = workspaceSpecs.map((spec) => ({ name: getSpecLabel(spec), pathname: spec.pathname }));
+
+  if (selectedSpecPath && !findApiSpecByPathname(workspaceSpecs, selectedSpecPath)) {
+    options.push({ name: selectedSpecPath.split(/[\\/]/).pop(), pathname: selectedSpecPath });
   }
 
-  const matchingSpec = apiSpecs.find(
-    (spec) => normalizePath(spec.pathname) === normalizePath(editingInstance.specPath)
-  );
-  return matchingSpec?.uid || '';
+  return options.sort((a, b) => a.name.localeCompare(b.name));
 };
 
-const toSpecOption = (spec) => ({
-  uid: spec.uid,
-  name: getSpecLabel(spec),
-  pathname: spec.pathname
-});
-
-const buildSpecSelectOptions = (workspaceSpecs, editingInstance = null) => {
-  const optionsByUid = new Map(
-    workspaceSpecs.map((spec) => [spec.uid, toSpecOption(spec)])
-  );
-
-  const selectedSpecUid = resolveSelectedSpecUid(editingInstance, workspaceSpecs);
-  if (!selectedSpecUid && editingInstance?.specPath) {
-    optionsByUid.set(editingInstance.specPath, {
-      uid: editingInstance.specPath,
-      name: editingInstance.specPath.split(/[\\/]/).pop(),
-      pathname: editingInstance.specPath
-    });
-  }
-
-  return Array.from(optionsByUid.values()).sort((a, b) => a.name.localeCompare(b.name));
-};
-
-const resolveSpecPath = (specUid, apiSpecs, editingInstance = null) => {
-  const loadedSpec = apiSpecs.find((spec) => spec.uid === specUid);
-  if (loadedSpec) {
-    return loadedSpec.pathname;
-  }
-
-  if (editingInstance?.specPath && (
-    editingInstance.specPath === specUid
-    || normalizePath(editingInstance.specPath) === normalizePath(specUid)
-  )) {
-    return editingInstance.specPath;
-  }
-
-  return null;
-};
+// Selects the loaded spec's own pathname, so a stored path that differs only in
+// normalization or case (Windows) still matches its option.
+const resolveSpecPath = (specPath, workspaceSpecs) => (
+  findApiSpecByPathname(workspaceSpecs, specPath)?.pathname || specPath || ''
+);
 
 const buildCollectionSelectOptions = (workspaceCollections, collections, editingInstance = null) => {
   const optionsByUid = new Map(
@@ -175,7 +143,6 @@ const CreateMockServerModal = ({
   // when collections/specs finish loading after the modal opens.
   const [suggestedPort, setSuggestedPort] = useState(editingInstance?.port || DEFAULT_MOCK_SERVER_PORT);
   const collections = useSelector((state) => state.collections.collections);
-  const apiSpecs = useSelector((state) => state.apiSpec.apiSpecs);
   const { workspaces, activeWorkspaceUid } = useSelector((state) => ({
     workspaces: state.workspaces.workspaces,
     activeWorkspaceUid: state.workspaces.activeWorkspaceUid
@@ -190,10 +157,6 @@ const CreateMockServerModal = ({
 
   const workspaceApiSpecs = useWorkspaceApiSpecs();
 
-  const specSelectOptions = useMemo(() => (
-    buildSpecSelectOptions(workspaceApiSpecs, editingInstance)
-  ), [workspaceApiSpecs, editingInstance]);
-
   const collectionSelectOptions = useMemo(() => (
     buildCollectionSelectOptions(workspaceCollections, collections, editingInstance)
   ), [workspaceCollections, collections, editingInstance]);
@@ -206,14 +169,12 @@ const CreateMockServerModal = ({
 
   const configuredInstances = useSelector((state) => getMockServerInstances(state), shallowEqual);
   const hasCollectionOptions = collectionSelectOptions.length > 0;
-  const hasSpecOptions = specSelectOptions.length > 0;
-  const defaultSpecUid = defaultApiSpecUid && specSelectOptions.some((option) => option.uid === defaultApiSpecUid)
-    ? defaultApiSpecUid
-    : '';
+  const hasSpecOptions = workspaceApiSpecs.length > 0;
+  const defaultSpecPath = workspaceApiSpecs.find((spec) => spec.uid === defaultApiSpecUid)?.pathname || '';
   const initialCollectionUid = editingInstance?.collectionUid || defaultCollection?.uid || '';
-  const initialSpecUid = editingInstance
-    ? (resolveSelectedSpecUid(editingInstance, workspaceApiSpecs) || editingInstance.specPath || '')
-    : defaultSpecUid;
+  const initialSpecPath = editingInstance
+    ? resolveSpecPath(editingInstance.specPath, workspaceApiSpecs)
+    : defaultSpecPath;
 
   const initialSourceType = (() => {
     if (editingInstance) {
@@ -224,7 +185,7 @@ const CreateMockServerModal = ({
     if (defaultCollection) {
       return 'collection';
     }
-    if (defaultSourceType === 'spec' && hasSpecOptions) {
+    if (defaultSourceType === 'spec') {
       return 'spec';
     }
     if (hasCollectionOptions) {
@@ -260,9 +221,9 @@ const CreateMockServerModal = ({
       then: (schema) => schema.required('Collection is required'),
       otherwise: (schema) => schema.notRequired()
     }),
-    specUid: Yup.string().when('sourceType', {
+    specPath: Yup.string().when('sourceType', {
       is: 'spec',
-      then: (schema) => schema.required('API spec is required'),
+      then: (schema) => schema.required('Select an API spec or browse for one'),
       otherwise: (schema) => schema.notRequired()
     }),
     port: Yup.mixed().test('port-range', function (value) {
@@ -288,7 +249,7 @@ const CreateMockServerModal = ({
       name: editingInstance?.name || '',
       sourceType: initialSourceType,
       collectionUid: initialCollectionUid,
-      specUid: initialSpecUid,
+      specPath: initialSpecPath,
       port: editingInstance?.port || suggestedPort,
       globalDelay: editingInstance?.globalDelay || 0,
       syncOnCreate: !editingInstance
@@ -336,7 +297,7 @@ const CreateMockServerModal = ({
       }
 
       const specPath = resolvedSourceType === 'spec'
-        ? resolveSpecPath(values.specUid, apiSpecs, editingInstance)
+        ? resolveSpecPath(values.specPath, workspaceApiSpecs)
         : null;
       const collectionPathname = selectedCollection?.pathname || null;
 
@@ -366,13 +327,13 @@ const CreateMockServerModal = ({
       if (resolvedSourceType === 'spec') {
         try {
           await dispatch(loadMockResponsesFromSpec({
-            workspacePath: resolveMockResponseLocation(instance, workspaces, activeWorkspace).workspacePath,
+            ...resolveMockResponseLocation(instance, workspaces, activeWorkspace),
             specPath,
             generateFromSchema: false
           })).unwrap();
         } catch (err) {
-          setFieldTouched('specUid', true, false);
-          setFieldError('specUid', err.message || 'The selected API spec is not valid');
+          setFieldTouched('specPath', true, false);
+          setFieldError('specPath', err.message || 'The selected API spec is not valid');
           return;
         }
       }
@@ -565,7 +526,6 @@ const CreateMockServerModal = ({
                 value="spec"
                 label="API Spec"
                 checked={formik.values.sourceType === 'spec'}
-                disabled={!hasSpecOptions}
                 onChange={formik.handleChange}
                 dataTestId="mock-server-source-spec"
                 onBlur={formik.handleBlur}
@@ -617,33 +577,14 @@ const CreateMockServerModal = ({
           ) : null}
 
           {formik.values.sourceType === 'spec' ? (
-            <div className="mt-4">
-              <label htmlFor="mock-server-spec" className="block font-medium">
-                API Spec
-              </label>
-              {hasSpecOptions ? (
-                <select
-                  id="mock-server-spec"
-                  name="specUid"
-                  className="textbox w-full mt-2"
-                  value={formik.values.specUid}
-                  onChange={(event) => {
-                    formik.setFieldValue('specUid', event.target.value, Boolean(formik.errors.specUid));
-                  }}
-                  data-testid="mock-server-spec-select"
-                >
-                  <option value="">Select an API spec</option>
-                  {specSelectOptions.map((spec) => (
-                    <option key={spec.uid} value={spec.uid}>{spec.name}</option>
-                  ))}
-                </select>
-              ) : (
-                <div className="text-xs mt-2 opacity-70">Open an API spec in this workspace to link it here.</div>
-              )}
-              {formik.touched.specUid && formik.errors.specUid ? (
-                <div className="text-red-500 mt-1">{formik.errors.specUid}</div>
-              ) : null}
-            </div>
+            <SpecSourceField
+              value={resolveSpecPath(formik.values.specPath, workspaceApiSpecs)}
+              options={buildSpecSelectOptions(workspaceApiSpecs, formik.values.specPath)}
+              error={formik.touched.specPath ? formik.errors.specPath : null}
+              onChange={(specPath) => {
+                formik.setFieldValue('specPath', specPath, Boolean(formik.errors.specPath));
+              }}
+            />
           ) : null}
 
           {formik.values.sourceType === 'manual' ? (
