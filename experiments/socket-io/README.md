@@ -27,3 +27,17 @@ Lifecycle cleanup now happens before terminal events are published, allowing imm
 4. Add Playwright integration tests, platform CI and documentation.
 
 Automatic reconnection is disabled. Outgoing events represent local emit calls; `sendWithAck` separately returns all acknowledgement arguments or rejects on failure. Incoming acknowledgement callbacks are removed from event data for future IPC serialization, and `expectsAck` indicates that the server requested one. Replying to server-initiated acknowledgements is not implemented. No claims of complete protocol or security compatibility are made. AI assistance was used significantly.
+
+## Standalone Electron demo
+
+The demo is a local-only desktop client, not a feature in Bruno's normal UI. It uses a context-isolated, sandboxed preload with explicit IPC channels and restricts connections to HTTP(S) loopback addresses without embedded credentials. It includes a connection form, event arguments, acknowledgements, a bounded event timeline, and window cleanup. No auth configuration is saved to disk.
+
+After installing the experiment dependencies, install the same Electron version used by Bruno and run:
+
+```sh
+npm install --workspaces=false --no-save --package-lock=false electron@43.8.4
+npm run demo --workspaces=false
+npm run test:desktop --workspaces=false
+```
+
+On a headless Linux host use `xvfb-run -a npm run test:desktop --workspaces=false`. The desktop smoke test starts a real local Socket.IO server and verifies the preload/IPC connection, named event, acknowledgement, rendered timeline and disconnect. CI adds separate Linux and Windows desktop smoke jobs; results are pending for this revision. The previous transport-only CI run passed both platforms: https://github.com/nikkkhil2935/bruno/actions/runs/47947251237 . Production request schema, collection persistence, proxy/TLS parity and integration with the main application still require architectural agreement.

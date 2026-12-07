@@ -33,3 +33,29 @@ jobs:
       - run: npm test --workspaces=false
       - run: npm install --workspaces=false --ignore-scripts --no-audit --no-fund
       - run: npm run test:integration --workspaces=false
+  desktop-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: experiments/socket-io
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm install --workspaces=false --ignore-scripts --no-audit --no-fund
+      - name: Install Electron for desktop smoke test
+        run: npm install --workspaces=false --no-save --package-lock=false --no-audit --no-fund electron@43.8.4
+      - name: Linux desktop smoke test
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:desktop --workspaces=false
+      - name: Windows desktop smoke test
+        if: runner.os == 'Windows'
+        run: npm run test:desktop --workspaces=false

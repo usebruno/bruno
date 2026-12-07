@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test socket-io-client.test.mjs",
-    "test:integration": "node --test socket-io-client.integration.mjs"
+    "test": "node --test socket-io-client.test.mjs demo-ipc.test.mjs",
+    "test:integration": "node --test socket-io-client.integration.mjs",
+    "demo": "electron demo-main.mjs",
+    "test:desktop": "electron demo-main.mjs --smoke-test"
   },
   "devDependencies": {
     "socket.io": "4.8.4",
