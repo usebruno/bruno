@@ -5,7 +5,7 @@ export const buildAiChatLocators = (page: Page) => ({
   sidebar: () => page.getByTestId('ai-sidebar'),
   promptInput: () => page.getByTestId('ai-sidebar-prompt-input'),
   sendButton: () => page.getByTestId('ai-sidebar-send'),
-  assistantMessage: () => page.getByTestId('ai-sidebar-message-assistant')
+  assistantMessage: () => page.getByTestId('ai-sidebar-message')
 });
 
 export const openAiChatSidebar = async (page: Page) => {
