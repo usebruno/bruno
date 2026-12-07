@@ -60,7 +60,7 @@ const sameWidthModifier = {
  * @param {string} props.label - Label text displayed above the select
  * @param {string} props.description - Description text displayed below the label
  * @param {string} props.className - Additional CSS class for the wrapper
- * @param {boolean} props.fitToSpace - Opens the dropdown downward, past scrolling parents, and caps its height to the space left below the trigger in its clipping container (default: false)
+ * @param {boolean} props.fitToSpace - Opens the dropdown past scrolling parents, below the trigger or above it when there is less than 100px below and more room above, caps its height to that space in its clipping container, and closes it on a scroll outside the list (default: false)
  */
 const Select = ({
   data,
@@ -229,6 +229,25 @@ const Select = ({
       }
     }
   }, [isOpen, focusedIndex]);
+
+  useEffect(() => {
+    if (!isOpen || !fitToSpace) {
+      return;
+    }
+    const closeOnScrollOutside = (event) => {
+      const list = tippyRef.current?.popper || menuRef.current;
+      if (!list?.contains(event.target)) {
+        handleClose();
+      }
+    };
+    const options = { capture: true, passive: true };
+    document.addEventListener('wheel', closeOnScrollOutside, options);
+    document.addEventListener('touchmove', closeOnScrollOutside, options);
+    return () => {
+      document.removeEventListener('wheel', closeOnScrollOutside, options);
+      document.removeEventListener('touchmove', closeOnScrollOutside, options);
+    };
+  }, [isOpen, fitToSpace, handleClose]);
 
   const onDropdownCreate = useCallback((instance) => {
     tippyRef.current = instance;

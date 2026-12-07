@@ -17,6 +17,8 @@ export const buildGitPageLocators = (page: Page) => {
     locationInput: (): Locator => panel().getByLabel('Clone to location', { exact: true }),
     branchSelect: (): Locator => panel().getByTestId('clone-git-repository-branch-select'),
     branchList: (): Locator => panel().getByTestId('clone-git-repository-branch-select-listbox'),
+    branchOption: (name: string): Locator =>
+      panel().getByTestId('clone-git-repository-branch-select-listbox').getByRole('option', { name, exact: true }),
     inlineBody: (): Locator => panel().getByTestId('clone-git-inline-body'),
     inlineFooter: (): Locator => panel().getByTestId('clone-git-inline-footer'),
     confirmButton: (): Locator => panel().getByTestId('clone-git-inline-confirm'),
@@ -64,11 +66,22 @@ export const getBranchListPlacement = async (page: Page) => {
   const list = await gitPage.branchList().boundingBox();
   const dialog = await buildOpenCollectionModalLocators(page).root().boundingBox();
   return {
+    triggerTop: trigger.y,
     triggerBottom: trigger.y + trigger.height,
     listTop: list.y,
     listBottom: list.y + list.height,
+    listHeight: list.height,
+    dialogTop: dialog.y,
     dialogBottom: dialog.y + dialog.height
   };
+};
+
+export const scrollGitPageForm = async (page: Page, deltaY: number) => {
+  await test.step('Scroll the Git page form', async () => {
+    const urlBox = await buildGitPageLocators(page).urlInput().boundingBox();
+    await page.mouse.move(urlBox.x + urlBox.width / 2, urlBox.y + urlBox.height / 2);
+    await page.mouse.wheel(0, deltaY);
+  });
 };
 
 const isScrollable = (locator: Locator): Promise<boolean> =>

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import themes from 'themes/index';
 import Dropdown from 'components/Dropdown';
@@ -56,5 +56,57 @@ describe('Select popper options', () => {
     const { getByRole } = render(lastDropdownProps().children);
 
     expect(getByRole('listbox')).not.toHaveAttribute('data-testid');
+  });
+});
+
+describe('Select scrolling while open', () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = jest.fn();
+    Dropdown.mockImplementation(({ icon, children }) => (
+      <div>
+        {icon}
+        {children}
+      </div>
+    ));
+  });
+
+  afterEach(() => {
+    Dropdown.mockImplementation(() => null);
+    delete Element.prototype.scrollIntoView;
+  });
+
+  const openSelect = () => {
+    fireEvent.click(screen.getByRole('combobox'));
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
+  };
+
+  it.each([
+    ['wheel', (target) => fireEvent.wheel(target)],
+    ['touch swipe', (target) => fireEvent.touchMove(target)]
+  ])('closes with fitToSpace on a %s outside the list', (name, scroll) => {
+    renderSelect({ fitToSpace: true });
+    openSelect();
+
+    scroll(document.body);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('stays open with fitToSpace when the list itself is scrolled', () => {
+    renderSelect({ fitToSpace: true });
+    openSelect();
+
+    fireEvent.wheel(screen.getByRole('listbox'));
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('stays open on a scroll outside the list without fitToSpace', () => {
+    renderSelect();
+    openSelect();
+
+    fireEvent.wheel(document.body);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
   });
 });

@@ -7,7 +7,9 @@ const DEFAULT_OFFSET_DISTANCE = 10;
 export const getFittedMaxHeight = ({ available, max }) =>
   Math.max(0, Math.min(max, available, Math.max(MIN_LIST_HEIGHT, available - EDGE_GAP)));
 
-export const getAvailableListHeight = ({ spaceBelow, distance, chrome }) => Math.floor(spaceBelow) - distance - chrome;
+export const getAvailableListHeight = ({ space, distance, chrome }) => Math.floor(space) - distance - chrome;
+
+export const getListSide = ({ below, above }) => (below < MIN_LIST_HEIGHT && above > below ? 'top' : 'bottom');
 
 const getOffsetDistance = (state) => {
   const offset = state.orderedModifiers.find((modifier) => modifier.name === 'offset')?.options?.offset;
@@ -27,14 +29,22 @@ export const createFitToSpaceModifiers = (maxDropdownHeight) => [
         return;
       }
       const chrome = Math.max(0, state.rects.popper.height - listbox.offsetHeight);
-      const available = getAvailableListHeight({
-        spaceBelow: -overflow.bottom,
-        distance: getOffsetDistance(state),
-        chrome
-      });
-      const maxHeight = getFittedMaxHeight({ available, max: maxDropdownHeight });
+      const distance = getOffsetDistance(state);
+      const below = getAvailableListHeight({ space: -overflow.bottom, distance, chrome });
+      const above = getAvailableListHeight({ space: -overflow.top, distance, chrome });
+      const side = getListSide({ below, above });
+      const maxHeight = getFittedMaxHeight({ available: side === 'top' ? above : below, max: maxDropdownHeight });
       listbox.style.maxHeight = `${maxHeight}px`;
-      state.rects.popper.height = Math.min(state.rects.popper.height, maxHeight + chrome);
+
+      const [, alignment] = state.placement.split('-');
+      const placement = alignment ? `${side}-${alignment}` : side;
+      const height = Math.min(state.rects.popper.height, maxHeight + chrome);
+      // Popper places the list from its height and side, so a change runs the modifiers once more.
+      if (placement !== state.placement || height !== state.rects.popper.height) {
+        state.placement = placement;
+        state.rects.popper.height = height;
+        state.reset = true;
+      }
     }
   },
   { name: 'flip', enabled: false }

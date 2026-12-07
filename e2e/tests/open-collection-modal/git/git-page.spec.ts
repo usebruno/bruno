@@ -19,6 +19,7 @@ import {
   openGitPage,
   openBranchList,
   getBranchListPlacement,
+  scrollGitPageForm,
   isGitPagePanelScrollable,
   isInlineBodyScrollable,
   isCollectionListScrollable,
@@ -32,6 +33,8 @@ import {
 const initUserDataPath = path.join(__dirname, 'init-user-data');
 const COLLECTION_COUNT = 30;
 const SHORT_WINDOW = { width: 1000, height: 600 };
+const VERY_SHORT_WINDOW = { width: 1000, height: 450 };
+const ROOM_BELOW_WINDOW = { width: 1000, height: 700 };
 const OLD_MODAL_VISIBLE_ROWS = 8;
 const BRANCH_COUNT = 40;
 
@@ -379,7 +382,7 @@ test.describe('Git page', () => {
     }
   });
 
-  test('opens the branch list below its trigger and inside the modal in a short window', async ({ launchElectronApp, createTmpDir }) => {
+  test('opens the branch list below its trigger and inside the modal when there is room below', async ({ launchElectronApp, createTmpDir }) => {
     const repoPath = path.join(await createTmpDir('many-branches-repo'), 'many-branches');
     await createGitRepository(repoPath, [validCollectionEntry('only')]);
     for (let index = 1; index <= BRANCH_COUNT; index++) {
@@ -391,7 +394,7 @@ test.describe('Git page', () => {
     try {
       const page = await waitForReadyPage(app);
       const gitPage = buildGitPageLocators(page);
-      await setWindowContentSize(app, page, SHORT_WINDOW);
+      await setWindowContentSize(app, page, ROOM_BELOW_WINDOW);
       await openGitPage(page);
       await gitPage.urlInput().fill(server.url);
       await expect(gitPage.branchSelect()).toContainText('main');
@@ -422,6 +425,63 @@ test.describe('Git page', () => {
 
       await gitPage.urlInput().fill(server.url);
 
+      await expect(gitPage.branchSelect()).toContainText('main');
+    } finally {
+      await closeElectronApp(app);
+      server.close();
+    }
+  });
+
+  test('opens the branch list above its trigger when there is no room below', async ({ launchElectronApp, createTmpDir }) => {
+    const repoPath = path.join(await createTmpDir('upward-branches-repo'), 'upward-branches');
+    await createGitRepository(repoPath, [validCollectionEntry('only')]);
+    for (let index = 1; index <= BRANCH_COUNT; index++) {
+      runGit(repoPath, ['branch', `feature-${String(index).padStart(2, '0')}`]);
+    }
+    const server = await serveGitRepository({ sourceRepoPath: repoPath, servedRoot: await createTmpDir('git-http-root') });
+    const { app } = await launchWithCloneTarget(launchElectronApp, createTmpDir);
+
+    try {
+      const page = await waitForReadyPage(app);
+      const gitPage = buildGitPageLocators(page);
+      await setWindowContentSize(app, page, VERY_SHORT_WINDOW);
+      await openGitPage(page);
+      await gitPage.urlInput().fill(server.url);
+      await expect(gitPage.branchSelect()).toContainText('main');
+
+      await openBranchList(page);
+      const { triggerTop, listBottom, listTop, listHeight, dialogTop } = await getBranchListPlacement(page);
+
+      expect(listBottom).toBeLessThanOrEqual(triggerTop);
+      expect(listTop).toBeGreaterThanOrEqual(dialogTop);
+      expect(listHeight).toBeGreaterThanOrEqual(100);
+      await gitPage.branchOption('feature-01').click();
+      await expect(gitPage.branchSelect()).toContainText('feature-01');
+    } finally {
+      await closeElectronApp(app);
+      server.close();
+    }
+  });
+
+  test('closes an open branch list when the form is scrolled', async ({ launchElectronApp, createTmpDir }) => {
+    const repoPath = path.join(await createTmpDir('scroll-branches-repo'), 'scroll-branches');
+    await createGitRepository(repoPath, [validCollectionEntry('only')]);
+    runGit(repoPath, ['branch', 'feature-01']);
+    const server = await serveGitRepository({ sourceRepoPath: repoPath, servedRoot: await createTmpDir('git-http-root') });
+    const { app } = await launchWithCloneTarget(launchElectronApp, createTmpDir);
+
+    try {
+      const page = await waitForReadyPage(app);
+      const gitPage = buildGitPageLocators(page);
+      await setWindowContentSize(app, page, VERY_SHORT_WINDOW);
+      await openGitPage(page);
+      await gitPage.urlInput().fill(server.url);
+      await expect(gitPage.branchSelect()).toContainText('main');
+      await openBranchList(page);
+
+      await scrollGitPageForm(page, -200);
+
+      await expect(gitPage.branchList()).toBeHidden();
       await expect(gitPage.branchSelect()).toContainText('main');
     } finally {
       await closeElectronApp(app);
