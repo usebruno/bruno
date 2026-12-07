@@ -7,7 +7,7 @@ const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
-const { resolveMockServerPathname } = require('./mock-server-store');
+const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
 const { describeRunStateOwner, getRunState, listRunStates, removeRunState, writeRunState } = require('./mock-run-state');
 const DEFAULT_GATEWAY_PORT = 4000;
 
@@ -115,19 +115,44 @@ const isPortAvailable = (port) => new Promise((resolve) => {
   socket.once('error', () => finish(true));
 });
 
+const describeAlreadyRunning = (state) => (
+  `Mock server "${state.name}" is already running from ${describeRunStateOwner(state)} (pid ${state.pid}) on port ${state.port}.`
+);
+
+const describePortHolder = (state, port) => (
+  `Port ${port} is already used by mock server "${state.name}" running from ${describeRunStateOwner(state)} (pid ${state.pid}).`
+);
+
+const findPortHolder = async (port) => (
+  (await listRunStates()).find((state) => state.port === port && state.pid !== process.pid)
+);
+
+const describeSystemPortConflict = async (port, mockServerUid) => {
+  const holder = await findPortHolder(port);
+  if (!holder) {
+    return `Port ${port} is already in use on this system. It may be used by a bru mock run process or another app.`;
+  }
+  if (mockServerUid && getMockServerUid(holder.mockFile) === mockServerUid) {
+    return describeAlreadyRunning(holder);
+  }
+  return describePortHolder(holder, port);
+};
+
 const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPorts = [] } = {}) => {
   const normalizedPort = Number(port);
 
   if (!normalizedPort || normalizedPort < 1 || normalizedPort > 65535) {
-    return { available: false, reason: 'invalid' };
+    return { available: false, reason: 'invalid', message: 'Port must be between 1 and 65535.' };
   }
 
+  const usedInBrunoMessage = `Port ${normalizedPort} is already used by another mock server in Bruno.`;
+
   if (isPortUsedByMockServer(normalizedPort, mockServerUid)) {
-    return { available: false, reason: 'bruno' };
+    return { available: false, reason: 'bruno', message: usedInBrunoMessage };
   }
 
   if (additionalUsedPorts.some((usedPort) => Number(usedPort) === normalizedPort)) {
-    return { available: false, reason: 'bruno-config' };
+    return { available: false, reason: 'bruno-config', message: usedInBrunoMessage };
   }
 
   // Editing/saving settings for a running mock: the connect probe would see our own listener.
@@ -136,7 +161,7 @@ const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPo
   }
 
   if (!(await isPortAvailable(normalizedPort))) {
-    return { available: false, reason: 'system' };
+    return { available: false, reason: 'system', message: await describeSystemPortConflict(normalizedPort, mockServerUid) };
   }
 
   return { available: true, reason: null };
@@ -153,15 +178,7 @@ const assertIsolatedPortAvailable = async (requestedPort, mockServerUid) => {
   const result = await checkPortAvailable(port, { mockServerUid });
 
   if (!result.available) {
-    if (result.reason === 'bruno' || result.reason === 'bruno-config') {
-      throw createPortInUseError(`Port ${port} is already used by another mock server in Bruno.`);
-    }
-
-    if (result.reason === 'system') {
-      throw createPortInUseError(`Port ${port} is already in use on this system. It may be used by a bru mock run process or another app.`);
-    }
-
-    throw new Error(`Port ${port} is not available.`);
+    throw result.reason === 'invalid' ? new Error(result.message) : createPortInUseError(result.message);
   }
 
   return port;
@@ -632,7 +649,7 @@ const findMockFile = (workspacePath, mockServerUid) => {
 const assertNotRunningElsewhere = async (mockFile, serverName) => {
   const running = await getRunState(mockFile);
   if (running && running.pid !== process.pid) {
-    const error = new Error(`Mock server "${serverName}" is already running from ${describeRunStateOwner(running)} (pid ${running.pid}) on port ${running.port}.`);
+    const error = new Error(describeAlreadyRunning({ ...running, name: running.name || serverName }));
     error.code = 'ALREADY_RUNNING';
     throw error;
   }
@@ -643,9 +660,9 @@ const withRunStatePortDetails = async (error, port) => {
     return error;
   }
 
-  const holder = (await listRunStates()).find((state) => state.port === port && state.pid !== process.pid);
+  const holder = await findPortHolder(port);
   if (holder) {
-    error.message = `Port ${port} is already used by mock server "${holder.name}" running from ${describeRunStateOwner(holder)} (pid ${holder.pid}).`;
+    error.message = describePortHolder(holder, port);
   }
   return error;
 };

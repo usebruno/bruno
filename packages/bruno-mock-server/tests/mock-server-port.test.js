@@ -41,7 +41,11 @@ describe('mock-server port availability', () => {
 
     const result = await checkPortAvailable(port);
 
-    expect(result).toEqual({ available: false, reason: 'system' });
+    expect(result).toEqual({
+      available: false,
+      reason: 'system',
+      message: `Port ${port} is already in use on this system. It may be used by a bru mock run process or another app.`
+    });
   });
 
   it('suggestPort skips an occupied wildcard port', async () => {
@@ -83,6 +87,10 @@ describe('mock-server port availability', () => {
     const forOther = await checkPortAvailable(port, { mockServerUid: 'other-mock' });
 
     expect(forSelf).toEqual({ available: true, reason: null });
-    expect(forOther).toEqual({ available: false, reason: 'bruno' });
+    expect(forOther).toEqual({
+      available: false,
+      reason: 'bruno',
+      message: `Port ${port} is already used by another mock server in Bruno.`
+    });
   });
 });

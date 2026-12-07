@@ -470,6 +470,10 @@ export const getMockServerPortError = (portCheck, port) => {
     return null;
   }
 
+  if (portCheck.message) {
+    return portCheck.message;
+  }
+
   const normalizedPort = Number(port);
 
   if (portCheck.reason === 'system') {
