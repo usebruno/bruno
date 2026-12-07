@@ -33,19 +33,13 @@ describe('watcher-stage search index', () => {
     fs.rmSync(collectionPath, { recursive: true, force: true });
   });
 
-  const flush = async () => {
-    await jest.advanceTimersByTimeAsync(100);
-    await Promise.resolve();
-    await Promise.resolve();
-  };
-
   it('buffers watcher data and ingests it in one batch', async () => {
     const otherPath = path.join(collectionPath, 'other.bru');
     stageParsedToSearchIndex(collectionPath, requestPath, { name: 'Test', type: 'http-request' });
     stageParsedToSearchIndex(collectionPath, otherPath, { name: 'Other', type: 'http-request' });
     expect(mockIngestBatch).not.toHaveBeenCalled();
 
-    await flush();
+    await jest.advanceTimersByTimeAsync(100);
 
     expect(mockIngestBatch).toHaveBeenCalledTimes(1);
     const { parsed } = mockIngestBatch.mock.calls[0][0];
@@ -64,7 +58,7 @@ describe('watcher-stage search index', () => {
       undefined,
       { mtime: 55n, hash: 'precomputed' }
     );
-    await flush();
+    await jest.advanceTimersByTimeAsync(100);
 
     expect(fs.promises.stat).not.toHaveBeenCalled();
     expect(mockIngestBatch.mock.calls[0][0].parsed[0].result).toEqual(
@@ -75,7 +69,7 @@ describe('watcher-stage search index', () => {
   it('keeps only the latest staged result per file', async () => {
     stageParsedToSearchIndex(collectionPath, requestPath, { name: 'Old', type: 'http-request' });
     stageParsedToSearchIndex(collectionPath, requestPath, { name: 'New', type: 'http-request' });
-    await flush();
+    await jest.advanceTimersByTimeAsync(100);
 
     const { parsed } = mockIngestBatch.mock.calls[0][0];
     expect(parsed).toHaveLength(1);
@@ -85,7 +79,7 @@ describe('watcher-stage search index', () => {
   it('stages a file that failed to parse with its error', async () => {
     const error = new Error('bad yaml');
     stageParsedToSearchIndex(collectionPath, requestPath, { name: 'req.bru', type: 'http-request' }, error);
-    await flush();
+    await jest.advanceTimersByTimeAsync(100);
 
     expect(mockIngestBatch.mock.calls[0][0].parsed[0].result).toEqual(expect.objectContaining({ relativePath: 'req.bru', error }));
   });
@@ -95,7 +89,7 @@ describe('watcher-stage search index', () => {
     stageParsedToSearchIndex(collectionPath, requestPath, { name: 'Test', type: 'http-request' });
     stageParsedToSearchIndex(collectionPath, otherPath, { name: 'Other', type: 'http-request' });
     removeFromSearchIndexPath(collectionPath, requestPath);
-    await flush();
+    await jest.advanceTimersByTimeAsync(100);
 
     expect(mockIngestBatch).toHaveBeenCalledTimes(1);
     const { parsed, removed } = mockIngestBatch.mock.calls[0][0];
@@ -106,7 +100,7 @@ describe('watcher-stage search index', () => {
   it('lets a re-add after an unlink win', async () => {
     removeFromSearchIndexPath(collectionPath, requestPath);
     stageParsedToSearchIndex(collectionPath, requestPath, { name: 'Back', type: 'http-request' });
-    await flush();
+    await jest.advanceTimersByTimeAsync(100);
 
     const { parsed, removed } = mockIngestBatch.mock.calls[0][0];
     expect(removed).toEqual([]);
