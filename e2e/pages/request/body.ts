@@ -30,8 +30,10 @@ export const selectRequestBodyMode = async (page: Page, mode: string) => {
 export const mockBrowseFiles = async (electronApp: ElectronApplication, filePaths: string[]) => {
   await electronApp.evaluate(({ dialog }, selectedPaths: string[]) => {
     const originalShowOpenDialog = dialog.showOpenDialog;
+    (globalThis as any).__browseFilesMockUsed = false;
     dialog.showOpenDialog = (async () => {
       dialog.showOpenDialog = originalShowOpenDialog;
+      (globalThis as any).__browseFilesMockUsed = true;
       return {
         canceled: false,
         filePaths: selectedPaths
@@ -39,6 +41,9 @@ export const mockBrowseFiles = async (electronApp: ElectronApplication, filePath
     }) as typeof dialog.showOpenDialog;
   }, filePaths);
 };
+
+export const wasBrowseFilesMockUsed = (electronApp: ElectronApplication) =>
+  electronApp.evaluate(() => (globalThis as any).__browseFilesMockUsed === true);
 
 /**
  * Set the request body to File / Binary and pick `filePath` through the native picker.

@@ -336,11 +336,28 @@ describe('IPC collection handlers', () => {
 
       expect(recordRecentCollections.mock.calls).toEqual([[
         [
-          { path: path.join(collectionLocation, 'Orders API - 1'), name: 'Orders API' },
+          { path: path.join(collectionLocation, 'Orders API - 1'), name: 'Orders API - 1' },
           { path: path.join(collectionLocation, 'Postman Collection'), name: 'Postman Collection' }
         ],
         'opened'
       ]]);
+    });
+
+    it('writes and opens a renamed collection under its new name when a brunoConfig is supplied', async () => {
+      fs.mkdirSync(path.join(collectionLocation, 'Protos API'));
+
+      await importCollectionHandler({}, {
+        uid: 'protos',
+        name: 'Protos API',
+        items: [],
+        environments: [],
+        brunoConfig: { name: 'Protos API', type: 'collection', protobuf: { protoFiles: [{ path: 'greeter.proto', type: 'file' }] } }
+      }, collectionLocation, { format: 'bru' });
+
+      const writtenConfig = JSON.parse(fs.readFileSync(path.join(collectionLocation, 'Protos API - 1', 'bruno.json'), 'utf8'));
+      const [, , , openedConfig] = mainWindow.webContents.send.mock.calls.find(([channel]) => channel === 'main:collection-opened');
+      expect(writtenConfig.name).toBe('Protos API - 1');
+      expect(openedConfig.name).toBe('Protos API - 1');
     });
 
     describe('request files', () => {

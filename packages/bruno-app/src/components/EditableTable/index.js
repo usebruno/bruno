@@ -458,6 +458,7 @@ const EditableTable = React.forwardRef(({
         return (
           <td
             key={column.key}
+            data-testid={`column-header-${column.key}`}
             style={{ width: getColumnWidth(column) }}
             className={isSortColumn ? 'sortable-header' : ''}
             onClick={isSortColumn ? cycleSortMode : undefined}

@@ -4,7 +4,9 @@ import { Virtuoso } from 'react-virtuoso';
 import { IconFolder, IconSearch, IconX } from '@tabler/icons';
 import ActionIcon from 'ui/ActionIcon';
 import Button from 'ui/Button';
-import { toPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
+import Checkbox from 'ui/Checkbox';
+import { normalizePath } from 'utils/common/path';
+import { toPathKey, toRowPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import NoMatch from '../NoMatch';
 import CollectionListRow from './CollectionListRow';
@@ -12,8 +14,12 @@ import { tildify } from '../../utils/collection-location';
 import { focusWhenFocusIsLost } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
 
-const matchesSearch = (collection, query) =>
-  [collection.name, collection.path, tildify(collection.path)].some((text) => text.toLowerCase().includes(query));
+const matchesSearch = (collection, query, homePath) => {
+  const pathQuery = query.replace(/^"(.+)"$/, '$1').replace(/\\/g, '/');
+  return collection.name.toLowerCase().includes(query)
+    || tildify(collection.path, homePath).toLowerCase().includes(pathQuery)
+    || (pathQuery.includes('/') && normalizePath(collection.path).toLowerCase().includes(pathQuery));
+};
 
 const ListItem = ({ children, item, context, ...props }) => (
   <div {...props} className={classnames('collection-list-item', { 'is-last': props['data-index'] === context.lastIndex })}>
@@ -23,11 +29,11 @@ const ListItem = ({ children, item, context, ...props }) => (
 
 const Scroller = ({ tabIndex, context, ...props }) => <div {...props} />;
 
-const ListNoMatch = ({ context }) => context.noMatch;
+const ListEmpty = ({ context }) => context.empty;
 
 const ListFooter = ({ context }) => context.footer;
 
-const CHOOSE_FOLDER_TITLE = 'Choose a collection folder to open it in place';
+const NO_PATH_KEYS = new Set();
 
 const describeHiddenCollections = (hiddenCount, showHidden) => {
   if (showHidden) {
@@ -39,9 +45,17 @@ const describeHiddenCollections = (hiddenCount, showHidden) => {
 const CollectionList = ({
   collections,
   openPathKeys,
-  hiddenPathKeys,
-  getMeta,
+  homePath = null,
+  hiddenPathKeys = NO_PATH_KEYS,
+  initialSelectedPaths = [],
+  getMeta = () => null,
+  searchPlaceholder = 'Search collections',
+  autoFocusSearch = true,
+  showSelectAll = false,
+  banner = null,
+  emptyText = null,
   noMatchText,
+  showChooseFolderNextToSearch = true,
   testIdPrefix,
   onChooseFolder,
   onOpen,
@@ -49,31 +63,49 @@ const CollectionList = ({
   onCancel
 }) => {
   const [searchText, setSearchText] = useState('');
-  const [selectedKeys, setSelectedKeys] = useState(() => new Set());
+  const [selectedKeys, setSelectedKeys] = useState(() => new Set(initialSelectedPaths.map(toPathKey)));
   const [showHidden, setShowHidden] = useState(false);
   const searchInput = useRef(null);
   const virtuoso = useRef(null);
   const rowsElement = useRef(null);
   const rangeAnchorKey = useRef(null);
 
-  const isOpen = (collection) => openPathKeys.has(toPathKey(collection.path));
-  const isHidden = useCallback((collection) => hiddenPathKeys.has(toPathKey(collection.path)), [hiddenPathKeys]);
+  const isOpen = useCallback(
+    (collection) => openPathKeys.size > 0 && openPathKeys.has(toRowPathKey(collection)),
+    [openPathKeys]
+  );
+  const isHidden = useCallback((collection) => hiddenPathKeys.has(toRowPathKey(collection)), [hiddenPathKeys]);
   const query = searchText.trim().toLowerCase();
 
   const matches = useMemo(
-    () => (query ? collections.filter((collection) => matchesSearch(collection, query)) : collections),
-    [collections, query]
+    () => (query ? collections.filter((collection) => matchesSearch(collection, query, homePath)) : collections),
+    [collections, query, homePath]
   );
-  const hiddenCount = matches.filter(isHidden).length;
+  const hiddenCount = useMemo(
+    () => (hiddenPathKeys.size > 0 ? matches.filter(isHidden).length : 0),
+    [matches, hiddenPathKeys, isHidden]
+  );
   const rows = useMemo(
-    () => (showHidden ? matches : matches.filter((collection) => !isHidden(collection))),
-    [matches, showHidden, isHidden]
+    () => (showHidden || hiddenCount === 0 ? matches : matches.filter((collection) => !isHidden(collection))),
+    [matches, showHidden, hiddenCount, isHidden]
   );
   const hasNoMatch = query !== '' && rows.length === 0;
 
-  const selectedPaths = collections
-    .filter((collection) => selectedKeys.has(toPathKey(collection.path)) && !isOpen(collection))
-    .map((collection) => collection.path);
+  const selectedPaths = useMemo(() => {
+    if (selectedKeys.size === 0) {
+      return [];
+    }
+    return collections
+      .filter((collection) => selectedKeys.has(toRowPathKey(collection)) && !isOpen(collection))
+      .map((collection) => collection.path);
+  }, [collections, selectedKeys, isOpen]);
+
+  const selectableRowKeys = useMemo(
+    () => (showSelectAll ? rows.filter((row) => !isOpen(row)).map(toRowPathKey) : []),
+    [showSelectAll, rows, isOpen]
+  );
+  const selectedRowCount = selectableRowKeys.filter((key) => selectedKeys.has(key)).length;
+  const areAllRowsSelected = selectableRowKeys.length > 0 && selectedRowCount === selectableRowKeys.length;
 
   const focusSearchWhenRemovedWithFocus = useCallback((element) => () => {
     if (element.contains(document.activeElement)) {
@@ -82,8 +114,8 @@ const CollectionList = ({
   }, []);
 
   const toggleRow = (collection, event) => {
-    const key = toPathKey(collection.path);
-    const rowKeys = rows.map((row) => toPathKey(row.path));
+    const key = toRowPathKey(collection);
+    const rowKeys = rows.map(toRowPathKey);
     const anchorIndex = rowKeys.indexOf(rangeAnchorKey.current);
     const index = rowKeys.indexOf(key);
     rangeAnchorKey.current = key;
@@ -92,7 +124,7 @@ const CollectionList = ({
       const rangeKeys = rows
         .slice(Math.min(anchorIndex, index), Math.max(anchorIndex, index) + 1)
         .filter((row) => !isOpen(row))
-        .map((row) => toPathKey(row.path));
+        .map(toRowPathKey);
       setSelectedKeys((previous) => new Set([...previous, ...rangeKeys]));
       return;
     }
@@ -118,6 +150,16 @@ const CollectionList = ({
     });
   };
 
+  const toggleAllRows = () => {
+    setSelectedKeys((previous) => {
+      if (!areAllRowsSelected) {
+        return new Set([...previous, ...selectableRowKeys]);
+      }
+      const rowKeys = new Set(selectableRowKeys);
+      return new Set([...previous].filter((key) => !rowKeys.has(key)));
+    });
+  };
+
   const clearSearch = () => {
     setSearchText('');
     searchInput.current.focus();
@@ -131,13 +173,14 @@ const CollectionList = ({
           <input
             ref={searchInput}
             type="text"
-            placeholder="Search collections"
+            placeholder={searchPlaceholder}
             aria-label="Search collections"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
             autoComplete="off"
             spellCheck={false}
-            autoFocus
+            autoFocus={autoFocusSearch}
+            data-focus-on-show={autoFocusSearch || undefined}
             data-testid={`${testIdPrefix}-search`}
           />
           {searchText && (
@@ -153,19 +196,32 @@ const CollectionList = ({
             </ActionIcon>
           )}
         </div>
-        <span className="collection-list-search-or">or</span>
-        <Button
-          size="sm"
-          color="secondary"
-          className="collection-list-choose-folder"
-          icon={<IconFolder size={14} strokeWidth={1.75} />}
-          title={CHOOSE_FOLDER_TITLE}
-          onClick={onChooseFolder}
-          data-testid={`${testIdPrefix}-choose-folder`}
-        >
-          Choose folder…
-        </Button>
+        {showSelectAll && (
+          <Checkbox
+            className="collection-list-select-all"
+            checked={areAllRowsSelected}
+            indeterminate={selectedRowCount > 0 && !areAllRowsSelected}
+            disabled={selectableRowKeys.length === 0}
+            onChange={toggleAllRows}
+            label="Select all"
+            data-testid={`${testIdPrefix}-select-all`}
+          />
+        )}
+        {onChooseFolder && showChooseFolderNextToSearch && (
+          <Button
+            size="sm"
+            color="secondary"
+            className="collection-list-choose-folder"
+            icon={<IconFolder size={14} strokeWidth={1.75} />}
+            onClick={onChooseFolder}
+            data-testid={`${testIdPrefix}-choose-folder`}
+          >
+            Choose folder
+          </Button>
+        )}
       </div>
+
+      {banner}
 
       <div ref={rowsElement} className="collection-list-rows" data-testid={`${testIdPrefix}-list`}>
         <Virtuoso
@@ -175,26 +231,29 @@ const CollectionList = ({
           increaseViewportBy={600}
           context={{
             lastIndex: rows.length - 1,
-            noMatch: query ? (
+            empty: query ? (
               <NoMatch
                 query={searchText.trim()}
-                action={(
+                action={onChooseFolder && (
                   <Button
                     variant="outline"
                     color="secondary"
                     icon={<IconFolder size={15} strokeWidth={1.75} />}
-                    title={CHOOSE_FOLDER_TITLE}
                     onClick={onChooseFolder}
                     data-testid={`${testIdPrefix}-no-match-choose-folder`}
                   >
-                    Choose folder…
+                    Choose folder
                   </Button>
                 )}
                 data-testid={`${testIdPrefix}-no-match`}
               >
                 {noMatchText}
               </NoMatch>
-            ) : null,
+            ) : emptyText && (
+              <p className="collection-list-empty" data-testid={`${testIdPrefix}-list-empty`}>
+                {emptyText}
+              </p>
+            ),
             footer: hiddenCount > 0 ? (
               <p className="collection-list-open-line" data-testid={`${testIdPrefix}-open-line`}>
                 {describeHiddenCollections(hiddenCount, showHidden)}{' '}
@@ -209,14 +268,15 @@ const CollectionList = ({
               </p>
             ) : null
           }}
-          computeItemKey={(_index, collection) => toPathKey(collection.path)}
-          components={{ Scroller, Item: ListItem, EmptyPlaceholder: ListNoMatch, Footer: ListFooter }}
+          computeItemKey={(_index, collection) => toRowPathKey(collection)}
+          components={{ Scroller, Item: ListItem, EmptyPlaceholder: ListEmpty, Footer: ListFooter }}
           itemContent={(index, collection) => (
             <CollectionListRow
               collection={collection}
+              homePath={homePath}
               meta={getMeta(collection)}
               isOpen={isOpen(collection)}
-              isSelected={selectedKeys.has(toPathKey(collection.path))}
+              isSelected={selectedKeys.has(toRowPathKey(collection))}
               isSelecting={selectedPaths.length > 0}
               rowRef={focusSearchWhenRemovedWithFocus}
               testIdPrefix={testIdPrefix}
