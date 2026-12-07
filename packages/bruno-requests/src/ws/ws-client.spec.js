@@ -327,7 +327,7 @@ describe('WsClient', () => {
       expect(mockSockets[1].sent).toEqual([]);
     });
 
-    it('completes an in-flight close when collection cleanup drops a late queue', async () => {
+    it.each(['col-1', 'col-2'])('completes an in-flight close when collection %s cleanup drops a late queue', async (queueCollectionUid) => {
       jest.useFakeTimers();
       await start();
       mockSockets[0].open();
@@ -335,9 +335,9 @@ describe('WsClient', () => {
       const closing = client.close('req-1');
       let resolved = false;
       closing.then(() => { resolved = true; });
-      client.queueMessage('req-1', 'col-1', 'late', 'raw');
+      client.queueMessage('req-1', queueCollectionUid, 'late', 'raw');
 
-      client.closeForCollection('col-1');
+      client.closeForCollection(queueCollectionUid);
       expect(client.messageQueues['req-1']).toBeUndefined();
       expect(client.activeConnections.get('req-1').connection).toBe(mockSockets[0]);
 
