@@ -1,6 +1,6 @@
 import { test, expect } from '../../playwright';
 import { buildCommonLocators, closeAllCollections, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
-import { clickDocsToolbarBtn, getMarkdownSource } from './actions';
+import { clickDocsToolbarBtn, getMarkdownSource, selectWordInLine } from './actions';
 
 test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
   test.beforeEach(async ({ pageWithUserData: page }) => {
@@ -90,14 +90,13 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
     const locators = buildCommonLocators(page);
     const prosemirror = locators.docs.proseMirror();
 
+    const lineText = 'bold italic strike';
+
     await prosemirror.click();
-    await page.keyboard.type('bold italic strike');
+    await page.keyboard.type(lineText);
 
     await test.step('Select "bold" and click Bold', async () => {
-      await page.keyboard.press('Home');
-      for (let i = 0; i < 'bold'.length; i++) {
-        await page.keyboard.press('Shift+ArrowRight');
-      }
+      await selectWordInLine(page, lineText, 'bold');
       await clickDocsToolbarBtn(locators, 'Bold');
 
       await expect(prosemirror.locator('strong')).toHaveText('bold');
@@ -105,23 +104,14 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
     });
 
     await test.step('Select "italic" and click Italic', async () => {
-      // Collapse the selection to its end, then step over the space.
-      await page.keyboard.press('ArrowRight');
-      await page.keyboard.press('ArrowRight');
-      for (let i = 0; i < 'italic'.length; i++) {
-        await page.keyboard.press('Shift+ArrowRight');
-      }
+      await selectWordInLine(page, lineText, 'italic');
       await clickDocsToolbarBtn(locators, 'Italic');
 
       await expect(prosemirror.locator('em')).toHaveText('italic');
     });
 
     await test.step('Select "strike" and click Strikethrough', async () => {
-      await page.keyboard.press('ArrowRight');
-      await page.keyboard.press('ArrowRight');
-      for (let i = 0; i < 'strike'.length; i++) {
-        await page.keyboard.press('Shift+ArrowRight');
-      }
+      await selectWordInLine(page, lineText, 'strike');
       await clickDocsToolbarBtn(locators, 'Strikethrough');
 
       await expect(prosemirror.locator('s')).toHaveText('strike');

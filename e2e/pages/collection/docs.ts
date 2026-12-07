@@ -17,8 +17,6 @@ export const buildDocsLocators = (page: Page) => ({
   editToggle: () => page.getByTestId('docs-edit-toggle'),
   modeSwitchDocs: () => page.locator('.docs-mode-switch button').filter({ hasText: 'Rich Text' }),
   modeSwitchMarkdown: () => page.locator('.docs-mode-switch button').filter({ hasText: 'Markdown' }),
-  // The selected mode's Button wrapper carries `is-active` (the inner <button> does not).
-  modeSwitchActive: () => page.locator('.docs-mode-switch .is-active'),
   tooltip: (text: string) => page.locator('.react-tooltip').filter({ hasText: text }),
   codeEditor: () => page.locator('.editor-container .CodeMirror-scroll'),
   tableMenuTrigger: () => page.getByTestId('toolbar-table-menu'),

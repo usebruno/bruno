@@ -105,6 +105,25 @@ export const pasteIntoRichTextEditor = async (locators: DocsLocators, text: stri
   }, text);
 };
 
+// Selects `word` inside the current editor line (`lineText`) with Home + Shift+ArrowRight, and retries until the
+// browser selection matches: on slow runners the editor can re-render mid-way and drop some key presses.
+// On macOS Home scrolls instead of moving the caret, so Cmd+ArrowLeft is used there to reach the line start.
+export const selectWordInLine = async (page: Page, lineText: string, word: string) => {
+  const offset = lineText.indexOf(word);
+  const lineStartKey = process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home';
+
+  await expect(async () => {
+    await page.keyboard.press(lineStartKey);
+    for (let i = 0; i < offset; i++) {
+      await page.keyboard.press('ArrowRight');
+    }
+    for (let i = 0; i < word.length; i++) {
+      await page.keyboard.press('Shift+ArrowRight');
+    }
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(word);
+  }).toPass({ timeout: 10000 });
+};
+
 export const clickDocsToolbarBtn = async (locators: DocsLocators, label: string) => {
   const btn = locators.docs.toolbarBtn(label);
   const overflowMenuTrigger = locators.docs.overflowMenuTrigger();

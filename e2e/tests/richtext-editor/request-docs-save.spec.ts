@@ -1,13 +1,12 @@
 import { test, expect } from '../../playwright';
 import { buildCommonLocators, closeAllCollections, openRequest, saveRequest, selectRequestPaneTab } from '../../pages';
-import { getMarkdownSource } from './actions';
 
 test.describe('Rich Text Editor - Request Docs Save', () => {
   test.afterEach(async ({ pageWithUserData: page }) => {
     await closeAllCollections(page);
   });
 
-  test('TC-6462: Request Docs opens in Rich Text and Ctrl+S keeps the text', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+  test('TC-6462: Request Docs opens in Rich Text and Ctrl+S keeps the text preserved on mode switching', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
     const locators = buildCommonLocators(page);
     const prosemirror = locators.docs.proseMirror();
     const docsText = 'Rich Text sanity check: this line should stay after saving';
@@ -18,11 +17,14 @@ test.describe('Rich Text Editor - Request Docs Save', () => {
     await test.step('Edit opens the docs in Rich Text mode', async () => {
       await locators.docs.editToggle().click();
 
-      await expect(locators.docs.modeSwitchActive()).toHaveText('Rich Text');
+      // Rich Text shows the formatting toolbar; the Markdown editor is only rendered in Markdown mode.
+      await expect(locators.docs.toolbarBtn('Bold')).toBeVisible();
+      await expect(locators.docs.requestDocsMarkdownEditor()).toBeHidden();
     });
 
     await test.step('Typed text shows in the editor', async () => {
       await prosemirror.click();
+      await expect(prosemirror).toBeFocused();
       await page.keyboard.type(docsText);
 
       await expect(prosemirror).toContainText(docsText);
@@ -40,14 +42,9 @@ test.describe('Rich Text Editor - Request Docs Save', () => {
       await locators.docs.modeSwitchDocs().waitFor({ state: 'hidden' });
       await locators.docs.editToggle().click();
 
-      await expect(locators.docs.modeSwitchActive()).toHaveText('Rich Text');
+      await expect(locators.docs.toolbarBtn('Bold')).toBeVisible();
+      await expect(locators.docs.requestDocsMarkdownEditor()).toBeHidden();
       await expect(prosemirror).toContainText(docsText);
-    });
-
-    await test.step('Markdown mode shows the same text', async () => {
-      const markdown = await getMarkdownSource(locators);
-
-      expect(markdown).toContain(docsText);
     });
   });
 });

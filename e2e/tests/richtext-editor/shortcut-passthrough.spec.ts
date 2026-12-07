@@ -1,5 +1,6 @@
 import { test, expect } from '../../playwright';
 import { buildCommonLocators, closeAllCollections, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
+import { selectWordInLine } from './actions';
 import {
   modifier,
   pressShortcut,
@@ -131,21 +132,16 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
     });
 
     await test.step('Cmd/Ctrl+B bolds the selected word', async () => {
-      await page.keyboard.press('Home');
-      for (let i = 0; i < 'shortcut'.length; i++) {
-        await page.keyboard.press('Shift+ArrowRight');
-      }
+      await selectWordInLine(page, 'shortcut check', 'shortcut');
       await pressShortcut(page, modifier, 'KeyB');
 
       await expect(prosemirror.locator('strong')).toHaveText('shortcut');
     });
 
     await test.step('Cmd/Ctrl+Enter adds a line break and does not send the request', async () => {
-      // Collapse the selection to the end of "shortcut", then step over " check" to reach the end.
+      // Select the last word, then collapse the selection to the end of the line.
+      await selectWordInLine(page, 'shortcut check', 'check');
       await page.keyboard.press('ArrowRight');
-      for (let i = 0; i < ' check'.length; i++) {
-        await page.keyboard.press('ArrowRight');
-      }
       await pressShortcut(page, modifier, 'Enter');
 
       // A break at the end of a line also gets ProseMirror's placeholder <br>, so skip that one.
