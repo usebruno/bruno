@@ -14,7 +14,7 @@ const { getOptions } = require('../utils/bru');
 const { parseDotEnv } = require('@usebruno/filestore');
 const constants = require('../constants');
 const Table = require('cli-table3');
-const { findItemInCollection, createCollectionJsonFromPathname, getCallStack, getEffectiveTagsByPathname, FORMAT_CONFIG } = require('../utils/collection');
+const { findItemInCollection, createCollectionJsonFromPathname, createCollectionTreeIndex, getCallStack, getEffectiveTagsByPathname, FORMAT_CONFIG } = require('../utils/collection');
 const { hasExecutableTestInScript } = require('../utils/request');
 const { createSkippedFileResults } = require('../utils/run');
 const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
@@ -839,6 +839,8 @@ const handler = async function (argv) {
       runAbortController.abort(reason);
     };
 
+    const treeIndex = createCollectionTreeIndex(collection);
+
     const runSingleRequestByPathname = async (relativeItemPathname) => {
       const ext = FORMAT_CONFIG[collection.format].ext;
       return new Promise(async (resolve, reject) => {
@@ -846,7 +848,7 @@ const handler = async function (argv) {
         if (itemPathname && !itemPathname?.endsWith(ext)) {
           itemPathname = `${itemPathname}${ext}`;
         }
-        const requestItem = cloneDeep(findItemInCollection(collection, itemPathname));
+        const requestItem = cloneDeep(findItemInCollection(collection, itemPathname, treeIndex));
         if (requestItem) {
           if (isUnsupportedRequest(requestItem)) {
             resolve({ status: 'skipped' });
@@ -866,7 +868,8 @@ const handler = async function (argv) {
             runSingleRequestByPathname,
             globalEnvVars,
             persistPaths,
-            runAbortSignal
+            runAbortSignal,
+            treeIndex
           );
           resolve(res?.response);
         }
@@ -907,7 +910,8 @@ const handler = async function (argv) {
         runSingleRequestByPathname,
         globalEnvVars,
         persistPaths,
-        runAbortSignal
+        runAbortSignal,
+        treeIndex
       );
 
       results.push({

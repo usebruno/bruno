@@ -113,7 +113,8 @@ const runSingleRequest = async function (
   runSingleRequestByPathname,
   globalEnvVars = {},
   persistPaths = {},
-  runAbortSignal = null
+  runAbortSignal = null,
+  treeIndex
 ) {
   const syncVariableUpdates = (result, currentRequest) => {
     if (!result) return;
@@ -178,7 +179,7 @@ const runSingleRequest = async function (
     let preRequestTestResults = [];
     let postResponseTestResults = [];
 
-    request = await prepareRequest(item, collection);
+    request = await prepareRequest(item, collection, treeIndex);
 
     // Set global environment variables on the request for scripts to access via bru.getGlobalEnvVar()
     request.globalEnvironmentVariables = globalEnvVars;
