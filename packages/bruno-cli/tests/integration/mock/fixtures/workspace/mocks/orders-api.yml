@@ -1,33 +1,40 @@
+mockserver: 2.0.0
+
 info:
   name: orders-api
   type: mock
-
-mock:
+config:
   port: 4321
 
 routes:
-  - name: List orders
-    request:
-      method: GET
-      url: /orders
-    response:
-      status: 200
-      body:
-        type: json
-        data: '[{"id":1}]'
-  - name: Admin order
-    request:
-      method: GET
-      url: /orders/:id
-    response:
-      status: 200
-      body:
-        type: json
-        data: '{"admin":true}'
-    rules:
-      operator: AND
+  - info:
+      name: List orders
+      type: http
+    http:
+      request:
+        method: GET
+        url: /orders
+      response:
+        status: 200
+        body:
+          type: json
+          data: '[{"id":1}]'
+  - info:
+      name: Admin order
+      type: http
+    http:
+      request:
+        method: GET
+        url: /orders/:id
+      response:
+        status: 200
+        body:
+          type: json
+          data: '{"admin":true}'
+    match:
+      operation: all
       conditions:
-        - target: header
+        - source: header
           key: x-role
           operator: equals
           value: admin

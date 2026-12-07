@@ -39,10 +39,12 @@ interface CollectionItemSource {
 interface MockResponseRecord {
   uid?: string;
   name?: string;
-  copiedFrom?: {
-    exampleName?: string | null;
-    requestPathname?: string | null;
+  origin?: {
+    type?: string;
+    request?: string;
+    example?: string;
   } | null;
+  raw?: unknown;
   request?: {
     method?: string;
     url?: string;
@@ -62,10 +64,15 @@ interface CollectionExampleEntry {
 const copyExampleToMockResponse = (example: CollectionExampleSource, parentRequest?: CollectionItemSource | null) => ({
   name: `${example.name || 'Example'} (mock)`,
   description: example.description || '',
-  copiedFrom: {
-    exampleName: example.name || null,
-    requestPathname: parentRequest?.pathname || null
-  },
+  ...(parentRequest?.pathname
+    ? {
+        origin: {
+          type: 'opencollection',
+          request: parentRequest.pathname,
+          ...(example.name ? { example: example.name } : {})
+        }
+      }
+    : {}),
   request: {
     url: extractMockRoutePath(example.request?.url || parentRequest?.request?.url || '/'),
     method: (example.request?.method || parentRequest?.request?.method || 'GET').toUpperCase(),
@@ -89,10 +96,10 @@ const copyExampleToMockResponse = (example: CollectionExampleSource, parentReque
 });
 
 const getMockResponseMergeKey = (response: MockResponseRecord) => {
-  const { exampleName, requestPathname } = response?.copiedFrom || {};
+  const { type, request, example } = response?.origin || {};
 
-  return exampleName && requestPathname
-    ? `example::${requestPathname}::${exampleName}`
+  return type === 'opencollection' && request && example
+    ? `example::${request}::${example}`
     : getMockResponseRouteKey(response);
 };
 
@@ -103,7 +110,9 @@ const mergeMockResponsesByRouteKey = <T extends MockResponseRecord>(
 ): T[] => {
   const responses = [...existingResponses];
   const indexByRouteKey = new Map(
-    responses.map((response, index) => [getMockResponseMergeKey(response), index])
+    responses.flatMap((response, index): [string, number][] => (
+      response.raw === undefined ? [[getMockResponseMergeKey(response), index]] : []
+    ))
   );
 
   for (const nextResponse of nextResponses) {
@@ -113,6 +122,7 @@ const mergeMockResponsesByRouteKey = <T extends MockResponseRecord>(
     if (existingIndex !== undefined) {
       const existing = responses[existingIndex];
       responses[existingIndex] = {
+        ...existing,
         ...nextResponse,
         uid: existing.uid,
         name: keepExistingName ? existing.name : nextResponse.name,
