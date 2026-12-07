@@ -22,9 +22,13 @@ jest.mock('utils/codemirror/linkClickHandler', () => ({
   resolveLinkClickHandler: () => jest.fn()
 }));
 
-jest.mock('components/CodeEditor/index', () => () => null);
+jest.mock('components/CodeEditor/index', () => ({ value }) =>
+  require('react').createElement('div', { 'data-testid': 'code-editor' }, value)
+);
 jest.mock('./XmlPreview/index', () => () => null);
-jest.mock('./TextPreview', () => () => null);
+jest.mock('./TextPreview', () => ({ data }) =>
+  require('react').createElement('div', { 'data-testid': 'text-preview' }, String(data ?? ''))
+);
 jest.mock('./HtmlPreview', () => () => null);
 jest.mock('./VideoPreview', () => () =>
   require('react').createElement('div', { 'data-testid': 'video-preview' })
@@ -45,12 +49,13 @@ jest.mock('pdfjs-dist/build/pdf', () => ({
   GlobalWorkerOptions: {}
 }));
 
-const renderLargeBinaryPreview = (previewMode, contentType) => render(
+const renderLargeBinaryPreview = (previewMode, contentType, overrides = {}) => render(
   <QueryResultPreview
-    selectedTab="preview"
-    data=""
-    dataBuffer="AAAA"
+    selectedTab={overrides.selectedTab || 'preview'}
+    data={overrides.data ?? ''}
+    dataBuffer={overrides.dataBuffer || 'AAAA'}
     formattedData=""
+    selectedFormat={overrides.selectedFormat || 'base64'}
     item={{ uid: 'item-1', requestSent: { url: 'https://example.com' } }}
     contentType={contentType}
     collection={{ uid: 'collection-1' }}
@@ -62,7 +67,6 @@ const renderLargeBinaryPreview = (previewMode, contentType) => render(
     responseSize={MAX_INLINE_RESPONSE_SIZE_BYTES + 1}
   />
 );
-
 describe('QueryResultPreview large binary responses', () => {
   it('preserves image previews', () => {
     const { container } = renderLargeBinaryPreview('preview-image', 'image/png');
@@ -86,5 +90,56 @@ describe('QueryResultPreview large binary responses', () => {
     renderLargeBinaryPreview('preview-video', 'video/mp4');
 
     expect(screen.getByTestId('video-preview')).toBeInTheDocument();
+  });
+  it('preserves the original numeric value in a large Raw preview', () => {
+    const originalRawData = '{"id":9007199254740993}';
+
+    renderLargeBinaryPreview('preview-text', 'application/json', {
+      selectedFormat: 'raw',
+      data: { id: 9007199254740992 },
+      dataBuffer: Buffer.from(originalRawData).toString('base64')
+    });
+
+    expect(screen.getByTestId('text-preview')).toHaveTextContent(originalRawData);
+  });
+
+  it('provides bounded Base64 data in the Editor for large binary responses', () => {
+    const dataBuffer = Buffer.alloc(MAX_INLINE_RESPONSE_SIZE_BYTES + 100, 65).toString('base64');
+
+    renderLargeBinaryPreview('preview-image', 'image/png', {
+      selectedTab: 'editor',
+      selectedFormat: 'base64',
+      dataBuffer
+    });
+
+    const editor = screen.getByTestId('code-editor');
+
+    expect(editor.textContent.length).toBeGreaterThan(0);
+    expect(editor.textContent.length).toBeLessThanOrEqual(100 * 1024);
+  });
+
+  it('provides bounded hex data in the Editor for large binary responses', () => {
+    const dataBuffer = Buffer.alloc(MAX_INLINE_RESPONSE_SIZE_BYTES + 100, 65).toString('base64');
+
+    renderLargeBinaryPreview('preview-image', 'image/png', {
+      selectedTab: 'editor',
+      selectedFormat: 'hex',
+      dataBuffer
+    });
+
+    const editor = screen.getByTestId('code-editor');
+
+    expect(editor.textContent).toContain('00000000:');
+    expect(editor.textContent.length).toBeGreaterThan(0);
+    expect(editor.textContent.length).toBeLessThanOrEqual(100 * 1024);
+  });
+  it('keeps large non-binary responses bounded in the Editor tab', () => {
+    renderLargeBinaryPreview('preview-text', 'text/plain', {
+      selectedTab: 'editor',
+      data: 'Large response preview'
+    });
+
+    expect(screen.getByTestId('text-preview')).toHaveTextContent('Large response preview');
+    expect(screen.queryByTestId('code-editor')).not.toBeInTheDocument();
   });
 });

@@ -215,6 +215,7 @@ const QueryResult = ({
                   data={data}
                   dataBuffer={dataBuffer}
                   formattedData={formattedData}
+                  selectedFormat={selectedFormat}
                   item={item}
                   contentType={detectedContentType ?? contentType}
                   previewMode={previewMode}

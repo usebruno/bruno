@@ -17,12 +17,45 @@ import HtmlPreview from './HtmlPreview';
 import VideoPreview from './VideoPreview';
 import JsonPreview from './JsonPreview';
 import { resolveLinkClickHandler } from 'utils/codemirror/linkClickHandler';
+import { formatHexView } from 'utils/common';
+
+const decodeBase64Prefix = (dataBuffer, maxCharacters) => {
+  if (typeof dataBuffer !== 'string' || !dataBuffer) {
+    return '';
+  }
+
+  const maxBytes = maxCharacters;
+  const base64Prefix = dataBuffer.slice(0, Math.ceil(maxBytes / 3) * 4);
+
+  return Buffer.from(base64Prefix, 'base64').toString('utf8').slice(0, maxCharacters);
+};
+
+const getBoundedBinaryEditorData = (selectedFormat, dataBuffer) => {
+  if (typeof dataBuffer !== 'string' || !dataBuffer) {
+    return '';
+  }
+
+  if (selectedFormat === 'base64') {
+    return dataBuffer.slice(0, MAX_RESPONSE_PREVIEW_CHARACTERS);
+  }
+
+  if (selectedFormat === 'hex') {
+    const maxBytes = Math.floor(MAX_RESPONSE_PREVIEW_CHARACTERS / 76) * 16;
+    const base64Prefix = dataBuffer.slice(0, Math.ceil(maxBytes / 3) * 4);
+    const buffer = Buffer.from(base64Prefix, 'base64').subarray(0, maxBytes);
+
+    return formatHexView(buffer);
+  }
+
+  return '';
+};
 
 const QueryResultPreview = ({
   selectedTab,
   data,
   dataBuffer,
   formattedData,
+  selectedFormat,
   item,
   contentType,
   collection,
@@ -62,6 +95,10 @@ const QueryResultPreview = ({
   const isBinaryPreview = ['preview-image', 'preview-pdf', 'preview-audio', 'preview-video'].includes(previewMode);
 
   if (responseSize > MAX_INLINE_RESPONSE_SIZE_BYTES && !isBinaryPreview) {
+    const previewData = selectedFormat === 'raw'
+      ? decodeBase64Prefix(dataBuffer, MAX_RESPONSE_PREVIEW_CHARACTERS)
+      : data;
+
     return (
       <div className="h-full flex flex-col">
         <div className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300" role="status">
@@ -69,7 +106,7 @@ const QueryResultPreview = ({
         </div>
         <div className="flex-1 min-h-0">
           <TextPreview
-            data={data}
+            data={previewData}
             maxCharacters={MAX_RESPONSE_PREVIEW_CHARACTERS}
             onLinkClick={handleResponseLinkClick}
           />
@@ -78,6 +115,10 @@ const QueryResultPreview = ({
     );
   }
   if (selectedTab === 'editor') {
+    const editorData = responseSize > MAX_INLINE_RESPONSE_SIZE_BYTES && isBinaryPreview
+      ? getBoundedBinaryEditorData(selectedFormat, dataBuffer)
+      : formattedData;
+
     return (
       <CodeEditor
         ref={editorRef}
@@ -88,7 +129,7 @@ const QueryResultPreview = ({
         theme={displayedTheme}
         onRun={onRun}
         onSave={onSave}
-        value={formattedData}
+        value={editorData}
         mode={codeMirrorMode}
         initialScroll={responseScroll}
         onScroll={setResponseScroll}
