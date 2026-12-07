@@ -3,7 +3,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const { stripVTControlCharacters } = require('node:util');
 const { runCli } = require('./helpers/run-cli');
+
+const passingResultRow = /^[ \t]*✓ failure-only-passing-test[ \t]*$/m;
+const failingResultRow = /^[ \t]*✕ failure-only-failing-test[ \t]*$/m;
 
 describe('CLI run --failures-only', () => {
   let server;
@@ -64,11 +68,12 @@ ${failingTest}}
     const result = await runCli(args, tmpDir);
 
     expect(result.code).toBe(1);
-    expect(result.stdout).toContain('failure-only-failing-test');
+    const output = stripVTControlCharacters(result.stdout);
+    expect(output).toMatch(failingResultRow);
     if (failuresOnly) {
-      expect(result.stdout).not.toContain('failure-only-passing-test');
+      expect(output).not.toMatch(passingResultRow);
     } else {
-      expect(result.stdout).toContain('failure-only-passing-test');
+      expect(output).toMatch(passingResultRow);
     }
     const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
     expect(report.results[0].testResults).toEqual(expect.arrayContaining([
@@ -82,7 +87,7 @@ ${failingTest}}
     const result = await runCli(['run', 'ping.bru', '--sandbox', 'developer', '--noproxy', '--failures-only'], tmpDir);
 
     expect(result.code).toBe(0);
-    expect(result.stdout).not.toContain('failure-only-passing-test');
+    expect(stripVTControlCharacters(result.stdout)).not.toMatch(passingResultRow);
     expect(result.stdout).toContain('Ran all requests');
   }, 60_000);
 });
