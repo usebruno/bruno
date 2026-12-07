@@ -16,7 +16,7 @@
           "baseURL": "http://127.0.0.1:18900/v1",
           "models": [
             {
-              "id": "mock-chat",
+              "id": "mock-model-1.0",
               "label": "Mock Chat",
               "modelId": "mock-model-1.0"
             }
