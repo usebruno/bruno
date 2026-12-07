@@ -11,6 +11,7 @@ import {
 import {
   fillRequestHeaderName,
   readRequestHeaderValueLine,
+  readRequestHeaderValueOverflow,
   requestHeaderValueEditor
 } from '../../../pages/request/headers';
 
@@ -88,22 +89,7 @@ test('A trailing space in a header value is painted as soon as it is typed', asy
     await requestHeaderValueEditor(overflowRow).click();
     await page.keyboard.type(OVERFLOW_VALUE);
 
-    const layout = await requestHeaderValueEditor(overflowRow).evaluate((el: any) => {
-      const painted = el.querySelector('.CodeMirror-line');
-      const cell = el.closest('td');
-      const range = document.createRange();
-      range.selectNodeContents(painted);
-      return {
-        // Width of the painted glyphs vs. the space the cell gives them.
-        textWidth: range.getBoundingClientRect().width,
-        cellWidth: cell.clientWidth,
-        editorWidth: el.clientWidth,
-        lines: el.querySelectorAll('.CodeMirror-line').length,
-        lineHeight: painted.getBoundingClientRect().height,
-        rowHeight: cell.getBoundingClientRect().height,
-        whiteSpace: getComputedStyle(painted).whiteSpace
-      };
-    });
+    const layout = await readRequestHeaderValueOverflow(overflowRow);
 
     // The value genuinely overflows, so the clipping assertions below mean something.
     expect(layout.textWidth).toBeGreaterThan(layout.cellWidth);
@@ -113,19 +99,12 @@ test('A trailing space in a header value is painted as soon as it is typed', asy
     expect(layout.lines).toBe(1);
     expect(layout.lineHeight).toBeLessThan(40);
     expect(layout.rowHeight).toBeLessThan(40);
-
+    // Clipped with an ellipsis, not merely cropped.
+    expect(layout.overflow).toBe('hidden');
+    expect(layout.textOverflow).toBe('ellipsis');
     // Nothing spills outside the cell: the value is clipped, not painted over its neighbours.
-    const cellOverflow = await rows
-      .nth(1)
-      .locator('td')
-      .nth(2)
-      .evaluate((cell: HTMLElement) => ({
-        scrollWidth: cell.scrollWidth,
-        clientWidth: cell.clientWidth,
-        overflow: getComputedStyle(cell).overflow
-      }));
-    expect(cellOverflow.overflow).toBe('hidden');
-    expect(cellOverflow.scrollWidth).toBeLessThanOrEqual(cellOverflow.clientWidth + 1);
+    expect(layout.cellOverflow).toBe('hidden');
+    expect(layout.cellScrollWidth).toBeLessThanOrEqual(layout.cellClientWidth + 1);
   });
 
   await test.step('The trailing space survives save and re-render', async () => {

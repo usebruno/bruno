@@ -66,6 +66,56 @@ export const readRequestHeaderValueLine = (row: Locator): Promise<HeaderValueLin
     };
   });
 
+export type HeaderValueOverflow = {
+  /** Width of the painted glyphs, measured from the line's text range. */
+  textWidth: number;
+  /** Width of the table cell that holds the editor. */
+  cellWidth: number;
+  /** Width of the CodeMirror element itself. */
+  editorWidth: number;
+  /** Number of rendered `.CodeMirror-line` elements: must stay 1 for a single-line cell. */
+  lines: number;
+  lineHeight: number;
+  rowHeight: number;
+  whiteSpace: string;
+  overflow: string;
+  textOverflow: string;
+  /** Cell clipping, so a value that spills over its neighbours is detectable. */
+  cellOverflow: string;
+  cellScrollWidth: number;
+  cellClientWidth: number;
+};
+
+/**
+ * Measure how a Value cell lays out a value that is wider than the column.
+ *
+ * Pair with `readRequestHeaderValueLine`: that one answers "was the trailing space
+ * painted?", this one answers "does the long value stay on one clipped row?".
+ */
+export const readRequestHeaderValueOverflow = (row: Locator): Promise<HeaderValueOverflow> =>
+  requestHeaderValueEditor(row).evaluate((el: any) => {
+    const painted = el.querySelector('.CodeMirror-line');
+    const cell = el.closest('td');
+    const range = document.createRange();
+    range.selectNodeContents(painted);
+    const lineStyle = getComputedStyle(painted);
+    const cellStyle = getComputedStyle(cell);
+    return {
+      textWidth: range.getBoundingClientRect().width,
+      cellWidth: cell.clientWidth,
+      editorWidth: el.clientWidth,
+      lines: el.querySelectorAll('.CodeMirror-line').length,
+      lineHeight: painted.getBoundingClientRect().height,
+      rowHeight: cell.getBoundingClientRect().height,
+      whiteSpace: lineStyle.whiteSpace,
+      overflow: lineStyle.overflow,
+      textOverflow: lineStyle.textOverflow,
+      cellOverflow: cellStyle.overflow,
+      cellScrollWidth: cell.scrollWidth,
+      cellClientWidth: cell.clientWidth
+    };
+  });
+
 /**
  * Append lines to the request Headers bulk editor by typing, leaving the existing text in place.
  */
