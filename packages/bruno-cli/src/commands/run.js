@@ -127,7 +127,7 @@ const builder = async (yargs) => {
     .option('disable-cookies', {
       type: 'boolean',
       default: false,
-      description: 'Automatically save and sent cookies with requests'
+      description: 'Disable automatic saving and sending of cookies between requests'
     })
     .option('env', {
       describe: 'Environment variables',
