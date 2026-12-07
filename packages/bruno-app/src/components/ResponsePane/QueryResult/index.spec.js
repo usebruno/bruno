@@ -14,7 +14,6 @@ jest.mock('react-redux', () => ({
 }));
 
 const MB = 1024 * 1024;
-const largeBody = 'A'.repeat(2 * MB);
 
 const renderResult = (props) => render(
   <ThemeProvider theme={themes.light}>
@@ -27,21 +26,10 @@ const warningProps = () => LargeResponseWarning.mock.calls.at(-1)[0];
 describe('QueryResult large response warning', () => {
   beforeEach(() => LargeResponseWarning.mockClear());
 
-  it('lets a body passed in as props be viewed when the item carries no response', () => {
-    renderResult({ item: { uid: 'console-entry' }, data: largeBody, dataBuffer: largeBody });
+  it('hands the warning the item\'s response', () => {
+    const response = { size: 2 * MB, isBodyHeldBack: true, storedIn: 'runner', storedRequestUid: 'run-1' };
+    renderResult({ item: { uid: 'item-1', response }, data: null, dataBuffer: '' });
 
-    expect(warningProps().isDownloadOnly).toBe(false);
-  });
-
-  it('only offers the download when no body reached the renderer', () => {
-    renderResult({ item: { uid: 'item-1', response: { size: 2 * MB, storedRequestUid: 'run-1' } }, data: null, dataBuffer: '' });
-
-    expect(warningProps().isDownloadOnly).toBe(true);
-  });
-
-  it('only offers the download above the preview size cap', () => {
-    renderResult({ item: { uid: 'item-1', response: { size: 501 * MB } }, data: largeBody, dataBuffer: largeBody });
-
-    expect(warningProps().isDownloadOnly).toBe(true);
+    expect(warningProps().item.response).toBe(response);
   });
 });

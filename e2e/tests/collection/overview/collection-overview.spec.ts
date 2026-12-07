@@ -12,10 +12,6 @@ import { buildCollectionSettingsOverviewLocators, saveGeneratedDocs } from '../.
 const environmentCountLabel = (count: number, scope: 'collection' | 'global') =>
   `${count} ${scope} environment${count === 1 ? '' : 's'}`;
 
-test.use({
-  collectionFixturePath: path.join(__dirname, 'fixtures', 'collections')
-});
-
 test.describe('Collection settings overview', () => {
   test('TC-2619: Verify Location of the collection is displayed below the Overview', { tag: '@sanity' }, async ({
     pageWithUserData: page
