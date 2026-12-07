@@ -33,9 +33,7 @@ const CollectionSourceFields = ({
 
   const collectionItems = workspaceCollections.map((collection) => ({
     id: collection.uid,
-    label: <span data-testid="api-spec-collection-menu-item">{collection.name}</span>,
-    ariaLabel: collection.name,
-    title: collection.name,
+    label: collection.name,
     onClick: () => onSelectCollection(collection.uid)
   }));
 

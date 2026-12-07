@@ -31,7 +31,7 @@ export const buildApiSpecPanelLocators = (page: Page) => ({
   createApiSpecCollectionLocation: () => page.getByTestId('api-spec-collection-location'),
   workspaceCollectionDropdown: () => page.getByTestId('api-spec-collection-trigger'),
   workspaceCollectionMenuItem: (collectionName: string) =>
-    page.getByTestId('api-spec-collection-menu-item').filter({ hasText: collectionName }),
+    page.locator('.tippy-box').getByRole('menuitem', { name: collectionName, exact: true }),
   createApiSpecName: () => page.getByTestId('api-spec-name-input'),
   createApiSpecLocation: () => page.locator('.bruno-modal').filter({ hasText: 'Create API Spec' }).getByTestId('api-spec-location'),
   swaggerOperation: (specPath: string) =>
