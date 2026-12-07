@@ -91,3 +91,32 @@ test('collection cleanup is isolated even when request IDs are identical', () =>
   assert.equal(sockets[1].socket.connected, true);
   client.send({ ...request, collectionUid: 'other', event: 'chat' });
 });
+
+test('can cancel a connection from the connecting event without opening an orphan socket', () => {
+  const socket = new FakeSocket();
+  const events = [];
+  const client = new SocketIoClient(() => socket, (event) => {
+    events.push(event.type);
+    if (event.type === 'connecting') client.disconnect(event.collectionUid, event.requestId);
+  });
+  client.connect({ collectionUid: 'c', requestId: 'r', url: 'http://localhost:3000' });
+  assert.equal(socket.connected, false);
+  assert.deepEqual(events, ['connecting', 'disconnected']);
+});
+
+test('can retry synchronously from a connection error event without leaking the old socket', () => {
+  const sockets = [];
+  const request = { collectionUid: 'c', requestId: 'r', url: 'http://localhost:3000' };
+  const client = new SocketIoClient(() => {
+    const socket = new FakeSocket();
+    sockets.push(socket);
+    return socket;
+  }, (event) => {
+    if (event.type === 'error') client.connect(request);
+  });
+  client.connect(request);
+  sockets[0].fail();
+  assert.equal(sockets.length, 2);
+  assert.equal(sockets[0].listenerCount('connect'), 0);
+  assert.equal(sockets[1].connected, true);
+});

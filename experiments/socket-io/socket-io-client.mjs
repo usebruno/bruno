@@ -26,12 +26,10 @@ export class SocketIoClient {
     const onConnect = () => publish('connected');
     const onMessage = (event, ...args) => publish('incoming', { event, args });
     const finish = (type, data) => {
-      try {
-        publish(type, data);
-      } finally {
-        if (this.#connections.get(key) === entry) this.#connections.delete(key);
-        entry.dispose();
-      }
+      if (this.#connections.get(key) !== entry) return;
+      this.#connections.delete(key);
+      entry.dispose();
+      this.onEvent({ type, collectionUid, requestId, ...data });
     };
     const onError = (error) => finish('error', { message: error.message });
     const onDisconnect = (reason) => finish('disconnected', { reason });
@@ -49,7 +47,7 @@ export class SocketIoClient {
     socket.onAny(onMessage);
     try {
       publish('connecting');
-      socket.connect();
+      if (this.#connections.get(key) === entry) socket.connect();
     } catch (error) {
       finish('error', { message: error.message });
       throw error;
