@@ -36,7 +36,7 @@
     "api-scripting"
   ],
   "scripts": {
-    "test": "node --experimental-vm-modules $(npx which jest)",
+    "test": "npm run test:ci --",
     "test:ci": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js"
   },
   "files": [
