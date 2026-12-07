@@ -50,7 +50,7 @@ const filterRequestsWithTests = (requestItems, collection) => {
       if (item.type === 'folder') {
         const folderRoot = item?.draft || item?.root;
         walk(item.items, inheritedTests || hasScriptTests(folderRoot?.request));
-      } else if (inheritedTests || hasScriptTests(item.request) || item.request?.assertions?.some((assertion) => assertion.enabled)) {
+      } else if (item.request && (inheritedTests || hasScriptTests(item.request) || item.request.assertions?.some((assertion) => assertion.enabled))) {
         testablePaths.add(item.pathname);
       }
     }

@@ -50,6 +50,19 @@ describe('filterRequestsWithTests', () => {
     expect(filterRequestsWithTests([sibling, nested], collection)).toEqual([nested]);
   });
 
+  it.each(['collection', 'folder'])('excludes standalone app items with inherited %s tests', (scope) => {
+    const app = { type: 'app', pathname: '/collection/folder/app.yml', request: null };
+    const missingRequest = { type: 'script', pathname: '/collection/folder/script.yml' };
+    const child = request('/collection/folder/child.yml');
+    const items = [app, missingRequest, child];
+    const collection = {
+      root: { request: scope === 'collection' ? { tests: testScript } : {} },
+      items: [folder('/collection/folder', scope === 'folder' ? { tests: testScript } : {}, items)]
+    };
+
+    expect(filterRequestsWithTests(items, collection)).toEqual([child]);
+  });
+
   it('uses draft roots when present, like request preparation', () => {
     const child = request('/collection/folder/child.bru');
     const parent = folder('/collection/folder', { tests: testScript }, [child]);
