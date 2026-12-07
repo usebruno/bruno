@@ -15,3 +15,10 @@ export const SEARCH_LOCATION_KINDS = {
   HOME: 'home',
   COMPUTER: 'computer'
 } as const;
+
+export const GRPC_METHOD_TYPES = {
+  UNARY: 'unary',
+  CLIENT_STREAMING: 'client-streaming',
+  SERVER_STREAMING: 'server-streaming',
+  BIDI_STREAMING: 'bidi-streaming'
+} as const;

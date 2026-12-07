@@ -59,8 +59,12 @@ for (const cacheMode of CACHE_MODES) {
       });
 
       await test.step('finds a method-less request by url', async () => {
+        // start from the bru row (no url), then a URL query must switch the visible result
+        await sidebar.searchInput().fill('bru-no-method');
+        await expect(sidebar.itemRow('bru-no-method')).toBeVisible({ timeout: 30_000 });
         await sidebar.searchInput().fill('no-method.example');
         await expect(sidebar.itemRow('yml-no-method')).toBeVisible({ timeout: 30_000 });
+        await expect(sidebar.itemRow('bru-no-method')).toHaveCount(0);
       });
 
       await test.step('re-reads the method-less rows from the search index', async () => {

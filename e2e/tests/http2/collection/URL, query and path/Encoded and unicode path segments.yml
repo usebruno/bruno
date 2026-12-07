@@ -1,0 +1,29 @@
+info:
+  name: Encoded and unicode path segments
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{dual}}/anything/a%20b/c%2Fd/日本/✓"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("raw path preserved (%2F not decoded into a slash)", function () {
+          console.log("raw path over HTTP/" + res.getBody().protocol + ": " + res.getBody().rawPath);
+          expect(res.getBody().rawPath).to.contain("c%2Fd");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

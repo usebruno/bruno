@@ -1,7 +1,7 @@
 import styled from 'styled-components';
 
 const StyledWrapper = styled.div`
-  /* Rows share column tracks (subgrid) so shortcuts line up past the longest label in the menu. */
+  /* Rows share column tracks (subgrid) so shortcuts line up in one column. */
   [role="menu"].has-shortcuts {
     display: grid;
     grid-template-columns: auto 1fr auto;
@@ -24,6 +24,14 @@ const StyledWrapper = styled.div`
 
     .dropdown-label:first-child {
       grid-column: 1 / 3;
+    }
+
+    .dropdown-label:last-child {
+      grid-column: 2 / -1;
+    }
+
+    .dropdown-label:first-child:last-child {
+      grid-column: 1 / -1;
     }
 
     .dropdown-shortcut,

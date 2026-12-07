@@ -60,11 +60,14 @@ const registerMockServerIpc = require('./ipc/mock-server');
 const registerAiIpc = require('./ipc/ai');
 const registerAiAutocompleteIpc = require('./ipc/ai/autocomplete');
 const { registerMountIpc, pruneMissingCollectionIndexes } = require('./ipc/mount');
+const { registerSearchIpc } = require('./ipc/search');
 const { registerSqliteIpc } = require('./ipc/sqlite');
 const sqliteService = require('./services/sqlite');
-const { clearAllRunnerResponses } = require('./services/runner-exchange');
+const { runnerExchanges } = require('./services/runner-exchange');
 const { transientManager } = require('./services/transient');
 const { registerWsdlIpc } = require('./ipc/wsdl');
+const { requestExchanges } = require('./services/request-exchange');
+const { singleRequestEntries } = require('./services/single-request-entries');
 const collectionWatcher = require('./app/collection-watcher');
 const WorkspaceWatcher = require('./app/workspace-watcher');
 const ApiSpecWatcher = require('./app/apiSpecsWatcher');
@@ -568,10 +571,17 @@ app.on('ready', async () => {
   registerAiIpc(mainWindow);
   registerAiAutocompleteIpc(mainWindow);
   registerMountIpc();
+  registerSearchIpc();
   sqliteService.openDatabase();
-  clearAllRunnerResponses().catch((err) => console.warn('[runner] failed to clear stored responses', err));
+  runnerExchanges.clearAll().catch((err) => console.warn('[runner] failed to clear stored responses', err));
   pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
-  registerSqliteIpc();
+  registerSqliteIpc(mainWindow);
+  try {
+    sqliteService.transaction(() => singleRequestEntries.resetSession());
+    requestExchanges.sweep().catch((err) => console.error('[request] failed to sweep stored exchanges', err));
+  } catch (err) {
+    console.error('[request] failed to reset stored exchanges', err);
+  }
   appDocuments.handleProtocol();
   registerAppDocumentIpc(appDocuments, mainWindow);
   registerWsdlIpc();
@@ -616,7 +626,9 @@ app.on('before-quit', (event) => {
 
     try { await require('./ipc/mount').shutdown({ force: true }); } catch { }
 
-    try { await clearAllRunnerResponses(); } catch {}
+    try { require('./ipc/search').shutdown(); } catch { }
+
+    try { await runnerExchanges.clearAll(); } catch {}
 
     try { await sqliteService.reclaimDiskSpace(); } catch {}
 
