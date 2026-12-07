@@ -105,8 +105,17 @@ export const pasteIntoRichTextEditor = async (locators: DocsLocators, text: stri
   }, text);
 };
 
-// Selects `word` inside the current editor line (`lineText`) with Home + Shift+ArrowRight, and retries until the
-// browser selection matches: on slow runners the editor can re-render mid-way and drop some key presses.
+// Text selected in the editor's own state, which is what toolbar buttons and shortcuts format.
+// It can lag behind the browser selection on slow runners, so the browser selection alone is not enough.
+export const editorSelectedText = (page: Page) =>
+  page.evaluate(() => {
+    const editor = (document.querySelector('.ProseMirror') as any).editor;
+    const { from, to } = editor.state.selection;
+    return editor.state.doc.textBetween(from, to);
+  });
+
+// Selects `word` inside the current editor line (`lineText`) with Home + Shift+ArrowRight, then waits until the
+// editor has the same selection. If key presses get dropped on a slow runner, the selection is redone.
 // On macOS Home scrolls instead of moving the caret, so Cmd+ArrowLeft is used there to reach the line start.
 export const selectWordInLine = async (page: Page, lineText: string, word: string) => {
   const offset = lineText.indexOf(word);
@@ -120,7 +129,7 @@ export const selectWordInLine = async (page: Page, lineText: string, word: strin
     for (let i = 0; i < word.length; i++) {
       await page.keyboard.press('Shift+ArrowRight');
     }
-    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(word);
+    await expect.poll(() => editorSelectedText(page), { timeout: 2000 }).toBe(word);
   }).toPass({ timeout: 10000 });
 };
 

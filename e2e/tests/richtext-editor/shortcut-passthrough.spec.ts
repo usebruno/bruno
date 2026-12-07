@@ -1,6 +1,6 @@
 import { test, expect } from '../../playwright';
 import { buildCommonLocators, closeAllCollections, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
-import { selectWordInLine } from './actions';
+import { editorSelectedText, selectWordInLine } from './actions';
 import {
   modifier,
   pressShortcut,
@@ -142,6 +142,8 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
       // Select the last word, then collapse the selection to the end of the line.
       await selectWordInLine(page, 'shortcut check', 'check');
       await page.keyboard.press('ArrowRight');
+      // Wait for the editor to collapse the selection, otherwise Ctrl+Enter replaces "check" with the break.
+      await expect.poll(() => editorSelectedText(page)).toBe('');
       await pressShortcut(page, modifier, 'Enter');
 
       // A break at the end of a line also gets ProseMirror's placeholder <br>, so skip that one.
