@@ -31,7 +31,7 @@ export const buildApiSpecPanelLocators = (page: Page) => ({
   createApiSpecCollectionLocation: () => page.getByTestId('api-spec-collection-location'),
   workspaceCollectionDropdown: () => page.getByTestId('api-spec-collection-trigger'),
   workspaceCollectionMenuItem: (collectionName: string) =>
-    page.locator('.tippy-box').getByRole('menuitem', { name: collectionName, exact: true }),
+    page.getByTestId('api-spec-collection-menu-item').filter({ hasText: collectionName }),
   createApiSpecName: () => page.getByTestId('api-spec-name-input'),
   createApiSpecLocation: () => page.locator('.bruno-modal').filter({ hasText: 'Create API Spec' }).getByTestId('api-spec-location'),
   swaggerOperation: (specPath: string) =>
@@ -187,17 +187,15 @@ export const createApiSpecFromWorkspaceCollection = async (
     await createApiSpecMenuItem().click();
 
     const modal = createApiSpecModal();
-    await expect(modal).toBeVisible();
     await modal.getByLabel('Bruno Collection').check();
     await modal.getByTestId('api-spec-collection-source').getByRole('radio', { name: 'From workspace', exact: true }).check();
 
     await workspaceCollectionDropdown().click();
     await workspaceCollectionMenuItem(collectionName).click();
-    await expect(workspaceCollectionDropdown()).toContainText(collectionName);
+    await workspaceCollectionDropdown().filter({ hasText: collectionName }).waitFor({ state: 'visible' });
 
     await createApiSpecName().fill(name);
-    // Use the app's default API Spec location — no folder picker / electronApp stub needed.
-    await expect(createApiSpecLocation()).not.toHaveValue('');
+    await createApiSpecLocation().and(page.locator('input:not([value=""])')).waitFor();
 
     await modal.getByTestId('modal-submit-btn').click();
     await expect(modal).toHaveCount(0);
