@@ -4,6 +4,7 @@ const path = require('path');
 const { getEffectiveTags, getFolderTags, getOwnTags, normalizeLineEndings } = require('@usebruno/common');
 const { parseRequest, parseCollection, parseFolder } = require('@usebruno/filestore');
 const { sortByNameThenSequence } = require('@usebruno/common');
+const { canonicalPath } = require('./filesystem');
 const constants = require('../constants');
 const chalk = require('chalk');
 
@@ -558,22 +559,26 @@ const getCallStack = (resolvedPaths = [], collection, { recursive }) => {
     return requestItems;
   }
 
+  const items = [collection, ...flattenItems(collection.items)];
   for (const resolvedPath of resolvedPaths) {
     if (!resolvedPath || !resolvedPath.length) {
       continue;
     }
 
-    if (resolvedPath === collection.pathname) {
-      requestItems = requestItems.concat(getAllRequestsInFolder(collection.items, recursive));
-      continue;
+    let item = findItem(items, resolvedPath);
+    if (!item) {
+      // Check filesystem identity before accepting a case variant on a case-sensitive volume.
+      const canonicalTarget = canonicalPath(resolvedPath);
+      const foldedTarget = resolvedPath.toLowerCase();
+      item = find(items, (candidate) => (
+        candidate.pathname.toLowerCase() === foldedTarget && canonicalPath(candidate.pathname) === canonicalTarget
+      ));
     }
-
-    const item = findItemInCollection(collection, resolvedPath);
     if (!item) {
       continue;
     }
 
-    if (item.type === 'folder') {
+    if (item === collection || item.type === 'folder') {
       requestItems = requestItems.concat(getAllRequestsInFolder(item.items, recursive));
     } else {
       requestItems.push(item);
