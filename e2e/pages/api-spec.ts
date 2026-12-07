@@ -87,9 +87,7 @@ export const openApiSpecFromDialog = async (
   filePath: string
 ): Promise<void> => {
   await test.step(`Open API spec from path: ${filePath}`, async () => {
-    await electronApp.evaluate(({ dialog }, filePath) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
-    }, filePath);
+    await stubOpenDirectoryDialog(electronApp, [filePath]);
 
     const { addMenuButton, openApiSpecMenuItem } = buildApiSpecPanelLocators(page);
     await addMenuButton().click();
