@@ -41,7 +41,7 @@ import SshFallbackPanel from './SshFallbackPanel';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 
-const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange = () => {}, collectionRepositoryUrl = null, variant = 'modal' }) => {
+const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange = () => {}, collectionRepositoryUrl = null, initialUrl = '', variant = 'modal' }) => {
   const [collectionPaths, setCollectionPaths] = useState([]);
   const [skippedCollectionPaths, setSkippedCollectionPaths] = useState([]);
   const [selectedCollectionPaths, setSelectedCollectionPaths] = useState([]);
@@ -157,7 +157,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
 
   const formik = useFormik({
     initialValues: {
-      repositoryUrl: collectionRepositoryUrl || '',
+      repositoryUrl: collectionRepositoryUrl || initialUrl,
       collectionLocation: null,
       branch: ''
     },

@@ -11,6 +11,8 @@ export const buildGitPageLocators = (page: Page) => {
 
   return {
     panel,
+    tabs: (): Locator => page.getByTestId('open-collection-git-tabs'),
+    tab: (id: string): Locator => page.getByTestId(`open-collection-git-tab-${id}`),
     urlInput: (): Locator => panel().getByTestId('clone-git-repository-url'),
     urlHint: (): Locator => panel().getByTestId('clone-git-repository-url-hint'),
     urlError: (): Locator => panel().getByTestId('clone-git-repository-url-error'),
@@ -42,6 +44,13 @@ export const buildGitPageLocators = (page: Page) => {
 
 export const openGitPage = async (page: Page) => {
   await showOpenCollectionModal(page, 'git');
+  await test.step('Show the From Git repo URL tab when the Git page has tabs', async () => {
+    const gitPage = buildGitPageLocators(page);
+    if (await gitPage.tabs().isVisible()) {
+      await gitPage.tab('git-url').click();
+    }
+    await gitPage.panel().waitFor({ state: 'visible' });
+  });
 };
 
 export const openBranchList = async (page: Page) => {

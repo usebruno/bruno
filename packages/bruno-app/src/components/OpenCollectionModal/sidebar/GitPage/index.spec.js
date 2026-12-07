@@ -14,6 +14,12 @@ import { cloneGitRepository, fetchBranchesForRepositoryUrl, findCollectionsInClo
 import toast from 'react-hot-toast';
 import GitPage from './index';
 
+jest.mock('./tabs', () => ({
+  GIT_PAGE_TABS: [
+    { id: 'git-url', label: 'From Git repo URL', panelTestId: 'open-collection-git-panel', component: jest.requireActual('./GitUrlTab').default }
+  ]
+}));
+
 jest.mock('react-hot-toast', () => ({
   __esModule: true,
   default: { success: jest.fn(), error: jest.fn(), custom: jest.fn() }
@@ -69,6 +75,16 @@ describe('GitPage', () => {
     const panel = screen.getByTestId('open-collection-git-panel');
     expect(panel.parentElement).toHaveClass('flex', 'flex-col', 'flex-1', 'min-h-0');
     expect(panel).toHaveClass('flex', 'flex-col', 'flex-1', 'min-h-0');
+  });
+
+  it('shows no tab bar and no extra gap above the form with only the Git repo URL tab', async () => {
+    renderPage();
+    await act(async () => {});
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('open-collection-git-panel')).not.toHaveClass('pt-4');
+    expect(screen.getByLabelText('Repository URL')).toBeInTheDocument();
   });
 
   it('says the URL is not valid and does not clone it', async () => {
