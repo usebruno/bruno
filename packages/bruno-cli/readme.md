@@ -126,7 +126,7 @@ Import Options:
 
 Use `bru run --failures-only --reporter-json report.json` to focus terminal output on failing assertions and tests. Request progress, warnings, script console output, and the final summary remain visible. Reports retain all test results and exit codes are unchanged. This option does not skip test execution.
 
-Use `bru run --reporter-json report.json --reporter-json-failures-only` to retain only failed requests and failing assertion/test details in the JSON artifact. Request errors and script errors are retained. The summary still counts the entire run, so the length of `results` may differ from the total request count. A successful run produces an empty `results` array. This flag does not change terminal output, HTML/JUnit reports, execution or exit status. Combine it with `--failures-only` to reduce terminal output as well.
+Use `bru run --reporter-json report.json --reporter-json-failures-only` to retain only failed requests and failing assertion/test details in the JSON artifact. Request errors and script errors are retained. The summary still counts the entire run, so the length of `results` may differ from the total request count. A run without failed checks or request errors produces an empty `results` array. This flag does not change terminal output, HTML/JUnit reports, execution or exit status. Combine it with `--failures-only` to reduce terminal output as well.
 
 ## Scripting
 
