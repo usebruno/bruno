@@ -293,7 +293,12 @@ class WsClient {
     }
     for (const [requestId, queue] of Object.entries(this.messageQueues)) {
       if (queue.collectionUid === collectionUid) {
-        this.#forgetRequest(requestId);
+        if (this.closingResolvers.has(requestId) && this.activeConnections.get(requestId)?.collectionUid === collectionUid) {
+          // The socket's own close event still needs its active entry.
+          this.#clearClientState(requestId);
+        } else {
+          this.#forgetRequest(requestId);
+        }
       }
     }
   }

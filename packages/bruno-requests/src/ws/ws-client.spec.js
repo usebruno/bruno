@@ -327,6 +327,30 @@ describe('WsClient', () => {
       expect(mockSockets[1].sent).toEqual([]);
     });
 
+    it('completes an in-flight close when collection cleanup drops a late queue', async () => {
+      jest.useFakeTimers();
+      await start();
+      mockSockets[0].open();
+
+      const closing = client.close('req-1');
+      let resolved = false;
+      closing.then(() => { resolved = true; });
+      client.queueMessage('req-1', 'col-1', 'late', 'raw');
+
+      client.closeForCollection('col-1');
+      expect(client.messageQueues['req-1']).toBeUndefined();
+      expect(client.activeConnections.get('req-1').connection).toBe(mockSockets[0]);
+
+      mockSockets[0].finishClose();
+      await Promise.resolve();
+
+      expect(resolved).toBe(true);
+      expect(client.connectionStatus('req-1')).toBe('disconnected');
+      expect(client.closingResolvers.size).toBe(0);
+      expect(events.filter((e) => e.eventName === 'main:ws:close').map((e) => e.args[2].code)).toEqual([1000]);
+      await closing;
+    });
+
     it('resets seq so a reconnect does not continue the old counter', async () => {
       await start();
       mockSockets[0].open();
