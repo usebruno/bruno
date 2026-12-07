@@ -101,7 +101,9 @@ const Modal = ({
   confirmButtonColor = 'primary',
   noPadding,
   headerClassName,
-  footerClassName
+  footerClassName,
+  // false: Enter only activates the focused control, and the confirm action runs only from its button.
+  confirmOnEnter = true
 }) => {
   const modalRef = useRef(null);
   const [isClosing, setIsClosing] = useState(false);
@@ -121,7 +123,7 @@ const Modal = ({
       }
       case ENTER_KEY_CODE: {
         const isSubmitButton = event.target?.type === 'submit';
-        if (!shiftKey && !ctrlKey && !altKey && !metaKey && handleConfirm && !isSubmitButton && !confirmDisabled) {
+        if (confirmOnEnter && !shiftKey && !ctrlKey && !altKey && !metaKey && handleConfirm && !isSubmitButton && !confirmDisabled) {
           return handleConfirm();
         }
       }
@@ -140,7 +142,7 @@ const Modal = ({
     return () => {
       document.removeEventListener('keydown', handleKeydown);
     };
-  }, [disableEscapeKey, document, handleConfirm, confirmDisabled]);
+  }, [disableEscapeKey, document, handleConfirm, confirmDisabled, confirmOnEnter]);
 
   let classes = 'bruno-modal';
   if (isClosing) {

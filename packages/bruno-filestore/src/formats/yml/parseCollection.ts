@@ -76,6 +76,10 @@ const parseCollection = (ymlString: string): ParsedCollection => {
     if (openApiEntries.length > 0) {
       brunoConfig.openapi = openApiEntries;
     }
+    // collectionSync.sourceUrl: the OpenCollection file Collection Sync keeps this collection up to date from
+    if (typeof brunoExtensions?.collectionSync?.sourceUrl === 'string' && brunoExtensions.collectionSync.sourceUrl.length > 0) {
+      brunoConfig.collectionSync = { sourceUrl: brunoExtensions.collectionSync.sourceUrl };
+    }
 
     // protobuf
     if (oc.config?.protobuf) {

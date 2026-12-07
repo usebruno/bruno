@@ -22,7 +22,8 @@ import {
   IconBook,
   IconServer,
   IconFileArrowRight,
-  IconAppWindow
+  IconAppWindow,
+  IconCloudDownload
 } from '@tabler/icons';
 import OpenAPISyncIcon from 'components/Icons/OpenAPISync';
 import { toggleCollection, collapseFullCollection, clearSidebarSelection } from 'providers/ReduxStore/slices/collections';
@@ -49,6 +50,7 @@ import CloneCollection from '../CloneCollection';
 import InvalidFilesBadge from '../InvalidFilesBadge';
 import ShareCollection from 'components/ShareCollection/index';
 import GenerateDocumentation from '../GenerateDocumentation';
+import CollectionSync from '../CollectionSync';
 import { getRevealInFolderLabel } from 'utils/common/platform';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import ActionIcon from 'ui/ActionIcon';
@@ -71,6 +73,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
   const [showCloneCollectionModalOpen, setShowCloneCollectionModalOpen] = useState(false);
   const [showShareCollectionModal, setShowShareCollectionModal] = useState(false);
   const [showGenerateDocumentationModal, setShowGenerateDocumentationModal] = useState(false);
+  const [showCollectionSyncModal, setShowCollectionSyncModal] = useState(false);
   const [showRemoveCollectionModal, setShowRemoveCollectionModal] = useState(false);
   const [showMoveToWorkspaceModal, setShowMoveToWorkspaceModal] = useState(false);
   const [showCreateMockServerModal, setShowCreateMockServerModal] = useState(false);
@@ -443,6 +446,15 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
       label: 'OpenAPI',
       onClick: openOpenAPISyncTab
     },
+    {
+      id: 'collection-sync',
+      leftSection: IconCloudDownload,
+      label: 'Collection Sync',
+      onClick: () => {
+        ensureCollectionIsMounted();
+        setShowCollectionSyncModal(true);
+      }
+    },
     ...(hasCopiedItems
       ? [
           {
@@ -564,6 +576,9 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
       )}
       {showShareCollectionModal && (
         <ShareCollection collectionUid={collection.uid} onClose={() => setShowShareCollectionModal(false)} />
+      )}
+      {showCollectionSyncModal && (
+        <CollectionSync collection={collection} onClose={() => setShowCollectionSyncModal(false)} />
       )}
       {showGenerateDocumentationModal && (
         <GenerateDocumentation collectionUid={collection.uid} onClose={() => setShowGenerateDocumentationModal(false)} />
