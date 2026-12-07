@@ -21,7 +21,6 @@ const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
 const { getSystemProxy } = require('@usebruno/requests');
 const { loadEnvironmentFromFile } = require('../utils/environment');
 const { findWorkspacePath } = require('../utils/workspace');
-const { startMockRedirects, stopMockRedirects } = require('../utils/mock-redirect');
 const command = 'run [paths...]';
 const desc = 'Run one or more requests/folders';
 
@@ -151,10 +150,6 @@ const builder = async (yargs) => {
       describe: 'Overwrite a single environment variable, multiple usages possible',
       type: 'string'
     })
-    .option('mock', {
-      describe: 'Send requests for an origin to a workspace mock server, as "<origin>=<mock>"; multiple usages possible',
-      type: 'string'
-    })
     .option('global-env-var', {
       describe: 'Overwrite a single global environment variable, multiple usages possible',
       type: 'string'
@@ -279,7 +274,6 @@ const builder = async (yargs) => {
     .example('$0 run request.bru --env-file env.bru', 'Run a request with the environment from env.bru file')
     .example('$0 run folder', 'Run all requests in a folder')
     .example('$0 run folder -r', 'Run all requests in a folder recursively')
-    .example('$0 run --mock "https://api.example.com=orders-api"', 'Send requests for api.example.com to the orders-api mock server')
     .example('$0 run request.bru --http2', 'Run a request over HTTP/2 (forced)')
     .example('$0 run folder --http-version auto', 'Run a folder, negotiating HTTP/2 via ALPN with HTTP/1.1 fallback')
     .example('$0 run request.bru folder', 'Run a request and all requests in a folder')
@@ -767,17 +761,6 @@ const handler = async function (argv) {
 
     const runtime = getJsSandboxRuntime(sandbox);
 
-    let mockRedirects = [];
-    try {
-      mockRedirects = await startMockRedirects(argv.mock, workspacePath);
-    } catch (error) {
-      console.error(chalk.red(error.message));
-      process.exit(error.exitCode || constants.EXIT_STATUS.ERROR_GENERIC);
-    }
-    mockRedirects.forEach((redirect) => {
-      console.log(chalk.dim(`Mocking ${redirect.origin} with "${redirect.mockName}" at ${redirect.mockUrl}`));
-    });
-
     const collectionRootFile = collection.format === 'yml' ? 'opencollection.yml' : 'collection.bru';
     const collectionRootPath = path.join(collectionPath, collectionRootFile);
     const persistPaths = {
@@ -872,8 +855,7 @@ const handler = async function (argv) {
             runSingleRequestByPathname,
             globalEnvVars,
             persistPaths,
-            runAbortSignal,
-            mockRedirects
+            runAbortSignal
           );
           resolve(res?.response);
         }
@@ -914,8 +896,7 @@ const handler = async function (argv) {
         runSingleRequestByPathname,
         globalEnvVars,
         persistPaths,
-        runAbortSignal,
-        mockRedirects
+        runAbortSignal
       );
 
       results.push({
@@ -1008,8 +989,6 @@ const handler = async function (argv) {
         currentRequestIndex++;
       }
     }
-
-    await stopMockRedirects(mockRedirects);
 
     const skippedFileResults = createSkippedFileResults(global.brunoSkippedFiles || [], collectionPath);
     results.push(...skippedFileResults);

@@ -1,8 +1,9 @@
 const { dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { listMockServers, parseAndValidateApiSpec } = require('@usebruno/mock-server');
+const { listMockServers } = require('@usebruno/mock-server');
 const { getWorkspaceApiSpecs, validateWorkspacePath } = require('../../utils/workspace-config');
+const { parseAndValidateApiSpec } = require('../../utils/apiSpecs');
 const { validateApiSpec } = require('../../app/apiSpecs');
 const { normalizeAndResolvePath } = require('../../utils/filesystem');
 

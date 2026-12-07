@@ -15,7 +15,7 @@ const {
   formatMockUrl,
   formatRouteTable,
   parseDelayOption,
-  parsePortNumber,
+  parsePortOption,
   resolveMock
 } = require('../../utils/mock');
 const { formatLogEntry } = require('../../utils/mock-log');
@@ -69,8 +69,6 @@ const builder = (yargs) => {
     .example('$0 mock run orders-api --watch', 'Reload the routes whenever the mock file is saved')
     .example('$0 mock run orders-api --verbose', 'Also log request headers, query and body');
 };
-
-const parsePortOption = (value) => (value === 'auto' ? value : parsePortNumber(value, { allowAuto: true }));
 
 const resolvePort = async (portOption, configuredPort) => {
   if (portOption === 'auto') {

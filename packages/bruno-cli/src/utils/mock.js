@@ -169,15 +169,14 @@ const formatStatusCode = (statusCode) => {
 
 const formatPort = (port) => (port ? theme.value(port) : theme.muted('not set'));
 
-const parsePortNumber = (value, { allowAuto = false } = {}) => {
-  if (value === undefined) {
-    return undefined;
+const parsePortOption = (value) => {
+  if (value === undefined || value === 'auto') {
+    return value;
   }
 
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    const choices = allowAuto ? 'a number from 1 to 65535, or auto' : 'a number from 1 to 65535';
-    throw createMockCommandError(`Invalid port "${value}". Use ${choices}.`, EXIT_STATUS.ERROR_GENERIC);
+    throw createMockCommandError(`Invalid port "${value}". Use a number from 1 to 65535, or auto.`, EXIT_STATUS.ERROR_GENERIC);
   }
   return port;
 };
@@ -226,7 +225,7 @@ module.exports = {
   getMockSource,
   loadWorkspaceMocks,
   parseDelayOption,
-  parsePortNumber,
+  parsePortOption,
   resolveMock,
   resolveWorkspacePath
 };

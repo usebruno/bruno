@@ -45,12 +45,10 @@ bugs to the shared logic, not the reporting surface.
 | Environments & persisted vars | `utils/environments.js` | `utils/environment.js`, `utils/persist-variables.js` |
 | Proxy · OAuth 2.0 · form-data · filesystem | `utils/{proxy-util,oauth2,form-data,filesystem}.js` | `utils/{proxy-util,oauth2,form-data,filesystem}.js` |
 | AWS SigV4 | `ipc/network/awsv4auth-helper.js` | `runner/awsv4auth-helper.js` |
-| Mock servers (runtime and spec parsing shared in `@usebruno/mock-server`; example-to-route and Sync merge shared in `@usebruno/common` `utils/mock-responses.ts`; each side resolves the mock and port) | `ipc/mock-server/index.js` | `commands/mock/`, `utils/mock.js` |
-| Registering a spec in `workspace.yml` (copied: same relative-path and duplicate rules) | `utils/workspace-config.js` (`addApiSpecToWorkspace`) | `utils/mock-source.js` (`registerWorkspaceSpec`) |
+| Mock servers (runtime shared in `@usebruno/mock-server`; each side resolves the mock and port; the CLI only runs and inspects mocks, creating and changing them stays in the app) | `ipc/mock-server/index.js` | `commands/mock/`, `utils/mock.js` |
 | Running-mock records (`~/.bruno/mock-servers/`, shared in `@usebruno/mock-server` `mock-run-state.js`; written by `start({ startedBy })`) | `ipc/mock-server/index.js` passes `startedBy: 'app'` | `commands/mock/run.js` passes `startedBy: 'cli'`; `bru mock status`/`bru mock stop` read them |
 
 - A new app runner option (tags, delay, bail) needs a `bru run` flag, or a stated reason.
-- `bru run --mock` (`utils/mock-redirect.js`, applied in `runner/run-single-request.js`) is CLI-only; the app runner has no equivalent.
 - Import: the app imports Postman, Insomnia, OpenAPI, WSDL and OpenCollection; `bru import`
   (`commands/import.js`) only OpenAPI, WSDL and Postman. Changes to a shared converter affect both.
 - **Known-divergent by design.** The CLI has no preferences store (so no `resolveInheritedSettings`),

@@ -7,7 +7,7 @@ const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
 const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, holdPort, homeEnv, releasePort, startMock } = require('./mock-helpers');
 
-describe('bru mock status, bru mock stop and bru run --mock', () => {
+describe('bru mock status and bru mock stop', () => {
   let workspaceDir;
   let homeDir;
   let env;
@@ -127,28 +127,4 @@ describe('bru mock status, bru mock stop and bru run --mock', () => {
     const result = await cli(['mock', 'stop']);
     expect(result.code).toBe(255);
   }, TEST_TIMEOUT);
-
-  describe('bru run --mock', () => {
-    const collectionDir = () => path.join(workspaceDir, 'collections', 'api');
-
-    it('sends requests for the mapped origin to the mock and exits when done', async () => {
-      const result = await cli(['run', '--mock', 'https://api.example.com=orders-api'], collectionDir());
-      const output = stripAnsi(result.stdout);
-
-      expect(result.code).toBe(0);
-      expect(output).toContain('Mocking https://api.example.com with "orders-api"');
-      expect(output).toContain('1 (1 Passed)');
-    }, TEST_TIMEOUT);
-
-    it('rejects a mapping without an origin', async () => {
-      const result = await cli(['run', '--mock', 'api.example.com=orders-api'], collectionDir());
-      expect(result.code).toBe(255);
-      expect(stripAnsi(result.stderr)).toContain('Invalid --mock');
-    }, TEST_TIMEOUT);
-
-    it('exits 18 for an unknown mock', async () => {
-      const result = await cli(['run', '--mock', 'https://api.example.com=unknown'], collectionDir());
-      expect(result.code).toBe(18);
-    }, TEST_TIMEOUT);
-  });
 });

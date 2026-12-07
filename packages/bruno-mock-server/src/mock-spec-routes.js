@@ -1,4 +1,3 @@
-const yaml = require('js-yaml');
 const { schemaToExample } = require('./mock-example-generator');
 const { v4: uuidv4 } = require('uuid');
 
@@ -214,32 +213,8 @@ const buildMockResponsesFromSpec = (spec, options = {}) => {
   return responses;
 };
 
-const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-
-const parseAndValidateApiSpec = (content) => {
-  let spec;
-  try {
-    spec = yaml.load(content);
-  } catch (err) {
-    const detail = err.mark ? `${err.reason} (line ${err.mark.line + 1}, column ${err.mark.column + 1}).` : err.message;
-    throw new Error(`API spec is not valid YAML or JSON: ${detail}`);
-  }
-
-  const version = isPlainObject(spec) ? spec.openapi || spec.swagger : null;
-  if (typeof version !== 'string' || !version.trim() || !isPlainObject(spec.info)) {
-    throw new Error('API spec must have an openapi or swagger version and an info object.');
-  }
-
-  if (!isPlainObject(spec.paths) || !Object.keys(spec.paths).length) {
-    throw new Error('API spec does not define any paths.');
-  }
-
-  return spec;
-};
-
 module.exports = {
   buildMockResponsesFromSpec,
-  parseAndValidateApiSpec,
   convertOpenApiPath,
   listOperationResponses,
   buildResponseBody

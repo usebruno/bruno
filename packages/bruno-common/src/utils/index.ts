@@ -12,14 +12,6 @@ export {
   isSameOrigin
 } from './url';
 
-export {
-  collectCollectionExamples,
-  copyExampleToMockResponse,
-  getMockResponseMergeKey,
-  syncMockResponsesFromExamples,
-  syncMockResponsesFromSpec
-} from './mock-responses';
-
 export { isSensitiveName } from './sensitive-names';
 
 export {

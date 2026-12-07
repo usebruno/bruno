@@ -6,23 +6,9 @@ import {
 } from 'utils/collections';
 import { resolveMockServerWorkspacePath } from 'utils/mock-server/mock-server-instances';
 import { validateName, validateNameError } from 'utils/common/regex';
-import {
-  collectCollectionExamples,
-  copyExampleToMockResponse,
-  extractMockRoutePath,
-  getMockResponseRouteKey,
-  syncMockResponsesFromExamples,
-  syncMockResponsesFromSpec
-} from '@usebruno/common/utils';
+import { extractMockRoutePath, getMockResponseRouteKey } from '@usebruno/common/utils';
 
-export {
-  collectCollectionExamples,
-  copyExampleToMockResponse,
-  extractMockRoutePath as extractMockResponseRoutePath,
-  getMockResponseRouteKey,
-  syncMockResponsesFromExamples,
-  syncMockResponsesFromSpec
-};
+export { extractMockRoutePath as extractMockResponseRoutePath, getMockResponseRouteKey };
 
 export const isUnsupportedMockResponse = (response) => response?.raw !== undefined;
 
@@ -38,6 +24,93 @@ export const resolveMockResponseLocation = (instance, workspaces = [], activeWor
   mockServerUid: instance.uid,
   workspacePath: resolveMockServerWorkspacePath(instance, workspaces, activeWorkspace)
 });
+
+export const copyExampleToMockResponse = (example, parentRequest) => ({
+  name: `${example.name || 'Example'} (mock)`,
+  description: example.description || '',
+  ...(parentRequest?.pathname
+    ? {
+        origin: {
+          type: 'opencollection',
+          request: parentRequest.pathname,
+          ...(example.name ? { example: example.name } : {})
+        }
+      }
+    : {}),
+  request: {
+    url: extractMockRoutePath(example.request?.url || parentRequest?.request?.url || '/'),
+    method: (example.request?.method || parentRequest?.request?.method || 'GET').toUpperCase(),
+    headers: example.request?.headers || [],
+    params: example.request?.params || [],
+    body: example.request?.body || { mode: 'none' }
+  },
+  response: {
+    status: Number(example.response?.status) || 200,
+    statusText: example.response?.statusText || '',
+    headers: example.response?.headers || [],
+    body: {
+      type: example.response?.body?.type || 'json',
+      content: example.response?.body?.content || ''
+    }
+  },
+  rules: {
+    operator: 'AND',
+    conditions: []
+  }
+});
+
+const getMockResponseMergeKey = (response) => {
+  const { type, request, example } = response?.origin || {};
+
+  return type === 'opencollection' && request && example
+    ? `example::${request}::${example}`
+    : getMockResponseRouteKey(response);
+};
+
+const mergeMockResponsesByRouteKey = (existingResponses = [], nextResponses = [], { keepExistingName = false } = {}) => {
+  const responses = [...existingResponses];
+
+  const indexByRouteKey = new Map(
+    responses.flatMap((response, index) => (response.raw === undefined ? [[getMockResponseMergeKey(response), index]] : []))
+  );
+
+  for (const nextResponse of nextResponses) {
+    const routeKey = getMockResponseMergeKey(nextResponse);
+    const existingIndex = indexByRouteKey.get(routeKey);
+
+    if (existingIndex !== undefined) {
+      const existing = responses[existingIndex];
+      // Start from the saved route so fields the source doesn't carry (docs, …) survive a re-sync.
+      responses[existingIndex] = {
+        ...existing,
+        ...nextResponse,
+        uid: existing.uid,
+        name: keepExistingName ? existing.name : nextResponse.name,
+        rules: existing.rules
+      };
+      continue;
+    }
+
+    indexByRouteKey.set(routeKey, responses.length);
+    responses.push(nextResponse);
+  }
+
+  return responses;
+};
+
+export const syncMockResponsesFromExamples = (existingResponses = [], exampleEntries = []) => (
+  mergeMockResponsesByRouteKey(
+    existingResponses,
+    exampleEntries.map(({ item, example }) => copyExampleToMockResponse(example, item)),
+    { keepExistingName: false }
+  )
+);
+
+export const syncMockResponsesFromSpec = (existingResponses = [], specResponses = []) => (
+  mergeMockResponsesByRouteKey(existingResponses, specResponses, {
+    keepExistingName: true
+  })
+);
 
 // Mirrors the main process rule matcher's path semantics: `$.a.b` walks
 // dot-separated object keys.
@@ -460,6 +533,30 @@ export const cloneMockResponseRecord = (response, { name } = {}) => {
   }
 
   return cloned;
+};
+
+export const collectCollectionExamples = (collection) => {
+  const examples = [];
+
+  const walk = (items = []) => {
+    for (const item of items) {
+      if (item.type === 'http-request' && item.examples?.length) {
+        for (const example of item.examples) {
+          examples.push({
+            item,
+            example
+          });
+        }
+      }
+
+      if (item.items?.length) {
+        walk(item.items);
+      }
+    }
+  };
+
+  walk(collection?.items || []);
+  return examples;
 };
 
 export const buildMockRouteTable = (responses = []) => {
