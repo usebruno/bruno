@@ -16,6 +16,8 @@ const setup = async (t) => {
   });
   namespace.on('connection', (socket) => {
     socket.on('echo', (...args) => socket.emit('reply', ...args));
+    socket.on('ack', (value, reply) => reply(value, false, 0));
+    socket.on('no-ack', () => {});
   });
   const events = new EventEmitter();
   const client = new SocketIoClient(io, (event) => events.emit(`socket:${event.type}`, event));
@@ -66,4 +68,13 @@ test('real Socket.IO: rejects invalid namespace credentials and allows a retry',
   const connected = waitFor('connected');
   client.connect({ ...request, options });
   assert.equal((await connected).type, 'connected');
+});
+
+test('real Socket.IO: acknowledgement arguments and timeout', { timeout: 15000 }, async (t) => {
+  const { client, request, waitFor, options } = await setup(t);
+  const connected = waitFor('connected');
+  client.connect({ ...request, options });
+  await connected;
+  assert.deepEqual(await client.sendWithAck({ ...request, event: 'ack', args: ['hello'] }), ['hello', false, 0]);
+  await assert.rejects(client.sendWithAck({ ...request, event: 'no-ack', timeout: 100 }), /timed out/);
 });

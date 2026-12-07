@@ -7,6 +7,14 @@ class FakeSocket extends EventEmitter {
   connected = false;
   listenersAny = new Set();
   sent = [];
+  pendingAcks = [];
+  timeout(ms) {
+    return { emit: (event, ...args) => {
+      const callback = args.pop();
+      this.sent.push([event, ...args]);
+      this.pendingAcks.push({ ms, callback });
+    } };
+  }
   onAny(fn) { this.listenersAny.add(fn); }
   offAny(fn) { this.listenersAny.delete(fn); }
   connect() { this.connected = true; super.emit('connect'); }
@@ -119,4 +127,43 @@ test('can retry synchronously from a connection error event without leaking the 
   assert.equal(sockets.length, 2);
   assert.equal(sockets[0].listenerCount('connect'), 0);
   assert.equal(sockets[1].connected, true);
+});
+
+test('preserves all acknowledgement arguments and forwards the configured timeout', async () => {
+  const { client, sockets, request } = setup();
+  client.connect(request);
+  const result = client.sendWithAck({ ...request, event: 'echo', args: [false, 0], timeout: 125 });
+  const { ms, callback } = sockets[0].socket.pendingAcks[0];
+  assert.equal(ms, 125);
+  assert.deepEqual(sockets[0].socket.sent, [['echo', false, 0]]);
+  callback(null, false, 0, null, { ok: true });
+  assert.deepEqual(await result, [false, 0, null, { ok: true }]);
+});
+
+test('rejects acknowledgement errors and invalid timeouts', async () => {
+  const { client, sockets, request } = setup();
+  client.connect(request);
+  await assert.rejects(client.sendWithAck({ ...request, event: 'echo', timeout: 0 }), /positive timer interval/);
+  const result = client.sendWithAck({ ...request, event: 'echo' });
+  sockets[0].socket.pendingAcks[0].callback(new Error('operation has timed out'));
+  await assert.rejects(result, /timed out/);
+});
+
+test('does not accept an acknowledgement from a replaced connection', async () => {
+  const { client, sockets, request } = setup();
+  client.connect(request);
+  const result = client.sendWithAck({ ...request, event: 'echo' });
+  client.disconnect(request.collectionUid, request.requestId);
+  client.connect(request);
+  sockets[0].socket.pendingAcks[0].callback(null, 'stale');
+  await assert.rejects(result, /closed before acknowledgement/);
+});
+
+test('does not expose incoming acknowledgement callbacks in event data', () => {
+  const { client, sockets, events, request } = setup();
+  client.connect(request);
+  sockets[0].socket.receive('server-event', 'payload', () => {});
+  assert.equal(events.at(-1).expectsAck, true);
+  assert.deepEqual(events.at(-1).args, ['payload']);
+  assert.doesNotThrow(() => structuredClone(events.at(-1)));
 });
