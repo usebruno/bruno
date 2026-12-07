@@ -1,6 +1,6 @@
 import { expect, test } from '../../playwright';
 import { buildCommonLocators, closeAllCollections, createRequest } from '../../pages';
-import { buildGlobalSearchLocators, closeGlobalSearch } from '../../pages/app-shell/global-search';
+import { buildGlobalSearchLocators, closeGlobalSearch, pressGlobalSearchKey } from '../../pages/app-shell/global-search';
 import {
   closePreferencesTab,
   collectionName,
@@ -96,23 +96,24 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         await createRequest(page, 'emacs-nav-beta', collectionName, { url: 'https://echo.usebruno.com', method: 'GET' });
 
         await pressShortcut(page, modifier, 'KeyK');
-        const input = page.getByTestId('global-search-input');
+        const globalSearch = buildGlobalSearchLocators(page);
+        const input = globalSearch.input();
         await input.fill('emacs-nav-');
-        const first = page.getByRole('option', { name: /^emacs-nav-alpha,/ });
-        const second = page.getByRole('option', { name: /^emacs-nav-beta,/ });
+        const first = globalSearch.result(/^emacs-nav-alpha,/);
+        const second = globalSearch.result(/^emacs-nav-beta,/);
         await expect(first).toHaveAttribute('aria-selected', 'true');
         await expect(second).toBeVisible();
 
-        await input.press('Control+n');
+        await pressGlobalSearchKey(page, 'Control+n');
         await expect(second).toHaveAttribute('aria-selected', 'true');
-        await input.press('Control+n');
+        await pressGlobalSearchKey(page, 'Control+n');
         await expect(first).toHaveAttribute('aria-selected', 'true');
-        await input.press('Control+p');
+        await pressGlobalSearchKey(page, 'Control+p');
         await expect(second).toHaveAttribute('aria-selected', 'true');
-        await input.press('ArrowUp');
+        await pressGlobalSearchKey(page, 'ArrowUp');
         await expect(first).toHaveAttribute('aria-selected', 'true');
         await expect(input).toHaveValue('emacs-nav-');
-        await input.press('Enter');
+        await pressGlobalSearchKey(page, 'Enter');
         await expect(input).toBeHidden();
         await expect(buildCommonLocators(page).tabs.activeRequestTab()).toContainText('emacs-nav-alpha');
       });
