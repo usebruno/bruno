@@ -1,5 +1,6 @@
 import reducer, { addTab, restoreTabs, closeTabs, closeAllCollectionTabs, focusTab, switchTab, reorderTabs, syncTabUid, reopenLastClosedTab, clearActiveTab, setSidebarRevealRequest, setExampleEditMode, clearExampleEditModesForItems } from 'providers/ReduxStore/slices/tabs';
 import { getApiSpecTabUid } from 'utils/api-specs';
+import { cycleRecentlyUsedTab, finishRecentTabCycle } from './tabs';
 
 const COLLECTION_UID = 'col-1';
 const MOCK_SERVER_UID = 'mock-server-1';
@@ -79,6 +80,21 @@ describe('recently used tabs', () => {
   it('preserves visit order when a tab UID changes', () => {
     const state = reducer(openThreeTabs(), syncTabUid({ oldUid: 'b', newUid: 'renamed-b' }));
     expect(state.recentlyUsedTabUids).toEqual(['c', 'renamed-b', 'a']);
+  });
+
+  it.each(['a', 'b'])('commits the pending visit when reconciling tab %s during a cycle', (oldUid) => {
+    let state = reducer(openThreeTabs(), cycleRecentlyUsedTab());
+    expect(state.activeTabUid).toBe('b');
+    state = reducer(state, syncTabUid({ oldUid, newUid: `renamed-${oldUid}` }));
+    const selectedUid = oldUid === 'b' ? 'renamed-b' : 'b';
+    expect(state.recentlyUsedTabUids[0]).toBe(selectedUid);
+    expect(state.recentTabCycle).toBeNull();
+
+    state = reducer(state, cycleRecentlyUsedTab());
+    expect(state.activeTabUid).toBe('c');
+    state = reducer(state, finishRecentTabCycle());
+    state = reducer(state, cycleRecentlyUsedTab());
+    expect(state.activeTabUid).toBe(selectedUid);
   });
 
   it('keeps history when showing the start page without an active tab', () => {

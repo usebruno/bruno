@@ -3,7 +3,7 @@ import { DEFAULT_MAX_PREVIEW_SIZE_MB } from '@usebruno/common';
 import filter from 'lodash/filter';
 import brunoClipboard from 'utils/bruno-clipboard';
 import { normalizePath } from 'utils/common/path';
-import { addTab, focusTab } from './tabs';
+import { addTab, focusTab, cycleRecentlyUsedTab } from './tabs';
 import { closeAiSidebar, dockAiChat, openAiSidebar } from './chat';
 import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
 import {
@@ -289,6 +289,10 @@ export const appSlice = createSlice({
         state.showManageWorkspacePage = false;
       })
       .addCase(focusTab, (state) => {
+        state.showHomePage = false;
+        state.showManageWorkspacePage = false;
+      })
+      .addCase(cycleRecentlyUsedTab, (state) => {
         state.showHomePage = false;
         state.showManageWorkspacePage = false;
       });

@@ -6,9 +6,31 @@ import appReducer, {
   showAiSidebar
 } from './app';
 import chatReducer, { openAiSidebar, popOutAiChat } from './chat';
+import tabsReducer, { addTab, cycleRecentlyUsedTab } from './tabs';
 
 const createStore = () => configureStore({
   reducer: { app: appReducer, chat: chatReducer }
+});
+
+describe('recent tab navigation from special pages', () => {
+  it.each(['showHomePage', 'showManageWorkspacePage'])('shows the selected tab from %s without resetting the cycle', (flag) => {
+    const initialApp = appReducer(undefined, { type: 'init' });
+    const store = configureStore({
+      reducer: { app: appReducer, tabs: tabsReducer },
+      preloadedState: { app: initialApp }
+    });
+    for (const uid of ['a', 'b', 'c']) {
+      store.dispatch(addTab({ uid, collectionUid: 'collection', preview: false }));
+    }
+    store.dispatch({ type: `app/${flag}` });
+    expect(store.getState().app[flag]).toBe(true);
+    store.dispatch(cycleRecentlyUsedTab());
+    expect(store.getState().app.showHomePage).toBe(false);
+    expect(store.getState().app.showManageWorkspacePage).toBe(false);
+    expect(store.getState().tabs.activeTabUid).toBe('b');
+    store.dispatch(cycleRecentlyUsedTab());
+    expect(store.getState().tabs.activeTabUid).toBe('a');
+  });
 });
 
 describe('variables sidebar', () => {

@@ -640,6 +640,7 @@ export const tabsSlice = createSlice({
       const { oldUid, newUid } = action.payload;
       const tab = find(state.tabs, (t) => t.uid === oldUid);
       if (tab) {
+        if (state.recentTabCycle) updateTabVisitHistory(state);
         tab.uid = newUid;
         state.recentTabCycle = null;
         state.recentlyUsedTabUids = (state.recentlyUsedTabUids || []).map((uid) => uid === oldUid ? newUid : uid);
