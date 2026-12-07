@@ -17,12 +17,22 @@ export const buildPreferencesLocators = (page: Page) => ({
     autoSaveEnabled: () => page.locator('#autoSaveEnabled'),
     autoSaveInterval: () => page.locator('#autoSaveInterval'),
     /** The "Request Timeout (in ms)" field on the General tab */
-    requestTimeoutInput: () => page.locator('input[name="timeout"]')
+    requestTimeoutInput: () => page.locator('input[name="timeout"]'),
+    /** The "HTTP Version" dropdown trigger on the General tab */
+    httpVersionTrigger: () => page.getByTestId('general-http-version'),
+    /** An option in the open "HTTP Version" dropdown (exact label match) */
+    httpVersionOption: (label: string) => page.getByRole('menuitem', { name: label, exact: true }),
+    maxPreviewSizeInput: () => page.locator('#maxPreviewSizeMB'),
+    /** Validation message under the "Max Preview Size (in MB)" field */
+    maxPreviewSizeError: () => page.getByTestId('maxPreviewSizeMB-error')
   },
   /** Locators on the Keybindings tab, each takes the action id (e.g. `triggerAutocomplete`) */
   keybindings: {
+    /** The switch that turns all keybindings on or off; its checkbox is hidden, the label is clickable */
+    enabledToggle: () => page.getByTestId('keybindings-enabled-toggle'),
     row: (action: string) => page.getByTestId(`keybinding-row-${action}`),
     input: (action: string) => page.getByTestId(`keybinding-input-${action}`),
+    keycaps: (action: string) => page.getByTestId(`keybinding-input-${action}`).locator('.keycap'),
     resetButton: (action: string) => page.getByTestId(`keybinding-reset-${action}`)
   },
   /** The open Preferences tab in the tab bar */
@@ -127,6 +137,28 @@ export const setRequestTimeoutPreference = async (page: Page, value: string) => 
   });
 };
 
+const HTTP_VERSION_LABELS = { auto: 'Auto', http1: 'HTTP/1.1', http2: 'HTTP/2' } as const;
+export type HttpVersionPreference = keyof typeof HTTP_VERSION_LABELS;
+
+/* Set the global "HTTP Version" preference (General tab). Closing the Preferences
+ * tab unmounts the form, which flushes its debounced save.
+ */
+export const setHttpVersionPreference = async (page: Page, version: HttpVersionPreference) => {
+  const label = HTTP_VERSION_LABELS[version];
+  await test.step(`Set global HTTP version preference to ${label}`, async () => {
+    const preferences = buildPreferencesLocators(page);
+    await openPreferences(page);
+    await selectPreferencesTab(page, 'General');
+    await preferences.general.httpVersionTrigger().click();
+    await preferences.general.httpVersionOption(label).click();
+    // Wait for the value to commit before closing so the debounced save flushes the new value on unmount
+    await expect(preferences.general.httpVersionTrigger()).toHaveText(label);
+    await preferences.openTab().hover();
+    await preferences.openTabCloseIcon().click({ force: true });
+    await preferences.openTab().waitFor({ state: 'detached' });
+  });
+};
+
 /**
 * Open the System Proxy panel in the Preferences dialog and wait for the refresh button to be visible.
 * @param page - The page object
@@ -139,4 +171,15 @@ export const openSystemProxyPanel = async (page: Page) => {
   const systemProxyLocators = buildPreferencesLocators(page).systemProxy;
   await systemProxyLocators.systemProxyMode().click();
   await systemProxyLocators.systemProxyRefreshButton().waitFor({ state: 'visible' });
+};
+
+export const setMaxPreviewSizePreference = async (page: Page, megabytes: number) => {
+  await test.step(`Set max preview size preference to ${megabytes}MB`, async () => {
+    const preferences = buildPreferencesLocators(page);
+    await openPreferences(page);
+    await selectPreferencesTab(page, 'General');
+    await preferences.general.maxPreviewSizeInput().fill(String(megabytes));
+    await closePreferences(page);
+    await preferences.openTab().waitFor({ state: 'detached' });
+  });
 };

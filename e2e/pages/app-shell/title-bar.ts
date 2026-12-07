@@ -1,6 +1,7 @@
-import { Page, test } from '../../playwright';
+import { ElectronApplication, Page, test } from '../../playwright';
 
 export const buildTitleBarLocators = (page: Page) => ({
+  homeButton: () => page.getByTestId('app-titlebar').getByTestId('home-button'),
   workspaceMenuTrigger: () => page.getByTestId('workspace-menu'),
   activeWorkspaceName: () => page.getByTestId('workspace-menu').getByTestId('workspace-name'),
   createWorkspaceOption: () => page.getByTestId('workspace-menu-create-workspace'),
@@ -8,8 +9,32 @@ export const buildTitleBarLocators = (page: Page) => ({
   importWorkspaceOption: () => page.getByTestId('workspace-menu-import-workspace'),
   manageWorkspacesOption: () => page.getByTestId('workspace-menu-manage-workspaces'),
   responseLayoutToggle: () => page.getByTestId('app-titlebar').getByTestId('response-layout-toggle-btn'),
-  homeButton: () => page.getByTestId('app-titlebar').getByTestId('home-button')
+  appMenuButton: () => page.getByTestId('app-titlebar').getByTestId('menu-dropdown'),
+  appMenuItem: (itemId: string) => page.getByTestId(`menu-dropdown-${itemId}`)
 });
+
+export const clickTitleBarMenuItem = async (page: Page, menuId: string, itemId: string) => {
+  await test.step(`Click "${itemId}" in the "${menuId}" menu of the title bar`, async () => {
+    const titleBar = buildTitleBarLocators(page);
+    await titleBar.appMenuButton().click();
+    await titleBar.appMenuItem(menuId).hover();
+    await titleBar.appMenuItem(itemId).click();
+  });
+};
+
+export const clickApplicationMenuItem = async (electronApp: ElectronApplication, menuLabel: string, itemLabel: string) => {
+  await test.step(`Click "${menuLabel} > ${itemLabel}" in the application menu`, async () => {
+    await electronApp.evaluate(({ Menu }, labels) => {
+      const menuItem = Menu.getApplicationMenu()
+        ?.items.find((item) => item.label === labels.menuLabel)
+        ?.submenu?.items.find((item) => item.label === labels.itemLabel);
+      if (!menuItem) {
+        throw new Error(`The application menu has no "${labels.menuLabel} > ${labels.itemLabel}" item`);
+      }
+      menuItem.click();
+    }, { menuLabel, itemLabel });
+  });
+};
 
 export const clickImportWorkspace = async (page: Page) => {
   const titleBar = buildTitleBarLocators(page);
