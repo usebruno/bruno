@@ -200,6 +200,40 @@ describe('WsClient', () => {
       expect(client.connectionStatus('req-1')).toBe('connected');
     });
 
+    it('keeps the replacement socket close pending when an obsolete socket closes', async () => {
+      jest.useFakeTimers();
+      await start();
+      const original = mockSockets[0];
+      original.open();
+
+      const originalClose = client.close('req-1');
+      original.terminate = jest.fn();
+      jest.advanceTimersByTime(5000);
+      await originalClose;
+
+      await start();
+      const replacement = mockSockets[1];
+      replacement.open();
+      const replacementClose = client.close('req-1');
+      let resolved = false;
+      replacementClose.then(() => { resolved = true; });
+
+      original.finishClose();
+      await Promise.resolve();
+
+      expect(resolved).toBe(false);
+      expect(client.connectionStatus('req-1')).toBe('disconnecting');
+      expect(client.close('req-1')).toBe(replacementClose);
+
+      const terminate = jest.spyOn(replacement, 'terminate');
+      jest.advanceTimersByTime(5000);
+      await replacementClose;
+
+      expect(terminate).toHaveBeenCalledTimes(1);
+      expect(client.activeConnections.has('req-1')).toBe(false);
+      expect(client.connectionStatus('req-1')).toBe('disconnected');
+    });
+
     it('waits for an in-flight close before opening a new socket', async () => {
       await start();
       mockSockets[0].open();

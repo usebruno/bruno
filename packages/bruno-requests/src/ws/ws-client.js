@@ -396,17 +396,17 @@ class WsClient {
     });
 
     ws.on('close', (code, reason) => {
+      // Timed-out / replaced socket — ignore so a replacement stays active
+      if (this.activeConnections.get(requestId)?.connection !== ws) {
+        return;
+      }
+
       // Resolve any pending close promise
       const pendingClose = this.closingResolvers.get(requestId);
       if (pendingClose) {
         clearTimeout(pendingClose.timeoutId);
         this.closingResolvers.delete(requestId);
         pendingClose.resolve();
-      }
-
-      // Timed-out / replaced socket — ignore so a replacement stays active
-      if (this.activeConnections.get(requestId)?.connection !== ws) {
-        return;
       }
 
       this.eventCallback('main:ws:close', requestId, collectionUid, {
