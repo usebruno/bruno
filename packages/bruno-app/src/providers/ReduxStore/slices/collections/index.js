@@ -223,6 +223,22 @@ const initialState = {
 
 const getItemTrackingKey = (collectionUid, itemUid) => `${collectionUid}:${itemUid}`;
 
+const buildAutoStrippedRecord = (filePath) => {
+  if (!filePath) {
+    return null;
+  }
+  const originalContentType = detectFileContentType(filePath, true);
+  const contentType = detectFileContentType(filePath, false);
+  if (!contentType || !originalContentType || contentType === originalContentType) {
+    return null;
+  }
+  return {
+    filePath,
+    contentType,
+    originalContentType
+  };
+};
+
 export const getActiveAutoStrippedFileContentTypes = (state, collectionUid, itemUid) => {
   const entry = state?.autoStrippedFileContentTypes?.[getItemTrackingKey(collectionUid, itemUid)];
   if (!entry) {
@@ -1441,25 +1457,12 @@ export const collectionsSlice = createSlice({
           if (prevIncludeCharset && !nextIncludeCharset && Array.isArray(item.draft.request?.body?.file)) {
             const newlyTracked = {};
             item.draft.request.body.file = item.draft.request.body.file.map((fileParam) => {
-              if (!fileParam?.filePath) {
-                return fileParam;
-              }
-              const expectedAutoContentType = detectFileContentType(fileParam.filePath, true);
-              const strippedContentType = detectFileContentType(fileParam.filePath, false);
-              if (
-                fileParam.uid
-                && fileParam.contentType === expectedAutoContentType
-                && strippedContentType
-                && strippedContentType !== expectedAutoContentType
-              ) {
-                newlyTracked[fileParam.uid] = {
-                  filePath: fileParam.filePath,
-                  contentType: strippedContentType,
-                  originalContentType: expectedAutoContentType
-                };
+              const autoRecord = fileParam?.uid ? buildAutoStrippedRecord(fileParam.filePath) : null;
+              if (autoRecord && fileParam.contentType === autoRecord.originalContentType) {
+                newlyTracked[fileParam.uid] = autoRecord;
                 return {
                   ...fileParam,
-                  contentType: strippedContentType
+                  contentType: autoRecord.contentType
                 };
               }
               return fileParam;
@@ -2149,14 +2152,24 @@ export const collectionsSlice = createSlice({
             const prevFilePath = param.filePath;
             const prevContentType = param.contentType;
             const includeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
-            const contentType = detectFileContentType(action.payload.param.filePath, includeCharset);
+            const nextFilePath = action.payload.param.filePath;
+            const contentType = detectFileContentType(nextFilePath, includeCharset);
+            const isAutoDerived = !action.payload.param.contentType;
             const nextContentType = action.payload.param.contentType || contentType;
-            param.filePath = action.payload.param.filePath;
+            param.filePath = nextFilePath;
             param.contentType = nextContentType;
             param.description = action.payload.param.description ?? param.description ?? '';
 
             if (param.filePath !== prevFilePath || nextContentType !== prevContentType) {
-              clearDraftAutoStrippedFileContentType(state, collection.uid, item.uid, param.uid);
+              const autoRecord = !includeCharset && isAutoDerived && param.uid
+                ? buildAutoStrippedRecord(nextFilePath)
+                : null;
+              if (autoRecord && nextContentType === autoRecord.contentType) {
+                const draftTracked = ensureDraftAutoStrippedFileContentTypes(state, collection.uid, item.uid);
+                draftTracked[param.uid] = autoRecord;
+              } else {
+                clearDraftAutoStrippedFileContentType(state, collection.uid, item.uid, param.uid);
+              }
             }
 
             if (typeof action.payload.param.selected === 'boolean') {

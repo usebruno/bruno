@@ -718,4 +718,80 @@ describe('fileContentTypeCharset setting in updateFile and updateItemSettings', 
       'text/csv; charset=utf-8'
     );
   });
+
+  it('tracks auto-detected Content-Type when selecting a file while fileContentTypeCharset is disabled and preserves manual edits', () => {
+    const disabledStart = {
+      uid: 'item1',
+      type: 'http-request',
+      settings: { encodeUrl: false, fileContentTypeCharset: false },
+      request: {
+        body: {
+          mode: 'file',
+          file: [
+            { uid: 'f1', filePath: '', contentType: '', selected: true },
+            { uid: 'f2', filePath: '', contentType: '', selected: false }
+          ]
+        }
+      }
+    };
+
+    // Select both files while charset inclusion is disabled (auto-derived Content-Type)
+    const afterSelect1 = reducer(
+      makeStateWith(disabledStart),
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        param: { uid: 'f1', filePath: '/tmp/data.csv', contentType: '', selected: true }
+      })
+    );
+    const afterSelect2 = reducer(
+      afterSelect1,
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        param: { uid: 'f2', filePath: '/tmp/other.csv', contentType: '', selected: false }
+      })
+    );
+    expect(afterSelect2.collections[0].items[0].draft.request.body.file[0].contentType).toBe('text/csv');
+    expect(afterSelect2.collections[0].items[0].draft.request.body.file[1].contentType).toBe('text/csv');
+
+    // Manually edit f2 to a custom type then back to 'text/csv' -> should stay explicit (untracked)
+    const afterManualEdit2 = reducer(
+      reducer(
+        afterSelect2,
+        updateFile({
+          collectionUid: 'col1',
+          itemUid: 'item1',
+          param: { uid: 'f2', filePath: '/tmp/other.csv', contentType: 'text/plain', selected: false }
+        })
+      ),
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        param: { uid: 'f2', filePath: '/tmp/other.csv', contentType: 'text/csv', selected: false }
+      })
+    );
+
+    // Non-Content-Type field update on f1 (description) preserves auto-tracking on f1
+    const afterDescription1 = reducer(
+      afterManualEdit2,
+      updateFile({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        param: { uid: 'f1', filePath: '/tmp/data.csv', contentType: 'text/csv', description: 'CSV payload', selected: true }
+      })
+    );
+
+    const enabled = reducer(
+      afterDescription1,
+      updateItemSettings({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        settings: { encodeUrl: false, fileContentTypeCharset: true }
+      })
+    );
+    const finalFiles = enabled.collections[0].items[0].draft.request.body.file;
+    expect(finalFiles[0].contentType).toBe('text/csv; charset=utf-8');
+    expect(finalFiles[1].contentType).toBe('text/csv');
+  });
 });
