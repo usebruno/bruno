@@ -23,6 +23,50 @@ export const fillRequestHeaderValue = async (page: Page, row: Locator, value: st
 };
 
 /**
+ * The CodeMirror editor inside an EditableTable Value cell.
+ */
+export const requestHeaderValueEditor = (row: Locator): Locator =>
+  row.getByTestId('column-value').locator('.CodeMirror');
+
+export type HeaderValueLine = {
+  /** The editor buffer. */
+  value: string;
+  /** What CodeMirror actually paints for the line (its text nodes). */
+  paintedText: string;
+  /** Width of the painted text, so a collapsed trailing space is distinguishable. */
+  textWidth: number;
+  /** Caret x-offset, so a collapsed trailing space is distinguishable. */
+  cursorX: number;
+  whiteSpace: string;
+  overflow: string;
+  textOverflow: string;
+};
+
+/**
+ * Measure how an EditableTable Value cell renders its line.
+ *
+ * `textWidth` and `cursorX` come from the layout box, not from the buffer, so a
+ * trailing space that the CSS collapses reports the same numbers as no space at all.
+ */
+export const readRequestHeaderValueLine = (row: Locator): Promise<HeaderValueLine> =>
+  requestHeaderValueEditor(row).evaluate((el: any) => {
+    const cm = el.CodeMirror;
+    const line = el.querySelector('.CodeMirror-line');
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    const style = getComputedStyle(line);
+    return {
+      value: cm.getValue(),
+      paintedText: line.textContent,
+      textWidth: range.getBoundingClientRect().width,
+      cursorX: cm.cursorCoords(true, 'local').left,
+      whiteSpace: style.whiteSpace,
+      overflow: style.overflow,
+      textOverflow: style.textOverflow
+    };
+  });
+
+/**
  * Append lines to the request Headers bulk editor by typing, leaving the existing text in place.
  */
 export const appendRequestHeadersToBulkEditor = async (page: Page, lines: string[]) => {
