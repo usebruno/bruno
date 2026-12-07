@@ -1,4 +1,13 @@
-import { newHttpRequest, removeCollection, revealItemInSidebar, revealTabInSidebar, tryResponseExample } from './actions';
+import {
+  newHttpRequest,
+  removeCollection,
+  revealItemInSidebar,
+  revealTabInSidebar,
+  saveMultipleRequests,
+  saveRequest,
+  tryResponseExample
+} from './actions';
+import { collectionsSlice } from './index';
 
 const mockUuid = jest.fn();
 
@@ -400,6 +409,180 @@ describe('collection actions', () => {
         'collection-uid',
         '/bruno/workspace',
         'Billing'
+      );
+    });
+  });
+
+  describe('fileContentTypeCharset save snapshots', () => {
+    const COLLECTION_UID = 'col123456789012345678';
+    const ITEM_UID = 'itm123456789012345678';
+    const FILE_UID = 'fil123456789012345678';
+    const reducer = collectionsSlice.reducer;
+    const { updateItemSettings, updateFile, deleteRequestDraft } = collectionsSlice.actions;
+
+    const createDisabledFileState = () => {
+      const initialState = {
+        tempDirectories: {},
+        collections: [
+          {
+            uid: COLLECTION_UID,
+            pathname: '/tmp/collection',
+            format: 'bru',
+            items: [
+              {
+                uid: ITEM_UID,
+                name: 'Upload CSV',
+                type: 'http-request',
+                pathname: '/tmp/collection/upload.bru',
+                settings: { encodeUrl: false, fileContentTypeCharset: true },
+                request: {
+                  method: 'POST',
+                  url: 'https://example.com/upload',
+                  headers: [],
+                  params: [],
+                  auth: { mode: 'none' },
+                  body: {
+                    mode: 'file',
+                    file: [
+                      {
+                        uid: FILE_UID,
+                        filePath: '/tmp/data.csv',
+                        contentType: 'text/csv; charset=utf-8',
+                        selected: true
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      };
+
+      return reducer(
+        initialState,
+        updateItemSettings({
+          collectionUid: COLLECTION_UID,
+          itemUid: ITEM_UID,
+          settings: { encodeUrl: false, fileContentTypeCharset: false }
+        })
+      );
+    };
+
+    it('saveRequest preserves tracking snapshot across in-flight edits before save completes', async () => {
+      let currentCollectionsState = createDisabledFileState();
+      let resolveSave;
+      let notifyIpcCalled;
+      const ipcCalled = new Promise((resolve) => {
+        notifyIpcCalled = resolve;
+      });
+      window.ipcRenderer.invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSave = resolve;
+            notifyIpcCalled();
+          })
+      );
+
+      const dispatch = (action) => {
+        if (typeof action === 'function') {
+          return action(dispatch, () => ({ collections: currentCollectionsState }));
+        }
+        currentCollectionsState = reducer(currentCollectionsState, action);
+        return action;
+      };
+
+      const savePromise = dispatch(saveRequest(ITEM_UID, COLLECTION_UID, true));
+      await ipcCalled;
+
+      // Edit file Content-Type before async IPC save resolves.
+      currentCollectionsState = reducer(
+        currentCollectionsState,
+        updateFile({
+          collectionUid: COLLECTION_UID,
+          itemUid: ITEM_UID,
+          param: {
+            ...currentCollectionsState.collections[0].items[0].draft.request.body.file[0],
+            contentType: 'application/csv'
+          }
+        })
+      );
+
+      resolveSave();
+      await savePromise;
+
+      const afterDiscard = reducer(
+        currentCollectionsState,
+        deleteRequestDraft({ collectionUid: COLLECTION_UID, itemUid: ITEM_UID })
+      );
+      const afterReenable = reducer(
+        afterDiscard,
+        updateItemSettings({
+          collectionUid: COLLECTION_UID,
+          itemUid: ITEM_UID,
+          settings: { encodeUrl: false, fileContentTypeCharset: true }
+        })
+      );
+
+      expect(afterReenable.collections[0].items[0].draft.request.body.file[0].contentType).toBe(
+        'text/csv; charset=utf-8'
+      );
+    });
+
+    it('saveMultipleRequests preserves tracking snapshot across in-flight edits before save completes', async () => {
+      let currentCollectionsState = createDisabledFileState();
+      let resolveSave;
+      window.ipcRenderer.invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSave = resolve;
+          })
+      );
+
+      const dispatch = (action) => {
+        if (typeof action === 'function') {
+          return action(dispatch, () => ({ collections: currentCollectionsState }));
+        }
+        currentCollectionsState = reducer(currentCollectionsState, action);
+        return action;
+      };
+
+      const itemToSave = {
+        ...currentCollectionsState.collections[0].items[0],
+        collectionUid: COLLECTION_UID
+      };
+      const savePromise = dispatch(saveMultipleRequests([itemToSave]));
+
+      currentCollectionsState = reducer(
+        currentCollectionsState,
+        updateFile({
+          collectionUid: COLLECTION_UID,
+          itemUid: ITEM_UID,
+          param: {
+            ...currentCollectionsState.collections[0].items[0].draft.request.body.file[0],
+            contentType: 'application/csv'
+          }
+        })
+      );
+
+      resolveSave();
+      await savePromise;
+
+      const afterDiscard = reducer(
+        currentCollectionsState,
+        deleteRequestDraft({ collectionUid: COLLECTION_UID, itemUid: ITEM_UID })
+      );
+      const afterReenable = reducer(
+        afterDiscard,
+        updateItemSettings({
+          collectionUid: COLLECTION_UID,
+          itemUid: ITEM_UID,
+          settings: { encodeUrl: false, fileContentTypeCharset: true }
+        })
+      );
+
+      expect(afterReenable.collections[0].items[0].draft.request.body.file[0].contentType).toBe(
+        'text/csv; charset=utf-8'
       );
     });
   });

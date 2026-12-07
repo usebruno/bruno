@@ -20,6 +20,11 @@ export {
 } from './form-data';
 
 export {
+  stripCharsetFromContentType,
+  shouldAddFileContentTypeCharset
+} from './content-type';
+
+export {
   patternHasher
 } from './template-hasher';
 

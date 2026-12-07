@@ -24,10 +24,18 @@ import toast from 'react-hot-toast';
 import mime from 'mime-types';
 import path from 'utils/common/path';
 import { getUniqueTagsFromItems } from 'utils/collections/index';
-import { DEFAULT_HTTP_ITEM_SETTINGS, GRPC_SCRIPT_KEYS, SCRIPT_TYPES } from '@usebruno/common';
+import { DEFAULT_HTTP_ITEM_SETTINGS, GRPC_SCRIPT_KEYS, SCRIPT_TYPES, shouldAddFileContentTypeCharset } from '@usebruno/common';
 import * as exampleReducers from './exampleReducers';
 import * as mockResponseEditorReducers from './mockResponseEditorReducers';
 import { closeTabs, closeAllCollectionTabs } from 'providers/ReduxStore/slices/tabs';
+
+const detectFileContentType = (filePath, includeCharset = true) => {
+  if (!filePath) {
+    return '';
+  }
+  const ext = path.extname(filePath);
+  return (includeCharset ? mime.contentType(ext) : mime.lookup(ext)) || '';
+};
 
 const FILE_DERIVED_REQUEST_FIELDS = [
   'name',
@@ -209,7 +217,134 @@ const initialState = {
   lastClickedSidebarUid: null,
   tempDirectories: {},
   saveTransientRequestModals: [],
-  mockResponseEditors: {}
+  mockResponseEditors: {},
+  autoStrippedFileContentTypes: {}
+};
+
+const getItemTrackingKey = (collectionUid, itemUid) => `${collectionUid}:${itemUid}`;
+
+const buildAutoStrippedRecord = (filePath) => {
+  if (!filePath) {
+    return null;
+  }
+  const originalContentType = detectFileContentType(filePath, true);
+  const contentType = detectFileContentType(filePath, false);
+  if (!contentType || !originalContentType || contentType === originalContentType) {
+    return null;
+  }
+  return {
+    filePath,
+    contentType,
+    originalContentType
+  };
+};
+
+export const getActiveAutoStrippedFileContentTypes = (state, collectionUid, itemUid) => {
+  const entry = state?.autoStrippedFileContentTypes?.[getItemTrackingKey(collectionUid, itemUid)];
+  if (!entry) {
+    return null;
+  }
+  return entry.draft !== undefined ? entry.draft : entry.saved || null;
+};
+
+const pruneAutoStrippedFileContentTypes = (state, itemKey) => {
+  const entry = state.autoStrippedFileContentTypes?.[itemKey];
+  if (!entry) {
+    return;
+  }
+  const hasSaved = entry.saved && Object.keys(entry.saved).length > 0;
+  const hasDraft = entry.draft && Object.keys(entry.draft).length > 0;
+  if (!hasSaved && !hasDraft) {
+    delete state.autoStrippedFileContentTypes[itemKey];
+  }
+};
+
+const ensureDraftAutoStrippedFileContentTypes = (state, collectionUid, itemUid) => {
+  const itemKey = getItemTrackingKey(collectionUid, itemUid);
+  state.autoStrippedFileContentTypes = state.autoStrippedFileContentTypes || {};
+  const entry = state.autoStrippedFileContentTypes[itemKey] || { saved: {} };
+  if (entry.draft === undefined) {
+    entry.draft = { ...(entry.saved || {}) };
+  }
+  state.autoStrippedFileContentTypes[itemKey] = entry;
+  return entry.draft;
+};
+
+const clearDraftAutoStrippedFileContentType = (state, collectionUid, itemUid, paramUid) => {
+  const itemKey = getItemTrackingKey(collectionUid, itemUid);
+  const entry = state.autoStrippedFileContentTypes?.[itemKey];
+  if (!entry) {
+    return;
+  }
+  if (paramUid === undefined) {
+    delete entry.draft;
+    pruneAutoStrippedFileContentTypes(state, itemKey);
+    return;
+  }
+  const draft = ensureDraftAutoStrippedFileContentTypes(state, collectionUid, itemUid);
+  delete draft[paramUid];
+  pruneAutoStrippedFileContentTypes(state, itemKey);
+};
+
+const resolveSavedTrackingSource = (entry, savedTrackingSnapshot) => {
+  if (savedTrackingSnapshot !== undefined) {
+    return savedTrackingSnapshot || {};
+  }
+  if (!entry) {
+    return null;
+  }
+  return entry.draft !== undefined ? entry.draft : entry.saved || {};
+};
+
+const commitSavedAutoStrippedFileContentTypes = (
+  state,
+  collectionUid,
+  item,
+  savedDraft,
+  savedTrackingSnapshot
+) => {
+  if (!item || !savedDraft) {
+    return;
+  }
+  const itemKey = getItemTrackingKey(collectionUid, item.uid);
+  const entry = state.autoStrippedFileContentTypes?.[itemKey];
+  const source = resolveSavedTrackingSource(entry, savedTrackingSnapshot);
+  if (!source) {
+    return;
+  }
+
+  const savedFiles = Array.isArray(savedDraft.request?.body?.file) ? savedDraft.request.body.file : [];
+  const nextSaved = {};
+
+  if (!shouldAddFileContentTypeCharset(savedDraft.settings)) {
+    savedFiles.forEach((fileParam) => {
+      const tracked = fileParam?.uid ? source[fileParam.uid] : null;
+      if (
+        tracked
+        && fileParam.filePath === tracked.filePath
+        && fileParam.contentType === tracked.contentType
+      ) {
+        nextSaved[fileParam.uid] = tracked;
+      }
+    });
+  }
+
+  const hasNextSaved = Object.keys(nextSaved).length > 0;
+  if (!entry && !hasNextSaved) {
+    return;
+  }
+
+  state.autoStrippedFileContentTypes = state.autoStrippedFileContentTypes || {};
+  const targetEntry = entry || {
+    saved: {},
+    ...(item.draft ? { draft: {} } : {})
+  };
+  targetEntry.saved = nextSaved;
+  if (!item.draft) {
+    delete targetEntry.draft;
+  }
+  state.autoStrippedFileContentTypes[itemKey] = targetEntry;
+  pruneAutoStrippedFileContentTypes(state, itemKey);
 };
 
 const initiatedGrpcResponse = {
@@ -290,6 +425,20 @@ const acknowledgeSavedDraft = (item, savedDraft) => {
   }
   if (isEqual(current(item.draft), savedDraft)) {
     item.draft = null;
+  }
+};
+
+const saveItemDraft = (state, collectionUid, item, savedDraft, savedAutoStrippedFileContentTypes) => {
+  const hadDraft = Boolean(item?.draft);
+  acknowledgeSavedDraft(item, savedDraft);
+  if (hadDraft && savedDraft) {
+    commitSavedAutoStrippedFileContentTypes(
+      state,
+      collectionUid,
+      item,
+      savedDraft,
+      savedAutoStrippedFileContentTypes
+    );
   }
 };
 
@@ -1011,11 +1160,17 @@ export const collectionsSlice = createSlice({
       }
     },
     saveRequest: (state, action) => {
-      const { collectionUid, itemUid, savedDraft } = action.payload;
+      const { collectionUid, itemUid, savedDraft, savedAutoStrippedFileContentTypes } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        acknowledgeSavedDraft(findItemInCollection(collection, itemUid), savedDraft);
+        saveItemDraft(
+          state,
+          collection.uid,
+          findItemInCollection(collection, itemUid),
+          savedDraft,
+          savedAutoStrippedFileContentTypes
+        );
       }
     },
     saveRequests: (state, action) => {
@@ -1023,10 +1178,16 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        const savedDraftsByItemUid = new Map(savedDrafts.map(({ itemUid, savedDraft }) => [itemUid, savedDraft]));
+        const savedDraftsByItemUid = new Map(
+          savedDrafts.map(({ itemUid, savedDraft, savedAutoStrippedFileContentTypes }) => [
+            itemUid,
+            { savedDraft, savedAutoStrippedFileContentTypes }
+          ])
+        );
         flattenItems(collection.items).forEach((item) => {
           if (savedDraftsByItemUid.has(item.uid)) {
-            acknowledgeSavedDraft(item, savedDraftsByItemUid.get(item.uid));
+            const { savedDraft, savedAutoStrippedFileContentTypes } = savedDraftsByItemUid.get(item.uid);
+            saveItemDraft(state, collection.uid, item, savedDraft, savedAutoStrippedFileContentTypes);
           }
         });
       }
@@ -1039,6 +1200,7 @@ export const collectionsSlice = createSlice({
 
         if (item && item.draft) {
           item.draft = null;
+          clearDraftAutoStrippedFileContentType(state, collection.uid, item.uid);
         }
       }
     },
@@ -1288,7 +1450,51 @@ export const collectionsSlice = createSlice({
           if (!item.draft) {
             item.draft = cloneDeep(item);
           }
+          const prevIncludeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
           item.draft.settings = { ...item.draft.settings, ...action.payload.settings };
+          const nextIncludeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
+          const itemKey = getItemTrackingKey(collection.uid, item.uid);
+
+          if (prevIncludeCharset && !nextIncludeCharset && Array.isArray(item.draft.request?.body?.file)) {
+            const newlyTracked = {};
+            item.draft.request.body.file = item.draft.request.body.file.map((fileParam) => {
+              const autoRecord = fileParam?.uid ? buildAutoStrippedRecord(fileParam.filePath) : null;
+              if (autoRecord && fileParam.contentType === autoRecord.originalContentType) {
+                newlyTracked[fileParam.uid] = autoRecord;
+                return {
+                  ...fileParam,
+                  contentType: autoRecord.contentType
+                };
+              }
+              return fileParam;
+            });
+
+            if (Object.keys(newlyTracked).length > 0) {
+              const draftTracked = ensureDraftAutoStrippedFileContentTypes(state, collection.uid, item.uid);
+              Object.assign(draftTracked, newlyTracked);
+            }
+          } else if (!prevIncludeCharset && nextIncludeCharset && Array.isArray(item.draft.request?.body?.file)) {
+            const activeTracked = getActiveAutoStrippedFileContentTypes(state, collection.uid, item.uid);
+            if (activeTracked) {
+              item.draft.request.body.file = item.draft.request.body.file.map((fileParam) => {
+                const tracked = fileParam?.uid ? activeTracked[fileParam.uid] : null;
+                if (
+                  tracked
+                  && fileParam.filePath === tracked.filePath
+                  && fileParam.contentType === tracked.contentType
+                ) {
+                  return {
+                    ...fileParam,
+                    contentType: tracked.originalContentType
+                  };
+                }
+                return fileParam;
+              });
+              const draftTracked = ensureDraftAutoStrippedFileContentTypes(state, collection.uid, item.uid);
+              Object.keys(draftTracked).forEach((uid) => delete draftTracked[uid]);
+              pruneAutoStrippedFileContentTypes(state, itemKey);
+            }
+          }
         }
       }
     },
@@ -1944,10 +2150,28 @@ export const collectionsSlice = createSlice({
           const param = find(item.draft.request.body.file, (p) => p.uid === action.payload.param.uid);
 
           if (param) {
-            const contentType = mime.contentType(path.extname(action.payload.param.filePath));
-            param.filePath = action.payload.param.filePath;
-            param.contentType = action.payload.param.contentType || contentType || '';
+            const prevFilePath = param.filePath;
+            const prevContentType = param.contentType;
+            const includeCharset = shouldAddFileContentTypeCharset(item.draft.settings);
+            const nextFilePath = action.payload.param.filePath;
+            const contentType = detectFileContentType(nextFilePath, includeCharset);
+            const isAutoDerived = !action.payload.param.contentType;
+            const nextContentType = action.payload.param.contentType || contentType;
+            param.filePath = nextFilePath;
+            param.contentType = nextContentType;
             param.description = action.payload.param.description ?? param.description ?? '';
+
+            if (param.filePath !== prevFilePath || nextContentType !== prevContentType) {
+              const autoRecord = !includeCharset && isAutoDerived && param.uid
+                ? buildAutoStrippedRecord(nextFilePath)
+                : null;
+              if (autoRecord && nextContentType === autoRecord.contentType) {
+                const draftTracked = ensureDraftAutoStrippedFileContentTypes(state, collection.uid, item.uid);
+                draftTracked[param.uid] = autoRecord;
+              } else {
+                clearDraftAutoStrippedFileContentType(state, collection.uid, item.uid, param.uid);
+              }
+            }
 
             if (typeof action.payload.param.selected === 'boolean') {
               param.selected = action.payload.param.selected;
@@ -1982,6 +2206,7 @@ export const collectionsSlice = createSlice({
           if (item.draft.request.body.file.length > 0) {
             item.draft.request.body.file[0].selected = true;
           }
+          clearDraftAutoStrippedFileContentType(state, collection.uid, item.uid, action.payload.paramUid);
         }
       }
     },

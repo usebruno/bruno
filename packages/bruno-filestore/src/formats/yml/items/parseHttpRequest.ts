@@ -1,6 +1,6 @@
 import type { Item as BrunoItem, HttpItemSettings as BrunoHttpItemSettings } from '@usebruno/schema-types/collection/item';
 import type { HttpRequest as BrunoHttpRequest } from '@usebruno/schema-types/requests/http';
-import type { HttpRequest, HttpRequestBody } from '@opencollection/types/requests/http';
+import type { HttpRequest, HttpRequestBody, HttpRequestSettings } from '@opencollection/types/requests/http';
 import { toBrunoAuth } from '../common/auth';
 import { toBrunoHttpHeaders } from '../common/headers';
 import { toBrunoParams } from '../common/params';
@@ -14,6 +14,10 @@ import { normalizeOmitHeaders } from '../common/omit-headers';
 import { uuid, ensureString } from '../../../utils';
 import { utils } from '@usebruno/common';
 const { toBool, toMaxRedirects } = utils;
+
+type OpenCollectionHttpSettings = HttpRequestSettings & {
+  fileContentTypeCharset?: boolean;
+};
 
 const parseHttpRequest = (ocRequest: HttpRequest): BrunoItem => {
   const info = ocRequest.info;
@@ -129,6 +133,11 @@ const parseHttpRequest = (ocRequest: HttpRequest): BrunoItem => {
     settings.followRedirects = toBool(ocRequest.settings.followRedirects, true);
     settings.maxRedirects = toMaxRedirects(ocRequest.settings.maxRedirects);
     settings.forwardAuthorizationHeader = toBool(ocRequest.settings.forwardAuthorizationHeader, true);
+
+    const ocSettings = ocRequest.settings as OpenCollectionHttpSettings;
+    if (ocSettings.fileContentTypeCharset !== undefined) {
+      settings.fileContentTypeCharset = toBool(ocSettings.fileContentTypeCharset, true);
+    }
 
     const omitHeaders = normalizeOmitHeaders(ocRequest.settings.omitHeaders);
     if (omitHeaders) {

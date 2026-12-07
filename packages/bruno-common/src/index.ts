@@ -67,5 +67,9 @@ export type {
   OmitHeadersOptions
 } from './headers/default-headers';
 
+export {
+  stripCharsetFromContentType,
+  shouldAddFileContentTypeCharset
+} from './utils/content-type';
 export * as utils from './utils';
 export * from './constants';

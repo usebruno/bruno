@@ -108,6 +108,7 @@ export const fromOpenCollectionHttpItem = (ocRequest: HttpRequest): BrunoItem =>
   };
 
   if (ocRequest.settings) {
+    const ocSettings = ocRequest.settings as HttpRequestSettings & { fileContentTypeCharset?: boolean };
     const settings: BrunoHttpItemSettings = {
       encodeUrl: toBool(ocRequest.settings.encodeUrl, true),
       timeout: resolveTimeoutSetting(ocRequest.settings.timeout),
@@ -115,6 +116,9 @@ export const fromOpenCollectionHttpItem = (ocRequest: HttpRequest): BrunoItem =>
       maxRedirects: toMaxRedirects(ocRequest.settings.maxRedirects),
       forwardAuthorizationHeader: toBool(ocRequest.settings.forwardAuthorizationHeader, true)
     };
+    if (ocSettings.fileContentTypeCharset !== undefined) {
+      settings.fileContentTypeCharset = toBool(ocSettings.fileContentTypeCharset, true);
+    }
     if (Array.isArray(ocRequest.settings.omitHeaders) && ocRequest.settings.omitHeaders.length) {
       settings.omitHeaders = ocRequest.settings.omitHeaders;
     }
@@ -235,6 +239,9 @@ export const toOpenCollectionHttpItem = (item: BrunoItem): HttpRequest => {
     maxRedirects: toMaxRedirects(brunoSettings?.maxRedirects),
     forwardAuthorizationHeader: toBool(brunoSettings?.forwardAuthorizationHeader, true)
   };
+  if (brunoSettings?.fileContentTypeCharset === false) {
+    (settings as HttpRequestSettings & { fileContentTypeCharset?: boolean }).fileContentTypeCharset = false;
+  }
   if (Array.isArray(brunoSettings?.omitHeaders) && brunoSettings.omitHeaders.length) {
     settings.omitHeaders = brunoSettings.omitHeaders;
   }
