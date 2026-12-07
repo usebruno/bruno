@@ -82,6 +82,32 @@ ${failingTest}}
     ]));
   }, 60_000);
 
+  it.each([false, true])('filters only JSON details and retains the full summary with failures=%s', async (withFailure) => {
+    writeRequest(withFailure);
+    const fullPath = path.join(tmpDir, 'full.json');
+    const filteredPath = path.join(tmpDir, 'filtered.json');
+    const args = ['run', 'ping.bru', '--sandbox', 'developer', '--noproxy'];
+    const fullRun = await runCli([...args, '--reporter-json', fullPath], tmpDir);
+    const filteredRun = await runCli([...args, '--reporter-json', filteredPath, '--reporter-json-failures-only'], tmpDir);
+
+    expect(fullRun.code).toBe(withFailure ? 1 : 0);
+    expect(filteredRun.code).toBe(fullRun.code);
+    expect(stripVTControlCharacters(filteredRun.stdout)).toMatch(passingResultRow);
+    const full = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    const filtered = JSON.parse(fs.readFileSync(filteredPath, 'utf8'));
+
+    expect(filtered.summary).toEqual(full.summary);
+    expect(full.results).toHaveLength(1);
+    if (withFailure) {
+      expect(filtered.results).toHaveLength(1);
+      expect(filtered.results[0].testResults).toEqual([
+        expect.objectContaining({ description: 'failure-only-failing-test', status: 'fail' })
+      ]);
+    } else {
+      expect(filtered.results).toEqual([]);
+    }
+  }, 60_000);
+
   it('omits the passing test detail on an all-passing run without changing success', async () => {
     writeRequest(false);
     const result = await runCli(['run', 'ping.bru', '--sandbox', 'developer', '--noproxy', '--failures-only'], tmpDir);

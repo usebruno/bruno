@@ -111,6 +111,7 @@ Import Options:
 | -o, --output [string]        | Path to write file results to                                                 |
 | -f, --format [string]        | Format of the file results; available formats are "json" (default) or "junit" |
 | --reporter-json [string]     | Path to generate a JSON report                                                |
+| --reporter-json-failures-only | Include only failed requests and checks in JSON report details              |
 | --reporter-junit [string]    | Path to generate a JUnit report                                               |
 | --reporter-html [string]     | Path to generate an HTML report                                               |
 | --insecure                   | Allow insecure server connections                                             |
@@ -124,6 +125,8 @@ Import Options:
 | --delay [number]             | Add delay to each request                                                     |
 
 Use `bru run --failures-only --reporter-json report.json` to focus terminal output on failing assertions and tests. Request progress, warnings, script console output, and the final summary remain visible. Reports retain all test results and exit codes are unchanged. This option does not skip test execution.
+
+Use `bru run --reporter-json report.json --reporter-json-failures-only` to retain only failed requests and failing assertion/test details in the JSON artifact. Request errors and script errors are retained. The summary still counts the entire run, so the length of `results` may differ from the total request count. A successful run produces an empty `results` array. This flag does not change terminal output, HTML/JUnit reports, execution or exit status. Combine it with `--failures-only` to reduce terminal output as well.
 
 ## Scripting
 

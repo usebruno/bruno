@@ -9,6 +9,7 @@ const { exists, stripExtension, isSafeFileName } = require('../utils/filesystem'
 const { runSingleRequest } = require('../runner/run-single-request');
 const { isRequestTagsIncluded, HttpVersionMode, HTTP_VERSION_MODES } = require('@usebruno/common');
 const makeJUnitOutput = require('../reporters/junit');
+const { filterFailedResults } = require('../reporters/failures-only');
 const makeHtmlOutput = require('../reporters/html');
 const { getOptions } = require('../utils/bru');
 const { parseDotEnv } = require('@usebruno/filestore');
@@ -183,6 +184,11 @@ const builder = async (yargs) => {
     .option('reporter-json', {
       describe: 'Path to write json file results to',
       type: 'string'
+    })
+    .option('reporter-json-failures-only', {
+      type: 'boolean',
+      default: false,
+      description: 'Include only failures in JSON report details; keep full run summary'
     })
     .option('reporter-junit', {
       describe: 'Path to write junit file results to',
@@ -359,6 +365,7 @@ const handler = async function (argv) {
       output: outputPath,
       format,
       reporterJson,
+      reporterJsonFailuresOnly,
       reporterJunit,
       reporterHtml,
       sandbox,
@@ -1031,7 +1038,9 @@ const handler = async function (argv) {
       };
 
       const reporters = {
-        json: (path) => fs.writeFileSync(path, JSON.stringify(outputJson, null, 2)),
+        json: (path) => fs.writeFileSync(path, JSON.stringify(reporterJsonFailuresOnly
+          ? { ...outputJson, results: filterFailedResults(results) }
+          : outputJson, null, 2)),
         junit: (path) => makeJUnitOutput(results, path),
         html: (path) => makeHtmlOutput(outputJson, path, { runStartTime, runCompletionTime, environment: environmentName })
       };
