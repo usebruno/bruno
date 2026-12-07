@@ -144,6 +144,13 @@ describe('OpenAPI sync source approval', () => {
     expect(requests).toHaveLength(1);
   });
 
+  it('moves a legacy auto check interval the UI does not offer to the default when migrating', () => {
+    writeCollection(collectionPath, { sourceUrl, autoCheck: true, autoCheckInterval: 10 });
+    writeSyncedSpecMetadata(collectionPath, sourceUrl);
+
+    expect(getOpenApiSyncSourceState({ collectionPath })).toMatchObject({ status: 'approved', autoCheck: true, autoCheckInterval: 5 });
+  });
+
   it('does not migrate when the synced source differs from the one in the collection file', () => {
     writeCollection(collectionPath, { sourceUrl: sourceUrl.replace('openapi.json', 'swapped.json') });
     writeSyncedSpecMetadata(collectionPath, sourceUrl);
