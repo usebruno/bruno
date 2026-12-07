@@ -41,3 +41,7 @@ npm run test:desktop --workspaces=false
 ```
 
 On a headless Linux host use `xvfb-run -a npm run test:desktop --workspaces=false`. The desktop smoke test starts a real local Socket.IO server and verifies the preload/IPC connection, named event, acknowledgement, rendered timeline and disconnect. CI adds separate Linux and Windows desktop smoke jobs; results are pending for this revision. The previous transport-only CI run passed both platforms: https://github.com/nikkkhil2935/bruno/actions/runs/47947251237 . Production request schema, collection persistence, proxy/TLS parity and integration with the main application still require architectural agreement.
+
+### Demo profiles and screenshot evidence
+
+Save/load uses native file dialogs, with a versioned JSON profile independent of Bruno's collection format. Profiles allow only local URL/namespace, Engine.IO path and transport. Auth and message arguments are excluded, and query-bearing URLs cannot be exported. Loading clears the authentication field. The reader rejects unsupported versions, non-files and content larger than 16 KiB. CI captures a PNG after the real desktop smoke test and uploads it as a platform-specific artifact. The new profile tests and screenshots require CI verification. This does not implement native `.bru` or OpenCollection persistence.

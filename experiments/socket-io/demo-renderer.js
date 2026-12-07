@@ -9,6 +9,7 @@ const setState = (next) => {
   byId('connect').disabled = next !== 'disconnected';
   byId('disconnect').disabled = next === 'disconnected' || next === 'disconnecting';
   byId('send').disabled = next !== 'connected';
+  byId('load-profile').disabled = next !== 'disconnected';
 };
 const append = (event) => {
   const item = document.createElement('li');
@@ -54,6 +55,24 @@ byId('message').addEventListener('submit', async (event) => {
       acknowledgement, timeout: Number(byId('timeout').value)
     });
     if (acknowledgement) append({ type: 'acknowledgement', args: result });
+  } catch (error) { reportError(error); }
+});
+byId('save-profile').addEventListener('click', async () => {
+  try {
+    const saved = await api.saveProfile({ url: byId('url').value, path: byId('path').value, transport: byId('transport').value });
+    if (saved) append({ type: 'profile', message: 'Connection profile saved' });
+  } catch (error) { reportError(error); }
+});
+byId('load-profile').addEventListener('click', async () => {
+  if (state !== 'disconnected') return;
+  try {
+    const profile = await api.loadProfile();
+    if (!profile || state !== 'disconnected') return;
+    byId('url').value = profile.url;
+    byId('path').value = profile.path;
+    byId('transport').value = profile.transport;
+    byId('auth').value = '{}';
+    append({ type: 'profile', message: 'Connection profile loaded; enter authentication again' });
   } catch (error) { reportError(error); }
 });
 byId('clear').addEventListener('click', () => timeline.replaceChildren());

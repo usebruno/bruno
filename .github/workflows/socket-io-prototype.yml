@@ -62,7 +62,16 @@ jobs:
           sudo chmod 4755 "$sandbox"
       - name: Linux desktop smoke test
         if: runner.os == 'Linux'
+        env:
+          SOCKET_IO_DEMO_SCREENSHOT: socket-io-demo.png
         run: xvfb-run -a npm run test:desktop --workspaces=false
       - name: Windows desktop smoke test
         if: runner.os == 'Windows'
+        env:
+          SOCKET_IO_DEMO_SCREENSHOT: socket-io-demo.png
         run: npm run test:desktop --workspaces=false
+      - uses: actions/upload-artifact@v6
+        with:
+          name: socket-io-demo-${{ matrix.os }}
+          path: experiments/socket-io/socket-io-demo.png
+          if-no-files-found: error

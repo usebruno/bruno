@@ -18,3 +18,5 @@ button:disabled { opacity: .45; cursor: default; }
 #timeline { padding: 0; margin: 12px 0 0; max-height: 320px; overflow-y: auto; list-style: none; }
 #timeline li { padding: 10px 0; border-top: 1px solid #e7e4dc; } pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 5px 0 0; }
 @media (max-width: 660px) { main { grid-template-columns: 1fr; padding: 16px; } }
+
+.profile-note { font-size: 12px; color: #67635d; margin-top: 8px; }

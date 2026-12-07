@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('socketDemo', {
   connect: (config) => ipcRenderer.invoke('socket-demo:connect', config),
   send: (message) => ipcRenderer.invoke('socket-demo:send', message),
   disconnect: () => ipcRenderer.invoke('socket-demo:disconnect'),
+  saveProfile: (config) => ipcRenderer.invoke('socket-demo:save-profile', config),
+  loadProfile: () => ipcRenderer.invoke('socket-demo:load-profile'),
   onEvent: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('socket-demo:event', listener);

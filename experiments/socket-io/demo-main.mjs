@@ -1,7 +1,9 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { writeFile } from 'node:fs/promises';
+import { createProfileActions } from './demo-profile.mjs';
 import { io } from 'socket.io-client';
 import { SocketIoClient } from './socket-io-client.mjs';
 import { channels, registerDemoIpc } from './demo-ipc.mjs';
@@ -38,7 +40,7 @@ app.whenReady().then(async () => {
   const client = new SocketIoClient(io, (event) => {
     if (!contents.isDestroyed()) contents.send(channels.event, event);
   });
-  dispose = registerDemoIpc({ ipcMain, webContents: contents, client });
+  dispose = registerDemoIpc({ ipcMain, webContents: contents, client, profiles: createProfileActions({ dialog, window }) });
   window.on('closed', () => { dispose?.(); dispose = null; window = null; });
   await window.loadFile(fileURLToPath(new URL('./demo.html', import.meta.url)));
   if (!smoke) return;
@@ -69,6 +71,7 @@ app.whenReady().then(async () => {
       throw new Error('Missing event: ' + type);
     };
     try {
+      document.querySelector('#url').value = ${JSON.stringify(url)};
       await api.connect({ url: ${JSON.stringify(url)} });
       await wait('connected');
       await api.send({ event: 'echo', args: ['hello', false, 0] });
@@ -84,6 +87,11 @@ app.whenReady().then(async () => {
     throw new Error('Desktop IPC smoke test did not receive expected event, acknowledgement or timeline entry');
   }
   console.log('Socket.IO desktop smoke test passed: real connection, event, acknowledgement, timeline and disconnect.');
+  if (process.env.SOCKET_IO_DEMO_SCREENSHOT) {
+    const screenshot = await contents.capturePage();
+    if (screenshot.isEmpty()) throw new Error('Desktop screenshot is empty');
+    await writeFile(process.env.SOCKET_IO_DEMO_SCREENSHOT, screenshot.toPNG());
+  }
   await shutdown(0);
 }).catch(async (error) => { console.error(error); await shutdown(1); });
 
