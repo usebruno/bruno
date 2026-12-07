@@ -56,8 +56,11 @@ jobs:
       - name: Configure Linux Electron sandbox
         if: runner.os == 'Linux'
         run: |
-          electron_path="$(node -p "require('electron')")"
+          path_file="$RUNNER_TEMP/socket-io-electron-path"
+          node -e 'require("node:fs").writeFileSync(process.argv[1], require("electron"))' "$path_file"
+          electron_path="$(cat "$path_file")"
           sandbox="$(dirname "$electron_path")/chrome-sandbox"
+          test -f "$sandbox"
           sudo chown root:root "$sandbox"
           sudo chmod 4755 "$sandbox"
       - name: Linux desktop smoke test
