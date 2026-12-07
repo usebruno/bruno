@@ -133,7 +133,7 @@ describe('makeJUnitOutput', () => {
     expect(testcase['@classname']).toBe('f1/1st API');
   });
 
-  it('should handle request errors', () => {
+  it('should retain completed assertions when reporting request errors', () => {
     const results = [
       {
         description: 'description provided',
@@ -165,15 +165,57 @@ describe('makeJUnitOutput', () => {
 
     expect(junit.testsuites).toBeDefined;
     expect(junit.testsuites.testsuite.length).toBe(1);
-    expect(junit.testsuites.testsuite[0].testcase.length).toBe(1);
-    expect(junit.testsuites.testsuite[0]['@file']).toBe('Tests/Suite A.bru');
+    const suite = junit.testsuites.testsuite[0];
+    expect(suite).toMatchObject({ '@tests': 2, '@failures': 1, '@errors': 1 });
+    expect(suite.testcase).toHaveLength(2);
+    expect(suite.testcase[0].failure).toBeDefined();
+    expect(suite['@file']).toBe('Tests/Suite A.bru');
 
-    const failcase = junit.testsuites.testsuite[0].testcase[0];
+    const failcase = suite.testcase[1];
 
     expect(failcase['@name']).toBe('Test suite has no errors');
     expect(failcase.error).toBeDefined;
     expect(failcase.error[0]['@type']).toBe('error');
     expect(failcase.error[0]['@message']).toBe('timeout of 2000ms exceeded');
+  });
+
+  it('should keep passing and failing pre-request tests alongside a script error', async () => {
+    await makeJUnitOutput([{
+      name: 'Request',
+      path: 'Request.bru',
+      test: { filename: 'Request.bru' },
+      runDuration: 3,
+      preRequestTestResults: [
+        { description: 'passed before error', status: 'pass' },
+        { description: 'failed before error', status: 'fail', error: 'assertion failed' }
+      ],
+      error: 'script threw'
+    }], '/tmp/testfile.xml');
+
+    const suite = xmlbuilder.create.mock.calls[0][0].testsuites.testsuite[0];
+    expect(suite).toMatchObject({ '@tests': 3, '@failures': 1, '@errors': 1 });
+    expect(suite.testcase.map((testcase) => testcase['@name'])).toEqual([
+      'passed before error', 'failed before error', 'Test suite has no errors'
+    ]);
+    expect(suite.testcase[1].failure).toBeDefined();
+    expect(suite.testcase[2].error[0]['@message']).toBe('script threw');
+    expect(suite.testcase.map((testcase) => testcase['@time'])).toEqual(['1.000', '1.000', '1.000']);
+  });
+
+  it('should report one error testcase when no tests have completed', async () => {
+    await makeJUnitOutput([{
+      name: 'Request',
+      path: 'Request.bru',
+      test: { filename: 'Request.bru' },
+      runDuration: 2,
+      error: 'connection refused'
+    }], '/tmp/testfile.xml');
+
+    const suite = xmlbuilder.create.mock.calls[0][0].testsuites.testsuite[0];
+    expect(suite).toMatchObject({ '@tests': 1, '@failures': 0, '@errors': 1 });
+    expect(suite.testcase).toHaveLength(1);
+    expect(suite.testcase[0]['@time']).toBe('2.000');
+    expect(suite.testcase[0].error[0]['@message']).toBe('connection refused');
   });
 
   it('should include preRequestTestResults and postResponseTestResults in the junit output', () => {
