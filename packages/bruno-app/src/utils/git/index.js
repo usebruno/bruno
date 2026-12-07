@@ -13,7 +13,7 @@ const isGitUrl = (str) => {
     const validProtocols = ['git', 'ssh', 'http', 'https'];
     return !!(
       parsed
-      && (parsed.owner || parsed.name)
+      && parsed.name
       && parsed.source
       && validProtocols.includes(parsed.protocol)
     );

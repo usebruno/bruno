@@ -156,7 +156,8 @@ describe('isGitRepositoryUrl', () => {
     'https://git.company.com/payments.git',
     'https://git.company.com/payments',
     'http://localhost:3000/payments.git',
-    'http://192.168.1.10:8080/payments.git'
+    'http://192.168.1.10:8080/payments.git',
+    'https://jdoe@git.company.com/payments.git'
   ])('should return true for a repository at the root of a self-hosted server: %s', (url) => {
     expect(isGitRepositoryUrl(url)).toBe(true);
   });
@@ -169,6 +170,16 @@ describe('isGitRepositoryUrl', () => {
     'file:///srv/git/payments.git',
     'ftp://git.company.com/payments.git'
   ])('should return false for a URL with no repository name or an unsupported protocol: %s', (url) => {
+    expect(isGitRepositoryUrl(url)).toBe(false);
+  });
+
+  test.each([
+    'https://jdoe@git.company.com',
+    'https://jdoe@git.company.com/',
+    'https://jdoe:secret@git.company.com',
+    'http://jdoe@192.168.1.10:8080',
+    'ssh://git@git.company.com/'
+  ])('should return false for a URL with a username but no repository name: %s', (url) => {
     expect(isGitRepositoryUrl(url)).toBe(false);
   });
 

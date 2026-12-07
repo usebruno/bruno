@@ -177,6 +177,14 @@ test.describe('Git-backed collections', () => {
         await expect(modal).toBeVisible();
       });
 
+      await test.step('A URL with a username but no repository name is rejected', async () => {
+        await modal.locator('#remoteUrl').fill('https://jdoe@git.company.com');
+        await modal.getByRole('button', { name: 'Connect', exact: true }).click();
+
+        await expect(modal.getByText('Enter a valid Git URL')).toBeVisible({ timeout: 2000 });
+        await expect(modal).toBeVisible();
+      });
+
       await test.step('A repository at the root of a self-hosted server submits successfully', async () => {
         await modal.locator('#remoteUrl').fill('https://git.company.com/payments.git');
         await modal.getByRole('button', { name: 'Connect', exact: true }).click();

@@ -392,8 +392,11 @@ describe('CloneGitRepository branch loading', () => {
       expect(cloneGitRepository).not.toHaveBeenCalled();
     });
 
-    it('shows the URL error for an invalid URL', async () => {
-      renderFlow({ url: 'not a url' });
+    it.each([
+      'not a url',
+      'https://jdoe@git.company.com'
+    ])('shows the URL error for the invalid URL %s', async (url) => {
+      renderFlow({ url });
 
       await act(async () => {
         fireEvent.keyDown(screen.getByLabelText('Repository URL'), { key: 'Enter' });

@@ -57,6 +57,7 @@ describe('ConnectGitRemote', () => {
 
   it.each([
     'https://git.company.com',
+    'https://jdoe@git.company.com',
     'not-a-url',
     'file:///srv/git/payments.git'
   ])('says %s is not a valid Git URL and does not connect it', async (url) => {

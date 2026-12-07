@@ -355,12 +355,14 @@ test.describe('Git page', () => {
       const gitPage = buildGitPageLocators(page);
       await openGitPage(page);
 
-      await gitPage.urlInput().fill('github.com/acme/api');
-      await gitPage.confirmButton().click();
+      for (const url of ['github.com/acme/api', 'https://jdoe@git.company.com']) {
+        await gitPage.urlInput().fill(url);
+        await gitPage.confirmButton().click();
 
-      await expect(gitPage.urlError()).toHaveText('Please enter a valid git repository URL');
-      await expect(gitPage.urlInput()).toBeVisible();
-      await expect(gitPage.confirmButton()).toHaveText('Clone');
+        await expect(gitPage.urlError()).toHaveText('Please enter a valid git repository URL');
+        await expect(gitPage.urlInput()).toBeVisible();
+        await expect(gitPage.confirmButton()).toHaveText('Clone');
+      }
     } finally {
       await closeElectronApp(app);
     }
