@@ -187,11 +187,7 @@ test.describe('Rich Text Editor - Keyboard Shortcut with Global Hotkeys (remappe
     await test.step('Select text in docs', async () => {
       await prosemirror.click();
       await page.keyboard.type('Hello World');
-      await page.keyboard.down('Shift');
-      for (let i = 0; i < 5; i++) {
-        await page.keyboard.press('ArrowLeft');
-      }
-      await page.keyboard.up('Shift');
+      await selectWordInLine(page, 'Hello World', 'World');
     });
 
     await test.step('Cmd/Ctrl+B only bolds the selection. it does not open Preferences', async () => {
