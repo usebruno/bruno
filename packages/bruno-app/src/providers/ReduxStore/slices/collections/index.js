@@ -260,6 +260,22 @@ const applyDataType = (variable, dataType) => {
   return variable;
 };
 
+const addOauth2TimelineEntry = (collection, { folderUid, itemUid, requestUid, timestamp, data }) => {
+  if (!collection.timeline) {
+    collection.timeline = [];
+  }
+
+  collection.timeline.push({
+    type: 'oauth2',
+    collectionUid: collection.uid,
+    folderUid,
+    itemUid,
+    requestUid,
+    timestamp,
+    data
+  });
+};
+
 const acknowledgeSavedDraft = (item, savedDraft) => {
   if (!item || !item.draft || !savedDraft) {
     return;
@@ -3295,6 +3311,12 @@ export const collectionsSlice = createSlice({
         });
       }
     },
+    collectionAddBatchEvent: (state, action) => {
+      for (const { type, payload } of action.payload.events) {
+        if (type === 'addDir') collectionsSlice.caseReducers.collectionAddDirectoryEvent(state, { payload: { dir: payload } });
+        else if (type === 'addFile') collectionsSlice.caseReducers.collectionAddFileEvent(state, { payload: { file: payload } });
+      }
+    },
     collectionChangeFileEvent: (state, action) => {
       const { file } = action.payload;
       const isCollectionRoot = file.meta.collectionRoot ? true : false;
@@ -3928,14 +3950,8 @@ export const collectionsSlice = createSlice({
       // skip the shared timeline push so it doesn't leak into the standalone view.
       if (executionMode === 'runner') return;
 
-      if (!collection.timeline) {
-        collection.timeline = [];
-      }
-
       if (debugInfo) {
-        collection.timeline.push({
-          type: 'oauth2',
-          collectionUid,
+        addOauth2TimelineEntry(collection, {
           folderUid,
           itemUid,
           requestUid,
@@ -3951,6 +3967,14 @@ export const collectionsSlice = createSlice({
           }
         });
       }
+    },
+
+    collectionAddOauth2TimelineEntry: (state, action) => {
+      const { collectionUid, folderUid, itemUid, timestamp, debugInfo } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection || !debugInfo) return;
+
+      addOauth2TimelineEntry(collection, { folderUid, itemUid, timestamp, data: { debugInfo: debugInfo.data } });
     },
 
     // Clears a specific credential matching url + collectionUid + credentialsId (used by UI "Clear OAuth2 Cache")
@@ -4513,6 +4537,7 @@ export const {
   updateCollectionProtobuf,
   collectionAddFileEvent,
   collectionAddDirectoryEvent,
+  collectionAddBatchEvent,
   collectionChangeFileEvent,
   collectionUnlinkFileEvent,
   collectionUnlinkDirectoryEvent,
@@ -4536,6 +4561,7 @@ export const {
   moveCollection,
   streamDataReceived,
   collectionAddOauth2CredentialsByUrl,
+  collectionAddOauth2TimelineEntry,
   collectionClearOauth2CredentialsByUrlAndCredentialsId,
   collectionClearOauth2CredentialsByCredentialsId,
   updateFolderAuth,

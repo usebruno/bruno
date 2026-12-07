@@ -6,7 +6,7 @@ const net = require('net');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
-const { buildRequestContext, evaluateResponseCandidates } = require('./mock-rule-matcher');
+const { evaluateRouteMatches } = require('./mock-rule-matcher');
 const DEFAULT_GATEWAY_PORT = 4000;
 
 const MAX_LOG_ENTRIES = 500;
@@ -244,31 +244,62 @@ const decodeSegment = (segment) => {
   }
 };
 
-const findParameterizedMatch = (routeMap, method, reqPath) => {
+const matchParameterizedRoute = (routeSegments, reqSegments) => {
+  if (routeSegments.length !== reqSegments.length) {
+    return null;
+  }
+
+  const params = {};
+  for (let i = 0; i < routeSegments.length; i += 1) {
+    const segment = routeSegments[i];
+    if (segment.startsWith(':')) {
+      params[segment.slice(1)] = decodeSegment(reqSegments[i]);
+    } else if (segment !== reqSegments[i]) {
+      return null;
+    }
+  }
+
+  return params;
+};
+
+// Param positions of a route, e.g. /users/:id/posts -> "010". Two routes with the same
+// shape are the same endpoint written with different param names.
+const routeShapeOf = (routeSegments) => routeSegments.map((segment) => (segment.startsWith(':') ? '1' : '0')).join('');
+
+const findParameterizedMatches = (routeMap, method, reqPath) => {
   const reqSegments = reqPath.split('/');
+  const matches = [];
 
   for (const [routeKey, examples] of routeMap) {
     const [routeMethod, ...pathParts] = routeKey.split(' ');
     if (routeMethod !== method) continue;
 
     const routeSegments = pathParts.join(' ').split('/');
-    if (routeSegments.length !== reqSegments.length) continue;
-
-    const matches = routeSegments.every((seg, i) =>
-      seg.startsWith(':') || seg === reqSegments[i]
-    );
-
-    if (matches) {
-      const params = {};
-      routeSegments.forEach((seg, i) => {
-        if (seg.startsWith(':')) {
-          params[seg.slice(1)] = decodeSegment(reqSegments[i]);
-        }
-      });
-      return { examples, params };
+    const params = matchParameterizedRoute(routeSegments, reqSegments);
+    if (params) {
+      matches.push({ examples, params, shape: routeShapeOf(routeSegments) });
     }
   }
-  return null;
+
+  if (!matches.length) {
+    return [];
+  }
+
+  // Shapes of matching routes have equal length, so the lowest one has a static segment
+  // where the others first have a param: /users/:id wins over /:resource/:id.
+  const [bestShape] = matches.map(({ shape }) => shape).sort();
+  return matches
+    .filter(({ shape }) => shape === bestShape)
+    .map(({ examples, params }) => ({ examples, params }));
+};
+
+const findRouteMatches = (routeMap, method, reqPath) => {
+  const exactExamples = routeMap.get(`${method} ${reqPath}`);
+  if (exactExamples?.length) {
+    return [{ examples: exactExamples, params: {} }];
+  }
+
+  return findParameterizedMatches(routeMap, method, reqPath);
 };
 
 const normalizePath = (reqPath) => {
@@ -331,15 +362,9 @@ const handleRequest = (mockServerUid, req, res) => {
   const method = req.method.toUpperCase();
   const routeKey = `${method} ${reqPath}`;
 
-  let examples = collection.routeMap.get(routeKey);
-  let pathParams = {};
-  if (!examples) {
-    const parameterized = findParameterizedMatch(collection.routeMap, method, reqPath);
-    examples = parameterized?.examples;
-    pathParams = parameterized?.params || {};
-  }
+  const routeMatches = findRouteMatches(collection.routeMap, method, reqPath);
 
-  if (!examples || examples.length === 0) {
+  if (!routeMatches.length) {
     if (method === 'OPTIONS') {
       respondToOptions(collection, mockServerUid, { req, reqPath, startTime }, res);
       return;
@@ -370,8 +395,7 @@ const handleRequest = (mockServerUid, req, res) => {
     return;
   }
 
-  const requestContext = buildRequestContext(req, pathParams);
-  const { selected, trace } = evaluateResponseCandidates(examples, requestContext);
+  const { selected, trace } = evaluateRouteMatches(routeMatches, req);
   const matchTrace = { ...trace, routeKey };
 
   if (!selected) {
@@ -775,5 +799,5 @@ module.exports = {
   getRunningMockServerUids,
   reloadRoutesFromStore,
   tryMockRequest,
-  findParameterizedMatch
+  findRouteMatches
 };

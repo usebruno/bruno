@@ -6,6 +6,7 @@ export const REQUEST_BODY_EDITOR_CLASS = 'request-body-editor';
 
 export const DEFAULT_SIDEBAR_WIDTH = 250;
 export const DEFAULT_SIDEBAR_COLLAPSED = false;
+export const SIDEBAR_ROW_HEIGHT = 26;
 
 export const OPEN_COLLECTION_PAGE = {
   CHOOSE_FOLDER: 'choose-folder',
