@@ -1050,7 +1050,7 @@ const handler = async function (argv) {
           process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_OUTPUT_FORMAT);
         }
 
-        reporter(reportPath);
+        await reporter(reportPath);
 
         console.log(chalk.dim(chalk.grey(`Wrote ${formatter} results to ${reportPath}`)));
       }
