@@ -96,6 +96,29 @@ test.describe('Git page', () => {
     }
   });
 
+  test('clones a repository served at the root of a self-hosted server', async ({ launchElectronApp, createTmpDir }) => {
+    const repoPath = path.join(await createTmpDir('root-repo'), 'payments');
+    await createGitRepository(repoPath, [validCollectionEntry('payments-api')]);
+    const server = await serveGitRepository({ sourceRepoPath: repoPath, servedRoot: await createTmpDir('git-http-root'), owner: '' });
+    const { app } = await launchWithCloneTarget(launchElectronApp, createTmpDir);
+
+    try {
+      const page = await waitForReadyPage(app);
+      const gitPage = buildGitPageLocators(page);
+      await openGitPage(page);
+
+      await gitPage.urlInput().fill(server.url);
+      await expect(gitPage.branchSelect()).toContainText('main');
+      await gitPage.confirmButton().click();
+
+      await expect(gitPage.urlError()).toHaveCount(0);
+      await expect(gitPage.collectionRow('payments-api')).toBeVisible();
+    } finally {
+      await closeElectronApp(app);
+      server.close();
+    }
+  });
+
   test('warns about collections the scan skipped', async ({ launchElectronApp, createTmpDir }) => {
     const repoPath = path.join(await createTmpDir('skipped-collections-repo'), 'skipped-collections');
     await createGitRepository(repoPath, [validCollectionEntry('valid'), { folder: 'broken', brunoJson: '{ not json' }]);

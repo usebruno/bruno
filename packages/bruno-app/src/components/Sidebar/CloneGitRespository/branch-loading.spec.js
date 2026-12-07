@@ -178,6 +178,26 @@ describe('CloneGitRepository branch loading', () => {
     );
   });
 
+  it('loads branches for a repository at the root of a self-hosted server and clones with it', async () => {
+    const ROOT_URL = 'https://git.company.com/payments.git';
+    branchResponses[ROOT_URL] = Promise.resolve({ branches: ['main'], defaultBranch: 'main' });
+    cloneGitRepository.mockImplementation(() => () => Promise.resolve());
+    renderFlow();
+
+    typeUrl(ROOT_URL);
+    await advance(500);
+    expect(window.ipcRenderer.invoke).toHaveBeenCalledWith('renderer:list-remote-branches-for-url', { url: ROOT_URL });
+    expect(screen.queryByTestId('clone-git-repository-url-error')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('clone-git-inline-confirm'));
+    });
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(
+      expect.objectContaining({ url: ROOT_URL, branch: 'main', path: '/home/user/collections/payments' })
+    );
+  });
+
   it('does not load branches for text that is not a Git URL', async () => {
     renderFlow();
     typeUrl('not a git url');

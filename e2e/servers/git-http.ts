@@ -40,7 +40,7 @@ export const serveGitRepository = async ({ sourceRepoPath, servedRoot, owner = '
   });
 
   return {
-    url: `${server.url}/${owner}/${repoName}`,
+    url: [server.url, owner, repoName].filter(Boolean).join('/'),
     cloneFolderName: path.basename(sourceRepoPath),
     releaseResponses: () => {
       const queued = heldResponses ?? [];

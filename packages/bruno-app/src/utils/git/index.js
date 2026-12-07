@@ -8,11 +8,12 @@ const isGitUrl = (str) => {
       return false;
     }
 
-    // Validate that it has the essential parts of a git URL and uses valid protocols
+    // Validate that it has the essential parts of a git URL and uses valid protocols.
+    // A repository at the root of a self-hosted server has a name but no owner.
     const validProtocols = ['git', 'ssh', 'http', 'https'];
     return !!(
       parsed
-      && parsed.owner
+      && (parsed.owner || parsed.name)
       && parsed.source
       && validProtocols.includes(parsed.protocol)
     );
