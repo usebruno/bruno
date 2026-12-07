@@ -91,6 +91,32 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
     });
 
     test.describe('Global Search results', () => {
+      test('Ctrl+N and Ctrl+P navigate global search results with wrapping', async ({ pageWithUserData: page }) => {
+        await createRequest(page, 'emacs-nav-alpha', collectionName, { url: 'https://echo.usebruno.com', method: 'GET' });
+        await createRequest(page, 'emacs-nav-beta', collectionName, { url: 'https://echo.usebruno.com', method: 'GET' });
+
+        await pressShortcut(page, modifier, 'KeyK');
+        const input = page.getByTestId('global-search-input');
+        await input.fill('emacs-nav-');
+        const first = page.getByRole('option', { name: /^emacs-nav-alpha,/ });
+        const second = page.getByRole('option', { name: /^emacs-nav-beta,/ });
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+        await expect(second).toBeVisible();
+
+        await input.press('Control+n');
+        await expect(second).toHaveAttribute('aria-selected', 'true');
+        await input.press('Control+n');
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+        await input.press('Control+p');
+        await expect(second).toHaveAttribute('aria-selected', 'true');
+        await input.press('ArrowUp');
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+        await expect(input).toHaveValue('emacs-nav-');
+        await input.press('Enter');
+        await expect(input).toBeHidden();
+        await expect(buildCommonLocators(page).tabs.activeRequestTab()).toContainText('emacs-nav-alpha');
+      });
+
       test('selecting a request result opens it, and selecting it again focuses the existing tab', async ({
         pageWithUserData: page
       }) => {
