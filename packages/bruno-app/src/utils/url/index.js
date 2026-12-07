@@ -200,7 +200,7 @@ export const interpolateUrlPathParams = (url, params, variables = {}, options = 
         if (prefixedName) {
           const pathParam = params.find((p) => p?.name === prefixedName && p?.type === 'path');
           return hasResolvablePathParamValue(pathParam)
-            ? segment.replace(`:${prefixedName}`, substituteValue(pathParam.value))
+            ? segment.replace(`:${prefixedName}`, () => substituteValue(pathParam.value))
             : segment;
         }
 

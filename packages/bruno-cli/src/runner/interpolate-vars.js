@@ -179,7 +179,7 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
           if (!hasResolvablePathParamValue(existingPathParam)) {
             return '/' + path;
           }
-          return '/' + path.replace(`:${prefixedParamName}`, existingPathParam.value);
+          return '/' + path.replace(`:${prefixedParamName}`, () => existingPathParam.value);
         }
 
         // for OData-style parameters (parameters inside parentheses)

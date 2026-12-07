@@ -369,6 +369,17 @@ describe('Url Utils - interpolateUrl, interpolateUrlPathParams', () => {
     expect(result).toEqual('https://example.com/api/v1/physical-activity');
   });
 
+  it('should insert literal dollar sequences in prefixed path params without replacement expansion', () => {
+    const url = 'https://example.com/api/v:version/physical-activity';
+
+    expect(interpolateUrlPathParams(url, [{ name: 'version', type: 'path', enabled: true, value: '$&' }])).toEqual(
+      'https://example.com/api/v$&/physical-activity'
+    );
+    expect(interpolateUrlPathParams(url, [{ name: 'version', type: 'path', enabled: true, value: '$$' }])).toEqual(
+      'https://example.com/api/v$$/physical-activity'
+    );
+  });
+
   it('should interpolate url and path params correctly', () => {
     const url = '{{host}}/api/:id/path?foo={{foo}}&bar={{bar}}&baz={{process.env.baz}}';
     const params = [{ name: 'id', type: 'path', enabled: true, value: '123' }];

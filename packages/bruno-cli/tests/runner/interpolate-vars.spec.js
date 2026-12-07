@@ -177,6 +177,21 @@ describe('interpolate-vars: interpolateVars', () => {
 
     expect(result.url).toBe('https://example.com/api/v2/physical-activity');
   });
+
+  it('inserts literal dollar sequences in prefixed path params without replacement expansion', () => {
+    for (const value of ['$&', '$$']) {
+      const request = {
+        method: 'GET',
+        url: 'https://example.com/api/v:version/physical-activity',
+        headers: {},
+        pathParams: [{ type: 'path', name: 'version', value }]
+      };
+
+      const result = interpolateVars(request, {}, null, null);
+
+      expect(result.url).toBe(`https://example.com/api/v${value}/physical-activity`);
+    }
+  });
 });
 
 describe('interpolate-vars: api key header name sidecar', () => {
