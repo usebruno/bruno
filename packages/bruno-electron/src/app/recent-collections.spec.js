@@ -18,7 +18,7 @@ const { openCollection } = require('./collections');
 const {
   recordRecentCollections,
   removeRecentCollections,
-  removeDeletedRecentCollections,
+  removeGoneRecentCollections,
   updateRecentCollectionPath,
   updateRecentCollectionName,
   recordRecentCollectionClose,
@@ -275,7 +275,7 @@ describe('recent collections', () => {
       return ['Users'];
     });
 
-    await removeDeletedRecentCollections(['/Users/me/deleted', '/Volumes/USB Drive/orders']);
+    await removeGoneRecentCollections(['/Users/me/deleted', '/Volumes/USB Drive/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/deleted']);
   });
@@ -284,7 +284,7 @@ describe('recent collections', () => {
     onPlatform('linux');
     readdir.mockImplementation(async (folderPath) => (folderPath === '/srv/apis' ? [] : ['srv']));
 
-    await removeDeletedRecentCollections(['/srv/apis/orders']);
+    await removeGoneRecentCollections(['/srv/apis/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith([]);
   });
@@ -298,7 +298,7 @@ describe('recent collections', () => {
       return ['notes'];
     });
 
-    await removeDeletedRecentCollections(['/srv/old-project/api']);
+    await removeGoneRecentCollections(['/srv/old-project/api']);
 
     expect(readdir).toHaveBeenCalledWith('/srv');
     expect(recentCollections.remove).toHaveBeenCalledWith(['/srv/old-project/api']);
@@ -308,7 +308,7 @@ describe('recent collections', () => {
     onPlatform('linux');
     readdir.mockImplementation(async (folderPath) => (folderPath === '/home/me/bruno-collections' ? [] : ['bruno-collections']));
 
-    await removeDeletedRecentCollections(['/home/me/bruno-collections/orders']);
+    await removeGoneRecentCollections(['/home/me/bruno-collections/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith(['/home/me/bruno-collections/orders']);
   });
@@ -319,7 +319,7 @@ describe('recent collections', () => {
     homedir.mockReturnValue('/home/me/snap/bruno/123');
     readdir.mockImplementation(async (folderPath) => (folderPath === '/home/me/bruno-collections' ? [] : ['bruno-collections']));
 
-    await removeDeletedRecentCollections(['/home/me/bruno-collections/orders']);
+    await removeGoneRecentCollections(['/home/me/bruno-collections/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith(['/home/me/bruno-collections/orders']);
   });
@@ -330,7 +330,7 @@ describe('recent collections', () => {
       throw new Error('no home folder');
     });
 
-    await removeDeletedRecentCollections(['/srv/old-project/api']);
+    await removeGoneRecentCollections(['/srv/old-project/api']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith(['/srv/old-project/api']);
   });
@@ -339,7 +339,7 @@ describe('recent collections', () => {
     onPlatform('linux');
     onFolders({ '/home': 1, '/home/me': 1, '/mnt': 1, '/mnt/nas': 1 }, { '/home/me/nas': '/mnt/nas' });
 
-    await removeDeletedRecentCollections(['/home/me/nas/orders']);
+    await removeGoneRecentCollections(['/home/me/nas/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith([]);
   });
@@ -353,7 +353,7 @@ describe('recent collections', () => {
       throw fsError('ENOENT');
     });
 
-    await removeDeletedRecentCollections(['/home/me/Projects/orders', '/home/me/Projects/team/orders']);
+    await removeGoneRecentCollections(['/home/me/Projects/orders', '/home/me/Projects/team/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith([]);
   });
@@ -369,7 +369,7 @@ describe('recent collections', () => {
     stat.mockResolvedValue({ isDirectory: () => true });
     readdir.mockResolvedValue(['billing']);
 
-    await removeDeletedRecentCollections(['/home/me/Projects/orders']);
+    await removeGoneRecentCollections(['/home/me/Projects/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith(['/home/me/Projects/orders']);
   });
@@ -384,7 +384,7 @@ describe('recent collections', () => {
       return ['notes.txt'];
     });
 
-    await removeDeletedRecentCollections(['/Users/me/notes.txt/orders']);
+    await removeGoneRecentCollections(['/Users/me/notes.txt/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/notes.txt/orders']);
   });
@@ -393,7 +393,7 @@ describe('recent collections', () => {
     onPlatform('darwin');
     lstat.mockRejectedValue(fsError(code));
 
-    await removeDeletedRecentCollections(['/Users/me/Documents/orders']);
+    await removeGoneRecentCollections(['/Users/me/Documents/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith([]);
   });
@@ -402,7 +402,7 @@ describe('recent collections', () => {
     onPlatform('darwin');
     lstat.mockResolvedValue({ isDirectory: () => true });
 
-    await removeDeletedRecentCollections(['/Users/me/orders']);
+    await removeGoneRecentCollections(['/Users/me/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith([]);
   });
@@ -427,7 +427,7 @@ describe('recent collections', () => {
     it('is forgotten when it has neither opencollection.yml nor bruno.json', async () => {
       lstat.mockImplementation(lstatWithConfigs({ 'opencollection.yml': 'ENOENT', 'bruno.json': 'ENOENT' }));
 
-      await removeDeletedRecentCollections([folderPath]);
+      await removeGoneRecentCollections([folderPath]);
 
       expect(recentCollections.remove).toHaveBeenCalledWith([folderPath]);
     });
@@ -438,7 +438,7 @@ describe('recent collections', () => {
     ])('is kept when it has %s', async (_label, configErrors) => {
       lstat.mockImplementation(lstatWithConfigs(configErrors));
 
-      await removeDeletedRecentCollections([folderPath]);
+      await removeGoneRecentCollections([folderPath]);
 
       expect(recentCollections.remove).toHaveBeenCalledWith([]);
     });
@@ -446,7 +446,7 @@ describe('recent collections', () => {
     it('is kept when its config files cannot be checked', async () => {
       lstat.mockImplementation(lstatWithConfigs({ 'opencollection.yml': 'EACCES', 'bruno.json': 'EACCES' }));
 
-      await removeDeletedRecentCollections([folderPath]);
+      await removeGoneRecentCollections([folderPath]);
 
       expect(recentCollections.remove).toHaveBeenCalledWith([]);
     });
@@ -456,7 +456,7 @@ describe('recent collections', () => {
     onPlatform('darwin');
     lstat.mockResolvedValue({ isDirectory: () => false });
 
-    await removeDeletedRecentCollections(['/Users/me/orders']);
+    await removeGoneRecentCollections(['/Users/me/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/orders']);
   });

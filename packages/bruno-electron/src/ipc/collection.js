@@ -90,7 +90,7 @@ const { cancelOAuth2AuthorizationRequest, isOauth2AuthorizationRequestInProgress
 const { findUniqueFolderName } = require('../utils/collection-import');
 const { renameEnvironmentExtendsReferences } = require('../utils/environments');
 const { saveSpecAndUpdateMetadata, cleanupSpecFilesForCollection } = require('./openapi-sync');
-const { recordRecentCollections, recordRecentCollectionClose, removeDeletedRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
+const { recordRecentCollections, recordRecentCollectionClose, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
 const {
   validateWorkspacePath,
   normalizeCollectionEntry,
@@ -1372,7 +1372,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       const { openedCollections, ...result } = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
       if (options.recordRecent === true) {
         recordRecentCollections(openedCollections, 'opened');
-        removeDeletedRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
+        removeGoneRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
       }
       if (options.workspacePath) {
         const { setCollectionWorkspace } = require('../store/process-env');

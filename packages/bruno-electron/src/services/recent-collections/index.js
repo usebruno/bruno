@@ -10,24 +10,24 @@ const MAX_RECENT_COLLECTIONS = 50;
 const MAX_COLLECTION_NAME_LENGTH = 256;
 
 // The Windows or POSIX path functions, matching the platform Bruno runs on.
-const getPlatformPath = () => (process.platform === 'win32' ? path.win32 : path.posix);
+const getPathApi = () => (process.platform === 'win32' ? path.win32 : path.posix);
 
 // The name to store, cut to the maximum length, or null when there is no usable name.
 const toStoredName = (value) => (typeof value === 'string' && value.trim() !== '' ? value.slice(0, MAX_COLLECTION_NAME_LENGTH) : null);
 
-// The row id for a folder: the SHA-256 of its path key, so every spelling of one folder shares a row.
+// The row id for a folder: the SHA-256 of its path key, so spellings of the same path share a row (ignoring case only on Windows).
 const pathKeyToId = (pathKey) => createHash('sha256').update(pathKey).digest('hex');
 
 // The resolved path and row id of a collection folder, or null for a path Recents never stores.
 const toPathAndId = (value) => {
-  const platformPath = getPlatformPath();
-  if (typeof value !== 'string' || !platformPath.isAbsolute(value)) {
+  const pathApi = getPathApi();
+  if (typeof value !== 'string' || !pathApi.isAbsolute(value)) {
     return null;
   }
-  const resolvedPath = platformPath.resolve(value);
+  const resolvedPath = pathApi.resolve(value);
   const key = toPathKey(resolvedPath);
-  const transientKey = toPathKey(platformPath.resolve(transientManager.getRootDirectory()));
-  if (key === transientKey || key.startsWith(`${transientKey}${platformPath.sep}`)) {
+  const transientKey = toPathKey(pathApi.resolve(transientManager.getRootDirectory()));
+  if (key === transientKey || key.startsWith(`${transientKey}${pathApi.sep}`)) {
     return null;
   }
   return { path: resolvedPath, id: pathKeyToId(key) };
@@ -66,7 +66,7 @@ const recordEvent = (collections, lastEvent) => writeInTransaction('recordEvent'
       id: entry.id,
       path: entry.path,
       name: entry.name,
-      folder_name: getPlatformPath().basename(entry.path) || entry.path,
+      folder_name: getPathApi().basename(entry.path) || entry.path,
       updated_at: firstEntryTime - index,
       last_event: lastEvent
     });

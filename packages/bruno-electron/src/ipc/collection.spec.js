@@ -68,7 +68,7 @@ jest.mock('@usebruno/filestore', () => ({
 jest.mock('../app/recent-collections', () => ({
   recordRecentCollections: jest.fn(),
   recordRecentCollectionClose: jest.fn(),
-  removeDeletedRecentCollections: jest.fn(),
+  removeGoneRecentCollections: jest.fn(),
   updateRecentCollectionPath: jest.fn(),
   updateRecentCollectionName: jest.fn()
 }));
@@ -97,7 +97,7 @@ const registerCollectionsIpc = require('./collection');
 const { copyPathTo, posixifyPath } = require('../utils/filesystem');
 const { generateUidBasedOnHash } = require('../utils/common');
 const { moveRequestUid } = require('../cache/requestUids');
-const { recordRecentCollections, recordRecentCollectionClose, removeDeletedRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
+const { recordRecentCollections, recordRecentCollectionClose, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
 const { clearCollectionIndex, moveCollectionIndex } = require('./mount');
 const { addCollectionToWorkspace, isCollectionInAnyOpenWorkspace } = require('../utils/workspace-config');
 
@@ -458,11 +458,11 @@ describe('IPC collection handlers', () => {
         invalid: [deletedFolder]
       });
       expect(recordRecentCollections).toHaveBeenCalledWith([{ path: ordersCollection, name: 'Orders API' }], 'opened');
-      expect(removeDeletedRecentCollections).toHaveBeenCalledWith([deletedFolder, folderWithoutCollection]);
+      expect(removeGoneRecentCollections).toHaveBeenCalledWith([deletedFolder, folderWithoutCollection]);
     });
 
     it('replies without waiting for Recents to check the volumes of missing folders', async () => {
-      removeDeletedRecentCollections.mockReturnValueOnce(new Promise(() => {}));
+      removeGoneRecentCollections.mockReturnValueOnce(new Promise(() => {}));
 
       await expect(openMultipleCollectionsHandler({}, [deletedFolder], { recordRecent: true })).resolves.toEqual({
         opened: [],
@@ -487,7 +487,7 @@ describe('IPC collection handlers', () => {
       await openMultipleCollectionsHandler({}, [ordersCollection, deletedFolder], options);
 
       expect(recordRecentCollections).not.toHaveBeenCalled();
-      expect(removeDeletedRecentCollections).not.toHaveBeenCalled();
+      expect(removeGoneRecentCollections).not.toHaveBeenCalled();
     });
   });
 

@@ -11,8 +11,8 @@ const EXTERNAL_VOLUME_ROOT_PATTERNS = {
   linux: /^\/run\/user\/\d+\/gvfs\/[^/]+/
 };
 
-// Linux folders that removable drives are mounted under.
-const REMOVABLE_MOUNT_FOLDERS = {
+// Linux folders that removable drives and network shares are mounted under.
+const EXTERNAL_MOUNT_FOLDERS = {
   linux: ['/media', '/run/media', '/mnt']
 };
 
@@ -144,7 +144,7 @@ const isVolumeReachable = async (collectionPath) => {
     if (volumeRoot) {
       return (await fs.readdir(volumeRoot)).length > 0;
     }
-    const mountFolder = REMOVABLE_MOUNT_FOLDERS[process.platform]?.find((folderPath) => isInsideFolder(realPath, folderPath));
+    const mountFolder = EXTERNAL_MOUNT_FOLDERS[process.platform]?.find((folderPath) => isInsideFolder(realPath, folderPath));
     if (mountFolder) {
       return await hasMountPointBetween(mountFolder, path.dirname(realPath));
     }
@@ -173,7 +173,7 @@ const isCollectionGone = async (collectionPath) => {
 };
 
 // Removes from Recents those of the given folders that are really gone.
-const removeDeletedRecentCollections = async (paths) => {
+const removeGoneRecentCollections = async (paths) => {
   const gone = await Promise.all(paths.map(isCollectionGone));
   removeRecentCollections(paths.filter((_collectionPath, index) => gone[index]));
 };
@@ -182,7 +182,7 @@ const removeDeletedRecentCollections = async (paths) => {
 const openCollectionFromRecentMenu = async (win, watcher, collectionPath) => {
   const result = await openCollection(win, watcher, collectionPath);
   if (!result.opened) {
-    await removeDeletedRecentCollections([collectionPath]);
+    await removeGoneRecentCollections([collectionPath]);
   } else if (isDirectory(collectionPath)) {
     recordRecentCollections([{ path: collectionPath, name: result.name }], 'opened');
   }
@@ -196,7 +196,7 @@ const setRecentCollectionsWindow = (browserWindow) => {
 module.exports = {
   recordRecentCollections,
   removeRecentCollections,
-  removeDeletedRecentCollections,
+  removeGoneRecentCollections,
   updateRecentCollectionPath,
   updateRecentCollectionName,
   recordRecentCollectionClose,
