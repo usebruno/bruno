@@ -14,7 +14,7 @@ describe('CLI run - conflicting report paths', () => {
   let requestCount;
 
   beforeEach(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bru-reporter-conflict-'));
+    tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bru-reporter-conflict-')));
     requestCount = 0;
     server = http.createServer((_req, res) => {
       requestCount++;
