@@ -20,6 +20,7 @@ const { createSkippedFileResults } = require('../utils/run');
 const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
 const { getSystemProxy } = require('@usebruno/requests');
 const { loadEnvironmentFromFile } = require('../utils/environment');
+const { parseEnvOverride } = require('../utils/parse-env-override');
 const command = 'run [paths...]';
 const desc = 'Run one or more requests/folders';
 
@@ -595,16 +596,17 @@ const handler = async function (argv) {
       if (processVars && Array.isArray(processVars)) {
         for (const value of processVars.values()) {
           // split the string at the first equals sign
-          const match = value.match(/^([^=]+)=(.*)$/);
-          if (!match) {
+          const assignment = parseEnvOverride(value);
+          if (!assignment) {
             console.error(
               chalk.red(`Overridable environment variable not correct: use name=value - presented: `)
               + chalk.dim(`${value}`)
             );
             process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_ENV_OVERRIDE);
           }
-          envVars[match[1]] = match[2];
-          envVarOverrides.set(match[1], match[2]);
+          const [name, overrideValue] = assignment;
+          envVars[name] = overrideValue;
+          envVarOverrides.set(name, overrideValue);
         }
       }
     }
@@ -622,16 +624,17 @@ const handler = async function (argv) {
       if (processVars && Array.isArray(processVars)) {
         for (const value of processVars.values()) {
           // split the string at the first equals sign
-          const match = value.match(/^([^=]+)=(.*)$/);
-          if (!match) {
+          const assignment = parseEnvOverride(value);
+          if (!assignment) {
             console.error(
               chalk.red(`Overridable global environment variable not correct: use name=value - presented: `)
               + chalk.dim(`${value}`)
             );
             process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_ENV_OVERRIDE);
           }
-          globalEnvVars[match[1]] = match[2];
-          globalEnvVarOverrides.set(match[1], match[2]);
+          const [name, overrideValue] = assignment;
+          globalEnvVars[name] = overrideValue;
+          globalEnvVarOverrides.set(name, overrideValue);
         }
       }
     }

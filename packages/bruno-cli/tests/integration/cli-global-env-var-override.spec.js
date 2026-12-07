@@ -133,6 +133,51 @@ script:post-response {
     expect(varsByName.persistedByScript).toBe('kept-on-disk');
   }, 60_000);
 
+  it('preserves multiline values for both environment override scopes', async () => {
+    const { collectionDir } = stageLeakCollection();
+    const localValue = 'first\nsecond\n';
+    const globalValue = 'first\r\nsecond=third';
+    writeFixtureFile(path.join(collectionDir, 'environments', 'Local.bru'), 'vars {\n  payload: original\n}\n');
+    writeFixtureFile(path.join(collectionDir, 'multiline.bru'), `meta {
+  name: multiline
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/ping
+  body: none
+  auth: none
+}
+
+tests {
+  test("local multiline override", function() {
+    expect(bru.getEnvVar("payload")).to.equal(${JSON.stringify(localValue)});
+  });
+  test("global multiline override", function() {
+    expect(bru.getGlobalEnvVar("token")).to.equal(${JSON.stringify(globalValue)});
+  });
+}
+`);
+
+    const result = await runCli([
+      'run', 'multiline.bru',
+      '--env', 'Local',
+      '--env-var', `payload=${localValue}`,
+      '--global-env', 'Global',
+      '--global-env-var', `token=${globalValue}`,
+      '--sandbox', 'developer',
+      '--noproxy'
+    ], collectionDir);
+
+    if (result.code !== 0) {
+      throw new Error(`CLI exited with code ${result.code}.\n${result.stdout}\n${result.stderr}`);
+    }
+    expect(receivedUrl).toBe('/ping');
+    expect(result.stdout).toContain('local multiline override');
+    expect(result.stdout).toContain('global multiline override');
+  }, 60_000);
+
   // A --global-env-var value with no `=` is malformed and must abort with
   // ERROR_INCORRECT_ENV_OVERRIDE (8) rather than silently swallowing it.
   // Validation aborts before the request executes, so the leak collection is reused as-is.
