@@ -9,6 +9,7 @@ import { SocketIoClient } from './socket-io-client.mjs';
 import { channels, registerDemoIpc } from './demo-ipc.mjs';
 
 const smoke = process.argv.includes('--smoke-test');
+const screenshotPath = smoke ? process.env.SOCKET_IO_DEMO_SCREENSHOT : undefined;
 let window;
 let dispose;
 let server;
@@ -27,8 +28,8 @@ const shutdown = async (code) => {
 
 app.whenReady().then(async () => {
   window = new BrowserWindow({
-    width: 960, height: 760, minWidth: 560, minHeight: 500,
-    show: !smoke,
+    width: 960, height: screenshotPath ? 1000 : 760, minWidth: 560, minHeight: 500,
+    show: !smoke || Boolean(screenshotPath),
     webPreferences: {
       preload: fileURLToPath(new URL('./demo-preload.cjs', import.meta.url)),
       contextIsolation: true, nodeIntegration: false, sandbox: true
@@ -87,10 +88,22 @@ app.whenReady().then(async () => {
     throw new Error('Desktop IPC smoke test did not receive expected event, acknowledgement or timeline entry');
   }
   console.log('Socket.IO desktop smoke test passed: real connection, event, acknowledgement, timeline and disconnect.');
-  if (process.env.SOCKET_IO_DEMO_SCREENSHOT) {
+  if (screenshotPath) {
+    // A visible, painted compositor surface is required for capture on Xvfb.
+    window.show();
+    await contents.executeJavaScript(`new Promise(resolve => {
+      const wait = () => {
+        if (document.querySelector('#status').textContent !== 'disconnected') {
+          requestAnimationFrame(wait);
+          return;
+        }
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      };
+      requestAnimationFrame(wait);
+    })`);
     const screenshot = await contents.capturePage();
     if (screenshot.isEmpty()) throw new Error('Desktop screenshot is empty');
-    await writeFile(process.env.SOCKET_IO_DEMO_SCREENSHOT, screenshot.toPNG());
+    await writeFile(screenshotPath, screenshot.toPNG());
   }
   await shutdown(0);
 }).catch(async (error) => { console.error(error); await shutdown(1); });
