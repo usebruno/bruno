@@ -17,6 +17,7 @@ const Table = require('cli-table3');
 const { findItemInCollection, createCollectionJsonFromPathname, getCallStack, getEffectiveTagsByPathname, FORMAT_CONFIG } = require('../utils/collection');
 const { hasExecutableTestInScript } = require('../utils/request');
 const { createSkippedFileResults } = require('../utils/run');
+const { findReportPathConflict } = require('../utils/reporter-paths');
 const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
 const { getSystemProxy } = require('@usebruno/requests');
 const { loadEnvironmentFromFile } = require('../utils/environment');
@@ -707,6 +708,13 @@ const handler = async function (argv) {
 
     if (reporterJunit && reporterJunit.length) {
       formats['junit'] = reporterJunit;
+    }
+
+    const reportPathConflict = findReportPathConflict(formats);
+    if (reportPathConflict) {
+      const { firstFormat, secondFormat, outputPath: conflictingPath } = reportPathConflict;
+      console.error(chalk.red(`Report formats "${firstFormat}" and "${secondFormat}" use the same output path "${conflictingPath}". Specify distinct report paths.`));
+      process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_OUTPUT_FORMAT);
     }
 
     // load .env file at root of collection if it exists
