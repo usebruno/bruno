@@ -1,5 +1,5 @@
 import { generateHtmlReport } from './generate-report';
-import htmlTemplateString, { formatTotalRunDuration, getFilteredRequestResults } from './template';
+import htmlTemplateString, { formatTotalRunDuration, getFilteredRequestResults, getFailedTestDetails } from './template';
 import vm from 'vm';
 
 const readEmbeddedReport = (html: string) => {
@@ -43,6 +43,50 @@ describe('getFilteredRequestResults', () => {
         index: 1
       }
     ]);
+  });
+});
+
+describe('getFailedTestDetails', () => {
+  it('lists only failed tests with their descriptions and errors in original order', () => {
+    const results = [
+      { description: 'pre-request failure', status: 'fail', error: 'missing value' },
+      { description: 'successful test', status: 'pass' },
+      { description: 'skipped test', status: 'skipped' },
+      { description: 'response failure', status: 'fail', error: 'unexpected status' }
+    ];
+    const ctx = vm.createContext({ results });
+    vm.runInContext(`var fn = ${getFailedTestDetails.toString()}`, ctx);
+
+    expect(vm.runInContext('fn(results)', ctx)).toEqual([
+      { description: 'pre-request failure', error: 'missing value' },
+      { description: 'response failure', error: 'unexpected status' }
+    ]);
+    expect(results).toHaveLength(4);
+  });
+
+  it('returns an empty list for missing or passing tests', () => {
+    expect(getFailedTestDetails()).toEqual([]);
+    expect(getFailedTestDetails([{ description: 'passed', status: 'pass' }])).toEqual([]);
+  });
+
+  it('keeps duplicate failure names and supports absent error details', () => {
+    expect(getFailedTestDetails([
+      { description: 'same name', status: 'fail', error: 'first error' },
+      { description: 'same name', status: 'fail' }
+    ])).toEqual([
+      { description: 'same name', error: 'first error' },
+      { description: 'same name', error: '' }
+    ]);
+  });
+
+  it('renders the preview in the collapsed request header using text interpolation', () => {
+    const template = htmlTemplateString('');
+    const header = template.slice(template.indexOf('id="result-component"'), template.indexOf('<n-card title="REQUEST INFORMATION">'));
+
+    expect(header).toContain('v-if="failedTestDetails.length"');
+    expect(header).toContain('{{ test.description }}');
+    expect(header).toContain('{{ test.error }}');
+    expect(header).not.toContain('v-html');
   });
 });
 

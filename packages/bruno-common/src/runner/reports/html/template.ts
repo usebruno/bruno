@@ -15,6 +15,14 @@ export const getFilteredRequestResults = (results: T_RunnerRequestExecutionResul
   );
 };
 
+// The report merges pre-request and post-response tests into testResults before rendering.
+export const getFailedTestDetails = (testResults: T_RunnerRequestExecutionResult['testResults'] = []) => {
+  return testResults.filter((test) => test.status === 'fail').map((test) => ({
+    description: test.description,
+    error: 'error' in test ? test.error : ''
+  }));
+};
+
 export const formatTotalRunDuration = (runStartTime = '', runCompletionTime = '') => {
   const durationMs = new Date(runCompletionTime).getTime() - new Date(runStartTime).getTime();
   if (!Number.isFinite(durationMs) || durationMs < 0) {
@@ -337,6 +345,11 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
             <template #header>
               {{result.path}} - {{resultSummary}} {{hasError && result.response.status !== 'skipped' ? " - (request failed)" : "" }}
             </template>
+            <ul v-if="failedTestDetails.length" style="margin: 4px 0 0; padding-left: 20px; overflow-wrap: anywhere;">
+              <li v-for="(test, index) in failedTestDetails" :key="index">
+                <strong>{{ test.description }}</strong><span v-if="test.error">: {{ test.error }}</span>
+              </li>
+            </ul>
           </n-alert>
         </template>
         <n-flex vertical>
@@ -450,6 +463,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
 
       const getFilteredRequestResults = ${getFilteredRequestResults.toString()};
       const formatTotalRunDuration = ${formatTotalRunDuration.toString()};
+      const getFailedTestDetails = ${getFailedTestDetails.toString()};
 
       function mergeTests(runnerResults) {
         if (!Array.isArray(runnerResults)) return runnerResults; 
@@ -760,6 +774,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
           const headerDataResponse = computed(() => {
             return mapHeaderToTableData(props?.result?.response?.headers);
           });
+          const failedTestDetails = computed(() => getFailedTestDetails(props?.result?.testResults));
           const totalPassed = computed(() => {
             return (
               (props?.result?.testResults?.filter((t) => t.status === 'pass').length || 0) +
@@ -799,6 +814,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
             assertionsColumns,
             assertionsRowClassName,
             testsRowClassName,
+            failedTestDetails,
             totalPassed,
             total,
             hasFailure,
