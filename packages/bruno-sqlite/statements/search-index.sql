@@ -21,7 +21,8 @@ ON CONFLICT(collection_path, path) DO UPDATE SET
   error = excluded.error,
   mtime = excluded.mtime,
   hash = excluded.hash
-WHERE excluded.mtime >= COALESCE(search_index.mtime, 0);
+-- a changed hash wins even with an older mtime (backup restore, rsync -t, clock skew)
+WHERE excluded.hash IS NOT search_index.hash OR excluded.mtime >= COALESCE(search_index.mtime, 0);
 
 -- name: search_index_delete_entry :exec
 DELETE FROM search_index
@@ -32,12 +33,38 @@ SELECT path AS requestPath, mtime, hash
 FROM search_index
 WHERE collection_path = @collection_path AND entity = 'request';
 
+-- name: search_index_entries_metadata_for_paths :many :bigints
+SELECT path AS requestPath, mtime, hash
+FROM search_index
+WHERE collection_path = @collection_path AND entity = 'request'
+  AND path IN (SELECT value FROM json_each(@paths));
+
 -- name: search_index_rows_for_collection :many
 SELECT path AS requestPath, name AS requestName,
        method AS requestType, url AS requestUrl,
        protocol AS requestProtocol, seq AS requestSeq
 FROM search_index
 WHERE collection_path = @collection_path AND entity = 'request';
+
+-- name: search_index_rows_for_paths :many
+SELECT path AS requestPath, name AS requestName,
+       method AS requestType, url AS requestUrl,
+       protocol AS requestProtocol, seq AS requestSeq
+FROM search_index
+WHERE collection_path = @collection_path AND entity = 'request'
+  AND path IN (SELECT value FROM json_each(@paths));
+
+-- name: search_index_folders_for_paths :many
+SELECT path AS folderPath, name, seq
+FROM search_index
+WHERE collection_path = @collection_path AND entity = 'folder'
+  AND path IN (SELECT value FROM json_each(@paths));
+
+-- same content, new mtime (git checkout, touch): remember it so later searches skip re-hashing
+-- name: search_index_touch :exec
+UPDATE search_index
+SET mtime = @mtime
+WHERE collection_path = @collection_path AND path = @request_path AND entity = 'request' AND hash = @hash;
 
 -- name: search_index_count_requests_in_collection :one
 SELECT COUNT(*) AS total
@@ -70,7 +97,7 @@ ON CONFLICT(collection_path, path) DO UPDATE SET
   source_path = excluded.source_path,
   mtime = excluded.mtime,
   hash = excluded.hash
-WHERE @mtime IS NULL OR @mtime >= COALESCE(search_index.mtime, 0);
+WHERE @mtime IS NULL OR @hash IS NOT search_index.hash OR @mtime >= COALESCE(search_index.mtime, 0);
 
 -- name: search_index_apply_collection_name :exec
 UPDATE search_index
@@ -86,7 +113,7 @@ ON CONFLICT(collection_path, path) DO UPDATE SET
   source_path = excluded.source_path,
   mtime = excluded.mtime,
   hash = excluded.hash
-WHERE @mtime IS NULL OR @mtime >= COALESCE(search_index.mtime, 0);
+WHERE @mtime IS NULL OR @hash IS NOT search_index.hash OR @mtime >= COALESCE(search_index.mtime, 0);
 
 -- name: search_index_apply_folder_name :exec
 UPDATE search_index

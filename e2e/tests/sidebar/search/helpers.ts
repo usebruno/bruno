@@ -1,5 +1,5 @@
-import path from 'path';
-import fs from 'fs';
+import path from 'node:path';
+import fs from 'node:fs';
 import { initBruCollection, writeBruFolder, writeBruRequest } from '../../../utils/data/bru-collection';
 import { version } from '../../../../packages/bruno-app/package.json';
 

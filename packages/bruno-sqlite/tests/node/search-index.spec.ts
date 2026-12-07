@@ -48,6 +48,42 @@ describe('search_index statements', () => {
     expect(rows[0].requestName).toBe('Newer');
   });
 
+  it('replaces a row whose content changed even when the new mtime is older', () => {
+    const collectionPath = '/collections/demo';
+    upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'restored.bru', request_name: 'Current', mtime: 200n, hash: 'h-new' });
+    const restored = upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'restored.bru', request_name: 'Restored', mtime: 100n, hash: 'h-old' });
+
+    const rows = statements.execute('search_index_rows_for_collection', { collection_path: collectionPath }) as Array<{ requestName: string }>;
+    expect(restored.changes).toBe(1);
+    expect(rows[0].requestName).toBe('Restored');
+  });
+
+  it('reads only the requested request and folder rows, and touches the mtime only for the same hash', () => {
+    const collectionPath = '/collections/demo';
+    upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'a.bru', mtime: 1n, hash: 'ha' });
+    upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'b.bru', mtime: 1n, hash: 'hb' });
+    statements.execute('search_index_name_folder', {
+      collection_path: collectionPath, folder_path: 'f', folder_name: 'F', collection_name: 'Demo', seq: 1, source_path: 'f/folder.bru', mtime: 1n, hash: 'hf'
+    });
+
+    const rows = statements.execute('search_index_rows_for_paths', { collection_path: collectionPath, paths: JSON.stringify(['a.bru', 'missing.bru']) }) as Array<{ requestPath: string }>;
+    expect(rows.map((row) => row.requestPath)).toEqual(['a.bru']);
+    const folders = statements.execute('search_index_folders_for_paths', { collection_path: collectionPath, paths: JSON.stringify(['f', 'a.bru']) }) as Array<{ folderPath: string }>;
+    expect(folders.map((row) => row.folderPath)).toEqual(['f']);
+
+    const wrongHash = statements.execute('search_index_touch', { collection_path: collectionPath, request_path: 'a.bru', mtime: 9n, hash: 'other' }) as { changes: number };
+    const sameHash = statements.execute('search_index_touch', { collection_path: collectionPath, request_path: 'a.bru', mtime: 9n, hash: 'ha' }) as { changes: number };
+    expect(wrongHash.changes).toBe(0);
+    expect(sameHash.changes).toBe(1);
+
+    const meta = statements.execute('search_index_entries_metadata_for_paths', {
+      collection_path: collectionPath,
+      paths: JSON.stringify(['a.bru', 'missing.bru'])
+    }) as Array<{ requestPath: string; hash: string }>;
+    expect(meta.map((row) => row.requestPath)).toEqual(['a.bru']);
+    expect(meta[0].hash).toBe('ha');
+  });
+
   // The count must equal the sidebar rows shown for request name/url and folder name matches
   it('counts requests whose name or url matches and folders whose name matches', () => {
     const collectionPath = '/collections/demo';
