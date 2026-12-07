@@ -246,8 +246,8 @@ export const closeApiSpecTab = async (page: Page, tabLabel: string): Promise<voi
   await test.step(`Close the "${tabLabel}" tab`, async () => {
     const { specTab } = buildApiSpecPanelLocators(page);
     const tab = specTab(tabLabel);
-    await tab.locator('.tab-label').click({ button: 'middle', position: { x: 5, y: 5 } });
-    await tab.waitFor({ state: 'detached' });
+    await tab.hover();
+    await tab.getByTestId('request-tab-close-icon').click();
   });
 };
 
