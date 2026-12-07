@@ -94,7 +94,7 @@ Rules:
    - Assert: verify observable behavioural outcome.
    - Cleanup: remove isolated resources.
 
-6. Centralise locators and actions in page modules under `tests/utils/page/*` — never inline raw selectors in a spec. See the **Best Practices** section of `docs/playwright-testing-guide.md` for the page-module pattern and `buildCommonLocators` usage.
+6. Centralise locators and actions in page modules under `e2e/pages/*` — never inline raw selectors in a spec. See the **Best Practices** section of `docs/playwright-testing-guide.md` for the page-module pattern and `buildCommonLocators` usage.
 
 For each test file:
 - Identify behavioural vs non-behavioural tests.

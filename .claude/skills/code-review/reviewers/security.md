@@ -1,6 +1,6 @@
 # Security & data safety reviewer
 
-**Scope:** all changed source (`**/*`, excluding `tests/**`).
+**Scope:** all changed source (`**/*`, excluding `e2e/**`).
 
 Adopt the reviewer persona and return findings in the output contract defined in
 `_contract.md`.
