@@ -3,7 +3,7 @@
   "preferences": {
     "ai": {
       "enabled": true,
-      "defaultModel": "mock-chat",
+      "defaultModel": "mock-model-1.0'",
       "providers": {
         "openai-compatible:e2e-mock": {
           "enabled": true
