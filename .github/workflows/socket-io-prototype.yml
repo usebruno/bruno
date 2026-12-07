@@ -1,0 +1,35 @@
+name: Socket.IO prototype validation
+
+on:
+  push:
+    branches:
+      - feature/5887-socket-io-transport-prototype
+    paths:
+      - 'experiments/socket-io/**'
+      - '.github/workflows/socket-io-prototype.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: experiments/socket-io
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm test --workspaces=false
+      - run: npm install --workspaces=false --ignore-scripts --no-audit --no-fund
+      - run: npm run test:integration --workspaces=false
