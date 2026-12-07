@@ -59,7 +59,8 @@ const initialState = {
       codeFont: 'default'
     },
     general: {
-      defaultLocation: ''
+      defaultLocation: '',
+      cycleTabsInRecentlyUsedOrder: false
     },
     onboarding: {
       hasLaunchedBefore: false,

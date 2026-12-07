@@ -1,4 +1,4 @@
-import reducer, { addTab, restoreTabs, closeTabs, setSidebarRevealRequest, setExampleEditMode, clearExampleEditModesForItems } from 'providers/ReduxStore/slices/tabs';
+import reducer, { addTab, restoreTabs, closeTabs, closeAllCollectionTabs, focusTab, switchTab, reorderTabs, syncTabUid, reopenLastClosedTab, clearActiveTab, setSidebarRevealRequest, setExampleEditMode, clearExampleEditModesForItems } from 'providers/ReduxStore/slices/tabs';
 import { getApiSpecTabUid } from 'utils/api-specs';
 
 const COLLECTION_UID = 'col-1';
@@ -6,6 +6,103 @@ const MOCK_SERVER_UID = 'mock-server-1';
 const PETSTORE_PATH = '/workspace/petstore.yaml';
 const ORDERS_PATH = '/workspace/orders.yaml';
 const OTHER_COLLECTION_UID = 'col-2';
+
+describe('recently used tabs', () => {
+  const openTab = (state, uid, options = {}) => reducer(state, addTab({
+    uid,
+    collectionUid: COLLECTION_UID,
+    preview: false,
+    ...options
+  }));
+  const openThreeTabs = () => ['a', 'b', 'c'].reduce((state, uid) => openTab(state, uid), undefined);
+
+  it('starts with no visit history', () => {
+    expect(reducer(undefined, { type: 'init' }).recentlyUsedTabUids).toEqual([]);
+  });
+
+  it('records opened and focused tabs most recent first without duplicates', () => {
+    let state = openThreeTabs();
+    expect(state.recentlyUsedTabUids).toEqual(['c', 'b', 'a']);
+
+    state = reducer(state, focusTab({ uid: 'a' }));
+    state = reducer(state, focusTab({ uid: 'a' }));
+    expect(state.recentlyUsedTabUids).toEqual(['a', 'c', 'b']);
+    expect(state.tabs.map((tab) => tab.uid)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('records opening an already open tab as a visit', () => {
+    const state = openTab(openThreeTabs(), 'b');
+    expect(state.recentlyUsedTabUids).toEqual(['b', 'c', 'a']);
+    expect(state.tabs).toHaveLength(3);
+  });
+
+  it('does not record an unknown tab or change history when dragging tabs', () => {
+    let state = reducer(openThreeTabs(), focusTab({ uid: 'missing' }));
+    state = reducer(state, reorderTabs({ sourceUid: 'a', targetUid: 'c' }));
+    expect(state.recentlyUsedTabUids).toEqual(['c', 'b', 'a']);
+  });
+
+  it('records selection through the existing tab switch action', () => {
+    const state = reducer(openThreeTabs(), switchTab({ direction: 'pageup' }));
+    expect(state.activeTabUid).toBe('b');
+    expect(state.recentlyUsedTabUids).toEqual(['b', 'c', 'a']);
+  });
+
+  it('removes closed tabs and records the replacement active tab', () => {
+    let state = reducer(openThreeTabs(), closeTabs({ tabUids: ['b'] }));
+    expect(state.recentlyUsedTabUids).toEqual(['c', 'a']);
+    state = reducer(state, closeTabs({ tabUids: ['c'] }));
+    expect(state.activeTabUid).toBe('a');
+    expect(state.recentlyUsedTabUids).toEqual(['a']);
+    state = reducer(state, closeTabs({ tabUids: ['a'] }));
+    expect(state.recentlyUsedTabUids).toEqual([]);
+  });
+
+  it('removes a closed collection from history while preserving other tabs', () => {
+    let state = openTab(openThreeTabs(), 'other', { collectionUid: OTHER_COLLECTION_UID });
+    state = reducer(state, closeAllCollectionTabs({ collectionUid: COLLECTION_UID }));
+    expect(state.recentlyUsedTabUids).toEqual(['other']);
+  });
+
+  it('removes replaced preview tabs from history', () => {
+    let state = openTab(undefined, 'a', { preview: true });
+    state = openTab(state, 'b');
+    expect(state.recentlyUsedTabUids).toEqual(['b']);
+  });
+
+  it('records a reopened tab as the most recent visit', () => {
+    let state = reducer(openThreeTabs(), closeTabs({ tabUids: ['b'] }));
+    state = reducer(state, reopenLastClosedTab({ collectionUid: COLLECTION_UID }));
+    expect(state.recentlyUsedTabUids).toEqual(['b', 'c', 'a']);
+  });
+
+  it('preserves visit order when a tab UID changes', () => {
+    const state = reducer(openThreeTabs(), syncTabUid({ oldUid: 'b', newUid: 'renamed-b' }));
+    expect(state.recentlyUsedTabUids).toEqual(['c', 'renamed-b', 'a']);
+  });
+
+  it('keeps history when showing the start page without an active tab', () => {
+    const state = reducer(openThreeTabs(), clearActiveTab());
+    expect(state.activeTabUid).toBeNull();
+    expect(state.recentlyUsedTabUids).toEqual(['c', 'b', 'a']);
+  });
+
+  it('handles existing state without a visit history', () => {
+    const previousState = { ...openThreeTabs() };
+    delete previousState.recentlyUsedTabUids;
+    const state = reducer(previousState, focusTab({ uid: 'a' }));
+    expect(state.recentlyUsedTabUids).toEqual(['a']);
+  });
+
+  it('drops history for tabs removed by collection restoration', () => {
+    const state = reducer(openThreeTabs(), restoreTabs({
+      collection: { uid: COLLECTION_UID, pathname: '/workspace/demo' },
+      tabs: [],
+      activeTab: null
+    }));
+    expect(state.recentlyUsedTabUids).toEqual([]);
+  });
+});
 
 const openApiSpecTab = (state, pathname, tabName, collectionUid = COLLECTION_UID) => reducer(state, addTab({
   uid: getApiSpecTabUid(collectionUid, pathname),
