@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import QueryResultPreview from './index';
-import { MAX_INLINE_RESPONSE_SIZE_BYTES } from '../responseLimits';
+import { MAX_INLINE_RESPONSE_SIZE_BYTES, MAX_RESPONSE_PREVIEW_CHARACTERS } from '../responseLimits';
 
 jest.mock('react-redux', () => ({
   useSelector: (selector) => selector({
@@ -26,9 +26,16 @@ jest.mock('components/CodeEditor/index', () => ({ value }) =>
   require('react').createElement('div', { 'data-testid': 'code-editor' }, value)
 );
 jest.mock('./XmlPreview/index', () => () => null);
-jest.mock('./TextPreview', () => ({ data }) =>
-  require('react').createElement('div', { 'data-testid': 'text-preview' }, String(data ?? ''))
-);
+jest.mock('./TextPreview', () => ({ data, forceTruncated }) => {
+  const React = require('react');
+
+  return React.createElement(
+    React.Fragment,
+    null,
+    React.createElement('div', { 'data-testid': 'text-preview' }, String(data ?? '')),
+    forceTruncated && React.createElement('div', { role: 'status' }, 'Preview limited')
+  );
+});
 jest.mock('./HtmlPreview', () => () => null);
 jest.mock('./VideoPreview', () => () =>
   require('react').createElement('div', { 'data-testid': 'video-preview' })
@@ -116,6 +123,7 @@ describe('QueryResultPreview large binary responses', () => {
 
     expect(editor.textContent.length).toBeGreaterThan(0);
     expect(editor.textContent.length).toBeLessThanOrEqual(100 * 1024);
+    expect(screen.getByRole('status')).toHaveTextContent('limited');
   });
 
   it('provides bounded hex data in the Editor for large binary responses', () => {
@@ -132,6 +140,7 @@ describe('QueryResultPreview large binary responses', () => {
     expect(editor.textContent).toContain('00000000:');
     expect(editor.textContent.length).toBeGreaterThan(0);
     expect(editor.textContent.length).toBeLessThanOrEqual(100 * 1024);
+    expect(screen.getByRole('status')).toHaveTextContent('limited');
   });
   it('keeps large non-binary responses bounded in the Editor tab', () => {
     renderLargeBinaryPreview('preview-text', 'text/plain', {
@@ -141,5 +150,58 @@ describe('QueryResultPreview large binary responses', () => {
 
     expect(screen.getByTestId('text-preview')).toHaveTextContent('Large response preview');
     expect(screen.queryByTestId('code-editor')).not.toBeInTheDocument();
+  });
+
+  it('does not include a replacement character when Raw preview ends inside a UTF-8 sequence', () => {
+    const originalRawData = `${'a'.repeat(MAX_RESPONSE_PREVIEW_CHARACTERS - 1)}\u{1F600}tail`;
+
+    renderLargeBinaryPreview('preview-text', 'application/json', {
+      selectedFormat: 'raw',
+      dataBuffer: Buffer.from(originalRawData).toString('base64')
+    });
+
+    const previewText = screen.getByTestId('text-preview').textContent;
+
+    expect(previewText).toBe('a'.repeat(MAX_RESPONSE_PREVIEW_CHARACTERS - 1));
+    expect(previewText).not.toContain('\uFFFD');
+  });
+
+  it('does not include a replacement character when Raw preview ends inside a 2-byte UTF-8 sequence', () => {
+    const originalRawData = `${'a'.repeat(MAX_RESPONSE_PREVIEW_CHARACTERS - 1)}\u00e9tail`;
+
+    renderLargeBinaryPreview('preview-text', 'application/json', {
+      selectedFormat: 'raw',
+      dataBuffer: Buffer.from(originalRawData).toString('base64')
+    });
+
+    const previewText = screen.getByTestId('text-preview').textContent;
+
+    expect(previewText).toBe('a'.repeat(MAX_RESPONSE_PREVIEW_CHARACTERS - 1));
+    expect(previewText).not.toContain('\uFFFD');
+  });
+
+  it('does not include a replacement character when Raw preview ends inside a 3-byte UTF-8 sequence', () => {
+    const originalRawData = `${'a'.repeat(MAX_RESPONSE_PREVIEW_CHARACTERS - 1)}\u20ac tail`;
+
+    renderLargeBinaryPreview('preview-text', 'application/json', {
+      selectedFormat: 'raw',
+      dataBuffer: Buffer.from(originalRawData).toString('base64')
+    });
+
+    const previewText = screen.getByTestId('text-preview').textContent;
+
+    expect(previewText).toBe('a'.repeat(MAX_RESPONSE_PREVIEW_CHARACTERS - 1));
+    expect(previewText).not.toContain('\uFFFD');
+  });
+  it('shows the truncation notice for a large Raw preview', () => {
+    const originalRawData = `${'a'.repeat(MAX_RESPONSE_PREVIEW_CHARACTERS - 1)}\u{1F600}tail`;
+
+    renderLargeBinaryPreview('preview-text', 'application/json', {
+      selectedFormat: 'raw',
+      data: { id: 9007199254740992 },
+      dataBuffer: Buffer.from(originalRawData).toString('base64')
+    });
+
+    expect(screen.getByText('Preview limited')).toBeInTheDocument();
   });
 });

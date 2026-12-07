@@ -5,7 +5,7 @@ import { isHttpUrl } from 'utils/url';
 
 const linkify = new LinkifyIt();
 
-const TextPreview = memo(({ data, onLinkClick, maxCharacters }) => {
+const TextPreview = memo(({ data, onLinkClick, maxCharacters, forceTruncated = false }) => {
   const displayData = useMemo(() => {
     if (data === null || data === undefined) {
       return String(data);
@@ -20,7 +20,7 @@ const TextPreview = memo(({ data, onLinkClick, maxCharacters }) => {
     return String(data);
   }, [data]);
 
-  const isTruncated = Number.isFinite(maxCharacters) && displayData.length > maxCharacters;
+  const isTruncated = forceTruncated || (Number.isFinite(maxCharacters) && displayData.length > maxCharacters);
   const visibleData = isTruncated ? displayData.slice(0, maxCharacters) : displayData;
 
   // Split into plain-text and URL segments so only genuine http(s) links (never a bare

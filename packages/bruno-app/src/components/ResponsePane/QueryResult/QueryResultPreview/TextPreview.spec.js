@@ -59,4 +59,13 @@ describe('TextPreview', () => {
     fireEvent.click(link);
     expect(onLinkClick).toHaveBeenCalledWith(completeUrl);
   });
+
+  it('shows the truncation notice when the caller confirms more content exists', () => {
+    const input = '0123456789AB';
+
+    render(<TextPreview data={input} maxCharacters={12} forceTruncated />);
+
+    expect(screen.getByTestId('text-preview-container')).toHaveTextContent(input);
+    expect(screen.getByRole('status')).toHaveTextContent('first 12 characters');
+  });
 });
