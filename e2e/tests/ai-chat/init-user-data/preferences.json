@@ -17,7 +17,7 @@
           "models": [
             {
               "id": "mock-model-1.0",
-              "label": "Mock Chat",
+              "label": "Mock Model 1.0",
               "modelId": "mock-model-1.0"
             }
           ]
