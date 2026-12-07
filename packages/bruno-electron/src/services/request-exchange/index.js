@@ -18,11 +18,11 @@ class RequestExchanges {
     try {
       if (request) {
         const fileIds = await requestResponseFiles.write({ request });
-        return this.#updateFiles(requestUid, fileIds, { request_file_id: fileIds.requestFileId });
+        return await this.#updateFiles(requestUid, fileIds, { request_file_id: fileIds.requestFileId });
       }
       if (response) {
         const fileIds = await requestResponseFiles.write({ response, disableParsingResponseJson });
-        return this.#updateFiles(requestUid, fileIds, {
+        return await this.#updateFiles(requestUid, fileIds, {
           status: response.status ?? null,
           status_text: response.statusText ?? (response.error ? 'Error' : null),
           duration: response.duration ?? null,
