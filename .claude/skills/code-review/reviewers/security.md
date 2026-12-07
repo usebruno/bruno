@@ -1,6 +1,6 @@
 # Security & data safety reviewer
 
-**Scope:** all changed source (`**/*`, excluding `e2e/**`).
+**Scope:** all changed source (`**/*`, excluding e2e specs and fixture data: `e2e/**/*.spec.*`, `e2e/**/fixtures/**`, `e2e/**/init-user-data*/**`). Shared E2E code (`e2e/pages/`, `e2e/utils/`, `e2e/servers/`, `e2e/playwright/`, helper modules) is in scope.
 
 Adopt the reviewer persona and return findings in the output contract defined in
 `_contract.md`.

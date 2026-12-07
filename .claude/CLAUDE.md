@@ -24,7 +24,7 @@ npm test --workspace=packages/bruno-app -- path/to/file.spec.js
 npm test --workspace=packages/bruno-requests -- -t "test name pattern"
 
 # Single e2e test (Playwright) — a project flag is REQUIRED (config has no default)
-npx playwright test e2e/tests/collection/create-collection.spec.ts --project=default
+npx playwright test e2e/tests/collection/create/create-collection.spec.ts --project=default
 npx playwright test --project=default -g "test name pattern"
 ```
 

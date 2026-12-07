@@ -71,15 +71,17 @@ Each file is a self-contained checklist for one lens:
 
 | Reviewer file | Lens | Scope |
 |---|---|---|
-| `reviewers/correctness.md` | Correctness & root-cause | all source (excl. `e2e/**`) |
+| `reviewers/correctness.md` | Correctness & root-cause | all source (excl. e2e specs and fixture data: `e2e/**/*.spec.*`, `e2e/**/fixtures/**`, `e2e/**/init-user-data*/**`) |
 | `reviewers/architecture.md` | Architecture & dependency boundaries | `packages/**` |
 | `reviewers/conventions.md` | Coding standards & readability | all files |
 | `reviewers/react.md` | React — app files | `packages/bruno-app/**` |
 | `reviewers/cross-platform.md` | Cross-platform (macOS/Windows/Linux) | all files |
-| `reviewers/security.md` | Security & data safety | all source (excl. `e2e/**`) |
+| `reviewers/security.md` | Security & data safety | all source (excl. e2e specs and fixture data: `e2e/**/*.spec.*`, `e2e/**/fixtures/**`, `e2e/**/init-user-data*/**`) |
 | `reviewers/dsl-changes.md` | On-disk DSL & serialization (backward compat) | `bruno-app`, `bruno-electron`, `bruno-cli`, `bruno-lang`, `bruno-filestore`, `bruno-io`, `bruno-schema(-types)`, `bruno-converters` |
 | `reviewers/feature-parity.md` | Co-related features & parity (app↔CLI, shim, converter, level, protocol twins) | `packages/**` |
 | `reviewers/e2e-tests.md` | Playwright E2E tests | `e2e/**` |
+
+E2E coverage: specs and their fixture data get the E2E lens only. Shared E2E code — `e2e/pages/`, `e2e/utils/`, `e2e/servers/`, `e2e/playwright/`, `e2e/constants/` and helper modules under `e2e/tests/` — gets the E2E lens **and** the correctness and security lenses, because a wrong helper or server change affects many specs.
 
 ## Shared reviewer persona & output contract
 
