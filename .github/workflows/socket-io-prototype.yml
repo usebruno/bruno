@@ -53,6 +53,13 @@ jobs:
       - run: npm install --workspaces=false --ignore-scripts --no-audit --no-fund
       - name: Install Electron for desktop smoke test
         run: npm install --workspaces=false --no-save --package-lock=false --no-audit --no-fund electron@43.8.4
+      - name: Configure Linux Electron sandbox
+        if: runner.os == 'Linux'
+        run: |
+          electron_path="$(node -p "require('electron')")"
+          sandbox="$(dirname "$electron_path")/chrome-sandbox"
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
       - name: Linux desktop smoke test
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:desktop --workspaces=false
