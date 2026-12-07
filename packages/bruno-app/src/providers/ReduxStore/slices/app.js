@@ -291,10 +291,6 @@ export const appSlice = createSlice({
       .addCase(focusTab, (state) => {
         state.showHomePage = false;
         state.showManageWorkspacePage = false;
-      })
-      .addCase(cycleRecentlyUsedTab, (state) => {
-        state.showHomePage = false;
-        state.showManageWorkspacePage = false;
       });
   }
 });
@@ -521,6 +517,15 @@ export const refreshPacCache = () => () => {
     const { ipcRenderer } = window;
     ipcRenderer.invoke('renderer:refresh-pac-cache').then(resolve).catch(reject);
   });
+};
+
+// Only leave special pages after the tabs reducer successfully selects a cycle tab.
+export const navigateRecentlyUsedTab = (options) => (dispatch, getState) => {
+  dispatch(cycleRecentlyUsedTab(options));
+  if (getState().tabs.recentTabCycle) {
+    dispatch(hideHomePage());
+    dispatch(hideManageWorkspacePage());
+  }
 };
 
 export default appSlice.reducer;

@@ -3,16 +3,28 @@ import appReducer, {
   toggleVariablesSidebar,
   closeVariablesSidebar,
   showVariablesSidebar,
-  showAiSidebar
+  showAiSidebar,
+  navigateRecentlyUsedTab
 } from './app';
 import chatReducer, { openAiSidebar, popOutAiChat } from './chat';
-import tabsReducer, { addTab, cycleRecentlyUsedTab } from './tabs';
+import tabsReducer, { addTab } from './tabs';
 
 const createStore = () => configureStore({
   reducer: { app: appReducer, chat: chatReducer }
 });
 
 describe('recent tab navigation from special pages', () => {
+  it.each([0, 1])('preserves special pages with %s eligible tabs', (count) => {
+    const store = configureStore({ reducer: { app: appReducer, tabs: tabsReducer } });
+    if (count) store.dispatch(addTab({ uid: 'a', collectionUid: 'collection', preview: false }));
+    for (const flag of ['showHomePage', 'showManageWorkspacePage']) {
+      store.dispatch({ type: `app/${flag}` });
+      store.dispatch(navigateRecentlyUsedTab());
+      expect(store.getState().app[flag]).toBe(true);
+      expect(store.getState().tabs.recentTabCycle).toBeNull();
+    }
+  });
+
   it.each(['showHomePage', 'showManageWorkspacePage'])('shows the selected tab from %s without resetting the cycle', (flag) => {
     const initialApp = appReducer(undefined, { type: 'init' });
     const store = configureStore({
@@ -24,11 +36,11 @@ describe('recent tab navigation from special pages', () => {
     }
     store.dispatch({ type: `app/${flag}` });
     expect(store.getState().app[flag]).toBe(true);
-    store.dispatch(cycleRecentlyUsedTab());
+    store.dispatch(navigateRecentlyUsedTab());
     expect(store.getState().app.showHomePage).toBe(false);
     expect(store.getState().app.showManageWorkspacePage).toBe(false);
     expect(store.getState().tabs.activeTabUid).toBe('b');
-    store.dispatch(cycleRecentlyUsedTab());
+    store.dispatch(navigateRecentlyUsedTab());
     expect(store.getState().tabs.activeTabUid).toBe('a');
   });
 });

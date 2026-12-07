@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useDispatch } from 'react-redux';
-import { cycleRecentlyUsedTab, finishRecentTabCycle } from 'providers/ReduxStore/slices/tabs';
+import { finishRecentTabCycle } from 'providers/ReduxStore/slices/tabs';
+import { navigateRecentlyUsedTab } from 'providers/ReduxStore/slices/app';
 
 export default function useRecentTabNavigation(enabled) {
   const dispatch = useDispatch();
@@ -15,7 +16,7 @@ export default function useRecentTabNavigation(enabled) {
       // Capture before editors and Mousetrap so the shortcut also works while typing.
       event.preventDefault();
       event.stopPropagation();
-      dispatch(cycleRecentlyUsedTab({ reverse: event.shiftKey }));
+      dispatch(navigateRecentlyUsedTab({ reverse: event.shiftKey }));
     };
     const onKeyUp = (event) => {
       if (event.key === 'Control') finish();
