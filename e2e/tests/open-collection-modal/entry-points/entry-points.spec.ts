@@ -109,7 +109,7 @@ test.describe('Open collection modal entry points', () => {
     });
   });
 
-  test('opens on My computer from the Open link in the empty sidebar', async ({ pageWithUserData: page }) => {
+  test('opens on Choose folder from the Open link in the empty sidebar', async ({ pageWithUserData: page }) => {
     const { sidebar } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
@@ -121,10 +121,10 @@ test.describe('Open collection modal entry points', () => {
       await sidebar.noCollectionsOpenLink().click();
     });
 
-    await test.step('Verify the modal shows My computer and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('my-computer')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('My computer');
-      await expect(openCollectionModal.menuItem('my-computer')).toHaveAttribute('aria-current', 'page');
+    await test.step('Verify the modal shows Choose folder and marks it in the menu', async () => {
+      await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Choose folder');
+      await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
     });
   });
 

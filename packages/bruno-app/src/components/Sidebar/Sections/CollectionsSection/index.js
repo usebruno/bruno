@@ -267,7 +267,7 @@ const CollectionsSection = () => {
       </ToolHint>
 
       <ToolHint
-        text={importShortcut ? `Open or import collection (${importShortcut})` : 'Open or import collection'}
+        text={importShortcut ? `Open or Import collection (${importShortcut})` : 'Open or Import collection'}
         toolhintId="CollectionsHeaderOpenToolhintId"
         place="bottom"
         positionStrategy="fixed"
@@ -275,7 +275,7 @@ const CollectionsSection = () => {
       >
         <ActionIcon
           onClick={() => dispatch(openCollectionModalOnLastPage())}
-          aria-label="Open or import collection"
+          aria-label="Open or Import collection"
           data-testid="collections-header-open"
         >
           <IconFolderDown size={14} strokeWidth={1.5} aria-hidden="true" />
