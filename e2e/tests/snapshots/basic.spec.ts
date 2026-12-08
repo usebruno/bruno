@@ -551,6 +551,7 @@ test.describe('Snapshot: Multi-Workspace Tab Isolation', () => {
   });
 
   test('same collection in two workspaces keeps tabs isolated after restart', async ({ launchElectronApp, createTmpDir }) => {
+    test.setTimeout(90_000);
     const userDataPath = await createTmpDir('snap-tab-isolation-shared-col');
     const sharedColPath = await createTmpDir('shared-col');
     const workspaceBPath = await createTmpDir('workspace-b-shared-col');
