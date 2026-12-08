@@ -1,4 +1,8 @@
 import { defineConfig } from '@playwright/test';
+import { isSourceApp } from './e2e/playwright/builds';
+
+// BRUNO_APP names a published or local build to test (see e2e/playwright/builds.ts); unset tests the checkout
+const testsSourceApp = isSourceApp(process.env.BRUNO_APP);
 
 const reporter: any[] = [['list'], ['html'], ['json', { outputFile: 'playwright-report/results.json' }]];
 
@@ -61,14 +65,19 @@ export default defineConfig({
     }
   ],
 
+  globalSetup: './e2e/playwright/setup.ts',
+
   webServer: [
-    {
-      command: 'npm run dev:web',
-      stdout: 'pipe',
-      wait: { stdout: /ready\s+built in/i },
-      reuseExistingServer: !process.env.CI,
-      timeout: 10 * 60 * 1000
-    },
+    // A downloaded or packaged app loads its UI from its own app.asar; only running from the repo needs `npm run dev:web`
+    ...(testsSourceApp
+      ? [{
+          command: 'npm run dev:web',
+          stdout: 'pipe' as const,
+          wait: { stdout: /ready\s+built in/i },
+          reuseExistingServer: !process.env.CI,
+          timeout: 10 * 60 * 1000
+        }]
+      : []),
     {
       command: 'npm start --workspace=packages/bruno-tests',
       url: 'http://localhost:8081/ping',

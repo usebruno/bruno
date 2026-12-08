@@ -3,9 +3,11 @@ import { merge } from 'lodash-es';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
-import { version } from '../../packages/bruno-app/package.json';
 
 const electronAppPath = path.join(__dirname, '../../packages/bruno-electron');
+
+// Set by setup.ts when BRUNO_APP names a build; unset means launching the checkout
+const builtAppPath = process.env.BRUNO_APP_EXECUTABLE;
 
 const PREFERENCES_FILE = 'preferences.json';
 
@@ -21,10 +23,16 @@ const defaultPreferences = {
     onboarding: {
       hasLaunchedBefore: true,
       hasSeenWelcomeModal: true,
-      lastSeenVersion: version
+      // Above any real version, so the "What's New" tab stays shut on builds too (the checkout's
+      // package.json holds a placeholder version, a build its real one); changelog specs seed their own
+      lastSeenVersion: '999.999.999'
     },
     ai: {
       enabled: false
+    },
+    // A build under test must not download a newer version and install it when the test closes it
+    autoupdate: {
+      downloadUpdates: false
     },
     openCollection: {
       searchFolders: [],
@@ -298,7 +306,19 @@ export const test = baseTest.extend<
         }
 
         const app = await playwright._electron.launch({
-          args: [electronAppPath, '--disable-gpu'],
+          // A packaged build ignores ELECTRON_USER_DATA_PATH (dev mode only), so it gets --user-data-dir instead
+          ...(builtAppPath
+            ? {
+                executablePath: builtAppPath,
+                args: [
+                  `--user-data-dir=${userDataPath}`,
+                  '--disable-gpu',
+                  // An unpacked AppImage's chrome-sandbox can't be made root-owned without sudo, so Electron would
+                  // refuse to start; CI only fixes the sandbox of the Electron in node_modules
+                  ...(process.platform === 'linux' ? ['--no-sandbox'] : [])
+                ]
+              }
+            : { args: [electronAppPath, '--disable-gpu'] }),
           env: {
             ...process.env,
             ELECTRON_USER_DATA_PATH: userDataPath,
