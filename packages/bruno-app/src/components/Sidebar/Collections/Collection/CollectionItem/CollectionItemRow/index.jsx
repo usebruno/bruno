@@ -26,6 +26,7 @@ import { addTab, focusTab, makeTabPermanent } from 'providers/ReduxStore/slices/
 import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName } from 'providers/ReduxStore/slices/collections/actions';
 import { sanitizeName } from 'utils/common/regex';
 import { formatIpcError } from 'utils/common/error';
+import { getContextMenuPosition } from 'utils/common/contextMenu';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
 import { uuid } from 'utils/common';
 import { copyRequest, setFocusedSidebarPath, insertTaskIntoQueue } from 'providers/ReduxStore/slices/app';
@@ -435,7 +436,7 @@ const CollectionItemRow = ({
       return;
     }
 
-    menuDropdownRef.current?.show();
+    menuDropdownRef.current?.show(getContextMenuPosition(e));
   };
 
   const indents = range(depth);
