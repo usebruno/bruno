@@ -71,12 +71,11 @@ const CollectionSettings = ({ collection }) => {
   const hasPresets = presets && ((presets.requestType && presets.requestType !== DEFAULT_PRESET_REQUEST_TYPE) || (presets.requestUrl && presets.requestUrl !== ''));
   const hasProxy = Object.keys(proxyConfig).length > 0 && proxyEnabled;
   const hasClientCerts = clientCertConfig.length > 0;
-  // A collection HTTP version other than Inherit is a configured override
-  const httpVersion = collection.draft?.brunoConfig
-    ? get(collection, 'draft.brunoConfig.http.version', 'inherit')
-    : get(collection, 'brunoConfig.http.version', 'inherit');
-  const hasHttpVersion = httpVersion !== 'inherit';
-  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, http: hasHttpVersion };
+  // An HTTP or GraphQL version other than Inherit is a configured override
+  const brunoConfigPath = collection.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
+  const hasHttpVersion = Boolean(get(collection, `${brunoConfigPath}.http.version`));
+  const hasGraphqlVersion = Boolean(get(collection, `${brunoConfigPath}.graphql.httpVersion`));
+  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, http: hasHttpVersion, graphql: hasGraphqlVersion };
   const isSettingsTab = tab === 'settings';
 
   const getTabPanel = (tab) => {

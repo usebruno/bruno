@@ -2,7 +2,7 @@ const path = require('node:path');
 const Yup = require('yup');
 const Store = require('electron-store');
 const { get, isPlainObject, merge, uniqBy } = require('lodash');
-const { HttpVersionMode, HTTP_VERSION_MODES, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
+const { HttpVersionMode, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 const { toPathKey } = require('../utils/path-keys');
 
 /**
@@ -122,7 +122,7 @@ const defaultPreferences = {
 const preferencesSchema = Yup.object().shape({
   request: Yup.object().shape({
     sslVerification: Yup.boolean(),
-    httpVersion: Yup.string().oneOf(HTTP_VERSION_MODES),
+    httpVersion: Yup.string(),
     customCaCertificate: Yup.object({
       enabled: Yup.boolean(),
       filePath: Yup.string().nullable()

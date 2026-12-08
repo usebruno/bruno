@@ -22,6 +22,6 @@ export type { Http2TransportConfig, ApplyHttp2TransportParams } from './apply-ht
 export { getHttp2RequestDetails } from './http2-request-details';
 export type { Http2RequestDetails } from './http2-request-details';
 
-export { resolveHttpVersion } from './resolve-http-version';
+export { resolveHttpVersion, getCollectionHttpVersion } from './resolve-http-version';
 
 export { isRetryableHttp2Error, isReplayableBody, addHttp2RetryInterceptor } from './http2-retry';

@@ -126,8 +126,8 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     openCollection.items = items as OpenCollection['items'];
   }
 
-  const httpVersion = brunoConfig?.http?.version;
-  const graphqlHttpVersion = brunoConfig?.graphql?.httpVersion;
+  const httpVersion = brunoConfig?.requestSettings?.http?.httpVersion;
+  const graphqlHttpVersion = brunoConfig?.requestSettings?.graphql?.httpVersion;
   if (hasRequestDefaults(collection.root as BrunoCollectionRoot) || httpVersion || graphqlHttpVersion) {
     const request = (collection.root as BrunoCollectionRoot)?.request;
     openCollection.request = {};

@@ -40,7 +40,7 @@ const General = () => {
     }),
     storeCookies: Yup.boolean(),
     sendCookies: Yup.boolean(),
-    httpVersion: Yup.string().oneOf(['auto', 'http1', 'http2']),
+    httpVersion: Yup.string(),
     timeout: Yup.mixed()
       .transform((value, originalValue) => {
         return originalValue === '' ? undefined : value;
@@ -151,7 +151,10 @@ const General = () => {
           maxPreviewSizeMB: newPreferences.response.maxPreviewSizeMB ?? preferences.response.maxPreviewSizeMB
         }
       }))
-      .catch((err) => console.log(err) && toast.error('Failed to update preferences'));
+      .catch((err) => {
+        console.error(err);
+        toast.error('Failed to update preferences');
+      });
   }, [dispatch, preferences]);
 
   const handleSaveRef = useRef(handleSave);

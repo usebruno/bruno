@@ -18,3 +18,13 @@ export const resolveHttpVersion = (
 
   return HttpVersionMode.Http1;
 };
+
+type CollectionHttpConfig = {
+  http?: { version?: string | null } | null;
+  graphql?: { httpVersion?: string | null } | null;
+} | null | undefined;
+
+export const getCollectionHttpVersion = (brunoConfig: CollectionHttpConfig, requestMode?: string | null): string | undefined => {
+  const version = requestMode === 'graphql' ? brunoConfig?.graphql?.httpVersion : brunoConfig?.http?.version;
+  return version ?? undefined;
+};

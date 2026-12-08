@@ -174,8 +174,8 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
     }
 
     // request defaults
-    const httpVersion = brunoConfig.http?.version;
-    const graphqlHttpVersion = brunoConfig.graphql?.httpVersion;
+    const httpVersion = brunoConfig.requestSettings?.http?.httpVersion;
+    const graphqlHttpVersion = brunoConfig.requestSettings?.graphql?.httpVersion;
     if (hasRequestDefaults(collectionRoot) || httpVersion || graphqlHttpVersion) {
       oc.request = {};
 

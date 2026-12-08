@@ -426,11 +426,14 @@ export const collectionsSlice = createSlice({
         if (!collection.draft.brunoConfig) {
           collection.draft.brunoConfig = cloneDeep(collection.brunoConfig);
         }
-        // 'inherit' means no collection override, drop the key so it isn't persisted as a value.
+        // requestType 'graphql' edits bruno.json graphql.httpVersion, anything else http.version.
+        // 'inherit' means no override (the app preference applies), so the key is dropped, not persisted.
+        const isGraphql = action.payload.requestType === 'graphql';
+        const key = isGraphql ? 'graphql' : 'http';
         if (action.payload.httpVersion === 'inherit') {
-          unset(collection, 'draft.brunoConfig.http');
+          unset(collection, `draft.brunoConfig.${key}`);
         } else {
-          set(collection, 'draft.brunoConfig.http.version', action.payload.httpVersion);
+          set(collection, `draft.brunoConfig.${key}.${isGraphql ? 'httpVersion' : 'version'}`, action.payload.httpVersion);
         }
       }
     },

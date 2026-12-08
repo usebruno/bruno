@@ -59,6 +59,7 @@ export {
   applyBasicAuthHeader,
   getHttp2RequestDetails,
   resolveHttpVersion,
+  getCollectionHttpVersion,
   isRetryableHttp2Error,
   isReplayableBody,
   addHttp2RetryInterceptor
