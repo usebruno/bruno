@@ -28,3 +28,9 @@ jobs:
       - run: npm run test --workspace=packages/bruno-lang
       - run: npm run test --workspace=packages/bruno-filestore -- --runInBand
       - run: npm run build:bruno-filestore
+      - name: Install isolated Socket.IO transport dependencies
+        working-directory: experiments/socket-io
+        run: npm install --workspaces=false --ignore-scripts --no-audit --no-fund
+      - name: Test saved draft requests against real Socket.IO server
+        working-directory: experiments/socket-io
+        run: npm run test:native --workspaces=false
