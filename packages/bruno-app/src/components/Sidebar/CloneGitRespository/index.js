@@ -301,8 +301,12 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     setSshFallback(null);
   };
 
+  const isInline = variant === 'inline';
+
+  const showBack = () => isError() || isSshFallbackView;
+
   const renderFooterLeft = () => {
-    if (isError() || isSshFallbackView) {
+    if (showBack() && !isInline) {
       return (
         <Button
           type="button"
@@ -317,7 +321,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     }
     if (isScanCompleted() && collectionPaths.length > 0) {
       return (
-        <SelectionFooter data-testid="clone-git-selected-count">
+        <SelectionFooter $muted={isInline} data-testid="clone-git-selected-count">
           <span>{selectedCollectionPaths.length}</span> of {collectionPaths.length} selected
         </SelectionFooter>
       );
@@ -358,8 +362,6 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
         ? 'Close'
         : 'Open';
 
-  const isInline = variant === 'inline';
-
   const handleInlineEnter = (e) => {
     if (e.key !== 'Enter' || e.defaultPrevented || e.target.tagName !== 'INPUT' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
       return;
@@ -383,7 +385,8 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     confirmDisabled: isConfirmDisabled(),
     hideFooter: isFooterHidden(),
     hideCancel: isError() || (isScanCompleted() && !collectionPaths.length),
-    footerLeft: renderFooterLeft()
+    footerLeft: renderFooterLeft(),
+    ...(isInline && showBack() ? { onBack: handleBackButtonClick } : {})
   };
 
   return (

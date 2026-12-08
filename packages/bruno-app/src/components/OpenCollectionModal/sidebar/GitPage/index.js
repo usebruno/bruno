@@ -31,8 +31,8 @@ const GitPage = () => {
 
   if (tabs.length === 1) {
     return (
-      <div className="flex flex-col flex-1 min-h-0 px-5">
-        <div className="flex flex-col flex-1 min-h-0 overflow-y-auto" data-testid={tabs[0].panelTestId}>
+      <div className="flex flex-col flex-1 min-h-0">
+        <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-5" data-testid={tabs[0].panelTestId}>
           {tabs[0].content}
         </div>
       </div>

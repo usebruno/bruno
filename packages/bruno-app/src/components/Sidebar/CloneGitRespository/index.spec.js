@@ -220,4 +220,69 @@ describe('CloneGitRepository', () => {
     expect(await screen.findByText('Cloning failed')).toBeInTheDocument();
     expect(listSshKeys).not.toHaveBeenCalled();
   });
+
+  describe('footer', () => {
+    const failClone = () => cloneGitRepository.mockReturnValueOnce(() => Promise.reject(new Error('repository not found')));
+
+    it('shows Back with an arrow in the inline footer after a failed clone, with Close and no Cancel', async () => {
+      failClone();
+      renderClone({ variant: 'inline' });
+
+      typeUrlAndClone();
+      await screen.findByText('Cloning failed');
+
+      const back = screen.getByTestId('clone-git-repository-modal-back-btn');
+      expect(screen.getByTestId('clone-git-inline-footer').firstChild).toContainElement(back);
+      expect(back.querySelector('svg')).not.toBeNull();
+      expect(screen.getByTestId('clone-git-inline-confirm')).toHaveTextContent('Close');
+      expect(screen.queryByTestId('clone-git-inline-cancel')).toBeNull();
+
+      fireEvent.click(back);
+      expect(screen.getByLabelText('Repository URL')).toBeInTheDocument();
+    });
+
+    it('keeps the plain Back without an arrow in the modal after a failed clone', async () => {
+      failClone();
+      renderClone();
+
+      typeUrlAndClone();
+      await screen.findByText('Cloning failed');
+
+      expect(screen.getByTestId('clone-git-repository-modal-back-btn').querySelector('svg')).toBeNull();
+    });
+
+    it('shows Back with an arrow in the inline footer on the SSH offer', async () => {
+      cloneGitRepository.mockReturnValueOnce(() => Promise.reject(NO_CREDENTIALS_ERROR));
+      listSshKeys.mockReturnValue(() => Promise.resolve(['id_ed25519']));
+      renderClone({ variant: 'inline' });
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+
+      const back = screen.getByTestId('clone-git-repository-modal-back-btn');
+      expect(screen.getByTestId('clone-git-inline-footer').firstChild).toContainElement(back);
+      expect(back.querySelector('svg')).not.toBeNull();
+    });
+
+    it('shows the selected count number in the text colour in the inline footer', async () => {
+      renderClone({ variant: 'inline' });
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      const count = screen.getByTestId('clone-git-selected-count');
+      expect(count).toHaveTextContent('0 of 2 selected');
+      expect(getComputedStyle(count.querySelector('span')).color).toBe(getComputedStyle(count).color);
+    });
+
+    it('keeps the selected count number highlighted in the modal', async () => {
+      renderClone();
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      const count = screen.getByTestId('clone-git-selected-count');
+      expect(getComputedStyle(count.querySelector('span')).color).not.toBe(getComputedStyle(count).color);
+    });
+  });
 });

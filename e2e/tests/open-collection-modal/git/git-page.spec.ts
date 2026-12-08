@@ -27,7 +27,11 @@ import {
   getCollectionListAndFooterEdges,
   getCollectionListAndSkippedWarningEdges,
   countCollectionRowsInView,
-  getFormFieldHeights
+  getFormFieldHeights,
+  getInlineFooterLine,
+  getBackButtonLook,
+  getSelectedCountColors,
+  closeCloneErrorDialog
 } from '../../../pages/open-collection-modal/git-page';
 
 const initUserDataPath = path.join(__dirname, 'init-user-data');
@@ -37,6 +41,7 @@ const VERY_SHORT_WINDOW = { width: 1000, height: 450 };
 const ROOM_BELOW_WINDOW = { width: 1000, height: 700 };
 const OLD_MODAL_VISIBLE_ROWS = 8;
 const BRANCH_COUNT = 40;
+const UNREACHABLE_REPOSITORY_URL = 'http://127.0.0.1:9/missing.git';
 
 const toPosix = (value: string) => value.split(path.sep).join('/');
 
@@ -92,6 +97,11 @@ test.describe('Git page', () => {
       await test.step('The list ends above the footer', async () => {
         const { listBottom, footerTop } = await getCollectionListAndFooterEdges(page);
         expect(listBottom).toBeLessThanOrEqual(footerTop);
+      });
+
+      await test.step('The selected count number has the same grey as its text', async () => {
+        const { text, number } = await getSelectedCountColors(page);
+        expect(number).toBe(text);
       });
     } finally {
       await closeElectronApp(app);
@@ -363,6 +373,49 @@ test.describe('Git page', () => {
         await expect(gitPage.urlInput()).toBeVisible();
         await expect(gitPage.confirmButton()).toHaveText('Clone');
       }
+    } finally {
+      await closeElectronApp(app);
+    }
+  });
+
+  test('shows a footer line across the panel and an outlined Back with an arrow after a failed clone', async ({ launchElectronApp, createTmpDir }) => {
+    const { app } = await launchWithCloneTarget(launchElectronApp, createTmpDir);
+
+    try {
+      const page = await waitForReadyPage(app);
+      const gitPage = buildGitPageLocators(page);
+
+      await test.step('Open the Git page', async () => {
+        await openGitPage(page);
+      });
+
+      await test.step('The footer has a line above it from one edge of the panel to the other', async () => {
+        const line = await getInlineFooterLine(page);
+        expect(line.borderTopWidth).toBe('1px');
+        expect(Math.abs(line.footerLeft - line.panelLeft)).toBeLessThanOrEqual(1);
+        expect(Math.abs(line.footerRight - line.panelRight)).toBeLessThanOrEqual(1);
+      });
+
+      await test.step('Clone a URL nothing answers on', async () => {
+        await gitPage.urlInput().fill(UNREACHABLE_REPOSITORY_URL);
+        await gitPage.confirmButton().click();
+        await expect(gitPage.cloneFailed()).toBeVisible();
+        await closeCloneErrorDialog(page);
+      });
+
+      await test.step('Back has an outline and an arrow, and the footer keeps its line', async () => {
+        const look = await getBackButtonLook(page);
+        expect(look.hasIcon).toBe(true);
+        expect(look.borderColor).not.toBe('rgba(0, 0, 0, 0)');
+        expect((await getInlineFooterLine(page)).borderTopWidth).toBe('1px');
+        await expect(gitPage.confirmButton()).toHaveText('Close');
+      });
+
+      await test.step('Back returns to the form with the URL kept', async () => {
+        await gitPage.backButton().click();
+        await expect(gitPage.urlInput()).toHaveValue(UNREACHABLE_REPOSITORY_URL);
+        await expect(gitPage.backButton()).toBeHidden();
+      });
     } finally {
       await closeElectronApp(app);
     }

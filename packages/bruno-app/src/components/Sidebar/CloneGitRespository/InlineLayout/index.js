@@ -1,6 +1,13 @@
 import React from 'react';
-import Button from 'ui/Button';
+import GitPageFooter from 'components/GitPageFooter';
 import StyledWrapper from './StyledWrapper';
+
+const FOOTER_TEST_IDS = {
+  root: 'clone-git-inline-footer',
+  back: 'clone-git-repository-modal-back-btn',
+  cancel: 'clone-git-inline-cancel',
+  confirm: 'clone-git-inline-confirm'
+};
 
 const InlineLayout = ({
   confirmText,
@@ -10,35 +17,22 @@ const InlineLayout = ({
   hideFooter,
   hideCancel,
   footerLeft,
+  onBack,
   children
 }) => (
   <StyledWrapper className="flex flex-col flex-1 min-h-0 w-full" data-testid="clone-git-inline-layout">
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto pt-0.5 pb-4" data-testid="clone-git-inline-body">{children}</div>
     {!hideFooter && (
-      <div className="shrink-0 flex justify-between items-center py-4" data-testid="clone-git-inline-footer">
-        <div>{footerLeft}</div>
-        <div className="flex justify-end gap-2">
-          {!hideCancel && (
-            <Button
-              type="button"
-              color="secondary"
-              variant="ghost"
-              onClick={handleCancel}
-              data-testid="clone-git-inline-cancel"
-            >
-              Cancel
-            </Button>
-          )}
-          <Button
-            type="button"
-            disabled={confirmDisabled}
-            onClick={handleConfirm}
-            data-testid="clone-git-inline-confirm"
-          >
-            {confirmText}
-          </Button>
-        </div>
-      </div>
+      <GitPageFooter
+        onBack={onBack}
+        left={footerLeft}
+        onCancel={handleCancel}
+        hideCancel={hideCancel}
+        confirmText={confirmText}
+        onConfirm={handleConfirm}
+        confirmDisabled={confirmDisabled}
+        testIds={FOOTER_TEST_IDS}
+      />
     )}
   </StyledWrapper>
 );

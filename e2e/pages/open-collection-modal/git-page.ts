@@ -1,5 +1,6 @@
 import { Locator, Page, test } from '../../playwright';
 import { buildOpenCollectionModalLocators, showOpenCollectionModal } from './shell';
+import { buildModalLocators } from '../shared-ui/modal';
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -25,6 +26,9 @@ export const buildGitPageLocators = (page: Page) => {
     inlineFooter: (): Locator => panel().getByTestId('clone-git-inline-footer'),
     confirmButton: (): Locator => panel().getByTestId('clone-git-inline-confirm'),
     cancelButton: (): Locator => panel().getByTestId('clone-git-inline-cancel'),
+    backButton: (): Locator => panel().getByTestId('clone-git-repository-modal-back-btn'),
+    cloneFailed: (): Locator => panel().getByText('Cloning failed', { exact: true }),
+    cloneErrorDialog: (): Locator => buildModalLocators(page).byTitle('Error'),
     selectedCount: (): Locator => panel().getByTestId('clone-git-selected-count'),
     skippedWarning,
     skippedDetailsButton: (): Locator => skippedWarning().getByRole('button', { name: 'View Details', exact: true }),
@@ -50,6 +54,15 @@ export const openGitPage = async (page: Page) => {
       await gitPage.tab('git-url').click();
     }
     await gitPage.panel().waitFor({ state: 'visible' });
+  });
+};
+
+export const closeCloneErrorDialog = async (page: Page) => {
+  await test.step('Close the clone error dialog', async () => {
+    const dialog = buildGitPageLocators(page).cloneErrorDialog();
+    await dialog.waitFor({ state: 'visible' });
+    await dialog.getByTestId('modal-close-button').click();
+    await dialog.waitFor({ state: 'hidden' });
   });
 };
 
@@ -133,4 +146,38 @@ export const countCollectionRowsInView = async (page: Page): Promise<number> => 
       return rect.top >= top && rect.bottom <= bottom;
     }).length;
   }, listBox);
+};
+
+export const getInlineFooterLine = async (page: Page) => {
+  const gitPage = buildGitPageLocators(page);
+  const footer = gitPage.inlineFooter();
+  await footer.waitFor({ state: 'visible' });
+  const footerBox = await footer.boundingBox();
+  const panelBox = await gitPage.panel().boundingBox();
+  const borderTopWidth = await footer.evaluate((element) => getComputedStyle(element).borderTopWidth);
+  return {
+    borderTopWidth,
+    footerLeft: footerBox.x,
+    footerRight: footerBox.x + footerBox.width,
+    panelLeft: panelBox.x,
+    panelRight: panelBox.x + panelBox.width
+  };
+};
+
+export const getBackButtonLook = async (page: Page) => {
+  const back = buildGitPageLocators(page).backButton();
+  await back.waitFor({ state: 'visible' });
+  return back.evaluate((element) => ({
+    hasIcon: element.querySelector('svg') !== null,
+    borderColor: getComputedStyle(element).borderTopColor
+  }));
+};
+
+export const getSelectedCountColors = async (page: Page) => {
+  const count = buildGitPageLocators(page).selectedCount();
+  await count.waitFor({ state: 'visible' });
+  return count.evaluate((element) => ({
+    text: getComputedStyle(element).color,
+    number: getComputedStyle(element.querySelector('span')).color
+  }));
 };
