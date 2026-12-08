@@ -35,6 +35,10 @@ export const buildPreferencesLocators = (page: Page) => ({
     keycaps: (action: string) => page.getByTestId(`keybinding-input-${action}`).locator('.keycap'),
     resetButton: (action: string) => page.getByTestId(`keybinding-reset-${action}`)
   },
+  /** Locators on the Themes tab */
+  themes: {
+    modeOption: (label: string) => page.locator('.theme-mode-selector').getByRole('button', { name: label, exact: true })
+  },
   /** The open Preferences tab in the tab bar */
   openTab: () => page.locator('.request-tab').filter({ hasText: 'Preferences' }),
   /** Close control on the open Preferences tab */
@@ -73,6 +77,18 @@ export const selectPreferencesTab = async (page: Page, name: string) => {
   await test.step(`Select Preferences tab "${name}"`, async () => {
     const preferences = buildPreferencesLocators(page);
     await preferences.tab(name).click();
+  });
+};
+
+/**
+ * Pick a theme mode on the (already open) Themes tab of Preferences.
+ * @param label - Light, Dark or System
+ */
+export const selectThemeMode = async (page: Page, label: 'Light' | 'Dark' | 'System') => {
+  await test.step(`Select theme mode "${label}"`, async () => {
+    const option = buildPreferencesLocators(page).themes.modeOption(label);
+    await option.click();
+    await expect(option).toHaveClass(/selected/);
   });
 };
 

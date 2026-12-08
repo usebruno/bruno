@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersistenceScope } from './PersistedScopeProvider';
+import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 
 type Options<T> = {
   key: string;
@@ -13,33 +14,14 @@ export function usePersistedState<T>(options: Options<T>): [T, Dispatch<SetState
   const scope = usePersistenceScope();
   const storageKey = scope ? `persisted::${scope}::${options.key}` : options.key;
 
-  const [state, setState] = useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw !== null) {
-        const parsed = JSON.parse(raw);
-        if (parsed !== undefined) return parsed;
-      }
-    } catch {}
-    return options.default ?? undefined;
-  });
+  const [state, setState] = useState<T>(() => getLocalStorageValue(storageKey, options.default ?? undefined, JSON.parse));
 
   // Re-read from localStorage when storageKey changes (e.g. React reuses component instance with different data)
   const prevKeyRef = useRef(storageKey);
   useEffect(() => {
     if (prevKeyRef.current === storageKey) return;
     prevKeyRef.current = storageKey;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw !== null) {
-        const parsed = JSON.parse(raw);
-        if (parsed !== undefined) {
-          setState(parsed);
-          return;
-        }
-      }
-    } catch {}
-    setState(options.default ?? undefined);
+    setState(getLocalStorageValue(storageKey, options.default ?? undefined, JSON.parse));
   }, [storageKey]);
 
   const onSet = useCallback(
@@ -48,13 +30,13 @@ export function usePersistedState<T>(options: Options<T>): [T, Dispatch<SetState
       if (typeof value === 'function') {
         setState((prev) => {
           _next = (value as (prev: T) => T)(prev);
-          localStorage.setItem(storageKey, JSON.stringify(_next));
+          setLocalStorageValue(storageKey, JSON.stringify(_next));
           return _next;
         });
       } else {
         _next = value;
         setState(_next);
-        localStorage.setItem(storageKey, JSON.stringify(_next));
+        setLocalStorageValue(storageKey, JSON.stringify(_next));
       }
     },
     [storageKey]

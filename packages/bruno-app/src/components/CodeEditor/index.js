@@ -71,6 +71,7 @@ const buildCodeMirrorOptions = ({
     lineNumbers: !degraded,
     lineWrapping: props.enableLineWrapping ?? true,
     tabSize: TAB_SIZE,
+    undoDepth: 50,
     mode: degraded ? null : (props.mode || 'application/ld+json'),
     brunoVarInfo: !degraded && props.enableBrunoVarInfo !== false ? {
       variables,

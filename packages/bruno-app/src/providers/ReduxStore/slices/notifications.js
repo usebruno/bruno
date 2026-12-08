@@ -1,12 +1,13 @@
 import toast from 'react-hot-toast';
 import { createSlice } from '@reduxjs/toolkit';
 import { getAppInstallDate } from 'utils/common/platform';
+import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 import semver from 'semver';
 import { version } from '../../../../package.json';
 
 const getReadNotificationIds = () => {
   try {
-    let readNotificationIdsString = window.localStorage.getItem('bruno.notifications.read');
+    let readNotificationIdsString = getLocalStorageValue('bruno.notifications.read', null);
     let readNotificationIds = readNotificationIdsString ? JSON.parse(readNotificationIdsString) : [];
     return readNotificationIds;
   } catch (err) {
@@ -16,16 +17,14 @@ const getReadNotificationIds = () => {
 };
 
 const setReadNotificationsIds = (val) => {
-  try {
-    window.localStorage.setItem('bruno.notifications.read', JSON.stringify(val));
-  } catch (err) {
+  if (!setLocalStorageValue('bruno.notifications.read', JSON.stringify(val))) {
     toast.error('An error occurred while setting read notifications');
   }
 };
 
 const getClearedNotificationIds = () => {
   try {
-    let raw = window.localStorage.getItem('bruno.notifications.cleared');
+    let raw = getLocalStorageValue('bruno.notifications.cleared', null);
     return raw ? JSON.parse(raw) : [];
   } catch (err) {
     return [];
@@ -33,11 +32,7 @@ const getClearedNotificationIds = () => {
 };
 
 const setClearedNotificationIds = (val) => {
-  try {
-    window.localStorage.setItem('bruno.notifications.cleared', JSON.stringify(val));
-  } catch (err) {
-    // ignore
-  }
+  setLocalStorageValue('bruno.notifications.cleared', JSON.stringify(val));
 };
 
 const initialState = {
