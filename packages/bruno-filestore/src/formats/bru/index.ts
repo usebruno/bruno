@@ -28,7 +28,7 @@ export const parseBruRequest = (data: string | any, parsed: boolean = false): an
       };
     }
 
-    if (_.get(json, 'meta.type') === 'socketio' || _.has(json, 'socketio')) {
+    if (_.get(json, 'meta.type') === 'socketio' || Object.prototype.hasOwnProperty.call(json, 'socketio')) {
       throw new Error('Socket.IO draft requests are not enabled in the main application');
     }
 
