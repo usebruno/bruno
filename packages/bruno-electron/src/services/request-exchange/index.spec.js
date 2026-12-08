@@ -147,4 +147,16 @@ describe('request-exchange service', () => {
     expect(await store({ response: responseWithBody('z'.repeat(256)) })).toBe(false);
     expect(fs.readdirSync(filesDir)).toEqual([]);
   });
+
+  it('logs and returns false when saving a leg fails, instead of rejecting', async () => {
+    await send();
+    const { execute } = database.statements;
+    jest.spyOn(database.statements, 'execute').mockImplementation((name, params) => {
+      if (name === 'update_request_exchange') throw new Error('SQLITE_FULL: database or disk is full');
+      return execute.call(database.statements, name, params);
+    });
+
+    await expect(store({ response: responseWithBody('{"token":"abc"}') })).resolves.toBe(false);
+    expect(console.error).toHaveBeenCalledWith('[request] failed to store exchange', 'req-1', expect.any(Error));
+  });
 });
