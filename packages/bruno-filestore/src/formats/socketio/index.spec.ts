@@ -48,6 +48,7 @@ describe('experimental Socket.IO request codecs', () => {
 
   it('does not misinterpret a Socket.IO draft as an executable HTTP request', () => {
     expect(() => parseBruRequest(stringifySocketIoBru(request))).toThrow(/not enabled/);
+    expect(() => parseBruRequest('meta {\n  name: Invalid\n  type: http\n}\n\nsocketio {\n  url: http://localhost\n}\n')).toThrow(/not enabled/);
     expect(() => parseYmlItem(stringifySocketIoYml(request))).toThrow(/Unsupported item type/);
     expect(parseBruRequest('meta {\n  name: Raw socket\n  type: ws\n}\n\nws {\n  url: ws://localhost:3000\n  body: ws\n  auth: none\n}\n').type).toBe('ws-request');
   });
