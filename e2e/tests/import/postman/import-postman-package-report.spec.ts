@@ -81,8 +81,6 @@ test.describe('Import Postman Collection - script package report', () => {
     });
 
     await test.step('The collection is imported and no package dialog is shown', async () => {
-      // The package dialog is queued in the same render that closes the location modal,
-      // so once that modal is gone the dialog would already be on screen if it were coming.
       await expect(importLocators.locationModal()).toBeHidden();
       await expect(sidebar.request('Package Request')).toBeVisible();
       await expect(report.modal()).toBeHidden();
