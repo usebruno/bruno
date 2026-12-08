@@ -16,6 +16,8 @@ const { getStatements, transaction } = require('../sqlite');
 const { FileIndex } = require('./file-index');
 const { idForAbsolutePath } = require('../../utils/mount');
 
+const testOnCaseInsensitiveFs = fs.existsSync(os.tmpdir().toUpperCase()) ? test : test.skip;
+
 describe('FileIndex denylist', () => {
   let collectionPath;
   let index;
@@ -120,7 +122,7 @@ describe('FileIndex stale collection cleanup', () => {
       .map((row) => ({ ...row }));
 
   beforeEach(() => {
-    rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-file-index-cleanup-'));
+    rootPath = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-file-index-cleanup-')));
     const opened = createDatabase(':memory:');
     db = opened.db;
     getStatements.mockReturnValue(opened.statements);
@@ -179,5 +181,29 @@ describe('FileIndex stale collection cleanup', () => {
       const { added, updated, removed } = await index.status(to);
       expect({ added, updated, removed }).toEqual({ added: [], updated: [], removed: [] });
     });
+
+    testOnCaseInsensitiveFs('moves rows to the new casing when a collection folder is renamed by case only', () => {
+      const from = makeCollection('Petstore', { 'a.bru': 'a' });
+      const to = path.join(rootPath, 'petstore');
+      fs.renameSync(from, to);
+
+      index.moveCollection(from, to);
+
+      expect(ids(from)).toEqual([]);
+      expect(ids(to)).toEqual([{ relativePath: 'a.bru', id: idForAbsolutePath(path.join(to, 'a.bru')) }]);
+    });
+  });
+
+  testOnCaseInsensitiveFs('stores one set of rows when a collection is reached through a differently cased path', async () => {
+    const onDisk = makeCollection('Petstore', { 'a.bru': 'a' });
+    const otherCasing = path.join(rootPath, 'petstore');
+
+    const { added, updated, removed } = await index.status(otherCasing);
+    index.stageParsed(otherCasing, path.join(otherCasing, 'a.bru'), { name: 'a.bru' });
+
+    expect({ added, updated, removed }).toEqual({ added: [], updated: [], removed: [] });
+    expect([...index.entries(otherCasing).keys()]).toEqual(['a.bru']);
+    expect(ids(otherCasing)).toEqual([]);
+    expect(ids(onDisk)).toHaveLength(1);
   });
 });
