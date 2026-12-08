@@ -26,7 +26,7 @@ const enqueue = (collectionPath, relativePath, op) => {
   pending.set(`${collectionPath}\0${relativePath}`, op);
   if (flushTimer) return;
   flushTimer = setTimeout(flushSearchIndexStage, FLUSH_DELAY_MS);
-  flushTimer.unref?.();
+  flushTimer.unref();
 };
 
 // A file that failed to parse is staged with its error so the index stops matching its previous name/url.

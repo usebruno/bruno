@@ -9,12 +9,9 @@ const DEFAULT_AGING_MS = 1000;
 const priorityOf = (task) => task.options?.metadata?.priority ?? JobPriority.mount;
 
 /**
- * workerpool custom queueStrategy — lower metadata.priority runs first, with aging so
- * mount work is not starved; `remove` supports search cancel / reprioritize.
- *
- * Aging shifts every waiting entry by the same amount as time passes, so the relative order
- * is fixed at push time: key = priority + enqueuedAt / agingMs. That lets a binary min-heap
- * give O(log n) push/pop instead of rescoring the whole queue on every pop.
+ * workerpool queueStrategy: lowest metadata.priority first, aged so mount work is not starved.
+ * Aging lowers every waiting entry's score at the same rate, so order is fixed at push time by
+ * key = priority + enqueuedAt / agingMs, which lets a min-heap serve pop without rescoring.
  * @see https://github.com/josdejong/workerpool/blob/master/examples/priorityQueue.js
  */
 class PriorityQueue {
@@ -100,7 +97,7 @@ class PriorityQueue {
       (predicate(entry.task) ? removed : kept).push(entry);
     }
     if (!removed.length) return [];
-    // Floyd heapify: O(n)
+    // filtering broke heap order
     this.#heap = kept;
     for (let index = (kept.length >> 1) - 1; index >= 0; index -= 1) this.#siftDown(index);
     return removed.map((entry) => entry.task);
