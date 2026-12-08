@@ -19,10 +19,13 @@
         <div class="actions"><button id="connect" type="submit">Connect</button><button id="disconnect" type="button" disabled>Disconnect</button></div>
         <div class="actions"><button id="save-profile" type="button">Save profile</button><button id="load-profile" type="button">Load profile</button></div>
         <p class="profile-note">Profiles contain connection settings only, not auth, query parameters or message arguments.</p>
+        <div class="actions"><button id="import-draft" type="button">Import .bru / YAML draft</button></div>
+        <p id="draft-name" class="profile-note" aria-live="polite">No draft imported</p>
       </form>
     </section>
     <section><h2>Send event</h2>
       <form id="message">
+        <label for="draft-events">Imported events</label><select id="draft-events" disabled><option value="">No imported events</option></select>
         <label for="event">Event name</label><input id="event" value="echo" required>
         <label for="args">Arguments (JSON array)</label><textarea id="args" rows="4">["hello"]</textarea>
         <div class="pair"><label class="checkbox"><input id="ack" type="checkbox"> Expect acknowledgement</label><div><label for="timeout">Timeout (ms)</label><input id="timeout" type="number" min="1" max="2147483647" value="5000"></div></div>

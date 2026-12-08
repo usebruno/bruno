@@ -44,3 +44,7 @@ The YAML block is a proposal, not an approved OpenCollection type. The codecs re
 ## Integrated transport experiment
 
 `runNativeDraft` uses the built filestore package to load a `.bru` or YAML draft, opens a local Socket.IO connection using the verified transport, sends the declared events in order, collects requested acknowledgements and disconnects on success or failure. Authentication is passed separately at runtime. It deliberately rejects non-loopback destinations, does not interpolate variables, and does not provide production CLI or GUI routing. Tests exercise both saved formats against a real server, plus authentication failure, timeout and remote URL rejection. The new CI checks are not yet verified. Non-acknowledged sends are local emit operations, not confirmed delivery; use acknowledgement events when confirmation is required.
+
+## Desktop import
+
+The standalone Electron demo on this branch can import a selected `.bru` or YAML draft through an authorized IPC handler and bounded file reader. It populates the connection form and named-event selector; it never connects or sends on import, and clears existing authentication. Build filestore before launching the demo. This is not collection sidebar integration in the production app. Two file-import regression tests have been added to the native integration suite; verification is pending.

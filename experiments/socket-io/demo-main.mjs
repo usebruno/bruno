@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { writeFile } from 'node:fs/promises';
 import { createProfileActions } from './demo-profile.mjs';
+import { createNativeDraftActions } from './demo-native.mjs';
 import { io } from 'socket.io-client';
 import { SocketIoClient } from './socket-io-client.mjs';
 import { channels, registerDemoIpc } from './demo-ipc.mjs';
@@ -41,7 +42,7 @@ app.whenReady().then(async () => {
   const client = new SocketIoClient(io, (event) => {
     if (!contents.isDestroyed()) contents.send(channels.event, event);
   });
-  dispose = registerDemoIpc({ ipcMain, webContents: contents, client, profiles: createProfileActions({ dialog, window }) });
+  dispose = registerDemoIpc({ ipcMain, webContents: contents, client, profiles: createProfileActions({ dialog, window }), drafts: createNativeDraftActions({ dialog, window }) });
   window.on('closed', () => { dispose?.(); dispose = null; window = null; });
   await window.loadFile(fileURLToPath(new URL('./demo.html', import.meta.url)));
   if (!smoke) return;

@@ -4,7 +4,8 @@ export const channels = Object.freeze({
   disconnect: 'socket-demo:disconnect',
   event: 'socket-demo:event',
   save: 'socket-demo:save-profile',
-  load: 'socket-demo:load-profile'
+  load: 'socket-demo:load-profile',
+  importDraft: 'socket-demo:import-draft'
 });
 
 const scope = { collectionUid: 'demo', requestId: 'request' };
@@ -24,7 +25,7 @@ export const connectionOptions = ({ url, path = '/socket.io', transport = 'webso
   return { ...scope, url: target.href, options: { path, transports: [transport], auth, timeout: 5000 } };
 };
 
-export const registerDemoIpc = ({ ipcMain, webContents, client, profiles }) => {
+export const registerDemoIpc = ({ ipcMain, webContents, client, profiles, drafts }) => {
   const handlers = {
     [channels.connect]: (config) => client.connect(connectionOptions(config)),
     [channels.send]: ({ event, args, acknowledgement = false, timeout = 5000 }) => {
@@ -34,7 +35,8 @@ export const registerDemoIpc = ({ ipcMain, webContents, client, profiles }) => {
       return null;
     },
     [channels.disconnect]: () => client.disconnect(scope.collectionUid, scope.requestId),
-    ...(profiles ? { [channels.save]: (config) => profiles.save(config), [channels.load]: () => profiles.load() } : {})
+    ...(profiles ? { [channels.save]: (config) => profiles.save(config), [channels.load]: () => profiles.load() } : {}),
+    ...(drafts ? { [channels.importDraft]: () => drafts.load() } : {})
   };
   for (const [channel, handler] of Object.entries(handlers)) {
     ipcMain.handle(channel, (event, payload) => {

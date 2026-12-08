@@ -2,6 +2,7 @@ const byId = (id) => document.getElementById(id);
 const api = window.socketDemo;
 const timeline = byId('timeline');
 let state = 'disconnected';
+let draftEvents = [];
 
 const setState = (next) => {
   state = next;
@@ -10,6 +11,7 @@ const setState = (next) => {
   byId('disconnect').disabled = next === 'disconnected' || next === 'disconnecting';
   byId('send').disabled = next !== 'connected';
   byId('load-profile').disabled = next !== 'disconnected';
+  byId('import-draft').disabled = next !== 'disconnected';
 };
 const append = (event) => {
   const item = document.createElement('li');
@@ -73,6 +75,52 @@ byId('load-profile').addEventListener('click', async () => {
     byId('transport').value = profile.transport;
     byId('auth').value = '{}';
     append({ type: 'profile', message: 'Connection profile loaded; enter authentication again' });
+  } catch (error) { reportError(error); }
+});
+const chooseDraftEvent = (index) => {
+  const event = draftEvents[index];
+  if (!event) return;
+  byId('event').value = event.event;
+  byId('args').value = JSON.stringify(event.args, null, 2);
+  byId('ack').checked = event.acknowledgement;
+  byId('timeout').value = String(event.timeout);
+};
+const applyDraft = (draft) => {
+  byId('url').value = draft.request.url;
+  byId('path').value = draft.request.path;
+  byId('transport').value = draft.request.transport;
+  byId('auth').value = '{}';
+  draftEvents = draft.request.events;
+  const select = byId('draft-events');
+  select.replaceChildren();
+  if (!draftEvents.length) {
+    const placeholder = document.createElement('option');
+    placeholder.textContent = 'No imported events';
+    placeholder.value = '';
+    select.append(placeholder);
+    byId('event').value = '';
+    byId('args').value = '[]';
+    byId('ack').checked = false;
+    byId('timeout').value = '5000';
+  } else {
+    draftEvents.forEach((event, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = `${index + 1}. ${event.event}`;
+      select.append(option);
+    });
+    chooseDraftEvent(0);
+  }
+  select.disabled = !draftEvents.length;
+  byId('draft-name').textContent = draft.name + ' · ' + draftEvents.length + ' event(s)';
+  append({ type: 'draft', message: 'Imported draft; review URL and event before connecting. Enter auth separately.' });
+};
+byId('draft-events').addEventListener('change', () => chooseDraftEvent(Number(byId('draft-events').value)));
+byId('import-draft').addEventListener('click', async () => {
+  if (state !== 'disconnected') return;
+  try {
+    const draft = await api.importDraft();
+    if (draft && state === 'disconnected') applyDraft(draft);
   } catch (error) { reportError(error); }
 });
 byId('clear').addEventListener('click', () => timeline.replaceChildren());

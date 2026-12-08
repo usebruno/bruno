@@ -8,7 +8,7 @@
     "test:integration": "node --test socket-io-client.integration.mjs",
     "demo": "electron demo-main.mjs",
     "test:desktop": "electron demo-main.mjs --smoke-test",
-    "test:native": "node --test native-runner.integration.mjs"
+    "test:native": "node --test native-runner.integration.mjs demo-native.integration.mjs"
   },
   "devDependencies": {
     "socket.io": "4.8.4",
