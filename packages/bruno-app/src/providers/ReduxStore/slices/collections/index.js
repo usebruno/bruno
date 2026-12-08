@@ -3970,11 +3970,11 @@ export const collectionsSlice = createSlice({
     },
 
     collectionAddOauth2TimelineEntry: (state, action) => {
-      const { collectionUid, folderUid, itemUid, timestamp, debugInfo } = action.payload;
+      const { collectionUid, folderUid, itemUid, requestUid, timestamp, debugInfo } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
       if (!collection || !debugInfo) return;
 
-      addOauth2TimelineEntry(collection, { folderUid, itemUid, timestamp, data: { debugInfo: debugInfo.data } });
+      addOauth2TimelineEntry(collection, { folderUid, itemUid, requestUid, timestamp, data: { debugInfo: debugInfo.data } });
     },
 
     // Clears a specific credential matching url + collectionUid + credentialsId (used by UI "Clear OAuth2 Cache")
