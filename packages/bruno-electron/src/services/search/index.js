@@ -5,14 +5,15 @@ const { buildTree } = require('../mount/tree-builder');
 const { defaultClassify, hashFileAsync, FOLDER_ROOT_BASENAMES } = require('../../utils/mount');
 const { getPool, JobType, JobPriority } = require('../pool');
 const { getSearchIndex } = require('../search-index');
-const { ingestBatch, getIndexWriteCount } = require('../search-index/ingest');
+const { ingestBatch } = require('../search-index/ingest');
+const { flushSearchIndexStage } = require('../search-index/watcher-stage');
 const { getRequestUid } = require('../../cache/requestUids');
 const { prioritizeSearchHits, clearSearchHits } = require('../mount/parse-queue');
 
 const RIPGREP_PROCESS_FILE = path.join(__dirname, 'ripgrep-process.js');
 const STATUS_INTERVAL_MS = 150;
 
-const toTreeEntry = (relativePath, data = {}, error = undefined) => {
+const toTreeEntry = (relativePath, data = {}, error) => {
   let treeData;
   if (defaultClassify(relativePath)?.type === 'folder') {
     const meta = data.meta || data.info || {};
@@ -53,31 +54,27 @@ const withFolderFiles = (probedDirs, relativePaths) => {
   return [...files];
 };
 
-const jobKey = (collectionPath, relativePath) => `${collectionPath}\0${relativePath}`;
-
-// Cap concurrent stat/hash checks so a 200-path ripgrep batch does not open hundreds of files at once.
-const VERSION_CHECK_CONCURRENCY = 16;
-
-const mapPool = async (items, concurrency, mapper) => {
-  const results = new Array(items.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      results[index] = await mapper(items[index], index);
-    }
-  });
-  await Promise.all(workers);
-  return results;
+// Reads only the window's rows: the whole collection would be re-read on every window load while indexing
+const lookupWindow = (collectionPath, relativePaths) => {
+  const requestPaths = [];
+  const folderPaths = new Set();
+  for (const relativePath of relativePaths) {
+    if (defaultClassify(relativePath)?.type === 'folder') folderPaths.add(path.dirname(relativePath));
+    else requestPaths.push(relativePath);
+  }
+  const searchIndex = getSearchIndex();
+  return {
+    rowsByPath: new Map(searchIndex.rowsForPaths(collectionPath, requestPaths).map((row) => [row.requestPath, row])),
+    foldersByPath: new Map(searchIndex.foldersForPaths(collectionPath, [...folderPaths]).map((row) => [row.folderPath, row]))
+  };
 };
 
-// 'current' = same content as indexed; 'touched' = same content but a new mtime worth remembering
-const checkIndexedVersion = async (absolutePath, indexed) => {
+const jobKey = (collectionPath, relativePath) => `${collectionPath}\0${relativePath}`;
+
+const isIndexedVersion = async (absolutePath, indexed) => {
   const stat = await fs.promises.stat(absolutePath, { bigint: true });
-  if (indexed.mtime !== null && indexed.mtime !== undefined && BigInt(indexed.mtime) === stat.mtimeNs) return { state: 'current' };
-  if (indexed.hash && (await hashFileAsync(absolutePath)) === indexed.hash) return { state: 'touched', mtime: stat.mtimeNs };
-  return { state: 'stale' };
+  if (indexed.mtime !== null && indexed.mtime !== undefined && BigInt(indexed.mtime) === stat.mtimeNs) return true;
+  return Boolean(indexed.hash) && (await hashFileAsync(absolutePath)) === indexed.hash;
 };
 
 class SearchService {
@@ -85,7 +82,6 @@ class SearchService {
   #nextId = 0;
   #active = null;
   #ingestQueue = [];
-  #countCache = null;
   #statusTimer = null;
 
   #getHost() {
@@ -98,7 +94,7 @@ class SearchService {
       if (message.type === 'batch') {
         active.onMessage(message);
         prioritizeSearchHits(message.root, message.paths);
-        void this.#backfill(active, message.root, message.paths);
+        this.#backfill(active, message.root, message.paths);
         return;
       }
       if (message.type === 'done') {
@@ -122,15 +118,6 @@ class SearchService {
 
   #countIndexMatches(roots, query) {
     if (!query) return 0;
-    // the scan can't use an index, and status ticks fire while nothing new was indexed
-    const key = `${getIndexWriteCount()}\0${query}\0${roots.join('\0')}`;
-    if (this.#countCache?.key === key) return this.#countCache.value;
-    const value = this.#computeIndexMatches(roots, query);
-    if (value !== null) this.#countCache = { key, value };
-    return value ?? 0;
-  }
-
-  #computeIndexMatches(roots, query) {
     try {
       const searchIndex = getSearchIndex();
       return roots.reduce(
@@ -139,7 +126,7 @@ class SearchService {
       );
     } catch (err) {
       console.warn('[search] match count unavailable', err);
-      return null;
+      return 0;
     }
   }
 
@@ -202,8 +189,6 @@ class SearchService {
     if (!active) return;
     this.#active = null;
     clearSearchHits();
-    // Drop queued ingest objects immediately so a superseded search cannot retain parse results.
-    this.#ingestQueue = [];
     const queued = [...active.jobs.values()].map((job) => job.promise);
     if (queued.length) getPool().cancelQueued(queued);
   }
@@ -227,41 +212,19 @@ class SearchService {
   async #unindexed(active, root, relativePaths) {
     let versions = active.versions.get(root);
     if (!versions) {
-      versions = new Map();
+      versions = getSearchIndex().entriesFor(root);
       active.versions.set(root, versions);
     }
-    // Only pull metadata for paths we have not already checked — avoids O(collection) Maps on large trees.
-    const missing = relativePaths.filter((relativePath) => !versions.has(relativePath));
-    if (missing.length) {
-      const found = getSearchIndex().entriesForPaths(root, missing);
-      for (const relativePath of missing) {
-        versions.set(relativePath, found.get(relativePath) ?? null);
-      }
-    }
-    const touched = [];
-    const results = await mapPool(relativePaths, VERSION_CHECK_CONCURRENCY, async (relativePath) => {
+    const results = await Promise.all(relativePaths.map(async (relativePath) => {
       const indexed = versions.get(relativePath);
       if (!indexed) return relativePath;
-      // Same search session already confirmed this path — skip another main-thread stat/hash.
-      if (indexed.verified) return null;
       try {
-        const check = await checkIndexedVersion(path.join(root, relativePath), indexed);
-        if (check.state === 'touched') {
-          touched.push({ collectionPath: root, relativePath, mtime: check.mtime, hash: indexed.hash });
-          versions.set(relativePath, { ...indexed, mtime: check.mtime, verified: true });
-          return null;
-        }
-        if (check.state === 'current') {
-          versions.set(relativePath, { ...indexed, verified: true });
-          return null;
-        }
-        return relativePath;
+        return (await isIndexedVersion(path.join(root, relativePath), indexed)) ? null : relativePath;
       } catch (_) {
         // unreadable or deleted — do not trust the index row
         return relativePath;
       }
-    });
-    if (touched.length) ingestBatch({ touched });
+    }));
     return results.filter(Boolean);
   }
 
@@ -297,6 +260,7 @@ class SearchService {
   }
 
   #flushIngest() {
+    flushSearchIndexStage();
     if (!this.#ingestQueue.length) return;
     const parsed = this.#ingestQueue;
     this.#ingestQueue = [];
@@ -309,21 +273,6 @@ class SearchService {
       .filter((job) => job && priority < job.priority);
     if (!jobs.length || !getPool().prioritize(jobs.map((job) => job.promise), priority)) return;
     for (const job of jobs) job.priority = priority;
-  }
-
-  // Reads only the window's rows: re-reading the whole collection per request is O(collection) while indexing
-  #lookupWindow(collectionPath, wanted) {
-    const searchIndex = getSearchIndex();
-    const requestPaths = [];
-    const folderPaths = [];
-    for (const relativePath of wanted) {
-      if (defaultClassify(relativePath)?.type === 'folder') folderPaths.push(path.dirname(relativePath));
-      else requestPaths.push(relativePath);
-    }
-    return {
-      rowsByPath: new Map(searchIndex.rowsForPaths(collectionPath, requestPaths).map((row) => [row.requestPath, row])),
-      foldersByPath: new Map(searchIndex.foldersForPaths(collectionPath, folderPaths).map((row) => [row.folderPath, row]))
-    };
   }
 
   async resolveWindow({ id, collectionPath, relativePaths }) {
@@ -341,11 +290,12 @@ class SearchService {
     }
 
     const wanted = withFolderFiles(collection.probedDirs, relativePaths).filter((relativePath) => !collection.resolved.has(relativePath));
-    const { rowsByPath, foldersByPath } = this.#lookupWindow(collectionPath, wanted);
+    const { rowsByPath, foldersByPath } = lookupWindow(collectionPath, wanted);
     // version-check request rows before serving them; folder files use a different table
     const requestPaths = wanted.filter((relativePath) => defaultClassify(relativePath)?.type !== 'folder');
     const changed = new Set(await this.#unindexed(active, collectionPath, requestPaths));
     if (this.#active !== active) return { stale: true };
+
     const windowEntries = new Map();
     const toParse = [];
 

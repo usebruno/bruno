@@ -31,13 +31,9 @@ const needsSearchOverlay = (collection) => collection?.mountStatus !== 'mounted'
 // Keep in sync with `defaultIgnores` in bruno-electron's collection-watcher.
 const ALWAYS_IGNORED = new Set(['node_modules', '.git']);
 
-const compareText = (a, b) => a.localeCompare(b);
-
-const ignoreSignature = (ignore = {}) => Object.keys(ignore).sort(compareText)
+const ignoreSignature = (ignore = {}) => Object.keys(ignore).sort()
   .map((root) => {
-    const patterns = [...new Set([ignore[root] || []].flat())]
-      .filter((pattern) => !ALWAYS_IGNORED.has(pattern))
-      .sort(compareText);
+    const patterns = [...new Set([].concat(ignore[root] || []))].filter((pattern) => !ALWAYS_IGNORED.has(pattern)).sort();
     return patterns.length ? [root, ...patterns].join('\0') : '';
   })
   .filter(Boolean)
@@ -69,8 +65,6 @@ export const createSearchStore = () => {
   let nextSearchId = 0;
   let matches = new Map();
   let requested = new Map();
-  // New ripgrep batches append unsorted; sort the unread tail once before the next window load.
-  let unsortedTail = new Set();
   let loading = false;
   let recheck = false;
   let timer = null;
@@ -94,15 +88,10 @@ export const createSearchStore = () => {
     let showsRows = false;
     try {
       const alreadyRequested = requested.get(root) || 0;
-      let matched = matches.get(root);
-      if (unsortedTail.has(root)) {
-        matched = alreadyRequested
-          ? [...matched.slice(0, alreadyRequested), ...matched.slice(alreadyRequested).sort(compareText)]
-          : [...matched].sort(compareText);
-        matches.set(root, matched);
-        unsortedTail.delete(root);
-      }
-      const relativePaths = matched.slice(alreadyRequested, alreadyRequested + getVisibleRows() + EXTRA_ROWS);
+      const matched = matches.get(root);
+      const sorted = [...matched.slice(0, alreadyRequested), ...matched.slice(alreadyRequested).sort()];
+      matches.set(root, sorted);
+      const relativePaths = sorted.slice(alreadyRequested, alreadyRequested + getVisibleRows() + EXTRA_ROWS);
       requested.set(root, alreadyRequested + relativePaths.length);
 
       const result = await window.ipcRenderer.invoke('renderer:search-window', { id, collectionPath: root, relativePaths });
@@ -121,7 +110,7 @@ export const createSearchStore = () => {
 
     const again = recheck;
     recheck = false;
-    if ((!loaded && again) || (loaded && !showsRows)) void loadVisible();
+    if ((!loaded && again) || (loaded && !showsRows)) loadVisible();
   };
 
   const applyResult = (message) => {
@@ -134,8 +123,7 @@ export const createSearchStore = () => {
     const matched = matches.get(message.root);
     if (matched) matched.push(...message.paths);
     else matches.set(message.root, [...message.paths]);
-    unsortedTail.add(message.root);
-    void loadVisible();
+    loadVisible();
   };
 
   const onResults = (message) => {
@@ -145,7 +133,6 @@ export const createSearchStore = () => {
   const start = (query) => {
     matches = new Map();
     requested = new Map();
-    unsortedTail = new Set();
     context.range = { startIndex: 0, endIndex: getVisibleRows() };
     snapshot = { query, itemsByRoot: new Map(), indexing: false, matchCount: null };
 
@@ -200,11 +187,11 @@ export const createSearchStore = () => {
       Object.assign(context, next);
       if ((rootsChanged || ignoreChanged) && snapshot.query) start(snapshot.query);
       // Virtuoso's range callbacks run before the parent's effect, so they may have checked the previous rows
-      else if (rowsChanged) void loadVisible();
+      else if (rowsChanged) loadVisible();
     },
     onRangeChanged: (range) => {
       context.range = range;
-      void loadVisible();
+      loadVisible();
     }
   };
 };

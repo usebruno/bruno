@@ -1,110 +1,53 @@
 const fs = require('node:fs');
-const { defaultClassify, hashFileAsync, relativePathWithin } = require('../../utils/mount');
+const { defaultClassify, hashFile, relativePathWithin } = require('../../utils/mount');
 const { ingestBatch } = require('./ingest');
 
 const INDEXED_TYPES = new Set(['request', 'folder', 'collection', 'config']);
-
 const FLUSH_DELAY_MS = 100;
-const HASH_CONCURRENCY = 16;
 
-// Watcher results are buffered and committed in one transaction per flush: during a mount the
-// watcher reports every file, and a sync hash + SQLite commit per file would block the main thread.
-// One pending op per file (the latest wins), so a remove can never be overtaken by an older add.
+// A mount reports every file through the watcher, and a commit per file dominates its cost, so writes are
+// buffered and committed in one transaction per flush. One op per file: the latest add or unlink wins.
 const pending = new Map();
 let flushTimer = null;
-let flushing = false;
 
-const pendingKey = (collectionPath, relativePath) => `${collectionPath}\0${relativePath}`;
-
-const mapPool = async (items, concurrency, mapper) => {
-  const results = new Array(items.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(concurrency, Math.max(items.length, 1)) }, async () => {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      results[index] = await mapper(items[index], index);
-    }
-  });
-  await Promise.all(workers);
-  return results;
-};
-
-const resolveVersion = async (entry) => {
-  if (entry.version?.mtime != null && entry.version?.hash) {
-    return { mtime: entry.version.mtime, hash: entry.version.hash };
-  }
-  const [stat, hash] = await Promise.all([
-    fs.promises.stat(entry.pathname, { bigint: true }),
-    hashFileAsync(entry.pathname)
-  ]);
-  return { mtime: stat.mtimeNs, hash };
-};
-
-const flush = async () => {
+// Search reads call this first so a file the watcher just reported is never missing from the index.
+const flushSearchIndexStage = () => {
+  clearTimeout(flushTimer);
   flushTimer = null;
-  flushing = true;
-  const entries = [...pending.values()];
-  pending.clear();
+  if (!pending.size) return;
   const parsed = [];
   const removed = [];
-  try {
-    for (const entry of entries) {
-      if (entry.remove) removed.push({ collectionPath: entry.collectionPath, relativePath: entry.relativePath });
-    }
-    const toIngest = entries.filter((entry) => !entry.remove);
-    await mapPool(toIngest, HASH_CONCURRENCY, async (entry) => {
-      try {
-        const { mtime, hash } = await resolveVersion(entry);
-        parsed.push({
-          collectionPath: entry.collectionPath,
-          result: {
-            relativePath: entry.relativePath,
-            mtime,
-            hash,
-            data: entry.data,
-            error: entry.error
-          }
-        });
-      } catch (err) {
-        console.warn('[search-index] watcher ingest failed', entry.pathname, err);
-      }
-    });
-    if (parsed.length || removed.length) ingestBatch({ parsed, removed });
-  } finally {
-    flushing = false;
-    if (pending.size) scheduleFlush();
-  }
+  for (const op of pending.values()) (op.result ? parsed : removed).push(op);
+  pending.clear();
+  ingestBatch({ parsed, removed });
 };
 
-const scheduleFlush = () => {
-  // a running flush reschedules itself when it finishes, keeping flushes (and their writes) in order
-  if (flushTimer || flushing) return;
-  flushTimer = setTimeout(flush, FLUSH_DELAY_MS);
+const enqueue = (collectionPath, relativePath, op) => {
+  pending.set(`${collectionPath}\0${relativePath}`, op);
+  if (flushTimer) return;
+  flushTimer = setTimeout(flushSearchIndexStage, FLUSH_DELAY_MS);
   flushTimer.unref?.();
 };
 
 // A file that failed to parse is staged with its error so the index stops matching its previous name/url.
-// Optional `version` ({ mtime, hash, raw? }) skips disk I/O when the caller already hashed the file.
-const stageParsedToSearchIndex = (collectionPath, pathname, data, error, version) => {
+// Returns the { mtime, hash } it read so the file cache can stage the same version without re-hashing
+const stageParsedToSearchIndex = (collectionPath, pathname, data, error) => {
   const relativePath = relativePathWithin(collectionPath, pathname);
-  if (!relativePath || !INDEXED_TYPES.has(defaultClassify(relativePath)?.type)) return;
-  pending.set(pendingKey(collectionPath, relativePath), {
-    collectionPath,
-    relativePath,
-    pathname,
-    data,
-    error,
-    version
-  });
-  scheduleFlush();
+  if (!relativePath || !INDEXED_TYPES.has(defaultClassify(relativePath)?.type)) return null;
+  try {
+    const version = { mtime: fs.statSync(pathname, { bigint: true }).mtimeNs, hash: hashFile(pathname) };
+    enqueue(collectionPath, relativePath, { collectionPath, result: { relativePath, ...version, data, error } });
+    return version;
+  } catch (err) {
+    console.warn('[search-index] watcher ingest failed', pathname, err);
+    return null;
+  }
 };
 
 const removeFromSearchIndexPath = (collectionPath, pathname) => {
   const relativePath = relativePathWithin(collectionPath, pathname);
   if (!relativePath) return;
-  pending.set(pendingKey(collectionPath, relativePath), { collectionPath, relativePath, remove: true });
-  scheduleFlush();
+  enqueue(collectionPath, relativePath, { collectionPath, relativePath });
 };
 
-module.exports = { stageParsedToSearchIndex, removeFromSearchIndexPath };
+module.exports = { stageParsedToSearchIndex, removeFromSearchIndexPath, flushSearchIndexStage };

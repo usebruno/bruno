@@ -15,7 +15,7 @@ jest.mock('electron', () => ({
 }));
 
 const mockSearchIndex = {
-  entriesForPaths: jest.fn(() => new Map()),
+  entriesFor: jest.fn(() => new Map()),
   countRequestsInCollection: jest.fn(() => 0),
   rowsForPaths: jest.fn(() => []),
   foldersForPaths: jest.fn(() => []),
@@ -49,15 +49,8 @@ jest.mock('../search-index', () => ({
 }));
 
 const mockIngest = jest.fn();
-const mockTouch = jest.fn();
-let mockWrites = 0;
 jest.mock('../search-index/ingest', () => ({
-  ingestBatch: ({ parsed = [], touched = [] }) => {
-    mockWrites += 1;
-    parsed.forEach((entry) => mockIngest(entry));
-    touched.forEach((entry) => mockTouch(entry));
-  },
-  getIndexWriteCount: () => mockWrites
+  ingestBatch: ({ parsed }) => parsed.forEach((entry) => mockIngest(entry))
 }));
 
 jest.mock('../../cache/requestUids', () => ({
@@ -92,7 +85,7 @@ describe('SearchService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockJobs.length = 0;
-    mockSearchIndex.entriesForPaths.mockReturnValue(new Map());
+    mockSearchIndex.entriesFor.mockReturnValue(new Map());
     mockSearchIndex.countRequestsInCollection.mockReturnValue(0);
     mockSearchIndex.rowsForPaths.mockReturnValue([]);
     mockSearchIndex.foldersForPaths.mockReturnValue([]);
@@ -142,7 +135,7 @@ describe('SearchService', () => {
 
   it('backfills unindexed candidates at index priority and converges the match count', async () => {
     const hitStat = fs.statSync(path.join(collectionPath, 'hit.bru'), { bigint: true });
-    mockSearchIndex.entriesForPaths.mockReturnValue(new Map([['hit.bru', { mtime: hitStat.mtimeNs, hash: 'h' }]]));
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([['hit.bru', { mtime: hitStat.mtimeNs, hash: 'h' }]]));
     const onMessage = jest.fn();
     const service = new SearchService();
     const id = service.search({ roots: [collectionPath], query: 'hit' }, onMessage);
@@ -233,7 +226,7 @@ describe('SearchService', () => {
       requestType: 'GET',
       requestUrl: 'https://example.com/hit'
     }]);
-    mockSearchIndex.entriesForPaths.mockReturnValue(new Map([['hit.bru', { mtime: hitStat.mtimeNs, hash: 'h' }]]));
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([['hit.bru', { mtime: hitStat.mtimeNs, hash: 'h' }]]));
 
     const service = new SearchService();
     const id = service.search({ roots: [collectionPath], query: 'hit' }, () => {});
@@ -258,7 +251,7 @@ describe('SearchService', () => {
       requestType: null,
       requestUrl: null
     }]);
-    mockSearchIndex.entriesForPaths.mockReturnValue(new Map([[relativePath, { mtime: socketStat.mtimeNs, hash: 'h' }]]));
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([[relativePath, { mtime: socketStat.mtimeNs, hash: 'h' }]]));
 
     const service = new SearchService();
     const id = service.search({ roots: [collectionPath], query: 'socket' }, () => {});
@@ -284,7 +277,7 @@ describe('SearchService', () => {
       requestType: 'GET',
       requestUrl: 'https://example.com/gone'
     }]);
-    mockSearchIndex.entriesForPaths.mockReturnValue(new Map([[relativePath, { mtime: indexedStat.mtimeNs, hash: 'h' }]]));
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([[relativePath, { mtime: indexedStat.mtimeNs, hash: 'h' }]]));
     fs.unlinkSync(absolutePath);
 
     const service = new SearchService();
@@ -312,7 +305,7 @@ describe('SearchService', () => {
       requestType: 'GET',
       requestUrl: 'https://example.com/users'
     }]);
-    mockSearchIndex.entriesForPaths.mockReturnValue(new Map([[relativePath, { mtime: indexedStat.mtimeNs, hash: 'old' }]]));
+    mockSearchIndex.entriesFor.mockReturnValue(new Map([[relativePath, { mtime: indexedStat.mtimeNs, hash: 'old' }]]));
 
     // simulate an unmounted git pull that renames the request after it was indexed
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -338,36 +331,14 @@ describe('SearchService', () => {
   });
 
   it('reads only the requested window from the index', async () => {
-    const hitStat = fs.statSync(path.join(collectionPath, 'hit.bru'), { bigint: true });
-    mockSearchIndex.rowsForPaths.mockReturnValue([{ requestPath: 'hit.bru', requestName: 'Hit', requestProtocol: 'http-request' }]);
-    mockSearchIndex.entriesForPaths.mockReturnValue(new Map([['hit.bru', { mtime: hitStat.mtimeNs, hash: 'h' }]]));
-
+    fs.mkdirSync(path.join(collectionPath, 'f'));
+    fs.writeFileSync(path.join(collectionPath, 'f', 'nested.bru'), 'meta { name: Nested }');
     const service = new SearchService();
-    const id = service.search({ roots: [collectionPath], query: 'x' }, () => {});
-    await service.resolveWindow({ id, collectionPath, relativePaths: ['hit.bru'] });
+    const id = service.search({ roots: [collectionPath], query: 'nested' }, () => {});
+    // unindexed, so the window waits on a parse that this mocked pool never finishes
+    service.resolveWindow({ id, collectionPath, relativePaths: [path.join('f', 'nested.bru')] });
 
-    expect(mockSearchIndex.rowsForPaths).toHaveBeenCalledWith(collectionPath, ['hit.bru']);
-  });
-
-  it('does not recount matches on status ticks when the index has not been written', async () => {
-    const onMessage = jest.fn();
-    const service = new SearchService();
-    const id = service.search({ roots: ['/c'], query: 'x' }, onMessage);
-    hostMessage({ type: 'done', id });
-    hostMessage({ type: 'done', id });
-
-    await waitFor(() => expect(lastStatus(onMessage)).toEqual(expect.objectContaining({ indexing: false })));
-    expect(mockSearchIndex.countRequestsInCollection).toHaveBeenCalledTimes(1);
-  });
-
-  it('remembers the new mtime of a touched file whose content is unchanged', async () => {
-    const hash = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(collectionPath, 'hit.bru'))).digest('hex');
-    mockSearchIndex.entriesForPaths.mockReturnValue(new Map([['hit.bru', { mtime: 1n, hash }]]));
-    const service = new SearchService();
-    const id = service.search({ roots: [collectionPath], query: 'hit' }, jest.fn());
-
-    hostMessage({ type: 'batch', id, root: collectionPath, paths: ['hit.bru'] });
-    await waitFor(() => expect(mockTouch).toHaveBeenCalledWith(expect.objectContaining({ collectionPath, relativePath: 'hit.bru', hash })));
-    expect(mockPool.run).not.toHaveBeenCalled();
+    expect(mockSearchIndex.rowsForPaths).toHaveBeenCalledWith(collectionPath, [path.join('f', 'nested.bru')]);
+    expect(mockSearchIndex.foldersForPaths).toHaveBeenCalledWith(collectionPath, ['f']);
   });
 });

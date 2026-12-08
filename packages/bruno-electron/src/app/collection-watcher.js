@@ -1,7 +1,6 @@
 const _ = require('lodash');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const chokidar = require('chokidar');
 const {
   hasRequestExtension,
@@ -40,39 +39,15 @@ const environmentSecretsStore = new EnvironmentSecretsStore();
 
 // registered collections stage parsed data into the git-lite snapshot (no-op otherwise)
 const fileIndexByCollection = new Map();
-
-const versionFromContent = (content, mtimeNs) => ({
-  mtime: mtimeNs,
-  hash: crypto.createHash('sha256').update(content).digest('hex'),
-  raw: content
-});
-
-// Prefer a supplied version so search-index + file-index do not re-read/hash on the main thread.
-const stageFileIndex = async (index, collectionPath, pathname, data, version) => {
+const stageToCache = (collectionPath, pathname, data) => {
+  const version = stageParsedToSearchIndex(collectionPath, pathname, data);
+  const index = fileIndexByCollection.get(collectionPath);
+  if (!index) return;
   try {
-    if (version?.mtime != null && version?.hash) {
-      index.stageParsed(collectionPath, pathname, data, version);
-      return;
-    }
-    const [stat, buf] = await Promise.all([
-      fs.promises.stat(pathname, { bigint: true }),
-      fs.promises.readFile(pathname)
-    ]);
-    index.stageParsed(collectionPath, pathname, data, {
-      mtime: stat.mtimeNs,
-      hash: crypto.createHash('sha256').update(buf).digest('hex'),
-      raw: buf.toString('utf8')
-    });
+    index.stageParsed(collectionPath, pathname, data, version);
   } catch (err) {
     console.error('[collection-watcher] cache stage failed for', pathname, err);
   }
-};
-
-const stageToCache = (collectionPath, pathname, data, version) => {
-  stageParsedToSearchIndex(collectionPath, pathname, data, undefined, version);
-  const index = fileIndexByCollection.get(collectionPath);
-  if (!index) return;
-  void stageFileIndex(index, collectionPath, pathname, data, version);
 };
 const unstageFromCache = (collectionPath, pathname) => {
   removeFromSearchIndexPath(collectionPath, pathname);
@@ -418,18 +393,17 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
       }
     };
 
-    const fileStats = fs.statSync(pathname, { bigint: true });
+    const fileStats = fs.statSync(pathname);
     const content = fs.readFileSync(pathname, 'utf8');
-    const contentVersion = versionFromContent(content, fileStats.mtimeNs);
 
     // If worker thread is not used, we can directly parse the file
     if (!useWorkerThread) {
       try {
         file.data = await parseRequest(content, { format });
-        stageToCache(collectionPath, pathname, file.data, contentVersion);
+        stageToCache(collectionPath, pathname, file.data);
         file.partial = false;
         file.loading = false;
-        file.size = sizeInMB(Number(fileStats?.size));
+        file.size = sizeInMB(fileStats?.size);
         file.data.raw = content;
         hydrateRequestWithUuid(file.data, pathname);
         sendTreeUpdate(win, 'addFile', file);
@@ -441,10 +415,10 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
         file.error = {
           message: error?.message
         };
-        stageParsedToSearchIndex(collectionPath, pathname, file.data, error, contentVersion);
+        stageParsedToSearchIndex(collectionPath, pathname, file.data, error);
         file.partial = true;
         file.loading = false;
-        file.size = sizeInMB(Number(fileStats?.size));
+        file.size = sizeInMB(fileStats?.size);
         file.data.raw = content;
         hydrateRequestWithUuid(file.data, pathname);
         sendTreeUpdate(win, 'addFile', file);
@@ -466,11 +440,11 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
       file.data = metaJson;
       file.partial = true;
       file.loading = false;
-      file.size = sizeInMB(Number(fileStats?.size));
+      file.size = sizeInMB(fileStats?.size);
       hydrateRequestWithUuid(file.data, pathname);
       sendTreeUpdate(win, 'addFile', file);
 
-      if (Number(fileStats.size) < MAX_FILE_SIZE) {
+      if (fileStats.size < MAX_FILE_SIZE) {
         // This is to update the loading indicator in the UI
         file.data = metaJson;
         file.partial = false;
@@ -485,11 +459,7 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
         );
         if (parsed.error) throw new Error(parsed.error.message);
         file.data = parsed.data;
-        // Prefer worker-computed hash/mtime when present; otherwise reuse the bytes already read here.
-        const version = parsed.mtime != null && parsed.hash
-          ? { mtime: parsed.mtime, hash: parsed.hash, raw: parsed.raw ?? content }
-          : contentVersion;
-        stageToCache(collectionPath, pathname, file.data, version);
+        stageToCache(collectionPath, pathname, file.data);
         file.partial = false;
         file.loading = false;
         file.data.raw = content;
@@ -504,7 +474,7 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
       file.error = {
         message: error?.message
       };
-      stageParsedToSearchIndex(collectionPath, pathname, file.data, error, contentVersion);
+      stageParsedToSearchIndex(collectionPath, pathname, file.data, error);
       file.partial = true;
       file.loading = false;
       file.size = sizeInMB(fileStats?.size);
@@ -648,10 +618,9 @@ const change = async (win, pathname, collectionUid, collectionPath) => {
 
     try {
       const format = getCollectionFormat(collectionPath);
-      const fileStats = fs.statSync(pathname, { bigint: true });
       const content = fs.readFileSync(pathname, 'utf8');
       file.data = await parseFolder(content, { format });
-      stageToCache(collectionPath, pathname, file.data, versionFromContent(content, fileStats.mtimeNs));
+      stageToCache(collectionPath, pathname, file.data);
 
       hydrateCollectionRootWithUuid(file.data);
       sendTreeUpdate(win, 'change', file);
@@ -676,19 +645,18 @@ const change = async (win, pathname, collectionUid, collectionPath) => {
     let fileStats;
     try {
       content = fs.readFileSync(pathname, 'utf8');
-      fileStats = fs.statSync(pathname, { bigint: true });
-      const contentVersion = versionFromContent(content, fileStats.mtimeNs);
+      fileStats = fs.statSync(pathname);
 
-      if (Number(fileStats.size) >= MAX_FILE_SIZE && format === 'bru') {
+      if (fileStats.size >= MAX_FILE_SIZE && format === 'bru') {
         // redacted parse — do not write the redacted data through to the cache
         file.data = await parseLargeRequestWithRedaction(content, 'bru');
       } else {
         file.data = await parseRequest(content, { format });
-        stageToCache(collectionPath, pathname, file.data, contentVersion);
+        stageToCache(collectionPath, pathname, file.data);
       }
 
       file.data.raw = content;
-      file.size = sizeInMB(Number(fileStats?.size));
+      file.size = sizeInMB(fileStats?.size);
       hydrateRequestWithUuid(file.data, pathname);
       sendTreeUpdate(win, 'change', file);
     } catch (err) {
@@ -701,7 +669,7 @@ const change = async (win, pathname, collectionUid, collectionPath) => {
       };
       file.partial = true;
       file.loading = false;
-      file.size = sizeInMB(Number(fileStats?.size ?? 0));
+      file.size = sizeInMB(fileStats?.size ?? 0);
       file.data.raw = content ?? '';
       hydrateRequestWithUuid(file.data, pathname);
       sendTreeUpdate(win, 'change', file);

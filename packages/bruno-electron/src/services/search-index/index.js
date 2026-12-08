@@ -115,8 +115,8 @@ class SearchIndex {
     return changed;
   }
 
-  foldersFor(collectionPath) {
-    return this.#execute('search_index_folders_for_collection', { collection_path: collectionPath });
+  foldersForPaths(collectionPath, folderPaths) {
+    return this.#execute('search_index_folders_for_paths', { collection_path: collectionPath, paths: JSON.stringify(folderPaths) });
   }
 
   entriesFor(collectionPath) {
@@ -124,29 +124,8 @@ class SearchIndex {
     return new Map(rows.map((row) => [row.requestPath, row]));
   }
 
-  entriesForPaths(collectionPath, requestPaths) {
-    if (!requestPaths.length) return new Map();
-    const rows = this.#execute('search_index_entries_metadata_for_paths', {
-      collection_path: collectionPath,
-      paths: JSON.stringify(requestPaths)
-    });
-    return new Map(rows.map((row) => [row.requestPath, row]));
-  }
-
   rowsForPaths(collectionPath, requestPaths) {
     return this.#execute('search_index_rows_for_paths', { collection_path: collectionPath, paths: JSON.stringify(requestPaths) });
-  }
-
-  foldersForPaths(collectionPath, folderPaths) {
-    return this.#execute('search_index_folders_for_paths', { collection_path: collectionPath, paths: JSON.stringify(folderPaths) });
-  }
-
-  touch(collectionPath, requestPath, mtime, hash) {
-    return this.#mutate('search_index_touch', { collection_path: collectionPath, request_path: requestPath, mtime, hash });
-  }
-
-  rowsForCollection(collectionPath) {
-    return this.#execute('search_index_rows_for_collection', { collection_path: collectionPath });
   }
 
   countRequestsInCollection(term, collectionPath) {

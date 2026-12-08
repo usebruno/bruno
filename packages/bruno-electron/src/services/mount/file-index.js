@@ -1,8 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { getStatements, transaction } = require('../sqlite');
 const {
+  hashFile,
   hashFileAsync,
   posixifyPath,
   idForAbsolutePath,
@@ -11,8 +11,6 @@ const {
   isDenied,
   walk
 } = require('../../utils/mount');
-
-const sha256 = (input) => crypto.createHash('sha256').update(input).digest('hex');
 
 const isMissingDirectory = async (directoryPath) => {
   try {
@@ -149,32 +147,16 @@ class FileIndex {
     });
   }
 
-  // Prefer a caller-supplied version ({ mtime, hash, raw? }) so mount/search paths that already
-  // read the file do not re-stat + re-hash + re-read on the Electron main thread.
   stageParsed(collectionPath, absolutePath, data, version) {
     const target = this.#resolveTarget(collectionPath, absolutePath);
     if (!target) return;
-
-    let mtime;
-    let hash;
-    let raw;
-    if (version?.mtime != null && version?.hash) {
-      mtime = version.mtime;
-      hash = version.hash;
-      raw = version.raw ?? null;
-    } else {
-      const buf = fs.readFileSync(absolutePath);
-      mtime = fs.statSync(absolutePath, { bigint: true }).mtimeNs;
-      hash = sha256(buf);
-      raw = buf.toString('utf8');
-    }
-
+    const { mtime, hash } = version ?? { mtime: fs.statSync(absolutePath, { bigint: true }).mtimeNs, hash: hashFile(absolutePath) };
     this.stage(target.root, {
       op: 'add',
       relativePath: target.relativePath,
       mtime,
       hash,
-      raw,
+      raw: fs.readFileSync(absolutePath, 'utf8'),
       data
     });
   }

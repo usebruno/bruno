@@ -56,7 +56,7 @@ const chunkPaths = (relativePaths) => {
 
 const patternsKey = (patterns) => (patterns || []).join('\0');
 
-const findNarrowing = (entries, query, key, now = Date.now()) => {
+const findNarrowing = (entries = [], query, key, now = Date.now()) => {
   const needle = query.toLowerCase();
   let best = null;
   for (const entry of entries) {
@@ -77,7 +77,7 @@ const isExcluded = (relativePosix, denylist) => relativePosix === 'mocks'
   || relativePosix.startsWith('mocks/')
   || isDenied(relativePosix, denylist);
 
-const NAME_LINE = String.raw`(?m)^[ \t]*name[ \t]*:`;
+const NAME_LINE = '(?m)^[ \\t]*name[ \\t]*:';
 
 // A file with no name line is listed under a fallback name, so it is matched on that rather than on
 // its content: the directory name for folders, the file name for .bru requests, and the filestore
@@ -94,7 +94,7 @@ const searchRoot = (id, root, query, targets, narrowed, patterns, { nameless = f
   const needle = query.toLowerCase();
   const args = nameless
     ? [...RG_ARGS, '--files-without-match', '--regexp', NAME_LINE]
-    : [...RG_ARGS, '--regexp', String.raw`(?m)^[ \t]*(?:name|url)[ \t]*:[^\r\n]*?${escapeRegExp(query)}`];
+    : [...RG_ARGS, '--regexp', `(?m)^[ \\t]*(?:name|url)[ \\t]*:[^\\r\\n]*?${escapeRegExp(query)}`];
   const child = spawn(RG_PATH, [...args, '--', ...targets], {
     cwd: narrowed ? root : undefined,
     stdio: ['ignore', 'pipe', 'ignore']
@@ -142,56 +142,38 @@ const searchRoot = (id, root, query, targets, narrowed, patterns, { nameless = f
   });
 });
 
-const appendMatches = (rootMatches, matched) => {
-  if (rootMatches.length <= NARROW_LIMIT) rootMatches.push(...matched);
-};
-
-// Named + nameless passes share `seen` so later batches only emit newly discovered paths.
-const searchRootPasses = async (id, root, query, targets, narrowed, patterns, seen, rootMatches) => {
-  let failed = false;
-  for (const nameless of [false, true]) {
-    const result = await searchRoot(id, root, query, targets, narrowed, patterns, { nameless, seen });
-    if (!isCurrent(id)) return { aborted: true, failed };
-    appendMatches(rootMatches, result.matched);
-    failed = failed || result.failed;
-  }
-  return { aborted: false, failed };
-};
-
-const searchCollectionRoot = async (id, root, query, patterns, key) => {
-  const startedAt = Date.now();
-  const prior = findNarrowing(history.get(root) || [], query, key, startedAt);
-  const rootMatches = [];
-  const seen = new Set();
-  let failed = false;
-
-  for (const targets of prior ? chunkPaths(prior.paths) : [[root]]) {
-    const pass = await searchRootPasses(id, root, query, targets, Boolean(prior), patterns, seen, rootMatches);
-    if (pass.aborted) return { aborted: true };
-    failed = failed || pass.failed;
-  }
-
-  // Narrowing only sees prior paths, so files created since then are missing until a full
-  // rescan. Share `seen` so batches emit only the newly discovered matches.
-  if (prior && !failed) {
-    const pass = await searchRootPasses(id, root, query, [root], false, patterns, seen, rootMatches);
-    if (pass.aborted) return { aborted: true };
-    failed = failed || pass.failed;
-  }
-
-  if (failed) history.delete(root);
-  else remember(root, query, rootMatches, key, startedAt);
-  return { aborted: false };
-};
-
 const search = async ({ id, roots, query, ignore }) => {
   stop();
   current = { id, child: null };
 
   for (const root of query ? roots : []) {
     const patterns = ignore?.[root];
-    const result = await searchCollectionRoot(id, root, query, patterns, patternsKey(patterns));
-    if (result.aborted) return;
+    const key = patternsKey(patterns);
+    const startedAt = Date.now();
+    const prior = findNarrowing(history.get(root), query, key, startedAt);
+    const rootMatches = [];
+    const seen = new Set();
+    let failed = false;
+    for (const targets of prior ? chunkPaths(prior.paths) : [[root]]) {
+      for (const nameless of [false, true]) {
+        const result = await searchRoot(id, root, query, targets, Boolean(prior), patterns, { nameless, seen });
+        if (!isCurrent(id)) return;
+        if (rootMatches.length <= NARROW_LIMIT) rootMatches.push(...result.matched);
+        failed = failed || result.failed;
+      }
+    }
+    // Narrowing only sees prior paths, so files created since then are missing until a full
+    // rescan. Share `seen` so batches emit only the newly discovered matches.
+    if (prior && !failed) {
+      for (const nameless of [false, true]) {
+        const result = await searchRoot(id, root, query, [root], false, patterns, { nameless, seen });
+        if (!isCurrent(id)) return;
+        if (rootMatches.length <= NARROW_LIMIT) rootMatches.push(...result.matched);
+        failed = failed || result.failed;
+      }
+    }
+    if (failed) history.delete(root);
+    else remember(root, query, rootMatches, key, startedAt);
   }
 
   if (isCurrent(id)) {
@@ -201,7 +183,7 @@ const search = async ({ id, roots, query, ignore }) => {
 };
 
 process.parentPort.on('message', ({ data }) => {
-  if (data.type === 'search') void search(data);
+  if (data.type === 'search') search(data);
   else if (data.type === 'cancel') {
     stop();
     history.clear();

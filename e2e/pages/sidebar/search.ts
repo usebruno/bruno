@@ -27,7 +27,7 @@ export const startMountingCollections = async (
     for (const collection of collections) {
       const uid = await buildSidebarLocators(page)
         .collectionRow(collection.name)
-        .evaluate((el) => (el.closest('[data-collection-uid]') as HTMLElement | null)?.dataset.collectionUid);
+        .evaluate((el) => el.closest('[data-collection-uid]')?.getAttribute('data-collection-uid'));
       if (!uid) throw new Error(`Missing collection uid for ${collection.name}`);
       mounts.push({
         collectionUid: uid,
@@ -35,10 +35,8 @@ export const startMountingCollections = async (
         brunoConfig: { name: collection.name, type: 'collection', ignore: ['node_modules', '.git'] }
       });
     }
-    await page.evaluate(({ channel: mountChannel, mounts: payload }) => {
-      payload.forEach((mount) => {
-        void window.ipcRenderer.invoke(mountChannel, mount);
-      });
+    await page.evaluate(async ({ channel: mountChannel, mounts: payload }) => {
+      payload.forEach((mount) => window.ipcRenderer.invoke(mountChannel, mount));
     }, { channel, mounts });
   });
 };
@@ -59,7 +57,7 @@ export type RowSample = {
  * scroller fiber, for the attached sample log only.
  */
 export const startRowPoller = (scroller: Locator, itemName: string, collectionName: string) => scroller.evaluate((el, { name, collectionName }) => {
-  const testId = el.dataset.testid;
+  const testId = el.getAttribute('data-testid');
   const readStore = () => {
     const node = document.querySelector(`[data-testid="${testId}"]`);
     if (!node) return null;
