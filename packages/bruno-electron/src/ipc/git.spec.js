@@ -9,8 +9,9 @@ jest.mock('../utils/filesystem', () => ({
   removeDirectory: jest.fn()
 }));
 
-const { getCollectionGitRepoUrl, listBranchesForRemoteUrl } = require('../utils/git');
-const { getCollectionGitRemoteUrl, handleListRemoteBranches } = require('./git');
+const { cloneGitRepository, getCollectionGitRepoUrl, listBranchesForRemoteUrl } = require('../utils/git');
+const { createDirectory, removeDirectory } = require('../utils/filesystem');
+const { getCollectionGitRemoteUrl, handleCloneGitRepository, handleListRemoteBranches } = require('./git');
 
 describe('getCollectionGitRemoteUrl', () => {
   beforeEach(() => {
@@ -61,5 +62,52 @@ describe('handleListRemoteBranches', () => {
     await expect(handleListRemoteBranches({}, { url: '--upload-pack=touch /tmp/pwned' }))
       .rejects.toThrow('Repository URL is not valid');
     expect(listBranchesForRemoteUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe('handleCloneGitRepository', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('clones a url with spaces around it as the trimmed url', async () => {
+    const mainWindow = {};
+
+    await handleCloneGitRepository(mainWindow, { url: '  https://github.com/org/repo.git  ', path: '/tmp/repo', processUid: 'p1', branch: 'main' });
+
+    expect(createDirectory).toHaveBeenCalledWith('/tmp/repo');
+    expect(cloneGitRepository).toHaveBeenCalledWith(mainWindow, {
+      url: 'https://github.com/org/repo.git',
+      path: '/tmp/repo',
+      processUid: 'p1',
+      branch: 'main'
+    });
+  });
+
+  it('passes the picked SSH key to the clone', async () => {
+    await handleCloneGitRepository({}, { url: 'git@github.com:org/repo.git', path: '/tmp/repo', processUid: 'p1', sshKeyName: 'id_ed25519' });
+
+    expect(cloneGitRepository.mock.calls[0][1]).toHaveProperty('sshKeyName', 'id_ed25519');
+  });
+
+  it('rejects a url with only spaces before creating the folder', async () => {
+    await expect(handleCloneGitRepository({}, { url: '   ', path: '/tmp/repo', processUid: 'p1' }))
+      .rejects.toThrow('Repository URL is required');
+    expect(createDirectory).not.toHaveBeenCalled();
+    expect(cloneGitRepository).not.toHaveBeenCalled();
+  });
+
+  it('rejects a url that git would read as a command option, before creating the folder', async () => {
+    await expect(handleCloneGitRepository({}, { url: '  --template=/tmp/hooks', path: '/tmp/repo', processUid: 'p1' }))
+      .rejects.toThrow('Repository URL is not valid');
+    expect(createDirectory).not.toHaveBeenCalled();
+    expect(cloneGitRepository).not.toHaveBeenCalled();
+  });
+
+  it('removes the created folder when the clone fails', async () => {
+    cloneGitRepository.mockRejectedValue(new Error('clone failed'));
+
+    await expect(handleCloneGitRepository({}, { url: 'https://github.com/org/repo.git', path: '/tmp/repo' })).rejects.toThrow('clone failed');
+    expect(removeDirectory).toHaveBeenCalledWith('/tmp/repo');
   });
 });
