@@ -1,0 +1,255 @@
+name: E2E Tests
+
+# One entry point for Playwright e2e runs: the caller picks which specs (`ref`) and which app (`app`).
+# Inputs and examples: docs/playwright-testing-guide.md, "In CI: .github/workflows/e2e.yml".
+
+on:
+  workflow_call:
+    inputs:
+      repository:
+        description: 'Repository with the specs; defaults to the one running the workflow'
+        type: string
+        default: ''
+      ref:
+        description: 'Branch, tag or commit of the specs; defaults to the triggering commit'
+        type: string
+        default: ''
+      app:
+        description: 'source, a BRUNO_APP value, or artifact:<name> for a build uploaded earlier in the calling run'
+        type: string
+        default: 'source'
+      os:
+        description: 'Comma-separated: ubuntu, windows, macos'
+        type: string
+        default: 'ubuntu,windows,macos'
+      shards:
+        description: 'Shards per OS'
+        type: number
+        default: 4
+      runner-ubuntu:
+        description: 'runs-on labels as JSON, for callers whose organization has other runners'
+        type: string
+        default: '["ubuntu-24.04","self-hosted"]'
+      runner-windows:
+        type: string
+        default: '"windows-latest"'
+      runner-macos:
+        type: string
+        default: '["macOS","self-hosted","e2e"]'
+    secrets:
+      token:
+        description: 'Token that can read `repository` and, for private releases, its builds; defaults to GITHUB_TOKEN'
+        required: false
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or commit of the specs'
+        type: string
+        default: ''
+      app:
+        description: 'source, or a BRUNO_APP value (see docs/playwright-testing-guide.md)'
+        type: string
+        default: 'source'
+      os:
+        description: 'Comma-separated: ubuntu, windows, macos'
+        type: string
+        default: 'ubuntu,windows,macos'
+      shards:
+        description: 'Shards per OS'
+        type: number
+        default: 4
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan E2E run
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      repository: ${{ steps.plan.outputs.repository }}
+      ref: ${{ steps.plan.outputs.ref }}
+      artifact: ${{ steps.plan.outputs.artifact }}
+      bruno-app: ${{ steps.plan.outputs.bruno-app }}
+      id: ${{ steps.plan.outputs.id }}
+    steps:
+      - id: plan
+        env:
+          IN_REPOSITORY: ${{ inputs.repository }}
+          IN_REF: ${{ inputs.ref }}
+          IN_APP: ${{ inputs.app }}
+          IN_OS: ${{ inputs.os }}
+          IN_SHARDS: ${{ inputs.shards }}
+          RUNNER_UBUNTU: ${{ inputs.runner-ubuntu || '["ubuntu-24.04","self-hosted"]' }}
+          RUNNER_WINDOWS: ${{ inputs.runner-windows || '"windows-latest"' }}
+          RUNNER_MACOS: ${{ inputs.runner-macos || '["macOS","self-hosted","e2e"]' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repository="${IN_REPOSITORY:-$GITHUB_REPOSITORY}"
+          # In a called workflow GITHUB_SHA is the caller's commit, which means nothing in another repository
+          if [[ "$repository" != "$GITHUB_REPOSITORY" && -z "$IN_REF" ]]; then
+            echo "::error::ref is required when the specs come from another repository ($repository)"
+            exit 1
+          fi
+          ref="${IN_REF:-$GITHUB_SHA}"
+
+          matrix=$(jq -cn \
+            --arg os "$IN_OS" --argjson shards "$IN_SHARDS" \
+            --argjson ubuntu "$RUNNER_UBUNTU" --argjson windows "$RUNNER_WINDOWS" --argjson macos "$RUNNER_MACOS" '
+            {ubuntu: $ubuntu, windows: $windows, macos: $macos} as $runners
+            | {include: [
+                $os | split(",") | map(gsub("\\s"; "")) | map(select(length > 0))[] as $o
+                | if $runners[$o] == null then error("unknown os: \($o)") else . end
+                | range(1; $shards + 1) as $s
+                | {os: $o, runner: $runners[$o], shard: "\($s)/\($shards)"}
+              ]}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "repository=$repository" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          # The app is decided here once: an artifact to download, a BRUNO_APP value, or neither for source
+          case "$IN_APP" in
+            ''|source) ;;
+            artifact:*) echo "artifact=${IN_APP#artifact:}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "bruno-app=$IN_APP" >> "$GITHUB_OUTPUT" ;;
+          esac
+          # Names this call's report artifacts, so a workflow can call e2e.yml more than once in a run
+          echo "id=$(date +%s)-$RANDOM" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### E2E run"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Specs | \`$repository\` @ \`$ref\` |"
+            echo "| App | \`$IN_APP\` |"
+            echo "| OS | $IN_OS ($IN_SHARDS shard(s) each) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  e2e:
+    name: E2E (${{ matrix.os }}) ${{ matrix.shard }}
+    needs: plan
+    timeout-minutes: 240
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      SHELL_FOR_OS: ${{ matrix.os == 'windows' && 'pwsh' || 'bash' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ needs.plan.outputs.repository }}
+          ref: ${{ needs.plan.outputs.ref }}
+          token: ${{ secrets.token || github.token }}
+
+      - name: Install System Dependencies (Ubuntu)
+        if: matrix.os == 'ubuntu'
+        run: |
+          sudo apt-get update
+          sudo apt-get --no-install-recommends install -y \
+            libglib2.0-0 libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libgtk-3-0 libasound2t64 \
+            xvfb \
+            gsettings-desktop-schemas dbus-x11
+
+      - name: Setup Node Dependencies
+        uses: ./.github/actions/common/setup-node-deps
+        with:
+          shell: ${{ env.SHELL_FOR_OS }}
+
+      - name: Configure Chrome Sandbox (Ubuntu)
+        if: matrix.os == 'ubuntu'
+        run: |
+          CHROME_SANDBOX="${GITHUB_WORKSPACE}/node_modules/electron/dist/chrome-sandbox"
+          if [[ -f "$CHROME_SANDBOX" ]]; then
+            sudo chown root "$CHROME_SANDBOX"
+            sudo chmod 4755 "$CHROME_SANDBOX"
+          fi
+
+      # Only an artifact of this same workflow run; a published build goes through `app` instead
+      - name: Download app artifact
+        if: needs.plan.outputs.artifact != ''
+        uses: actions/download-artifact@v6
+        with:
+          name: ${{ needs.plan.outputs.artifact }}
+          path: ${{ runner.temp }}/bruno-app
+
+      - name: Select the app under test
+        if: needs.plan.outputs.artifact != '' || needs.plan.outputs.bruno-app != ''
+        shell: bash
+        env:
+          PLANNED_APP: ${{ needs.plan.outputs.bruno-app }}
+          ARTIFACT: ${{ needs.plan.outputs.artifact }}
+          APP_DIR: ${{ runner.temp }}/bruno-app
+        run: |
+          set -euo pipefail
+          # Specs from before BRUNO_APP support would ignore it and quietly test the checkout instead
+          if [[ ! -f e2e/playwright/builds.ts ]]; then
+            echo "::error::the specs at this ref cannot test a built app (no e2e/playwright/builds.ts); use app: source"
+            exit 1
+          fi
+          if [[ -n "$PLANNED_APP" ]]; then
+            echo "BRUNO_APP=$PLANNED_APP" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          # The portable build the build job uploaded: Windows/macOS .zip, Linux .AppImage
+          file=$(find "$APP_DIR" -maxdepth 2 -type f \( -name '*.zip' -o -name '*.AppImage' \) | head -n 1)
+          if [[ -z "$file" ]]; then
+            echo "::error::artifact $ARTIFACT has no .zip or .AppImage"
+            exit 1
+          fi
+          echo "BRUNO_APP=$file" >> "$GITHUB_ENV"
+
+      - name: Run E2E Tests
+        uses: ./.github/actions/tests/run-e2e-tests
+        env:
+          GITHUB_TOKEN: ${{ secrets.token || github.token }}
+          # Shards on different OSes write the same default blob name; the report job merges them into one folder
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ matrix.os }}-${{ strategy.job-index }}.zip
+          E2E_REPORT_TAG: '@${{ matrix.os }}'
+        with:
+          os: ${{ matrix.os }}
+          shell: ${{ env.SHELL_FOR_OS }}
+          shard: ${{ matrix.shard }}
+
+      - name: Upload blob report
+        uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-blob-report-${{ needs.plan.outputs.id }}-${{ matrix.os }}-${{ strategy.job-index }}
+          path: blob-report/
+          retention-days: 7
+
+  report:
+    name: Merge E2E reports
+    if: ${{ !cancelled() }}
+    needs: [plan, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ needs.plan.outputs.repository }}
+          ref: ${{ needs.plan.outputs.ref }}
+          token: ${{ secrets.token || github.token }}
+
+      - name: Setup Node Dependencies
+        uses: ./.github/actions/common/setup-node-deps
+        with:
+          skip-build: 'true'
+
+      - name: Download blob reports
+        uses: actions/download-artifact@v6
+        with:
+          path: all-blob-reports
+          pattern: e2e-blob-report-${{ needs.plan.outputs.id }}-*
+          merge-multiple: true
+
+      - name: Merge into HTML report
+        run: npx playwright merge-reports --config=playwright.merge.config.ts ./all-blob-reports
+
+      - name: Upload merged Playwright report
+        uses: actions/upload-artifact@v6
+        with:
+          name: e2e-playwright-report-${{ needs.plan.outputs.id }}
+          path: playwright-report/
+          retention-days: 30
