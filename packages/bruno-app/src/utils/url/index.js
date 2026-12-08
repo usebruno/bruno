@@ -1,5 +1,5 @@
 import { interpolate } from '@usebruno/common';
-import { DEFAULT_SCHEME, hasExplicitScheme } from '@usebruno/common/utils';
+import { DEFAULT_SCHEME, getSingleLetterPrefixedPathParamName, hasExplicitScheme } from '@usebruno/common/utils';
 import { version as appVersion } from '../../../package.json';
 
 /**
@@ -36,11 +36,6 @@ const hasResolvablePathParamValue = (pathParam) => {
   }
 
   return true;
-};
-
-const getSingleLetterPrefixedPathParamName = (segment) => {
-  const match = segment.match(/^[A-Za-z]:([A-Za-z_][A-Za-z0-9_-]*)$/);
-  return match?.[1];
 };
 
 export const parsePathParams = (url) => {

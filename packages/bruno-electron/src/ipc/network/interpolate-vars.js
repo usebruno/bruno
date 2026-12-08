@@ -1,6 +1,6 @@
 const { interpolate } = require('@usebruno/common');
 const { each, forOwn, cloneDeep } = require('lodash');
-const { isFormData, getMediaType } = require('@usebruno/common').utils;
+const { isFormData, getMediaType, getSingleLetterPrefixedPathParamName } = require('@usebruno/common').utils;
 const { getUnresolvedVariableCollector } = require('@usebruno/js');
 const { isBinaryRequestBody } = require('../../utils/common');
 
@@ -20,11 +20,6 @@ const hasResolvablePathParamValue = (pathParam) => {
   }
 
   return true;
-};
-
-const getSingleLetterPrefixedPathParamName = (path) => {
-  const match = path.match(/^[A-Za-z]:([A-Za-z_][A-Za-z0-9_-]*)$/);
-  return match?.[1];
 };
 
 const getContentType = (headers = {}) => {

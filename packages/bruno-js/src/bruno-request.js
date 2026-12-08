@@ -1,4 +1,4 @@
-const { getMediaType } = require('@usebruno/common').utils;
+const { getMediaType, getSingleLetterPrefixedPathParamName } = require('@usebruno/common').utils;
 const HeaderList = require('./header-list');
 const { parseUrl } = require('./utils/url');
 
@@ -170,9 +170,8 @@ class BrunoRequest {
               return segment;
             }
 
-            const prefixedMatch = segment.match(/^[A-Za-z]:([A-Za-z_][A-Za-z0-9_-]*)$/);
-            if (prefixedMatch?.[1]) {
-              const paramName = prefixedMatch[1];
+            const paramName = getSingleLetterPrefixedPathParamName(segment);
+            if (paramName) {
               const pathParam = this.req.pathParams.find((param) => param.name === paramName);
               if (hasResolvableValue(pathParam)) {
                 return segment.replace(`:${paramName}`, () => String(pathParam.value));
