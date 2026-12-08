@@ -3,6 +3,9 @@ description: 'Run SSL E2E tests on Windows'
 runs:
   using: 'composite'
   steps:
+    - name: Set Windows display resolution
+      uses: ./.github/actions/tests/set-windows-display
+
     - name: Run E2E tests
       shell: pwsh
       run: |
