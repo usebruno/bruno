@@ -56,8 +56,6 @@ type PlatformBuild = {
   extract: (archivePath: string, destDir: string) => void;
 };
 
-export const isSourceApp = (spec: string | undefined) => !spec || spec.trim() === '' || spec.trim() === 'source';
-
 const githubToken = () => process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
 
 const githubHeaders = (accept: string): Record<string, string> => {

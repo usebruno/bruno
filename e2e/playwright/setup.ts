@@ -1,5 +1,5 @@
 import type { FullConfig } from '@playwright/test';
-import { fetchBuild, isSourceApp } from './builds';
+import { fetchBuild } from './builds';
 
 /**
  * Playwright global setup: when `BRUNO_APP` names a build (see builds.ts), fetch it once per run and
@@ -7,12 +7,12 @@ import { fetchBuild, isSourceApp } from './builds';
  */
 export default async function globalSetup(config: FullConfig) {
   const spec = process.env.BRUNO_APP;
-  if (isSourceApp(spec)) {
+  if (!spec) {
     config.metadata.app = 'source (this checkout)';
     return;
   }
 
-  const app = await fetchBuild(spec as string);
+  const app = await fetchBuild(spec);
   process.env.BRUNO_APP_EXECUTABLE = app.executablePath;
   if (app.version) process.env.BRUNO_APP_VERSION = app.version;
 

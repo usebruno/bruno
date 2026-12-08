@@ -209,7 +209,7 @@ By default the suite launches the app from this checkout through the dev server.
 
 | `BRUNO_APP` | App under test |
 |---|---|
-| unset or `source` | this checkout (default) |
+| unset | this checkout (default) |
 | `latest` | latest stable release on `usebruno/bruno` |
 | `4.4.0` or `v4.4.0` | that stable release |
 | `nightly` | newest build on `usebruno/bruno-nightly-builds` that has a build for your OS |
