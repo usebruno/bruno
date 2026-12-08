@@ -149,20 +149,33 @@ class BrunoRequest {
 
       // If path params exist, interpolate them into the pathname
       if (this.req.pathParams && Array.isArray(this.req.pathParams)) {
+        const hasResolvableValue = (pathParam) =>
+          Boolean(
+            pathParam
+            && pathParam.enabled !== false
+            && pathParam.value !== null
+            && pathParam.value !== undefined
+            && (typeof pathParam.value !== 'string' || pathParam.value.trim() !== '')
+          );
+
         pathname = pathname
           .split('/')
           .map((segment) => {
             if (segment.startsWith(':')) {
               const paramName = segment.slice(1);
               const pathParam = this.req.pathParams.find((param) => param.name === paramName);
-              if (
-                pathParam
-                && pathParam.enabled !== false
-                && pathParam.value !== null
-                && pathParam.value !== undefined
-                && (typeof pathParam.value !== 'string' || pathParam.value.trim() !== '')
-              ) {
+              if (hasResolvableValue(pathParam)) {
                 return pathParam.value;
+              }
+              return segment;
+            }
+
+            const prefixedMatch = segment.match(/^[A-Za-z]:([A-Za-z_][A-Za-z0-9_-]*)$/);
+            if (prefixedMatch?.[1]) {
+              const paramName = prefixedMatch[1];
+              const pathParam = this.req.pathParams.find((param) => param.name === paramName);
+              if (hasResolvableValue(pathParam)) {
+                return segment.replace(`:${paramName}`, () => String(pathParam.value));
               }
             }
             return segment;
