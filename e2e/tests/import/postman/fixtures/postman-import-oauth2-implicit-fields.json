@@ -62,8 +62,7 @@
           "path": [
             "get"
           ]
-        },
-        "description": "Generated from cURL: curl -X GET https://httpbin.org/get"
+        }
       },
       "response": []
     }

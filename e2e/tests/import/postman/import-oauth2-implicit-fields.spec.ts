@@ -4,7 +4,7 @@ import {
   buildCommonLocators,
   closeAllCollections,
   importCollection,
-  readOAuth2ImplicitField,
+  readAuthEditor,
   selectRequestPaneTab
 } from '../../../pages';
 
@@ -13,7 +13,7 @@ test.describe('Import Postman Collection - OAuth2 Implicit Grant fields', () => 
     await closeAllCollections(page);
   });
 
-  test('TC-2641: imported request keeps the OAuth2 Implicit field values from Postman', async ({ page, createTmpDir }) => {
+  test('TC-2641: imported request keeps the OAuth2 Implicit field values from Postman', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const postmanFile = path.resolve(__dirname, 'fixtures', 'postman-import-oauth2-implicit-fields.json');
     const { sidebar, request, auth } = buildCommonLocators(page);
     const importDir = await createTmpDir('oauth2-implicit-fields');
@@ -31,11 +31,11 @@ test.describe('Import Postman Collection - OAuth2 Implicit Grant fields', () => 
     });
 
     await test.step('Authorization URL, Callback URL, Client ID, Scope and State match the Postman file', async () => {
-      await expect.poll(() => readOAuth2ImplicitField(page, 'authorization-url')).toBe('https://authorization-server.example.com/oauth/authorize');
-      await expect.poll(() => readOAuth2ImplicitField(page, 'callback-url')).toBe('https://oauth.pstmn.io/v1/callback');
-      await expect.poll(() => readOAuth2ImplicitField(page, 'client-id')).toBe('my-client-id-12345');
-      await expect.poll(() => readOAuth2ImplicitField(page, 'scope')).toBe('openid profile email');
-      await expect.poll(() => readOAuth2ImplicitField(page, 'state')).toBe('randomStateValue_abc123');
+      await expect.poll(() => readAuthEditor(page, 'oauth2-implicit-authorization-url')).toBe('https://authorization-server.example.com/oauth/authorize');
+      await expect.poll(() => readAuthEditor(page, 'oauth2-implicit-callback-url')).toBe('https://oauth.pstmn.io/v1/callback');
+      await expect.poll(() => readAuthEditor(page, 'oauth2-implicit-client-id')).toBe('my-client-id-12345');
+      await expect.poll(() => readAuthEditor(page, 'oauth2-implicit-scope')).toBe('openid profile email');
+      await expect.poll(() => readAuthEditor(page, 'oauth2-implicit-state')).toBe('randomStateValue_abc123');
     });
   });
 });

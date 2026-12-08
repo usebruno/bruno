@@ -6,13 +6,14 @@ import {
   selectRequestPaneTab,
   buildCommonLocators
 } from '../../../pages';
+import { AUTH_MODE_LABELS } from '../../../constants';
 
 test.describe('Import Postman Collection with OAuth2.0 Implicit Grant Type', () => {
   test.afterAll(async ({ page }) => {
     await closeAllCollections(page);
   });
 
-  test('should import Postman collection with OAuth2.0 Implicit Grant Type successfully', async ({ page, createTmpDir }) => {
+  test('TC-2640: should import Postman collection with OAuth2.0 Implicit Grant Type successfully', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const postmanFile = path.resolve(__dirname, 'fixtures', 'postman-import-oauth2-implicit-grant-type.json');
     const locators = buildCommonLocators(page);
     const importDir = await createTmpDir('imported-collection');
@@ -28,7 +29,9 @@ test.describe('Import Postman Collection with OAuth2.0 Implicit Grant Type', () 
 
     await test.step('Verify OAuth2.0 Implicit Grant Type is set correctly', async () => {
       await selectRequestPaneTab(page, 'Auth');
+      await expect(locators.auth.modeLabel()).toContainText(AUTH_MODE_LABELS.OAUTH2);
       await expect(locators.auth.oauth2.grantTypeDropdown()).toContainText('Implicit');
+      await expect(locators.auth.oauth2.grantTypeDropdown()).not.toContainText('Client Credentials');
     });
   });
 });
