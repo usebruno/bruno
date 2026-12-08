@@ -16,6 +16,8 @@ import SelectionFooter from 'components/SelectionFooter';
 import path, { getRelativePath } from 'utils/common/path';
 import Portal from 'components/Portal';
 import InlineLayout from './InlineLayout';
+import GitRepoHeader from 'components/GitRepoHeader';
+import { tildify } from 'components/OpenCollectionModal/utils/collection-location';
 import useBranchListing from './useBranchListing';
 import { IconRefresh, IconAlertCircle, IconBrandGit, IconChevronDown } from '@tabler/icons';
 import { uuid } from 'utils/common/index';
@@ -41,10 +43,11 @@ import SshFallbackPanel from './SshFallbackPanel';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 
-const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange = () => {}, collectionRepositoryUrl = null, initialUrl = '', variant = 'modal' }) => {
+const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange = () => {}, collectionRepositoryUrl = null, initialUrl = '', variant = 'modal', homePath = '' }) => {
   const [collectionPaths, setCollectionPaths] = useState([]);
   const [skippedCollectionPaths, setSkippedCollectionPaths] = useState([]);
   const [selectedCollectionPaths, setSelectedCollectionPaths] = useState([]);
+  const [clonedPath, setClonedPath] = useState('');
   const [processUid, setProcessUid] = useState(uuid());
   const [steps, setSteps] = useState([]);
   const [view, setView] = useState('form');
@@ -237,6 +240,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
         })
       );
       cloneFinished();
+      setClonedPath(targetPath);
       dispatch(removeGitOperationProgress(processUid));
       await findClonedCollections(targetPath);
     } catch (err) {
@@ -531,6 +535,18 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
               )}
               {isScanCompleted() && (
                 <div className={classnames('w-full min-w-0 flex flex-col gap-3', { 'flex-1 min-h-0': isInline })} data-testid="clone-git-scan-result">
+                  {isInline && clonedPath && (
+                    <GitRepoHeader
+                      className="mb-1"
+                      icon={<IconBrandGit size={18} strokeWidth={1.75} aria-hidden="true" />}
+                      name={path.basename(clonedPath)}
+                      testIds={{ root: 'clone-git-repo-header', name: 'clone-git-repo-header-name' }}
+                    >
+                      <span className="truncate">
+                        Cloned to <span className="font-mono">{tildify(clonedPath, homePath)}</span>
+                      </span>
+                    </GitRepoHeader>
+                  )}
                   {collectionPaths.length === 0 && (
                     <div className="scan-warning flex items-start gap-2">
                       <IconAlertCircle className="scan-warning-icon" size={18} strokeWidth={1.5} />
@@ -540,7 +556,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   {collectionPaths.length > 0 && (
                     <SelectionList
                       title="Collections"
-                      searchPlaceholder="Search Collections"
+                      searchPlaceholder={isInline ? 'Search collections' : 'Search Collections'}
                       items={collectionPaths}
                       selectedItems={selectedCollectionPaths}
                       onSelectAll={handleSelectAllCollections}
@@ -552,6 +568,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                       rowHeight={60}
                       rowGap={4}
                       fillHeight={isInline}
+                      variant={isInline ? 'inline' : 'default'}
                     />
                   )}
                   <SkippedPathsWarning paths={skippedCollectionPaths} itemNoun="collections" />

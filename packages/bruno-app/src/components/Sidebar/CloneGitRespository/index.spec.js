@@ -285,4 +285,47 @@ describe('CloneGitRepository', () => {
       expect(getComputedStyle(count.querySelector('span')).color).not.toBe(getComputedStyle(count).color);
     });
   });
+
+  describe('repo header after a clone', () => {
+    it('shows the repo name and where it was cloned, with the home folder as ~, above the list in the inline tab', async () => {
+      renderClone({ variant: 'inline', homePath: '/collections' });
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      expect(screen.getByTestId('clone-git-repo-header-name')).toHaveTextContent('api');
+      expect(screen.getByTestId('clone-git-repo-header')).toHaveTextContent('Cloned to ~/api');
+      expect(screen.queryByTestId('selection-heading')).toBeNull();
+      expect(screen.getByTestId('selection-search-input')).toHaveAttribute('placeholder', 'Search collections');
+    });
+
+    it('shows the full path when it is outside the home folder', async () => {
+      renderClone({ variant: 'inline', homePath: '/Users/me' });
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      expect(screen.getByTestId('clone-git-repo-header')).toHaveTextContent('Cloned to /collections/api');
+    });
+
+    it('shows the repo header when the cloned repo has no collections', async () => {
+      findCollectionsInClonedRepository.mockReturnValue(() => Promise.resolve({ items: [], skippedItems: [] }));
+      renderClone({ variant: 'inline', homePath: '/collections' });
+
+      typeUrlAndClone();
+      await screen.findByText('No Bruno collections were found in this repository.');
+
+      expect(screen.getByTestId('clone-git-repo-header')).toHaveTextContent('Cloned to ~/api');
+    });
+
+    it('keeps the modal as it is: no repo header and the Collections heading', async () => {
+      renderClone({ homePath: '/collections' });
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      expect(screen.queryByTestId('clone-git-repo-header')).toBeNull();
+      expect(screen.getByTestId('selection-heading')).toBeInTheDocument();
+    });
+  });
 });

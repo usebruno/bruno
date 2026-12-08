@@ -31,7 +31,9 @@ import {
   getInlineFooterLine,
   getBackButtonLook,
   getSelectedCountColors,
-  closeCloneErrorDialog
+  closeCloneErrorDialog,
+  getSearchBoxLook,
+  getSelectAllMark
 } from '../../../pages/open-collection-modal/git-page';
 
 const initUserDataPath = path.join(__dirname, 'init-user-data');
@@ -155,6 +157,57 @@ test.describe('Git page', () => {
 
       await gitPage.skippedDetailsButton().click();
       await expect(gitPage.skippedPath('broken')).toBeVisible();
+    } finally {
+      await closeElectronApp(app);
+      server.close();
+    }
+  });
+
+  test('shows the cloned repo and where it went above the list, with the shared search box and checkboxes', async ({ launchElectronApp, createTmpDir }) => {
+    const repoPath = path.join(await createTmpDir('header-repo'), 'header-repo');
+    await createGitRepository(repoPath, [validCollectionEntry('alpha'), validCollectionEntry('beta')]);
+    const server = await serveGitRepository({ sourceRepoPath: repoPath, servedRoot: await createTmpDir('git-http-root') });
+    const { app, cloneTarget } = await launchWithCloneTarget(launchElectronApp, createTmpDir);
+
+    try {
+      const page = await waitForReadyPage(app);
+      const gitPage = buildGitPageLocators(page);
+      await openGitPage(page);
+
+      await test.step('Clone the repository', async () => {
+        await gitPage.urlInput().fill(server.url);
+        await expect.poll(async () => toPosix(await gitPage.locationInput().inputValue())).toBe(cloneTarget);
+        await gitPage.confirmButton().click();
+        await gitPage.collectionList().waitFor({ state: 'visible' });
+      });
+
+      await test.step('The header names the repo and the folder it was cloned to', async () => {
+        const name = (await gitPage.repoHeaderName().textContent()) ?? '';
+        expect(name.length).toBeGreaterThan(0);
+        await expect(gitPage.repoHeader()).toContainText(`Cloned to `);
+        await expect(gitPage.repoHeader()).toContainText(`${path.posix.basename(cloneTarget)}/${name}`);
+      });
+
+      await test.step('The Collections heading is gone and the count stays in the footer', async () => {
+        await expect(gitPage.selectedCount()).toHaveText('0 of 2 selected');
+        await expect(gitPage.selectionHeading()).toHaveCount(0);
+      });
+
+      await test.step('The search box is 30px high with a 14px magnifier and the same font for text and placeholder', async () => {
+        await expect(gitPage.searchInput()).toHaveAttribute('placeholder', 'Search collections');
+        const look = await getSearchBoxLook(gitPage.searchInput());
+        expect(Math.round(look.height)).toBe(30);
+        expect(Math.round(look.iconWidth)).toBe(14);
+        expect(look.placeholderFontSize).toBe(look.fontSize);
+      });
+
+      await test.step('Ticking one collection shows the small partial mark on Select all', async () => {
+        await gitPage.collectionCheckbox('alpha').click();
+        await expect(gitPage.selectedCount()).toHaveText('1 of 2 selected');
+        const mark = await getSelectAllMark(page);
+        expect(mark.indeterminate).toBe(true);
+        expect(Math.round(mark.markWidth)).toBe(9);
+      });
     } finally {
       await closeElectronApp(app);
       server.close();

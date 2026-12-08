@@ -29,6 +29,11 @@ export const buildGitPageLocators = (page: Page) => {
     backButton: (): Locator => panel().getByTestId('clone-git-repository-modal-back-btn'),
     cloneFailed: (): Locator => panel().getByText('Cloning failed', { exact: true }),
     cloneErrorDialog: (): Locator => buildModalLocators(page).byTitle('Error'),
+    repoHeader: (): Locator => panel().getByTestId('clone-git-repo-header'),
+    repoHeaderName: (): Locator => panel().getByTestId('clone-git-repo-header-name'),
+    selectionHeading: (): Locator => panel().getByTestId('selection-heading'),
+    searchInput: (): Locator => panel().getByTestId('selection-search-input'),
+    selectAll: (): Locator => panel().getByTestId('selection-select-all-toggle'),
     selectedCount: (): Locator => panel().getByTestId('clone-git-selected-count'),
     skippedWarning,
     skippedDetailsButton: (): Locator => skippedWarning().getByRole('button', { name: 'View Details', exact: true }),
@@ -180,4 +185,28 @@ export const getSelectedCountColors = async (page: Page) => {
     text: getComputedStyle(element).color,
     number: getComputedStyle(element.querySelector('span')).color
   }));
+};
+
+export const getSearchBoxLook = async (search: Locator) => {
+  await search.waitFor({ state: 'visible' });
+  return search.evaluate((input) => {
+    const icon = input.parentElement.querySelector('svg');
+    return {
+      height: input.getBoundingClientRect().height,
+      fontSize: getComputedStyle(input).fontSize,
+      placeholderFontSize: getComputedStyle(input, '::placeholder').fontSize,
+      placeholderFontFamily: getComputedStyle(input, '::placeholder').fontFamily,
+      iconWidth: icon ? icon.getBoundingClientRect().width : 0
+    };
+  });
+};
+
+export const getSelectAllMark = async (page: Page) => {
+  const selectAll = buildGitPageLocators(page).selectAll();
+  await selectAll.waitFor({ state: 'visible' });
+  return selectAll.evaluate((element) => {
+    const input = element.querySelector('input');
+    const mark = input?.parentElement?.querySelector('svg');
+    return { indeterminate: Boolean(input?.indeterminate), markWidth: mark ? mark.getBoundingClientRect().width : 0 };
+  });
 };
