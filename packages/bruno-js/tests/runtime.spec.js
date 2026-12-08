@@ -489,6 +489,15 @@ describe('runtime', () => {
         expect(results[0].status).toBe('fail');
         expect(results[0].error).toMatch(/undefined/);
       });
+
+      it('should fail an assertion whose expression throws a value that cannot be converted to a string', () => {
+        const results = runAssertions(
+          [{ name: '(() => { throw { toString: null }; })()', value: 'isUndefined', enabled: true }],
+          makeResponse({ id: 1 }),
+          runtime
+        );
+        expect(results[0].status).toBe('fail');
+      });
     });
 
     describe('isJson', () => {

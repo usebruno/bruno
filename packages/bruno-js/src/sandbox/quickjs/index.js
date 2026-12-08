@@ -93,6 +93,16 @@ const removeQuotes = (str) => {
   return str;
 };
 
+// A thrown value may not convert to a string (e.g. `{ toString: null }`); the expression must still
+// fail, so fall back to a fixed message instead of letting the conversion throw.
+const errorMessageOf = (thrown) => {
+  try {
+    return String(thrown?.message ?? thrown);
+  } catch {
+    return 'The expression threw a value that cannot be converted to a string';
+  }
+};
+
 const executeQuickJsVm = ({ script: externalScript, context: externalContext, scriptType = 'template-literal' }) => {
   if (!externalScript?.length || typeof externalScript !== 'string') {
     return externalScript;
@@ -146,8 +156,8 @@ const executeQuickJsVm = ({ script: externalScript, context: externalContext, sc
       // the disposed VM out of the thrown value.
       const dumpedError = vm.dump(result.error);
       result.error.dispose();
-      evaluationError = new Error(dumpedError?.message ?? String(dumpedError));
-      if (dumpedError?.name) {
+      evaluationError = new Error(errorMessageOf(dumpedError));
+      if (typeof dumpedError?.name === 'string') {
         evaluationError.name = dumpedError.name;
       }
     } else {
