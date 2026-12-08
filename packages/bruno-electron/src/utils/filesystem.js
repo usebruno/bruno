@@ -717,33 +717,6 @@ const isCollectionRootBruFile = (pathname, collectionPath) => {
   return path.normalize(dirname) === path.normalize(collectionPath) && basename === 'collection.bru';
 };
 
-const scanForBrunoFiles = async (dir) => {
-  const brunoFolders = [];
-
-  const scanDir = (currentDir) => {
-    const files = fs.readdirSync(currentDir);
-
-    if (files && files.length) {
-      files.forEach((file) => {
-        const fullPath = path.join(currentDir, file);
-        const stat = fs.statSync(fullPath);
-
-        if (stat.isDirectory()) {
-          if (['node_modules', '.git'].includes(file)) {
-            return;
-          }
-          scanDir(fullPath);
-        } else if ((file === 'bruno.json' || file === 'opencollection.yml') && !brunoFolders.includes(currentDir)) {
-          brunoFolders.push(currentDir);
-        }
-      });
-    }
-  };
-
-  scanDir(dir);
-  return brunoFolders;
-};
-
 const posixifyPath = (p) => (p ? p.replace(/\\/g, '/') : p);
 
 module.exports = {
@@ -789,6 +762,7 @@ module.exports = {
   safeWriteFile,
   safeWriteFileSync,
   removePath,
+  isGitMetadataName,
   removeGitMetadata,
   moveCollectionDirectory,
   getPaths,
@@ -799,6 +773,5 @@ module.exports = {
   isValidDotEnvFilename,
   isBrunoConfigFile,
   isBruEnvironmentConfig,
-  isCollectionRootBruFile,
-  scanForBrunoFiles
+  isCollectionRootBruFile
 };

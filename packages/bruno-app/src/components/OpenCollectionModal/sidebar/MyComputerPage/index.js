@@ -9,16 +9,19 @@ import {
   scanMyComputer,
   switchToCollection
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { toPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
+import { toPathKey, toRowPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import {
+  selectHomePath,
   selectMyComputerCollections,
   selectOpenCollectionPathKeys,
   selectSearchWholeComputer
 } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
+import ChooseFolderHint from '../../components/ChooseFolderHint';
 import CollectionList from '../../components/CollectionList';
 import EmptyState from '../../components/EmptyState';
+import { putOpenCollectionsLast } from '../../utils/collection-order';
 import { describeLastUse, formatRelativeTime } from '../../utils/relative-time';
 import { countSearchLocations, searchesWholeComputer } from '../../utils/search-locations';
 import SearchLocationsBanner from './SearchLocationsBanner';
@@ -37,18 +40,17 @@ const MyComputerPage = () => {
   const collections = useSelector(selectMyComputerCollections);
   const recentItems = useSelector((state) => state.openCollectionModal.recents.items);
   const searchWholeComputer = useSelector(selectSearchWholeComputer);
+  const homePath = useSelector(selectHomePath);
   const openPathKeyList = useSelector(selectOpenCollectionPathKeys, shallowEqual);
   const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
   const recentsByKey = useMemo(() => new Map(recentItems.map((item) => [toPathKey(item.path), item])), [recentItems]);
-  const openLastCollections = useMemo(() => {
-    const isOpen = (collection) => openPathKeys.has(toPathKey(collection.path));
-    return [...collections.filter((collection) => !isOpen(collection)), ...collections.filter(isOpen)];
-  }, [collections, openPathKeys]);
+  const openLastCollections = useMemo(() => putOpenCollectionsLast(collections, openPathKeys), [collections, openPathKeys]);
 
   const showPage = (page) => dispatch(openCollectionModal(page));
+  const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
 
   const getMeta = (collection) => {
-    const recent = recentsByKey.get(toPathKey(collection.path));
+    const recent = recentsByKey.get(toRowPathKey(collection));
     if (recent) {
       return describeLastUse(recent);
     }
@@ -56,8 +58,9 @@ const MyComputerPage = () => {
   };
 
   const openFolderButton = (
-    <Button color="primary" fullWidth onClick={() => showPage(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)} data-testid="my-computer-open-folder">
+    <Button color="primary" fullWidth onClick={chooseFolders} data-testid="my-computer-open-folder" aria-describedby="my-computer-open-folder-hint-text">
       Open a collection folder…
+      <ChooseFolderHint id="my-computer-open-folder-hint" />
     </Button>
   );
 
@@ -128,13 +131,14 @@ const MyComputerPage = () => {
     <CollectionList
       collections={openLastCollections}
       openPathKeys={openPathKeys}
+      homePath={homePath}
       getMeta={getMeta}
       searchPlaceholder={`Search ${countOf(collections.length, 'collection')}`}
       banner={searchWholeComputer ? null : <SearchLocationsBanner onManage={() => showPage(OPEN_COLLECTION_SUB_PAGE.LOCATIONS)} />}
       emptyText="Looking for collections…"
       noMatchText="Bruno may not search the folder it lives in. Choose its folder to open it, or add the folder to your search locations."
       testIdPrefix="my-computer"
-      onChooseFolder={() => showPage(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)}
+      onChooseFolder={chooseFolders}
       onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
       onSwitch={(collectionPath) => dispatch(switchToCollection(collectionPath))}
       onCancel={() => dispatch(closeOpenCollectionModal())}

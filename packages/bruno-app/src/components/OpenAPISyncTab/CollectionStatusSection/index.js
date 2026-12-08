@@ -49,6 +49,7 @@ const CollectionStatusSection = ({
       endpoint={endpoint}
       collectionPath={collection.pathname}
       showDecisions={false}
+      resetToSpec
       diffLeftLabel="Last Synced Spec"
       diffRightLabel="Current (in collection)"
       swapDiffSides
