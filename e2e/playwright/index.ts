@@ -1,5 +1,6 @@
 import { test as baseTest, BrowserContext, ElectronApplication, Page, TestInfo } from '@playwright/test';
 import { merge } from 'lodash-es';
+import { startMockAppInfo, MockAppInfo } from '../servers';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
@@ -54,6 +55,13 @@ async function recursiveCopy(src: string, dest: string) {
 }
 
 const TRACING_OPTIONS = { screenshots: true, snapshots: true, sources: true };
+
+// Hosts of production services a run must never reach (info service, licensing, telemetry, ...). Only the
+// renderer's requests can be routed; main-process calls are kept local through their endpoint variables.
+const PRODUCTION_SERVICE_HOSTS = /^https?:\/\/([a-z0-9-]+\.)*(usebruno\.com|posthog\.com)(:\d+)?\//i;
+
+// Renderer requests to PRODUCTION_SERVICE_HOSTS in this worker, oldest first; `productionGuard` fails the test that made one
+const blockedProductionRequests: string[] = [];
 
 function isTracingEnabled(testInfo: TestInfo): boolean {
   return !!(testInfo as any)._tracing.traceOptions();
@@ -190,9 +198,11 @@ export const test = baseTest.extend<
     installFakeClipboard: (page: Page) => Promise<FakeClipboard>;
     recordToasts: (page: Page) => Promise<ToastLog>;
     restartApp: (options?: { initUserDataPath?: string }) => Promise<ElectronApplication>;
+    productionGuard: void;
   },
   {
     createTmpDir: (tag?: string) => Promise<string>;
+    appInfo: MockAppInfo;
     launchElectronApp: (options?: { initUserDataPath?: string; userDataPath?: string; dotEnv?: Record<string, string>; templateVars?: Record<string, string> }) => Promise<ElectronApplication>;
     electronApp: ElectronApplication;
     reuseOrLaunchElectronApp: (options?: { initUserDataPath?: string; testFile?: string; userDataPath?: string; dotEnv?: Record<string, string>; templateVars?: Record<string, string>; closePrevious?: boolean }) => Promise<ElectronApplication>;
@@ -251,8 +261,18 @@ export const test = baseTest.extend<
     }
   },
 
+  // Every app this worker launches fetches notifications from here instead of appinfo.usebruno.com
+  appInfo: [
+    async ({ }, use) => {
+      const server = await startMockAppInfo();
+      await use(server);
+      await server.close();
+    },
+    { scope: 'worker' }
+  ],
+
   launchElectronApp: [
-    async ({ playwright, createTmpDir }, use, workerInfo) => {
+    async ({ playwright, createTmpDir, appInfo }, use, workerInfo) => {
       const apps: ElectronApplication[] = [];
       await use(async ({ initUserDataPath, userDataPath: providedUserDataPath, dotEnv = {}, templateVars = {} } = {}) => {
         const userDataPath = providedUserDataPath || (await createTmpDir('electron-userdata'));
@@ -305,6 +325,7 @@ export const test = baseTest.extend<
             DISABLE_SAMPLE_COLLECTION_IMPORT: 'true',
             PLAYWRIGHT: 'true',
             DISABLE_SINGLE_INSTANCE: 'true',
+            BRUNO_INFO_ENDPOINT: appInfo.origin,
             ...dotEnv
           }
         });
@@ -322,6 +343,11 @@ export const test = baseTest.extend<
           });
         }
 
+        await app.context().route(PRODUCTION_SERVICE_HOSTS, (route) => {
+          blockedProductionRequests.push(route.request().url());
+          return route.abort('blockedbyclient');
+        });
+
         apps.push(app);
         return app;
       });
@@ -338,6 +364,21 @@ export const test = baseTest.extend<
       await use(app);
     },
     { scope: 'worker' }
+  ],
+
+  productionGuard: [
+    async ({ }, use) => {
+      const seenBefore = blockedProductionRequests.length;
+      await use();
+      const blocked = blockedProductionRequests.slice(seenBefore);
+      if (blocked.length > 0) {
+        throw new Error(
+          `The app tried to reach production services (blocked): ${[...new Set(blocked)].join(', ')}. `
+          + 'Point the service at a local mock (see e2e/servers) instead.'
+        );
+      }
+    },
+    { auto: true }
   ],
 
   // Stands in for navigator.clipboard on the given page, so a spec can assert what was copied

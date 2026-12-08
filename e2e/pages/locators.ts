@@ -18,6 +18,7 @@ import { buildMigrateToYmlLocators } from './collection/migrate-to-yml';
 import { buildRenameCollectionLocators } from './collection/rename';
 import { buildWebsocketCommonLocators } from './request/websocket';
 import { buildToastLocators } from './app-shell/toast';
+import { buildNotificationsLocators } from './app-shell/notifications';
 import { buildSecretVariableFormLocators } from './variable/secret-form';
 import { buildRequestLocators } from './request/pane';
 import { buildCollectionHeaderLocators } from './collection/header';
@@ -84,6 +85,7 @@ export const buildCommonLocators = (page: Page) => ({
   unresolvedVariablesInfo: buildUnresolvedVariablesInfoLocators(page),
   websocket: buildWebsocketCommonLocators(page),
   toast: buildToastLocators(page),
+  notifications: buildNotificationsLocators(page),
   secretVariableForm: buildSecretVariableFormLocators(page),
   request: buildRequestLocators(page),
   setAsVariable: buildSetAsVariableLocators(page),

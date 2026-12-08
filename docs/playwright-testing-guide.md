@@ -181,6 +181,16 @@ test('Test with multiple fixtures', async ({ page, createTmpDir, electronApp }) 
 });
 ```
 
+### Production Services
+
+A run never contacts a production service. Every service the app calls on its own is pointed at a local mock in `e2e/servers/` through the endpoint variable the app reads at runtime:
+
+| Service | Variable | Mock | Fixture |
+|---|---|---|---|
+| Notifications (`appinfo.usebruno.com`) | `BRUNO_INFO_ENDPOINT` | `e2e/servers/appinfo.ts` | `appInfo` (worker): `appInfo.setNotifications([...])`, `appInfo.requests()` |
+
+Every app launch points at these mocks by default; a spec can still override a variable through `dotEnv`. As a backstop, the `productionGuard` fixture blocks renderer requests to `*.usebruno.com` and `*.posthog.com` and fails the test that made one, naming the URL. Main-process calls cannot be intercepted this way, so a new service the app calls on its own needs an endpoint variable and a mock here.
+
 ## Running Tests
 
 ### Basic Commands
