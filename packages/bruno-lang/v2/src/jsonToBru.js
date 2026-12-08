@@ -13,7 +13,7 @@ const stripLastLine = (text) => {
 };
 
 const jsonToBru = (json) => {
-  const { meta, http, grpc, ws, params, headers, metadata, auth, body, script, tests, vars, assertions, settings, app, docs, examples } = json;
+  const { meta, http, grpc, ws, socketio, params, headers, metadata, auth, body, script, tests, vars, assertions, settings, app, docs, examples } = json;
 
   let bru = '';
 
@@ -116,6 +116,20 @@ const jsonToBru = (json) => {
 }
 
 `;
+  }
+
+  if (socketio) {
+    // The draft transport uses JSON for event arrays, keeping escaping lossless.
+    const { url, path, transport, events } = socketio;
+    const values = { url, path, transport, events };
+    bru += 'socketio {\n';
+    for (const [key, value] of Object.entries(values)) {
+      if (typeof value !== 'string' || /[\r\n]/.test(value)) {
+        throw new Error(`Invalid Socket.IO field: ${key}`);
+      }
+      bru += `  ${key}: ${value}\n`;
+    }
+    bru += '}\n\n';
   }
 
   if (params && params.length) {
