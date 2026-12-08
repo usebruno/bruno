@@ -3,21 +3,23 @@ const os = require('os');
 const net = require('net');
 const path = require('path');
 const { generateUidBasedOnHash } = require('@usebruno/common').utils;
+const { ALL_INTERFACES_HOSTS, LOCALHOST_IPV4 } = require('./constants');
 
-const LOOPBACK_HOST = '127.0.0.1';
-const ALL_INTERFACES_HOSTS = ['0.0.0.0', '::'];
 const PROBE_TIMEOUT_MS = 250;
-
-const RUN_STATE_OWNER_LABELS = {
-  cli: 'bru mock run',
-  app: 'the Bruno app'
-};
 
 const getRunStateDir = () => path.join(os.homedir(), '.bruno', 'mock-servers');
 
 const getRunStatePath = (mockFile) => path.join(getRunStateDir(), `${generateUidBasedOnHash(path.resolve(mockFile))}.json`);
 
-const describeRunStateOwner = (state) => RUN_STATE_OWNER_LABELS[state?.startedBy] || 'another process';
+const describeRunLocation = (state) => {
+  if (state?.startedBy === 'app') {
+    return 'Bruno app';
+  }
+  if (state?.startedBy === 'cli') {
+    return `bru mock run, pid ${state.pid}`;
+  }
+  return `pid ${state?.pid}`;
+};
 
 const isProcessAlive = (pid) => {
   try {
@@ -29,7 +31,7 @@ const isProcessAlive = (pid) => {
 };
 
 const isListening = (host, port) => new Promise((resolve) => {
-  const socket = net.connect({ port, host: !host || ALL_INTERFACES_HOSTS.includes(host) ? LOOPBACK_HOST : host });
+  const socket = net.connect({ port, host: !host || ALL_INTERFACES_HOSTS.includes(host) ? LOCALHOST_IPV4 : host });
   const finish = (listening) => {
     socket.removeAllListeners();
     socket.destroy();
@@ -112,7 +114,7 @@ const listRunStates = async () => {
 };
 
 module.exports = {
-  describeRunStateOwner,
+  describeRunLocation,
   getRunState,
   isProcessAlive,
   listRunStates,

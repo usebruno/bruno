@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { theme } = require('./theme');
 const Table = require('cli-table3');
-const { getMockServerFromFile, getMocksDirPath } = require('@usebruno/mock-server');
+const { ALL_INTERFACES_HOSTS, getMockServerFromFile, getMocksDirPath } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../constants');
 const { findWorkspacePath } = require('./workspace');
 
@@ -192,8 +192,6 @@ const parseDelayOption = (value) => {
   return value;
 };
 
-const ALL_INTERFACES_HOSTS = ['0.0.0.0', '::'];
-
 const formatMockUrl = (host, port) => {
   if (!host || ALL_INTERFACES_HOSTS.includes(host)) {
     return `http://localhost:${port}`;
@@ -213,7 +211,6 @@ const formatRouteTable = (routes) => {
 };
 
 module.exports = {
-  ALL_INTERFACES_HOSTS,
   createMockCommandError,
   createTable,
   exitWithError,

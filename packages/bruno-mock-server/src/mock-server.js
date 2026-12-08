@@ -5,16 +5,16 @@ const https = require('https');
 const net = require('net');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
+const { LOCALHOST_IPV4 } = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
 const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
-const { describeRunStateOwner, getRunState, listRunStates, removeRunState, writeRunState } = require('./mock-run-state');
+const { describeRunLocation, getRunState, listRunStates, removeRunState, writeRunState } = require('./mock-run-state');
 const DEFAULT_GATEWAY_PORT = 4000;
 
 const MAX_LOG_ENTRIES = 500;
 const LOG_FLUSH_MS = 300;
 const MAX_AVAILABLE_ROUTES = 50;
-const LOCALHOST_IPV4 = '127.0.0.1';
 const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'];
 
 const collections = new Map();
@@ -84,14 +84,14 @@ const getUsedPorts = () => {
   return ports;
 };
 
-const isPortUsedByMockServer = (port, mockServerUid = null) => {
+const findMockServerUidOnPort = (port, mockServerUid = null) => {
   for (const [uid, isolated] of isolatedServers.entries()) {
     if (isolated.port === port && uid !== mockServerUid) {
-      return true;
+      return uid;
     }
   }
 
-  return false;
+  return null;
 };
 
 // Connect probe, not bind. On macOS, bind(127.0.0.1) can succeed while another
@@ -115,12 +115,18 @@ const isPortAvailable = (port) => new Promise((resolve) => {
   socket.once('error', () => finish(true));
 });
 
+const describeOtherProgramConflict = (port) => `Port ${port} is already in use by another program.`;
+
+const describeOtherMockConflict = (port, name) => (
+  name ? `Port ${port} is already used by mock server "${name}".` : `Port ${port} is already used by another mock server.`
+);
+
 const describeAlreadyRunning = (state) => (
-  `Mock server "${state.name}" is already running from ${describeRunStateOwner(state)} (pid ${state.pid}) on port ${state.port}.`
+  `Mock server "${state.name}" is already running (${describeRunLocation(state)}, port ${state.port}).`
 );
 
 const describePortHolder = (state, port) => (
-  `Port ${port} is already used by mock server "${state.name}" running from ${describeRunStateOwner(state)} (pid ${state.pid}).`
+  `Port ${port} is already used by mock server "${state.name}" (${describeRunLocation(state)}).`
 );
 
 const findPortHolder = async (port) => (
@@ -130,7 +136,7 @@ const findPortHolder = async (port) => (
 const describeSystemPortConflict = async (port, mockServerUid) => {
   const holder = await findPortHolder(port);
   if (!holder) {
-    return `Port ${port} is already in use on this system. It may be used by a bru mock run process or another app.`;
+    return describeOtherProgramConflict(port);
   }
   if (mockServerUid && getMockServerUid(holder.mockFile) === mockServerUid) {
     return describeAlreadyRunning(holder);
@@ -145,14 +151,14 @@ const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPo
     return { available: false, reason: 'invalid', message: 'Port must be between 1 and 65535.' };
   }
 
-  const usedInBrunoMessage = `Port ${normalizedPort} is already used by another mock server in Bruno.`;
-
-  if (isPortUsedByMockServer(normalizedPort, mockServerUid)) {
-    return { available: false, reason: 'bruno', message: usedInBrunoMessage };
+  const runningHolderUid = findMockServerUidOnPort(normalizedPort, mockServerUid);
+  if (runningHolderUid) {
+    const holderName = collections.get(runningHolderUid)?.collectionName;
+    return { available: false, reason: 'bruno', message: describeOtherMockConflict(normalizedPort, holderName) };
   }
 
   if (additionalUsedPorts.some((usedPort) => Number(usedPort) === normalizedPort)) {
-    return { available: false, reason: 'bruno-config', message: usedInBrunoMessage };
+    return { available: false, reason: 'bruno-config', message: describeOtherMockConflict(normalizedPort) };
   }
 
   // Editing/saving settings for a running mock: the connect probe would see our own listener.
@@ -619,7 +625,7 @@ const listenOnPort = (app, port, host) => new Promise((resolve, reject) => {
   const server = app.listen(port, host, () => resolve(server));
   server.once('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      reject(createPortInUseError(`Port ${port} is already in use. Choose a different port.`));
+      reject(createPortInUseError(describeOtherProgramConflict(port)));
       return;
     }
     reject(err);

@@ -44,7 +44,7 @@ describe('mock-server port availability', () => {
     expect(result).toEqual({
       available: false,
       reason: 'system',
-      message: `Port ${port} is already in use on this system. It may be used by a bru mock run process or another app.`
+      message: `Port ${port} is already in use by another program.`
     });
   });
 
@@ -90,7 +90,7 @@ describe('mock-server port availability', () => {
     expect(forOther).toEqual({
       available: false,
       reason: 'bruno',
-      message: `Port ${port} is already used by another mock server in Bruno.`
+      message: `Port ${port} is already used by mock server "Self Port".`
     });
   });
 });

@@ -70,11 +70,11 @@ describe('bru mock status and bru mock stop', () => {
 
     const secondRun = await cli(['mock', 'run', 'orders-api', '--port', String(await getFreePort())]);
     expect(secondRun.code).toBe(17);
-    expect(stripAnsi(secondRun.stderr)).toContain('Mock server "orders-api" is already running from bru mock run');
+    expect(stripAnsi(secondRun.stderr)).toContain('Mock server "orders-api" is already running (bru mock run, pid ');
 
     const samePort = await cli(['mock', 'run', 'no-port', '--port', String(port)]);
     expect(samePort.code).toBe(17);
-    expect(stripAnsi(samePort.stderr)).toContain(`Port ${port} is already used by mock server "orders-api"`);
+    expect(stripAnsi(samePort.stderr)).toContain(`Port ${port} is already used by mock server "orders-api" (bru mock run, pid `);
   }, TEST_TIMEOUT);
 
   it('removes the record of a mock whose process died', async () => {

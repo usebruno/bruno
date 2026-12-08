@@ -115,12 +115,12 @@ describe('getMockServerPortError', () => {
 
   it('reports ports held by another process', () => {
     expect(getMockServerPortError({ available: false, reason: 'system' }, 4000))
-      .toBe('Port 4000 is already in use on this system.');
+      .toBe('Port 4000 is already in use by another program.');
   });
 
   it('reports ports held by another mock server', () => {
     expect(getMockServerPortError({ available: false, reason: 'bruno' }, 4000))
-      .toBe('Port 4000 is already used by another mock server in Bruno.');
+      .toBe('Port 4000 is already used by another mock server.');
   });
 });
 

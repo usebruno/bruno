@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  ALL_INTERFACES_HOSTS,
+  LOCALHOST_IPV4,
   mockServer,
   buildRouteMapFromMockResponses,
   invalidateMockServerFile,
@@ -9,7 +11,6 @@ const {
 const { EXIT_STATUS } = require('../../constants');
 const { theme } = require('../../utils/theme');
 const {
-  ALL_INTERFACES_HOSTS,
   createMockCommandError,
   exitWithError,
   formatMockUrl,
@@ -24,7 +25,6 @@ const command = 'run <mock>';
 const desc = 'Start a mock server and log the requests it receives';
 
 const DEFAULT_PORT = 4000;
-const DEFAULT_HOST = '127.0.0.1';
 const REQUEST_LOG_CHANNEL = 'main:mock-server-request-log-batch';
 const WATCH_DEBOUNCE_MS = 150;
 
@@ -44,7 +44,7 @@ const builder = (yargs) => {
     })
     .option('host', {
       type: 'string',
-      default: DEFAULT_HOST,
+      default: LOCALHOST_IPV4,
       description: 'Address to listen on; use 0.0.0.0 to accept connections from other machines or containers'
     })
     .option('workspace-path', {

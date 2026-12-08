@@ -62,7 +62,7 @@ const CloneMockServerModal = ({
             return true;
           }
 
-          return this.createError({ message: `Port ${normalizedPort} is already used by another mock server in Bruno.` });
+          return this.createError({ message: `Port ${normalizedPort} is already used by another mock server.` });
         })
     }),
     onSubmit: async (values, { setFieldError }) => {
