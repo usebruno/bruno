@@ -30,6 +30,7 @@ describe('request-exchange service', () => {
   let filesDir;
   let requestExchanges;
   let singleRequestEntries;
+  let sqlite;
 
   // Opens the exchange and adds its entry in one transaction, as the caller does.
   const open = (request = REQUEST) => {
@@ -56,7 +57,7 @@ describe('request-exchange service', () => {
 
   beforeEach(() => {
     jest.resetModules();
-    const sqlite = require('../sqlite');
+    sqlite = require('../sqlite');
     const { createDatabase } = require('@usebruno/sqlite');
     filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-request-exchange-'));
     database = createDatabase(':memory:', { filesDir, inlineMaxBytes: 64 });
@@ -146,5 +147,14 @@ describe('request-exchange service', () => {
 
     expect(await store({ response: responseWithBody('z'.repeat(256)) })).toBe(false);
     expect(fs.readdirSync(filesDir)).toEqual([]);
+  });
+
+  it('returns false when removing the files of a swept exchange fails', async () => {
+    await send();
+    await clearViews();
+    sqlite.withSecureDelete.mockRejectedValueOnce(new Error('disk I/O error'));
+
+    expect(await store({ response: responseWithBody('z'.repeat(256)) })).toBe(false);
+    expect(console.error).toHaveBeenCalledWith('[request] failed to store exchange', 'req-1', expect.any(Error));
   });
 });
