@@ -2,6 +2,7 @@ const path = require('node:path');
 const { ipcMain } = require('electron');
 const { transientManager } = require('../services/transient');
 const { findCollectionsInFolders } = require('../services/collection-search/find-in-folders');
+const { readImportableFileText } = require('../services/collection-search/importable-files');
 
 const MAX_FOLDERS_PER_SEARCH = 1000;
 const MAX_REQUEST_ID_LENGTH = 100;
@@ -18,6 +19,8 @@ const isFolderPathList = (paths) =>
   && paths.length <= MAX_FOLDERS_PER_SEARCH
   && paths.every((folderPath) => typeof folderPath === 'string' && path.isAbsolute(folderPath));
 
+const isOptionalBoolean = (value) => value === undefined || typeof value === 'boolean';
+
 const abortWhenPageIsGone = (sender, controller) => {
   const abort = () => controller.abort();
   PAGE_GONE_EVENTS.forEach((eventName) => sender.on(eventName, abort));
@@ -25,12 +28,15 @@ const abortWhenPageIsGone = (sender, controller) => {
 };
 
 const findInFolders = async (request, sender) => {
-  const { requestId, paths } = request || {};
+  const { requestId, paths, wholeRepository } = request || {};
   if (!isRequestId(requestId)) {
     throw new Error('A folder search needs a request id');
   }
   if (!isFolderPathList(paths)) {
     throw new Error(`A folder search needs 1 to ${MAX_FOLDERS_PER_SEARCH} absolute folder paths`);
+  }
+  if (!isOptionalBoolean(wholeRepository)) {
+    throw new Error('A folder search option must be true or false');
   }
   if (activeSearches.has(requestId)) {
     throw new Error(`Folder search ${requestId} is already running`);
@@ -42,7 +48,8 @@ const findInFolders = async (request, sender) => {
   try {
     return await findCollectionsInFolders(paths, {
       signal: controller.signal,
-      excludedFolders: [transientManager.getRootDirectory()]
+      excludedFolders: [transientManager.getRootDirectory()],
+      wholeRepository
     });
   } catch (error) {
     if (controller.signal.aborted) {
@@ -60,13 +67,23 @@ const cancelSearch = (request) => {
   activeSearches.get(requestId)?.abort();
 };
 
+const readImportableFile = (request) => {
+  const { path: filePath } = request || {};
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) {
+    throw new Error('Reading an importable file needs an absolute path');
+  }
+  return readImportableFileText(filePath);
+};
+
 const registerCollectionSearchIpc = () => {
   ipcMain.handle('renderer:collection-search:find-in-folders', (event, request) => findInFolders(request, event.sender));
   ipcMain.handle('renderer:collection-search:cancel', (_event, request) => cancelSearch(request));
+  ipcMain.handle('renderer:collection-search:read-importable-file', (_event, request) => readImportableFile(request));
 };
 
 module.exports = {
   findInFolders,
   cancelSearch,
+  readImportableFile,
   registerCollectionSearchIpc
 };

@@ -1,14 +1,17 @@
 import {
+  ElectronApplication,
   Locator,
   Page,
   expect,
   test
 } from '../../playwright';
+import { stubOpenDirectoryDialog } from '../../utils/stubs';
+import { waitForPredicate } from '../../utils/wait';
 import { buildRequestTabsLocators } from '../app-shell/tabs';
-import { buildOpenCollectionPickerLocators } from '../collection/open-collection-picker';
 import { buildToastLocators } from '../app-shell/toast';
 import { buildCodeMirrorLocators } from '../shared-ui/code-editor';
 import { collectionSlug } from '../../../packages/bruno-app/src/utils/collections/collectionSlug';
+import { buildFileModeLocators } from '../shared-ui/file-mode';
 
 export type EmptyStateRequestType = 'http' | 'graphql' | 'grpc' | 'websocket';
 
@@ -24,8 +27,12 @@ export const buildSidebarLocators = (page: Page) => {
   const item = (name: string) => page.locator('.collection-item-name').filter({ hasText: name });
 
   const collectionScope = (name: string) => page.locator(`[data-collection-id="${collectionSlug(name)}"]`);
+  const itemRowIn = (collectionName: string, name: string): Locator =>
+    collectionScope(collectionName).getByTestId('sidebar-collection-item-row').filter({ has: itemByName(name) });
   const folderScope = (folderName: string) => page.locator(`[data-parent-name="${folderName}"]`);
   const inlineCollectionCreatorRoot = () => page.getByTestId('inline-collection-creator');
+  const saveModal = buildFileModeLocators(page).transientSaveModal;
+  const newCollectionItem = () => saveModal.card().locator('.new-collection-item');
 
   return {
     inlineCollectionCreator: {
@@ -48,12 +55,19 @@ export const buildSidebarLocators = (page: Page) => {
     },
     collectionsActionsMenu: () => page.getByTestId('collections-header-actions-menu'),
     closeAllCollectionsButton: () => page.getByTestId('collections-header-actions-menu-close-all'),
+    sortCollectionsMenuItem: () => page.getByTestId('collections-header-actions-menu-sort'),
+    saveAllButton: () => page.getByTestId('collections-header-actions-menu-save-all'),
+    newCollectionButton: () => page.getByTestId('collections-header-new'),
+    openCollectionButton: () => page.getByTestId('collections-header-open'),
+    headerTooltip: (text: string) => page.getByRole('tooltip', { name: text, exact: true }),
     // Shown in place of the collections tree when no collection is open.
     noCollectionsMessage: () => page.getByTestId('collections').getByText('No collections found.', { exact: true }),
     noCollectionsCreateLink: () => page.getByTestId('collections').getByText('Create', { exact: true }),
     noCollectionsOpenLink: () => page.getByTestId('collections').getByText('Open', { exact: true }),
     collectionRow,
     collectionRows: () => page.getByTestId('sidebar-collection-row'),
+    gitRemoteRow: (name: string) =>
+      page.getByTestId('sidebar-git-collection-row').filter({ has: page.getByText(name, { exact: true }) }),
     invalidFilesBadge: (name: string) => collectionRow(name).getByTestId('invalid-files-badge'),
     invalidFilesTooltip: () => page.getByTestId('invalid-files-tooltip'),
     invalidFilesSeeHere: () => page.getByTestId('invalid-files-see-here'),
@@ -63,8 +77,7 @@ export const buildSidebarLocators = (page: Page) => {
     itemByName,
     itemsIn: (collectionName: string, name: string): Locator =>
       collectionScope(collectionName).locator('.item-name').and(page.getByTitle(name, { exact: true })),
-    itemRowIn: (collectionName: string, name: string): Locator =>
-      collectionScope(collectionName).getByTestId('sidebar-collection-item-row').filter({ has: itemByName(name) }),
+    itemRowIn,
     collectionItemNames: (collectionName: string): Locator =>
       collectionScope(collectionName).locator('.item-name'),
     folderItemNames: (collectionName: string, folderName: string): Locator =>
@@ -90,7 +103,11 @@ export const buildSidebarLocators = (page: Page) => {
     },
     requestExamplesToggle: (requestName: string) =>
       page.getByTestId('sidebar-collection-item-row').filter({ hasText: requestName }).getByTestId('request-item-chevron'),
+    requestExamplesToggleIn: (collectionName: string, requestName: string): Locator =>
+      itemRowIn(collectionName, requestName).getByTestId('request-item-chevron'),
     example: (name: string) => page.getByTestId('sidebar-response-example-item').filter({ hasText: name }),
+    exampleIn: (collectionName: string, exampleName: string): Locator =>
+      collectionScope(collectionName).getByTestId('sidebar-response-example-item').filter({ has: page.getByText(exampleName, { exact: true }) }),
     collectionScope,
     collectionScopeByUid: (collectionUid: string) => page.locator(`[data-collection-uid="${collectionUid}"]`),
     folderScope,
@@ -100,10 +117,12 @@ export const buildSidebarLocators = (page: Page) => {
       return this.collectionScope(collectionName).locator('.item-name').and(page.getByTitle(itemName, { exact: true }));
     },
     dragHandle: () => page.getByTestId('sidebar-drag-handle'),
+    dragHandleTooltip: () => page.getByTestId('sidebar-drag-handle-tooltip-title'),
     toggleSidebarButton: () => page.getByTestId('toggle-sidebar-button'),
     sidebarContainer: () => page.getByTestId('sidebar'),
     searchToggle: () => page.getByTestId('sidebar-search-toggle'),
     searchInput: () => page.getByTestId('sidebar-search-input'),
+    searchMatchCount: () => page.getByTestId('sidebar-search-match-count'),
     searchClear: () => page.getByTestId('sidebar-search-clear-icon'),
 
     // Modals opened from a sidebar row's "..." menu.
@@ -135,7 +154,14 @@ export const buildSidebarLocators = (page: Page) => {
 
     saveRequestModal: {
       modal: (): Locator => page.locator('.bruno-modal-card').filter({ hasText: 'Save Request' }),
-      nameInput: (): Locator => page.locator('#request-name')
+      nameInput: (): Locator => page.locator('#request-name'),
+      root: saveModal.card,
+      emptyState: (): Locator => saveModal.card().getByText('No Collections Yet'),
+      newCollectionButton: (): Locator => saveModal.card().getByRole('button', { name: 'New collection' }),
+      collectionNameInput: (): Locator => newCollectionItem().getByPlaceholder('Enter collection name'),
+      locationInput: (): Locator => newCollectionItem().getByPlaceholder('Select location'),
+      browseButton: (): Locator => newCollectionItem().getByRole('button', { name: 'Browse' }),
+      createCollectionButton: (): Locator => newCollectionItem().getByRole('button', { name: 'Create', exact: true })
     },
 
     filesystemName: {
@@ -221,6 +247,93 @@ export const ignoreFolder = async (page: Page, collectionName: string, folderNam
 export const MIN_SIDEBAR_WIDTH = 220;
 export const MAX_SIDEBAR_WIDTH = 600;
 
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'bruno.sidebarCollapsed';
+
+// Grab the left edge because the main pane overlaps the handle.
+const HANDLE_EDGE_POSITION = { x: 1, y: 10 };
+
+/** Get the sidebar width in pixels (0 when collapsed). */
+export const getSidebarWidth = async (page: Page): Promise<number> => {
+  return buildSidebarLocators(page).sidebarContainer().evaluate((node: HTMLElement) => node.offsetWidth);
+};
+
+/** Get the saved collapsed state ('true', 'false', or null). */
+export const getStoredSidebarState = async (page: Page): Promise<string | null> => {
+  return page.evaluate((key) => window.localStorage.getItem(key), SIDEBAR_COLLAPSED_STORAGE_KEY);
+};
+
+/** Expand the sidebar if collapsed and wait for it to finish opening. */
+export const expandSidebar = async (page: Page) => {
+  await test.step('Expand sidebar', async () => {
+    if ((await getSidebarWidth(page)) === 0) {
+      await buildSidebarLocators(page).toggleSidebarButton().click();
+    }
+
+    // Wait for the sidebar animation to finish so we get its final width.
+    await page.waitForFunction(async () => {
+      const node = document.querySelector('[data-testid="sidebar"]') as HTMLElement | null;
+      if (!node) return false;
+
+      const readWidth = () => node.getBoundingClientRect().width;
+      const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+      const first = readWidth();
+      if (first === 0) return false;
+
+      await nextFrame();
+      const second = readWidth();
+      await nextFrame();
+      const third = readWidth();
+
+      return first === second && second === third;
+    });
+  });
+};
+
+/** Drag the sidebar handle to a horizontal screen position. */
+export const dragSidebarTo = async (page: Page, x: number) => {
+  await test.step(`Drag sidebar to x=${x}`, async () => {
+    const handle = buildSidebarLocators(page).dragHandle();
+    await handle.waitFor({ state: 'visible' });
+
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('Sidebar drag handle has no bounding box');
+
+    const y = box.y + box.height / 2;
+
+    await page.mouse.move(box.x + HANDLE_EDGE_POSITION.x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 5 });
+    await page.mouse.up();
+  });
+};
+
+/** Move the handle by dx pixels to test small pointer movements. */
+export const dragSidebarBy = async (page: Page, dx: number) => {
+  await test.step(`Move sidebar handle by ${dx}px`, async () => {
+    const handle = buildSidebarLocators(page).dragHandle();
+    await handle.waitFor({ state: 'visible' });
+
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('Sidebar drag handle has no bounding box');
+
+    const y = box.y + box.height / 2;
+    const startX = box.x + HANDLE_EDGE_POSITION.x;
+
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    await page.mouse.move(startX + dx, y);
+    await page.mouse.up();
+  });
+};
+
+/** Hover over the sidebar resize handle. */
+export const hoverSidebarHandle = async (page: Page) => {
+  await test.step('Hover sidebar handle', async () => {
+    await buildSidebarLocators(page).dragHandle().hover({ position: HANDLE_EDGE_POSITION });
+  });
+};
+
 /**
  * Drags the sidebar's edge until the sidebar is `width` wide, and waits until the layout has
  * settled at that width. The sidebar ignores drags of under 3px, so `width` must be at least that
@@ -231,16 +344,8 @@ export const MAX_SIDEBAR_WIDTH = 600;
  */
 export const dragSidebarToWidth = async (page: Page, width: number) => {
   const locators = buildSidebarLocators(page);
-  const handleBox = await locators.dragHandle().boundingBox();
-  expect(handleBox).not.toBeNull();
-
-  // The main pane overlaps the handle's right side, so grab it at its left edge.
-  const y = handleBox!.y + handleBox!.height / 2;
-  await page.mouse.move(handleBox!.x + 1, y);
-  await page.mouse.down();
   // The sidebar sets its width to the pointer's x plus 2px.
-  await page.mouse.move(width - 2, y, { steps: 5 });
-  await page.mouse.up();
+  await dragSidebarTo(page, width - 2);
 
   await expect.poll(() => locators.sidebarContainer().evaluate((node: HTMLElement) => node.offsetWidth)).toBe(width);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -259,8 +364,7 @@ export const buildFolderLocators = (page: Page) => ({
 const buildLocators = (page: Page) => ({
   sidebar: buildSidebarLocators(page),
   folder: buildFolderLocators(page),
-  tabs: buildRequestTabsLocators(page),
-  openCollectionPicker: buildOpenCollectionPickerLocators(page)
+  tabs: buildRequestTabsLocators(page)
 });
 
 /**
@@ -268,7 +372,7 @@ const buildLocators = (page: Page) => ({
  * @param page - The page object
  * @returns void
  */
-export const clickEmptySidebarSpace = async (page) => {
+export const clickEmptySidebarSpace = async (page: Page) => {
   const locators = buildLocators(page);
   if (!(await locators.sidebar.collectionsContainer().isVisible())) return;
   const listBox = await locators.sidebar.collectionsContainer().boundingBox();
@@ -276,6 +380,45 @@ export const clickEmptySidebarSpace = async (page) => {
     throw new Error('collectionsContainer boundingBox is null');
   }
   await page.mouse.click(listBox.x + 10, listBox.y + listBox.height - 10);
+};
+
+/**
+ * Opens the Collections header "more actions" menu.
+ * @param page - The page object
+ * @returns void
+ */
+export const openCollectionsMenu = async (page: Page) => {
+  await test.step('Open the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await sidebar.collectionsActionsMenu().click();
+    await sidebar.saveAllButton().waitFor({ state: 'visible' });
+  });
+};
+
+/**
+ * Closes the Collections header "more actions" menu.
+ * @param page - The page object
+ * @returns void
+ */
+export const closeCollectionsMenu = async (page: Page) => {
+  await test.step('Close the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await sidebar.collectionsActionsMenu().click();
+    await sidebar.saveAllButton().waitFor({ state: 'hidden' });
+  });
+};
+
+/**
+ * Clicks "Save all" in the Collections header menu once it is enabled.
+ * @param page - The page object
+ * @returns void
+ */
+export const saveAllFromCollectionsMenu = async (page: Page) => {
+  await test.step('Save all from the Collections menu', async () => {
+    const sidebar = buildSidebarLocators(page);
+    await openCollectionsMenu(page);
+    await sidebar.saveAllButton().click();
+  });
 };
 
 // sidebar is virtualized, opening a request lower in the list scrolls the collection header
@@ -287,9 +430,31 @@ export const revealCollectionsTop = async (page: Page) => {
   await scroller.evaluate((el) => el.scrollTo({ top: 0 }));
 };
 
-export const toggleOpenCollectionItem = async (page: Page, name: string) => {
-  await test.step(`Toggle open collection checkbox for "${name}"`, async () => {
-    await buildLocators(page).openCollectionPicker.itemCheckbox(name).click();
+export const createCollectionInSaveModal = async (
+  page: Page,
+  app: ElectronApplication,
+  collectionName: string,
+  collectionLocation: string
+) => {
+  await test.step(`Create collection "${collectionName}" from the save modal`, async () => {
+    const { saveRequestModal } = buildSidebarLocators(page);
+
+    await saveRequestModal.newCollectionButton().click();
+    await saveRequestModal.collectionNameInput().fill(collectionName);
+
+    await stubOpenDirectoryDialog(app, [collectionLocation]);
+    await saveRequestModal.browseButton().click();
+    const locationSet = await waitForPredicate(
+      async () => (await saveRequestModal.locationInput().inputValue()) === collectionLocation,
+      { tries: 20 }
+    );
+    if (!locationSet) {
+      throw new Error(`Save modal location was not set to "${collectionLocation}"`);
+    }
+
+    await saveRequestModal.createCollectionButton().click();
+    // The form closes once the collection is created
+    await saveRequestModal.createCollectionButton().waitFor({ state: 'hidden' });
   });
 };
 
@@ -301,6 +466,15 @@ export const expandFolder = async (page: Page, folderName: string) => {
   await test.step(`Expand folder "${folderName}"`, async () => {
     const locators = buildLocators(page);
     const chevron = locators.folder.chevron(folderName);
+    await chevron.waitFor({ state: 'visible', timeout: 5000 });
+    const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
+    if (!isExpanded) await chevron.click();
+  });
+};
+
+export const expandFolderIn = async (page: Page, collectionName: string, folderName: string) => {
+  await test.step(`Expand folder "${folderName}" in "${collectionName}"`, async () => {
+    const chevron = buildSidebarLocators(page).itemRowIn(collectionName, folderName).getByTestId('folder-chevron');
     await chevron.waitFor({ state: 'visible', timeout: 5000 });
     const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
     if (!isExpanded) await chevron.click();
@@ -328,6 +502,60 @@ export const expandCollection = async (page: Page, collectionName: string) => {
     await chevron.waitFor({ state: 'visible', timeout: 5000 });
     const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
     if (!isExpanded) await chevron.click();
+  });
+};
+
+export type CollectionSortOrder = 'default' | 'alphabetical' | 'reverseAlphabetical';
+
+// The sort item's label names the order a click switches to, so it identifies the current order.
+const SORT_LABEL_WHEN_CURRENT: Record<CollectionSortOrder, string> = {
+  default: 'Sort A-Z',
+  alphabetical: 'Sort Z-A',
+  reverseAlphabetical: 'Clear sort'
+};
+
+export const setCollectionSortOrder = async (page: Page, order: CollectionSortOrder) => {
+  await test.step(`Set collection sort order to "${order}"`, async () => {
+    const { sidebar } = buildLocators(page);
+    const sortItem = sidebar.sortCollectionsMenuItem();
+    const targetLabel = SORT_LABEL_WHEN_CURRENT[order];
+
+    // Three orders in the cycle, so any of them is at most two clicks away.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await sidebar.collectionsActionsMenu().click();
+      await sortItem.waitFor({ state: 'visible' });
+      const label = (await sortItem.innerText()).trim();
+      if (label === targetLabel) {
+        // The trigger toggles the menu, so a second click closes it without changing anything.
+        await sidebar.collectionsActionsMenu().click();
+        await sortItem.waitFor({ state: 'hidden' });
+        return;
+      }
+      await sortItem.click();
+      await sortItem.waitFor({ state: 'hidden' });
+    }
+  });
+};
+
+export const openSidebarSearch = async (page: Page) => {
+  await test.step('Open sidebar search', async () => {
+    const { sidebar } = buildLocators(page);
+    if (!(await sidebar.searchInput().isVisible())) {
+      await sidebar.searchToggle().click();
+    }
+    await sidebar.searchInput().waitFor({ state: 'visible' });
+  });
+};
+
+export const closeSidebarSearch = async (page: Page) => {
+  await test.step('Close sidebar search', async () => {
+    const { sidebar } = buildLocators(page);
+    if (!(await sidebar.searchInput().isVisible())) {
+      return;
+    }
+    await sidebar.searchInput().fill('');
+    await sidebar.searchToggle().click();
+    await sidebar.searchInput().waitFor({ state: 'hidden' });
   });
 };
 
@@ -417,6 +645,15 @@ export const toggleRequestExamples = async (page: Page, requestName: string, exp
   });
 };
 
+export const toggleRequestExamplesIn = async (page: Page, collectionName: string, requestName: string, expand: boolean) => {
+  await test.step(`${expand ? 'Expand' : 'Collapse'} examples of request "${requestName}" in "${collectionName}"`, async () => {
+    const chevron = buildSidebarLocators(page).requestExamplesToggleIn(collectionName, requestName);
+    await chevron.waitFor({ state: 'visible', timeout: 5000 });
+    const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
+    if (isExpanded !== expand) await chevron.click();
+  });
+};
+
 export const openExampleFromSidebar = async (page: Page, requestName: string, exampleName: string, index: number = 0) => {
   const requestRow = page.locator('.collection-item-name').filter({ hasText: requestName }).first();
   const requestBranch = page.locator(`[data-parent-name="${requestName}"]`);
@@ -480,3 +717,30 @@ export const openRequestInFolder = async (page: Page, folderName: string, reques
     await requestRow.click();
   });
 };
+
+/**
+ * Clears the sidebar search index and waits until it is empty, so a search test starts from a
+ * known state.
+ */
+export const getSearchIndexSize = (page: Page) =>
+  page.evaluate(() => window.ipcRenderer.invoke('datastore:search-index:search_index_size'));
+
+export const clearSearchIndex = async (page: Page) => {
+  await test.step('Clear the search index', async () => {
+    await page.evaluate(() => window.ipcRenderer.invoke('datastore:search-index:search_index_clear'));
+    await expect.poll(() => getSearchIndexSize(page)).toBe(0);
+  });
+};
+
+/**
+ * Resolves once the named collection's row shows its loading spinner. Start it before the action
+ * that triggers the mount: a large mount can block the main process, and with it every Playwright
+ * command, until the mount is done — so the spinner is watched for inside the page instead.
+ */
+export const waitForCollectionSpinner = (page: Page, name: string, timeout?: number) =>
+  page.waitForFunction(
+    (collectionName) => [...document.querySelectorAll('[data-testid="sidebar-collection-row"]')]
+      .some((row) => row.textContent?.includes(collectionName) && row.querySelector('.animate-spin')),
+    name,
+    { timeout }
+  );

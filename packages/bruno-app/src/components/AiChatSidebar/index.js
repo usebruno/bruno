@@ -23,7 +23,6 @@ import { focusTab } from 'providers/ReduxStore/slices/tabs';
 import {
   closeAiSidebar,
   popOutAiChat,
-  dockAiChat,
   sendAiMessage,
   stopAiStream,
   setChatBinding,
@@ -48,7 +47,7 @@ import {
   updateCollectionTests,
   updateCollectionDocs
 } from 'providers/ReduxStore/slices/collections';
-import { updateIsDragging } from 'providers/ReduxStore/slices/app';
+import { showAiSidebar, updateIsDragging } from 'providers/ReduxStore/slices/app';
 import { findItemInCollection, findItemInCollectionByPathname, isItemAFolder, isItemARequest } from 'utils/collections';
 import { buildAiVariablesPayload, buildAiRequestsPayload, formatCopilotMultiplier, getAiStatus } from 'utils/ai';
 
@@ -560,7 +559,8 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
 
     try {
-      await dispatch(sendAiMessage(activeTabUid, text, allContent, requestContext, selectedModel, contentType, aiVariables, appEnabled, aiRequests));
+      const modelFormat = selectedModelEntry?.apiFormat || null;
+      await dispatch(sendAiMessage(activeTabUid, text, allContent, requestContext, selectedModel, modelFormat, contentType, aiVariables, appEnabled, aiRequests));
       setProcessingStage('applying');
       setTimeout(() => setProcessingStage(null), 500);
     } catch (err) {
@@ -659,7 +659,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   };
 
   const handleClose = () => dispatch(closeAiSidebar());
-  const handleTogglePopout = () => dispatch(isPopout ? dockAiChat() : popOutAiChat());
+  const handleTogglePopout = () => dispatch(isPopout ? showAiSidebar() : popOutAiChat());
   const handleSwitchChat = (tabUid) => dispatch(focusTab({ uid: tabUid }));
 
   const handleSuggestionClick = (suggestion) => {
@@ -672,10 +672,16 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     try { localStorage.setItem(SELECTED_MODEL_LS_KEY, modelId); } catch {}
   };
 
-  const selectedModelLabel = useMemo(() => {
-    if (selectedModel === AUTO_MODEL_ID) return 'Auto';
-    return availableModels.find((m) => m.id === selectedModel)?.label || 'Auto';
+  const selectedModelEntry = useMemo(() => {
+    if (selectedModel === AUTO_MODEL_ID) return null;
+    return availableModels.find((m) => m.id === selectedModel) || null;
   }, [availableModels, selectedModel]);
+
+  const selectedModelLabel = useMemo(() => {
+    if (!selectedModelEntry) return 'Auto';
+    const suffix = selectedModelEntry.apiFormat === 'responses' ? ' · Responses API' : '';
+    return `${selectedModelEntry.label}${suffix}`;
+  }, [selectedModelEntry]);
 
   const ModelSelectorTrigger = forwardRef((props, ref) => (
     <div ref={ref} className="model-btn" {...props}>
@@ -696,7 +702,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
       const usage = formatCopilotMultiplier(model.multiplier);
       groups.get(providerId).options.push({
         id: model.id,
-        label: usage ? `${model.label} · ${usage}` : model.label,
+        label: [model.label, model.apiFormat === 'responses' ? 'Responses API' : null, usage].filter(Boolean).join(' · '),
         onClick: () => handleModelSelect(model.id)
       });
     }
@@ -885,10 +891,16 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
       )}
       <div className="ai-sidebar">
         <div className="ai-sidebar-header">
-          <div className="header-left">
-            <IconSparkles size={18} className="header-icon" />
+          <span className="header-title">AI Assistant</span>
+          <button className="icon-btn close-btn" onClick={handleClose} title="Close">
+            <IconX size={14} />
+          </button>
+        </div>
+
+        <div className="ai-sidebar-toolbar">
+          <div className="toolbar-left">
             <span className={`header-method method-${(requestMethod || 'get').toLowerCase()}`}>{requestMethod}</span>
-            <span className="header-title">{requestName}</span>
+            <span className="header-request-name">{requestName}</span>
             {chatsWithMessages.length > 1 && (
               <MenuDropdown
                 items={chatsWithMessages.map((chat) => ({
@@ -905,7 +917,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
               </MenuDropdown>
             )}
           </div>
-          <div className="header-actions">
+          <div className="toolbar-actions">
             <button
               className="icon-btn"
               onClick={handleNewChat}
@@ -940,9 +952,6 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
               data-testid="ai-popout-toggle"
             >
               {isPopout ? <IconLayoutSidebarRightExpand size={14} /> : <IconExternalLink size={14} />}
-            </button>
-            <button className="icon-btn close-btn" onClick={handleClose} title="Close">
-              <IconX size={14} />
             </button>
           </div>
         </div>
