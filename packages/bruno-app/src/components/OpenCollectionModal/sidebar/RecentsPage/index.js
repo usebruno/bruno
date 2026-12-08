@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 import { IconAlertTriangle, IconHistory } from '@tabler/icons';
 import Button from 'ui/Button';
 import {
@@ -9,23 +9,21 @@ import {
   openCollectionsFromModal,
   switchToCollection
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { selectHomePath, selectOpenCollections } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { selectHomePath, selectOpenCollectionPathKeys } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import ChooseFolderHint from '../../components/ChooseFolderHint';
 import CollectionList from '../../components/CollectionList';
 import EmptyState from '../../components/EmptyState';
-import { describeLastUse } from '../../utils/relative-time';
-import { isSameOpenCollections, mergeRecentsWithOpenCollections } from './utils';
+import { formatRelativeTime } from '../../utils/relative-time';
+
+const getLastActionTime = (recent) => formatRelativeTime(recent.updatedAt);
 
 const RecentsPage = () => {
   const dispatch = useDispatch();
   const { status, items, error } = useSelector((state) => state.openCollectionModal.recents);
-  const openCollections = useSelector(selectOpenCollections, isSameOpenCollections);
+  const openPathKeyList = useSelector(selectOpenCollectionPathKeys, shallowEqual);
+  const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
   const homePath = useSelector(selectHomePath);
-  const { rows, openPathKeys, unrecordedOpenPathKeys } = useMemo(
-    () => mergeRecentsWithOpenCollections(items, openCollections),
-    [items, openCollections]
-  );
 
   const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
 
@@ -85,11 +83,10 @@ const RecentsPage = () => {
 
   return (
     <CollectionList
-      collections={rows}
+      collections={items}
       openPathKeys={openPathKeys}
       homePath={homePath}
-      hiddenPathKeys={unrecordedOpenPathKeys}
-      getMeta={describeLastUse}
+      getMeta={getLastActionTime}
       noMatchText="Recents only lists collections you have opened before. If it lives somewhere else, choose its folder."
       testIdPrefix="recents"
       showChooseFolderNextToSearch={false}

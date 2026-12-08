@@ -51,7 +51,7 @@ const writeInTransaction = (action, change) => {
 const list = () => getStatements().execute('list_recent_collections', { max_rows: MAX_RECENT_COLLECTIONS });
 
 // Records that the given collections were opened or closed, putting them on top in the order given.
-const recordEvent = (collections, lastEvent) => writeInTransaction('recordEvent', (statements) => {
+const record = (collections) => writeInTransaction('record', (statements) => {
   const uniqueEntries = new Map();
   collections.forEach((collection) => {
     const entry = toPathAndId(collection.path);
@@ -67,8 +67,7 @@ const recordEvent = (collections, lastEvent) => writeInTransaction('recordEvent'
       path: entry.path,
       name: entry.name,
       folder_name: getPathApi().basename(entry.path) || entry.path,
-      updated_at: firstEntryTime - index,
-      last_event: lastEvent
+      updated_at: firstEntryTime - index
     });
   });
   statements.execute('delete_recent_collections_over_limit', { max_rows: MAX_RECENT_COLLECTIONS });
@@ -109,7 +108,7 @@ const updateName = (collectionPath, name) => writeInTransaction('updateName', (s
 
 module.exports = {
   list,
-  recordEvent,
+  record,
   remove,
   updatePath,
   updateName

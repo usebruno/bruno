@@ -338,8 +338,7 @@ describe('IPC collection handlers', () => {
         [
           { path: path.join(collectionLocation, 'Orders API - 1'), name: 'Orders API - 1' },
           { path: path.join(collectionLocation, 'Postman Collection'), name: 'Postman Collection' }
-        ],
-        'opened'
+        ]
       ]]);
     });
 
@@ -457,7 +456,7 @@ describe('IPC collection handlers', () => {
         failed: [{ path: folderWithoutCollection, error: 'The collection is not valid (neither bruno.json nor opencollection.yml found)' }],
         invalid: [deletedFolder]
       });
-      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: ordersCollection, name: 'Orders API' }], 'opened');
+      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: ordersCollection, name: 'Orders API' }]);
       expect(removeGoneRecentCollections).toHaveBeenCalledWith([deletedFolder, folderWithoutCollection]);
     });
 
@@ -476,7 +475,7 @@ describe('IPC collection handlers', () => {
 
       await openMultipleCollectionsHandler({}, [ordersCollection], { recordRecent: true });
 
-      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: ordersCollection, name: 'Orders API' }], 'opened');
+      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: ordersCollection, name: 'Orders API' }]);
     });
 
     it.each([
@@ -567,7 +566,7 @@ describe('IPC collection handlers', () => {
     it('records a collection it creates', async () => {
       await ipcMain._getHandler('renderer:create-collection')({}, 'Orders API', 'orders', collectionsFolder, { format: 'bru' });
 
-      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: path.join(collectionsFolder, 'orders'), name: 'Orders API' }], 'opened');
+      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: path.join(collectionsFolder, 'orders'), name: 'Orders API' }]);
     });
 
     it('records a collection it clones under the new name', async () => {
@@ -575,7 +574,7 @@ describe('IPC collection handlers', () => {
 
       await ipcMain._getHandler('renderer:clone-collection')({}, 'Orders API copy', 'orders copy', collectionsFolder, ordersCollection);
 
-      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: path.join(collectionsFolder, 'orders copy'), name: 'Orders API copy' }], 'opened');
+      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: path.join(collectionsFolder, 'orders copy'), name: 'Orders API copy' }]);
     });
 
     it('records a collection it imports from a ZIP file', async () => {
@@ -586,7 +585,7 @@ describe('IPC collection handlers', () => {
 
       await ipcMain._getHandler('renderer:import-collection-zip')({}, zipPath, collectionsFolder);
 
-      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: path.join(collectionsFolder, 'Orders API'), name: 'Orders API' }], 'opened');
+      expect(recordRecentCollections).toHaveBeenCalledWith([{ path: path.join(collectionsFolder, 'Orders API'), name: 'Orders API' }]);
     });
 
     it('renames the row of a collection it renames', async () => {

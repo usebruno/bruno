@@ -15,7 +15,6 @@ import BusyOverlay from '../../components/BusyOverlay';
 import CollectionList from '../../components/CollectionList';
 import DropZone from '../../components/DropZone';
 import EmptyState from '../../components/EmptyState';
-import { putOpenCollectionsLast } from '../../utils/collection-order';
 import { focusWhenFocusIsLost } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
 
@@ -29,8 +28,8 @@ const ChooseFolderPage = () => {
   const homePath = useSelector(selectHomePath);
   const chooseFolderShortcut = useKeybindingDisplayText()('openCollection');
   const foundCollections = useMemo(
-    () => (result?.type === 'list' ? putOpenCollectionsLast([...result.collections].sort(byPath), openPathKeys) : []),
-    [result, openPathKeys]
+    () => (result?.type === 'list' ? [...result.collections].sort(byPath) : []),
+    [result]
   );
 
   const pickFolders = () => dispatch(pickCollectionFolders());
@@ -74,7 +73,6 @@ const ChooseFolderPage = () => {
         collections={foundCollections}
         openPathKeys={openPathKeys}
         homePath={homePath}
-        hiddenPathKeys={openPathKeys}
         initialSelectedPaths={result.preselect}
         searchPlaceholder={`Search ${countOf(foundCollections.length, 'collection')}`}
         autoFocusSearch={false}

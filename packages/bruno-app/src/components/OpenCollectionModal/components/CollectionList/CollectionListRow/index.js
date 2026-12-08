@@ -41,7 +41,7 @@ const CollectionListRow = ({
       onToggle(event);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      onOpen();
+      openOrSwitch();
     }
   };
 
@@ -53,9 +53,9 @@ const CollectionListRow = ({
   return (
     <StyledWrapper
       ref={rowRef}
-      className={classnames('collection-list-row', { 'is-open': isOpen, 'is-selecting': isSelecting })}
+      className={classnames('collection-list-row', { 'is-selecting': isSelecting })}
       onMouseDown={keepTextUnselectedOnShiftClick}
-      onClick={isOpen ? undefined : onToggle}
+      onClick={onToggle}
       onKeyDown={handleKeyDown}
       data-testid={`${testIdPrefix}-row`}
     >
@@ -63,11 +63,9 @@ const CollectionListRow = ({
         <span className="collection-list-row-icon" aria-hidden="true">
           <IconBox size={15} strokeWidth={1.75} />
         </span>
-        {!isOpen && (
-          <span className="collection-list-row-checkbox">
-            <Checkbox checked={isSelected} onChange={() => {}} ariaLabel={`Select ${collection.name}`} />
-          </span>
-        )}
+        <span className="collection-list-row-checkbox">
+          <Checkbox checked={isSelected} onChange={() => {}} ariaLabel={`Select ${collection.name}`} />
+        </span>
       </span>
       <span className="collection-list-row-main">
         <span className="collection-list-row-name" title={collection.name} data-testid={`${testIdPrefix}-row-name`}>
@@ -84,10 +82,10 @@ const CollectionListRow = ({
           color="secondary"
           className="collection-list-row-action"
           onClick={pressAction}
-          aria-label={isOpen ? `Switch to ${collection.name}` : `Open ${collection.name}`}
+          aria-label={`Open ${collection.name}`}
           data-testid={isOpen ? `${testIdPrefix}-row-switch` : `${testIdPrefix}-row-open`}
         >
-          {isOpen ? 'Switch' : 'Open'}
+          Open
         </Button>
       </span>
     </StyledWrapper>

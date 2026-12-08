@@ -33,7 +33,6 @@ erDiagram
     TEXT path "NOT NULL"
     TEXT name "NOT NULL"
     INTEGER updated_at "NOT NULL"
-    TEXT last_event "NOT NULL"
   }
   request_exchanges {
     TEXT request_uid PK
@@ -119,7 +118,6 @@ erDiagram
 | `path` | TEXT | yes |  |  |
 | `name` | TEXT | yes |  |  |
 | `updated_at` | INTEGER | yes |  |  |
-| `last_event` | TEXT | yes |  |  |
 
 **Indexes**
 

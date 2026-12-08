@@ -45,7 +45,7 @@ const notifyIfChanged = (hasChanged) => {
 
 // Only opens the user starts are recorded, so each such open path calls this itself.
 // Opens Bruno makes on its own are left out on purpose: restoring the last session, loading a workspace and the onboarding sample.
-const recordRecentCollections = (collections, lastEvent) => notifyIfChanged(recentCollections.recordEvent(collections, lastEvent));
+const recordRecentCollections = (collections) => notifyIfChanged(recentCollections.record(collections));
 
 // Removes the given folders from Recents.
 const removeRecentCollections = (paths) => notifyIfChanged(recentCollections.remove(paths));
@@ -60,7 +60,7 @@ const updateRecentCollectionName = (collectionPath, name) => notifyIfChanged(rec
 const recordRecentCollectionClose = async (collectionPath, name) => {
   const collectionStats = await fs.lstat(collectionPath).catch(() => null);
   if (!collectionStats?.isSymbolicLink()) {
-    recordRecentCollections([{ path: collectionPath, name }], 'closed');
+    recordRecentCollections([{ path: collectionPath, name }]);
   }
 };
 
@@ -184,7 +184,7 @@ const openCollectionFromRecentMenu = async (win, watcher, collectionPath) => {
   if (!result.opened) {
     await removeGoneRecentCollections([collectionPath]);
   } else if (isDirectory(collectionPath)) {
-    recordRecentCollections([{ path: collectionPath, name: result.name }], 'opened');
+    recordRecentCollections([{ path: collectionPath, name: result.name }]);
   }
 };
 

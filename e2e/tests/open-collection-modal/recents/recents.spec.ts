@@ -16,8 +16,7 @@ const ALPHA = 'Recent Alpha';
 const BETA = 'Recent Beta';
 const GAMMA = 'Recent Gamma';
 const NO_MATCH_QUERY = 'no-such-collection';
-const CLOSED_RECENTLY = /^Closed (just now|\d+m ago)$/;
-const OPENED_RECENTLY = /^Opened (just now|\d+m ago)$/;
+const RECENTLY = /^(just now|\d+m ago)$/;
 
 const recordRecentsHistory = async (page: Page, app: ElectronApplication, root: string) => {
   await test.step('Open Recent Beta and Recent Gamma, close Recent Beta, open Recent Alpha, then close Recent Gamma', async () => {
@@ -117,21 +116,21 @@ test.describe('Recents', () => {
       });
     });
 
-    test('marks each collection as closed or open', async () => {
+    test('says when each collection was closed or opened', async () => {
       const recents = buildRecentsLocators(page);
 
       await showOpenCollectionModal(page, 'recents');
 
       await test.step('Verify the closed collections say when they were closed and offer Open', async () => {
-        await expect(recents.rowMeta(GAMMA)).toHaveText(CLOSED_RECENTLY);
+        await expect(recents.rowMeta(GAMMA)).toHaveText(RECENTLY);
         await expect(recents.rowOpenButton(GAMMA)).toHaveText('Open');
-        await expect(recents.rowMeta(BETA)).toHaveText(CLOSED_RECENTLY);
+        await expect(recents.rowMeta(BETA)).toHaveText(RECENTLY);
         await expect(recents.rowOpenButton(BETA)).toHaveText('Open');
       });
 
-      await test.step('Verify the open collection says when it was opened and offers Switch', async () => {
-        await expect(recents.rowMeta(ALPHA)).toHaveText(OPENED_RECENTLY);
-        await expect(recents.rowSwitchButton(ALPHA)).toHaveText('Switch');
+      await test.step('Verify the open collection says when it was opened and offers Open', async () => {
+        await expect(recents.rowMeta(ALPHA)).toHaveText(RECENTLY);
+        await expect(recents.rowSwitchButton(ALPHA)).toHaveText('Open');
       });
     });
 
@@ -284,9 +283,9 @@ test.describe('Recents', () => {
 
       await showOpenCollectionModal(page, 'recents');
 
-      await test.step('Verify Recent Beta says it was opened and offers Switch', async () => {
-        await expect(recents.rowMeta(BETA)).toHaveText(OPENED_RECENTLY);
-        await expect(recents.rowSwitchButton(BETA)).toHaveText('Switch');
+      await test.step('Verify Recent Beta says when it was opened and offers Open', async () => {
+        await expect(recents.rowMeta(BETA)).toHaveText(RECENTLY);
+        await expect(recents.rowSwitchButton(BETA)).toHaveText('Open');
       });
     });
 

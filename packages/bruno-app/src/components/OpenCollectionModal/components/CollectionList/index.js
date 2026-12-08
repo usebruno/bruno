@@ -31,22 +31,10 @@ const Scroller = ({ tabIndex, context, ...props }) => <div {...props} />;
 
 const ListEmpty = ({ context }) => context.empty;
 
-const ListFooter = ({ context }) => context.footer;
-
-const NO_PATH_KEYS = new Set();
-
-const describeHiddenCollections = (hiddenCount, showHidden) => {
-  if (showHidden) {
-    return 'Showing collections already open in this workspace.';
-  }
-  return `${countOf(hiddenCount, 'collection')} already open in this workspace ${hiddenCount === 1 ? 'isn’t' : 'aren’t'} shown.`;
-};
-
 const CollectionList = ({
   collections,
   openPathKeys,
   homePath = null,
-  hiddenPathKeys = NO_PATH_KEYS,
   initialSelectedPaths = [],
   getMeta = () => null,
   searchPlaceholder = 'Search collections',
@@ -64,7 +52,6 @@ const CollectionList = ({
 }) => {
   const [searchText, setSearchText] = useState('');
   const [selectedKeys, setSelectedKeys] = useState(() => new Set(initialSelectedPaths.map(toPathKey)));
-  const [showHidden, setShowHidden] = useState(false);
   const searchInput = useRef(null);
   const virtuoso = useRef(null);
   const rowsElement = useRef(null);
@@ -74,20 +61,11 @@ const CollectionList = ({
     (collection) => openPathKeys.size > 0 && openPathKeys.has(toRowPathKey(collection)),
     [openPathKeys]
   );
-  const isHidden = useCallback((collection) => hiddenPathKeys.has(toRowPathKey(collection)), [hiddenPathKeys]);
   const query = searchText.trim().toLowerCase();
 
-  const matches = useMemo(
+  const rows = useMemo(
     () => (query ? collections.filter((collection) => matchesSearch(collection, query, homePath)) : collections),
     [collections, query, homePath]
-  );
-  const hiddenCount = useMemo(
-    () => (hiddenPathKeys.size > 0 ? matches.filter(isHidden).length : 0),
-    [matches, hiddenPathKeys, isHidden]
-  );
-  const rows = useMemo(
-    () => (showHidden || hiddenCount === 0 ? matches : matches.filter((collection) => !isHidden(collection))),
-    [matches, showHidden, hiddenCount, isHidden]
   );
   const hasNoMatch = query !== '' && rows.length === 0;
 
@@ -96,13 +74,13 @@ const CollectionList = ({
       return [];
     }
     return collections
-      .filter((collection) => selectedKeys.has(toRowPathKey(collection)) && !isOpen(collection))
+      .filter((collection) => selectedKeys.has(toRowPathKey(collection)))
       .map((collection) => collection.path);
-  }, [collections, selectedKeys, isOpen]);
+  }, [collections, selectedKeys]);
 
   const selectableRowKeys = useMemo(
-    () => (showSelectAll ? rows.filter((row) => !isOpen(row)).map(toRowPathKey) : []),
-    [showSelectAll, rows, isOpen]
+    () => (showSelectAll ? rows.map(toRowPathKey) : []),
+    [showSelectAll, rows]
   );
   const selectedRowCount = selectableRowKeys.filter((key) => selectedKeys.has(key)).length;
   const areAllRowsSelected = selectableRowKeys.length > 0 && selectedRowCount === selectableRowKeys.length;
@@ -123,7 +101,6 @@ const CollectionList = ({
     if (event.shiftKey && anchorIndex !== -1 && anchorIndex !== index) {
       const rangeKeys = rows
         .slice(Math.min(anchorIndex, index), Math.max(anchorIndex, index) + 1)
-        .filter((row) => !isOpen(row))
         .map(toRowPathKey);
       setSelectedKeys((previous) => new Set([...previous, ...rangeKeys]));
       return;
@@ -253,23 +230,10 @@ const CollectionList = ({
               <p className="collection-list-empty" data-testid={`${testIdPrefix}-list-empty`}>
                 {emptyText}
               </p>
-            ),
-            footer: hiddenCount > 0 ? (
-              <p className="collection-list-open-line" data-testid={`${testIdPrefix}-open-line`}>
-                {describeHiddenCollections(hiddenCount, showHidden)}{' '}
-                <button
-                  type="button"
-                  className="collection-list-open-toggle"
-                  onClick={() => setShowHidden(!showHidden)}
-                  data-testid={`${testIdPrefix}-open-toggle`}
-                >
-                  {showHidden ? 'Hide' : 'Show'}
-                </button>
-              </p>
-            ) : null
+            )
           }}
           computeItemKey={(_index, collection) => toRowPathKey(collection)}
-          components={{ Scroller, Item: ListItem, EmptyPlaceholder: ListEmpty, Footer: ListFooter }}
+          components={{ Scroller, Item: ListItem, EmptyPlaceholder: ListEmpty }}
           itemContent={(index, collection) => (
             <CollectionListRow
               collection={collection}

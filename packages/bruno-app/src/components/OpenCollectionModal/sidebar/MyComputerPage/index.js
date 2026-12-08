@@ -9,7 +9,6 @@ import {
   scanMyComputer,
   switchToCollection
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { toPathKey, toRowPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import {
   selectHomePath,
@@ -21,8 +20,7 @@ import { OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/con
 import ChooseFolderHint from '../../components/ChooseFolderHint';
 import CollectionList from '../../components/CollectionList';
 import EmptyState from '../../components/EmptyState';
-import { putOpenCollectionsLast } from '../../utils/collection-order';
-import { describeLastUse, formatRelativeTime } from '../../utils/relative-time';
+import { formatRelativeTime } from '../../utils/relative-time';
 import { countSearchLocations, searchesWholeComputer } from '../../utils/search-locations';
 import SearchLocationsBanner from './SearchLocationsBanner';
 
@@ -34,28 +32,19 @@ const describeSearchedPlaces = (locations) => {
   return locationCount > 0 ? countOf(locationCount, 'location') : 'its default locations';
 };
 
+const describeFolderChange = (collection) => (collection.mtime > 0 ? `Modified ${formatRelativeTime(collection.mtime)}` : null);
+
 const MyComputerPage = () => {
   const dispatch = useDispatch();
   const { status, locations, error } = useSelector((state) => state.openCollectionModal.myComputer);
   const collections = useSelector(selectMyComputerCollections);
-  const recentItems = useSelector((state) => state.openCollectionModal.recents.items);
   const searchWholeComputer = useSelector(selectSearchWholeComputer);
   const homePath = useSelector(selectHomePath);
   const openPathKeyList = useSelector(selectOpenCollectionPathKeys, shallowEqual);
   const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
-  const recentsByKey = useMemo(() => new Map(recentItems.map((item) => [toPathKey(item.path), item])), [recentItems]);
-  const openLastCollections = useMemo(() => putOpenCollectionsLast(collections, openPathKeys), [collections, openPathKeys]);
 
   const showPage = (page) => dispatch(openCollectionModal(page));
   const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
-
-  const getMeta = (collection) => {
-    const recent = recentsByKey.get(toRowPathKey(collection));
-    if (recent) {
-      return describeLastUse(recent);
-    }
-    return collection.mtime > 0 ? `Modified ${formatRelativeTime(collection.mtime)}` : null;
-  };
 
   const openFolderButton = (
     <Button color="primary" fullWidth onClick={chooseFolders} data-testid="my-computer-open-folder" aria-describedby="my-computer-open-folder-hint-text">
@@ -129,10 +118,10 @@ const MyComputerPage = () => {
 
   return (
     <CollectionList
-      collections={openLastCollections}
+      collections={collections}
       openPathKeys={openPathKeys}
       homePath={homePath}
-      getMeta={getMeta}
+      getMeta={describeFolderChange}
       searchPlaceholder={`Search ${countOf(collections.length, 'collection')}`}
       banner={searchWholeComputer ? null : <SearchLocationsBanner onManage={() => showPage(OPEN_COLLECTION_SUB_PAGE.LOCATIONS)} />}
       emptyText="Looking for collections…"

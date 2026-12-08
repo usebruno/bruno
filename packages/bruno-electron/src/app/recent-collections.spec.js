@@ -1,7 +1,7 @@
 jest.mock('node:fs/promises', () => ({ readdir: jest.fn(), lstat: jest.fn(), stat: jest.fn(), realpath: jest.fn() }));
 jest.mock('node:os', () => ({ homedir: jest.fn() }));
 jest.mock('../services/recent-collections', () => ({
-  recordEvent: jest.fn(),
+  record: jest.fn(),
   remove: jest.fn(),
   updatePath: jest.fn(),
   updateName: jest.fn()
@@ -78,24 +78,24 @@ describe('recent collections', () => {
 
   it('tells the window once per tick that recent collections changed', async () => {
     setRecentCollectionsWindow(mainWindow);
-    recentCollections.recordEvent.mockReturnValue(true);
+    recentCollections.record.mockReturnValue(true);
     recentCollections.remove.mockReturnValue(true);
     recentCollections.updatePath.mockReturnValue(true);
     recentCollections.updateName.mockReturnValue(true);
 
-    recordRecentCollections([{ path: '/projects/orders', name: 'Orders API' }], 'opened');
+    recordRecentCollections([{ path: '/projects/orders', name: 'Orders API' }]);
     removeRecentCollections(['/projects/users']);
     updateRecentCollectionPath('/projects/orders', '/workspace/collections/orders');
     updateRecentCollectionName('/workspace/collections/orders', 'Orders');
     await waitForBroadcast();
 
-    expect(recentCollections.recordEvent).toHaveBeenCalledWith([{ path: '/projects/orders', name: 'Orders API' }], 'opened');
+    expect(recentCollections.record).toHaveBeenCalledWith([{ path: '/projects/orders', name: 'Orders API' }]);
     expect(recentCollections.remove).toHaveBeenCalledWith(['/projects/users']);
     expect(recentCollections.updatePath).toHaveBeenCalledWith('/projects/orders', '/workspace/collections/orders');
     expect(recentCollections.updateName).toHaveBeenCalledWith('/workspace/collections/orders', 'Orders');
     expect(mainWindow.webContents.send.mock.calls).toEqual([['main:recent-collections-changed']]);
 
-    recordRecentCollections([{ path: '/projects/users' }], 'closed');
+    recordRecentCollections([{ path: '/projects/users' }]);
     await waitForBroadcast();
 
     expect(mainWindow.webContents.send).toHaveBeenCalledTimes(2);
@@ -103,9 +103,9 @@ describe('recent collections', () => {
 
   it('tells the window nothing when nothing changed', async () => {
     setRecentCollectionsWindow(mainWindow);
-    recentCollections.recordEvent.mockReturnValue(false);
+    recentCollections.record.mockReturnValue(false);
 
-    recordRecentCollections([{ path: '/projects/orders' }], 'closed');
+    recordRecentCollections([{ path: '/projects/orders' }]);
     await waitForBroadcast();
 
     expect(mainWindow.webContents.send).not.toHaveBeenCalled();
@@ -114,9 +114,9 @@ describe('recent collections', () => {
   it('tells a closed window nothing', async () => {
     setRecentCollectionsWindow(mainWindow);
     mainWindow.isDestroyed.mockReturnValue(true);
-    recentCollections.recordEvent.mockReturnValue(true);
+    recentCollections.record.mockReturnValue(true);
 
-    recordRecentCollections([{ path: '/projects/orders' }], 'closed');
+    recordRecentCollections([{ path: '/projects/orders' }]);
     await waitForBroadcast();
 
     expect(mainWindow.webContents.send).not.toHaveBeenCalled();
@@ -127,13 +127,13 @@ describe('recent collections', () => {
 
     await recordRecentCollectionClose('/projects/orders', 'Orders API');
 
-    expect(recentCollections.recordEvent).toHaveBeenCalledWith([{ path: '/projects/orders', name: 'Orders API' }], 'closed');
+    expect(recentCollections.record).toHaveBeenCalledWith([{ path: '/projects/orders', name: 'Orders API' }]);
   });
 
   it('records the close of a collection whose folder is gone or on a drive that is unplugged', async () => {
     await recordRecentCollectionClose('/Volumes/USB/orders', 'Orders API');
 
-    expect(recentCollections.recordEvent).toHaveBeenCalledWith([{ path: '/Volumes/USB/orders', name: 'Orders API' }], 'closed');
+    expect(recentCollections.record).toHaveBeenCalledWith([{ path: '/Volumes/USB/orders', name: 'Orders API' }]);
   });
 
   it('records nothing for a collection opened through a link, even one whose folder is gone', async () => {
@@ -141,7 +141,7 @@ describe('recent collections', () => {
 
     await recordRecentCollectionClose('/projects/orders-link', 'Orders API');
 
-    expect(recentCollections.recordEvent).not.toHaveBeenCalled();
+    expect(recentCollections.record).not.toHaveBeenCalled();
   });
 
   describe('openCollectionFromRecentMenu', () => {
@@ -154,7 +154,7 @@ describe('recent collections', () => {
       await openCollectionFromRecentMenu(mainWindow, watcher, '/projects/orders');
 
       expect(openCollection).toHaveBeenCalledWith(mainWindow, watcher, '/projects/orders');
-      expect(recentCollections.recordEvent).toHaveBeenCalledWith([{ path: '/projects/orders', name: 'Orders API' }], 'opened');
+      expect(recentCollections.record).toHaveBeenCalledWith([{ path: '/projects/orders', name: 'Orders API' }]);
     });
 
     it('opens a link to a collection folder without recording the link', async () => {
@@ -163,7 +163,7 @@ describe('recent collections', () => {
 
       await openCollectionFromRecentMenu(mainWindow, watcher, '/projects/orders-link');
 
-      expect(recentCollections.recordEvent).not.toHaveBeenCalled();
+      expect(recentCollections.record).not.toHaveBeenCalled();
     });
 
     it('records nothing and keeps a collection whose config is still there but cannot be opened', async () => {
@@ -172,7 +172,7 @@ describe('recent collections', () => {
 
       await openCollectionFromRecentMenu(mainWindow, watcher, '/projects/orders');
 
-      expect(recentCollections.recordEvent).not.toHaveBeenCalled();
+      expect(recentCollections.record).not.toHaveBeenCalled();
       expect(recentCollections.remove).toHaveBeenCalledWith([]);
     });
 
@@ -187,7 +187,7 @@ describe('recent collections', () => {
 
       await openCollectionFromRecentMenu(mainWindow, watcher, '/projects/notes');
 
-      expect(recentCollections.recordEvent).not.toHaveBeenCalled();
+      expect(recentCollections.record).not.toHaveBeenCalled();
       expect(recentCollections.remove).toHaveBeenCalledWith(['/projects/notes']);
     });
 

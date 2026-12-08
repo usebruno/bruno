@@ -262,7 +262,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         mainWindow.webContents.send('main:collection-opened', dirPath, uid, persistedConfig);
         ipcMain.emit('main:collection-opened', mainWindow, dirPath, uid, persistedConfig);
-        recordRecentCollections([{ path: dirPath, name: persistedConfig.name }], 'opened');
+        recordRecentCollections([{ path: dirPath, name: persistedConfig.name }]);
       } catch (error) {
         return Promise.reject(error);
       }
@@ -335,7 +335,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
       mainWindow.webContents.send('main:collection-opened', dirPath, uid, brunoConfig);
       ipcMain.emit('main:collection-opened', mainWindow, dirPath, uid, brunoConfig);
-      recordRecentCollections([{ path: dirPath, name: brunoConfig.name }], 'opened');
+      recordRecentCollections([{ path: dirPath, name: brunoConfig.name }]);
 
       return { pathname: dirPath, name: path.basename(dirPath) };
     }
@@ -1371,7 +1371,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     if (watcher && mainWindow) {
       const { openedCollections, ...result } = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
       if (options.recordRecent === true) {
-        recordRecentCollections(openedCollections, 'opened');
+        recordRecentCollections(openedCollections);
         removeGoneRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
       }
       if (options.workspacePath) {
@@ -1613,7 +1613,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       }
     }
 
-    recordRecentCollections(openedCollections, 'opened');
+    recordRecentCollections(openedCollections);
 
     // Send final status when all collections have been processed (either succeeded or failed)
     if ((completedImports + failedImports) === collections.length) {
@@ -2825,7 +2825,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         mainWindow.webContents.send('main:collection-opened', finalCollectionPath, uid, brunoConfig);
         ipcMain.emit('main:collection-opened', mainWindow, finalCollectionPath, uid, brunoConfig);
-        recordRecentCollections([{ path: finalCollectionPath, name: brunoConfig.name }], 'opened');
+        recordRecentCollections([{ path: finalCollectionPath, name: brunoConfig.name }]);
 
         return finalCollectionPath;
       } catch (error) {

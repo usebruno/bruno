@@ -261,36 +261,41 @@ test.describe('Choose folder', () => {
     });
   });
 
-  test('hides an already open collection behind Show and offers to switch to it', async ({ pageWithUserData: page, collectionFixturePath }) => {
+  test('lists an already open collection in its place and opens it with the others without opening it twice', async ({ pageWithUserData: page, collectionFixturePath }) => {
+    const { sidebar, tabs } = buildCommonLocators(page);
     const chooseFolder = buildChooseFolderLocators(page);
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
     const parentFolder = path.join(collectionFixturePath!, 'parent');
 
     await openCollectionFromDialog(page, electronApp, path.join(parentFolder, 'alpha'));
 
     await chooseFolders(page, electronApp, [parentFolder]);
 
-    await test.step('Verify Parent Alpha is hidden behind Show', async () => {
-      await expect(chooseFolder.rowNames()).toHaveText(['Parent Beta']);
-      await expect(chooseFolder.openLine()).toHaveText('1 collection already open in this workspace isn’t shown. Show');
-    });
-
-    await test.step('Click Show', async () => {
-      await chooseFolder.openToggle().click();
-    });
-
-    await test.step('Verify Parent Alpha is listed last with Switch and no checkbox', async () => {
-      await expect(chooseFolder.rowNames()).toHaveText(['Parent Beta', 'Parent Alpha']);
-      await expect(chooseFolder.rowSwitchButton('Parent Alpha')).toHaveText('Switch');
-      await expect(chooseFolder.rowCheckbox('Parent Alpha')).toHaveCount(0);
+    await test.step('Verify Parent Alpha keeps its place with an Open button and a checkbox', async () => {
+      await expect(chooseFolder.rowNames()).toHaveText(['Parent Alpha', 'Parent Beta']);
+      await expect(chooseFolder.rowSwitchButton('Parent Alpha')).toHaveText('Open');
+      await expect(chooseFolder.rowCheckbox('Parent Alpha')).toHaveCount(1);
     });
 
     await test.step('Tick Select all', async () => {
       await chooseFolder.selectAll().check();
     });
 
-    await test.step('Verify only the collection that can be opened is ticked', async () => {
+    await test.step('Verify both collections are ticked', async () => {
+      await expect(chooseFolder.rowCheckbox('Parent Alpha')).toBeChecked();
       await expect(chooseFolder.rowCheckbox('Parent Beta')).toBeChecked();
-      await expect(chooseFolder.openSelectedButton()).toHaveText('Open 1 collection');
+      await expect(chooseFolder.openSelectedButton()).toHaveText('Open 2 collections');
+    });
+
+    await test.step('Click "Open 2 collections"', async () => {
+      await chooseFolder.openSelectedButton().click();
+    });
+
+    await test.step('Verify Parent Beta opens, Parent Alpha is not opened twice and its settings are shown', async () => {
+      await expect(openCollectionModal.root()).toBeHidden();
+      await expect(sidebar.collection('Parent Beta')).toHaveCount(1);
+      await expect(sidebar.collection('Parent Alpha')).toHaveCount(1);
+      await expect(tabs.activeRequestTab()).toContainText('Collection');
     });
   });
 

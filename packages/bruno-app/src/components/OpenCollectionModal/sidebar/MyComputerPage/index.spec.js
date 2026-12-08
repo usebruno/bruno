@@ -54,10 +54,11 @@ const billing = { path: '/Users/me/work/team/billing', name: 'Billing', mtime: D
 const payments = { path: '/Users/me/collections/payments', name: 'Payments', mtime: 0, locationId: '/Users/me/collections' };
 const openOne = { path: '/Users/me/work/team/open', name: 'Open One', mtime: Date.now() - 3 * DAY, locationId: '/Users/me/work/team' };
 const orders = { path: '/Users/me/shop/orders', name: 'Orders', mtime: Date.now() - 3 * DAY, locationId: '/Users/me/shop' };
+const reports = { path: '/Users/me/work/team/reports', name: 'Reports', mtime: 0, locationId: '/Users/me/work/team' };
 
 const recentCollections = [
-  { path: '/Users/me/shop/orders', name: 'Orders', updatedAt: Date.now() - 5 * MINUTE, lastEvent: 'closed' },
-  { path: '/Users/me/work/team/open', name: 'Open One', updatedAt: Date.now() - 2 * HOUR, lastEvent: 'opened' }
+  { path: '/Users/me/shop/orders', name: 'Orders', updatedAt: Date.now() - 5 * MINUTE },
+  { path: '/Users/me/work/team/open', name: 'Open One', updatedAt: Date.now() - 2 * HOUR }
 ];
 
 const openCollectionInRedux = { uid: 'collection-1', pathname: '/Users/me/work/team/open', mountStatus: 'mounted', collapsed: false };
@@ -132,12 +133,11 @@ describe('MyComputerPage', () => {
   });
 
   it('shows that it is loading until main says where it searches', () => {
-    ipcReturns({ scan: () => new Promise(() => {}), recents: () => new Promise(() => {}) });
+    ipcReturns({ scan: () => new Promise(() => {}) });
     const { store } = renderPage();
 
     expect(screen.getByTestId('my-computer-loading')).toHaveTextContent('Loading…');
     expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId: currentScanId(store) });
-    expect(callIpc).toHaveBeenCalledWith(LIST_RECENT_COLLECTIONS);
   });
 
   it('looks for collections, with the banner showing, until the first ones arrive', async () => {
@@ -148,26 +148,27 @@ describe('MyComputerPage', () => {
     expect(screen.getByTestId('my-computer-search')).toHaveFocus();
   });
 
-  it('lists what it finds by folder path, with the ones already open greyed out at the bottom', async () => {
+  it('lists what it finds by folder path, keeping the ones already open in place and looking like the others', async () => {
     const { store } = renderPage();
     await waitForList();
 
-    findCollections(store, [billing, payments, openOne, orders]);
+    findCollections(store, [reports, billing, payments, openOne, orders]);
 
-    expect(rowNames()).toEqual(['Payments', 'Orders', 'Billing', 'Open One']);
-    expect(rowFor('Open One')).toHaveClass('is-open');
-    expect(rowFor('Billing')).not.toHaveClass('is-open');
+    expect(rowNames()).toEqual(['Payments', 'Orders', 'Billing', 'Open One', 'Reports']);
+    expect(within(rowFor('Open One')).getByRole('button', { name: 'Open Open One' })).toHaveTextContent('Open');
+    expect(within(rowFor('Open One')).getByLabelText('Select Open One')).toBeInTheDocument();
+    expect(within(rowFor('Billing')).queryByTestId('my-computer-row-switch')).not.toBeInTheDocument();
   });
 
-  it('says when each collection was last opened or closed in Bruno, or else when its folder changed', async () => {
+  it('says when each collection’s folder changed, also for the ones Recents has a record of', async () => {
     const { store } = renderPage();
     await waitForList();
 
     findCollections(store, [billing, payments, openOne, orders]);
 
-    expect(metaFor('Orders')).toHaveTextContent('Closed 5m ago');
-    expect(metaFor('Open One')).toHaveTextContent('Opened 2h ago');
-    expect(metaFor('Billing')).toHaveTextContent('Modified 2h ago');
+    expect(metaFor('Orders')).toHaveTextContent(/^Modified 3d ago$/);
+    expect(metaFor('Open One')).toHaveTextContent(/^Modified 3d ago$/);
+    expect(metaFor('Billing')).toHaveTextContent(/^Modified 2h ago$/);
     expect(metaFor('Payments')).toBeEmptyDOMElement();
   });
 
@@ -317,13 +318,13 @@ describe('MyComputerPage', () => {
     expect(openMultipleCollections).toHaveBeenCalledWith([payments.path, billing.path], { silent: true, dontSendDisplayErrors: true, recordRecent: true });
   });
 
-  it('switches to a collection that is already open, closing the modal and stopping the search', async () => {
+  it('switches to a collection that is already open from its Open button, closing the modal and stopping the search', async () => {
     const { store, dispatchedActions } = renderPage();
     await waitForList();
     findCollections(store, [billing, openOne]);
     const scanId = currentScanId(store);
 
-    fireEvent.click(within(rowFor('Open One')).getByRole('button', { name: 'Switch to Open One' }));
+    fireEvent.click(within(rowFor('Open One')).getByRole('button', { name: 'Open Open One' }));
 
     expect(openMultipleCollections).not.toHaveBeenCalled();
     expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' }));

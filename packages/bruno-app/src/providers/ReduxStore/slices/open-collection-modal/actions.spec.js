@@ -1,7 +1,8 @@
 import { configureStore } from '@reduxjs/toolkit';
 import toast from 'react-hot-toast';
 import { callIpc } from 'utils/common/ipc';
-import { browseDirectories, browseDirectory, mountCollection, openMultipleCollections } from 'providers/ReduxStore/slices/collections/actions';
+import { generateUidBasedOnHash } from 'utils/common';
+import { browseDirectories, browseDirectory, mountCollection, openMultipleCollections, waitForCollectionInStore } from 'providers/ReduxStore/slices/collections/actions';
 import { updatePreferences } from 'providers/ReduxStore/slices/app';
 import { expandCollection } from 'providers/ReduxStore/slices/collections';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
@@ -60,7 +61,8 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   browseDirectories: jest.fn(),
   browseDirectory: jest.fn(),
   mountCollection: jest.fn(),
-  openMultipleCollections: jest.fn()
+  openMultipleCollections: jest.fn(),
+  waitForCollectionInStore: jest.fn()
 }));
 
 const FIND_IN_FOLDERS = 'renderer:collection-search:find-in-folders';
@@ -87,6 +89,16 @@ const otherOpenCollectionInRedux = {
   mountStatus: 'mounted',
   brunoConfig: { name: 'Open Too' }
 };
+
+const newCollectionInRedux = (collectionPath, name) => ({
+  uid: generateUidBasedOnHash(collectionPath),
+  pathname: collectionPath,
+  collapsed: true,
+  mountStatus: 'unmounted',
+  brunoConfig: { name }
+});
+const apiCollectionInRedux = newCollectionInRedux('/work/api', 'API');
+const docsCollectionInRedux = newCollectionInRedux('/work/docs', 'Docs');
 
 const closedModal = openCollectionModalReducer(undefined, { type: 'init' });
 
@@ -185,6 +197,10 @@ describe('open collection modal actions', () => {
     jest.clearAllMocks();
     callIpc.mockResolvedValue(undefined);
     mountCollection.mockImplementation((payload) => ({ type: 'test/mountCollection', payload }));
+    waitForCollectionInStore.mockImplementation((getState, collectionUid) => {
+      const collection = getState().collections.collections.find((item) => item.uid === collectionUid);
+      return collection ? Promise.resolve(collection) : Promise.reject(new Error('Collection did not reopen after migration'));
+    });
   });
 
   describe('openCollectionModal', () => {
@@ -932,6 +948,102 @@ describe('open collection modal actions', () => {
       expect(toast.error).toHaveBeenCalledWith('An error occurred while opening the collections');
       expect(modalState(store)).toMatchObject({ isOpen: true, openingId: null });
     });
+
+    describe('expanding the first collection', () => {
+      const collectionsInRedux = [openCollectionInRedux, otherOpenCollectionInRedux, apiCollectionInRedux, docsCollectionInRedux];
+      const expandedActions = (dispatchedActions) => dispatchedActions.filter((action) => action.type === expandCollection.type);
+      const tabActions = (dispatchedActions) => dispatchedActions.filter((action) => action.type === addTab.type);
+      const settingsTab = (collectionUid) => addTab({ uid: collectionUid, collectionUid, type: 'collection-settings' });
+
+      it('mounts and expands a collection it just opened and shows its settings', async () => {
+        openingReturns(Promise.resolve({ opened: ['/work/api'], failed: [], invalid: [] }));
+        const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.RECENTS), collections: collectionsInRedux });
+
+        await store.dispatch(openCollectionsFromModal(['/work/api']));
+
+        expect(waitForCollectionInStore).toHaveBeenCalledWith(expect.any(Function), apiCollectionInRedux.uid);
+        expect(mountCollection).toHaveBeenCalledWith({
+          collectionUid: apiCollectionInRedux.uid,
+          collectionPathname: '/work/api',
+          brunoConfig: { name: 'API' }
+        });
+        expect(expandedActions(dispatchedActions)).toEqual([expandCollection(apiCollectionInRedux.uid)]);
+        expect(tabActions(dispatchedActions)).toEqual([settingsTab(apiCollectionInRedux.uid)]);
+        expect(modalState(store)).toMatchObject({ isOpen: false, openingId: null });
+      });
+
+      it('opens every selected collection but mounts and expands only the first', async () => {
+        openingReturns(Promise.resolve({ opened: ['/work/api', '/work/docs'], failed: [], invalid: [] }));
+        const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.MY_COMPUTER), collections: collectionsInRedux });
+
+        await store.dispatch(openCollectionsFromModal(['/work/api', '/work/docs']));
+
+        expect(openMultipleCollections).toHaveBeenCalledWith(['/work/api', '/work/docs'], expect.anything());
+        expect(toast.success).toHaveBeenCalledWith('Collections added to workspace');
+        expect(mountCollection).toHaveBeenCalledTimes(1);
+        expect(expandedActions(dispatchedActions)).toEqual([expandCollection(apiCollectionInRedux.uid)]);
+        expect(tabActions(dispatchedActions)).toEqual([settingsTab(apiCollectionInRedux.uid)]);
+      });
+
+      it('expands only the first of the collections already open, without opening them again', async () => {
+        const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.MY_COMPUTER), collections: collectionsInRedux });
+
+        await store.dispatch(openCollectionsFromModal(['/work/open-too', '/work/open']));
+
+        expect(openMultipleCollections).not.toHaveBeenCalled();
+        expect(mountCollection).not.toHaveBeenCalled();
+        expect(expandedActions(dispatchedActions)).toEqual([expandCollection('collection-2')]);
+        expect(tabActions(dispatchedActions)).toEqual([settingsTab('collection-2')]);
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(modalState(store)).toMatchObject({ isOpen: false, openingId: null });
+      });
+
+      it('expands the first collection when it was already open and the others were just opened', async () => {
+        openingReturns(Promise.resolve({ opened: ['/work/api'], failed: [], invalid: [] }));
+        const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.RECENTS), collections: collectionsInRedux });
+
+        await store.dispatch(openCollectionsFromModal(['/work/open', '/work/api']));
+
+        expect(openMultipleCollections).toHaveBeenCalledWith(['/work/api'], { silent: true, dontSendDisplayErrors: true, recordRecent: true });
+        expect(waitForCollectionInStore).not.toHaveBeenCalled();
+        expect(expandedActions(dispatchedActions)).toEqual([expandCollection('collection-1')]);
+        expect(tabActions(dispatchedActions)).toEqual([settingsTab('collection-1')]);
+      });
+
+      it('expands the first collection when it was just opened and the others were already open', async () => {
+        openingReturns(Promise.resolve({ opened: ['/work/api'], failed: [], invalid: [] }));
+        const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.RECENTS), collections: collectionsInRedux });
+
+        await store.dispatch(openCollectionsFromModal(['/work/api', '/work/open']));
+
+        expect(expandedActions(dispatchedActions)).toEqual([expandCollection(apiCollectionInRedux.uid)]);
+        expect(tabActions(dispatchedActions)).toEqual([settingsTab(apiCollectionInRedux.uid)]);
+      });
+
+      it('expands the next collection when the first one fails to open', async () => {
+        openingReturns(Promise.resolve({ opened: ['/work/docs'], failed: [{ path: '/work/api', error: 'bad json' }], invalid: [] }));
+        const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER), collections: collectionsInRedux });
+
+        await store.dispatch(openCollectionsFromModal(['/work/api', '/work/docs', '/work/open']));
+
+        expect(toast.error).toHaveBeenCalledWith('Failed to open api. bad json');
+        expect(expandedActions(dispatchedActions)).toEqual([expandCollection(docsCollectionInRedux.uid)]);
+        expect(tabActions(dispatchedActions)).toEqual([settingsTab(docsCollectionInRedux.uid)]);
+        expect(modalState(store)).toMatchObject({ isOpen: false, openingId: null });
+      });
+
+      it('still closes, without expanding anything, when the opened collection never reaches the store', async () => {
+        openingReturns(Promise.resolve({ opened: ['/work/api'], failed: [], invalid: [] }));
+        const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.RECENTS) });
+
+        await store.dispatch(openCollectionsFromModal(['/work/api']));
+
+        expect(mountCollection).not.toHaveBeenCalled();
+        expect(expandedActions(dispatchedActions)).toEqual([]);
+        expect(tabActions(dispatchedActions)).toEqual([]);
+        expect(modalState(store)).toMatchObject({ isOpen: false, openingId: null });
+      });
+    });
   });
 
   describe('My computer scan', () => {
@@ -1363,8 +1475,8 @@ describe('open collection modal actions', () => {
 
   describe('recent collections', () => {
     const recentItems = [
-      { path: '/work/billing', name: 'Billing', updatedAt: 1700000002000, lastEvent: 'closed' },
-      { path: '/work/api', name: 'API', updatedAt: 1700000001000, lastEvent: 'opened' }
+      { path: '/work/billing', name: 'Billing', updatedAt: 1700000002000 },
+      { path: '/work/api', name: 'API', updatedAt: 1700000001000 }
     ];
 
     const recentsReturn = (result) =>
@@ -1490,17 +1602,14 @@ describe('open collection modal actions', () => {
       expect(callIpc).not.toHaveBeenCalledWith(LIST_RECENT_COLLECTIONS);
     });
 
-    it('reads them the first time My computer is shown, and not when it is shown again', async () => {
-      recentsReturn(Promise.resolve(recentItems));
-      const { store } = createStore();
+    it('leaves them alone when My computer is first shown in the open modal', () => {
+      scanReturns(new Promise(() => {}));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
 
       store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
-      await flushPromises();
-      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
-      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
 
-      expect(callsTo(LIST_RECENT_COLLECTIONS)).toHaveLength(1);
-      expect(modalState(store).recents).toMatchObject({ status: 'ready', items: recentItems });
+      expect(callIpc).toHaveBeenCalledWith(START_SCAN, expect.anything());
+      expect(callIpc).not.toHaveBeenCalledWith(LIST_RECENT_COLLECTIONS);
     });
 
     it('reads them again when they change while the modal is open', async () => {

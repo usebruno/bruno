@@ -91,28 +91,6 @@ const StyledWrapper = styled.div`
     }
   }
 
-  .collection-list-open-line {
-    margin: 0;
-    padding: 0.625rem 0.5rem;
-    font-size: ${(props) => props.theme.font.size.sm};
-    color: ${(props) => props.theme.colors.text.muted};
-  }
-
-  .collection-list-open-toggle {
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 0.125rem;
-    cursor: pointer;
-
-    &:hover {
-      color: ${(props) => props.theme.text};
-    }
-  }
-
   .collection-list-footer {
     flex: none;
     display: flex;

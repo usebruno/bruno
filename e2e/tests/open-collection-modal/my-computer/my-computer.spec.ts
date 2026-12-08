@@ -267,7 +267,7 @@ test.describe('My computer', () => {
     });
   });
 
-  test('lists an open collection after the others with a Switch button', async ({ pageWithUserData: page }) => {
+  test('keeps an open collection in its place with an Open button', async ({ pageWithUserData: page }) => {
     const myComputer = buildMyComputerLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
@@ -279,15 +279,15 @@ test.describe('My computer', () => {
 
     await showMyComputer(page);
 
-    await test.step('Verify Alpha API moves after the closed collections', async () => {
-      await expect(myComputer.rowNames()).toHaveText(['Default Location Collection', 'Documents Collection', 'Beta API', 'Alpha API']);
+    await test.step('Verify Alpha API keeps its place in the list', async () => {
+      await expect(myComputer.rowNames()).toHaveText(['Default Location Collection', 'Documents Collection', 'Alpha API', 'Beta API']);
     });
 
-    await test.step('Verify Alpha API offers Switch instead of a checkbox and says when it was opened', async () => {
-      await expect(myComputer.rowSwitchButton('Alpha API')).toHaveText('Switch');
+    await test.step('Verify Alpha API offers Open and a checkbox and says when its folder changed', async () => {
+      await expect(myComputer.rowSwitchButton('Alpha API')).toHaveText('Open');
       await expect(myComputer.rowOpenButton('Alpha API')).toHaveCount(0);
-      await expect(myComputer.rowCheckbox('Alpha API')).toHaveCount(0);
-      await expect(myComputer.rowMeta('Alpha API')).toHaveText('Opened just now');
+      await expect(myComputer.rowCheckbox('Alpha API')).toHaveCount(1);
+      await expect(myComputer.rowMeta('Alpha API')).toHaveText(/^Modified /);
     });
   });
 

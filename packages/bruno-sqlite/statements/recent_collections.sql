@@ -1,6 +1,6 @@
 -- name: list_recent_collections :many
 -- The newest recent collections first, up to the given limit.
-SELECT path, name, updated_at AS updatedAt, last_event AS lastEvent
+SELECT path, name, updated_at AS updatedAt
 FROM recent_collections
 ORDER BY updated_at DESC
 LIMIT @max_rows;
@@ -10,13 +10,12 @@ LIMIT @max_rows;
 SELECT MAX(updated_at) AS updatedAt FROM recent_collections;
 
 -- name: upsert_recent_collection :exec
--- Adds a folder, or updates its time, event and name while keeping the path it was first recorded with.
-INSERT INTO recent_collections (id, path, name, updated_at, last_event)
-VALUES (@id, @path, COALESCE(@name, @folder_name), @updated_at, @last_event)
+-- Adds a folder, or updates its time and name while keeping the path it was first recorded with.
+INSERT INTO recent_collections (id, path, name, updated_at)
+VALUES (@id, @path, COALESCE(@name, @folder_name), @updated_at)
 ON CONFLICT (id) DO UPDATE SET
   name = COALESCE(@name, recent_collections.name),
-  updated_at = excluded.updated_at,
-  last_event = excluded.last_event;
+  updated_at = excluded.updated_at;
 
 -- name: delete_recent_collections_over_limit :exec
 -- Deletes every row except the newest ones, up to the given limit.

@@ -145,8 +145,8 @@ describe('registerSqliteIpc', () => {
 
     it('returns the rows the service lists, ignoring what the window sends', () => {
       const rows = [
-        { path: '/projects/orders', name: 'Orders API', updatedAt: 2, lastEvent: 'opened' },
-        { path: '/projects/users', name: 'Users API', updatedAt: 1, lastEvent: 'closed' }
+        { path: '/projects/orders', name: 'Orders API', updatedAt: 2 },
+        { path: '/projects/users', name: 'Users API', updatedAt: 1 }
       ];
       recentCollections.list.mockReturnValue(rows);
 
