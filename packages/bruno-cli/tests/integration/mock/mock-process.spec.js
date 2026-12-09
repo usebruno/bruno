@@ -4,7 +4,7 @@ const path = require('path');
 const { generateUidBasedOnHash } = require('@usebruno/common').utils;
 const { runCli } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
-const { copyFixtureToTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
+const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
 const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, holdPort, homeEnv, releasePort, startMock } = require('./mock-helpers');
 
 describe('bru mock status and bru mock stop', () => {
@@ -75,6 +75,22 @@ describe('bru mock status and bru mock stop', () => {
     const samePort = await cli(['mock', 'run', 'no-port', '--port', String(port)]);
     expect(samePort.code).toBe(17);
     expect(stripAnsi(samePort.stderr)).toContain(`Port ${port} is already used by mock server "orders-api" (bru mock run, pid `);
+  }, TEST_TIMEOUT);
+
+  it('stops a mock by name from outside the workspace', async () => {
+    const port = await getFreePort();
+    const mock = await start(['orders-api', '--port', String(port)]);
+    const outsideDir = createTmpDir('mock-stop-outside');
+
+    try {
+      const stopped = await cliJson(['mock', 'stop', 'orders-api'], outsideDir);
+      expect(stopped.body).toEqual({ name: 'orders-api', wasRunning: true, stopped: true, forced: false, pid: mock.child.pid, port });
+      await mock.exited;
+
+      expect((await cliJson(['mock', 'stop', 'orders-api'], outsideDir)).body).toEqual({ name: 'orders-api', wasRunning: false });
+    } finally {
+      removeTmpDir(outsideDir);
+    }
   }, TEST_TIMEOUT);
 
   it('removes the record of a mock whose process died', async () => {

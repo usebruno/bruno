@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { getMockServerDelayError } = require('@usebruno/common').utils;
 const { theme } = require('./theme');
 const Table = require('cli-table3');
 const { ALL_INTERFACES_HOSTS, getMockServerFromFile, getMocksDirPath } = require('@usebruno/mock-server');
@@ -186,10 +187,24 @@ const parseDelayOption = (value) => {
     return undefined;
   }
 
-  if (!Number.isInteger(value) || value < 0) {
-    throw createMockCommandError('Invalid delay. Use a whole number of milliseconds, 0 or more.', EXIT_STATUS.ERROR_GENERIC);
+  const error = getMockServerDelayError(value);
+  if (error) {
+    throw createMockCommandError(error, EXIT_STATUS.ERROR_GENERIC);
   }
   return value;
+};
+
+const getMockFileDelay = (mock) => {
+  const delay = mock.instance.globalDelay;
+  const error = getMockServerDelayError(delay);
+  if (error) {
+    const file = path.relative(mock.workspacePath, mock.pathname);
+    throw createMockCommandError(
+      `${error}. ${file} sets ${delay} ms; change it in the Bruno app or pass --delay.`,
+      EXIT_STATUS.ERROR_GENERIC
+    );
+  }
+  return delay;
 };
 
 const formatMockUrl = (host, port) => {
@@ -219,7 +234,9 @@ module.exports = {
   formatPort,
   formatRouteTable,
   formatStatusCode,
+  getMockFileDelay,
   getMockSource,
+  isMockFilePathReference,
   loadWorkspaceMocks,
   parseDelayOption,
   parsePortOption,

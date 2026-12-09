@@ -1,10 +1,11 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
 const path = require('path');
+const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
-const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, startMock, waitFor } = require('./mock-helpers');
+const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, runMockCli, startMock, waitFor } = require('./mock-helpers');
 
-describe('bru mock run --watch and --verbose', () => {
+describe('bru mock run --watch, --verbose and --delay', () => {
   let workspaceDir;
   let runningMock;
 
@@ -43,15 +44,45 @@ describe('bru mock run --watch and --verbose', () => {
         headers: { 'Authorization': 'Bearer secret-token', 'Content-Type': 'application/json', 'X-Trace': 't1' },
         body: JSON.stringify({ status: 'draft', card: { token: 'secret-card' } })
       });
+      await fetch(`${runningMock.baseUrl}/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ note: 'ok', refresh_token: 'secret-text' })
+      });
 
-      await waitFor(() => runningMock.getOutput().includes('body'));
+      await waitFor(() => runningMock.getOutput().includes('"note":"ok"'));
       const output = runningMock.getOutput();
       expect(output).toContain('authorization: [redacted]');
       expect(output).toContain('x-trace: t1');
       expect(output).toContain('page: 2');
       expect(output).toContain('api_key: [redacted]');
       expect(output).toContain('{"status":"draft","card":{"token":"[redacted]"}}');
+      expect(output).toContain('{"note":"ok","refresh_token":"[redacted]"}');
       expect(output).not.toContain('secret-');
+    }, TEST_TIMEOUT);
+  });
+
+  describe('--delay limit', () => {
+    const setFileDelay = (delay) => {
+      const mockFile = path.join(workspaceDir, 'mocks', 'orders-api.yml');
+      fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace(/(config:\n  port: \d+\n)/, `$1  delay: ${delay}\n`));
+    };
+
+    it('rejects a --delay above 20000 ms', async () => {
+      const result = await runMockCli(['mock', 'run', 'orders-api', '--delay', '20001'], workspaceDir);
+      expect(result.code).toBe(255);
+      expect(stripAnsi(result.stderr)).toContain('Delay must be 20000 ms or less');
+    }, TEST_TIMEOUT);
+
+    it('refuses a mock file whose delay is above 20000 ms, unless --delay overrides it', async () => {
+      setFileDelay(30000);
+
+      const refused = await runMockCli(['mock', 'run', 'orders-api'], workspaceDir);
+      expect(refused.code).toBe(255);
+      expect(stripAnsi(refused.stderr)).toContain('Delay must be 20000 ms or less. mocks/orders-api.yml sets 30000 ms');
+
+      runningMock = await startMock(['orders-api', '--port', String(await getFreePort()), '--delay', '100'], workspaceDir);
+      expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
     }, TEST_TIMEOUT);
   });
 });

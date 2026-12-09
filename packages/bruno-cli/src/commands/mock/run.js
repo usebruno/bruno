@@ -8,6 +8,7 @@ const {
   invalidateMockServerFile,
   routeMapToRouteTable
 } = require('@usebruno/mock-server');
+const { MOCK_SERVER_DELAY_MAX_MS } = require('@usebruno/common').utils;
 const { EXIT_STATUS } = require('../../constants');
 const { theme } = require('../../utils/theme');
 const {
@@ -15,6 +16,7 @@ const {
   exitWithError,
   formatMockUrl,
   formatRouteTable,
+  getMockFileDelay,
   parseDelayOption,
   parsePortOption,
   resolveMock
@@ -40,7 +42,7 @@ const builder = (yargs) => {
     })
     .option('delay', {
       type: 'number',
-      description: 'Delay every response by this many milliseconds (overrides the mock file)'
+      description: `Delay every response by this many milliseconds, 0 to ${MOCK_SERVER_DELAY_MAX_MS} (overrides the mock file)`
     })
     .option('host', {
       type: 'string',
@@ -151,7 +153,7 @@ const handler = async (argv) => {
     const delayOption = parseDelayOption(argv.delay);
     mock = resolveMock(argv.mock, argv.workspacePath);
     port = await resolvePort(portOption, mock.configuredPort);
-    globalDelay = delayOption ?? mock.instance.globalDelay;
+    globalDelay = delayOption ?? getMockFileDelay(mock);
   } catch (error) {
     exitWithError(error);
   }

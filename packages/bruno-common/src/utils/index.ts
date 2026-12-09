@@ -14,6 +14,8 @@ export {
 
 export { isSensitiveName } from './sensitive-names';
 
+export { MOCK_SERVER_DELAY_MAX_MS, getMockServerDelayError } from './mock-server-delay';
+
 export {
   buildFormUrlEncodedPayload,
   isFormData,

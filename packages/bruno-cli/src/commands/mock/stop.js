@@ -1,8 +1,10 @@
+const path = require('path');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { getRunState, isProcessAlive, listRunStates, removeRunState } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../../constants');
 const { theme } = require('../../utils/theme');
-const { createMockCommandError, exitWithError, resolveMock } = require('../../utils/mock');
+const { createMockCommandError, exitWithError, isMockFilePathReference, resolveWorkspacePath } = require('../../utils/mock');
+const { findWorkspacePath } = require('../../utils/workspace');
 
 const command = 'stop [mock]';
 const desc = 'Stop a mock server started with bru mock run';
@@ -91,6 +93,28 @@ const describeResult = (result) => {
   return theme.success(`Stopped mock server "${result.name}" (pid ${result.pid}, port ${result.port})${how}`);
 };
 
+const findStatesByName = async (name, workspacePathOption) => {
+  const target = name.toLowerCase();
+  const matches = (await listRunStates()).filter((state) => (
+    state.name?.toLowerCase() === target || path.parse(state.mockFile).name.toLowerCase() === target
+  ));
+
+  if (matches.length < 2) {
+    return matches;
+  }
+
+  const workspacePath = workspacePathOption ? resolveWorkspacePath(workspacePathOption) : findWorkspacePath(process.cwd());
+  const inWorkspace = matches.filter((state) => state.workspacePath === workspacePath);
+  if (inWorkspace.length === 1) {
+    return inWorkspace;
+  }
+
+  throw createMockCommandError(
+    `More than one running mock server is named "${name}" (${matches.map((state) => state.mockFile).join(', ')}). Stop it by its file path.`,
+    EXIT_STATUS.ERROR_GENERIC
+  );
+};
+
 const getTargets = async (argv) => {
   if (argv.all && argv.mock) {
     throw createMockCommandError('Name a mock server or pass --all, not both.', EXIT_STATUS.ERROR_GENERIC);
@@ -102,9 +126,14 @@ const getTargets = async (argv) => {
     throw createMockCommandError('Name a mock server to stop, or pass --all.', EXIT_STATUS.ERROR_GENERIC);
   }
 
-  const mock = resolveMock(argv.mock, argv.workspacePath);
-  const state = await getRunState(mock.pathname);
-  return { states: state ? [state] : [], notRunning: state ? null : { name: mock.instance.name, wasRunning: false } };
+  if (isMockFilePathReference(argv.mock)) {
+    const pathname = path.resolve(argv.mock);
+    const state = await getRunState(pathname);
+    return { states: state ? [state] : [], notRunning: state ? null : { name: path.parse(pathname).name, wasRunning: false } };
+  }
+
+  const states = await findStatesByName(argv.mock, argv.workspacePath);
+  return { states, notRunning: states.length ? null : { name: argv.mock, wasRunning: false } };
 };
 
 const handler = async (argv) => {

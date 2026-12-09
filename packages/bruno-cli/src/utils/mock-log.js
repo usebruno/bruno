@@ -27,13 +27,23 @@ const redactValue = (value) => {
   return value;
 };
 
+const redactBodyText = (text) => {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  return parsed && typeof parsed === 'object' ? JSON.stringify(redactValue(parsed)) : text;
+};
+
 const formatBody = (body) => {
   const isEmptyObject = body && typeof body === 'object' && !Object.keys(body).length;
   if (body === null || body === undefined || body === '' || isEmptyObject) {
     return null;
   }
 
-  const text = typeof body === 'string' ? body : JSON.stringify(redactValue(body));
+  const text = typeof body === 'string' ? redactBodyText(body) : JSON.stringify(redactValue(body));
   return text.length > MAX_BODY_LENGTH ? `${text.slice(0, MAX_BODY_LENGTH)}… (${text.length} characters)` : text;
 };
 
