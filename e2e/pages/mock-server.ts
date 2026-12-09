@@ -57,6 +57,7 @@ export const buildMockServerLocators = (page: Page) => ({
   nameInput: () => page.getByTestId('mock-server-name-input'),
   advancedSettingsToggle: () => page.getByTestId('mock-server-advanced-settings-toggle'),
   portInput: () => page.getByTestId('mock-server-port-input'),
+  createModalMessage: (text: string) => page.locator('.bruno-modal-card').getByText(text, { exact: true }),
   nameRequiredError: () => page.getByText('Name is required'),
   collectionRequiredError: () => page.getByText('Collection is required'),
   collectionSelect: () => page.getByTestId('mock-server-collection-select'),
@@ -264,5 +265,15 @@ export const setMockServerPort = async (page: Page, serverName: string, port: nu
     await ms.portInput().blur();
     await ms.modalSubmit().click();
     await ms.createModal().waitFor({ state: 'hidden', timeout: 10000 });
+  });
+};
+
+// Type a port into the open create-mock-server modal and leave the field, which runs the port check.
+export const enterCreateModalPort = async (page: Page, port: number) => {
+  await test.step(`Enter port ${port} in the create mock server modal`, async () => {
+    const ms = buildMockServerLocators(page);
+    await ms.advancedSettingsToggle().click();
+    await ms.portInput().fill(String(port));
+    await ms.portInput().blur();
   });
 };
