@@ -3,7 +3,7 @@ import { HttpVersionMode } from '@usebruno/common';
 import { closeSession } from './session-pool';
 
 /**
- * Handle HTTP/1.1 fallback when a server returns HTTP_1_1_REQUIRED (BRU-5215).
+ * Handle HTTP/1.1 fallback when a server returns HTTP_1_1_REQUIRED.
  *
  * IIS can negotiate HTTP/2 during the TLS handshake but reject requests
  * that require Windows authentication with error code 13 (RST_STREAM or GOAWAY).

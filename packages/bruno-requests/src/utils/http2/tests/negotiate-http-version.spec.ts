@@ -96,7 +96,7 @@ describe('negotiateHttpVersion — auto over TLS (ALPN probe)', () => {
   });
 });
 
-describe('version check timeout (BRU-5217)', () => {
+describe('version check timeout', () => {
   it('uses the given timeout for the probe, 10 s by default', async () => {
     mockEstablish.mockResolvedValue(h2Probe);
     await negotiateHttpVersion({ url: 'https://a.test/', mode: 'auto', timeoutMs: 2000 });
