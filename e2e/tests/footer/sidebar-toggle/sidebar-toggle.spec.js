@@ -76,6 +76,6 @@ test.describe('Sidebar Toggle', () => {
     await expect.poll(() => getSidebarWidth(page)).toBe(0);
     await hoverSidebarHandle(page);
     await expect(sidebar.dragHandleTooltip()).toContainText('Show sidebar');
-    await expect(sidebar.dragHandleTooltipShortcutKeys()).toHaveText([/^(⌘|Ctrl)$/, '\\']);
+    await expect(sidebar.dragHandleTooltipShortcutKeys()).toHaveText([process.platform === 'darwin' ? '⌘' : 'Ctrl', '\\']);
   });
 });
