@@ -32,7 +32,7 @@ const redactBodyText = (text) => {
   try {
     parsed = JSON.parse(text);
   } catch {
-    return text;
+    return `(${text.length} characters of text, not shown)`;
   }
   return parsed && typeof parsed === 'object' ? JSON.stringify(redactValue(parsed)) : text;
 };
@@ -43,7 +43,12 @@ const formatBody = (body) => {
     return null;
   }
 
-  const text = typeof body === 'string' ? redactBodyText(body) : JSON.stringify(redactValue(body));
+  let text;
+  try {
+    text = typeof body === 'string' ? redactBodyText(body) : JSON.stringify(redactValue(body));
+  } catch {
+    return '(body not shown: it could not be redacted)';
+  }
   return text.length > MAX_BODY_LENGTH ? `${text.slice(0, MAX_BODY_LENGTH)}… (${text.length} characters)` : text;
 };
 
@@ -64,7 +69,7 @@ const formatRequestDetails = (request) => {
     return [];
   }
 
-  const body = formatBody(request.body);
+  const body = request.body === null && request.bodySize ? `(${request.bodySize} bytes, not shown)` : formatBody(request.body);
   return [
     ...formatNamedValues('headers', request.headers),
     ...formatNamedValues('query', request.query),

@@ -99,13 +99,13 @@ const findStatesByName = async (name, workspacePathOption) => {
     state.name?.toLowerCase() === target || path.parse(state.mockFile).name.toLowerCase() === target
   ));
 
-  if (matches.length < 2) {
+  if (!workspacePathOption && matches.length < 2) {
     return matches;
   }
 
   const workspacePath = workspacePathOption ? resolveWorkspacePath(workspacePathOption) : findWorkspacePath(process.cwd());
   const inWorkspace = matches.filter((state) => state.workspacePath === workspacePath);
-  if (inWorkspace.length === 1) {
+  if (inWorkspace.length === 1 || (workspacePathOption && !inWorkspace.length)) {
     return inWorkspace;
   }
 
@@ -143,10 +143,8 @@ const handler = async (argv) => {
     }
 
     const { states, notRunning } = await getTargets(argv);
-    const results = notRunning ? [notRunning] : [];
-    for (const state of states) {
-      results.push(await stopRunState(state, argv.timeout * 1000));
-    }
+    const stopped = await Promise.all(states.map((state) => stopRunState(state, argv.timeout * 1000)));
+    const results = notRunning ? [notRunning] : stopped;
 
     if (argv.json) {
       console.log(JSON.stringify(argv.all ? results : results[0], null, 2));

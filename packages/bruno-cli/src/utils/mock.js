@@ -83,10 +83,12 @@ const isMockFilePathReference = (reference) => (
 );
 
 const resolveMockByPath = (reference, workspacePathOption) => {
-  const pathname = path.resolve(reference);
-  if (!fs.existsSync(pathname)) {
-    throw createMockCommandError(`Mock file not found: ${pathname}`, EXIT_STATUS.ERROR_FILE_NOT_FOUND);
+  const resolvedPath = path.resolve(reference);
+  if (!fs.existsSync(resolvedPath)) {
+    throw createMockCommandError(`Mock file not found: ${resolvedPath}`, EXIT_STATUS.ERROR_FILE_NOT_FOUND);
   }
+
+  const pathname = fs.realpathSync.native(resolvedPath);
 
   const workspacePath = path.dirname(path.dirname(pathname));
   const isInMocksDir = isWorkspacePath(workspacePath) && getMocksDirPath(workspacePath) === path.dirname(pathname);
@@ -97,7 +99,7 @@ const resolveMockByPath = (reference, workspacePathOption) => {
     );
   }
 
-  if (workspacePathOption && path.resolve(workspacePathOption) !== workspacePath) {
+  if (workspacePathOption && (!fs.existsSync(workspacePathOption) || fs.realpathSync.native(workspacePathOption) !== workspacePath)) {
     throw createMockCommandError(
       `Mock file ${pathname} is not in the workspace ${path.resolve(workspacePathOption)}`,
       EXIT_STATUS.ERROR_GENERIC

@@ -5,7 +5,7 @@ const https = require('https');
 const net = require('net');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
-const { DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4 } = require('./constants');
+const { DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, MAX_LOGGED_BODY_BYTES } = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
 const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
@@ -360,7 +360,8 @@ const logRequest = (collection, mockServerUid, data) => {
     entry.request = {
       headers: { ...data.req.headers },
       query: { ...data.req.query },
-      body: data.req.body ?? null
+      body: data.req.bodyByteLength > MAX_LOGGED_BODY_BYTES ? null : data.req.body ?? null,
+      bodySize: data.req.bodyByteLength || 0
     };
   }
 
@@ -558,14 +559,18 @@ const handleRequest = (mockServerUid, req, res) => {
   }
 };
 
+const recordBodyByteLength = (req, _res, buffer) => {
+  req.bodyByteLength = buffer.length;
+};
+
 const applyMockMiddleware = (app) => {
   app.use(cors((req, callback) => callback(null, {
     origin: '*',
     methods: req.headers['access-control-request-method'] || DEFAULT_CORS_METHODS,
     preflightContinue: true
   })));
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.text({ type: '*/*', limit: '10mb' }));
+  app.use(express.json({ limit: '10mb', verify: recordBodyByteLength }));
+  app.use(express.text({ type: '*/*', limit: '10mb', verify: recordBodyByteLength }));
 };
 
 const tryMockRequest = ({ url, method = 'GET', headers = {}, body = null }) => new Promise((resolve, reject) => {

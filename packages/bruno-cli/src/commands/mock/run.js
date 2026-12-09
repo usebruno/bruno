@@ -162,7 +162,14 @@ const handler = async (argv) => {
 
   mockServer.setEmitter((channel, data) => {
     if (channel === REQUEST_LOG_CHANNEL) {
-      data.entries.forEach((entry) => console.log(formatLogEntry(entry, { verbose: argv.verbose })));
+      const lines = data.entries.map((entry) => formatLogEntry(entry, { verbose: argv.verbose }));
+      process.stdout.write(`${lines.join('\n')}\n`);
+    }
+  });
+
+  process.stdout.on('error', (error) => {
+    if (error.code !== 'EPIPE') {
+      throw error;
     }
   });
 

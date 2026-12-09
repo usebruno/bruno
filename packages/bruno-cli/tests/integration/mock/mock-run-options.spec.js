@@ -60,6 +60,25 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       expect(output).toContain('{"note":"ok","refresh_token":"[redacted]"}');
       expect(output).not.toContain('secret-');
     }, TEST_TIMEOUT);
+
+    it('logs only the size of a request body above 64 KB with --verbose', async () => {
+      const port = await getFreePort();
+      runningMock = await startMock(['orders-api', '--port', String(port), '--verbose'], workspaceDir);
+
+      const body = JSON.stringify({ token: 'secret-large', padding: 'x'.repeat(70000) });
+      await fetch(`${runningMock.baseUrl}/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body
+      });
+
+      const sizeLine = `(${Buffer.byteLength(body)} bytes, not shown)`;
+      await waitFor(() => runningMock.getOutput().includes(sizeLine));
+      const output = runningMock.getOutput();
+      expect(output).toContain(sizeLine);
+      expect(output).not.toContain('secret-');
+      expect(output).not.toContain('xxxxxxxx');
+    }, TEST_TIMEOUT);
   });
 
   describe('--delay limit', () => {
@@ -79,7 +98,7 @@ describe('bru mock run --watch, --verbose and --delay', () => {
 
       const refused = await runMockCli(['mock', 'run', 'orders-api'], workspaceDir);
       expect(refused.code).toBe(255);
-      expect(stripAnsi(refused.stderr)).toContain('Delay must be 20000 ms or less. mocks/orders-api.yml sets 30000 ms');
+      expect(stripAnsi(refused.stderr)).toContain(`Delay must be 20000 ms or less. ${path.join('mocks', 'orders-api.yml')} sets 30000 ms`);
 
       runningMock = await startMock(['orders-api', '--port', String(await getFreePort()), '--delay', '100'], workspaceDir);
       expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);

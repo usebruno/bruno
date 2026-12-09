@@ -6,6 +6,7 @@ const { generateUidBasedOnHash } = require('@usebruno/common').utils;
 const { ALL_INTERFACES_HOSTS, LOCALHOST_IPV4 } = require('./constants');
 
 const PROBE_TIMEOUT_MS = 250;
+const LOOPBACK_HOSTS = [LOCALHOST_IPV4, 'localhost', '::1'];
 
 const getRunStateDir = () => path.join(os.homedir(), '.bruno', 'mock-servers');
 
@@ -31,7 +32,8 @@ const isProcessAlive = (pid) => {
 };
 
 const isListening = (host, port) => new Promise((resolve) => {
-  const socket = net.connect({ port, host: !host || ALL_INTERFACES_HOSTS.includes(host) ? LOCALHOST_IPV4 : host });
+  const probeHost = !host || ALL_INTERFACES_HOSTS.includes(host) ? LOCALHOST_IPV4 : host;
+  const socket = net.connect({ port, host: probeHost });
   const finish = (listening) => {
     socket.removeAllListeners();
     socket.destroy();
@@ -40,7 +42,7 @@ const isListening = (host, port) => new Promise((resolve) => {
 
   socket.setTimeout(PROBE_TIMEOUT_MS);
   socket.once('connect', () => finish(true));
-  socket.once('timeout', () => finish(false));
+  socket.once('timeout', () => finish(LOOPBACK_HOSTS.includes(probeHost)));
   socket.once('error', () => finish(false));
 });
 
