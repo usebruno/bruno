@@ -314,7 +314,7 @@ export const loadRecentCollections = () => async (dispatch) => {
   dispatch(recentsLoadStarted(loadId));
 
   try {
-    const items = await callIpc('datastore:recent_collections:list_recent_collections');
+    const items = await callIpc('renderer:recent-collections:remove-deleted-and-list');
     dispatch(recentsLoadFinished({ loadId, items }));
   } catch (error) {
     dispatch(recentsLoadFailed({ loadId, error: formatIpcError(error) }));

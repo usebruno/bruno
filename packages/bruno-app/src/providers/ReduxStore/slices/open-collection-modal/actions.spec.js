@@ -67,7 +67,7 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
 
 const FIND_IN_FOLDERS = 'renderer:collection-search:find-in-folders';
 const CANCEL_SEARCH = 'renderer:collection-search:cancel';
-const LIST_RECENT_COLLECTIONS = 'datastore:recent_collections:list_recent_collections';
+const LIST_RECENT_COLLECTIONS = 'renderer:recent-collections:remove-deleted-and-list';
 const START_SCAN = 'renderer:collection-scan:start';
 const CANCEL_SCAN = 'renderer:collection-scan:cancel';
 const SAVE_SEARCH_FOLDERS = 'renderer:save-search-folders';
@@ -1544,7 +1544,7 @@ describe('open collection modal actions', () => {
     });
 
     it('says why they could not be read, without the IPC prefix', async () => {
-      recentsReturn(Promise.reject(new Error('Error invoking remote method \'datastore:recent_collections:list_recent_collections\': Error: disk failure')));
+      recentsReturn(Promise.reject(new Error('Error invoking remote method \'renderer:recent-collections:remove-deleted-and-list\': Error: disk failure')));
       const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.RECENTS) });
 
       await store.dispatch(loadRecentCollections());

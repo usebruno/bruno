@@ -30,7 +30,7 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   openMultipleCollections: jest.fn()
 }));
 
-const LIST_RECENT_COLLECTIONS = 'datastore:recent_collections:list_recent_collections';
+const LIST_RECENT_COLLECTIONS = 'renderer:recent-collections:remove-deleted-and-list';
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -223,7 +223,7 @@ describe('RecentsPage', () => {
   });
 
   it('says why Recents is not available and lists the collections after trying again', async () => {
-    recentsReturn(Promise.reject(new Error('Error invoking remote method \'datastore:recent_collections:list_recent_collections\': Error: disk failure')));
+    recentsReturn(Promise.reject(new Error('Error invoking remote method \'renderer:recent-collections:remove-deleted-and-list\': Error: disk failure')));
     renderPage({ open: [] });
 
     const failure = await screen.findByTestId('recents-error');
