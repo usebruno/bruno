@@ -1,0 +1,18 @@
+info:
+  name: user_info_custom
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{key-host}}/realms/bruno/protocol/openid-connect/userinfo"
+  auth:
+    type: bearer
+    token: "{{$oauth2.credentials.access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

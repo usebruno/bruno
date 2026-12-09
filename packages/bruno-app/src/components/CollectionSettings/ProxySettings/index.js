@@ -226,8 +226,7 @@ const ProxySettings = ({ collection }) => {
       <FieldList className="proxy-settings bruno-form">
         <SettingsHeader title="Proxy Settings" description="Configure proxy settings for this collection." />
 
-        {/* Lines only between the settings sections, not around the intro or the Save button */}
-        <FieldList dividers>
+        <FieldList>
 
           <FormField
             label={(

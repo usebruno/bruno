@@ -1,11 +1,5 @@
-import { Locator, Page, expect } from '../../playwright';
-import { buildCollectionsPlusMenuLocators } from './manage';
-import { buildImportCollectionLocators } from './import';
-
-const buildLocators = (page: Page) => ({
-  plusMenu: buildCollectionsPlusMenuLocators(page),
-  import: buildImportCollectionLocators(page)
-});
+import { Locator, Page, test } from '../../playwright';
+import { buildSidebarLocators } from '../sidebar/collection-tree';
 
 // Locators and actions for the Clone Git Repository dialog
 export const buildCloneGitRepositoryLocators = (page: Page) => {
@@ -13,6 +7,8 @@ export const buildCloneGitRepositoryLocators = (page: Page) => {
     page
       .locator('.bruno-modal-card')
       .filter({ has: page.locator('.bruno-modal-header-title', { hasText: 'Clone Git Repository' }) });
+  const errorModal = (): Locator =>
+    page.getByRole('dialog').filter({ has: page.getByTestId('modal-title').getByText('Error', { exact: true }) });
   const branchOptions = (): Locator => page.getByRole('listbox').locator('.dropdown-item');
   const collectionItem = (name: string): Locator =>
     modal().getByTestId('selection-list').getByRole('listitem').filter({
@@ -32,24 +28,27 @@ export const buildCloneGitRepositoryLocators = (page: Page) => {
     branchOption: (branchName: string): Locator => branchOptions().filter({ hasText: branchName }),
     noBranchesFound: (): Locator => page.getByText('No branches match your search'),
     branchListingFailed: (): Locator => modal().getByText('Branches could not be listed for this repository'),
-    button: (name: string): Locator => modal().getByRole('button', { name })
+    button: (name: string): Locator => modal().getByRole('button', { name }),
+    backButton: (): Locator => modal().getByTestId('clone-git-repository-modal-back-btn'),
+    sshFallback: {
+      panel: (): Locator => modal().getByTestId('clone-git-repository-ssh-fallback'),
+      title: (): Locator => modal().getByTestId('clone-git-repository-ssh-fallback-title'),
+      keySelect: (): Locator => modal().getByTestId('clone-git-repository-ssh-key-select'),
+      urlInput: (): Locator => modal().getByTestId('clone-git-repository-ssh-url'),
+      detailsToggle: (): Locator => modal().getByTestId('clone-git-repository-ssh-fallback-details-toggle'),
+      details: (): Locator => modal().getByTestId('clone-git-repository-ssh-fallback-details')
+    },
+    errorModal: {
+      modal: errorModal,
+      closeButton: (): Locator => errorModal().getByTestId('modal-close-button')
+    }
   };
 };
 
-export const openCloneDialogFromImport = async (page: Page, repositoryUrl: string) => {
-  const locators = buildLocators(page);
-  const { modal } = buildCloneGitRepositoryLocators(page);
-
-  await locators.plusMenu.button().click();
-  await locators.plusMenu.importCollection().click();
-
-  const importModal = locators.import.modal();
-  await importModal.waitFor({ state: 'visible', timeout: 10000 });
-
-  await locators.import.gitRepositoryTab().click();
-  await locators.import.gitUrlInput().fill(repositoryUrl);
-  await locators.import.cloneGitButton().click();
-
-  await modal().waitFor({ state: 'visible', timeout: 10000 });
-  await expect(modal()).toContainText(repositoryUrl);
+export const openCloneDialogFromGitRemoteRow = async (page: Page, collectionName: string) => {
+  await test.step(`Open the Clone Git Repository dialog from the "${collectionName}" git row`, async () => {
+    const { modal } = buildCloneGitRepositoryLocators(page);
+    await buildSidebarLocators(page).gitRemoteRow(collectionName).click();
+    await modal().waitFor({ state: 'visible' });
+  });
 };

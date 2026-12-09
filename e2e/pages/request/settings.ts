@@ -5,7 +5,6 @@ import { buildSidebarLocators } from '../sidebar/collection-tree';
 
 /**
  * Locators for the request "Settings" tab — specifically the inheritable
- * Timeout control (always-visible input plus its "Inherited · Override" / "Inherit" status line).
  */
 export const buildRequestSettingsLocators = (page: Page) => ({
   timeoutInput: () => page.getByTestId('timeout-input'),
@@ -30,6 +29,30 @@ export const resetRequestTimeoutToInherit = async (page: Page) => {
     const settings = buildRequestSettingsLocators(page);
     await settings.timeoutInheritButton().click();
     await settings.timeoutInherited().waitFor({ state: 'visible' });
+  });
+};
+
+/**
+ * Override an inherited request timeout from the Settings tab.
+ * Waits for the input to become editable, since it is disabled while inherited.
+ */
+export const overrideRequestTimeout = async (page: Page) => {
+  await test.step('Override the inherited request timeout', async () => {
+    const settings = buildRequestSettingsLocators(page);
+    await settings.timeoutOverrideButton().click();
+    await expect(settings.timeoutInput()).toBeEnabled();
+  });
+};
+
+/**
+ * Follow the "Preferences" link in the inherited-timeout tooltip.
+ * Opens the tooltip by focusing the info button, which keeps it open while the pointer moves onto the link.
+ */
+export const openRequestTimeoutSource = async (page: Page) => {
+  await test.step('Open the inherited timeout source from the info tooltip', async () => {
+    const settings = buildRequestSettingsLocators(page);
+    await settings.timeoutInherited().focus();
+    await settings.timeoutSourceLink().click();
   });
 };
 
