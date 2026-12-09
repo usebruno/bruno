@@ -46,7 +46,12 @@ export const getDocKey = (props) => {
 };
 
 export const readPersistedEditorState = ({ scope, key }) => {
-  return getLocalStorageValue(getScopedStorageKey(scope, key), null, JSON.parse);
+  try {
+    const raw = getLocalStorageValue(getScopedStorageKey(scope, key), null);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
 };
 
 export const writePersistedEditorState = ({ scope, key, state }) => {

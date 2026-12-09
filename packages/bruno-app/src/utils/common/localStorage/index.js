@@ -1,7 +1,7 @@
-import { findLeastRecentlyUsedPersistedKey, forgetPersistedKey, markPersistedKeyUsed } from './persisted';
-
 export const SIDEBAR_WIDTH_KEY = 'bruno.leftSidebarWidth';
 export const SIDEBAR_COLLAPSED_KEY = 'bruno.sidebarCollapsed';
+
+const QUOTA_CLEANUP_KEY_PREFIXES = ['persisted::', 'bruno.graphqlSchema.', 'bruno.grpc.reflectionCache', 'bruno.grpc.protofileCache'];
 
 const isQuotaExceededError = (error) => error?.name === 'QuotaExceededError';
 
@@ -16,10 +16,8 @@ export const getLocalStorageValue = (key, fallback, parse) => {
   try {
     const stored = localStorage.getItem(key);
     if (stored === null) {
-      forgetPersistedKey(key);
       return fallback;
     }
-    markPersistedKeyUsed(key);
     return parse ? parse(stored) : stored;
   } catch (error) {
     console.warn(`Failed to read localStorage key "${key}"`, error);
@@ -28,11 +26,34 @@ export const getLocalStorageValue = (key, fallback, parse) => {
 };
 
 export const removeLocalStorageValue = (key) => {
-  forgetPersistedKey(key);
   try {
     localStorage.removeItem(key);
   } catch (error) {
     console.warn(`Failed to remove localStorage key "${key}"`, error);
+  }
+};
+
+export const getLocalStorageKeys = () => {
+  try {
+    return Object.keys(localStorage);
+  } catch (error) {
+    console.warn('Failed to list localStorage keys', error);
+    return [];
+  }
+};
+
+const removeLocalStorageKeysByPrefix = (prefix) => {
+  getLocalStorageKeys()
+    .filter((key) => key.startsWith(prefix))
+    .forEach((key) => removeLocalStorageValue(key));
+};
+
+const trySetItem = (key, value) => {
+  try {
+    localStorage.setItem(key, value);
+    return null;
+  } catch (error) {
+    return error;
   }
 };
 
@@ -43,31 +64,15 @@ export const removeLocalStorageValue = (key) => {
  * @returns {boolean} Whether the value was stored.
  */
 export const setLocalStorageValue = (key, value) => {
-  try {
-    localStorage.setItem(key, value);
-    markPersistedKeyUsed(key);
-    return true;
-  } catch (error) {
-    if (!isQuotaExceededError(error)) {
-      console.warn(`Failed to write localStorage key "${key}"`, error);
-      return false;
-    }
+  let error = trySetItem(key, value);
+  for (const prefix of QUOTA_CLEANUP_KEY_PREFIXES) {
+    if (!isQuotaExceededError(error)) break;
+    removeLocalStorageKeysByPrefix(prefix);
+    error = trySetItem(key, value);
   }
-
-  const evictableKey = findLeastRecentlyUsedPersistedKey(key);
-  if (!evictableKey) {
-    console.warn(`localStorage is full; could not write key "${key}"`);
+  if (error) {
+    console.warn(`Failed to write localStorage key "${key}"`, error);
     return false;
   }
-  removeLocalStorageValue(evictableKey);
-  return setLocalStorageValue(key, value);
-};
-
-export const getLocalStorageKeys = () => {
-  try {
-    return Object.keys(localStorage);
-  } catch (error) {
-    console.warn('Failed to list localStorage keys', error);
-    return [];
-  }
+  return true;
 };
