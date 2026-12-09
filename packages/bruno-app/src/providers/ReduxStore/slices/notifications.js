@@ -41,7 +41,7 @@ const setClearedNotificationIds = (val) => {
     const success = setLocalStorageValue('bruno.notifications.cleared', value);
     if (!success) throw new Error('error setting the storage value');
   } catch (error) {
-    toast.error('An error occurred while setting cleared notifications.');
+    // ignore
   }
 };
 
