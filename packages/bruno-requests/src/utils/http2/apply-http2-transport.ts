@@ -19,6 +19,7 @@ export type Http2TransportConfig = {
   transport?: unknown;
   // Set when the Authorization header was derived from URL userinfo, so they aren't forwarded to a different host on redirects.
   __urlDerivedAuth?: boolean;
+  __ipv6ZoneInfo?: { ipv6HostWithZone?: string };
 };
 
 export type ApplyHttp2TransportParams = {
@@ -109,7 +110,7 @@ const negotiateHttp2ThroughProxy = async ({
   const offered = mode === HttpVersionMode.Auto ? ['h2', 'http/1.1'] : ['h2'];
 
   // A pooled session already proved the proxy speaks h2; skip a wasteful tunnel.
-  if (hasLiveSession({ origin, tlsOptions, proxyUri: proxyKey } as any)) {
+  if (hasLiveSession({ origin, tlsOptions, proxyUri: proxyKey, ipv6HostWithZone: config.__ipv6ZoneInfo?.ipv6HostWithZone })) {
     return { httpVersion: 2, socket: null, reason: `reusing pooled HTTP/2 session via ${safeProxy}`, alpn: null };
   }
 
@@ -188,7 +189,8 @@ const selectHttpVersion = async ({
     mode,
     tlsOptions,
     lookup: config.lookup,
-    proxyUri: proxyKey
+    proxyUri: proxyKey,
+    ipv6HostWithZone: config.__ipv6ZoneInfo?.ipv6HostWithZone
   });
 
   return { ...decision, socket: null };
@@ -275,6 +277,7 @@ export const applyHttp2Transport = async ({
       // When tunnelling, DNS/connect happens on the proxy side; skip the custom lookup.
       lookup: proxyKey ? undefined : config.lookup,
       proxyUri: proxyKey,
+      ipv6HostWithZone: config.__ipv6ZoneInfo?.ipv6HostWithZone,
       socket: decision.socket,
       timeline
     }),

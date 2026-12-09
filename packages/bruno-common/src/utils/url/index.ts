@@ -324,15 +324,60 @@ const getMockResponseRouteKey = (response?: MockResponseRouteKeyInput | null): s
 
 const isSameOrigin = (url1: string, url2: string): boolean => {
   try {
-    const parsed1 = new URL(url1);
-    const parsed2 = new URL(url2);
-    return parsed1.origin === parsed2.origin;
+    const zone1 = parseIpv6ZoneUrl(url1);
+    const zone2 = parseIpv6ZoneUrl(url2);
+    const parsed1 = new URL(zone1.normalizedUrl);
+    const parsed2 = new URL(zone2.normalizedUrl);
+    if (parsed1.origin !== parsed2.origin) {
+      return false;
+    }
+    return (zone1.ipv6HostWithZone || '') === (zone2.ipv6HostWithZone || '');
   } catch (err) {
     return false;
   }
 };
 
+
+interface Ipv6ZoneUrlInfo {
+  hasIpv6ZoneId: boolean;
+  normalizedUrl: string;
+  ipv6HostWithZone?: string;
+  ipv6HostWithoutZone?: string;
+  hostHeaderWithZone?: string;
+}
+
+const parseIpv6ZoneUrl = (rawUrl: string): Ipv6ZoneUrlInfo => {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return { hasIpv6ZoneId: false, normalizedUrl: rawUrl };
+  }
+
+  // Match authority bracketed IPv6 literal containing a zone identifier (%25<zone> or %<zone>)
+  // RFC 6874 requires %25, while users sometimes type raw %<zone>
+  const match = rawUrl.match(/^([a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?)(\[([0-9a-fA-F:]+)(?:%25|%)([^\]]+)\])(:[0-9]+)?(.*)$/i);
+  if (!match) {
+    return { hasIpv6ZoneId: false, normalizedUrl: rawUrl };
+  }
+
+  const [, prefix, bracketedOriginal, ipv6Addr, rawZoneId, portPart = '', suffix = ''] = match;
+  let decodedZoneId = rawZoneId;
+  try {
+    decodedZoneId = decodeURIComponent(rawZoneId);
+  } catch {
+    decodedZoneId = rawZoneId;
+  }
+
+  const normalizedUrl = `${prefix}[${ipv6Addr}]${portPart}${suffix}`;
+  return {
+    hasIpv6ZoneId: true,
+    normalizedUrl,
+    ipv6HostWithZone: `${ipv6Addr}%${decodedZoneId}`,
+    ipv6HostWithoutZone: ipv6Addr,
+    hostHeaderWithZone: `${bracketedOriginal}${portPart}`
+  };
+};
+
 export {
+  parseIpv6ZoneUrl,
   DEFAULT_SCHEME,
   getExplicitScheme,
   hasExplicitScheme,
@@ -347,5 +392,6 @@ export {
   type QueryParam,
   type BuildQueryStringOptions,
   type ExtractQueryParamsOptions,
-  type MockResponseRouteKeyInput
+  type MockResponseRouteKeyInput,
+  type Ipv6ZoneUrlInfo
 };

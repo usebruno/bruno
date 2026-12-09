@@ -63,6 +63,7 @@ export type BuildTlsConnectOptionsParams = {
   tlsOptions?: object;
   mode?: HttpVersionMode;
   lookup?: LookupFunction;
+  ipv6HostWithZone?: string;
 };
 
 // Build TLS connection options for both `tls.connect()` and `http2.connect()`.
@@ -71,7 +72,8 @@ export function buildTlsConnectOptions({
   port = 443,
   tlsOptions = {},
   mode = HttpVersionMode.Auto,
-  lookup
+  lookup,
+  ipv6HostWithZone
 }: BuildTlsConnectOptionsParams): tls.ConnectionOptions {
   if (!(mode in ALPN_BY_MODE)) {
     throw new TypeError(`buildTlsConnectOptions: unknown mode '${mode}'`);
@@ -83,7 +85,7 @@ export function buildTlsConnectOptions({
 
   const opts: tls.ConnectionOptions = {
     ...(applySecureContext(tlsOnly as any) as tls.ConnectionOptions),
-    host,
+    host: ipv6HostWithZone || host,
     port,
     // SNI must be a hostname; Node rejects IP literals (DEP0123).
     ...(net.isIP(host) ? {} : { servername: host }),

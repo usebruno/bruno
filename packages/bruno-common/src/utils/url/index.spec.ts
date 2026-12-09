@@ -6,6 +6,7 @@ import {
   hasExplicitScheme,
   safeDecodeURIComponent,
   stripOrigin,
+  parseIpv6ZoneUrl,
   extractMockRoutePath,
   getMockResponseRouteKey
 } from './index';
@@ -521,4 +522,40 @@ describe('stripOrigin', () => {
       expect(stripOrigin(input)).toBe(expected);
     });
   }
+});
+
+describe('parseIpv6ZoneUrl', () => {
+  it('extracts zone ID and normalizes RFC 6874 %25-encoded IPv6 link-local URLs', () => {
+    const res = parseIpv6ZoneUrl('https://[fe80::1%25eth1]:443/api/status?format=json');
+    expect(res).toEqual({
+      hasIpv6ZoneId: true,
+      normalizedUrl: 'https://[fe80::1]:443/api/status?format=json',
+      ipv6HostWithZone: 'fe80::1%eth1',
+      ipv6HostWithoutZone: 'fe80::1',
+      hostHeaderWithZone: '[fe80::1%25eth1]:443'
+    });
+    expect(() => new URL(res.normalizedUrl)).not.toThrow();
+  });
+
+  it('supports raw % zone identifier without port', () => {
+    const res = parseIpv6ZoneUrl('http://[fe80::a1b2%en0]/test');
+    expect(res).toEqual({
+      hasIpv6ZoneId: true,
+      normalizedUrl: 'http://[fe80::a1b2]/test',
+      ipv6HostWithZone: 'fe80::a1b2%en0',
+      ipv6HostWithoutZone: 'fe80::a1b2',
+      hostHeaderWithZone: '[fe80::a1b2%en0]'
+    });
+  });
+
+  it('returns hasIpv6ZoneId: false for standard IPv6 and IPv4 URLs', () => {
+    expect(parseIpv6ZoneUrl('https://[fe80::1]:443/api')).toEqual({
+      hasIpv6ZoneId: false,
+      normalizedUrl: 'https://[fe80::1]:443/api'
+    });
+    expect(parseIpv6ZoneUrl('https://example.com/path')).toEqual({
+      hasIpv6ZoneId: false,
+      normalizedUrl: 'https://example.com/path'
+    });
+  });
 });

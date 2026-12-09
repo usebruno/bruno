@@ -20,6 +20,7 @@ export type CreateHttp2TransportParams = {
   /** Custom DNS lookup for the direct path; skipped when tunnelling (the proxy resolves the origin). */
   lookup?: LookupFunction;
   proxyUri?: string | null;
+  ipv6HostWithZone?: string;
   /** A pre-connected socket (proxy tunnel or ALPN probe) to seed the FIRST session only; single-use. */
   socket?: Duplex | null;
   idleMs?: number;
@@ -178,6 +179,7 @@ export function createHttp2Transport(params: CreateHttp2TransportParams) {
     tlsOptions,
     lookup,
     proxyUri = null,
+    ipv6HostWithZone,
     idleMs,
     timeline
   } = params;
@@ -215,6 +217,7 @@ export function createHttp2Transport(params: CreateHttp2TransportParams) {
         tlsOptions: tlsOptions as BrunoTlsOptions,
         lookup,
         proxyUri,
+        ipv6HostWithZone,
         createConnection: seededConnection,
         idleMs,
         timeline
