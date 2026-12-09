@@ -74,7 +74,7 @@ const CloneMockServerModal = ({
       const resolvedPort = Number(values.port);
       try {
         const portCheck = await checkMockServerPortAvailable(resolvedPort, configuredInstances);
-        const availabilityError = getMockServerPortError(portCheck, resolvedPort);
+        const availabilityError = getMockServerPortError(portCheck);
         if (availabilityError) {
           setFieldError('port', availabilityError);
           return;

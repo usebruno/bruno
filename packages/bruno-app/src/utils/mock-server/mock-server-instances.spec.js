@@ -110,17 +110,12 @@ describe('getMockServerPortRangeError', () => {
 
 describe('getMockServerPortError', () => {
   it('returns null when the port is available', () => {
-    expect(getMockServerPortError({ available: true }, 4000)).toBeNull();
+    expect(getMockServerPortError({ available: true })).toBeNull();
   });
 
-  it('reports ports held by another process', () => {
-    expect(getMockServerPortError({ available: false, reason: 'system' }, 4000))
-      .toBe('Port 4000 is already in use by another program.');
-  });
-
-  it('reports ports held by another mock server', () => {
-    expect(getMockServerPortError({ available: false, reason: 'bruno' }, 4000))
-      .toBe('Port 4000 is already used by another mock server.');
+  it('returns the message from the port check when the port is unavailable', () => {
+    const message = 'Port 4000 is already used by mock server "Orders".';
+    expect(getMockServerPortError({ available: false, reason: 'bruno', message })).toBe(message);
   });
 });
 

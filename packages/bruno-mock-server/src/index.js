@@ -4,8 +4,8 @@ const mockRuleMatcher = require('./mock-rule-matcher');
 const mockResponseRoutes = require('./mock-response-routes');
 const mockSpecRoutes = require('./mock-spec-routes');
 const mockExampleGenerator = require('./mock-example-generator');
-const mockRunState = require('./mock-run-state');
-const { ALL_INTERFACES_HOSTS, LOCALHOST_IPV4 } = require('./constants');
+const { getRunState, isProcessAlive, listRunStates, removeRunState } = require('./mock-run-state');
+const { ALL_INTERFACES_HOSTS, DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4 } = require('./constants');
 
 module.exports = {
   mockServer,
@@ -14,7 +14,11 @@ module.exports = {
   ...mockResponseRoutes,
   ...mockSpecRoutes,
   ...mockExampleGenerator,
-  ...mockRunState,
+  getRunState,
+  isProcessAlive,
+  listRunStates,
+  removeRunState,
   ALL_INTERFACES_HOSTS,
+  DEFAULT_MOCK_SERVER_PORT,
   LOCALHOST_IPV4
 };

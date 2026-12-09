@@ -53,7 +53,11 @@ const readRunStateFile = (filePath) => {
 };
 
 const removeRunStateFile = (filePath) => {
-  fs.rmSync(filePath, { force: true });
+  try {
+    fs.rmSync(filePath, { force: true });
+  } catch (error) {
+    console.warn(`[MockServer] Could not remove the mock server record ${filePath}: ${error.message}`);
+  }
 };
 
 const isRunStateLive = async (state) => (
@@ -100,11 +104,15 @@ const getRunState = async (mockFile) => {
 
 const listRunStates = async () => {
   const dir = getRunStateDir();
-  if (!fs.existsSync(dir)) {
+  let filenames;
+  try {
+    filenames = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  } catch (error) {
+    console.warn(`[MockServer] Could not read mock server records in ${dir}: ${error.message}`);
     return [];
   }
 
-  const states = await Promise.all(fs.readdirSync(dir)
+  const states = await Promise.all(filenames
     .filter((filename) => filename.endsWith('.json'))
     .map((filename) => readLiveRunState(path.join(dir, filename))));
 

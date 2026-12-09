@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   ALL_INTERFACES_HOSTS,
+  DEFAULT_MOCK_SERVER_PORT,
   LOCALHOST_IPV4,
   mockServer,
   buildRouteMapFromMockResponses,
@@ -26,7 +27,6 @@ const { formatLogEntry } = require('../../utils/mock-log');
 const command = 'run <mock>';
 const desc = 'Start a mock server and log the requests it receives';
 
-const DEFAULT_PORT = 4000;
 const REQUEST_LOG_CHANNEL = 'main:mock-server-request-log-batch';
 const WATCH_DEBOUNCE_MS = 150;
 
@@ -74,16 +74,16 @@ const builder = (yargs) => {
 
 const resolvePort = async (portOption, configuredPort) => {
   if (portOption === 'auto') {
-    return mockServer.suggestPort(configuredPort || DEFAULT_PORT);
+    return mockServer.suggestPort(configuredPort || DEFAULT_MOCK_SERVER_PORT);
   }
 
   if (portOption || configuredPort) {
     return portOption || configuredPort;
   }
 
-  const port = await mockServer.suggestPort(DEFAULT_PORT);
-  if (port !== DEFAULT_PORT) {
-    console.warn(theme.warning(`Port ${DEFAULT_PORT} is in use, using ${port}`));
+  const port = await mockServer.suggestPort(DEFAULT_MOCK_SERVER_PORT);
+  if (port !== DEFAULT_MOCK_SERVER_PORT) {
+    console.warn(theme.warning(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));
   }
   return port;
 };

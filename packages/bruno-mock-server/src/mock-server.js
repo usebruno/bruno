@@ -5,12 +5,11 @@ const https = require('https');
 const net = require('net');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
-const { LOCALHOST_IPV4 } = require('./constants');
+const { DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4 } = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
 const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
 const { describeRunLocation, getRunState, listRunStates, removeRunState, writeRunState } = require('./mock-run-state');
-const DEFAULT_GATEWAY_PORT = 4000;
 
 const MAX_LOG_ENTRIES = 500;
 const LOG_FLUSH_MS = 300;
@@ -180,7 +179,7 @@ const createPortInUseError = (message) => {
 };
 
 const assertIsolatedPortAvailable = async (requestedPort, mockServerUid) => {
-  const port = Number(requestedPort) || DEFAULT_GATEWAY_PORT;
+  const port = Number(requestedPort) || DEFAULT_MOCK_SERVER_PORT;
   const result = await checkPortAvailable(port, { mockServerUid });
 
   if (!result.available) {
@@ -194,7 +193,7 @@ const resolveIsolatedPort = async (requestedPort, mockServerUid) => (
   assertIsolatedPortAvailable(requestedPort, mockServerUid)
 );
 
-const suggestPort = async (startPort = DEFAULT_GATEWAY_PORT, { additionalUsedPorts = [] } = {}) => {
+const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUsedPorts = [] } = {}) => {
   const used = getUsedPorts();
   for (const port of additionalUsedPorts) {
     const normalizedPort = Number(port);
@@ -203,7 +202,7 @@ const suggestPort = async (startPort = DEFAULT_GATEWAY_PORT, { additionalUsedPor
     }
   }
 
-  let port = Number(startPort) || DEFAULT_GATEWAY_PORT;
+  let port = Number(startPort) || DEFAULT_MOCK_SERVER_PORT;
 
   while (used.has(port) || !(await isPortAvailable(port))) {
     port += 1;
@@ -625,7 +624,7 @@ const listenOnPort = (app, port, host) => new Promise((resolve, reject) => {
   const server = app.listen(port, host, () => resolve(server));
   server.once('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      reject(createPortInUseError(describeOtherProgramConflict(port)));
+      describeSystemPortConflict(port).then((message) => reject(createPortInUseError(message)), reject);
       return;
     }
     reject(err);
@@ -661,18 +660,6 @@ const assertNotRunningElsewhere = async (mockFile, serverName) => {
   }
 };
 
-const withRunStatePortDetails = async (error, port) => {
-  if (error.code !== 'PORT_IN_USE') {
-    return error;
-  }
-
-  const holder = await findPortHolder(port);
-  if (holder) {
-    error.message = describePortHolder(holder, port);
-  }
-  return error;
-};
-
 const start = async ({
   mockServerUid,
   serverName,
@@ -682,7 +669,7 @@ const start = async ({
   brunoConfig,
   specPath,
   workspacePath,
-  port = DEFAULT_GATEWAY_PORT,
+  port = DEFAULT_MOCK_SERVER_PORT,
   host = LOCALHOST_IPV4,
   globalDelay = 0,
   logRequestDetails = false,
@@ -712,19 +699,14 @@ const start = async ({
     workspacePath
   });
 
-  let resolvedPort = Number(port) || DEFAULT_GATEWAY_PORT;
-  let httpServer;
-  try {
-    resolvedPort = await resolveIsolatedPort(resolvedPort, mockServerUid);
+  let resolvedPort = Number(port) || DEFAULT_MOCK_SERVER_PORT;
+  resolvedPort = await resolveIsolatedPort(resolvedPort, mockServerUid);
 
-    const app = express();
-    applyMockMiddleware(app);
-    app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
+  const app = express();
+  applyMockMiddleware(app);
+  app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
 
-    httpServer = await listenOnPort(app, resolvedPort, host);
-  } catch (error) {
-    throw await withRunStatePortDetails(error, resolvedPort);
-  }
+  const httpServer = await listenOnPort(app, resolvedPort, host);
   if (!isMockServerEnabled()) {
     await closeHttpServer(httpServer);
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
