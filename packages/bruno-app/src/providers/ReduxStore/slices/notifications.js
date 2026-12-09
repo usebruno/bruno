@@ -17,8 +17,12 @@ const getReadNotificationIds = () => {
 };
 
 const setReadNotificationsIds = (val) => {
-  if (!setLocalStorageValue('bruno.notifications.read', JSON.stringify(val))) {
-    toast.error('An error occurred while setting read notifications');
+  try {
+    const value = JSON.stringify(val);
+    const success = setLocalStorageValue('bruno.notifications.read', value);
+    if (!success) throw new Error('error setting the storage value');
+  } catch (error) {
+    toast.error('An error occurred while setting read notifications.');
   }
 };
 
@@ -32,7 +36,13 @@ const getClearedNotificationIds = () => {
 };
 
 const setClearedNotificationIds = (val) => {
-  setLocalStorageValue('bruno.notifications.cleared', JSON.stringify(val));
+  try {
+    const value = JSON.stringify(val);
+    const success = setLocalStorageValue('bruno.notifications.cleared', value);
+    if (!success) throw new Error('error setting the storage value');
+  } catch (error) {
+    toast.error('An error occurred while setting cleared notifications.');
+  }
 };
 
 const initialState = {

@@ -42,7 +42,7 @@ export const getLocalStorageKeys = () => {
   }
 };
 
-const removeLocalStorageKeysByPrefix = (prefix) => {
+export const removeLocalStorageKeysByPrefix = (prefix) => {
   getLocalStorageKeys()
     .filter((key) => key.startsWith(prefix))
     .forEach((key) => removeLocalStorageValue(key));
