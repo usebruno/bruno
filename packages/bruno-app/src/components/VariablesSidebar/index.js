@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { IconX } from '@tabler/icons';
+import { IconTrash, IconX } from '@tabler/icons';
 import { closeVariablesSidebar } from 'providers/ReduxStore/slices/app';
 import { selectActiveTab } from 'src/selectors/tab';
 import { selectCollectionByUid } from 'src/selectors/collections';
@@ -18,6 +18,7 @@ import {
 import { resolveFolderScopeTarget } from 'utils/variables';
 import { goToVariableDefinition } from 'utils/codemirror/goToVariableDefinition';
 import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
+import ActionIcon from 'ui/ActionIcon';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import ScopeSection from './ScopeSection';
 import ScopeTable from './ScopeTable';
@@ -163,6 +164,18 @@ const VariablesSidebar = ({ collectionUid }) => {
       : undefined;
   };
 
+  const sectionAction = (section) => (section.scope === SCOPES.RUNTIME ? (
+    <ActionIcon
+      size="xs"
+      label="Clear all runtime variables"
+      aria-label="Clear all runtime variables"
+      onClick={actions.clearRuntimeVariables}
+      data-testid="variables-sidebar-runtime-clear"
+    >
+      <IconTrash size={14} strokeWidth={1.5} aria-hidden="true" />
+    </ActionIcon>
+  ) : null);
+
   const renderSections = () => {
     if (sections.length === 0) {
       return (
@@ -184,6 +197,7 @@ const VariablesSidebar = ({ collectionUid }) => {
         expanded={!collapsed.includes(section.key)}
         onToggle={() => setCollapsed((prev) => toggleKey(prev, section.key))}
         onTitleClick={navigateToScope(section)}
+        action={sectionAction(section)}
         testId={`variables-sidebar-${section.key}-section`}
       >
         <ScopeTable

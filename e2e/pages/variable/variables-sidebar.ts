@@ -42,6 +42,7 @@ export const buildVariablesSidebarLocators = (page: Page) => {
     valueToken: (sectionKey: string, name: string, tokenType: ValueTokenType) =>
       row(sectionKey, name).locator(`.CodeMirror-line .${VALUE_TOKEN_CLASSES[tokenType]}`).first(),
     valueTokens: (sectionKey: string, name: string) => row(sectionKey, name).locator('.CodeMirror-line span[class*="cm-"]'),
+    runtimeClear: () => sidebar().getByTestId('variables-sidebar-runtime-clear'),
     sectionPill: (sectionKey: string) => sidebar()
       .getByTestId(`variables-sidebar-${sectionKey}-section`)
       .getByTestId('variables-scope-pill'),
