@@ -18,12 +18,10 @@ ON CONFLICT (id) DO UPDATE SET
   updated_at = excluded.updated_at;
 
 -- name: delete_recent_collections_over_limit :exec
--- Deletes every row except the newest ones, up to the given limit.
 DELETE FROM recent_collections
 WHERE id NOT IN (SELECT id FROM recent_collections ORDER BY updated_at DESC LIMIT @max_rows);
 
 -- name: delete_recent_collection :exec
--- Deletes one folder's row.
 DELETE FROM recent_collections WHERE id = @id;
 
 -- name: update_recent_collection_path :exec
