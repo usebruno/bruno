@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'providers/Theme';
-import appReducer, { updatePreferences, updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
+import appReducer, { updatePreferences, updateActivePreferencesTab, setPreferencesFocusSetting } from 'providers/ReduxStore/slices/app';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import SystemBrowserSetting from './index';
 
@@ -54,12 +54,15 @@ describe('SystemBrowserSetting', () => {
     expect(checkbox()).toBeChecked();
   });
 
-  it('opens Preferences > General', () => {
+  it('opens Preferences > General and requests focus on the system browser setting', () => {
     const store = renderSetting({ useSystemBrowser: false });
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit in Preferences' }));
 
     expect(store.dispatch).toHaveBeenCalledWith(updateActivePreferencesTab({ tab: 'general' }));
+    expect(store.dispatch).toHaveBeenCalledWith(
+      setPreferencesFocusSetting({ settingId: 'oauth2.useSystemBrowser', requestedAt: expect.any(Number) })
+    );
     expect(store.dispatch).toHaveBeenCalledWith(
       addTab({ type: 'preferences', uid: 'collection-1-preferences', collectionUid: 'collection-1' })
     );

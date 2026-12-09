@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Tooltip } from 'react-tooltip';
 import { IconExternalLink } from '@tabler/icons';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
-import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
+import { setPreferencesFocusSetting, updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 import StyledWrapper from './StyledWrapper';
 
 const SystemBrowserSetting = ({ collectionUid }) => {
@@ -16,6 +16,7 @@ const SystemBrowserSetting = ({ collectionUid }) => {
 
   const openPreferences = () => {
     dispatch(updateActivePreferencesTab({ tab: 'general' }));
+    dispatch(setPreferencesFocusSetting({ settingId: 'oauth2.useSystemBrowser', requestedAt: Date.now() }));
     dispatch(addTab({ type: 'preferences', uid: `${collectionUid}-preferences`, collectionUid }));
   };
 
