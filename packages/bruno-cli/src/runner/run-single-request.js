@@ -698,7 +698,10 @@ const runSingleRequest = async function (
         httpsAgentRequestFields,
         interpolationOptions,
         disableCache,
-        httpVersion: get(options, 'httpVersion') || resolveHttpVersion(get(brunoConfig, 'http.version'), HttpVersionMode.Http1)
+        // NTLM authenticates one HTTP/1.1 connection, so it always uses HTTP/1.1, even with --http-version.
+        httpVersion: request.ntlmConfig
+          ? HttpVersionMode.Http1
+          : get(options, 'httpVersion') || resolveHttpVersion(get(brunoConfig, 'http.version'), HttpVersionMode.Http1)
       });
 
       if (request.ntlmConfig) {

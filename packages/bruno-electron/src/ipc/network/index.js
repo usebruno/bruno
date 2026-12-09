@@ -27,7 +27,7 @@ const { prepareRequest } = require('./prepare-request');
 const interpolateVars = require('./interpolate-vars');
 const { applyCollectionVarsToCollectionRoot } = require('./apply-collection-vars');
 const { makeAxiosInstance, completeOpenHop } = require('./axios-instance');
-const { refreshExplicitHeaderNames } = require('@usebruno/common');
+const { refreshExplicitHeaderNames, HttpVersionMode } = require('@usebruno/common');
 const { resolveInheritedSettings } = require('../../utils/collection');
 const { cancelTokens, saveCancelToken, deleteCancelToken } = require('../../utils/cancel-token');
 const { uuid, safeStringifyJSON, safeParseJSON, parseDataFromResponse, parseDataFromRequest, isBinaryRequestBody } = require('../../utils/common');
@@ -172,11 +172,11 @@ const configureRequest = async (
   let { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
 
   // Resolve the HTTP version. collection setting (bruno.json http.version) overrides the app preference.
+  // NTLM authenticates one HTTP/1.1 connection, so it always uses HTTP/1.1 whatever the setting.
   const brunoConfig = getBrunoConfig(collectionUid, collection);
-  const httpVersionMode = resolveHttpVersion(
-    get(brunoConfig, 'http.version'),
-    preferencesUtil.getHttpVersion()
-  );
+  const httpVersionMode = request.ntlmConfig
+    ? HttpVersionMode.Http1
+    : resolveHttpVersion(get(brunoConfig, 'http.version'), preferencesUtil.getHttpVersion());
 
   const axiosInstance = makeAxiosInstance({
     proxyMode,

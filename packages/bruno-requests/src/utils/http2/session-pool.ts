@@ -281,6 +281,12 @@ export function acquireSession(params: AcquireSessionParams): AcquireResult {
   return { pooled: entry, reused: false };
 }
 
+// Close the pooled session for one key (e.g. a server that requires HTTP/1.1), if any.
+export function closeSession(sessionKey: string): void {
+  const entry = sessions.get(sessionKey);
+  if (entry) entry.close();
+}
+
 export function closeAllSessions(): void {
   for (const entry of Array.from(sessions.values())) entry.close();
   sessions.clear();
