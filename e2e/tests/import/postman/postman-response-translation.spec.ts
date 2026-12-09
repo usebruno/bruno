@@ -5,7 +5,13 @@ import { buildCommonLocators, closeAllCollections, importCollection, readScriptC
 const collectionFile = path.resolve(__dirname, 'fixtures', 'postman-status-assertions.json');
 const collectionName = 'Postman Status Assertions';
 
-const importAndReadScript = async (page: Page, destination: string, requestName: string) => {
+const importAndReadPostResponseScript = (page: Page, destination: string, requestName: string) =>
+  test.step(`Import "${collectionName}" and read the post-response script of "${requestName}"`, async () => {
+    const { sidebar } = buildCommonLocators(page);
+    await importCollection(page, collectionFile, destination, { expectedCollectionName: collectionName });
+    await sidebar.request(requestName).click();
+    return readScriptContent(page, 'post-response');
+  });
   const { sidebar } = buildCommonLocators(page);
   await importCollection(page, collectionFile, destination, { expectedCollectionName: collectionName });
   return test.step(`Open "${requestName}" and read its post-response script`, async () => {
