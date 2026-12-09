@@ -324,7 +324,7 @@ const CollectionsSection = () => {
           }}
           onOpenCollection={() => {
             handleDismissWelcomeModal();
-            dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+            dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
           }}
           onStartRequest={() => {
             handleDismissWelcomeModal();
