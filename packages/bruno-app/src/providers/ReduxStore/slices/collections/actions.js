@@ -3700,13 +3700,13 @@ export const loadLargeRequest
     };
 
 export const mountCollection
-  = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null }) =>
+  = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null, prioritizedPathname = null }) =>
     (dispatch, getState) => {
       dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounting' }));
       const fileCacheEnabled = getState().app?.preferences?.cache?.file?.enabled;
       const channel = fileCacheEnabled ? 'renderer:mount-collection-v2' : 'renderer:mount-collection';
       return new Promise(async (resolve, reject) => {
-        callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname })
+        callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname })
           .then(async (transientDirPath) => {
             dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounted' }));
             dispatch(addTransientDirectory({ collectionUid, pathname: transientDirPath }));
@@ -3867,16 +3867,24 @@ export const fetchBranchesForRepositoryUrl = (url) => (dispatch, getState) => {
   return ipcRenderer.invoke('renderer:list-remote-branches-for-url', { url });
 };
 
-export const scanForBrunoFiles = (dir) => (dispatch, getState) => {
-  const { ipcRenderer } = window;
-  return new Promise((resolve, reject) => {
-    ipcRenderer
-      .invoke('renderer:scan-for-bruno-files', dir)
-      .then(resolve)
-      .catch((err) => {
-        reject();
-      });
+const UNREADABLE_FOLDER_STATUSES = ['not-found', 'no-access', 'not-a-folder', 'unreadable'];
+
+export const findCollectionsInClonedRepository = (dir) => async () => {
+  const result = await callIpc('renderer:collection-search:find-in-folders', {
+    requestId: uuid(),
+    paths: [dir],
+    wholeRepository: true
   });
+  const rootStatus = result.folders?.[0]?.status;
+  if (UNREADABLE_FOLDER_STATUSES.includes(rootStatus)) {
+    throw new Error(`Unable to read cloned repository (${rootStatus})`);
+  }
+  return {
+    items: result.collections
+      .map(({ path: pathname, name }) => ({ pathname, name }))
+      .sort((a, b) => a.pathname.localeCompare(b.pathname)),
+    skippedItems: [...result.brokenCollectionPaths].sort((a, b) => a.localeCompare(b))
+  };
 };
 
 export const revealItemInSidebar = ({ collectionUid, itemUid, expandTarget = false }) => (dispatch, getState) => {

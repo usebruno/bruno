@@ -61,7 +61,6 @@ const {
   getPaths,
   generateUniqueName,
   isValidDotEnvFilename,
-  scanForBrunoFiles,
   withFileLock,
   removeGitMetadata,
   posixifyPath
@@ -2406,7 +2405,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname }) => {
+  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname }) => {
     let tempDirectoryPath = null;
     try {
       // Ensure the transient base directory exists
@@ -2433,7 +2432,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         || (filesCount > MAX_COLLECTION_FILES_COUNT)
         || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
 
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null });
+    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
 
     // Add watcher for transient directory
     watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
@@ -2855,35 +2854,6 @@ const registerMainEventHandlers = (mainWindow) => {
 
   ipcMain.on('main:collection-opened', async (win, pathname, uid, brunoConfig) => {
     app.addRecentDocument(pathname);
-  });
-
-  ipcMain.handle('renderer:scan-for-bruno-files', async (event, dir) => {
-    try {
-      const collectionPaths = await scanForBrunoFiles(dir);
-
-      const scanResults = await Promise.all(
-        collectionPaths.map(async (pathname) => {
-          try {
-            const brunoConfig = await getCollectionConfigFile(pathname);
-
-            return {
-              pathname,
-              name: brunoConfig.name
-            };
-          } catch (error) {
-            console.warn(`Skipping invalid Bruno collection at ${pathname}: ${error.message}`);
-            return { pathname, skipped: true };
-          }
-        })
-      );
-
-      return {
-        items: scanResults.filter((result) => !result.skipped),
-        skippedItems: scanResults.filter((result) => result.skipped).map(({ pathname }) => pathname)
-      };
-    } catch (error) {
-      throw new Error(error.message);
-    }
   });
 
   // The app listen for this event and allows the user to save unsaved requests before closing the app

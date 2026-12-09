@@ -105,7 +105,7 @@ describe('request-exchange service', () => {
     await send();
     await store({ response: { error: 'connect ECONNREFUSED' } });
 
-    expect(database.db._db.prepare('SELECT status_text FROM request_exchanges').get().status_text).toBe('Error');
+    expect(database.db._db.prepare('SELECT response_status_text FROM request_exchanges').get().response_status_text).toBe('Error');
   });
 
   it('holds back a body over the preview size and marks where it is stored', async () => {

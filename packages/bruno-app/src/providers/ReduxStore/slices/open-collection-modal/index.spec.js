@@ -16,6 +16,7 @@ import reducer, {
   folderResultCleared,
   collectionsOpeningStarted,
   collectionsOpeningEnded,
+  pageBusyChanged,
   recentsLoadStarted,
   recentsLoadFinished,
   recentsLoadFailed,
@@ -54,6 +55,7 @@ describe('openCollectionModal slice', () => {
       lastPage: DEFAULT_OPEN_COLLECTION_PAGE,
       openingId: null,
       importLoadId: null,
+      pageBusy: false,
       importRequest: null,
       homePath: null,
       chooseFolder: { status: 'idle', searchId: null, searchLabel: null, result: null },
@@ -209,6 +211,14 @@ describe('openCollectionModal slice', () => {
 
     expect(reducer(opening, collectionsOpeningEnded('opening-0'))).toBe(opening);
     expect(reducer(opening, collectionsOpeningEnded('opening-1')).openingId).toBeNull();
+  });
+
+  it('tracks a busy page until the modal closes', () => {
+    const busy = applyActions([showOpenCollectionModal('git'), pageBusyChanged(true)]);
+    expect(busy.pageBusy).toBe(true);
+
+    expect(reducer(busy, pageBusyChanged(false)).pageBusy).toBe(false);
+    expect(reducer(busy, hideOpenCollectionModal()).pageBusy).toBe(false);
   });
 
   describe('importLoadId', () => {

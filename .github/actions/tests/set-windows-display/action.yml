@@ -1,0 +1,20 @@
+name: 'Set Windows display resolution'
+description: 'Raise the GitHub-hosted Windows desktop from 1024x768 to 1920x1080 so Electron can open at its default 1280x768'
+
+runs:
+  using: 'composite'
+  steps:
+    # Hosted runners boot at 1024x768, and Windows clamps the Electron window to that
+    # work area. 1920x1080 is the largest mode the free runner's display adapter accepts.
+    # Windows PowerShell (not pwsh): Set-DisplayResolution ships in the ServerCore module.
+    - name: Set display to 1920x1080
+      shell: powershell
+      run: |
+        Get-DisplayResolution
+        Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        Add-Type -AssemblyName System.Windows.Forms
+        $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        Write-Host "Display is $($bounds.Width)x$($bounds.Height)"
+        if ($bounds.Width -lt 1920 -or $bounds.Height -lt 1080) {
+          throw "Windows runner display is $($bounds.Width)x$($bounds.Height). Electron's default 1280x768 window does not fit."
+        }

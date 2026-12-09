@@ -35,7 +35,7 @@ test.describe.serial('websockets', () => {
   test('websocket messages were recorded', async ({ pageWithUserData: page, restartApp }) => {
     const locators = buildCommonLocators(page);
 
-    // Hard validate the recieved messages to confirm the connection state
+    // Hard validate the received messages to confirm the connection state
     await expect(locators.websocket.messages().first().getByText('Connected to ws://')).toBeAttached();
     await expect(locators.websocket.messages().nth(1).getByText('Closed')).toBeAttached();
   });
