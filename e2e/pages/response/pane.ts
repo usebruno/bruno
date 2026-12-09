@@ -326,3 +326,12 @@ export const readResponsePreviewBody = async (page: Page) => {
   const texts = await page.getByTestId('response-preview-container').locator('.CodeMirror-scroll').allInnerTexts();
   return texts.join('\n');
 };
+
+/**
+ * Read the response preview as parsed JSON, from the CodeMirror document (no line numbers).
+ */
+export const readResponsePreviewJson = async (page: Page) => {
+  const editor = page.getByTestId('response-preview-container').locator('.CodeMirror').first();
+  const text = (await editor.evaluate((el) => (el as any).CodeMirror.getValue())) as string;
+  return JSON.parse(text);
+};
