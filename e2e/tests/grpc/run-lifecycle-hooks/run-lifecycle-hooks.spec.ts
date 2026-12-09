@@ -13,7 +13,7 @@ import {
 const COLLECTION_NAME = 'GrpcHooks';
 const SANDBOX_MODES = ['safe', 'developer'] as const;
 
-// Classnames for flashed line is addded to codemirror editor.
+// Classnames for flashed line is added to codemirror editor.
 const FLASHED_LINE_NUMBER = '.CodeMirror-gutter-wrapper.cm-error-line-flash-gutter .CodeMirror-linenumber';
 const FLASHED_LINE = '.CodeMirror-code > div:has(.cm-error-line-flash)';
 
