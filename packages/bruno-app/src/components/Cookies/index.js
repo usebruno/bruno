@@ -132,7 +132,7 @@ const CollectionProperties = ({ onClose }) => {
         dataTestId="cookies-modal"
         customHeader={shouldShowHeader ? (
           <StyledWrapper className="header flex items-center justify-between w-full">
-            <h2 className="text-xs font-medium" data-testid="modal-title">Cookies</h2>
+            <h2 className="text-xs font-medium" data-testid="delete-cookie-modal-title">Cookies</h2>
             <input
               type="search"
               placeholder="Search by domain"
