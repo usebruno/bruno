@@ -484,6 +484,10 @@ describe('recent collections', () => {
       onPlatform('darwin');
     });
 
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it('lists every collection and removes nothing when every folder is still there', async () => {
       const rows = [recentRow('/Users/me/orders', 2), recentRow('/Users/me/users', 1)];
       recentCollections.list.mockReturnValue(rows);
@@ -500,6 +504,31 @@ describe('recent collections', () => {
 
       await expect(removeDeletedAndListRecentCollections()).resolves.toEqual([rows[0], rows[2]]);
       expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/deleted']);
+    });
+
+    it('keeps a collection whose folder check runs past 2 seconds and still removes the deleted ones', async () => {
+      jest.useFakeTimers();
+      const rows = [recentRow('/Volumes/Team Share/orders', 3), recentRow('/Users/me/deleted', 2), recentRow('/Users/me/users', 1)];
+      recentCollections.list.mockReturnValue(rows);
+      const neverAnswers = new Promise(() => {});
+      onStat({ '/Volumes/Team Share/orders': neverAnswers, '/Users/me/deleted': fsError('ENOENT'), '/Users/me/users': folder });
+
+      const listed = removeDeletedAndListRecentCollections();
+      await jest.advanceTimersByTimeAsync(2000);
+
+      await expect(listed).resolves.toEqual([rows[0], rows[2]]);
+      expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/deleted']);
+    });
+
+    it('leaves no timer running once every folder check finishes in time', async () => {
+      jest.useFakeTimers();
+      const rows = [recentRow('/Users/me/orders', 2), recentRow('/Users/me/users', 1)];
+      recentCollections.list.mockReturnValue(rows);
+      onStat({ '/Users/me/orders': folder, '/Users/me/users': folder });
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual(rows);
+
+      expect(jest.getTimerCount()).toBe(0);
     });
 
     it('removes a collection whose folder was replaced by a file', async () => {
