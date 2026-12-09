@@ -167,7 +167,7 @@ const CollectionProperties = ({ onClose }) => {
                 type="submit"
                 size="sm"
                 className="mt-8"
-                data-testid="cookies-add-button"
+                data-testid="cookies-empty-state-add-button"
                 icon={<IconCirclePlus strokeWidth={1.5} size={16} />}
                 onClick={(e) => {
                   e.stopPropagation();
