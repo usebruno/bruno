@@ -3,8 +3,8 @@ import type { Duplex } from 'node:stream';
 import type { LookupFunction } from 'node:net';
 import { createHttp2Transport } from './create-http2-transport';
 import { negotiateHttpVersion, canUseHttp2 } from './negotiate-http-version';
-import { isHttp1Required } from './http1-required';
-import { hasLiveSession, getSessionKey, type TimelineEntry } from './session-pool';
+import { isHttp1Required, HTTP1_REQUIRED_TTL_MS } from './http1-required';
+import { hasLiveSession, getSessionKey, sessionToken, type TimelineEntry } from './session-pool';
 import { proxyKeyFor, redactProxyUri, connectThroughProxy } from './proxy-tunnel';
 import { bracketIpv6 } from './tls-connect-options';
 import { HttpVersionMode } from '@usebruno/common';
@@ -25,17 +25,16 @@ export type Http2TransportConfig = {
   // Server key of the HTTP/1.1 retry already made for this request, so it is retried once per server.
   __brunoHttp1RetriedFor?: string;
   // Set when the HTTP/2 transport is used, so the retry interceptor knows the mode and the server's cache/session key.
-  __brunoHttp2?: { mode: HttpVersionMode; cacheKey: string };
+  __brunoHttp2?: { mode: HttpVersionMode; serverToken: string };
   // axios request timeout (ms, 0 = none). Auto's version check counts against it.
   timeout?: number;
   // The request timeout as set by the user, kept so a retry or redirect hop starts from the full budget.
   __brunoRequestTimeout?: number;
 };
 
-/** The key shared by the ALPN cache and the session pool for this server, TLS identity and proxy. */
-const serverKeyFor = (url: URL, tlsOptions: Record<string, unknown>, proxyKey: string | null): string => {
+const sessionTokenForUrl = (url: URL, tlsOptions: Record<string, unknown>, proxyKey: string | null): string => {
   const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
-  return getSessionKey({ origin: `${url.protocol}//${bracketIpv6(url.hostname)}:${port}`, tlsOptions, proxyUri: proxyKey } as any);
+  return sessionToken(getSessionKey({ origin: `${url.protocol}//${bracketIpv6(url.hostname)}:${port}`, tlsOptions, proxyUri: proxyKey } as any));
 };
 
 export type ApplyHttp2TransportParams = {
@@ -215,8 +214,8 @@ const selectHttpVersion = async ({
   timeoutMs: number;
 }): Promise<HttpVersionSelection> => {
   // The server answered h2 with HTTP_1_1_REQUIRED earlier: stay on HTTP/1.1 (direct or proxied).
-  if (mode === HttpVersionMode.Auto && url?.protocol === 'https:' && isHttp1Required(serverKeyFor(url, tlsOptions, proxyKey))) {
-    return { httpVersion: 1, socket: null, reason: 'this server refused HTTP/2 earlier with HTTP_1_1_REQUIRED; using HTTP/1.1 for 10 min' };
+  if (mode === HttpVersionMode.Auto && url?.protocol === 'https:' && isHttp1Required(sessionTokenForUrl(url, tlsOptions, proxyKey))) {
+    return { httpVersion: 1, socket: null, reason: `this server refused HTTP/2 earlier with HTTP_1_1_REQUIRED; using HTTP/1.1 for ${Math.round(HTTP1_REQUIRED_TTL_MS / 60000)} min` };
   }
 
   const isProxiedHttps = proxyKey && url?.protocol === 'https:';
@@ -328,7 +327,9 @@ export const applyHttp2Transport = async ({
     // The server did not answer within the request timeout: fail now instead of trying HTTP/1.1 against it.
     if (decision.timedOut) throw requestTimeoutError(config, requestTimeout);
     // Leave the request only what is left of its timeout.
-    config.timeout = Math.max(1, requestTimeout - (Date.now() - checkStartedAt));
+    const remaining = requestTimeout - (Date.now() - checkStartedAt);
+    if (remaining <= 0) throw requestTimeoutError(config, requestTimeout);
+    config.timeout = remaining;
   }
 
   if (decision.httpVersion !== 2) return;
@@ -347,7 +348,7 @@ export const applyHttp2Transport = async ({
   ) as unknown;
 
   if (url) {
-    config.__brunoHttp2 = { mode: mode as HttpVersionMode, cacheKey: serverKeyFor(url, tlsOptions, proxyKey) };
+    config.__brunoHttp2 = { mode: mode as HttpVersionMode, serverToken: sessionTokenForUrl(url, tlsOptions, proxyKey) };
   }
 
   if (applyBasicAuthHeader(config) && timeline) {

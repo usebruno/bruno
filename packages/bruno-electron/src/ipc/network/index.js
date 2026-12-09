@@ -169,7 +169,7 @@ const configureRequest = async (
   request.maxRedirects = 0;
 
   const { promptVariables = {} } = collection;
-  const { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
+  let { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
 
   // Resolve the HTTP version. collection setting (bruno.json http.version) overrides the app preference.
   // NTLM always uses HTTP/1.1.
@@ -207,7 +207,7 @@ const configureRequest = async (
   }
 
   if (request.oauth2) {
-    const requestCopy = cloneDeep(request);
+    let requestCopy = cloneDeep(request);
     const { oauth2: { grantType, tokenPlacement, tokenHeaderPrefix, tokenQueryKey, tokenSource, accessTokenUrl, refreshTokenUrl } = {}, collectionVariables, folderVariables, requestVariables } = requestCopy || {};
 
     // Get cert/proxy configs for token and refresh URLs
@@ -712,7 +712,7 @@ const registerNetworkIpc = (mainWindow) => {
         request._originalMultipartData = request.data;
         request.collectionPath = collectionPath;
         const existingBoundary = extractBoundaryFromContentType(contentType);
-        const form = createFormData(request.data, collectionPath, existingBoundary);
+        let form = createFormData(request.data, collectionPath, existingBoundary);
         request.data = form;
         if (contentType !== 'multipart/form-data') {
           // Patch: Axios leverages getHeaders method to get the headers so FormData should be monkey patched
@@ -1700,7 +1700,7 @@ const registerNetworkIpc = (mainWindow) => {
         let folderRequests = [];
 
         if (recursive) {
-          const sortedFolder = sortFolder(folder);
+          let sortedFolder = sortFolder(folder);
           folderRequests = getAllRequestsInFolderRecursively(sortedFolder);
         } else {
           each(folder.items, (item) => {
@@ -1955,7 +1955,7 @@ const registerNetworkIpc = (mainWindow) => {
               }
             });
 
-            const requestSent = {
+            let requestSent = {
               url: request.url,
               method: request.method,
               headers: headersSent,

@@ -74,6 +74,7 @@ export const clarifyHttp2Error = (err: any): void => {
   if (!err || err.code !== 'ERR_HTTP2_STREAM_CANCEL' || !err.cause) return;
 
   const cause = err.cause;
+  if (cause.name === 'AbortError' || cause.code === 'ABORT_ERR') return;
   if (ALPN_REFUSED.test(`${cause.code ?? ''} ${cause.message ?? ''}`)) {
     err.code = 'ERR_HTTP2_NOT_SUPPORTED';
     err.message = HTTP2_NOT_SUPPORTED_MESSAGE;

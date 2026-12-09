@@ -10,7 +10,8 @@ jest.mock('../http1-required', () => ({
 }));
 jest.mock('../session-pool', () => ({
   hasLiveSession: jest.fn(() => false),
-  getSessionKey: jest.fn((p: any) => `key|${p.origin}|${p.proxyUri}`)
+  getSessionKey: jest.fn((p: any) => `key|${p.origin}|${p.proxyUri}`),
+  sessionToken: (key: string) => jest.requireActual('../session-pool').sessionToken(key)
 }));
 jest.mock('../proxy-tunnel', () => ({
   proxyKeyFor: jest.fn(() => null),
@@ -256,12 +257,12 @@ describe('servers that require HTTP/1.1 (BRU-5215)', () => {
     mockNegotiate.mockResolvedValue({ httpVersion: 2 });
     const config = makeConfig();
     await applyHttp2Transport({ config, mode: 'auto' as any });
-    expect(config.__brunoHttp2).toEqual({ mode: 'auto', cacheKey: 'key|https://example.com:443|null' });
+    expect(config.__brunoHttp2).toEqual({ mode: 'auto', serverToken: expect.stringMatching(/^[0-9a-f]{16}$/) });
   });
 
   it('does not tag an HTTP/1.1 request, and clears a stale tag', async () => {
     mockNegotiate.mockResolvedValue({ httpVersion: 1 });
-    const config = makeConfig({ __brunoHttp2: { mode: 'auto', cacheKey: 'old' } });
+    const config = makeConfig({ __brunoHttp2: { mode: 'auto', serverToken: 'old' } });
     await applyHttp2Transport({ config, mode: 'auto' as any });
     expect(config.__brunoHttp2).toBeUndefined();
   });
@@ -283,9 +284,32 @@ describe('servers that require HTTP/1.1 (BRU-5215)', () => {
     mockHttp1Required.mockReturnValue(true);
     const config = makeConfig();
     await applyHttp2Transport({ config, mode: 'auto' as any });
-    expect(mockHttp1Required).toHaveBeenCalledWith('key|https://example.com:443|http://proxy:3128');
+    expect(mockHttp1Required).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{16}$/));
     expect(mockTunnel).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('proxy credentials never reach the request config (readable from scripts)', () => {
+  it('stores only an opaque server token, even when the proxy URI has a password', async () => {
+    mockProxyKey.mockReturnValue('http://bruno:s3cret-pass@proxy:3128');
+    mockTunnel.mockResolvedValue({ alpn: 'h2', protocol: 'TLSv1.3', socket: { destroy: jest.fn() } });
+    const config = makeConfig();
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(config.__brunoHttp2.serverToken).toMatch(/^[0-9a-f]{16}$/);
+    const { transport, httpsAgent, ...rest } = config;
+    expect(JSON.stringify(rest)).not.toContain('s3cret-pass');
+  });
+
+  it('different proxies give different tokens', async () => {
+    mockTunnel.mockResolvedValue({ alpn: 'h2', protocol: 'TLSv1.3', socket: { destroy: jest.fn() } });
+    mockProxyKey.mockReturnValue('http://a@proxy:3128');
+    const a = makeConfig();
+    await applyHttp2Transport({ config: a, mode: 'auto' as any });
+    mockProxyKey.mockReturnValue('http://b@proxy:3128');
+    const b = makeConfig();
+    await applyHttp2Transport({ config: b, mode: 'auto' as any });
+    expect(a.__brunoHttp2.serverToken).not.toBe(b.__brunoHttp2.serverToken);
   });
 });
 
@@ -330,6 +354,18 @@ describe('Auto version check counts against the request timeout (BRU-5217)', () 
     const config = makeConfig({ timeout: 2000 });
     await applyHttp2Transport({ config, mode: 'auto' as any });
     expect(config.timeout).toBe(500);
+    jest.useRealTimers();
+  });
+
+  it('fails with the configured timeout when the check used up the whole budget (no 1 ms request)', async () => {
+    jest.useFakeTimers({ now: 0 });
+    mockNegotiate.mockImplementation(async () => {
+      jest.setSystemTime(2000);
+      return { httpVersion: 2 };
+    });
+    const config = makeConfig({ timeout: 2000 });
+    await expect(applyHttp2Transport({ config, mode: 'auto' as any }))
+      .rejects.toMatchObject({ code: 'ECONNABORTED', message: 'timeout of 2000ms exceeded' });
     jest.useRealTimers();
   });
 

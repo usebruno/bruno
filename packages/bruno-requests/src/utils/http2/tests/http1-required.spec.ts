@@ -1,5 +1,5 @@
 const mockCloseSession = jest.fn();
-jest.mock('../session-pool', () => ({ closeSession: (...a: unknown[]) => mockCloseSession(...a) }));
+jest.mock('../session-pool', () => ({ closeSessionByToken: (...a: unknown[]) => mockCloseSession(...a) }));
 
 import { Readable } from 'node:stream';
 import { isHttp11RequiredError, rememberHttp1Required, isHttp1Required, clearHttp1Required } from '../http1-required';
@@ -16,7 +16,7 @@ const makeInstance = (handler: (cfg: any) => Promise<any>) => {
 
 const rstError = (cfg: any) => Object.assign(new Error('Stream closed with error code NGHTTP2_HTTP_1_1_REQUIRED'), { code: 'ERR_HTTP2_STREAM_ERROR', config: cfg, request: { rstCode: 13 } });
 const goawayError = (cfg: any) => Object.assign(new Error('Session closed with error code 13'), { code: 'ERR_HTTP2_SESSION_ERROR', config: cfg });
-const AUTO = { mode: 'auto', cacheKey: 'key-iis' };
+const AUTO = { mode: 'auto', serverToken: 'key-iis' };
 
 beforeEach(() => {
   mockCloseSession.mockReset();
@@ -102,7 +102,7 @@ describe('fallback through the retry interceptor', () => {
     });
     addHttp2RetryInterceptor(instance);
 
-    await expect(instance({ url: 'https://iis', __brunoHttp2: { mode: 'http2', cacheKey: 'key-iis' } }))
+    await expect(instance({ url: 'https://iis', __brunoHttp2: { mode: 'http2', serverToken: 'key-iis' } }))
       .rejects.toMatchObject({ code: 'ERR_HTTP2_HTTP_1_1_REQUIRED', message: 'The server requires HTTP/1.1 for this request (HTTP_1_1_REQUIRED). Use Auto or HTTP/1.1.' });
     expect(calls).toBe(1);
     expect(isHttp1Required('key-iis')).toBe(false);
@@ -116,7 +116,7 @@ describe('fallback through the retry interceptor', () => {
   });
 });
 
-describe('retry details (PR review)', () => {
+describe('retry: drops the HTTP/2 transport, resets the timeout, retries once per server', () => {
   it('drops the HTTP/2 transport before resending, so bru.sendRequest retries over HTTP/1.1', async () => {
     const seen: any[] = [];
     const instance = makeInstance(async (cfg) => {
@@ -155,8 +155,22 @@ describe('retry details (PR review)', () => {
     });
     addHttp2RetryInterceptor(instance);
 
-    const res = await instance({ url: 'https://b', __brunoHttp2: { mode: 'auto', cacheKey: 'key-b' }, __brunoHttp1RetriedFor: 'key-a' });
+    const res = await instance({ url: 'https://b', __brunoHttp2: { mode: 'auto', serverToken: 'key-b' }, __brunoHttp1RetriedFor: 'key-a' });
     expect(res.status).toBe(200);
     expect(calls).toBe(2);
+  });
+
+  it('the HTTP/1.1 retry gets the full request timeout back (bru.sendRequest does not rerun setup)', async () => {
+    const timeouts: number[] = [];
+    const instance = makeInstance(async (cfg) => {
+      timeouts.push(cfg.timeout);
+      if (timeouts.length === 1) return Promise.reject(rstError(cfg));
+      return { status: 200 };
+    });
+    addHttp2RetryInterceptor(instance);
+
+    // the version check used 1500 of 2000 ms, leaving 500 for the first attempt
+    await instance({ url: 'https://iis', timeout: 500, __brunoRequestTimeout: 2000, __brunoHttp2: AUTO });
+    expect(timeouts).toEqual([500, 2000]);
   });
 });

@@ -188,6 +188,14 @@ describe('errors from a session that failed to connect (BRU-5219)', () => {
     expect(seen.code).toBe('ERR_HTTP2_NOT_SUPPORTED');
   });
 
+  it('keeps the cancel error for a request the user aborted', () => {
+    const aborted = Object.assign(new Error('The pending stream has been canceled (caused by: The operation was aborted)'), {
+      code: 'ERR_HTTP2_STREAM_CANCEL',
+      cause: Object.assign(new Error('The operation was aborted'), { name: 'AbortError', code: 'ABORT_ERR' })
+    });
+    expect(errorSeenByAxios(aborted).code).toBe('ERR_HTTP2_STREAM_CANCEL');
+  });
+
   it('leaves a cancel without a cause, and other errors, unchanged', () => {
     const bare = Object.assign(new Error('The pending stream has been canceled'), { code: 'ERR_HTTP2_STREAM_CANCEL' });
     expect(errorSeenByAxios(bare).message).toBe('The pending stream has been canceled');

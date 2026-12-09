@@ -25,5 +25,3 @@ export type { Http2RequestDetails } from './http2-request-details';
 export { resolveHttpVersion, resolveRequestHttpVersion } from './resolve-http-version';
 
 export { isRetryableHttp2Error, isReplayableBody, addHttp2RetryInterceptor } from './http2-retry';
-
-export { fallBackToHttp1, isHttp11RequiredError, rememberHttp1Required, isHttp1Required, clearHttp1Required } from './http1-required';
