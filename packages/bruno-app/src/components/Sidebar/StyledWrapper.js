@@ -198,6 +198,7 @@ const Wrapper = styled.div`
       color: ${(props) => props.theme.table.input.color};
       font-size: 10px;
       font-weight: 500;
+      font-family: inherit;
       line-height: 1;
     }
   }
