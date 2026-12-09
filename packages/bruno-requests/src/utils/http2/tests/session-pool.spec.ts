@@ -226,3 +226,34 @@ describe('idle close', () => {
     expect(s.close).toHaveBeenCalled();
   });
 });
+
+describe('session where the server rejects with ENHANCE_YOUR_CALM', () => {
+  it('is retired after a stream is reset with ENHANCE_YOUR_CALM. the next request opens a fresh session', () => {
+    const s1 = makeFakeSession();
+    queued.push(s1);
+    const { pooled } = acquireSession({ origin: HTTPS });
+    s1.emit('connect');
+    const stream: any = pooled.request({ ':path': '/upload' });
+    stream.rstCode = 11;
+    stream.emit('close');
+
+    expect(s1.close).toHaveBeenCalled();
+    expect(hasLiveSession({ origin: HTTPS })).toBe(false);
+    acquireSession({ origin: HTTPS });
+    expect(mockConnect).toHaveBeenCalledTimes(2);
+  });
+
+  it('other resets keep the session', () => {
+    const s1 = makeFakeSession();
+    queued.push(s1);
+    const { pooled } = acquireSession({ origin: HTTPS });
+    s1.emit('connect');
+    const stream: any = pooled.request({ ':path': '/x' });
+    stream.rstCode = 2; // INTERNAL_ERROR
+    stream.emit('close');
+
+    expect(hasLiveSession({ origin: HTTPS })).toBe(true);
+    acquireSession({ origin: HTTPS });
+    expect(mockConnect).toHaveBeenCalledTimes(1);
+  });
+});
