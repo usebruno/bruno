@@ -73,8 +73,8 @@ const CollectionSettings = ({ collection }) => {
   const hasClientCerts = clientCertConfig.length > 0;
   // An HTTP or GraphQL version other than Inherit is a configured override
   const brunoConfigPath = collection.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
-  const hasHttpVersion = Boolean(get(collection, `${brunoConfigPath}.http.version`));
-  const hasGraphqlVersion = Boolean(get(collection, `${brunoConfigPath}.graphql.httpVersion`));
+  const hasHttpVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.http.httpVersion`));
+  const hasGraphqlVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.graphql.httpVersion`));
   const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, http: hasHttpVersion, graphql: hasGraphqlVersion };
   const isSettingsTab = tab === 'settings';
 

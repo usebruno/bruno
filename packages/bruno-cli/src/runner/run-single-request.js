@@ -253,7 +253,7 @@ const runSingleRequest = async function (
       clientCertificates: rawClientCertificates ? interpolateObject(rawClientCertificates, sendRequestInterpolationOptions) : undefined,
       collectionLevelProxy: transformProxyConfig(interpolateObject(rawProxyConfig, sendRequestInterpolationOptions)),
       systemProxyConfig,
-      httpVersion: get(options, 'httpVersion') || resolveHttpVersion(get(brunoConfig, 'http.version'), HttpVersionMode.Http1)
+      httpVersion: get(options, 'httpVersion') || resolveHttpVersion(get(brunoConfig, 'requestSettings.http.httpVersion'), HttpVersionMode.Http1)
     };
 
     // Add certsAndProxyConfig to request object for bru.sendRequest

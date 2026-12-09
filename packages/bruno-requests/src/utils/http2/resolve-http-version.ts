@@ -20,11 +20,14 @@ export const resolveHttpVersion = (
 };
 
 type CollectionHttpConfig = {
-  http?: { version?: string | null } | null;
-  graphql?: { httpVersion?: string | null } | null;
+  requestSettings?: {
+    http?: { httpVersion?: string | null } | null;
+    graphql?: { httpVersion?: string | null } | null;
+  } | null;
 } | null | undefined;
 
 export const getCollectionHttpVersion = (brunoConfig: CollectionHttpConfig, requestMode?: string | null): string | undefined => {
-  const version = requestMode === 'graphql' ? brunoConfig?.graphql?.httpVersion : brunoConfig?.http?.version;
+  const settings = brunoConfig?.requestSettings;
+  const version = requestMode === 'graphql' ? settings?.graphql?.httpVersion : settings?.http?.httpVersion;
   return version ?? undefined;
 };

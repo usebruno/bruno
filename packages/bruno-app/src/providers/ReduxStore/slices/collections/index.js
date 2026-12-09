@@ -1,6 +1,6 @@
 import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
-import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual } from 'lodash';
+import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual, isEmpty } from 'lodash';
 import { createSlice, current } from '@reduxjs/toolkit';
 import { hexy as hexdump } from 'hexy';
 import {
@@ -426,14 +426,16 @@ export const collectionsSlice = createSlice({
         if (!collection.draft.brunoConfig) {
           collection.draft.brunoConfig = cloneDeep(collection.brunoConfig);
         }
-        // requestType 'graphql' edits bruno.json graphql.httpVersion, anything else http.version.
-        // 'inherit' means no override (the app preference applies), so the key is dropped, not persisted.
-        const isGraphql = action.payload.requestType === 'graphql';
-        const key = isGraphql ? 'graphql' : 'http';
+        // requestType 'graphql' edits requestSettings.graphql.httpVersion, anything else requestSettings.http.httpVersion.
+        // 'inherit' means no override (the app preference applies), so the slot is dropped, not persisted.
+        const slot = action.payload.requestType === 'graphql' ? 'graphql' : 'http';
         if (action.payload.httpVersion === 'inherit') {
-          unset(collection, `draft.brunoConfig.${key}`);
+          unset(collection, `draft.brunoConfig.requestSettings.${slot}`);
+          if (isEmpty(get(collection, 'draft.brunoConfig.requestSettings'))) {
+            unset(collection, 'draft.brunoConfig.requestSettings');
+          }
         } else {
-          set(collection, `draft.brunoConfig.${key}.${isGraphql ? 'httpVersion' : 'version'}`, action.payload.httpVersion);
+          set(collection, `draft.brunoConfig.requestSettings.${slot}.httpVersion`, action.payload.httpVersion);
         }
       }
     },

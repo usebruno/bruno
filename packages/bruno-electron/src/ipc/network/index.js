@@ -169,7 +169,7 @@ const configureRequest = async (
   let { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
 
   // Resolve the HTTP version. The collection setting overrides the app preference; graphql requests
-  // use the collection's GraphQL setting (bruno.json graphql.httpVersion), others the HTTP setting.
+  // use the collection's GraphQL setting (requestSettings.graphql.httpVersion), others the HTTP setting.
   const brunoConfig = getBrunoConfig(collectionUid, collection);
   const httpVersionMode = resolveHttpVersion(
     getCollectionHttpVersion(brunoConfig, request.mode),

@@ -26,7 +26,7 @@ describe('resolveHttpVersion (collection > app precedence)', () => {
 });
 
 describe('getCollectionHttpVersion (graphql and http settings are independent)', () => {
-  const config = { http: { version: 'http2' }, graphql: { httpVersion: 'http1' } };
+  const config = { requestSettings: { http: { httpVersion: 'http2' }, graphql: { httpVersion: 'http1' } } };
 
   it('uses the graphql setting for graphql requests', () => {
     expect(getCollectionHttpVersion(config, 'graphql')).toBe('http1');
@@ -38,12 +38,12 @@ describe('getCollectionHttpVersion (graphql and http settings are independent)',
   });
 
   it('graphql on Inherit uses the app preference, not the collection http setting', () => {
-    expect(getCollectionHttpVersion({ http: { version: 'http2' } }, 'graphql')).toBeUndefined();
-    expect(resolveHttpVersion(getCollectionHttpVersion({ http: { version: 'http2' } }, 'graphql'), 'auto')).toBe('auto');
+    expect(getCollectionHttpVersion({ requestSettings: { http: { httpVersion: 'http2' } } }, 'graphql')).toBeUndefined();
+    expect(resolveHttpVersion(getCollectionHttpVersion({ requestSettings: { http: { httpVersion: 'http2' } } }, 'graphql'), 'auto')).toBe('auto');
   });
 
   it('http on Inherit uses the app preference, not the graphql setting', () => {
-    expect(resolveHttpVersion(getCollectionHttpVersion({ graphql: { httpVersion: 'http1' } }, 'http'), 'http2')).toBe('http2');
+    expect(resolveHttpVersion(getCollectionHttpVersion({ requestSettings: { graphql: { httpVersion: 'http1' } } }, 'http'), 'http2')).toBe('http2');
   });
 
   it('returns undefined when the collection sets nothing', () => {
@@ -52,6 +52,6 @@ describe('getCollectionHttpVersion (graphql and http settings are independent)',
   });
 
   it('an unknown graphql value falls back to the app preference', () => {
-    expect(resolveHttpVersion(getCollectionHttpVersion({ graphql: { httpVersion: 'http3' } }, 'graphql'), 'http2')).toBe('http2');
+    expect(resolveHttpVersion(getCollectionHttpVersion({ requestSettings: { graphql: { httpVersion: 'http3' } } }, 'graphql'), 'http2')).toBe('http2');
   });
 });

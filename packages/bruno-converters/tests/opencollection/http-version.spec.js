@@ -25,6 +25,11 @@ describe('brunoToOpenCollection (export): http versions', () => {
     expect(oc.request?.settings?.http?.httpVersion).toBe('auto');
   });
 
+  it('writes the graphql version when the http version is inherited', () => {
+    const oc = brunoToOpenCollection({ name: 'API', brunoConfig: { requestSettings: { graphql: { httpVersion: 'http1' } } }, items: [] });
+    expect(oc.request?.settings).toEqual({ graphql: { httpVersion: 'http1' } });
+  });
+
   it('writes no request block when no version is set', () => {
     const oc = brunoToOpenCollection({ name: 'API', brunoConfig: {}, items: [] });
     expect(oc.request).toBeUndefined();

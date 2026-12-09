@@ -11,7 +11,7 @@ jest.mock('electron-store', () => {
   });
 });
 
-const { getPreferences, savePreferences } = require('../../src/store/preferences');
+const { getPreferences, savePreferences, preferencesUtil } = require('../../src/store/preferences');
 
 describe('HTTP version preference', () => {
   beforeEach(() => {
@@ -37,5 +37,16 @@ describe('HTTP version preference', () => {
 
     expect(getPreferences().request.timeout).toBe(5000);
     expect(getPreferences().request.httpVersion).toBe('http3');
+  });
+
+  // The Preferences UI shows an unknown value as Auto, so requests must use Auto too.
+  it('uses Auto for requests when the stored HTTP version is unknown', () => {
+    mockStoreData['preferences'] = { request: { httpVersion: 'http3' } };
+    expect(preferencesUtil.getHttpVersion()).toBe('auto');
+  });
+
+  it('uses the stored HTTP version when it is known', () => {
+    mockStoreData['preferences'] = { request: { httpVersion: 'http1' } };
+    expect(preferencesUtil.getHttpVersion()).toBe('http1');
   });
 });

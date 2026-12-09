@@ -2,7 +2,7 @@ const path = require('node:path');
 const Yup = require('yup');
 const Store = require('electron-store');
 const { get, isPlainObject, merge, uniqBy } = require('lodash');
-const { HttpVersionMode, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
+const { HttpVersionMode, isHttpVersionMode, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 const { toPathKey } = require('../utils/path-keys');
 
 /**
@@ -446,8 +446,10 @@ const savePreferences = async (newPreferences) => {
 };
 
 const preferencesUtil = {
+  // An unknown stored value (e.g. from a newer version) is used as Auto, which is also what the Preferences UI shows.
   getHttpVersion: () => {
-    return get(getPreferences(), 'request.httpVersion', HttpVersionMode.Auto);
+    const httpVersion = get(getPreferences(), 'request.httpVersion');
+    return isHttpVersionMode(httpVersion) ? httpVersion : HttpVersionMode.Auto;
   },
   shouldVerifyTls: () => {
     return get(getPreferences(), 'request.sslVerification', true);
