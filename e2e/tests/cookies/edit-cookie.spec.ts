@@ -14,7 +14,9 @@ test.describe('Cookies Modal', () => {
     const cookies = buildCookiesLocators(page);
     const { toast } = buildCommonLocators(page);
 
-    await cookies.statusBarTrigger().click();
+    await test.step('Open the Cookies modal from the status bar', async () => {
+      await cookies.statusBarTrigger().click();
+    });
     await addCookie(page, COOKIE);
 
     await editCookieValue(page, COOKIE.domain, COOKIE.key, UPDATED_VALUE);

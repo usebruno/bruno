@@ -13,17 +13,23 @@ test.describe('Cookies Modal', () => {
     const cookies = buildCookiesLocators(page);
     const { toast } = buildCommonLocators(page);
 
-    await cookies.statusBarTrigger().click();
+    await test.step('Open the Cookies modal from the status bar', async () => {
+      await cookies.statusBarTrigger().click();
+    });
     await addCookie(page, COOKIE);
 
-    await cookies.deleteCookieButton(COOKIE.domain, COOKIE.key).click();
+    await test.step('Click the delete icon on the cookie row', async () => {
+      await cookies.deleteCookieButton(COOKIE.domain, COOKIE.key).click();
+    });
 
     await test.step('Verify the Delete Cookie modal asks to confirm deleting the selected cookie', async () => {
       await expect(cookies.deleteCookieDialog.title()).toHaveText('Delete Cookie');
       await expect(cookies.deleteCookieDialog.modal()).toContainText(`Are you sure you want to delete the cookie ${COOKIE.key}?`);
     });
 
-    await cookies.deleteCookieDialog.deleteButton().click();
+    await test.step('Confirm the deletion', async () => {
+      await cookies.deleteCookieDialog.deleteButton().click();
+    });
 
     await test.step('Verify the success toast and that the cookie is removed', async () => {
       await expect(toast.byMessage('Cookie deleted successfully')).toBeVisible();
