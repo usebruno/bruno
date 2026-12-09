@@ -178,6 +178,27 @@ const removeGoneRecentCollections = async (paths) => {
   removeRecentCollections(paths.filter((_collectionPath, index) => gone[index]));
 };
 
+// Whether a collection's folder was deleted, or replaced by a file, on a drive that is connected.
+// A link whose target is missing is kept, as its target may be on a drive that is unplugged.
+const isCollectionFolderDeleted = async (collectionPath) => {
+  try {
+    return !(await fs.stat(collectionPath)).isDirectory();
+  } catch (error) {
+    return isMissingPathError(error) && !(await isUnderBrokenSymlink(collectionPath)) && isVolumeReachable(collectionPath);
+  }
+};
+
+// Deletes the rows of collections whose folder was deleted, then returns the rest of Recents, newest first.
+const removeDeletedAndListRecentCollections = async () => {
+  const rows = recentCollections.list();
+  const deleted = await Promise.all(rows.map((row) => isCollectionFolderDeleted(row.path)));
+  const deletedPaths = rows.filter((_row, index) => deleted[index]).map((row) => row.path);
+  if (deletedPaths.length > 0) {
+    recentCollections.remove(deletedPaths);
+  }
+  return rows.filter((_row, index) => !deleted[index]);
+};
+
 // Opens a collection picked from the app menu's recent list, removing it from Recents when it is gone.
 const openCollectionFromRecentMenu = async (win, watcher, collectionPath) => {
   const result = await openCollection(win, watcher, collectionPath);
@@ -197,6 +218,7 @@ module.exports = {
   recordRecentCollections,
   removeRecentCollections,
   removeGoneRecentCollections,
+  removeDeletedAndListRecentCollections,
   updateRecentCollectionPath,
   updateRecentCollectionName,
   recordRecentCollectionClose,

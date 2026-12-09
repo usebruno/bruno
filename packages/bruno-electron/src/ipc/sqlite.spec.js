@@ -6,7 +6,7 @@ jest.mock('../services/sqlite', () => ({ getStatements: jest.fn(), transaction: 
 jest.mock('../services/runner-exchange', () => ({
   runnerExchanges: { read: jest.fn(), clearForCollection: jest.fn() }
 }));
-jest.mock('../services/recent-collections', () => ({ list: jest.fn() }));
+jest.mock('../app/recent-collections', () => ({ removeDeletedAndListRecentCollections: jest.fn() }));
 jest.mock('../store/preferences', () => ({ getPreferences: () => ({ response: { maxPreviewSizeMB: 10 } }) }));
 jest.mock('../services/request-exchange', () => ({ requestExchanges: { read: jest.fn(), sweep: jest.fn() } }));
 jest.mock('../services/single-request-entries', () => ({
@@ -16,7 +16,7 @@ jest.mock('../services/single-request-entries', () => ({
 const { ipcMain } = require('electron');
 const { getStatements } = require('../services/sqlite');
 const { runnerExchanges } = require('../services/runner-exchange');
-const recentCollections = require('../services/recent-collections');
+const { removeDeletedAndListRecentCollections } = require('../app/recent-collections');
 const { requestExchanges } = require('../services/request-exchange');
 const { singleRequestEntries } = require('../services/single-request-entries');
 const { registerSqliteIpc } = require('./sqlite');
@@ -140,26 +140,26 @@ describe('registerSqliteIpc', () => {
     const channel = 'datastore:recent_collections:list_recent_collections';
 
     beforeEach(() => {
-      recentCollections.list.mockReset();
+      removeDeletedAndListRecentCollections.mockReset();
     });
 
-    it('returns the rows the service lists, ignoring what the window sends', () => {
+    it('returns the rows left once deleted collections are removed, ignoring what the window sends', async () => {
       const rows = [
         { path: '/projects/orders', name: 'Orders API', updatedAt: 2 },
         { path: '/projects/users', name: 'Users API', updatedAt: 1 }
       ];
-      recentCollections.list.mockReturnValue(rows);
+      removeDeletedAndListRecentCollections.mockResolvedValue(rows);
 
-      expect(invoke(channel, { max_rows: 1000 })).toBe(rows);
-      expect(recentCollections.list).toHaveBeenCalledWith();
+      await expect(invoke(channel, { max_rows: 1000 })).resolves.toBe(rows);
+      expect(removeDeletedAndListRecentCollections).toHaveBeenCalledWith();
     });
 
-    it('surfaces the error when the rows cannot be read', () => {
-      recentCollections.list.mockImplementation(() => {
-        throw new Error('The database is unavailable, cannot run statement "list_recent_collections"');
-      });
+    it('surfaces the error when the rows cannot be read', async () => {
+      removeDeletedAndListRecentCollections.mockRejectedValue(
+        new Error('The database is unavailable, cannot run statement "list_recent_collections"')
+      );
 
-      expect(() => invoke(channel)).toThrow('The database is unavailable');
+      await expect(invoke(channel)).rejects.toThrow('The database is unavailable');
     });
   });
 

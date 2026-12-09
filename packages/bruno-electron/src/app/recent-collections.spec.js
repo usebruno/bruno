@@ -1,6 +1,7 @@
 jest.mock('node:fs/promises', () => ({ readdir: jest.fn(), lstat: jest.fn(), stat: jest.fn(), realpath: jest.fn() }));
 jest.mock('node:os', () => ({ homedir: jest.fn() }));
 jest.mock('../services/recent-collections', () => ({
+  list: jest.fn(),
   record: jest.fn(),
   remove: jest.fn(),
   updatePath: jest.fn(),
@@ -19,6 +20,7 @@ const {
   recordRecentCollections,
   removeRecentCollections,
   removeGoneRecentCollections,
+  removeDeletedAndListRecentCollections,
   updateRecentCollectionPath,
   updateRecentCollectionName,
   recordRecentCollectionClose,
@@ -459,5 +461,131 @@ describe('recent collections', () => {
     await removeGoneRecentCollections(['/Users/me/orders']);
 
     expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/orders']);
+  });
+
+  describe('removeDeletedAndListRecentCollections', () => {
+    const recentRow = (collectionPath, updatedAt) => ({ path: collectionPath, name: path.basename(collectionPath), updatedAt });
+    const folder = { isDirectory: () => true };
+
+    const onStat = (entries) => {
+      stat.mockImplementation(async (filePath) => {
+        const entry = entries[filePath];
+        if (entry instanceof Error) {
+          throw entry;
+        }
+        if (!entry) {
+          throw fsError('ENOENT');
+        }
+        return entry;
+      });
+    };
+
+    beforeEach(() => {
+      onPlatform('darwin');
+    });
+
+    it('lists every collection and removes nothing when every folder is still there', async () => {
+      const rows = [recentRow('/Users/me/orders', 2), recentRow('/Users/me/users', 1)];
+      recentCollections.list.mockReturnValue(rows);
+      onStat({ '/Users/me/orders': folder, '/Users/me/users': folder });
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual(rows);
+      expect(recentCollections.remove).not.toHaveBeenCalled();
+    });
+
+    it.each(['ENOENT', 'ENOTDIR'])('removes a collection whose folder was deleted (%s) and leaves it out of the list', async (code) => {
+      const rows = [recentRow('/Users/me/orders', 3), recentRow('/Users/me/deleted', 2), recentRow('/Users/me/users', 1)];
+      recentCollections.list.mockReturnValue(rows);
+      onStat({ '/Users/me/orders': folder, '/Users/me/deleted': fsError(code), '/Users/me/users': folder });
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual([rows[0], rows[2]]);
+      expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/deleted']);
+    });
+
+    it('removes a collection whose folder was replaced by a file', async () => {
+      recentCollections.list.mockReturnValue([recentRow('/Users/me/orders', 1)]);
+      onStat({ '/Users/me/orders': { isDirectory: () => false } });
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual([]);
+      expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/orders']);
+    });
+
+    it('keeps a collection whose folder is still there but no longer holds a collection, which fails only when opened', async () => {
+      const rows = [recentRow('/Users/me/orders', 1)];
+      recentCollections.list.mockReturnValue(rows);
+      onStat({ '/Users/me/orders': folder });
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual(rows);
+      expect(recentCollections.remove).not.toHaveBeenCalled();
+    });
+
+    it('keeps a collection on a drive that is unplugged', async () => {
+      const rows = [recentRow('/Volumes/USB Drive/orders', 1)];
+      recentCollections.list.mockReturnValue(rows);
+      readdir.mockRejectedValue(fsError('ENOENT'));
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual(rows);
+      expect(recentCollections.remove).not.toHaveBeenCalled();
+    });
+
+    it('keeps a link to a collection folder whose target is missing, as the target may be on a drive that is unplugged', async () => {
+      const rows = [recentRow('/Users/me/orders', 1)];
+      recentCollections.list.mockReturnValue(rows);
+      lstat.mockImplementation(async (filePath) => {
+        if (filePath === '/Users/me/orders') {
+          return { isSymbolicLink: () => true, isDirectory: () => false };
+        }
+        throw fsError('ENOENT');
+      });
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual(rows);
+      expect(recentCollections.remove).not.toHaveBeenCalled();
+    });
+
+    it('removes a collection deleted behind a link whose drive is connected', async () => {
+      onPlatform('linux');
+      recentCollections.list.mockReturnValue([recentRow('/home/me/Projects/orders', 1)]);
+      lstat.mockImplementation(async (filePath) => {
+        if (filePath === '/home/me/Projects') {
+          return { isSymbolicLink: () => true, isDirectory: () => false };
+        }
+        throw fsError('ENOENT');
+      });
+      onStat({ '/home/me/Projects': folder });
+      readdir.mockResolvedValue(['billing']);
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual([]);
+      expect(recentCollections.remove).toHaveBeenCalledWith(['/home/me/Projects/orders']);
+    });
+
+    it.each(['EACCES', 'EPERM'])('keeps a folder it is not allowed to look at (%s), as it may still be there', async (code) => {
+      const rows = [recentRow('/Users/me/Documents/orders', 1)];
+      recentCollections.list.mockReturnValue(rows);
+      onStat({ '/Users/me/Documents/orders': fsError(code) });
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual(rows);
+      expect(recentCollections.remove).not.toHaveBeenCalled();
+    });
+
+    it('tells the window nothing, as the window is already reading the list', async () => {
+      setRecentCollectionsWindow(mainWindow);
+      recentCollections.list.mockReturnValue([recentRow('/Users/me/deleted', 1)]);
+      recentCollections.remove.mockReturnValue(true);
+
+      await removeDeletedAndListRecentCollections();
+      await waitForBroadcast();
+
+      expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/deleted']);
+      expect(mainWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('surfaces the error when the rows cannot be read', async () => {
+      recentCollections.list.mockImplementation(() => {
+        throw new Error('The database is unavailable, cannot run statement "list_recent_collections"');
+      });
+
+      await expect(removeDeletedAndListRecentCollections()).rejects.toThrow('The database is unavailable');
+      expect(recentCollections.remove).not.toHaveBeenCalled();
+    });
   });
 });

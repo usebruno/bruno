@@ -323,21 +323,32 @@ test.describe('Recents', () => {
       });
     });
 
-    test('a collection whose folder is gone fails to open and leaves Recents', async ({ collectionFixturePath }) => {
+    test('leaves a collection whose folder was deleted out of Recents and forgets it', async ({ collectionFixturePath }) => {
       const { toast } = buildCommonLocators(page);
-      const openCollectionModal = buildOpenCollectionModalLocators(page);
       const recents = buildRecentsLocators(page);
+      const gammaPath = path.join(collectionFixturePath!, 'recent-gamma');
+      const movedGammaPath = path.join(collectionFixturePath!, 'recent-gamma-moved');
 
-      await test.step('Delete the folder of Recent Gamma', async () => {
-        await fs.promises.rm(path.join(collectionFixturePath!, 'recent-gamma'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      await test.step('Move the folder of Recent Gamma away, as if it was deleted', async () => {
+        await fs.promises.rename(gammaPath, movedGammaPath);
       });
 
       await showOpenCollectionModal(page, 'recents');
-      await openRecentCollection(page, GAMMA);
 
-      await test.step('Verify opening fails, the modal stays on Recents and Recent Gamma leaves the list', async () => {
-        await expect(toast.byMessage('Failed to open recent-gamma. The folder doesn’t exist anymore.')).toBeVisible();
-        await expect(openCollectionModal.pageView('recents')).toBeVisible();
+      await test.step('Verify Recent Gamma is not listed and no error is shown', async () => {
+        await expect(recents.rowNames()).toHaveText([ALPHA, BETA]);
+        await expect(toast.all()).toHaveCount(0);
+      });
+
+      await closeOpenCollectionModal(page);
+
+      await test.step('Put the folder of Recent Gamma back', async () => {
+        await fs.promises.rename(movedGammaPath, gammaPath);
+      });
+
+      await showOpenCollectionModal(page, 'recents');
+
+      await test.step('Verify Recents forgot Recent Gamma', async () => {
         await expect(recents.rowNames()).toHaveText([ALPHA, BETA]);
       });
     });
