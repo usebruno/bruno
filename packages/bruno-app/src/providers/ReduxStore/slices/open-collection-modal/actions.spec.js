@@ -1,7 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import toast from 'react-hot-toast';
 import { callIpc } from 'utils/common/ipc';
-import { generateUidBasedOnHash } from 'utils/common';
+import { generateUidBasedOnHash } from '@usebruno/common/utils';
 import { browseDirectories, browseDirectory, mountCollection, openMultipleCollections, waitForCollectionInStore } from 'providers/ReduxStore/slices/collections/actions';
 import { updatePreferences } from 'providers/ReduxStore/slices/app';
 import { expandCollection } from 'providers/ReduxStore/slices/collections';

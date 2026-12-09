@@ -1,6 +1,7 @@
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
-import { generateUidBasedOnHash, uuid } from 'utils/common';
+import { generateUidBasedOnHash } from '@usebruno/common/utils';
+import { uuid } from 'utils/common';
 import { formatIpcError } from 'utils/common/error';
 import { callIpc } from 'utils/common/ipc';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
