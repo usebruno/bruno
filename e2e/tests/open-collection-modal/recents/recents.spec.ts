@@ -271,6 +271,20 @@ test.describe('Recents', () => {
       });
     });
 
+    test('Open expands a newly opened collection and shows its settings', async () => {
+      const { sidebar, tabs } = buildCommonLocators(page);
+      const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+      await showOpenCollectionModal(page, 'recents');
+      await openRecentCollection(page, BETA);
+
+      await test.step('Verify the modal closes on the settings of Recent Beta, expanded in the sidebar', async () => {
+        await expect(openCollectionModal.root()).toBeHidden();
+        await expect(tabs.activeRequestTab()).toContainText('Collection');
+        await expect(sidebar.emptyStateCta(BETA)).toBeVisible();
+      });
+    });
+
     test('lists a collection opened from Recents as open', async () => {
       const openCollectionModal = buildOpenCollectionModalLocators(page);
       const recents = buildRecentsLocators(page);
@@ -349,6 +363,30 @@ test.describe('Recents', () => {
       await showOpenCollectionModal(page, 'recents');
 
       await test.step('Verify Recents forgot Recent Gamma', async () => {
+        await expect(recents.rowNames()).toHaveText([ALPHA, BETA]);
+      });
+    });
+
+    test('a collection whose folder is deleted after Recents loads fails to open and leaves Recents', async ({ collectionFixturePath }) => {
+      const { toast } = buildCommonLocators(page);
+      const openCollectionModal = buildOpenCollectionModalLocators(page);
+      const recents = buildRecentsLocators(page);
+
+      await showOpenCollectionModal(page, 'recents');
+
+      await test.step('Verify Recent Gamma is listed', async () => {
+        await expect(recents.rowNames()).toHaveText([GAMMA, ALPHA, BETA]);
+      });
+
+      await test.step('Delete the folder of Recent Gamma', async () => {
+        await fs.promises.rm(path.join(collectionFixturePath!, 'recent-gamma'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      });
+
+      await openRecentCollection(page, GAMMA);
+
+      await test.step('Verify opening fails, the modal stays on Recents and Recent Gamma leaves the list', async () => {
+        await expect(toast.byMessage('Failed to open recent-gamma. The folder doesn’t exist anymore.')).toBeVisible();
+        await expect(openCollectionModal.pageView('recents')).toBeVisible();
         await expect(recents.rowNames()).toHaveText([ALPHA, BETA]);
       });
     });
