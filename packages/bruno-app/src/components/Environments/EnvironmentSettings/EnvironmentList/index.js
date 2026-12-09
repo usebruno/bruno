@@ -22,6 +22,7 @@ import useEnvironmentActions from 'components/Environments/Common/EnvironmentSel
 import buildEnvironmentMenuItems from 'components/Environments/Common/EnvironmentSelection/buildEnvironmentMenuItems';
 import useEnvironmentListSelection from 'components/Environments/Common/EnvironmentSelection/useEnvironmentListSelection';
 import useEnvironmentShortcuts from 'components/Environments/Common/EnvironmentSelection/useEnvironmentShortcuts';
+import { useEnvironmentsSidebarWidth } from 'components/Environments/Common/useEnvironmentsSidebarWidth';
 import { isEqual } from 'lodash';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -52,6 +53,7 @@ const EnvironmentList = ({
   setShowExportModal
 }) => {
   const dispatch = useDispatch();
+  const { containerRef, sidebarWidth, dragging, dragbarProps } = useEnvironmentsSidebarWidth();
   const activeTabUid = useSelector((state) => state.tabs.activeTabUid);
   const activeEnvTab = useSelector((state) => state.tabs.tabs.find((t) => t.uid === activeTabUid)?.tabState?.environment?.tab) || 'variables';
   const envSearchQuery = useSelector((state) => state.app.envVarSearch?.collection?.[activeEnvTab]?.query ?? '');
@@ -693,14 +695,18 @@ const EnvironmentList = ({
         data-testid="env-context-menu"
       />
 
-      <div className="environments-container">
+      <div className="environments-container" ref={containerRef}>
         {switchEnvConfirmClose && (
           <div className="confirm-switch-overlay">
             <ConfirmSwitchEnv onCancel={() => handleConfirmSwitch(false)} />
           </div>
         )}
 
-        <div className="sidebar">
+        <div
+          className="sidebar"
+          data-testid="environments-sidebar"
+          style={{ width: sidebarWidth, flexBasis: sidebarWidth }}
+        >
 
           <div className="sections-container">
             <CollapsibleSection
@@ -1020,6 +1026,15 @@ const EnvironmentList = ({
             </CollapsibleSection>
           </div>
         </div>
+
+        <div
+          className={classnames('sidebar-resize-handle', { dragging })}
+          data-testid="environments-sidebar-resize-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize environments sidebar"
+          {...dragbarProps}
+        />
 
         {renderContent()}
       </div>

@@ -1,5 +1,6 @@
 export const SIDEBAR_WIDTH_KEY = 'bruno.leftSidebarWidth';
 export const SIDEBAR_COLLAPSED_KEY = 'bruno.sidebarCollapsed';
+export const ENVIRONMENTS_SIDEBAR_WIDTH_KEY = 'bruno.environmentsSidebarWidth';
 
 /**
  * Read a value from localStorage with a fallback and optional parsing function.
