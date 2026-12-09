@@ -62,11 +62,16 @@ export const openGitPage = async (page: Page) => {
   });
 };
 
+const ERROR_DIALOG_WAIT = 2000;
+
 export const closeCloneErrorDialog = async (page: Page) => {
-  await test.step('Close the clone error dialog', async () => {
+  await test.step('Close the clone error dialog if it is still open', async () => {
     const dialog = buildGitPageLocators(page).cloneErrorDialog();
-    await dialog.waitFor({ state: 'visible' });
-    await dialog.getByTestId('modal-close-button').click();
+    // The dialog is a toast that can close by itself before the click.
+    const shown = await dialog.waitFor({ state: 'visible', timeout: ERROR_DIALOG_WAIT }).then(() => true, () => false);
+    if (shown && await dialog.isVisible()) {
+      await dialog.getByTestId('modal-close-button').click();
+    }
     await dialog.waitFor({ state: 'hidden' });
   });
 };
