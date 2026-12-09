@@ -32,6 +32,7 @@ export const ThemeProvider = (props) => {
   const [displayedTheme, setDisplayedTheme] = useState(() => getEffectiveTheme(storedTheme));
   const [themeVariantLight, setThemeVariantLight] = useLocalStorage('bruno.themeVariantLight', 'light');
   const [themeVariantDark, setThemeVariantDark] = useLocalStorage('bruno.themeVariantDark', 'dark');
+  const [showBackgroundImage, setShowBackgroundImage] = useLocalStorage('bruno.themeBackgroundImage', true);
 
   // Listen for system theme changes (only affects 'system' mode)
   useEffect(() => {
@@ -109,7 +110,9 @@ export const ThemeProvider = (props) => {
     themeVariantLight,
     setThemeVariantLight,
     themeVariantDark,
-    setThemeVariantDark
+    setThemeVariantDark,
+    showBackgroundImage,
+    setShowBackgroundImage
   };
 
   return (
