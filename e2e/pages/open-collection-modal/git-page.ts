@@ -62,16 +62,14 @@ export const openGitPage = async (page: Page) => {
   });
 };
 
-const ERROR_DIALOG_WAIT = 2000;
+const CLOSE_CLICK_TIMEOUT = 1000;
 
 export const closeCloneErrorDialog = async (page: Page) => {
-  await test.step('Close the clone error dialog if it is still open', async () => {
+  await test.step('Close the clone error dialog', async () => {
     const dialog = buildGitPageLocators(page).cloneErrorDialog();
-    // The dialog is a toast that can close by itself before the click.
-    const shown = await dialog.waitFor({ state: 'visible', timeout: ERROR_DIALOG_WAIT }).then(() => true, () => false);
-    if (shown && await dialog.isVisible()) {
-      await dialog.getByTestId('modal-close-button').click();
-    }
+    await dialog.waitFor({ state: 'visible' });
+    // The dialog is a toast: it may close itself before this click, and only stays open while hovered.
+    await dialog.getByTestId('modal-close-button').click({ timeout: CLOSE_CLICK_TIMEOUT }).catch(() => {});
     await dialog.waitFor({ state: 'hidden' });
   });
 };
@@ -199,6 +197,7 @@ export const getSearchBoxLook = async (search: Locator) => {
     return {
       height: input.getBoundingClientRect().height,
       fontSize: getComputedStyle(input).fontSize,
+      fontFamily: getComputedStyle(input).fontFamily,
       placeholderFontSize: getComputedStyle(input, '::placeholder').fontSize,
       placeholderFontFamily: getComputedStyle(input, '::placeholder').fontFamily,
       iconWidth: icon ? icon.getBoundingClientRect().width : 0

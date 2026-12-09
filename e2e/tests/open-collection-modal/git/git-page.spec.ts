@@ -193,12 +193,13 @@ test.describe('Git page', () => {
         await expect(gitPage.selectionHeading()).toHaveCount(0);
       });
 
-      await test.step('The search box is 30px high with a 14px magnifier and the same font for text and placeholder', async () => {
+      await test.step('The search box is 30px high with a 14px magnifier and the same font size and family for text and placeholder', async () => {
         await expect(gitPage.searchInput()).toHaveAttribute('placeholder', 'Search collections');
         const look = await getSearchBoxLook(gitPage.searchInput());
         expect(Math.round(look.height)).toBe(30);
         expect(Math.round(look.iconWidth)).toBe(14);
         expect(look.placeholderFontSize).toBe(look.fontSize);
+        expect(look.placeholderFontFamily).toBe(look.fontFamily);
       });
 
       await test.step('Ticking one collection shows the small partial mark on Select all', async () => {

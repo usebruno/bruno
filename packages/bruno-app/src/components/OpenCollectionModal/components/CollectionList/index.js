@@ -11,7 +11,7 @@ import { toPathKey, toRowPathKey } from 'providers/ReduxStore/slices/open-collec
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import NoMatch from '../NoMatch';
 import CollectionListRow from './CollectionListRow';
-import { tildify } from '../../utils/collection-location';
+import { tildify } from 'utils/common/home-path';
 import { focusWhenFocusIsLost } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
 

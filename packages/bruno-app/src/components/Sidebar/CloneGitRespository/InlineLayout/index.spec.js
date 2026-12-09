@@ -96,12 +96,11 @@ describe('InlineLayout', () => {
     expect(screen.queryByTestId('clone-git-repository-modal-back-btn')).toBeNull();
   });
 
-  it('draws the same footer line as the From GitHub tab', () => {
+  it('draws the shared Git page footer line', () => {
     renderLayout();
 
     const style = getComputedStyle(screen.getByTestId('clone-git-inline-footer'));
     expect(style.borderTopWidth).toBe('1px');
-    expect(style.marginLeft).toBe('-1.25rem');
     expect(style.paddingTop).toBe('0.75rem');
   });
 });

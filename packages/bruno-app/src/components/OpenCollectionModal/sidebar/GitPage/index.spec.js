@@ -92,8 +92,8 @@ describe('GitPage', () => {
     await act(async () => {});
 
     const panel = screen.getByTestId('open-collection-git-panel');
-    expect(panel).toHaveClass('px-5', 'overflow-y-auto');
-    expect(panel.parentElement).not.toHaveClass('px-5');
+    expect(panel).toHaveClass('git-page-panel', 'overflow-y-auto');
+    expect(getComputedStyle(panel).getPropertyValue('--git-page-side-padding').trim()).toBe('1.25rem');
   });
 
   it('says the URL is not valid and does not clone it', async () => {

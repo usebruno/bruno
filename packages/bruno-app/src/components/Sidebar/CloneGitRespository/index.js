@@ -17,7 +17,7 @@ import path, { getRelativePath } from 'utils/common/path';
 import Portal from 'components/Portal';
 import InlineLayout from './InlineLayout';
 import GitRepoHeader from 'components/GitRepoHeader';
-import { tildify } from 'components/OpenCollectionModal/utils/collection-location';
+import { tildify } from 'utils/common/home-path';
 import useBranchListing from './useBranchListing';
 import { IconRefresh, IconAlertCircle, IconBrandGit, IconChevronDown } from '@tabler/icons';
 import { uuid } from 'utils/common/index';
@@ -83,7 +83,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     if (inputRef?.current) {
       inputRef.current.focus();
     }
-  }, []);
+  }, [view]);
 
   const cloneInProgress = () => {
     setSteps((prev) => [
@@ -542,7 +542,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                       name={path.basename(clonedPath)}
                       testIds={{ root: 'clone-git-repo-header', name: 'clone-git-repo-header-name' }}
                     >
-                      <span className="truncate">
+                      <span className="truncate" title={clonedPath}>
                         Cloned to <span className="font-mono">{tildify(clonedPath, homePath)}</span>
                       </span>
                     </GitRepoHeader>

@@ -18,19 +18,15 @@ const renderFooter = (props = {}) => {
 };
 
 describe('GitPageFooter', () => {
-  it('draws a line above the footer and reaches past the page side padding', () => {
+  it('draws a line above the footer with 0.75rem above and below its buttons', () => {
     renderFooter();
 
     const style = getComputedStyle(screen.getByTestId('footer'));
     expect(style.borderTopWidth).toBe('1px');
     expect(style.borderTopStyle).toBe('solid');
     expect(style.borderTopColor).toBe(themes.light.border.border1);
-    expect(style.marginLeft).toBe('-1.25rem');
-    expect(style.marginRight).toBe('-1.25rem');
     expect(style.paddingTop).toBe('0.75rem');
     expect(style.paddingBottom).toBe('0.75rem');
-    expect(style.paddingLeft).toBe('1.25rem');
-    expect(style.paddingRight).toBe('1.25rem');
   });
 
   it('shows Back with an arrow on the left', () => {
@@ -58,7 +54,7 @@ describe('GitPageFooter', () => {
   });
 
   it('shows the left content after Back, on the left side', () => {
-    renderFooter({ onBack: jest.fn(), left: <span data-testid="count">0 of 3 selected</span> });
+    renderFooter({ onBack: jest.fn(), leftContent: <span data-testid="count">0 of 3 selected</span> });
 
     const leftSide = screen.getByTestId('footer').firstChild;
     expect(leftSide).toContainElement(screen.getByTestId('count'));

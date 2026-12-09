@@ -117,9 +117,9 @@ const SelectionList = ({
               placeholder={placeholder}
               aria-label={placeholder}
             />
-            <span className="selection-toggle-field" data-testid="selection-select-all-toggle">
+            <div className="selection-toggle-field" data-testid="selection-select-all-toggle">
               <Checkbox checked={allSelected} indeterminate={someSelected} onChange={handleSelectAll} label="Select all" />
-            </span>
+            </div>
           </div>
           <ul className="selection-list scrollbar-hover" data-testid="selection-list">
             {renderEmptyRows()}

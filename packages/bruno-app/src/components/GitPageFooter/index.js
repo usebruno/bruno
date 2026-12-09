@@ -6,7 +6,7 @@ import StyledWrapper from './StyledWrapper';
 const GitPageFooter = ({
   onBack,
   backDisabled,
-  left,
+  leftContent,
   onCancel,
   cancelDisabled,
   hideCancel,
@@ -30,7 +30,7 @@ const GitPageFooter = ({
           Back
         </Button>
       )}
-      {left}
+      {leftContent}
     </div>
     <div className="flex items-center gap-2">
       {!hideCancel && (

@@ -25,7 +25,7 @@ const InlineLayout = ({
     {!hideFooter && (
       <GitPageFooter
         onBack={onBack}
-        left={footerLeft}
+        leftContent={footerLeft}
         onCancel={handleCancel}
         hideCancel={hideCancel}
         confirmText={confirmText}

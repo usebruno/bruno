@@ -56,7 +56,10 @@ describe('SelectionList inline variant', () => {
   it('uses the shared checkbox for Select all and every row, showing a dash when some rows are ticked', () => {
     renderList({ variant: 'inline', selectedItems: ['a'] });
 
-    const selectAll = screen.getByTestId('selection-select-all-toggle').querySelector('input');
+    const toggle = screen.getByTestId('selection-select-all-toggle');
+    expect(toggle.tagName).toBe('DIV');
+    expect(getComputedStyle(toggle).flexShrink).toBe('0');
+    const selectAll = toggle.querySelector('input');
     expect(selectAll).toHaveClass('checkbox-input');
     expect(selectAll.indeterminate).toBe(true);
     screen.getAllByTestId('selection-item-checkbox').forEach((checkbox) => expect(checkbox).toHaveClass('checkbox-input'));

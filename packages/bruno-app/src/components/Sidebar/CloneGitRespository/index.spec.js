@@ -328,4 +328,30 @@ describe('CloneGitRepository', () => {
       expect(screen.getByTestId('selection-heading')).toBeInTheDocument();
     });
   });
+
+  describe.each([
+    ['modal', {}],
+    ['inline', { variant: 'inline' }]
+  ])('focus after Back (%s)', (_variant, props) => {
+    it('puts the focus back in the URL field so Enter works again', async () => {
+      cloneGitRepository.mockReturnValueOnce(() => Promise.reject(new Error('repository not found')));
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByText('Cloning failed');
+      screen.getByTestId('clone-git-repository-modal-back-btn').focus();
+      fireEvent.click(screen.getByTestId('clone-git-repository-modal-back-btn'));
+
+      expect(document.activeElement).toBe(screen.getByLabelText('Repository URL'));
+    });
+  });
+
+  it('shows the full cloned path on hover of the Cloned to line', async () => {
+    renderClone({ variant: 'inline', homePath: '/collections' });
+
+    typeUrlAndClone();
+    await screen.findByRole('button', { name: 'Open' });
+
+    expect(screen.getByTitle('/collections/api')).toHaveTextContent('Cloned to ~/api');
+  });
 });

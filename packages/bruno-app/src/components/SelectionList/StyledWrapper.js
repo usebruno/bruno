@@ -123,6 +123,10 @@ const StyledWrapper = styled.div`
     min-width: 0;
   }
 
+  .selection-toggle-field {
+    flex: none;
+  }
+
   .selection-toggle-field .checkbox-label {
     color: ${(props) => props.theme.colors.text.subtext1};
     white-space: nowrap;
