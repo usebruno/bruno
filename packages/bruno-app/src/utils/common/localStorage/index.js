@@ -48,15 +48,6 @@ const removeLocalStorageKeysByPrefix = (prefix) => {
     .forEach((key) => removeLocalStorageValue(key));
 };
 
-const trySetItem = (key, value) => {
-  try {
-    localStorage.setItem(key, value);
-    return null;
-  } catch (error) {
-    return error;
-  }
-};
-
 /**
  * Write a value to localStorage.
  * @param {string} key - The localStorage key.
@@ -64,15 +55,27 @@ const trySetItem = (key, value) => {
  * @returns {boolean} Whether the value was stored.
  */
 export const setLocalStorageValue = (key, value) => {
-  let error = trySetItem(key, value);
-  for (const prefix of QUOTA_CLEANUP_KEY_PREFIXES) {
-    if (!isQuotaExceededError(error)) break;
-    removeLocalStorageKeysByPrefix(prefix);
-    error = trySetItem(key, value);
-  }
-  if (error) {
-    console.warn(`Failed to write localStorage key "${key}"`, error);
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (error) {
+    if (!isQuotaExceededError(error)) {
+      console.warn(`Failed to write localStorage key "${key}"`, error);
+      return false;
+    }
+    for (const prefix of QUOTA_CLEANUP_KEY_PREFIXES) {
+      removeLocalStorageKeysByPrefix(prefix);
+      try {
+        localStorage.setItem(key, value);
+        return true;
+      } catch (retryError) {
+        if (!isQuotaExceededError(retryError)) {
+          console.warn(`Failed to write localStorage key "${key}"`, retryError);
+          return false;
+        }
+      }
+    }
+    console.warn(`localStorage is full; could not write key "${key}"`, error);
     return false;
   }
-  return true;
 };
