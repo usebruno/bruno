@@ -12,13 +12,6 @@ const importAndReadPostResponseScript = (page: Page, destination: string, reques
     await sidebar.request(requestName).click();
     return readScriptContent(page, 'post-response');
   });
-  const { sidebar } = buildCommonLocators(page);
-  await importCollection(page, collectionFile, destination, { expectedCollectionName: collectionName });
-  return test.step(`Open "${requestName}" and read its post-response script`, async () => {
-    await sidebar.request(requestName).click();
-    return readScriptContent(page, 'post-response');
-  });
-};
 
 test.describe('Postman response status assertions', () => {
   test.afterEach(async ({ page }) => {
@@ -26,7 +19,7 @@ test.describe('Postman response status assertions', () => {
   });
 
   test('TC-1459: Verify positive status and body assertions are translated', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
-    const script = await importAndReadScript(page, await createTmpDir(), 'Positive status assertions');
+    const script = await importAndReadPostResponseScript(page, await createTmpDir(), 'Positive status assertions');
 
     await test.step('Verify the positive status and body assertions are translated', async () => {
       expect(script).toBe([
@@ -43,7 +36,7 @@ test.describe('Postman response status assertions', () => {
   });
 
   test('TC-1460: Verify negated .not.be status assertions are translated', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
-    const script = await importAndReadScript(page, await createTmpDir(), 'Negated status assertions');
+    const script = await importAndReadPostResponseScript(page, await createTmpDir(), 'Negated status assertions');
 
     await test.step('Verify the negated status assertions are translated', async () => {
       expect(script).toBe([
@@ -55,7 +48,7 @@ test.describe('Postman response status assertions', () => {
   });
 
   test('TC-1461: Verify negated .not.have status, header and body assertions are translated', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
-    const script = await importAndReadScript(page, await createTmpDir(), 'Negated status header and body assertions');
+    const script = await importAndReadPostResponseScript(page, await createTmpDir(), 'Negated status header and body assertions');
 
     await test.step('Verify the negated status, header, and body assertions are translated', async () => {
       expect(script).toBe([
@@ -67,7 +60,7 @@ test.describe('Postman response status assertions', () => {
   });
 
   test('TC-1462: Verify success and redirection status assertions are translated', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
-    const script = await importAndReadScript(page, await createTmpDir(), 'Success and redirection assertions');
+    const script = await importAndReadPostResponseScript(page, await createTmpDir(), 'Success and redirection assertions');
 
     await test.step('Verify the success and redirection assertions are translated', async () => {
       expect(script).toBe([
