@@ -1,14 +1,19 @@
 /*
- * Saves and restores CodeEditor view state (folds, cursor, selections, undo
- * history, scroll) in localStorage.
+ * CodeEditor view-state persistence — extracted for testability.
  *
- * A tab switch calls CodeMirror's setValue(), which resets all of the above.
- * Each editor's state is saved under its own key and re-applied on mount and
- * tab switch. getHistory()/setHistory() keep Cmd-Z working across switches.
+ * Why this exists:
+ * Every tab switch causes CodeMirror's setValue() to wipe folds, cursor,
+ * selection, undo history, and scroll position. To preserve them, we serialize
+ * the relevant pieces to localStorage under a stable key for each editor and
+ * re-apply them on mount / tab switch. CodeMirror exposes a JSON-serializable
+ * representation of its undo stack via getHistory()/setHistory(), which is what
+ * makes Cmd-Z continue working across switches.
  *
- * The content itself is not saved; it lives in Redux (props.value). If the
- * content changed since the save, folds are still applied (invalid ones are
- * skipped), but history, cursor and selections are not.
+ * Note: we deliberately do NOT persist the content itself — the canonical value
+ * lives in Redux (props.value). We only persist the editor's "view" state on
+ * top of that content. If content has drifted between save and restore, fold
+ * positions are applied leniently (foldCode silently no-ops on invalid lines)
+ * and history is skipped to avoid an inconsistent undo stack.
  */
 
 import { getLocalStorageValue, setLocalStorageValue, removeLocalStorageValue } from 'utils/common/localStorage';
@@ -17,26 +22,21 @@ export const STORAGE_PREFIX = 'persisted::';
 export const DEFAULT_PERSISTENCE_SCOPE = 'global';
 export const STORAGE_SEGMENT = 'codeeditor';
 
-/*
- * Key format: persisted::<scope>::codeeditor::<key>
- * scope is the tab uid, or 'global' outside a tab.
- */
 export const getScopedStorageKey = (scope, key) => {
   const resolvedScope = scope || DEFAULT_PERSISTENCE_SCOPE;
   return `${STORAGE_PREFIX}${resolvedScope}::${STORAGE_SEGMENT}::${key}`;
 };
 
-/*
- * Returns the key that identifies this editor's saved state.
- *
- * Built from:
- *   id       - item or collection uid, so each tab has its own state
- *   mode     - separates editors in the same tab (e.g. JSON body vs script)
- *   readOnly - separates the response viewer (ro) from the body editor (rw)
- *
- * Pass a `docKey` prop when these would clash, e.g. the pre-request and
- * post-response script editors share the same item, mode and readOnly.
- */
+// Identifies which Doc state belongs to a given CodeEditor instance.
+//
+// Callers can pass an explicit `docKey` prop when the auto-derived key would
+// collide — e.g. Pre-Request vs Post-Response script editors share the same
+// item/mode/readOnly and need an extra disambiguator.
+//
+// Auto-derived parts:
+//   id       — distinguishes different tabs (requests or collections)
+//   mode     — distinguishes editors within the same tab (e.g. JSON body vs JS script)
+//   readOnly — distinguishes response viewer (ro) from body editor (rw) when modes match
 export const getDocKey = (props) => {
   if (props.docKey) return props.docKey;
   const id = props.item?.uid || props.collection?.uid || 'default';
@@ -55,11 +55,16 @@ export const readPersistedEditorState = ({ scope, key }) => {
 };
 
 export const writePersistedEditorState = ({ scope, key, state }) => {
-  const storageKey = getScopedStorageKey(scope, key);
-  if (state == null) {
-    removeLocalStorageValue(storageKey);
-  } else {
-    setLocalStorageValue(storageKey, JSON.stringify(state));
+  try {
+    const storageKey = getScopedStorageKey(scope, key);
+    if (state == null) {
+      removeLocalStorageValue(storageKey);
+    } else {
+      setLocalStorageValue(storageKey, JSON.stringify(state));
+    }
+  } catch {
+    // localStorage may be unavailable or full (Chromium ~10 MB cap). Editor
+    // state is non-critical — content lives in Redux — so silently ignore.
   }
 };
 
@@ -94,56 +99,40 @@ export const applyEditorState = (editor, state, currentContent) => {
   const doc = editor.getDoc();
   const contentMatches = state.contentLength === (currentContent || '').length;
 
-  /*
-   * Restore history, cursor and selections only if the content length still
-   * matches. An old undo stack on changed content would let Cmd-Z replay edits
-   * that no longer match the text.
-   */
+  // History/cursor/selection only make sense if content didn't drift — applying
+  // a stale undo stack to different content would let Cmd-Z replay edits that
+  // no longer correspond to anything visible.
   if (contentMatches) {
     if (state.history) {
-      try {
-        doc.setHistory(state.history);
-      } catch (error) {
-        console.warn('Failed to restore CodeEditor undo history', error);
-      }
+      try { doc.setHistory(state.history); } catch {}
     }
     if (state.cursor) {
-      try {
-        doc.setCursor(state.cursor);
-      } catch (error) {
-        console.warn('Failed to restore CodeEditor cursor', error);
-      }
+      try { doc.setCursor(state.cursor); } catch {}
     }
     if (state.selections && state.selections.length) {
-      try {
-        doc.setSelections(state.selections);
-      } catch (error) {
-        console.warn('Failed to restore CodeEditor selections', error);
-      }
+      try { doc.setSelections(state.selections); } catch {}
     }
   }
-  /*
-   * Folds are applied even if the content changed; invalid ones are skipped.
-   * Apply them innermost first (last line first): brace-fold re-scans the line
-   * text, and folding the outer block first can stop nested JSON arrays from
-   * refolding.
-   */
-  if (Array.isArray(state.folds) && state.folds.length) {
-    const lineCount = editor.lineCount();
-    const sorted = state.folds
-      .filter((from) => from?.line < lineCount)
-      .sort((a, b) => b.line - a.line || b.ch - a.ch);
+  // Folds are cheap and lenient — try them either way.
+  // Sort innermost-first (line desc): when folds are nested, applying the
+  // inner one before the outer one is safer because brace-fold's findRange
+  // re-scans the line text. With outer-first, deeply nested arrays inside a
+  // folded object can fail to refold (issue specific to JSON arrays where
+  // the helper's lookback can land on the wrong opening character once the
+  // outer block is collapsed).
+  if (state.folds && state.folds.length) {
+    const sorted = [...state.folds].sort(
+      (a, b) => b.line - a.line || b.ch - a.ch
+    );
     editor.operation(() => {
       sorted.forEach((from) => {
         try {
           editor.foldCode(from, null, 'fold');
-        } catch (error) {
-          console.warn('Failed to restore CodeEditor fold', error);
-        }
+        } catch {}
       });
     });
   }
-  if (Number.isFinite(state.scrollY)) {
-    editor.scrollTo(null, state.scrollY);
+  if (state.scrollY != null) {
+    try { editor.scrollTo(null, state.scrollY); } catch {}
   }
 };
