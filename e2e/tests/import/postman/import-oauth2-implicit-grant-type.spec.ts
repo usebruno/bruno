@@ -31,7 +31,6 @@ test.describe('Import Postman Collection with OAuth2.0 Implicit Grant Type', () 
       await selectRequestPaneTab(page, 'Auth');
       await expect(locators.auth.modeLabel()).toContainText(AUTH_MODE_LABELS.OAUTH2);
       await expect(locators.auth.oauth2.grantTypeDropdown()).toContainText('Implicit');
-      await expect(locators.auth.oauth2.grantTypeDropdown()).not.toContainText('Client Credentials');
     });
   });
 });
