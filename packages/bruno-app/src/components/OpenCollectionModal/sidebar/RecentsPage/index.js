@@ -14,7 +14,7 @@ import CollectionList from '../../components/CollectionList';
 import EmptyState from '../../components/EmptyState';
 import { formatRelativeTime } from '../../utils/relative-time';
 
-const getLastActionTime = (recent) => formatRelativeTime(recent.updatedAt);
+const describeLastUse = (recent) => formatRelativeTime(recent.updatedAt);
 
 const RecentsPage = () => {
   const dispatch = useDispatch();
@@ -81,7 +81,7 @@ const RecentsPage = () => {
     <CollectionList
       collections={items}
       homePath={homePath}
-      getMeta={getLastActionTime}
+      getMeta={describeLastUse}
       noMatchText="Recents only lists collections you have opened before. If it lives somewhere else, choose its folder."
       testIdPrefix="recents"
       showChooseFolderNextToSearch={false}

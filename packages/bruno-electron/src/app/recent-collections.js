@@ -186,7 +186,7 @@ const removeGoneRecentCollections = async (paths) => {
 
 // Whether a collection's folder was deleted, or replaced by a file, on a drive that is connected.
 // A link whose target is missing is kept, as its target may be on a drive that is unplugged.
-const isCollectionFolderDeleted = async (collectionPath) => {
+const isFolderDeleted = async (collectionPath) => {
   try {
     return !(await fs.stat(collectionPath)).isDirectory();
   } catch (error) {
@@ -196,8 +196,8 @@ const isCollectionFolderDeleted = async (collectionPath) => {
 
 // Whether a collection's folder was deleted, checked once every earlier check is done; a check whose turn comes
 // after the deadline is skipped and counts as not deleted.
-const isCollectionFolderDeletedInTurn = (collectionPath, deadline) => {
-  const check = lastFolderCheck.then(() => Date.now() < deadline && isCollectionFolderDeleted(collectionPath));
+const isFolderDeletedInTurn = (collectionPath, deadline) => {
+  const check = lastFolderCheck.then(() => Date.now() < deadline && isFolderDeleted(collectionPath));
   lastFolderCheck = check.then(() => {}, () => {});
   return check;
 };
@@ -211,10 +211,11 @@ const removeDeletedAndListRecentCollections = async () => {
   const timeLimit = new Promise((resolve) => {
     timer = setTimeout(() => resolve(false), FOLDER_CHECK_TIME_LIMIT_MS);
   });
-  const deleted = await Promise.all(rows.map((row) => Promise.race([isCollectionFolderDeletedInTurn(row.path, deadline), timeLimit])))
+  const deleted = await Promise.all(rows.map((row) => Promise.race([isFolderDeletedInTurn(row.path, deadline), timeLimit])))
     .finally(() => clearTimeout(timer));
   const deletedPaths = rows.filter((_row, index) => deleted[index]).map((row) => row.path);
   if (deletedPaths.length > 0) {
+    // Removed without a change notice: the window is reading Recents now, and a notice would make it read them again.
     recentCollections.remove(deletedPaths);
   }
   return rows.filter((_row, index) => !deleted[index]);

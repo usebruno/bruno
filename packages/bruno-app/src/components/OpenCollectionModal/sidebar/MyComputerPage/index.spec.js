@@ -63,12 +63,12 @@ const recentCollections = [
 
 const openCollectionInRedux = { uid: 'collection-1', pathname: '/Users/me/work/team/open', mountStatus: 'mounted', collapsed: false };
 
-const ipcReturns = ({ scan = () => Promise.resolve({ locations: searchLocations }), recents = () => Promise.resolve(recentCollections) } = {}) =>
+const ipcReturns = ({ scan = () => Promise.resolve({ locations: searchLocations }) } = {}) =>
   callIpc.mockImplementation((channel) => {
     if (channel === START_SCAN) {
       return scan();
     }
-    return channel === LIST_RECENT_COLLECTIONS ? recents() : Promise.resolve();
+    return channel === LIST_RECENT_COLLECTIONS ? Promise.resolve(recentCollections) : Promise.resolve();
   });
 
 const renderPage = ({ searchWholeComputer = false } = {}) => {
