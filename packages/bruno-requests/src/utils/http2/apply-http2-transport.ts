@@ -58,7 +58,7 @@ const MAX_VERSION_CHECK_MS = 10_000;
 
 /**
  * Auto's version check runs before axios starts the request timeout, so it must fit inside that
- * timeout instead of adding to it (BRU-5217). Returns the check's own time limit.
+ * timeout instead of adding to it. Returns the check's own time limit.
  */
 const versionCheckTimeout = (requestTimeoutMs: number): number =>
   requestTimeoutMs > 0 ? Math.min(requestTimeoutMs, MAX_VERSION_CHECK_MS) : MAX_VERSION_CHECK_MS;
