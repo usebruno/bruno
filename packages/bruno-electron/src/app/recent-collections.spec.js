@@ -506,17 +506,54 @@ describe('recent collections', () => {
       expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/deleted']);
     });
 
-    it('keeps a collection whose folder check runs past 2 seconds and still removes the deleted ones', async () => {
+    it('checks folders one at a time and keeps the rows it has not checked when a check runs past 2 seconds', async () => {
       jest.useFakeTimers();
-      const rows = [recentRow('/Volumes/Team Share/orders', 3), recentRow('/Users/me/deleted', 2), recentRow('/Users/me/users', 1)];
+      const rows = [recentRow('/Users/me/deleted', 3), recentRow('/Volumes/Team Share/orders', 2), recentRow('/Users/me/users', 1)];
       recentCollections.list.mockReturnValue(rows);
-      const neverAnswers = new Promise(() => {});
-      onStat({ '/Volumes/Team Share/orders': neverAnswers, '/Users/me/deleted': fsError('ENOENT'), '/Users/me/users': folder });
+      let answerShare;
+      const shareAnswer = new Promise((resolve) => {
+        answerShare = resolve;
+      });
+      onStat({ '/Users/me/deleted': fsError('ENOENT'), '/Volumes/Team Share/orders': shareAnswer, '/Users/me/users': folder });
 
       const listed = removeDeletedAndListRecentCollections();
       await jest.advanceTimersByTimeAsync(2000);
 
-      await expect(listed).resolves.toEqual([rows[0], rows[2]]);
+      await expect(listed).resolves.toEqual([rows[1], rows[2]]);
+      expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/deleted']);
+      expect(stat).not.toHaveBeenCalledWith('/Users/me/users');
+
+      answerShare(folder);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(stat).not.toHaveBeenCalledWith('/Users/me/users');
+    });
+
+    it('starts no folder check while an earlier one is stuck, and checks again once it answers', async () => {
+      jest.useFakeTimers();
+      const share = recentRow('/Volumes/Team Share/orders', 2);
+      const deleted = recentRow('/Users/me/deleted', 1);
+      recentCollections.list.mockReturnValue([share, deleted]);
+      let answerShare;
+      const shareAnswer = new Promise((resolve) => {
+        answerShare = resolve;
+      });
+      onStat({ '/Volumes/Team Share/orders': shareAnswer, '/Users/me/deleted': fsError('ENOENT') });
+
+      const firstList = removeDeletedAndListRecentCollections();
+      await jest.advanceTimersByTimeAsync(2000);
+      await expect(firstList).resolves.toEqual([share, deleted]);
+
+      const secondList = removeDeletedAndListRecentCollections();
+      await jest.advanceTimersByTimeAsync(2000);
+      await expect(secondList).resolves.toEqual([share, deleted]);
+      expect(stat).toHaveBeenCalledTimes(1);
+      expect(recentCollections.remove).not.toHaveBeenCalled();
+
+      answerShare(folder);
+      await jest.advanceTimersByTimeAsync(0);
+      onStat({ '/Volumes/Team Share/orders': folder, '/Users/me/deleted': fsError('ENOENT') });
+
+      await expect(removeDeletedAndListRecentCollections()).resolves.toEqual([share]);
       expect(recentCollections.remove).toHaveBeenCalledWith(['/Users/me/deleted']);
     });
 

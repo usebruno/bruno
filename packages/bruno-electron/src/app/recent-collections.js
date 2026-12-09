@@ -19,10 +19,13 @@ const EXTERNAL_MOUNT_FOLDERS = {
 // A folder is a collection when it holds one of these files.
 const COLLECTION_CONFIG_FILES = ['opencollection.yml', 'bruno.json'];
 
-// How long listing Recents waits for one folder's deleted check before keeping its row.
+// How long listing Recents waits for its folder checks before keeping the rows not checked yet.
 const FOLDER_CHECK_TIME_LIMIT_MS = 2000;
 
 let mainWindow = null;
+// Folder checks run one at a time, across every read of Recents, so a network share that stops responding
+// holds at most one of the main process's few libuv threads, which file access and sending requests also need.
+let lastFolderCheck = Promise.resolve();
 let isChangeNotificationQueued = false;
 
 // Tells the window that Recents changed, at most once per tick.
@@ -191,20 +194,25 @@ const isCollectionFolderDeleted = async (collectionPath) => {
   }
 };
 
-// Whether a collection's folder was deleted, counting a check that runs past the time limit as not deleted,
-// so a network share that stops responding can't hold up the list.
-const isCollectionFolderDeletedWithinTimeLimit = (collectionPath) => {
+// Whether a collection's folder was deleted, checked once every earlier check is done; a check whose turn comes
+// after the deadline is skipped and counts as not deleted.
+const isCollectionFolderDeletedInTurn = (collectionPath, deadline) => {
+  const check = lastFolderCheck.then(() => Date.now() < deadline && isCollectionFolderDeleted(collectionPath));
+  lastFolderCheck = check.then(() => {}, () => {});
+  return check;
+};
+
+// Deletes the rows of collections whose folder was deleted, then returns the rest of Recents, newest first.
+// A row whose folder isn't checked within the time limit is kept.
+const removeDeletedAndListRecentCollections = async () => {
+  const rows = recentCollections.list();
+  const deadline = Date.now() + FOLDER_CHECK_TIME_LIMIT_MS;
   let timer;
   const timeLimit = new Promise((resolve) => {
     timer = setTimeout(() => resolve(false), FOLDER_CHECK_TIME_LIMIT_MS);
   });
-  return Promise.race([isCollectionFolderDeleted(collectionPath), timeLimit]).finally(() => clearTimeout(timer));
-};
-
-// Deletes the rows of collections whose folder was deleted, then returns the rest of Recents, newest first.
-const removeDeletedAndListRecentCollections = async () => {
-  const rows = recentCollections.list();
-  const deleted = await Promise.all(rows.map((row) => isCollectionFolderDeletedWithinTimeLimit(row.path)));
+  const deleted = await Promise.all(rows.map((row) => Promise.race([isCollectionFolderDeletedInTurn(row.path, deadline), timeLimit])))
+    .finally(() => clearTimeout(timer));
   const deletedPaths = rows.filter((_row, index) => deleted[index]).map((row) => row.path);
   if (deletedPaths.length > 0) {
     recentCollections.remove(deletedPaths);
