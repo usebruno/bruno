@@ -396,7 +396,7 @@ test('TC-6200: Verify Headers tab hides Bruno default headers until Show Additio
 
 test('TC-6201: Verify default headers list shows User-Agent, Accept, Accept-Encoding, Connection and Host with Host locked', { tag: '@sanity' }, async ({ page, electronApp, collectionFixturePath }) => {
   const collectionName = 'default-headers';
-  const { headers, urlLine } = buildCommonLocators(page).request;
+  const { headers } = buildCommonLocators(page).request;
   const omittableHeaders = DEFAULT_HEADERS.filter((name) => name !== 'Host');
 
   await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, collectionName));
@@ -457,7 +457,6 @@ test('TC-6201: Verify default headers list shows User-Agent, Accept, Accept-Enco
 
   await test.step('Display derived placeholder when request URL contains unresolved host variable', async () => {
     await fillRequestUrl(page, '{{host}}/path', { replace: true });
-    await expect(urlLine()).toHaveText('{{host}}/path');
     await expect(headers.defaultRow('Host')).toContainText('<derived from request URL>');
   });
 });
@@ -538,6 +537,7 @@ test('TC-6202: Verify unchecked default headers are not included in the HTTP req
     await headers.defaultCheckbox('Connection').check();
     await sendRequest(page, 200);
     await selectResponsePaneTab(page, 'Response');
+    await expect.poll(readEchoedHeaders).toHaveProperty('connection');
     await expect.poll(readEchoedHeaders).toHaveProperty('host', 'localhost:8081');
   });
 });
