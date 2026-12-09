@@ -566,12 +566,39 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
+// Environment files live directly inside a collection's `environments`
+// directory and can hold credentials, so they must not be readable by other
+// users on the same machine (see issue #2016).
+const ENVIRONMENT_FILE_MODE = 0o600;
+
+const isEnvironmentFile = (filePath) => {
+  if (!filePath || typeof filePath !== 'string') return false;
+  const isEnvExtension = ['.bru', '.yml'].includes(path.extname(filePath).toLowerCase());
+  return isEnvExtension && path.basename(path.dirname(filePath)) === 'environments';
+};
+
+// Restrict an environment file to owner-only read/write (0600). Passing a
+// `mode` at write time would not tighten the permissions of a file that
+// already exists, so chmod after every write; this also fixes up environment
+// files created by older Bruno versions on their next save. No-op on Windows,
+// where POSIX permission modes do not apply. Failures are logged, not thrown:
+// a chmod problem must not make the save itself fail.
+const restrictEnvironmentFilePermissions = (filePath) => {
+  if (isWindowsOS() || !isEnvironmentFile(filePath)) return;
+  try {
+    fs.chmodSync(filePath, ENVIRONMENT_FILE_MODE);
+  } catch (err) {
+    console.error(`Error restricting permissions of environment file at ${filePath}:`, err);
+  }
+};
+
 async function safeWriteFile(filePath, data, options) {
   const safePath = getSafePathToWrite(filePath);
 
   try {
     const fsExtra = require('fs-extra');
     fsExtra.outputFileSync(safePath, data, options);
+    restrictEnvironmentFilePermissions(safePath);
   } catch (err) {
     console.error(`Error writing file at ${safePath}:`, err);
     return Promise.reject(err);
@@ -581,6 +608,7 @@ async function safeWriteFile(filePath, data, options) {
 function safeWriteFileSync(filePath, data) {
   const safePath = getSafePathToWrite(filePath);
   fs.writeFileSync(safePath, data);
+  restrictEnvironmentFilePermissions(safePath);
 }
 
 // Recursively removes a source <file/directory>.
@@ -770,6 +798,7 @@ module.exports = {
   generateUniqueName,
   getCollectionFormat,
   isDotEnvFile,
+  isEnvironmentFile,
   isValidDotEnvFilename,
   isBrunoConfigFile,
   isBruEnvironmentConfig,
