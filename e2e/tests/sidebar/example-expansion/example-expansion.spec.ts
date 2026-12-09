@@ -13,9 +13,11 @@ const COLLECTION_NAME = 'ExampleCol';
 const buildCollectionOnDisk = (dir: string) => {
   initBruCollection(dir, COLLECTION_NAME);
   writeBruRequest(dir, 'req-ex', { seq: 2, examples: ['ex-one', 'ex-two'] });
+  writeBruRequest(dir, 'root-request', { seq: 3 });
 
   const folderDir = writeBruFolder(dir, 'folder-a', 1);
   writeBruRequest(folderDir, 'nested-ex', { seq: 1, examples: ['ex-nested'] });
+  writeBruRequest(folderDir, 'nested-no-ex', { seq: 2 });
 };
 
 test.describe('Sidebar response-example expansion', () => {
@@ -109,4 +111,55 @@ test.describe('Sidebar response-example expansion', () => {
       await closeElectronApp(app);
     }
   });
+  test('keeps folders and requests aligned at the same depth', async ({ launchElectronApp, createTmpDir }) => {
+    const collectionDir = path.join(await createTmpDir('sidebar-item-alignment'), COLLECTION_NAME);
+    buildCollectionOnDisk(collectionDir);
+
+    const app = await launchElectronApp({
+      initUserDataPath: path.join(__dirname, 'init-user-data'),
+      templateVars: { collectionPath: collectionDir.split(path.sep).join('/') }
+    });
+    const page = await waitForReadyPage(app);
+    const { sidebar } = buildCommonLocators(page);
+
+    try {
+      await sidebar.collectionChevron(COLLECTION_NAME).click();
+
+      const rootRows = [
+        sidebar.itemByName('folder-a'),
+        sidebar.itemByName('req-ex'),
+        sidebar.itemByName('root-request')
+      ];
+
+      for (const row of rootRows) {
+        await expect(row).toBeVisible();
+      }
+
+      await expect.poll(async () => {
+        const boxes = await Promise.all(rootRows.map((row) => row.boundingBox()));
+        if (boxes.some((box) => !box)) return null;
+        return boxes.every((box) => Math.abs(box.x - boxes[0].x) < 1);
+      }, { message: 'Folders and requests at the collection root should share the same name alignment' }).toBe(true);
+
+      await expandFolder(page, 'folder-a');
+
+      const nestedRows = [
+        sidebar.itemByName('nested-ex'),
+        sidebar.itemByName('nested-no-ex')
+      ];
+
+      for (const row of nestedRows) {
+        await expect(row).toBeVisible();
+      }
+
+      await expect.poll(async () => {
+        const boxes = await Promise.all(nestedRows.map((row) => row.boundingBox()));
+        if (boxes.some((box) => !box)) return null;
+        return Math.abs(boxes[0].x - boxes[1].x) < 1;
+      }, { message: 'Requests with and without examples should share the same name alignment' }).toBe(true);
+    } finally {
+      await closeElectronApp(app);
+    }
+  });
+
 });
