@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { VirtuosoMockContext } from 'react-virtuoso';
@@ -157,7 +157,6 @@ describe('MyComputerPage', () => {
     expect(rowNames()).toEqual(['Payments', 'Orders', 'Billing', 'Open One', 'Reports']);
     expect(within(rowFor('Open One')).getByRole('button', { name: 'Open Open One' })).toHaveTextContent('Open');
     expect(within(rowFor('Open One')).getByLabelText('Select Open One')).toBeInTheDocument();
-    expect(within(rowFor('Billing')).queryByTestId('my-computer-row-switch')).not.toBeInTheDocument();
   });
 
   it('says when each collection’s folder changed, also for the ones Recents has a record of', async () => {
@@ -318,7 +317,7 @@ describe('MyComputerPage', () => {
     expect(openMultipleCollections).toHaveBeenCalledWith([payments.path, billing.path], { silent: true, dontSendDisplayErrors: true, recordRecent: true });
   });
 
-  it('switches to a collection that is already open from its Open button, closing the modal and stopping the search', async () => {
+  it('shows the settings of a collection that is already open from its Open button, closing the modal and stopping the search', async () => {
     const { store, dispatchedActions } = renderPage();
     await waitForList();
     findCollections(store, [billing, openOne]);
@@ -327,7 +326,7 @@ describe('MyComputerPage', () => {
     fireEvent.click(within(rowFor('Open One')).getByRole('button', { name: 'Open Open One' }));
 
     expect(openMultipleCollections).not.toHaveBeenCalled();
-    expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' }));
+    await waitFor(() => expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' })));
     expect(modalState(store).isOpen).toBe(false);
     expect(callIpc).toHaveBeenCalledWith(CANCEL_SCAN, { scanId });
   });

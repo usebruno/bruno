@@ -6,8 +6,7 @@ import { buildOpenCollectionModalLocators, closeOpenCollectionModal, showOpenCol
 import {
   buildRecentsLocators,
   openRecentCollection,
-  selectRecentCollections,
-  switchToRecentCollection
+  selectRecentCollections
 } from '../../../pages/open-collection-modal/recents';
 import { restoreDocumentsPath, stubDocumentsPath, waitForReadyPage } from '../../../utils';
 
@@ -130,7 +129,7 @@ test.describe('Recents', () => {
 
       await test.step('Verify the open collection says when it was opened and offers Open', async () => {
         await expect(recents.rowMeta(ALPHA)).toHaveText(RECENTLY);
-        await expect(recents.rowSwitchButton(ALPHA)).toHaveText('Open');
+        await expect(recents.rowOpenButton(ALPHA)).toHaveText('Open');
       });
     });
 
@@ -299,7 +298,7 @@ test.describe('Recents', () => {
 
       await test.step('Verify Recent Beta says when it was opened and offers Open', async () => {
         await expect(recents.rowMeta(BETA)).toHaveText(RECENTLY);
-        await expect(recents.rowSwitchButton(BETA)).toHaveText('Open');
+        await expect(recents.rowOpenButton(BETA)).toHaveText('Open');
       });
     });
 
@@ -323,12 +322,12 @@ test.describe('Recents', () => {
       });
     });
 
-    test('Switch reveals an open collection and shows its settings', async () => {
+    test('Open on an open collection reveals it and shows its settings', async () => {
       const { sidebar, tabs } = buildCommonLocators(page);
       const openCollectionModal = buildOpenCollectionModalLocators(page);
 
       await showOpenCollectionModal(page, 'recents');
-      await switchToRecentCollection(page, ALPHA);
+      await openRecentCollection(page, ALPHA);
 
       await test.step('Verify the modal closes on the settings of Recent Alpha', async () => {
         await expect(openCollectionModal.root()).toBeHidden();

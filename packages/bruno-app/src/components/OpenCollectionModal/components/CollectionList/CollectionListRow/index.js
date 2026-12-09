@@ -15,18 +15,14 @@ const CollectionListRow = ({
   collection,
   homePath,
   meta,
-  isOpen,
   isSelected,
   isSelecting,
   rowRef,
   testIdPrefix,
   onToggle,
   onOpen,
-  onSwitch,
   onMoveFocus
 }) => {
-  const openOrSwitch = isOpen ? onSwitch : onOpen;
-
   const handleKeyDown = (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -41,13 +37,13 @@ const CollectionListRow = ({
       onToggle(event);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      openOrSwitch();
+      onOpen();
     }
   };
 
   const pressAction = (event) => {
     event.stopPropagation();
-    openOrSwitch();
+    onOpen();
   };
 
   return (
@@ -83,7 +79,7 @@ const CollectionListRow = ({
           className="collection-list-row-action"
           onClick={pressAction}
           aria-label={`Open ${collection.name}`}
-          data-testid={isOpen ? `${testIdPrefix}-row-switch` : `${testIdPrefix}-row-open`}
+          data-testid={`${testIdPrefix}-row-open`}
         >
           Open
         </Button>

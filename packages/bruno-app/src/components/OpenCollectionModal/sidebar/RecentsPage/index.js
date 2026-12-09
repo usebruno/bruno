@@ -1,15 +1,13 @@
-import { useMemo } from 'react';
-import { shallowEqual, useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { IconAlertTriangle, IconHistory } from '@tabler/icons';
 import Button from 'ui/Button';
 import {
   closeOpenCollectionModal,
   loadRecentCollections,
   openCollectionModal,
-  openCollectionsFromModal,
-  switchToCollection
+  openCollectionsFromModal
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { selectHomePath, selectOpenCollectionPathKeys } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { selectHomePath } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import ChooseFolderHint from '../../components/ChooseFolderHint';
 import CollectionList from '../../components/CollectionList';
@@ -21,8 +19,6 @@ const getLastActionTime = (recent) => formatRelativeTime(recent.updatedAt);
 const RecentsPage = () => {
   const dispatch = useDispatch();
   const { status, items, error } = useSelector((state) => state.openCollectionModal.recents);
-  const openPathKeyList = useSelector(selectOpenCollectionPathKeys, shallowEqual);
-  const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
   const homePath = useSelector(selectHomePath);
 
   const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
@@ -84,7 +80,6 @@ const RecentsPage = () => {
   return (
     <CollectionList
       collections={items}
-      openPathKeys={openPathKeys}
       homePath={homePath}
       getMeta={getLastActionTime}
       noMatchText="Recents only lists collections you have opened before. If it lives somewhere else, choose its folder."
@@ -92,7 +87,6 @@ const RecentsPage = () => {
       showChooseFolderNextToSearch={false}
       onChooseFolder={chooseFolders}
       onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
-      onSwitch={(collectionPath) => dispatch(switchToCollection(collectionPath))}
       onCancel={() => dispatch(closeOpenCollectionModal())}
     />
   );

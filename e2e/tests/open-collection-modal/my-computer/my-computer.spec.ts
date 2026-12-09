@@ -11,8 +11,7 @@ import {
   openMyComputerCollection,
   rescanMyComputer,
   selectMyComputerCollections,
-  showMyComputer,
-  switchToMyComputerCollection
+  showMyComputer
 } from '../../../pages/open-collection-modal/my-computer';
 
 const NO_MATCH_TEXT = 'Bruno may not search the folder it lives in. Choose its folder to open it, or add the folder to your search locations.';
@@ -284,14 +283,13 @@ test.describe('My computer', () => {
     });
 
     await test.step('Verify Alpha API offers Open and a checkbox and says when its folder changed', async () => {
-      await expect(myComputer.rowSwitchButton('Alpha API')).toHaveText('Open');
-      await expect(myComputer.rowOpenButton('Alpha API')).toHaveCount(0);
+      await expect(myComputer.rowOpenButton('Alpha API')).toHaveText('Open');
       await expect(myComputer.rowCheckbox('Alpha API')).toHaveCount(1);
       await expect(myComputer.rowMeta('Alpha API')).toHaveText(/^Modified /);
     });
   });
 
-  test('switches to an open collection and shows its settings', async ({ pageWithUserData: page }) => {
+  test('Open on an open collection shows its settings', async ({ pageWithUserData: page }) => {
     const { tabs } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
@@ -303,7 +301,7 @@ test.describe('My computer', () => {
 
     await showMyComputer(page);
 
-    await switchToMyComputerCollection(page, 'Alpha API');
+    await openMyComputerCollection(page, 'Alpha API');
 
     await test.step('Verify the modal closes on the collection settings tab', async () => {
       await expect(openCollectionModal.root()).toBeHidden();

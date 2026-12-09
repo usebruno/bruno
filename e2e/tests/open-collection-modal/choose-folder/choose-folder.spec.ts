@@ -273,7 +273,7 @@ test.describe('Choose folder', () => {
 
     await test.step('Verify Parent Alpha keeps its place with an Open button and a checkbox', async () => {
       await expect(chooseFolder.rowNames()).toHaveText(['Parent Alpha', 'Parent Beta']);
-      await expect(chooseFolder.rowSwitchButton('Parent Alpha')).toHaveText('Open');
+      await expect(chooseFolder.rowOpenButton('Parent Alpha')).toHaveText('Open');
       await expect(chooseFolder.rowCheckbox('Parent Alpha')).toHaveCount(1);
     });
 

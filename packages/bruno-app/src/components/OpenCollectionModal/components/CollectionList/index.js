@@ -33,7 +33,6 @@ const ListEmpty = ({ context }) => context.empty;
 
 const CollectionList = ({
   collections,
-  openPathKeys,
   homePath = null,
   initialSelectedPaths = [],
   getMeta = () => null,
@@ -47,7 +46,6 @@ const CollectionList = ({
   testIdPrefix,
   onChooseFolder,
   onOpen,
-  onSwitch,
   onCancel
 }) => {
   const [searchText, setSearchText] = useState('');
@@ -57,10 +55,6 @@ const CollectionList = ({
   const rowsElement = useRef(null);
   const rangeAnchorKey = useRef(null);
 
-  const isOpen = useCallback(
-    (collection) => openPathKeys.size > 0 && openPathKeys.has(toRowPathKey(collection)),
-    [openPathKeys]
-  );
   const query = searchText.trim().toLowerCase();
 
   const rows = useMemo(
@@ -239,14 +233,12 @@ const CollectionList = ({
               collection={collection}
               homePath={homePath}
               meta={getMeta(collection)}
-              isOpen={isOpen(collection)}
               isSelected={selectedKeys.has(toRowPathKey(collection))}
               isSelecting={selectedPaths.length > 0}
               rowRef={focusSearchWhenRemovedWithFocus}
               testIdPrefix={testIdPrefix}
               onToggle={(event) => toggleRow(collection, event)}
               onOpen={() => onOpen([collection.path])}
-              onSwitch={() => onSwitch(collection.path)}
               onMoveFocus={(step) => focusRow(index + step)}
             />
           )}

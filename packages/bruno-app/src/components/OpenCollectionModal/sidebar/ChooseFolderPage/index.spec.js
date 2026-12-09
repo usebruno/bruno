@@ -168,7 +168,7 @@ describe('ChooseFolderPage', () => {
     renderPage({ chooseFolder: { result: listResult }, openCollectionPaths: ['/work/api'] });
 
     expect(rowNames()).toEqual(['API', 'Billing']);
-    expect(within(rowFor('API')).getByTestId('choose-folder-row-switch')).toHaveTextContent('Open');
+    expect(within(rowFor('API')).getByTestId('choose-folder-row-open')).toHaveTextContent('Open');
     expect(within(rowFor('API')).getByRole('checkbox')).toBeChecked();
     expect(screen.getByTestId('choose-folder-open-selected')).toHaveTextContent('Open 1 collection');
   });

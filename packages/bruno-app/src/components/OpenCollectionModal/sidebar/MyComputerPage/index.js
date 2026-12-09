@@ -1,19 +1,16 @@
-import { useMemo } from 'react';
-import { shallowEqual, useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { IconAlertTriangle, IconDeviceLaptop } from '@tabler/icons';
 import Button from 'ui/Button';
 import {
   closeOpenCollectionModal,
   openCollectionModal,
   openCollectionsFromModal,
-  scanMyComputer,
-  switchToCollection
+  scanMyComputer
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import {
   selectHomePath,
   selectMyComputerCollections,
-  selectOpenCollectionPathKeys,
   selectSearchWholeComputer
 } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
@@ -40,8 +37,6 @@ const MyComputerPage = () => {
   const collections = useSelector(selectMyComputerCollections);
   const searchWholeComputer = useSelector(selectSearchWholeComputer);
   const homePath = useSelector(selectHomePath);
-  const openPathKeyList = useSelector(selectOpenCollectionPathKeys, shallowEqual);
-  const openPathKeys = useMemo(() => new Set(openPathKeyList), [openPathKeyList]);
 
   const showPage = (page) => dispatch(openCollectionModal(page));
   const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
@@ -119,7 +114,6 @@ const MyComputerPage = () => {
   return (
     <CollectionList
       collections={collections}
-      openPathKeys={openPathKeys}
       homePath={homePath}
       getMeta={describeFolderChange}
       searchPlaceholder={`Search ${countOf(collections.length, 'collection')}`}
@@ -129,7 +123,6 @@ const MyComputerPage = () => {
       testIdPrefix="my-computer"
       onChooseFolder={chooseFolders}
       onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
-      onSwitch={(collectionPath) => dispatch(switchToCollection(collectionPath))}
       onCancel={() => dispatch(closeOpenCollectionModal())}
     />
   );

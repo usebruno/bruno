@@ -16,7 +16,6 @@ export const buildCollectionListLocators = (page: Page, prefix: CollectionListPr
     rowMeta: (name: string) => row(name).getByTestId(`${prefix}-row-meta`),
     rowCheckbox: (name: string) => row(name).getByRole('checkbox'),
     rowOpenButton: (name: string) => row(name).getByTestId(`${prefix}-row-open`),
-    rowSwitchButton: (name: string) => row(name).getByTestId(`${prefix}-row-switch`),
     searchInput: () => page.getByTestId(`${prefix}-search`),
     searchClear: () => page.getByTestId(`${prefix}-search-clear`),
     noMatch: () => page.getByTestId(`${prefix}-no-match`),

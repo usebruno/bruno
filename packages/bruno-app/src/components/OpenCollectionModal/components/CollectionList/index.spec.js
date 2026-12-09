@@ -22,7 +22,7 @@ const collections = [
 ];
 
 const renderList = (props = {}, preferences = {}) => {
-  const handlers = { onChooseFolder: jest.fn(), onOpen: jest.fn(), onSwitch: jest.fn(), onCancel: jest.fn() };
+  const handlers = { onChooseFolder: jest.fn(), onOpen: jest.fn(), onCancel: jest.fn() };
   const store = configureStore({
     reducer: { app: appReducer },
     preloadedState: { app: { ...appReducer(undefined, { type: 'init' }), preferences } }
@@ -33,7 +33,6 @@ const renderList = (props = {}, preferences = {}) => {
         <VirtuosoMockContext.Provider value={{ viewportHeight: 1000, itemHeight: 49 }}>
           <CollectionList
             collections={collections}
-            openPathKeys={new Set()}
             homePath="/Users/me"
             getMeta={(collection) => collection.meta}
             noMatchText="Only collections you have opened before are listed."
@@ -56,8 +55,6 @@ const checkboxFor = (name) => within(rowFor(name)).getByLabelText(`Select ${name
 const searchBox = () => screen.getByTestId('list-search');
 const search = (text) => fireEvent.change(searchBox(), { target: { value: text } });
 const openSelectedButton = () => screen.queryByTestId('list-open-selected');
-const isShownAsOpen = (name) => within(rowFor(name)).queryByTestId('list-row-switch') !== null;
-const everythingOpen = new Set(collections.map((collection) => collection.path));
 
 describe('CollectionList', () => {
   it('shows each collection with the folder it sits in and its meta', () => {
@@ -70,57 +67,10 @@ describe('CollectionList', () => {
     expect(within(rowFor('Orders')).getByTestId('list-row-path')).toHaveTextContent('~/shop/orders-api');
   });
 
-  it('lists the collections already open with the others, in the order it is given', () => {
-    renderList({ openPathKeys: new Set(['/Users/me/work/payments', '/Users/me/shop/orders-api']) });
+  it('lists the collections in the order it is given', () => {
+    renderList();
 
     expect(rowNames()).toEqual(['payments', 'Billing', 'Orders', 'Accounts']);
-    expect(isShownAsOpen('payments')).toBe(true);
-    expect(isShownAsOpen('Orders')).toBe(true);
-    expect(isShownAsOpen('Billing')).toBe(false);
-  });
-
-  it('finds the collections already open when searching, like the others', () => {
-    renderList({ openPathKeys: everythingOpen });
-
-    search('bill');
-
-    expect(rowNames()).toEqual(['Billing']);
-    expect(screen.queryByTestId('list-no-match')).not.toBeInTheDocument();
-  });
-
-  it('ticks a collection that is already open like the others and opens it with the rest', () => {
-    const { onOpen } = renderList({ openPathKeys: new Set(['/Users/me/work/billing']) });
-
-    fireEvent.click(rowFor('Billing'));
-    fireEvent.keyDown(checkboxFor('Orders'), { key: ' ' });
-
-    expect(checkboxFor('Billing')).toBeChecked();
-    expect(openSelectedButton()).toHaveTextContent('Open 2 collections');
-
-    fireEvent.click(openSelectedButton());
-    expect(onOpen).toHaveBeenCalledWith(['/Users/me/work/billing', '/Users/me/shop/orders-api']);
-  });
-
-  it('switches to a collection that is already open with Enter on its checkbox, without ticking it', () => {
-    const { onOpen, onSwitch } = renderList({ openPathKeys: new Set(['/Users/me/work/billing']) });
-
-    fireEvent.keyDown(checkboxFor('Billing'), { key: 'Enter' });
-
-    expect(onSwitch).toHaveBeenCalledWith('/Users/me/work/billing');
-    expect(onOpen).not.toHaveBeenCalled();
-    expect(openSelectedButton()).not.toBeInTheDocument();
-  });
-
-  it('switches to a collection that is already open from its Open button, leaving Enter to the button', () => {
-    const { onOpen, onSwitch } = renderList({ openPathKeys: new Set(['/Users/me/work/billing']) });
-    const openButton = within(rowFor('Billing')).getByRole('button', { name: 'Open Billing' });
-
-    fireEvent.click(openButton);
-    fireEvent.keyDown(openButton, { key: 'Enter' });
-
-    expect(onSwitch).toHaveBeenCalledTimes(1);
-    expect(onSwitch).toHaveBeenCalledWith('/Users/me/work/billing');
-    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('ticks rows with a click or Space and shows the footer only while something is ticked', () => {
@@ -192,30 +142,17 @@ describe('CollectionList', () => {
     expect(openSelectedButton()).toHaveTextContent('Open 3 collections');
   });
 
-  it('takes a collection that is already open into a shift-click range, and keeps it ticked once it closes', () => {
-    const { rerender } = renderList({ openPathKeys: new Set(['/Users/me/work/billing']) });
-
-    fireEvent.click(rowFor('payments'));
-    fireEvent.click(rowFor('Orders'), { shiftKey: true });
-    expect(checkboxFor('Billing')).toBeChecked();
-    expect(openSelectedButton()).toHaveTextContent('Open 3 collections');
-
-    rerender({ openPathKeys: new Set() });
-    expect(checkboxFor('Billing')).toBeChecked();
-    expect(openSelectedButton()).toHaveTextContent('Open 3 collections');
-  });
-
-  it('switches to an open collection with Space or Enter on its Open button', async () => {
+  it('opens a collection with Space or Enter on its Open button', async () => {
     const user = userEvent.setup();
-    const { onSwitch } = renderList({ openPathKeys: new Set(['/Users/me/work/billing']) });
+    const { onOpen } = renderList();
     within(rowFor('Billing')).getByRole('button', { name: 'Open Billing' }).focus();
 
     await user.keyboard(' ');
-    expect(onSwitch).toHaveBeenCalledTimes(1);
-    expect(onSwitch).toHaveBeenCalledWith('/Users/me/work/billing');
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(['/Users/me/work/billing']);
 
     await user.keyboard('{Enter}');
-    expect(onSwitch).toHaveBeenCalledTimes(2);
+    expect(onOpen).toHaveBeenCalledTimes(2);
   });
 
   it('moves focus between rows with the arrow keys and stops at both ends', () => {
@@ -232,17 +169,6 @@ describe('CollectionList', () => {
     checkboxFor('Accounts').focus();
     fireEvent.keyDown(checkboxFor('Accounts'), { key: 'ArrowDown' });
     expect(checkboxFor('Accounts')).toHaveFocus();
-  });
-
-  it('moves focus with the arrow keys onto the checkbox of a collection that is already open, and back', () => {
-    renderList({ openPathKeys: new Set(['/Users/me/work/accounts']) });
-    checkboxFor('Orders').focus();
-
-    fireEvent.keyDown(checkboxFor('Orders'), { key: 'ArrowDown' });
-    expect(checkboxFor('Accounts')).toHaveFocus();
-
-    fireEvent.keyDown(checkboxFor('Accounts'), { key: 'ArrowUp' });
-    expect(checkboxFor('Orders')).toHaveFocus();
   });
 
   it('makes the checkbox the keyboard stop of each row, so its ticked state is announced', () => {
@@ -458,20 +384,15 @@ describe('CollectionList', () => {
 
   it('lists 5,000 collections the same with and without Select all, working out keys only for the rows it shows', () => {
     const manyCollections = Array.from({ length: 5000 }, (_value, index) => ({ path: `/Users/me/work/api-${index}`, name: `API ${index}` }));
-    const listed = () => ({
-      names: rowNames(),
-      openNames: rowNames().filter(isShownAsOpen)
-    });
     toRowPathKey.mockClear();
 
-    const { rerender } = renderList({ collections: manyCollections, openPathKeys: new Set(['/Users/me/work/api-2']) });
+    const { rerender } = renderList({ collections: manyCollections });
     const keysWorkedOut = toRowPathKey.mock.calls.length;
-    const shown = listed();
+    const shown = rowNames();
     rerender({ showSelectAll: true });
 
-    expect(shown.names.slice(0, 3)).toEqual(['API 0', 'API 1', 'API 2']);
-    expect(shown.openNames).toEqual(['API 2']);
-    expect(listed()).toEqual(shown);
+    expect(shown.slice(0, 3)).toEqual(['API 0', 'API 1', 'API 2']);
+    expect(rowNames()).toEqual(shown);
     expect(keysWorkedOut).toBeLessThan(manyCollections.length / 10);
   });
 
@@ -484,8 +405,8 @@ describe('CollectionList', () => {
       expect(screen.queryByTestId('list-select-all')).not.toBeInTheDocument();
     });
 
-    it('ticks every row, the ones already open included, then clears them', () => {
-      renderList({ showSelectAll: true, openPathKeys: new Set(['/Users/me/shop/orders-api']) });
+    it('ticks every row, then clears them', () => {
+      renderList({ showSelectAll: true });
 
       fireEvent.click(selectAll());
 
@@ -517,14 +438,6 @@ describe('CollectionList', () => {
 
       expect(checkboxFor('Orders')).not.toBeChecked();
       expect(openSelectedButton()).toHaveTextContent('Open 3 collections');
-    });
-
-    it('can be used when every collection is already open', () => {
-      renderList({ showSelectAll: true, openPathKeys: everythingOpen });
-
-      fireEvent.click(selectAll());
-
-      expect(openSelectedButton()).toHaveTextContent('Open 4 collections');
     });
 
     it('cannot be used while the search shows no row', () => {

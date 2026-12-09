@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { VirtuosoMockContext } from 'react-virtuoso';
@@ -103,9 +103,8 @@ describe('RecentsPage', () => {
     await findRows();
 
     expect(rowNames()).toEqual(['Billing', 'Open One', 'Orders']);
-    expect(within(rowFor('Open One')).getByTestId('recents-row-switch')).toHaveTextContent('Open');
+    expect(within(rowFor('Open One')).getByTestId('recents-row-open')).toHaveTextContent('Open');
     expect(within(rowFor('Open One')).getByLabelText('Select Open One')).toBeInTheDocument();
-    expect(within(rowFor('Billing')).queryByTestId('recents-row-switch')).not.toBeInTheDocument();
   });
 
   it('says when each collection was last opened or closed, without saying which', async () => {
@@ -132,7 +131,7 @@ describe('RecentsPage', () => {
 
     expect(rowNames()).toEqual(['Restored', 'Billing', 'Open One', 'Orders']);
     expect(within(rowFor('Restored')).getByTestId('recents-row-meta')).toHaveTextContent(/^1m ago$/);
-    expect(within(rowFor('Restored')).getByTestId('recents-row-switch')).toHaveTextContent('Open');
+    expect(within(rowFor('Restored')).getByTestId('recents-row-open')).toHaveTextContent('Open');
   });
 
   it('puts focus in the search box once the list appears', async () => {
@@ -165,14 +164,14 @@ describe('RecentsPage', () => {
     expect(openMultipleCollections).toHaveBeenCalledWith(['/Users/me/shop/orders'], { silent: true, dontSendDisplayErrors: true, recordRecent: true });
   });
 
-  it('switches to a collection that is already open from its Open button instead of opening it again', async () => {
+  it('shows the settings of a collection that is already open from its Open button instead of opening it again', async () => {
     const { store, dispatchedActions } = renderPage();
     await findRows();
 
     fireEvent.click(within(rowFor('Open One')).getByRole('button', { name: 'Open Open One' }));
 
     expect(openMultipleCollections).not.toHaveBeenCalled();
-    expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' }));
+    await waitFor(() => expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' })));
     expect(modalState(store).isOpen).toBe(false);
   });
 
