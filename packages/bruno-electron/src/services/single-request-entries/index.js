@@ -35,7 +35,7 @@ class SingleRequestEntries {
   }
 
   #clear(statement, params) {
-    getStatements().execute(statement, params);
+    getStatements().execute(statement, { ...params, updated_at: Date.now() });
     getStatements().execute('delete_unlisted_single_request_entries');
   }
 }
