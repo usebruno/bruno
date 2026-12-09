@@ -1,7 +1,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, closeElectronApp, ElectronApplication, Page } from '../../../playwright';
-import { buildCommonLocators, closeAllCollections, mockBrowseFiles, wasBrowseFilesMockUsed } from '../../../pages';
+import {
+  buildCommonLocators,
+  closeAllCollections,
+  closeCollectionSettingsTab,
+  collapseCollection,
+  mockBrowseFiles,
+  wasBrowseFilesMockUsed
+} from '../../../pages';
 import { initBruCollection, restoreDocumentsPath, stubDocumentsPath, waitForReadyPage } from '../../../utils';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, pressOpenCollectionShortcut } from '../../../pages/open-collection-modal/shell';
 import { buildImportPageLocators } from '../../../pages/open-collection-modal/import-page';
@@ -289,8 +296,8 @@ test.describe('My computer', () => {
     });
   });
 
-  test('Open on an open collection shows its settings', async ({ pageWithUserData: page }) => {
-    const { tabs } = buildCommonLocators(page);
+  test('Open on an open collection expands it and shows its settings', async ({ pageWithUserData: page }) => {
+    const { sidebar, tabs } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
     await test.step('Open Alpha API from My computer', async () => {
@@ -299,13 +306,22 @@ test.describe('My computer', () => {
       await expect(openCollectionModal.root()).toBeHidden();
     });
 
+    await closeCollectionSettingsTab(page);
+    await collapseCollection(page, 'Alpha API');
+
+    await test.step('Verify Alpha API is collapsed', async () => {
+      await expect(sidebar.emptyStateCta('Alpha API')).toHaveCount(0);
+    });
+
     await showMyComputer(page);
 
     await openMyComputerCollection(page, 'Alpha API');
 
-    await test.step('Verify the modal closes on the collection settings tab', async () => {
+    await test.step('Verify the modal closes on the collection settings tab, with Alpha API expanded', async () => {
       await expect(openCollectionModal.root()).toBeHidden();
+      await expect(tabs.collectionSettingsTab()).toBeVisible();
       await expect(tabs.activeRequestTab()).toContainText('Collection');
+      await expect(sidebar.emptyStateCta('Alpha API')).toBeVisible();
     });
   });
 

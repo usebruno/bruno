@@ -1,7 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, closeElectronApp, ElectronApplication, Page } from '../../../playwright';
-import { buildCommonLocators, closeAllCollections, mockBrowseFiles, openCollectionFromDialog, removeCollection } from '../../../pages';
+import {
+  buildCommonLocators,
+  closeAllCollections,
+  closeCollectionSettingsTab,
+  collapseCollection,
+  mockBrowseFiles,
+  openCollectionFromDialog,
+  removeCollection
+} from '../../../pages';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, showOpenCollectionModal } from '../../../pages/open-collection-modal/shell';
 import {
   buildRecentsLocators,
@@ -120,16 +128,13 @@ test.describe('Recents', () => {
 
       await showOpenCollectionModal(page, 'recents');
 
-      await test.step('Verify the closed collections say when they were closed and offer Open', async () => {
+      await test.step('Verify every collection says when it was last opened or closed and offers Open', async () => {
         await expect(recents.rowMeta(GAMMA)).toHaveText(RECENTLY);
         await expect(recents.rowOpenButton(GAMMA)).toHaveText('Open');
-        await expect(recents.rowMeta(BETA)).toHaveText(RECENTLY);
-        await expect(recents.rowOpenButton(BETA)).toHaveText('Open');
-      });
-
-      await test.step('Verify the open collection says when it was opened and offers Open', async () => {
         await expect(recents.rowMeta(ALPHA)).toHaveText(RECENTLY);
         await expect(recents.rowOpenButton(ALPHA)).toHaveText('Open');
+        await expect(recents.rowMeta(BETA)).toHaveText(RECENTLY);
+        await expect(recents.rowOpenButton(BETA)).toHaveText('Open');
       });
     });
 
@@ -274,17 +279,20 @@ test.describe('Recents', () => {
       const { sidebar, tabs } = buildCommonLocators(page);
       const openCollectionModal = buildOpenCollectionModalLocators(page);
 
+      await closeCollectionSettingsTab(page);
+
       await showOpenCollectionModal(page, 'recents');
       await openRecentCollection(page, BETA);
 
       await test.step('Verify the modal closes on the settings of Recent Beta, expanded in the sidebar', async () => {
         await expect(openCollectionModal.root()).toBeHidden();
+        await expect(tabs.collectionSettingsTab()).toBeVisible();
         await expect(tabs.activeRequestTab()).toContainText('Collection');
         await expect(sidebar.emptyStateCta(BETA)).toBeVisible();
       });
     });
 
-    test('lists a collection opened from Recents as open', async () => {
+    test('lists a collection opened from Recents first', async () => {
       const openCollectionModal = buildOpenCollectionModalLocators(page);
       const recents = buildRecentsLocators(page);
 
@@ -296,9 +304,8 @@ test.describe('Recents', () => {
 
       await showOpenCollectionModal(page, 'recents');
 
-      await test.step('Verify Recent Beta says when it was opened and offers Open', async () => {
-        await expect(recents.rowMeta(BETA)).toHaveText(RECENTLY);
-        await expect(recents.rowOpenButton(BETA)).toHaveText('Open');
+      await test.step('Verify Recent Beta moved to the top', async () => {
+        await expect(recents.rowNames()).toHaveText([BETA, GAMMA, ALPHA]);
       });
     });
 
@@ -326,11 +333,19 @@ test.describe('Recents', () => {
       const { sidebar, tabs } = buildCommonLocators(page);
       const openCollectionModal = buildOpenCollectionModalLocators(page);
 
+      await closeCollectionSettingsTab(page);
+      await collapseCollection(page, ALPHA);
+
+      await test.step('Verify Recent Alpha is collapsed', async () => {
+        await expect(sidebar.emptyStateCta(ALPHA)).toHaveCount(0);
+      });
+
       await showOpenCollectionModal(page, 'recents');
       await openRecentCollection(page, ALPHA);
 
-      await test.step('Verify the modal closes on the settings of Recent Alpha', async () => {
+      await test.step('Verify the modal closes on the settings of Recent Alpha, expanded in the sidebar', async () => {
         await expect(openCollectionModal.root()).toBeHidden();
+        await expect(tabs.collectionSettingsTab()).toBeVisible();
         await expect(tabs.activeRequestTab()).toContainText('Collection');
         await expect(sidebar.emptyStateCta(ALPHA)).toBeVisible();
       });
@@ -343,7 +358,9 @@ test.describe('Recents', () => {
       const movedGammaPath = path.join(collectionFixturePath!, 'recent-gamma-moved');
 
       await test.step('Move the folder of Recent Gamma away, as if it was deleted', async () => {
-        await fs.promises.rename(gammaPath, movedGammaPath);
+        await expect(async () => {
+          await fs.promises.rename(gammaPath, movedGammaPath);
+        }).toPass({ timeout: 10_000 });
       });
 
       await showOpenCollectionModal(page, 'recents');
@@ -356,7 +373,9 @@ test.describe('Recents', () => {
       await closeOpenCollectionModal(page);
 
       await test.step('Put the folder of Recent Gamma back', async () => {
-        await fs.promises.rename(movedGammaPath, gammaPath);
+        await expect(async () => {
+          await fs.promises.rename(movedGammaPath, gammaPath);
+        }).toPass({ timeout: 10_000 });
       });
 
       await showOpenCollectionModal(page, 'recents');
