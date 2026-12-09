@@ -328,7 +328,11 @@ export const applyHttp2Transport = async ({
     if (decision.timedOut) throw requestTimeoutError(config, requestTimeout);
     // Leave the request only what is left of its timeout.
     const remaining = requestTimeout - (Date.now() - checkStartedAt);
-    if (remaining <= 0) throw requestTimeoutError(config, requestTimeout);
+    if (remaining <= 0) {
+      // proxy tunnel that was opened for the version check. close it to avoid leaking sockets.
+      decision.socket?.destroy();
+      throw requestTimeoutError(config, requestTimeout);
+    }
     config.timeout = remaining;
   }
 

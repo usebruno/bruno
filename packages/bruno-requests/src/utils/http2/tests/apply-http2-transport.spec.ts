@@ -369,6 +369,22 @@ describe('Auto version check counts against the request timeout (BRU-5217)', () 
     jest.useRealTimers();
   });
 
+  it('closes the proxy tunnel when the request times out', async () => {
+    jest.useFakeTimers({ now: 0 });
+    mockProxyKey.mockReturnValue('http://proxy:8080');
+    const tunnelSocket = { destroy: jest.fn() };
+    mockTunnel.mockImplementation(async () => {
+      jest.setSystemTime(2000);
+      return { alpn: 'h2', socket: tunnelSocket };
+    });
+    const config = makeConfig({ timeout: 2000, httpsAgent: { options: {}, proxy: { href: 'http://proxy:8080' }, connect: jest.fn() } });
+    await expect(applyHttp2Transport({ config, mode: 'auto' as any }))
+      .rejects.toMatchObject({ code: 'ECONNABORTED', message: 'timeout of 2000ms exceeded' });
+    expect(tunnelSocket.destroy).toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
   it('a retry or redirect hop starts again from the full timeout', async () => {
     mockNegotiate.mockResolvedValue({ httpVersion: 1 });
     const config = makeConfig({ timeout: 300, __brunoRequestTimeout: 2000 });
