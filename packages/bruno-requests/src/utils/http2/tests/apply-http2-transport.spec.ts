@@ -273,7 +273,9 @@ describe('servers that require HTTP/1.1 (BRU-5215)', () => {
     expect(mockNegotiate).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();
     expect(config.transport).toBeUndefined();
-    expect(timeline.map((t) => t.message)).toContain('HTTP/1.1 selected (the server requires HTTP/1.1)');
+    expect(timeline.map((t) => t.message)).toContain('HTTP/1.1 selected: retrying because the server refused HTTP/2 with HTTP_1_1_REQUIRED');
+    // the flag applies to this attempt only, so a redirect to another server negotiates normally
+    expect(config.__brunoHttp1Required).toBeUndefined();
   });
 
   it('Auto: a remembered server uses HTTP/1.1, also through a proxy (no tunnel probe)', async () => {
@@ -336,5 +338,19 @@ describe('Auto version check counts against the request timeout (BRU-5217)', () 
     const config = makeConfig({ timeout: 300, __brunoRequestTimeout: 2000 });
     await applyHttp2Transport({ config, mode: 'http1' as any });
     expect(config.timeout).toBe(2000);
+  });
+});
+
+describe('HTTP/1.1 retry flag is used once', () => {
+  it('a redirect hop that copied the config negotiates HTTP/2 for its own server', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 2 });
+    const config = makeConfig({ __brunoHttp1Required: true });
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(mockNegotiate).not.toHaveBeenCalled();
+
+    const redirectHop = { ...config, url: 'https://other.example.com/' };
+    await applyHttp2Transport({ config: redirectHop, mode: 'auto' as any });
+    expect(mockNegotiate).toHaveBeenCalled();
+    expect(mockCreate).toHaveBeenCalled();
   });
 });

@@ -68,11 +68,17 @@ export const fallBackToHttp1 = (instance: AxiosInstance, error: any, canResendBo
   rememberHttp1Required(http2.cacheKey);
   closeSession(http2.cacheKey);
 
-  if (config.__brunoHttp1Required || !canResendBody) {
+  // Retry once per server: a second refusal from the same server is reported, not retried again.
+  if (config.__brunoHttp1RetriedFor === http2.cacheKey || !canResendBody) {
     return requiresHttp1Error(error, 'The server requires HTTP/1.1 for this request (HTTP_1_1_REQUIRED). The request body could not be resent automatically; send the request again and it will use HTTP/1.1.');
   }
 
-  config.metadata?.timeline?.push({ timestamp: new Date(), type: 'info', message: 'Server requires HTTP/1.1 (HTTP_1_1_REQUIRED); retrying over HTTP/1.1' });
+  config.metadata?.timeline?.push({ timestamp: new Date(), type: 'info', message: 'The server refused HTTP/2 with HTTP_1_1_REQUIRED; retrying over HTTP/1.1' });
+  config.__brunoHttp1RetriedFor = http2.cacheKey;
   config.__brunoHttp1Required = true;
+  // Drop the HTTP/2 transport: bru.sendRequest sets it up once and does not run setup again on a retry.
+  if ((config.transport as { __bruno_http2?: boolean } | undefined)?.__bruno_http2) {
+    delete config.transport;
+  }
   return instance(config);
 };

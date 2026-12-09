@@ -65,7 +65,7 @@ describe('fallback through the retry interceptor', () => {
     expect(attempts).toEqual([false, true]);
     expect(isHttp1Required('key-iis')).toBe(true);
     expect(mockCloseSession).toHaveBeenCalledWith('key-iis');
-    expect(timeline.map((t) => t.message)).toContain('Server requires HTTP/1.1 (HTTP_1_1_REQUIRED); retrying over HTTP/1.1');
+    expect(timeline.map((t) => t.message)).toContain('The server refused HTTP/2 with HTTP_1_1_REQUIRED; retrying over HTTP/1.1');
   });
 
   it('Auto: does not resend a stream body, but still remembers the server', async () => {
@@ -113,5 +113,50 @@ describe('fallback through the retry interceptor', () => {
     addHttp2RetryInterceptor(instance);
     await expect(instance({ url: 'https://iis' })).rejects.toMatchObject({ code: 'ERR_HTTP2_STREAM_ERROR' });
     expect(isHttp1Required('key-iis')).toBe(false);
+  });
+});
+
+describe('retry details (PR review)', () => {
+  it('drops the HTTP/2 transport before resending, so bru.sendRequest retries over HTTP/1.1', async () => {
+    const seen: any[] = [];
+    const instance = makeInstance(async (cfg) => {
+      seen.push(cfg.transport);
+      if (seen.length === 1) return Promise.reject(rstError(cfg));
+      return { status: 200 };
+    });
+    addHttp2RetryInterceptor(instance);
+
+    const h2Transport = { request: () => {}, __bruno_http2: true };
+    await instance({ url: 'https://iis', transport: h2Transport, __brunoHttp2: AUTO });
+    expect(seen).toEqual([h2Transport, undefined]);
+  });
+
+  it('keeps a transport that is not ours', async () => {
+    const seen: any[] = [];
+    const instance = makeInstance(async (cfg) => {
+      seen.push(cfg.transport);
+      if (seen.length === 1) return Promise.reject(rstError(cfg));
+      return { status: 200 };
+    });
+    addHttp2RetryInterceptor(instance);
+
+    const other = { request: () => {} };
+    await instance({ url: 'https://iis', transport: other, __brunoHttp2: AUTO });
+    expect(seen).toEqual([other, other]);
+  });
+
+  it('retries once per server: a redirect to another server that also refuses gets its own retry', async () => {
+    let calls = 0;
+    const instance = makeInstance(async (cfg) => {
+      calls++;
+      // first attempt on server B after a retry already happened for server A
+      if (calls === 1) return Promise.reject(rstError(cfg));
+      return { status: 200 };
+    });
+    addHttp2RetryInterceptor(instance);
+
+    const res = await instance({ url: 'https://b', __brunoHttp2: { mode: 'auto', cacheKey: 'key-b' }, __brunoHttp1RetriedFor: 'key-a' });
+    expect(res.status).toBe(200);
+    expect(calls).toBe(2);
   });
 });

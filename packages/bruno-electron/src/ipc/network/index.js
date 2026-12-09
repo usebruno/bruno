@@ -20,14 +20,14 @@ const {
   addEdgeGridInterceptor,
   applySentHeadersToRequest,
   measureResponseTime,
-  resolveHttpVersion
+  resolveRequestHttpVersion
 } = require('@usebruno/requests');
 const prepareGqlIntrospectionRequest = require('./prepare-gql-introspection-request');
 const { prepareRequest } = require('./prepare-request');
 const interpolateVars = require('./interpolate-vars');
 const { applyCollectionVarsToCollectionRoot } = require('./apply-collection-vars');
 const { makeAxiosInstance, completeOpenHop } = require('./axios-instance');
-const { refreshExplicitHeaderNames, HttpVersionMode } = require('@usebruno/common');
+const { refreshExplicitHeaderNames } = require('@usebruno/common');
 const { resolveInheritedSettings } = require('../../utils/collection');
 const { cancelTokens, saveCancelToken, deleteCancelToken } = require('../../utils/cancel-token');
 const { uuid, safeStringifyJSON, safeParseJSON, parseDataFromResponse, parseDataFromRequest, isBinaryRequestBody } = require('../../utils/common');
@@ -169,14 +169,16 @@ const configureRequest = async (
   request.maxRedirects = 0;
 
   const { promptVariables = {} } = collection;
-  let { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
+  const { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
 
   // Resolve the HTTP version. collection setting (bruno.json http.version) overrides the app preference.
-  // NTLM authenticates one HTTP/1.1 connection, so it always uses HTTP/1.1 whatever the setting.
+  // NTLM always uses HTTP/1.1.
   const brunoConfig = getBrunoConfig(collectionUid, collection);
-  const httpVersionMode = request.ntlmConfig
-    ? HttpVersionMode.Http1
-    : resolveHttpVersion(get(brunoConfig, 'http.version'), preferencesUtil.getHttpVersion());
+  const httpVersionMode = resolveRequestHttpVersion({
+    usesNtlm: Boolean(request.ntlmConfig),
+    collectionHttpVersion: get(brunoConfig, 'http.version'),
+    fallback: preferencesUtil.getHttpVersion()
+  });
 
   const axiosInstance = makeAxiosInstance({
     proxyMode,
@@ -205,7 +207,7 @@ const configureRequest = async (
   }
 
   if (request.oauth2) {
-    let requestCopy = cloneDeep(request);
+    const requestCopy = cloneDeep(request);
     const { oauth2: { grantType, tokenPlacement, tokenHeaderPrefix, tokenQueryKey, tokenSource, accessTokenUrl, refreshTokenUrl } = {}, collectionVariables, folderVariables, requestVariables } = requestCopy || {};
 
     // Get cert/proxy configs for token and refresh URLs
@@ -710,7 +712,7 @@ const registerNetworkIpc = (mainWindow) => {
         request._originalMultipartData = request.data;
         request.collectionPath = collectionPath;
         const existingBoundary = extractBoundaryFromContentType(contentType);
-        let form = createFormData(request.data, collectionPath, existingBoundary);
+        const form = createFormData(request.data, collectionPath, existingBoundary);
         request.data = form;
         if (contentType !== 'multipart/form-data') {
           // Patch: Axios leverages getHeaders method to get the headers so FormData should be monkey patched
@@ -1698,7 +1700,7 @@ const registerNetworkIpc = (mainWindow) => {
         let folderRequests = [];
 
         if (recursive) {
-          let sortedFolder = sortFolder(folder);
+          const sortedFolder = sortFolder(folder);
           folderRequests = getAllRequestsInFolderRecursively(sortedFolder);
         } else {
           each(folder.items, (item) => {
@@ -1953,7 +1955,7 @@ const registerNetworkIpc = (mainWindow) => {
               }
             });
 
-            let requestSent = {
+            const requestSent = {
               url: request.url,
               method: request.method,
               headers: headersSent,

@@ -22,6 +22,8 @@ export type Http2TransportConfig = {
   __urlDerivedAuth?: boolean;
   // Set by the retry interceptor after the server answered h2 with HTTP_1_1_REQUIRED: send this attempt over HTTP/1.1.
   __brunoHttp1Required?: boolean;
+  // Server key of the HTTP/1.1 retry already made for this request, so it is retried once per server.
+  __brunoHttp1RetriedFor?: string;
   // Set when the HTTP/2 transport is used, so the retry interceptor knows the mode and the server's cache/session key.
   __brunoHttp2?: { mode: HttpVersionMode; cacheKey: string };
   // axios request timeout (ms, 0 = none). Auto's version check counts against it.
@@ -214,7 +216,7 @@ const selectHttpVersion = async ({
 }): Promise<HttpVersionSelection> => {
   // The server answered h2 with HTTP_1_1_REQUIRED earlier: stay on HTTP/1.1 (direct or proxied).
   if (mode === HttpVersionMode.Auto && url?.protocol === 'https:' && isHttp1Required(serverKeyFor(url, tlsOptions, proxyKey))) {
-    return { httpVersion: 1, socket: null, reason: 'auto (server requires HTTP/1.1, cached)' };
+    return { httpVersion: 1, socket: null, reason: 'this server refused HTTP/2 earlier with HTTP_1_1_REQUIRED; using HTTP/1.1 for 10 min' };
   }
 
   const isProxiedHttps = proxyKey && url?.protocol === 'https:';
@@ -273,7 +275,8 @@ export const applyHttp2Transport = async ({
   if (!canUseHttp2(mode)) return;
 
   if (config.__brunoHttp1Required) {
-    timeline?.push({ timestamp: new Date(), type: 'info', message: 'HTTP/1.1 selected (the server requires HTTP/1.1)' });
+    delete config.__brunoHttp1Required;
+    timeline?.push({ timestamp: new Date(), type: 'info', message: 'HTTP/1.1 selected: retrying because the server refused HTTP/2 with HTTP_1_1_REQUIRED' });
     return;
   }
 
