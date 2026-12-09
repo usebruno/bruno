@@ -36,8 +36,7 @@ import {
   recentCollectionsChangedEvent,
   removeSearchFolder,
   saveSearchWholeComputer,
-  scanMyComputer,
-  switchToCollection
+  scanMyComputer
 } from './actions';
 
 jest.mock('nanoid', () => {
@@ -511,7 +510,7 @@ describe('open collection modal actions', () => {
       expect(openMultipleCollections).toHaveBeenCalledWith(['/work/api'], expect.anything());
     });
 
-    it('switches to a picked collection that is already open', async () => {
+    it('shows the settings of a picked collection that is already open', async () => {
       searchReturns(Promise.resolve(folderResult(
         [{ path: '/work/open', status: 'collection', collectionPaths: ['/work/open'], importableFiles: [] }],
         [{ path: '/work/open', name: 'Open One' }]
@@ -522,12 +521,17 @@ describe('open collection modal actions', () => {
 
       expect(openMultipleCollections).not.toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith('Open One is already open');
+      expect(mountCollection).toHaveBeenCalledWith({
+        collectionUid: 'collection-1',
+        collectionPathname: '/work/open',
+        brunoConfig: { name: 'Open One' }
+      });
       expect(dispatchedActions).toContainEqual(expandCollection('collection-1'));
       expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' }));
       expect(modalState(store).isOpen).toBe(false);
     });
 
-    it('closes and says so when every picked collection is already open', async () => {
+    it('says so and shows the settings of the first when every picked collection is already open', async () => {
       searchReturns(Promise.resolve(folderResult(
         [
           { path: '/work/open', status: 'collection', collectionPaths: ['/work/open'], importableFiles: [] },
@@ -535,12 +539,14 @@ describe('open collection modal actions', () => {
         ],
         [{ path: '/work/open', name: 'Open One' }, { path: '/work/open-too', name: 'Open Too' }]
       )));
-      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
+      const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
 
       await store.dispatch(findCollectionsInFolders(['/work/open', '/work/open-too']));
 
       expect(openMultipleCollections).not.toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith('Those collections are already open');
+      expect(dispatchedActions.filter((action) => action.type === expandCollection.type)).toEqual([expandCollection('collection-1')]);
+      expect(dispatchedActions.filter((action) => action.type === addTab.type)).toEqual([addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' })]);
       expect(modalState(store).isOpen).toBe(false);
     });
 
@@ -1468,44 +1474,6 @@ describe('open collection modal actions', () => {
 
       expect(callIpc).not.toHaveBeenCalledWith(START_SCAN, expect.anything());
       expect(modalState(store).myComputer.status).toBe('idle');
-    });
-  });
-
-  describe('switchToCollection', () => {
-    it('mounts and expands the collection, shows its settings and closes the modal', () => {
-      const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) });
-
-      store.dispatch(switchToCollection('/work/open'));
-
-      expect(mountCollection).toHaveBeenCalledWith({
-        collectionUid: 'collection-1',
-        collectionPathname: '/work/open',
-        brunoConfig: { name: 'Open One' }
-      });
-      expect(dispatchedActions).toContainEqual(expandCollection('collection-1'));
-      expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' }));
-      expect(modalState(store).isOpen).toBe(false);
-    });
-
-    it('leaves a mounted, expanded collection as it is', () => {
-      const { store, dispatchedActions } = createStore({
-        modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER),
-        collections: [{ ...openCollectionInRedux, collapsed: false, mountStatus: 'mounted' }]
-      });
-
-      store.dispatch(switchToCollection('/work/open'));
-
-      expect(mountCollection).not.toHaveBeenCalled();
-      expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' }));
-    });
-
-    it('closes the modal when the collection was closed in the meantime', () => {
-      const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER), collections: [] });
-
-      store.dispatch(switchToCollection('/work/open'));
-
-      expect(dispatchedActions.some((action) => action.type === addTab.type)).toBe(false);
-      expect(modalState(store).isOpen).toBe(false);
     });
   });
 

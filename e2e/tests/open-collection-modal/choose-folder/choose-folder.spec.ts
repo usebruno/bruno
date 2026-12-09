@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, ElectronApplication } from '../../../playwright';
-import { buildCommonLocators, closeAllCollections, dismissModalIfOpen, mockBrowseFiles, openCollectionFromDialog } from '../../../pages';
+import { buildCommonLocators, closeAllCollections, closeAllOpenTabs, dismissModalIfOpen, mockBrowseFiles, openCollectionFromDialog } from '../../../pages';
 import {
   buildOpenCollectionModalLocators,
   closeOpenCollectionModal,
@@ -306,7 +306,9 @@ test.describe('Choose folder', () => {
 
     await openCollectionFromDialog(page, electronApp, singleFolder);
 
-    await test.step('Verify no collection settings tab is open yet', async () => {
+    await test.step('Close the collection settings tab the first open showed', async () => {
+      await expect(tabs.collectionSettingsTab()).toBeVisible();
+      await closeAllOpenTabs(page);
       await expect(tabs.collectionSettingsTab()).toHaveCount(0);
     });
 
@@ -320,18 +322,26 @@ test.describe('Choose folder', () => {
     });
   });
 
-  test('closes without opening anything when every picked collection is already open', async ({ pageWithUserData: page, collectionFixturePath }) => {
-    const { sidebar, toast } = buildCommonLocators(page);
+  test('shows the collection settings without opening anything twice when every picked collection is already open', async ({ pageWithUserData: page, collectionFixturePath }) => {
+    const { sidebar, tabs, toast } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
     const pickedFolders = [path.join(collectionFixturePath!, 'direct-one'), path.join(collectionFixturePath!, 'direct-two')];
 
     await openCollectionFromDialog(page, electronApp, pickedFolders);
 
+    await test.step('Close the collection settings tab the first open showed', async () => {
+      await expect(tabs.collectionSettingsTab()).toBeVisible();
+      await closeAllOpenTabs(page);
+      await expect(tabs.collectionSettingsTab()).toHaveCount(0);
+    });
+
     await chooseFolders(page, electronApp, pickedFolders);
 
-    await test.step('Verify the modal closes and nothing opens twice', async () => {
+    await test.step('Verify the modal closes on the collection settings and nothing opens twice', async () => {
       await expect(toast.byMessage('Those collections are already open')).toBeVisible();
       await expect(openCollectionModal.root()).toBeHidden();
+      await expect(tabs.collectionSettingsTab()).toBeVisible();
+      await expect(tabs.activeRequestTab()).toContainText('Collection');
       await expect(sidebar.collection('Direct One')).toHaveCount(1);
       await expect(sidebar.collection('Direct Two')).toHaveCount(1);
     });

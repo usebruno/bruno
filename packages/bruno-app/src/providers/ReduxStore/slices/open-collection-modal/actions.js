@@ -76,14 +76,6 @@ const expandCollectionAndOpenSettings = (collection) => (dispatch) => {
   dispatch(addTab({ uid: collection.uid, collectionUid: collection.uid, type: 'collection-settings' }));
 };
 
-export const switchToCollection = (collectionPath) => (dispatch, getState) => {
-  const collection = findCollectionByPathKey(getState(), toPathKey(collectionPath));
-  if (collection) {
-    dispatch(expandCollectionAndOpenSettings(collection));
-  }
-  dispatch(closeOpenCollectionModal());
-};
-
 const waitForFirstOpenCollection = async (getState, collectionPaths, alreadyOpenPathKeys, openedPaths) => {
   const openedPathByKey = new Map(openedPaths.map((openedPath) => [toPathKey(openedPath), openedPath]));
   const firstPathKey = collectionPaths
@@ -216,13 +208,13 @@ export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) => a
     await dispatch(openCollectionsFromModal(outcome.paths));
   } else if (outcome.type === 'switch') {
     toast.success(`${outcome.name} is already open`);
-    dispatch(switchToCollection(outcome.path));
+    await dispatch(openCollectionsFromModal([outcome.path]));
   } else if (outcome.type === 'import') {
     dispatch(showOpenCollectionPage(OPEN_COLLECTION_PAGE.IMPORT));
     dispatch(importRequested({ files: outcome.files }));
   } else {
     toast.success('Those collections are already open');
-    dispatch(closeOpenCollectionModal());
+    await dispatch(openCollectionsFromModal(outcome.paths));
   }
 };
 
