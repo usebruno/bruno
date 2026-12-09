@@ -209,7 +209,7 @@ const ModifyCookieModal = ({ onClose, domain, cookie }) => {
       onClose={onClose}
       handleCancel={onClose}
       handleConfirm={onSubmit}
-      dataTestId="modify-cookie-modal"
+      dataTestId="cookie-form-modal"
       customHeader={(
         <div className="flex items-center justify-between w-full">
           <h2 className="font-bold">{title}</h2>

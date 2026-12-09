@@ -9,22 +9,25 @@ export type CookieInput = {
 export const buildCookiesLocators = (page: Page) => {
   const modal = () => page.getByTestId('cookies-modal');
   const domainItem = (domain: string) =>
-    modal().getByTestId('cookie-domain-item').filter({ has: page.getByTestId('cookie-domain').getByText(domain, { exact: true }) });
+    modal().getByTestId('cookie-domain-group').filter({ has: page.getByTestId('cookie-domain-name').getByText(domain, { exact: true }) });
   const cookieRow = (domain: string, key: string) =>
     domainItem(domain).getByTestId('cookie-row').filter({ has: page.getByTestId('cookie-key').getByText(key, { exact: true }) });
 
-  const cookieFormModal = () => page.getByTestId('modify-cookie-modal');
+  const cookieFormModal = () => page.getByTestId('cookie-form-modal');
   const deleteCookieModal = () => page.getByTestId('delete-cookie-modal');
 
   return {
     statusBarTrigger: () => page.getByRole('button', { name: 'Open Cookies' }),
     modal,
     title: () => modal().getByTestId('modal-title'),
-    addCookieButton: () => modal().getByTestId('cookies-add-button'),
+    addCookieButton: () =>
+      modal().getByTestId('cookies-header-add-button').or(modal().getByTestId('cookies-empty-state-add-button'))
+    emptyStateAddButton: () => modal().getByTestId('cookies-empty-state-add-button'),
+    headerAddButton: () => modal().getByTestId('cookies-header-add-button'),
     closeButton: () => modal().getByTestId('modal-close-button'),
     domain: (domain: string) => domainItem(domain).getByTestId('cookie-domain'),
     cookieRow,
-    cookieCell: {
+    cookieValue: (domain: string, key: string) => cookieRow(domain, key).getByTestId('cookie-value'),
       value: (domain: string, key: string) => cookieRow(domain, key).getByTestId('cookie-value')
     },
     editCookieButton: (domain: string, key: string) => cookieRow(domain, key).getByTestId('cookie-edit-button'),
@@ -35,11 +38,11 @@ export const buildCookiesLocators = (page: Page) => {
       domainInput: () => cookieFormModal().getByTestId('cookie-domain-input'),
       keyInput: () => cookieFormModal().getByTestId('cookie-key-input'),
       valueInput: () => cookieFormModal().getByTestId('cookie-value-input'),
-      saveButton: () => cookieFormModal().getByTestId('modify-cookie-modal-submit-btn')
+      saveButton: () => cookieFormModal().getByTestId('cookie-form-modal-submit-btn')
     },
     deleteCookieDialog: {
       modal: deleteCookieModal,
-      title: () => deleteCookieModal().getByTestId('modal-title'),
+      title: () => deleteCookieModal().getByTestId('delete-cookie-modal-title'),
       deleteButton: () => deleteCookieModal().getByTestId('delete-cookie-confirm-button')
     }
   };

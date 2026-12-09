@@ -10,7 +10,7 @@ const COOKIE: CookieInput = {
 };
 
 test.describe('Cookies Modal', () => {
-  test('TC-426: add a new cookie with all the mandatory fields filled and list it in the Cookies modal', { tag: '@sanity' }, async ({ createTmpDir, launchElectronApp }) => {
+  test('TC-426: add a new cookie with all the mandatory fields filled and list it in the Cookies modal', { tag: '@sanity' }, async ({ newPage: page }) => {
     const userDataPath = await createTmpDir('add-cookie');
     const app = await launchElectronApp({ userDataPath });
     const page = await waitForReadyPage(app);
@@ -26,7 +26,7 @@ test.describe('Cookies Modal', () => {
       await expect(toast.byMessage('Cookie added successfully')).toBeVisible();
       await expect(cookies.domain(COOKIE.domain)).toBeVisible();
       await expect(cookies.cookieRow(COOKIE.domain, COOKIE.key)).toBeVisible();
-      await expect(cookies.cookieCell.value(COOKIE.domain, COOKIE.key)).toHaveText(COOKIE.value);
+      await expect(cookies.cookieValue(COOKIE.domain, COOKIE.key)).toHaveText(COOKIE.value);
     });
 
     await closeElectronApp(app);

@@ -37,7 +37,7 @@ const ClearDomainCookiesModal = ({ onClose, domain, onClear }) => (
 );
 
 const DeleteCookieModal = ({ onClose, cookieName, onDelete }) => (
-  <Modal onClose={onClose} handleCancel={onClose} title="Delete Cookie" hideFooter={true} dataTestId="delete-cookie-modal">
+  <Modal onClose={onClose} handleCancel={onClose} title="Delete Cookie" hideFooter={true} data-testid="delete-cookie-modal">
     <div className="flex items-center font-normal">
       <IconAlertTriangle size={32} strokeWidth={1.5} className="warning-icon" />
       <h1 className="ml-2 text-lg font-medium">Hold on..</h1>
@@ -145,7 +145,7 @@ const CollectionProperties = ({ onClose }) => {
               type="submit"
               size="sm"
               className="mx-4"
-              data-testid="cookies-add-button"
+              data-testid="'cookies-header-add-button"
               icon={<IconCirclePlus strokeWidth={1.5} size={16} />}
               onClick={(e) => {
                 e.stopPropagation();
@@ -189,10 +189,10 @@ const CollectionProperties = ({ onClose }) => {
             <div className="scroll-box">
               <Accordion defaultIndex={0}>
                 {filteredCookies.map((domainWithCookies, i) => (
-                  <Accordion.Item key={i} index={i} data-testid="cookie-domain-item">
+                  <Accordion.Item key={i} index={i} data-testid="cookie-domain-group">
                     <Accordion.Header index={i} className="flex items-center">
                       <div className="flex items-center">
-                        <span data-testid="cookie-domain">{domainWithCookies.domain}</span>
+                        <span data-testid="cookie-domain-name">{domainWithCookies.domain}</span>
                         <span className="domain-count ml-2 text-xs">
                           ({domainWithCookies.cookies.length}{' '}
                           {domainWithCookies.cookies.length === 1 ? 'cookie' : 'cookies'})
