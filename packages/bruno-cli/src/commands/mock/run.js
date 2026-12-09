@@ -141,6 +141,7 @@ const stopOnSignal = (mockServerUid) => {
 
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
+  process.on('SIGHUP', onSignal);
 };
 
 const handler = async (argv) => {
@@ -185,6 +186,7 @@ const handler = async (argv) => {
       host: argv.host,
       globalDelay,
       logRequestDetails: argv.verbose,
+      retainLog: false,
       startedBy: 'cli'
     });
   } catch (error) {

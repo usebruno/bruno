@@ -4,6 +4,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 const { v4: uuidv4 } = require('uuid');
+const { getMockServerDelayError } = require('@usebruno/common').utils;
 const { isMockServerEnabled } = require('./is-enabled');
 const { DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, MAX_LOGGED_BODY_BYTES } = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
@@ -365,9 +366,11 @@ const logRequest = (collection, mockServerUid, data) => {
     };
   }
 
-  collection.requestLog.push(entry);
-  if (collection.requestLog.length > MAX_LOG_ENTRIES) {
-    collection.requestLog.shift();
+  if (collection.retainLog) {
+    collection.requestLog.push(entry);
+    if (collection.requestLog.length > MAX_LOG_ENTRIES) {
+      collection.requestLog.shift();
+    }
   }
 
   queueLogBroadcast(mockServerUid, entry);
@@ -651,7 +654,8 @@ const MOCK_SERVER_DISABLED_ERROR = 'Mock server might be disabled as a feature';
 const findMockFile = (workspacePath, mockServerUid) => {
   try {
     return resolveMockServerPathname(workspacePath, mockServerUid);
-  } catch {
+  } catch (error) {
+    console.warn(`[MockServer] Could not find the mock file for ${mockServerUid}, so it will not be listed as running: ${error.message}`);
     return null;
   }
 };
@@ -678,6 +682,7 @@ const start = async ({
   host = LOCALHOST_IPV4,
   globalDelay = 0,
   logRequestDetails = false,
+  retainLog = true,
   startedBy = null
 }) => {
   if (!isMockServerEnabled()) {
@@ -686,6 +691,11 @@ const start = async ({
 
   if (!mockServerUid) {
     throw new Error('Mock server id is required.');
+  }
+
+  const delayError = getMockServerDelayError(globalDelay);
+  if (delayError) {
+    throw new Error(delayError);
   }
 
   if (collections.has(mockServerUid)) {
@@ -732,6 +742,7 @@ const start = async ({
     sortedRouteKeys: [],
     globalDelay,
     logRequestDetails,
+    retainLog,
     specPath,
     runStateFile,
     requestLog: []

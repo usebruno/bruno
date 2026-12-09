@@ -110,7 +110,7 @@ bru mock status
 bru mock stop orders-api
 ```
 
-`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, with sensitive fields such as `Authorization`, tokens and API keys shown as `[redacted]`; a plain-text body that is not JSON is printed as is.
+`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, with sensitive fields such as `Authorization`, tokens and API keys shown as `[redacted]`; a body that is not JSON, or is larger than 64 KB, is shown only by its size.
 
 `bru mock status` lists the mock servers running on this machine, whether started with `bru mock run` or in the Bruno app. `bru mock stop` stops one started with `bru mock run` from any shell (or all of them with `--all`); a mock running in the Bruno app is left for the app to stop. Running the same mock twice is refused with a message saying where it already runs. Running mocks are recorded in `~/.bruno/mock-servers/`.
 

@@ -10,7 +10,21 @@ const LOOPBACK_HOSTS = [LOCALHOST_IPV4, 'localhost', '::1'];
 
 const getRunStateDir = () => path.join(os.homedir(), '.bruno', 'mock-servers');
 
-const getRunStatePath = (mockFile) => path.join(getRunStateDir(), `${generateUidBasedOnHash(path.resolve(mockFile))}.json`);
+const realpathOrNull = (target) => {
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    return null;
+  }
+};
+
+const getRunStateKey = (mockFile) => {
+  const resolved = path.resolve(mockFile);
+  const realDir = realpathOrNull(path.dirname(resolved));
+  return realpathOrNull(resolved) || (realDir ? path.join(realDir, path.basename(resolved)) : resolved);
+};
+
+const getRunStatePath = (mockFile) => path.join(getRunStateDir(), `${generateUidBasedOnHash(getRunStateKey(mockFile))}.json`);
 
 const describeRunLocation = (state) => {
   if (state?.startedBy === 'app') {
@@ -26,8 +40,8 @@ const isProcessAlive = (pid) => {
   try {
     process.kill(pid, 0);
     return true;
-  } catch (error) {
-    return error.code === 'EPERM';
+  } catch {
+    return false;
   }
 };
 
@@ -65,6 +79,7 @@ const removeRunStateFile = (filePath) => {
 const isRunStateLive = async (state) => (
   Boolean(state)
   && Number.isInteger(state.pid)
+  && state.pid > 0
   && isProcessAlive(state.pid)
   && isListening(state.host, state.port)
 );

@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { getRunState, isProcessAlive, listRunStates, removeRunState } = require('@usebruno/mock-server');
@@ -70,16 +71,20 @@ const stopRunState = async (state, timeoutMs) => {
     return { ...result, stopped: false, reason: 'running in the Bruno app; stop it there' };
   }
 
-  sendSignal(state.pid, 'SIGTERM');
-  let forced = false;
-  if (!(await waitForExit(state.pid, timeoutMs))) {
-    forced = true;
-    sendSignal(state.pid, 'SIGKILL');
-    await waitForExit(state.pid, FORCED_EXIT_TIMEOUT_MS);
-  }
+  try {
+    sendSignal(state.pid, 'SIGTERM');
+    let forced = false;
+    if (!(await waitForExit(state.pid, timeoutMs))) {
+      forced = true;
+      sendSignal(state.pid, 'SIGKILL');
+      await waitForExit(state.pid, FORCED_EXIT_TIMEOUT_MS);
+    }
 
-  removeRunState(state.mockFile, state.pid);
-  return { ...result, stopped: true, forced };
+    removeRunState(state.mockFile, state.pid);
+    return { ...result, stopped: true, forced };
+  } catch (error) {
+    return { ...result, stopped: false, failed: true, reason: `still running; stopping it failed: ${error.message}` };
+  }
 };
 
 const describeResult = (result) => {
@@ -93,6 +98,8 @@ const describeResult = (result) => {
   return theme.success(`Stopped mock server "${result.name}" (pid ${result.pid}, port ${result.port})${how}`);
 };
 
+const toRealPath = (target) => (target && fs.existsSync(target) ? fs.realpathSync.native(target) : target);
+
 const findStatesByName = async (name, workspacePathOption) => {
   const target = name.toLowerCase();
   const matches = (await listRunStates()).filter((state) => (
@@ -103,8 +110,8 @@ const findStatesByName = async (name, workspacePathOption) => {
     return matches;
   }
 
-  const workspacePath = workspacePathOption ? resolveWorkspacePath(workspacePathOption) : findWorkspacePath(process.cwd());
-  const inWorkspace = matches.filter((state) => state.workspacePath === workspacePath);
+  const workspacePath = toRealPath(workspacePathOption ? resolveWorkspacePath(workspacePathOption) : findWorkspacePath(process.cwd()));
+  const inWorkspace = matches.filter((state) => toRealPath(state.workspacePath) === workspacePath);
   if (inWorkspace.length === 1 || (workspacePathOption && !inWorkspace.length)) {
     return inWorkspace;
   }
@@ -154,7 +161,7 @@ const handler = async (argv) => {
       results.forEach((result) => console.log(describeResult(result)));
     }
 
-    if (!argv.all && results[0]?.stopped === false) {
+    if (results.some((result) => result.failed) || (!argv.all && results[0]?.stopped === false)) {
       process.exit(EXIT_STATUS.ERROR_GENERIC);
     }
   } catch (error) {

@@ -5,6 +5,8 @@ const { formatStatusCode } = require('./mock');
 const REDACTED = '[redacted]';
 const MAX_BODY_LENGTH = 2000;
 const DETAIL_INDENT = '    ';
+const MAX_REDACT_DEPTH = 50;
+const TOO_DEEP = '[too deep]';
 
 const describeMiss = (matchTrace) => {
   if (matchTrace?.failureReason === 'no_rule_match') {
@@ -13,14 +15,18 @@ const describeMiss = (matchTrace) => {
   return 'no route matched';
 };
 
-const redactValue = (value) => {
+const redactValue = (value, depth = 0) => {
+  if (value && typeof value === 'object' && depth >= MAX_REDACT_DEPTH) {
+    return TOO_DEEP;
+  }
+
   if (Array.isArray(value)) {
-    return value.map(redactValue);
+    return value.map((item) => redactValue(item, depth + 1));
   }
 
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, entryValue]) => (
-      [key, isSensitiveName(key) ? REDACTED : redactValue(entryValue)]
+      [key, isSensitiveName(key) ? REDACTED : redactValue(entryValue, depth + 1)]
     )));
   }
 
@@ -43,14 +49,16 @@ const formatBody = (body) => {
     return null;
   }
 
-  let text;
-  try {
-    text = typeof body === 'string' ? redactBodyText(body) : JSON.stringify(redactValue(body));
-  } catch {
-    return '(body not shown: it could not be redacted)';
-  }
+  const text = typeof body === 'string' ? redactBodyText(body) : JSON.stringify(redactValue(body));
   return text.length > MAX_BODY_LENGTH ? `${text.slice(0, MAX_BODY_LENGTH)}… (${text.length} characters)` : text;
 };
+
+const stripControlCharacters = (text) => Array.from(String(text))
+  .filter((character) => {
+    const code = character.codePointAt(0);
+    return code > 31 && (code < 127 || code > 159);
+  })
+  .join('');
 
 const formatNamedValues = (label, values) => {
   const entries = Object.entries(values || {});
@@ -60,7 +68,7 @@ const formatNamedValues = (label, values) => {
 
   return [
     theme.muted(`  ${label}`),
-    ...entries.map(([name, value]) => `${DETAIL_INDENT}${name}: ${isSensitiveName(name) ? REDACTED : value}`)
+    ...entries.map(([name, value]) => `${DETAIL_INDENT}${stripControlCharacters(name)}: ${isSensitiveName(name) ? REDACTED : stripControlCharacters(value)}`)
   ];
 };
 
