@@ -145,6 +145,7 @@ const SpecViewer = ({
             color={hasChanges ? theme.draftColor : theme.requestTabs.icon.color}
             strokeWidth={1.5}
             size={22}
+            data-testid="api-spec-save-icon"
             className={`absolute right-0 top-0 m-4 ${
               hasChanges ? 'cursor-pointer opacity-100' : 'cursor-default opacity-50'
             }`}
