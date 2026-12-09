@@ -37,7 +37,7 @@ const ClearDomainCookiesModal = ({ onClose, domain, onClear }) => (
 );
 
 const DeleteCookieModal = ({ onClose, cookieName, onDelete }) => (
-  <Modal onClose={onClose} handleCancel={onClose} title="Delete Cookie" hideFooter={true} data-testid="delete-cookie-modal">
+  <Modal onClose={onClose} handleCancel={onClose} title="Delete Cookie" hideFooter={true} dataTestId="delete-cookie-modal">
     <div className="flex items-center font-normal">
       <IconAlertTriangle size={32} strokeWidth={1.5} className="warning-icon" />
       <h1 className="ml-2 text-lg font-medium">Hold on..</h1>
@@ -132,7 +132,7 @@ const CollectionProperties = ({ onClose }) => {
         dataTestId="cookies-modal"
         customHeader={shouldShowHeader ? (
           <StyledWrapper className="header flex items-center justify-between w-full">
-            <h2 className="text-xs font-medium" data-testid="delete-cookie-modal-title">Cookies</h2>
+            <h2 className="text-xs font-medium" data-testid="modal-title">Cookies</h2>
             <input
               type="search"
               placeholder="Search by domain"
@@ -145,7 +145,7 @@ const CollectionProperties = ({ onClose }) => {
               type="submit"
               size="sm"
               className="mx-4"
-              data-testid="'cookies-header-add-button"
+              data-testid="cookies-header-add-button"
               icon={<IconCirclePlus strokeWidth={1.5} size={16} />}
               onClick={(e) => {
                 e.stopPropagation();

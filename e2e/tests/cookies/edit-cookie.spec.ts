@@ -1,15 +1,6 @@
-import { test, expect, closeElectronApp } from '../../playwright';
+import { test, expect } from '../../playwright';
 import { buildCommonLocators } from '../../pages';
-import { waitForReadyPage } from '../../utils';
-import {
-  buildCookiesLocators,
-  openCookiesModal,
-  openAddCookieModal,
-  addCookie,
-  openEditCookieModal,
-  updateCookieValue,
-  CookieInput
-} from '../../pages/app-shell/cookies';
+import { buildCookiesLocators, addCookie, editCookieValue, CookieInput } from '../../pages/app-shell/cookies';
 
 const COOKIE: CookieInput = {
   domain: 'edit-cookie.example.com',
@@ -19,26 +10,18 @@ const COOKIE: CookieInput = {
 const UPDATED_VALUE = 'updated-value';
 
 test.describe('Cookies Modal', () => {
-  test('TC-430: edit an existing cookie value from the row edit icon', { tag: '@sanity' }, async ({ createTmpDir, launchElectronApp }) => {
-    const userDataPath = await createTmpDir('edit-cookie');
-    const app = await launchElectronApp({ userDataPath });
-    const page = await waitForReadyPage(app);
+  test('TC-430: edit an existing cookie value from the row edit icon', { tag: '@sanity' }, async ({ newPage: page }) => {
     const cookies = buildCookiesLocators(page);
     const { toast } = buildCommonLocators(page);
 
-    await openCookiesModal(page);
-    await openAddCookieModal(page);
+    await cookies.statusBarTrigger().click();
     await addCookie(page, COOKIE);
 
-    await openEditCookieModal(page, COOKIE.domain, COOKIE.key);
-
-    await updateCookieValue(page, UPDATED_VALUE);
+    await editCookieValue(page, COOKIE.domain, COOKIE.key, UPDATED_VALUE);
 
     await test.step('Verify the success toast and the updated cookie', async () => {
       await expect(toast.byMessage('Cookie modified successfully')).toBeVisible();
-      await expect(cookies.cookieCell.value(COOKIE.domain, COOKIE.key)).toHaveText(UPDATED_VALUE);
+      await expect(cookies.cookieValue(COOKIE.domain, COOKIE.key)).toHaveText(UPDATED_VALUE);
     });
-
-    await closeElectronApp(app);
   });
 });

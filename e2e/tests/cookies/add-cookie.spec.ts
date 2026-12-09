@@ -1,7 +1,6 @@
-import { test, expect, closeElectronApp } from '../../playwright';
+import { test, expect } from '../../playwright';
 import { buildCommonLocators } from '../../pages';
-import { waitForReadyPage } from '../../utils';
-import { buildCookiesLocators, openCookiesModal, openAddCookieModal, addCookie, CookieInput } from '../../pages/app-shell/cookies';
+import { buildCookiesLocators, addCookie, CookieInput } from '../../pages/app-shell/cookies';
 
 const COOKIE: CookieInput = {
   domain: 'add-cookie.example.com',
@@ -11,15 +10,10 @@ const COOKIE: CookieInput = {
 
 test.describe('Cookies Modal', () => {
   test('TC-426: add a new cookie with all the mandatory fields filled and list it in the Cookies modal', { tag: '@sanity' }, async ({ newPage: page }) => {
-    const userDataPath = await createTmpDir('add-cookie');
-    const app = await launchElectronApp({ userDataPath });
-    const page = await waitForReadyPage(app);
     const cookies = buildCookiesLocators(page);
     const { toast } = buildCommonLocators(page);
 
-    await openCookiesModal(page);
-    await openAddCookieModal(page);
-
+    await cookies.statusBarTrigger().click();
     await addCookie(page, COOKIE);
 
     await test.step('Verify the success toast and that the added cookie is listed in the Cookies modal', async () => {
@@ -28,7 +22,5 @@ test.describe('Cookies Modal', () => {
       await expect(cookies.cookieRow(COOKIE.domain, COOKIE.key)).toBeVisible();
       await expect(cookies.cookieValue(COOKIE.domain, COOKIE.key)).toHaveText(COOKIE.value);
     });
-
-    await closeElectronApp(app);
   });
 });
