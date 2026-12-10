@@ -37,6 +37,16 @@ const configOptions = {
 
 const reflectionServices = ['grpc.reflection.v1alpha.ServerReflection', 'grpc.reflection.v1.ServerReflection'];
 
+// A backstop, deliberately longer than any OS connect timeout (~75s on macOS, ~127s on Linux),
+// so an unreachable host still fails with grpc-js's own UNAVAILABLE/ETIMEDOUT rather than a
+// deadline that preempts it. What this catches is the case no OS timer covers: a server that
+// accepts the connection and then never answers, leaving the call pending with nothing to fail it.
+const REFLECTION_DEADLINE_MS = 180000;
+
+// Transport-level codes: no server answered at all. A server that merely lacks v1 reflection
+// replies UNIMPLEMENTED, which is the case the v1alpha fallback below exists to handle.
+const isTransportFailure = (error) => /UNAVAILABLE|DEADLINE_EXCEEDED/.test(error?.message || '');
+
 const replaceTabsWithSpaces = (str, numSpaces = 2) => {
   if (!str || !str.length || !isString(str)) {
     return '';
@@ -207,14 +217,18 @@ class GrpcClient {
    * @returns {Object} callOptions object with credentials if metadata is provided
    */
   #createCallOptions(metadata) {
+    // Absolute, and shared by every call of one reflection, so listing the services, reading
+    // each one's methods and the v1alpha retry are bounded together rather than one by one
+    const deadline = new Date(Date.now() + REFLECTION_DEADLINE_MS);
+
     if (metadata && Object.keys(metadata.getMap()).length > 0) {
       // Create CallCredentials from metadata generator
       const callCredentials = CallCredentials.createFromMetadataGenerator((options, callback) => {
         callback(null, metadata);
       });
-      return { credentials: callCredentials };
+      return { credentials: callCredentials, deadline };
     }
-    return {};
+    return { deadline };
   }
 
   /**
@@ -247,6 +261,11 @@ class GrpcClient {
     } catch (e) {
       // Close the failed v1 client's channel to prevent subchannel leaks
       this.#closeReflectionClient(client);
+      // Retrying v1alpha against a host we never reached spends the whole connect timeout a
+      // second time — 150s rather than 75s on an unreachable port — so report the first failure
+      if (isTransportFailure(e)) {
+        throw e;
+      }
       console.warn(`gRPC reflection v1 failed:`, e);
     }
 

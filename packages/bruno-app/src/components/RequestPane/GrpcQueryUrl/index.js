@@ -110,9 +110,9 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     });
   };
 
-  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl }) => {
+  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, invalidUrl }) => {
     if (error) {
-      toast.error(`Failed to load gRPC methods: ${error.message || 'Unknown error'}`);
+      toast.error(invalidUrl ? error.message : `Failed to load gRPC methods: ${error.message || 'Unknown error'}`);
 
       if (resolvedUrl !== loadedMethodsUrlRef.current) {
         setLoadedMethods([]);
