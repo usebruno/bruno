@@ -4,6 +4,7 @@ jest.mock('utils/common/platform', () => ({
 }));
 
 const {
+  getKeyBindingDisplayKeysByOS,
   getKeyBindingDisplayTextByOS,
   getKeyBindingForActionByOS,
   getKeyBindingsForActionAllOS
@@ -26,6 +27,18 @@ describe('keyMappings display helpers', () => {
     expect(getKeyBindingForActionByOS('sendRequest', userKeyBindings, 'windows')).toBe('ctrl+bind+shift+bind+r');
     expect(getKeyBindingDisplayTextByOS('sendRequest', userKeyBindings, 'windows')).toBe('Ctrl + Shift + R');
     expect(getKeyBindingDisplayTextByOS('sendRequest', userKeyBindings, 'mac')).toBe('⇧ + ⌘ + R');
+  });
+
+  it('returns each shortcut key as a separate label in display order', () => {
+    expect(getKeyBindingDisplayKeysByOS('collapseSidebar', undefined, 'mac')).toEqual(['⌘', '\\']);
+    expect(getKeyBindingDisplayKeysByOS('collapseSidebar', undefined, 'windows')).toEqual(['Ctrl', '\\']);
+
+    const userKeyBindings = { collapseSidebar: { mac: 'command+bind+shift+bind+b' } };
+    expect(getKeyBindingDisplayKeysByOS('collapseSidebar', userKeyBindings, 'mac')).toEqual(['⇧', '⌘', 'B']);
+  });
+
+  it('returns no keys for an unknown action', () => {
+    expect(getKeyBindingDisplayKeysByOS('missingAction', undefined, 'mac')).toEqual([]);
   });
 });
 

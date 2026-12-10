@@ -118,6 +118,7 @@ export const buildSidebarLocators = (page: Page) => {
     },
     dragHandle: () => page.getByTestId('sidebar-drag-handle'),
     dragHandleTooltip: () => page.getByTestId('sidebar-drag-handle-tooltip-title'),
+    dragHandleTooltipShortcutKeys: () => page.getByTestId('sidebar-drag-handle-tooltip-shortcut').locator('.keycap'),
     toggleSidebarButton: () => page.getByTestId('toggle-sidebar-button'),
     sidebarContainer: () => page.getByTestId('sidebar'),
     searchToggle: () => page.getByTestId('sidebar-search-toggle'),
