@@ -2,7 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const net = require('net');
 const path = require('path');
-const { generateUidBasedOnHash } = require('@usebruno/common').utils;
+const crypto = require('crypto');
 const { ALL_INTERFACES_HOSTS, LOCALHOST_IPV4 } = require('./constants');
 
 const PROBE_TIMEOUT_MS = 250;
@@ -24,7 +24,10 @@ const getRunStateKey = (mockFile) => {
   return realpathOrNull(resolved) || (realDir ? path.join(realDir, path.basename(resolved)) : resolved);
 };
 
-const getRunStatePath = (mockFile) => path.join(getRunStateDir(), `${generateUidBasedOnHash(getRunStateKey(mockFile))}.json`);
+const getRunStatePath = (mockFile) => {
+  const digest = crypto.createHash('sha256').update(getRunStateKey(mockFile)).digest('hex');
+  return path.join(getRunStateDir(), `${digest}.json`);
+};
 
 const describeRunLocation = (state) => {
   if (state?.startedBy === 'app') {
@@ -40,8 +43,8 @@ const isProcessAlive = (pid) => {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return error.code !== 'ESRCH';
   }
 };
 
@@ -116,7 +119,8 @@ const readLiveRunState = async (filePath) => {
 
 const getRunState = async (mockFile) => {
   const filePath = getRunStatePath(mockFile);
-  return fs.existsSync(filePath) ? readLiveRunState(filePath) : null;
+  const state = fs.existsSync(filePath) ? await readLiveRunState(filePath) : null;
+  return state && getRunStateKey(state.mockFile) === getRunStateKey(mockFile) ? state : null;
 };
 
 const listRunStates = async () => {
