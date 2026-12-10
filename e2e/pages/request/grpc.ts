@@ -34,6 +34,8 @@ export const buildGrpcLocators = (page: Page) => ({
     statusCode: () => page.getByTestId('grpc-response-status-code'),
     statusText: () => page.getByTestId('grpc-response-status-text'),
     content: () => page.getByTestId('grpc-response-content'),
+    serverError: () => page.getByTestId('grpc-server-error'),
+    reflectionError: () => page.getByTestId('grpc-reflection-error'),
     container: () => page.getByTestId('grpc-responses-container'),
     singleResponse: () => page.getByTestId('grpc-single-response'),
     list: () => page.getByTestId('grpc-responses-list'),

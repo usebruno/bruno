@@ -7,6 +7,11 @@ import useLocalStorage from 'hooks/useLocalStorage/index';
 import { getAllVariables } from 'utils/collections';
 import { getGrpcUrlValidationError } from 'utils/url/index';
 
+// An Error cannot cross IPC with its message intact, so the main process reports a reflection
+// failure as the plain object `{ code, details, message }`, read back here as an ordinary Error.
+const toReflectionError = (error) =>
+  new Error(typeof error === 'string' ? error : error?.details || error?.message || 'Unknown gRPC error');
+
 const REFLECTION_DEBOUNCE_MS = 3000;
 const REFLECTION_CACHE_KEY = 'bruno.grpc.reflectionCache';
 
@@ -57,7 +62,7 @@ export default function useReflectionManagement(item, collection) {
 
       if (error) {
         console.error('Error loading gRPC methods:', error);
-        return { methods: [], error: error instanceof Error ? error : new Error(error), resolvedUrl };
+        return { methods: [], error: toReflectionError(error), resolvedUrl };
       }
 
       setReflectionCache((prevCache) => ({

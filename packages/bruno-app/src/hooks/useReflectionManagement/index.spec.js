@@ -267,6 +267,26 @@ describe('useReflectionManagement', () => {
     expect(result.current.isLoadingMethods).toBe(false);
   });
 
+  it('reads the reason out of the error object the main process reports', async () => {
+    const item = makeItem('grpc://server-a:9000');
+    const collection = makeCollection({ activeEnvUid: null, envs: [] });
+    mockDispatch.mockResolvedValue({
+      success: false,
+      error: { code: 14, details: 'No connection established', message: '14 UNAVAILABLE: No connection established' }
+    });
+
+    const { result } = renderHook(() => useReflectionManagement(item, collection));
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.loadMethodsFromReflection('grpc://server-a:9000');
+    });
+
+    expect(outcome.error).toBeInstanceOf(Error);
+    expect(outcome.error.message).toBe('No connection established');
+    expect(result.current.isLoadingMethods).toBe(false);
+  });
+
   it('keys on the un-interpolated string when a variable is missing from scope', async () => {
     const item = makeItem('{{host}}');
     const collection = makeCollection({ activeEnvUid: null, envs: [] });

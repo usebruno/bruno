@@ -212,6 +212,22 @@ const initialState = {
   mockResponseEditors: {}
 };
 
+// A failure from the main process arrives as the plain object `serializeGrpcError` produced; one
+// the renderer raises itself — a call that never opened — arrives as a bare string. Returning null
+// when neither carries any text lets each caller keep its own last-resort message.
+const readGrpcError = (error) => {
+  if (!error) return null;
+
+  if (typeof error === 'string') {
+    return error.trim() ? { message: error, code: undefined } : null;
+  }
+
+  const message = [error.details, error.message].find((text) => typeof text === 'string' && text.trim());
+  if (!message) return null;
+
+  return { message, code: typeof error.code === 'number' ? error.code : undefined };
+};
+
 const initiatedGrpcResponse = {
   statusCode: null,
   statusText: 'STREAMING',
@@ -815,9 +831,10 @@ export const collectionsSlice = createSlice({
 
           //  Handle error if present
           if (error) {
-            const errorCode = error.code || 2; // Default to UNKNOWN if no code
+            const errorInfo = readGrpcError(error);
+            const errorCode = errorInfo?.code ?? 2; // Default to UNKNOWN if no code
 
-            updatedResponse.error = error.details || 'gRPC error occurred';
+            updatedResponse.error = errorInfo?.message || 'gRPC error occurred';
             updatedResponse.statusCode = errorCode;
             updatedResponse.statusText = grpcStatusCodes[errorCode] || 'UNKNOWN';
             updatedResponse.errorDetails = error;
@@ -861,16 +878,15 @@ export const collectionsSlice = createSlice({
           break;
 
         case 'error':
-          // Extract error details
-          const errorCode = eventData.error?.code || 2; // Default to UNKNOWN if no code
-          const errorDetails = eventData.error?.details || eventData.error?.message;
+          const errorInfo = readGrpcError(eventData.error);
+          const errorCode = errorInfo?.code ?? 2; // Default to UNKNOWN if no code
           const errorMetadata = eventData.error?.metadata;
 
           updatedResponse.isError = true;
-          updatedResponse.error = errorDetails || 'Unknown gRPC error';
+          updatedResponse.error = errorInfo?.message || 'Unknown gRPC error';
           updatedResponse.statusCode = errorCode;
           updatedResponse.statusText = grpcStatusCodes[errorCode] || 'UNKNOWN';
-          updatedResponse.statusDescription = errorDetails;
+          updatedResponse.statusDescription = errorInfo?.message;
 
           // Store error metadata as trailers if present
           if (errorMetadata) {
@@ -914,6 +930,18 @@ export const collectionsSlice = createSlice({
           timestamp: Date.now()
         }
       });
+    },
+    grpcReflectionError: (state, action) => {
+      const { itemUid, collectionUid, error } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      const item = findItemInCollection(collection, itemUid);
+      if (!item) return;
+
+      // Kept apart from `item.response`: reflection discovers methods, it doesn't make the call
+      // the response pane is reporting on, so a failed one must not stand in for a response.
+      item.reflectionError = readGrpcError(error)?.message || null;
     },
     grpcScriptError: (state, action) => {
       const { itemUid, collectionUid, scriptType, errorMessage, errorContext } = action.payload;
@@ -4430,6 +4458,7 @@ export const {
   responseReceived,
   runGrpcRequestEvent,
   grpcResponseReceived,
+  grpcReflectionError,
   grpcScriptError,
   grpcTestResults,
   dismissUnresolvedVariables,

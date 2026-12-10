@@ -2,6 +2,8 @@ import { makeGenericClientConstructor, ChannelCredentials, Metadata, status, cre
 import { GrpcReflection } from 'grpc-js-reflection-client';
 import * as protoLoader from '@grpc/proto-loader';
 import { generateGrpcSampleMessage } from './grpcMessageGenerator';
+import { serializeGrpcError } from './grpc-error';
+import { processGrpcMetadata } from './grpc-metadata';
 import * as tls from 'tls';
 import { isString } from 'lodash';
 import * as nodePath from 'node:path';
@@ -79,28 +81,6 @@ const safeJsonParse = (jsonString, context = 'JSON string') => {
   }
 };
 
-const processGrpcMetadata = (metadata) => {
-  return Object.entries(metadata).map(([name, value]) => {
-    if (Array.isArray(value)) {
-      return {
-        name,
-        value: value
-          .map((v) => {
-            if (v && typeof v === 'object' && v.type === 'Buffer' && Array.isArray(v.data)) {
-              return Buffer.from(v.data).toString('base64');
-            }
-            return v.toString();
-          })
-          .join(', ')
-      };
-    }
-    if (value && typeof value === 'object' && value.type === 'Buffer' && Array.isArray(value.data)) {
-      return { name, value: Buffer.from(value.data).toString('base64') };
-    }
-    return { name, value: value.toString() };
-  });
-};
-
 // Unix socket: unix:/path, unix:///path, unix-abstract:name
 const isUnixSocket = (str) => {
   if (!str) return false;
@@ -176,11 +156,7 @@ const setupGrpcEventHandlers = (callback, requestId, collectionUid, rpc, onCompl
   });
 
   rpc.on('error', (error) => {
-    const errorWithMetadata = {
-      ...error,
-      metadata: processGrpcMetadata(error.metadata.getMap ? error.metadata.getMap() : error.metadata)
-    };
-    callback('grpc:error', requestId, collectionUid, { error: errorWithMetadata });
+    callback('grpc:error', requestId, collectionUid, { error: serializeGrpcError(error) });
     complete();
   });
 
@@ -491,7 +467,6 @@ class GrpcClient {
           passphrase: certificates.passphrase,
           pfx: certificates.pfx,
           verifyOptions,
-          sendEvent: () => {}, // No-op for refresh
           proxyConfig
         });
         return true;
@@ -553,7 +528,7 @@ class GrpcClient {
       messages[0],
       metadata,
       (error, res) => {
-        this.eventCallback('grpc:response', requestId, collectionUid, { error, res });
+        this.eventCallback('grpc:response', requestId, collectionUid, { error: serializeGrpcError(error), res });
       }
     );
     this.#addConnection(requestId, { rpc, client });
@@ -568,7 +543,7 @@ class GrpcClient {
       method.responseDeserialize,
       metadata,
       (error, res) => {
-        this.eventCallback('grpc:response', requestId, collectionUid, { error, res });
+        this.eventCallback('grpc:response', requestId, collectionUid, { error: serializeGrpcError(error), res });
       }
     );
     this.#addConnection(requestId, { rpc, client });
@@ -585,7 +560,7 @@ class GrpcClient {
       message,
       metadata,
       (error, res) => {
-        this.eventCallback('grpc:response', requestId, collectionUid, { error, res });
+        this.eventCallback('grpc:response', requestId, collectionUid, { error: serializeGrpcError(error), res });
       }
     );
     this.#addConnection(requestId, { rpc, client });
@@ -724,7 +699,7 @@ class GrpcClient {
       console.error('Failed to parse gRPC message content:', parseError);
       client.close();
       this.eventCallback('grpc:error', request.uid, collection.uid, {
-        error: parseError
+        error: serializeGrpcError(parseError)
       });
       return; // Exit early to prevent sending invalid data
     }
@@ -781,7 +756,7 @@ class GrpcClient {
           // Log the error and notify the client
           console.error('Failed to parse message body:', parseError);
           this.eventCallback('grpc:error', requestId, collectionUid, {
-            error: parseError
+            error: serializeGrpcError(parseError)
           });
           return; // Exit early to prevent sending invalid data
         }
@@ -791,14 +766,18 @@ class GrpcClient {
 
       rpc.write(parsedBody, (error) => {
         if (error) {
-          this.eventCallback('grpc:error', requestId, collectionUid, { error });
+          this.eventCallback('grpc:error', requestId, collectionUid, { error: serializeGrpcError(error) });
         }
       });
     }
   }
 
   /**
-   * Load methods from server reflection
+   * Load methods from server reflection.
+   *
+   * A failure is reported to the caller alone, never as a `grpc:error` event: reflection is
+   * discovery, not a call, so it has no response of its own to write over the one the request
+   * pane is showing.
    */
   async loadMethodsFromReflection({
     request,
@@ -809,7 +788,6 @@ class GrpcClient {
     passphrase,
     pfx,
     verifyOptions,
-    sendEvent,
     channelOptions = {},
     proxyConfig
   }) {
@@ -873,7 +851,6 @@ class GrpcClient {
       return methodsWithType;
     } catch (error) {
       console.error('Error in gRPC reflection:', error);
-      sendEvent('grpc:error', request.uid, collectionUid, { error });
       throw error;
     } finally {
       this.#closeReflectionClient(reflectionClient);

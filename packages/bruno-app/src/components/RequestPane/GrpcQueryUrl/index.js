@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { requestUrlChanged, updateRequestMethod, updateRequestProtoPath } from 'providers/ReduxStore/slices/collections';
+import { grpcReflectionError, requestUrlChanged, updateRequestMethod, updateRequestProtoPath } from 'providers/ReduxStore/slices/collections';
 import { saveRequest, generateGrpcurlCommand } from 'providers/ReduxStore/slices/collections/actions';
 import { useTheme } from 'providers/Theme';
 import SingleLineEditor from 'components/SingleLineEditor/index';
@@ -110,9 +110,19 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     });
   };
 
+  const reportReflectionError = (message) => {
+    dispatch(grpcReflectionError({
+      itemUid: item.uid,
+      collectionUid: collection.uid,
+      error: message
+    }));
+  };
+
   const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, invalidUrl }) => {
     if (error) {
       toast.error(invalidUrl ? error.message : `Failed to load gRPC methods: ${error.message || 'Unknown error'}`);
+      // The toast is gone in seconds; the response pane is where the reason stays readable
+      reportReflectionError(error.message);
 
       if (resolvedUrl !== loadedMethodsUrlRef.current) {
         setLoadedMethods([]);
@@ -120,6 +130,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
       return;
     }
 
+    reportReflectionError(null);
     setLoadedMethods(methods, resolvedUrl);
     setProtoFilePath('');
     setIsReflectionMode(true);
@@ -190,7 +201,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
 
     if (error) {
       console.error('Failed to load gRPC methods:', error);
-      toast.error('Failed to load gRPC methods');
+      toast.error(`Failed to load gRPC methods: ${error.message || 'Unknown error'}`);
       setLoadedMethods([]);
       return;
     }
