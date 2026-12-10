@@ -5,6 +5,7 @@ import {
   IconBox,
   IconChevronDown,
   IconRun,
+  IconGauge,
   IconSettings,
   IconDots,
   IconEdit,
@@ -31,6 +32,7 @@ import { showInFolder } from 'providers/ReduxStore/slices/collections/actions';
 import { toggleCollectionFileMode } from 'providers/ReduxStore/slices/collections';
 import { toggleAiSidebar } from 'providers/ReduxStore/slices/chat';
 import { showAiSidebar, toggleVariablesSidebar } from 'providers/ReduxStore/slices/app';
+import { selectLoadTest } from 'providers/ReduxStore/slices/load-tests';
 import { showMigrateToYmlModal } from 'providers/ReduxStore/slices/collection-migration';
 import { findItemInCollection, findItemInCollectionByPathname } from 'utils/collections';
 import get from 'lodash/get';
@@ -208,6 +210,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
 
   const collectionUpdates = useSelector((state) => state.openapiSync?.collectionUpdates || {});
   const { theme } = useTheme();
+  const loadTestStatus = useSelector(selectLoadTest(collection?.uid))?.status;
 
   if (!collection) {
     return null;
@@ -271,6 +274,18 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
         uid: uuid(),
         collectionUid: collection.uid,
         type: 'collection-runner'
+      })
+    );
+  };
+
+  const isLoadTestRunning = loadTestStatus === 'starting' || loadTestStatus === 'running' || loadTestStatus === 'stopping';
+
+  const handleLoadTest = () => {
+    dispatch(
+      addTab({
+        uid: uuid(),
+        collectionUid: collection.uid,
+        type: 'collection-load-test'
       })
     );
   };
@@ -779,6 +794,18 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
               <ToolHint text="Runner" toolhintId="RunnerToolhintId" place="bottom">
                 <ActionIcon onClick={handleRun} aria-label="Runner" size="sm" data-testid="runner">
                   <IconRun size={16} strokeWidth={1.5} />
+                </ActionIcon>
+              </ToolHint>
+              <ToolHint text={isLoadTestRunning ? 'Load Test (running)' : 'Load Test (beta)'} toolhintId="LoadTestToolhintId" place="bottom">
+                <ActionIcon onClick={handleLoadTest} aria-label="Load Test" size="sm" className="relative" data-testid="load-test-open">
+                  <IconGauge size={16} strokeWidth={1.5} />
+                  {isLoadTestRunning && (
+                    <span
+                      className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: theme.status.success.text }}
+                      data-testid="load-test-running-indicator"
+                    />
+                  )}
                 </ActionIcon>
               </ToolHint>
               {/* JS Sandbox Mode - always visible */}

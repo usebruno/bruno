@@ -44,6 +44,7 @@ if (isBenchmarkEnabled()) {
 const menuTemplate = require('./app/menu-template');
 const { openCollectionFromRecentMenu, setRecentCollectionsWindow } = require('./app/recent-collections');
 const registerNetworkIpc = require('./ipc/network');
+const { registerLoadTestIpc } = require('./ipc/load-test');
 const registerCollectionsIpc = require('./ipc/collection');
 const { registerCollectionSearchIpc } = require('./ipc/collection-search');
 const { registerCollectionScanIpc, stopCollectionScan } = require('./ipc/collection-scan');
@@ -555,6 +556,7 @@ app.on('ready', async () => {
 
   // register all ipc handlers
   registerNetworkIpc(mainWindow);
+  registerLoadTestIpc(mainWindow);
   registerGlobalEnvironmentsIpc(mainWindow, globalEnvironmentsManager);
   registerCollectionsIpc(mainWindow, collectionWatcher);
   registerYmlMigrationIpc(mainWindow, collectionWatcher);

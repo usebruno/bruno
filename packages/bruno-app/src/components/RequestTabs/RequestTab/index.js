@@ -209,6 +209,7 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
     'collection-settings',
     'folder-settings',
     'collection-runner',
+    'collection-load-test',
     'environment-settings',
     'global-environment-settings',
     'preferences',

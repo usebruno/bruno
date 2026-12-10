@@ -15,6 +15,7 @@ import QueryUrl from 'components/RequestPane/QueryUrl/index';
 import GrpcQueryUrl from 'components/RequestPane/GrpcQueryUrl/index';
 import NetworkError from 'components/ResponsePane/NetworkError';
 import RunnerResults from 'components/RunnerResults';
+import LoadTest from 'components/LoadTest';
 import CollectionSettings from 'components/CollectionSettings';
 import StartPage from 'components/StartPage';
 import { DocExplorer } from '@usebruno/graphql-docs';
@@ -524,6 +525,10 @@ const RequestTabPanel = () => {
         <RunnerResults collection={collection} />
       </ScopedPersistenceProvider>
     );
+  }
+
+  if (focusedTab.type === 'collection-load-test') {
+    return <LoadTest collection={collection} />;
   }
 
   if (focusedTab.type === 'collection-settings') {

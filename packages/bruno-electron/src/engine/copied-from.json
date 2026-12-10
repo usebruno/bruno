@@ -1,0 +1,63 @@
+{
+  "comment": "Files copied into the request engine. Compare a copy with its original: git diff --no-index <source> <copy>",
+  "copies": [
+    {
+      "copy": "collection-utils.js",
+      "source": "../utils/collection.js",
+      "commit": "e75226119",
+      "sourceSha256": "04004d95cf46f000e5650bac0ac662da1a05bd58d4a6815821d3a8b37e45e8ea"
+    },
+    {
+      "copy": "prepare-request.js",
+      "source": "../ipc/network/prepare-request.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "caba3a4c3e7e83f50ff402f8ec65bf61134d3aa652fb6ebecea4693bba71efc3"
+    },
+    {
+      "copy": "axios-instance.js",
+      "source": "../ipc/network/axios-instance.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "da15129cf9c239e9d73ca7e9ca11e1207c7ca8eadbc0d898fa3489f324ef3529"
+    },
+    {
+      "copy": "cert-utils.js",
+      "source": "../ipc/network/cert-utils.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "31fc6eb23f0223b80dae9d160610fb7b761d6fdd4b6c9a1411fe59a71eaacd32"
+    },
+    {
+      "copy": "proxy-util.js",
+      "source": "../utils/proxy-util.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "78738127c7315656c8b035cb8a2518f81028c20b2c436c29894dd27da82789df"
+    },
+    {
+      "copy": "index.js",
+      "source": "../ipc/network/index.js",
+      "commit": "e75226119",
+      "kind": "port",
+      "sourceSha256": "a63d601fe5ce85a854b6cf162fdf29863c2ce84c97bf991be0c423e504745964",
+      "note": "index.js re-implements the HTTP part of runRequest, configureRequest and runPreRequest as engine stages; it is not a line-for-line copy."
+    },
+    {
+      "copy": "quickjs/index.js",
+      "source": "../../../bruno-js/src/sandbox/quickjs/index.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "9932ad923af6da62e10b9a511689c7971a3e20810fbc850e126f1c18d220dbda"
+    },
+    {
+      "copy": "quickjs/test-shim.js",
+      "source": "../../../bruno-js/src/sandbox/quickjs/shims/test.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "9f0f292274e0b59483ecbd2747da21acc1d1543d2dbbcb932326c38ef0d1b6ee"
+    },
+    {
+      "copy": "quickjs/libs/*.js",
+      "source": "../../../bruno-js/src/sandbox/bundle-libraries.js",
+      "commit": "4951ddb88",
+      "kind": "port",
+      "sourceSha256": "6fca2b6188f61528440da9ac4497c54b7a687892503a13869467391f707ef31c",
+      "note": "Per-library bundles built by quickjs/build-libs.js from the same libraries; rebuild them when the library list or versions change."
+    }
+  ]
+}

@@ -37,7 +37,8 @@ const NON_REPLACEABLE_SINGLETON_TAB_TYPES = new Set([
 const IGNORED_TAB_TYPES = new Set([
   'v4-migration',
   'changelog',
-  'variables'
+  'variables',
+  'collection-load-test'
 ]);
 
 export const WORKSPACE_TAB_UID_SUFFIX_BY_TYPE = {

@@ -70,6 +70,9 @@ skills-lock.json
 e2e/tests/benchmarks/results/
 /benchmark-report/
 
+# Load-test demo server and collection (local only)
+/load-test-collection/
+
 # Development plan files
 CLAUDE.local.md
 AGENTS.md

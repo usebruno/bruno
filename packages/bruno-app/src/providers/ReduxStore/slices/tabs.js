@@ -90,6 +90,7 @@ export const tabsSlice = createSlice({
 
       const nonReplaceableTabTypes = [
         'collection-runner',
+        'collection-load-test',
         'environment-settings',
         'global-environment-settings',
         'preferences',

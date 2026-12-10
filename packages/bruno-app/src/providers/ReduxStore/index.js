@@ -15,6 +15,7 @@ import mockServerReducer from './slices/mock-server/index';
 import openCollectionModalReducer from './slices/open-collection-modal';
 import chatReducer from './slices/chat';
 import collectionMigrationReducer from './slices/collection-migration';
+import loadTestsReducer, { listenForLoadTestEvents } from './slices/load-tests';
 import { draftDetectMiddleware } from './middlewares/draft/middleware';
 import { autosaveMiddleware } from './middlewares/autosave/middleware';
 import { snapshotMiddleware } from './middlewares/snapshot/middleware';
@@ -44,12 +45,15 @@ export const store = configureStore({
     openCollectionModal: openCollectionModalReducer,
     mockServer: mockServerReducer,
     chat: chatReducer,
-    collectionMigration: collectionMigrationReducer
+    collectionMigration: collectionMigrationReducer,
+    loadTests: loadTestsReducer
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware()
       .prepend(...(__BRUNO_BENCHMARK__ ? [benchmarkMiddleware] : []))
       .concat(middleware)
 });
+
+listenForLoadTestEvents(store);
 
 export default store;
