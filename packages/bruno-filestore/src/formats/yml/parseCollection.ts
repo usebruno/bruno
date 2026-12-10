@@ -140,14 +140,16 @@ const parseCollection = (ymlString: string): ParsedCollection => {
     }
 
     // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
-    const requestSettings = (oc.request as any)?.settings;
+    const requestSettings = oc.request?.settings;
     const isHttpVersionOverride = (version: unknown): version is string => typeof version === 'string' && version !== '' && version !== 'inherit';
     const brunoRequestSettings: Record<string, { httpVersion: string }> = {};
-    if (isHttpVersionOverride(requestSettings?.http?.httpVersion)) {
-      brunoRequestSettings.http = { httpVersion: requestSettings.http.httpVersion };
+    const httpVersion = requestSettings?.http?.httpVersion;
+    if (isHttpVersionOverride(httpVersion)) {
+      brunoRequestSettings.http = { httpVersion };
     }
-    if (isHttpVersionOverride(requestSettings?.graphql?.httpVersion)) {
-      brunoRequestSettings.graphql = { httpVersion: requestSettings.graphql.httpVersion };
+    const graphqlHttpVersion = requestSettings?.graphql?.httpVersion;
+    if (isHttpVersionOverride(graphqlHttpVersion)) {
+      brunoRequestSettings.graphql = { httpVersion: graphqlHttpVersion };
     }
     if (Object.keys(brunoRequestSettings).length) {
       brunoConfig.requestSettings = brunoRequestSettings;

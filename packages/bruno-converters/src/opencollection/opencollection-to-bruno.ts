@@ -1,6 +1,6 @@
 import { OpenCollection } from "@opencollection/types";
 import { normalizeOpenApiSyncConfigs } from "@usebruno/common";
-import { BrunoCollection, BrunoCollectionRoot, BrunoConfig, BrunoPresets, PemCertificate, Pkcs12Certificate } from "./types";
+import { BrunoCollection, BrunoCollectionRoot, BrunoConfig, BrunoPresets, HttpVersionSetting, PemCertificate, Pkcs12Certificate } from "./types";
 import { fromOpenCollectionActions, fromOpenCollectionAuth, fromOpenCollectionHeaders, fromOpenCollectionScripts, fromOpenCollectionVariables } from "./common";
 import { uuid } from "../common";
 import { fromOpenCollectionItems } from "./items";
@@ -54,8 +54,8 @@ const fromOpenCollectionConfig = (oc: OpenCollection): BrunoConfig => {
   }
 
   // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
-  const requestSettings = (oc.request as any)?.settings;
-  const isHttpVersionOverride = (version: unknown): version is string => typeof version === 'string' && version !== '' && version !== 'inherit';
+  const requestSettings = oc.request?.settings;
+  const isHttpVersionOverride = (version: unknown): version is HttpVersionSetting => typeof version === 'string' && version !== '' && version !== 'inherit';
   const brunoRequestSettings: NonNullable<BrunoConfig['requestSettings']> = {};
   const httpVersion = requestSettings?.http?.httpVersion;
   if (isHttpVersionOverride(httpVersion)) {

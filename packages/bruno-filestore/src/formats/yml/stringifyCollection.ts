@@ -13,6 +13,7 @@ import { toOpenCollectionVariables } from './common/variables';
 import { toOpenCollectionActions } from './common/actions';
 import { toOpenCollectionScripts } from './common/scripts';
 import type { Auth } from '@opencollection/types/common/auth';
+import type { RequestSettings } from '@opencollection/types/common/request-defaults';
 import { HTTP_SCRIPT_KEYS } from '@usebruno/common';
 
 const hasCollectionConfig = (brunoConfig: any): boolean => {
@@ -221,7 +222,7 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
       }
 
       // settings: http version per request type. a slot is only written when set (unset = Inherit)
-      const settings: Record<string, { httpVersion: string }> = {};
+      const settings: RequestSettings = {};
       if (httpVersion) {
         settings.http = { httpVersion };
       }
@@ -229,7 +230,7 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
         settings.graphql = { httpVersion: graphqlHttpVersion };
       }
       if (Object.keys(settings).length) {
-        (oc.request as any).settings = settings;
+        oc.request.settings = settings;
       }
     }
 

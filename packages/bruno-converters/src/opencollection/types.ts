@@ -1,4 +1,5 @@
 // OpenCollection types - main module
+import type { HttpRequestSettings } from '@opencollection/types/requests/http';
 export type { OpenCollection, Extensions } from '@opencollection/types';
 
 // OpenCollection collection/item types
@@ -174,6 +175,9 @@ export interface BrunoPresets {
   defaultEnvironment?: string;
 }
 
+// an explicit http version; bruno.json leaves the slot out for Inherit
+export type HttpVersionSetting = Exclude<HttpRequestSettings['httpVersion'], 'inherit' | undefined>;
+
 export interface BrunoConfig {
   version?: string;
   // present only for OpenCollection (yml) collections; its presence marks the format.
@@ -184,8 +188,8 @@ export interface BrunoConfig {
   presets?: BrunoPresets;
   // collection-level HTTP version per request type; same shape as OpenCollection request.settings
   requestSettings?: {
-    http?: { httpVersion?: string };
-    graphql?: { httpVersion?: string };
+    http?: { httpVersion?: HttpVersionSetting };
+    graphql?: { httpVersion?: HttpVersionSetting };
   };
   protobuf?: {
     protoFiles?: { path: string }[];

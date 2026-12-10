@@ -39,9 +39,19 @@ describe('HTTP version preference', () => {
     expect(getPreferences().request.httpVersion).toBe('http3');
   });
 
-  // The Preferences UI shows an unknown value as Auto, so requests must use Auto too.
-  it('uses Auto for requests when the stored HTTP version is unknown', () => {
+  // The Preferences UI shows an unknown value as HTTP/1.1, so requests must use HTTP/1.1 too.
+  it('uses HTTP/1.1 for requests when the stored HTTP version is unknown', () => {
     mockStoreData['preferences'] = { request: { httpVersion: 'http3' } };
+    expect(preferencesUtil.getHttpVersion()).toBe('http1');
+  });
+
+  it('uses HTTP/1.1 when no HTTP version is saved', () => {
+    mockStoreData['preferences'] = { request: {} };
+    expect(preferencesUtil.getHttpVersion()).toBe('http1');
+  });
+
+  it('keeps a saved Auto choice', () => {
+    mockStoreData['preferences'] = { request: { httpVersion: 'auto' } };
     expect(preferencesUtil.getHttpVersion()).toBe('auto');
   });
 

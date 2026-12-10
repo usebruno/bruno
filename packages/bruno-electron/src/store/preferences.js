@@ -16,7 +16,7 @@ const MAX_SEARCH_FOLDERS = 200;
 const defaultPreferences = {
   request: {
     sslVerification: true,
-    httpVersion: HttpVersionMode.Auto,
+    httpVersion: HttpVersionMode.Http1,
     customCaCertificate: {
       enabled: false,
       filePath: null
@@ -446,10 +446,10 @@ const savePreferences = async (newPreferences) => {
 };
 
 const preferencesUtil = {
-  // An unknown stored value (e.g. from a newer version) is used as Auto, which is also what the Preferences UI shows.
+  // An unknown stored value (e.g. from a newer version) is used as HTTP/1.1, which is also what the Preferences UI shows.
   getHttpVersion: () => {
     const httpVersion = get(getPreferences(), 'request.httpVersion');
-    return isHttpVersionMode(httpVersion) ? httpVersion : HttpVersionMode.Auto;
+    return isHttpVersionMode(httpVersion) ? httpVersion : HttpVersionMode.Http1;
   },
   shouldVerifyTls: () => {
     return get(getPreferences(), 'request.sslVerification', true);

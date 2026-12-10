@@ -25,7 +25,7 @@ const GraphqlSettings = ({ collection }) => {
 
   // 'inherit' means no graphql override is saved: graphql requests use the app preference.
   const currentGraphqlVersion = get(collection, `${brunoConfigPath}.requestSettings.graphql.httpVersion`, 'inherit');
-  const appHttpVersion = useSelector((state) => get(state.app.preferences, 'request.httpVersion', 'auto'));
+  const appHttpVersion = useSelector((state) => get(state.app.preferences, 'request.httpVersion', 'http1'));
 
   const handleHttpVersionChange = (value) => {
     dispatch(updateCollectionHttpVersion({ collectionUid: collection.uid, httpVersion: value, requestType: 'graphql' }));
