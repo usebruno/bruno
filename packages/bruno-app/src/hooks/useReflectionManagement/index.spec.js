@@ -58,6 +58,10 @@ describe('useReflectionManagement', () => {
     localStorage.clear();
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('dispatches the interpolated URL, not the raw template', async () => {
     const item = makeItem('{{host}}');
     const collection = makeCollection({
@@ -270,7 +274,6 @@ describe('useReflectionManagement', () => {
 
     expect(mockDispatch).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
-    jest.useRealTimers();
   });
 
   it('keys on the un-interpolated string when a variable is missing from scope', async () => {
