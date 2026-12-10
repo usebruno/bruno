@@ -215,16 +215,19 @@ const createSendRequest = (config?: SendRequestConfig, options?: SendRequestOpti
       }
     }
 
-    if (config?.httpVersion && canUseHttp2(config.httpVersion)) {
-      await applyHttp2Transport({ config: normalizedConfig as any, mode: config.httpVersion });
-    }
-
     const axiosInstance = makeAxiosInstance();
     const startedAt = Date.now();
 
+    const send = async () => {
+      if (config?.httpVersion && canUseHttp2(config.httpVersion)) {
+        await applyHttp2Transport({ config: normalizedConfig as any, mode: config.httpVersion });
+      }
+      return axiosInstance(normalizedConfig);
+    };
+
     if (!callback) {
       try {
-        const response = await axiosInstance(normalizedConfig);
+        const response = await send();
         recordEntry(normalizedConfig, response, null, startedAt);
         return response;
       } catch (error: any) {
@@ -234,7 +237,7 @@ const createSendRequest = (config?: SendRequestConfig, options?: SendRequestOpti
     }
 
     try {
-      const response = await axiosInstance(normalizedConfig);
+      const response = await send();
       recordEntry(normalizedConfig, response, null, startedAt);
       try {
         await callback(null, response);

@@ -12,7 +12,8 @@ export const OPEN_COLLECTION_PAGE = {
   CHOOSE_FOLDER: 'choose-folder',
   IMPORT: 'import',
   RECENTS: 'recents',
-  MY_COMPUTER: 'my-computer'
+  MY_COMPUTER: 'my-computer',
+  GIT: 'git'
 };
 
 export const OPEN_COLLECTION_SUB_PAGE = {
