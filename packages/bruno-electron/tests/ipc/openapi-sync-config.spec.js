@@ -73,9 +73,7 @@ describe.each(['bru', 'yml'])('renderer:update-openapi-sync-config (%s collectio
       sourceUrl: SOURCE_URL,
       groupBy: 'tags',
       authPlacement: 'request',
-      requestNameSource: 'summary',
-      autoCheck: true,
-      autoCheckInterval: 5
+      requestNameSource: 'summary'
     }]);
   });
 
@@ -89,22 +87,21 @@ describe.each(['bru', 'yml'])('renderer:update-openapi-sync-config (%s collectio
       autoCheckInterval: 5
     }]);
 
-    await updateSyncConfig(collectionPath, { sourceUrl: SOURCE_URL, autoCheck: false, autoCheckInterval: 10 });
+    await updateSyncConfig(collectionPath, { sourceUrl: SOURCE_URL, specHash: 'next-hash' });
 
     expect(readSyncConfig(collectionPath, format)).toEqual([expect.objectContaining({
       authPlacement: 'collection',
       requestNameSource: 'path',
-      autoCheck: false,
-      autoCheckInterval: 10
+      specHash: 'next-hash'
     })]);
   });
 
   it('saves other settings when the saved naming and auth placement are not values the sync knows', async () => {
     writeCollection(collectionPath, format, [{ sourceUrl: SOURCE_URL, authPlacement: 'Collection', requestNameSource: 'title' }]);
 
-    await updateSyncConfig(collectionPath, { sourceUrl: SOURCE_URL, autoCheck: false, autoCheckInterval: 10 });
+    await updateSyncConfig(collectionPath, { sourceUrl: SOURCE_URL, specHash: 'next-hash' });
 
-    expect(readSyncConfig(collectionPath, format)).toEqual([expect.objectContaining({ autoCheck: false, autoCheckInterval: 10 })]);
+    expect(readSyncConfig(collectionPath, format)).toEqual([expect.objectContaining({ specHash: 'next-hash' })]);
   });
 
   it.each([

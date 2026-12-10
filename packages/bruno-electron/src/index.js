@@ -56,10 +56,12 @@ const registerWorkspaceIpc = require('./ipc/workspace');
 const registerApiSpecIpc = require('./ipc/apiSpec');
 const registerGitIpc = require('./ipc/git');
 const registerOpenAPISyncIpc = require('./ipc/openapi-sync');
+const { registerOpenApiSyncSourcesIpc } = require('./ipc/openapi-sync-sources');
 const registerMockServerIpc = require('./ipc/mock-server');
 const registerAiIpc = require('./ipc/ai');
 const registerAiAutocompleteIpc = require('./ipc/ai/autocomplete');
 const { registerMountIpc, pruneMissingCollectionIndexes } = require('./ipc/mount');
+const { forgetMissingCollections } = require('./services/openapi-sync-sources');
 const { registerSearchIpc } = require('./ipc/search');
 const { registerSqliteIpc } = require('./ipc/sqlite');
 const sqliteService = require('./services/sqlite');
@@ -567,6 +569,7 @@ app.on('ready', async () => {
   registerSystemMonitorIpc(mainWindow, systemMonitor);
   registerGitIpc(mainWindow);
   registerOpenAPISyncIpc(mainWindow);
+  registerOpenApiSyncSourcesIpc();
   registerMockServerIpc(mainWindow);
   registerAiIpc(mainWindow);
   registerAiAutocompleteIpc(mainWindow);
@@ -575,6 +578,7 @@ app.on('ready', async () => {
   sqliteService.openDatabase();
   runnerExchanges.clearAll().catch((err) => console.warn('[runner] failed to clear stored responses', err));
   pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
+  forgetMissingCollections().catch((err) => console.warn('[openapi-sync] failed to prune approvals of missing collections', err));
   registerSqliteIpc(mainWindow);
   try {
     sqliteService.transaction(() => singleRequestEntries.resetSession());
