@@ -21,7 +21,7 @@ import { useImportHandoff } from '../ImportHandoff/context';
 import ModalMenu from '../../sidebar/ModalMenu';
 import Note from '../Note';
 import PageHeader from '../PageHeader';
-import { tildify } from '../../utils/collection-location';
+import { tildify } from 'utils/common/home-path';
 import { focusNextTabbable, focusWhenFocusIsLost, getTabbableElements } from '../../utils/focus';
 import { isDraggingFiles, readDroppedItems } from '../../utils/dropped-items';
 import StyledWrapper from './StyledWrapper';
