@@ -6,9 +6,4 @@ info:
 graphql:
   method: POST
   url: https://example.com/graphql
-  body:
-    query: |-
-
-    variables: |-
-      {}
   auth: inherit

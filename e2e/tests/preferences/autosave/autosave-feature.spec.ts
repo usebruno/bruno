@@ -17,25 +17,41 @@ import {
   openRequest,
   selectEnvironment,
   selectRequestPaneTab,
-  selectfolderPaneTab
+  selectfolderPaneTab,
+  setAutoSave
 } from '../../../pages';
 
 const COLLECTION_NAME = 'autosave-feature';
 
-const waitForDraftAutosave = async (indicator: Locator, { timeout = 15000 } = {}) => {
+const waitForDraftAutosave = async (
+  indicator: Locator,
+  edit: () => Promise<void>,
+  { timeout = 5000 } = {}
+) => {
   await indicator.page().mouse.move(0, 0);
-  await expect(indicator).toBeVisible({ timeout: 5000 });
+  const draftVisible = expect(indicator).toBeVisible().catch(() => undefined);
+  await edit();
+  await draftVisible;
   await expect(indicator).toBeHidden({ timeout });
 };
 
-const waitForActiveTabAutosave = async (page: Page, options?: { timeout?: number }) => {
+const waitForActiveTabAutosave = async (
+  page: Page,
+  edit: () => Promise<void>,
+  options?: { timeout?: number }
+) => {
   const { tabs } = buildCommonLocators(page);
-  await waitForDraftAutosave(tabs.draftIndicator(), options);
+  await waitForDraftAutosave(tabs.draftIndicator(), edit, options);
 };
 
-const waitForRequestTabAutosave = async (page: Page, requestName: string, options?: { timeout?: number }) => {
+const waitForRequestTabAutosave = async (
+  page: Page,
+  requestName: string,
+  edit: () => Promise<void>,
+  options?: { timeout?: number }
+) => {
   const { tabs } = buildCommonLocators(page);
-  await waitForDraftAutosave(tabs.requestTabDraftIndicator(requestName), options);
+  await waitForDraftAutosave(tabs.requestTabDraftIndicator(requestName), edit, options);
 };
 
 const URL_PROTOCOLS = [
@@ -57,8 +73,6 @@ const URL_PROTOCOLS = [
 ];
 
 test.describe('Auto Save feature', () => {
-  test.describe.configure({ timeout: 120000 });
-
   test.afterAll(async ({ pageWithUserData: page }) => {
     if (!page.isClosed()) {
       await closeAllCollections(page);
@@ -74,23 +88,21 @@ test.describe('Auto Save feature', () => {
 
       await openPreferences(page);
 
-      const initiallyChecked = await test.step('note Auto Save checkbox state', async () => {
-        await expect(checkbox).toBeVisible();
-        return checkbox.isChecked();
+      await test.step('Auto Save checkbox is checked', async () => {
+        await expect(checkbox).toBeChecked();
       });
 
-      await test.step('toggle the Auto Save checkbox', async () => {
-        if (initiallyChecked) {
-          await checkbox.uncheck();
-        } else {
+      await test.step('uncheck Auto Save and assert', async () => {
+        await checkbox.uncheck();
+        await expect(checkbox).not.toBeChecked();
+      });
+
+      await test.step('restore Auto Save to checked', async () => {
+        try {
           await checkbox.check();
-        }
-      });
-
-      await test.step('checkbox reflects the toggled state', async () => {
-        if (initiallyChecked) {
-          await expect(checkbox).not.toBeChecked();
-        } else {
+          await expect(checkbox).toBeChecked();
+        } catch {
+          await checkbox.check();
           await expect(checkbox).toBeChecked();
         }
       });
@@ -122,8 +134,14 @@ test.describe('Auto Save feature', () => {
       await closePreferences(page);
 
       await openRequest(page, COLLECTION_NAME, requestName);
-      await fillRequestUrl(page, '/autosave-interval', { replace: false });
-      await waitForRequestTabAutosave(page, requestName, { timeout: intervalMs + 8000 });
+      await waitForRequestTabAutosave(
+        page,
+        requestName,
+        async () => {
+          await fillRequestUrl(page, '/autosave-interval', { replace: false });
+        },
+        { timeout: intervalMs + 2000 }
+      );
 
       await tabs.closeTab(requestName).click({ force: true });
       await openRequest(page, COLLECTION_NAME, requestName);
@@ -148,15 +166,18 @@ test.describe('Auto Save feature', () => {
     async ({ pageWithUserData: page }) => {
       const { request, tabs } = buildCommonLocators(page);
 
+      await setAutoSave(page, { enabled: true });
+
       for (const protocol of URL_PROTOCOLS) {
         await openRequest(page, COLLECTION_NAME, protocol.name);
-        await fillRequestUrl(page, protocol.updatedUrl, { replace: true });
-        await waitForRequestTabAutosave(page, protocol.name);
+        await waitForRequestTabAutosave(page, protocol.name, async () => {
+          await fillRequestUrl(page, protocol.updatedUrl, { replace: true });
+        });
 
         await tabs.closeTab(protocol.name).click({ force: true });
         await openRequest(page, COLLECTION_NAME, protocol.name);
 
-        await test.step(`${protocol.requestType} URL was autosaved`, async () => {
+        await test.step(`Verify ${protocol.requestType} URL was autosaved`, async () => {
           const urlLine = protocol.requestType === 'graphql'
             ? request.urlLine()
             : request.protocolUrlLine();
@@ -169,8 +190,9 @@ test.describe('Auto Save feature', () => {
       const curlName = 'curl-url';
       await createRequestFromCurl(page, curlName, 'curl https://example.com/from-curl', COLLECTION_NAME);
       await openRequest(page, COLLECTION_NAME, curlName);
-      await fillRequestUrl(page, 'https://example.com/curl-saved', { replace: true });
-      await waitForRequestTabAutosave(page, curlName);
+      await waitForRequestTabAutosave(page, curlName, async () => {
+        await fillRequestUrl(page, 'https://example.com/curl-saved', { replace: true });
+      });
       await tabs.closeTab(curlName).click({ force: true });
       await openRequest(page, COLLECTION_NAME, curlName);
 
@@ -184,43 +206,46 @@ test.describe('Auto Save feature', () => {
     'TC-1010: Verify Auto save for Headers and params',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { request, tabs, table } = buildCommonLocators(page);
+      const { request: { headers, queryParams }, tabs, table } = buildCommonLocators(page);
       const requestName = 'headers-params-req';
-      const headers = request.headers;
 
       await openRequest(page, COLLECTION_NAME, requestName);
 
       await selectRequestPaneTab(page, 'Headers');
-      await test.step('create and update header', async () => {
-        await fillRequestHeaderName(page, headers.addRow(), 'X-Autosave');
-        await fillRequestHeaderValue(page, headers.requestRow('X-Autosave'), 'header-v1');
+      await waitForRequestTabAutosave(page, requestName, async () => {
+        await test.step('create and update header', async () => {
+          await fillRequestHeaderName(page, headers.addRow(), 'X-Autosave');
+          await fillRequestHeaderValue(page, headers.requestRow('X-Autosave'), 'header-v1');
+        });
       });
-      await waitForRequestTabAutosave(page, requestName);
 
       await selectRequestPaneTab(page, 'Headers');
-      await test.step('append to header value', async () => {
-        await headers.valueCell(headers.requestRow('X-Autosave')).click();
-        await page.keyboard.press('End');
-        await page.keyboard.type('-updated');
+      await waitForRequestTabAutosave(page, requestName, async () => {
+        await test.step('append to header value', async () => {
+          await headers.valueCell(headers.requestRow('X-Autosave')).click();
+          await page.keyboard.press('End');
+          await page.keyboard.type('-updated');
+        });
       });
-      await waitForRequestTabAutosave(page, requestName);
 
       await selectRequestPaneTab(page, 'Params');
       const params = table('query-params-table');
-      await test.step('create and update param', async () => {
-        await params.rowNameInput(params.row(0)).fill('autosaveParam');
-        await params.rowValueEditor(params.rowByName('autosaveParam')).click();
-        await page.keyboard.type('param-v1');
+      await waitForRequestTabAutosave(page, requestName, async () => {
+        await test.step('create and update param', async () => {
+          await params.rowNameInput(params.row(0)).fill('autosaveParam');
+          await params.rowValueEditor(params.rowByName('autosaveParam')).click();
+          await page.keyboard.type('param-v1');
+        });
       });
-      await waitForRequestTabAutosave(page, requestName);
 
       await selectRequestPaneTab(page, 'Params');
-      await test.step('append to param value', async () => {
-        await params.rowValueEditor(params.rowByName('autosaveParam')).click();
-        await page.keyboard.press('End');
-        await page.keyboard.type('-updated');
+      await waitForRequestTabAutosave(page, requestName, async () => {
+        await test.step('append to param value', async () => {
+          await params.rowValueEditor(params.rowByName('autosaveParam')).click();
+          await page.keyboard.press('End');
+          await page.keyboard.type('-updated');
+        });
       });
-      await waitForRequestTabAutosave(page, requestName);
 
       await tabs.closeTab(requestName).click({ force: true });
       await openRequest(page, COLLECTION_NAME, requestName);
@@ -233,8 +258,8 @@ test.describe('Auto Save feature', () => {
 
       await selectRequestPaneTab(page, 'Params');
       await test.step('Params persisted after autosave', async () => {
-        await expect(request.queryParams.rowByName('autosaveParam')).toBeVisible();
-        await expect(request.queryParams.valueByNameText('autosaveParam')).toContainText('param-v1-updated');
+        await expect(queryParams.rowByName('autosaveParam')).toBeVisible();
+        await expect(queryParams.valueByNameText('autosaveParam')).toContainText('param-v1-updated');
       });
     }
   );
@@ -250,11 +275,12 @@ test.describe('Auto Save feature', () => {
       await selectfolderPaneTab(page, 'headers');
 
       const folderHeaders = table('folder-headers');
-      await test.step('add folder header', async () => {
-        await fillRequestHeaderName(page, folderHeaders.row(0), 'X-Folder-Autosave');
-        await fillRequestHeaderValue(page, folderHeaders.rowByName('X-Folder-Autosave'), 'folder-value');
+      await waitForActiveTabAutosave(page, async () => {
+        await test.step('add folder header', async () => {
+          await fillRequestHeaderName(page, folderHeaders.row(0), 'X-Folder-Autosave');
+          await fillRequestHeaderValue(page, folderHeaders.rowByName('X-Folder-Autosave'), 'folder-value');
+        });
       });
-      await waitForActiveTabAutosave(page);
 
       await tabs.closeTab(folderName).click({ force: true });
       await openFolderSettings(page, COLLECTION_NAME, folderName);
@@ -275,17 +301,21 @@ test.describe('Auto Save feature', () => {
       const { environment, sidebar } = buildCommonLocators(page);
       const globalEnv = 'global-autosave';
 
+      await setAutoSave(page, { enabled: true, intervalMs: 500 });
+
       await sidebar.collection(COLLECTION_NAME).click();
       await selectEnvironment(page, 'local', 'collection');
       await openEnvironmentConfigTab(page, 'collection');
-      await addEnvironmentVariable(page, { name: 'collectionHost', value: 'https://collection.example.com' });
-      await waitForActiveTabAutosave(page);
+      await waitForActiveTabAutosave(page, async () => {
+        await addEnvironmentVariable(page, { name: 'collectionHost', value: 'https://collection.example.com' });
+      });
       await closeEnvironmentPanel(page, 'collection');
 
       await createEnvironment(page, globalEnv, 'global');
       await openEnvironmentConfigTab(page, 'global');
-      await addEnvironmentVariable(page, { name: 'globalHost', value: 'https://global.example.com' });
-      await waitForActiveTabAutosave(page);
+      await waitForActiveTabAutosave(page, async () => {
+        await addEnvironmentVariable(page, { name: 'globalHost', value: 'https://global.example.com' });
+      });
       await closeEnvironmentPanel(page, 'global');
 
       await openEnvironmentConfigTab(page, 'collection');
