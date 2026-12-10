@@ -7,7 +7,9 @@ const { ALL_INTERFACES_HOSTS, LOCALHOST_IPV4 } = require('./constants');
 
 const PROBE_TIMEOUT_MS = 250;
 
-const getRunStateDir = () => path.join(os.homedir(), '.bruno', 'mock-servers');
+const getHomeDir = () => (process.platform === 'linux' && process.env.SNAP_REAL_HOME) || os.homedir();
+
+const getRunStateDir = () => path.join(getHomeDir(), '.bruno', 'mock-servers');
 
 const realpathOrNull = (target) => {
   try {
