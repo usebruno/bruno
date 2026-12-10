@@ -1,16 +1,21 @@
-import { test, expect, waitForReadyPage, type ToastLog } from '../../../playwright';
-import { buildGrpcCommonLocators, openCollection, typeGrpcUrl } from '../../../pages';
+import { test, expect, waitForReadyPage } from '../../../playwright';
+import { buildGrpcCommonLocators, typeGrpcUrl } from '../../../pages';
+import {
+  LOADED_FROM_REFLECTION,
+  NO_ENDPOINT,
+  REFLECTION_DEBOUNCE_MS,
+  REFLECTION_TIMEOUT_MS,
+  SERVED_URL,
+  UNSERVED_URL,
+  openBlankGrpcRequest,
+  reflectionToasts
+} from './helpers';
 
-const COLLECTION_NAME = 'GrpcUrlTyping';
-const SERVED_URL = 'grpc://localhost:50051';
-const UNSERVED_URL = 'grpc://localhost:50052';
-const WHITESPACE_URL = '   ';
-const REFLECTION_DEBOUNCE_MS = 3000;
-const REFLECTION_TIMEOUT_MS = REFLECTION_DEBOUNCE_MS + 30000;
-const LOADED_FROM_REFLECTION = /^Loaded \d+ gRPC methods from reflection$/;
-
-const reflectionToasts = async (toasts: ToastLog) =>
-  (await toasts.messages()).filter((message) => /gRPC methods/.test(message));
+const WHITESPACE_ONLY = '   ';
+// A reflection that never fires has nothing to await: outlast the debounce, then look.
+const DEBOUNCE_SETTLE_MS = REFLECTION_DEBOUNCE_MS * 2;
+// Long enough for a queued reflection on an unserved url to have surfaced its failure.
+const UNSERVED_SETTLE_MS = REFLECTION_DEBOUNCE_MS + 10000;
 
 test.describe('grpc reflection on a blank endpoint', () => {
   test.setTimeout(120000);
@@ -20,24 +25,27 @@ test.describe('grpc reflection on a blank endpoint', () => {
     const locators = buildGrpcCommonLocators(page);
     const toasts = await recordToasts(page);
 
-    await test.step('open the request, which starts without a url', async () => {
-      await openCollection(page, COLLECTION_NAME);
-      await locators.sidebar.request('SayHello').click();
-      await expect(locators.tabs.activeRequestTab()).toContainText('SayHello', { timeout: 30000 });
+    await openBlankGrpcRequest(page);
+
+    await test.step('a refresh before anything is typed asks for an endpoint', async () => {
+      await locators.method.refresh().click();
+
+      await expect(locators.toast.byMessage(NO_ENDPOINT).first()).toBeVisible();
+      expect(await reflectionToasts(toasts)).toStrictEqual([]);
     });
 
     await test.step('whitespace alone reflects on nothing', async () => {
-      await typeGrpcUrl(page, WHITESPACE_URL);
-      await page.waitForTimeout(REFLECTION_DEBOUNCE_MS * 2);
+      await typeGrpcUrl(page, WHITESPACE_ONLY);
+      await page.waitForTimeout(DEBOUNCE_SETTLE_MS);
 
       expect(await reflectionToasts(toasts)).toStrictEqual([]);
       await expect(locators.method.dropdown()).toBeHidden();
     });
 
-    await test.step('a refresh with no endpoint asks for one instead of reporting a failure', async () => {
+    await test.step('a refresh with whitespace for an endpoint asks for a real one', async () => {
       await locators.method.refresh().click();
 
-      await expect(locators.toast.byMessage('Please enter a valid gRPC server URL')).toBeVisible();
+      await expect(locators.toast.byMessage(NO_ENDPOINT).first()).toBeVisible();
       expect(await reflectionToasts(toasts)).toStrictEqual([]);
     });
 
@@ -51,7 +59,7 @@ test.describe('grpc reflection on a blank endpoint', () => {
     await test.step('clearing the url drops the reflection its keystrokes queued', async () => {
       await typeGrpcUrl(page, UNSERVED_URL);
       await typeGrpcUrl(page, '');
-      await page.waitForTimeout(REFLECTION_DEBOUNCE_MS + 10000);
+      await page.waitForTimeout(UNSERVED_SETTLE_MS);
 
       expect(await reflectionToasts(toasts)).toStrictEqual([expect.stringMatching(LOADED_FROM_REFLECTION)]);
     });

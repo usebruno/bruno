@@ -21,7 +21,7 @@ export default function useReflectionManagement(item, collection) {
   const [isLoadingMethods, setIsLoadingMethods] = useState(false);
 
   const resolveUrl = (url) => {
-    if (!url || typeof url !== 'string') return null;
+    if (typeof url !== 'string') return null;
     const vars = getAllVariables(collection, item);
     return interpolate(url, vars).trim() || null;
   };
@@ -34,7 +34,7 @@ export default function useReflectionManagement(item, collection) {
    */
   const loadMethodsFromReflection = async (url, isManualRefresh = false) => {
     if (typeof url !== 'string') {
-      return { methods: [], error: new Error('No URL provided'), resolvedUrl: null };
+      return { methods: [], error: new Error('Invalid URL'), resolvedUrl: null };
     }
 
     const resolvedUrl = resolveUrl(url);
