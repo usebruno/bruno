@@ -1,5 +1,5 @@
 import * as platformUtils from 'utils/common/platform';
-import { tildify } from './collection-location';
+import { tildify } from './home-path';
 
 jest.mock('utils/common/platform', () => ({
   ...jest.requireActual('utils/common/platform'),

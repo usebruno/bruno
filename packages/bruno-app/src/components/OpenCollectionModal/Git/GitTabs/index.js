@@ -57,7 +57,7 @@ const GitTabs = ({ tabs, activeId, onSelect, locked }) => {
           id={panelElementId(tab.id)}
           role="tabpanel"
           aria-labelledby={tabElementId(tab.id)}
-          className={classnames('flex flex-col flex-1 min-h-0 overflow-y-auto px-5 pt-4', { hidden: tab.id !== activeId })}
+          className={classnames('git-page-panel flex flex-col flex-1 min-h-0 overflow-y-auto pt-4', { hidden: tab.id !== activeId })}
           inert={tab.id !== activeId}
           data-testid={tab.panelTestId}
         >

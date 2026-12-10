@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { closeOpenCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import GitTabs from './GitTabs';
+import StyledWrapper from './StyledWrapper';
 import { GIT_PAGE_TABS } from './tabs';
 
 const Git = () => {
@@ -31,18 +32,18 @@ const Git = () => {
 
   if (tabs.length === 1) {
     return (
-      <div className="flex flex-col flex-1 min-h-0 px-5">
-        <div className="flex flex-col flex-1 min-h-0 overflow-y-auto" data-testid={tabs[0].panelTestId}>
+      <StyledWrapper className="flex flex-col flex-1 min-h-0">
+        <div className="git-page-panel flex flex-col flex-1 min-h-0 overflow-y-auto" data-testid={tabs[0].panelTestId}>
           {tabs[0].content}
         </div>
-      </div>
+      </StyledWrapper>
     );
   }
 
   return (
-    <div className="flex flex-col flex-1 min-h-0">
+    <StyledWrapper className="flex flex-col flex-1 min-h-0">
       <GitTabs tabs={tabs} activeId={activeId} onSelect={setActiveId} locked={isBusy} />
-    </div>
+    </StyledWrapper>
   );
 };
 

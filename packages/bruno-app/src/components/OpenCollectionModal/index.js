@@ -25,7 +25,7 @@ import ImportHandoff, { useImportHandoff } from './ImportHandoff';
 import PageHeader from './PageHeader';
 import useDialogFocusTrap from './hooks/useDialogFocusTrap';
 import useFileDrop from './hooks/useFileDrop';
-import { tildify } from './utils/collection-location';
+import { tildify } from 'utils/common/home-path';
 import { focusWhenFocusIsLost, getTabbableElements } from './utils/focus';
 import { readDroppedItems } from './utils/dropped-items';
 import ChooseFolder from './ChooseFolder';
