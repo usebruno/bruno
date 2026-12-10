@@ -1,3 +1,5 @@
+import { isLinuxOS, isMacOS } from 'utils/common/platform';
+
 export const KEY_BINDING_SECTIONS = [
   {
     heading: 'Tabs',
@@ -6,6 +8,7 @@ export const KEY_BINDING_SECTIONS = [
       closeAllTabs: { mac: 'command+bind+shift+bind+w', windows: 'ctrl+bind+shift+bind+w', name: 'Close All Tabs' }, // D
       save: { mac: 'command+bind+s', windows: 'ctrl+bind+s', name: 'Save' }, // D
       saveAllTabs: { mac: 'command+bind+shift+bind+s', windows: 'ctrl+bind+shift+bind+s', name: 'Save All Tabs' }, // D
+      saveAllWorkspace: { mac: 'alt+bind+shift+bind+s', windows: 'alt+bind+shift+bind+s', name: 'Save All in Workspace' },
       reopenLastClosedTab: { mac: 'command+bind+shift+bind+t', windows: 'ctrl+bind+shift+bind+t', name: 'Reopen Last Closed Tab' }, // D
       switchToTabAtPosition: { mac: 'command+bind+1+bind+command+bind+8', windows: 'ctrl+bind+1+bind+ctrl+bind+8', name: 'Switch to Tab at Position', readOnly: true, displayValue: { mac: 'command+bind+1 - command+bind+8', windows: 'ctrl+bind+1 - ctrl+bind+8' } }, // D
       switchToLastTab: { mac: 'command+bind+9', windows: 'ctrl+bind+9', name: 'Switch to Last Tab' }, // D
@@ -38,13 +41,21 @@ export const KEY_BINDING_SECTIONS = [
     heading: 'Requests',
     bindings: {
       sendRequest: { mac: 'command+bind+enter', windows: 'ctrl+bind+enter', name: 'Send Request' }, // D
-      changeLayout: { mac: 'command+bind+j', windows: 'ctrl+bind+j', name: 'Change Orientation' } // D
+      changeLayout: { mac: 'command+bind+j', windows: 'ctrl+bind+j', name: 'Change Orientation' }, // D
+      prettify: { mac: 'alt+bind+shift+bind+f', windows: 'alt+bind+shift+bind+f', name: 'Prettify' } // D
+    }
+  },
+  {
+    heading: 'Editor',
+    bindings: {
+      triggerAutocomplete: { mac: 'alt+bind+space', windows: 'ctrl+bind+space', name: 'Trigger Autocomplete' }
     }
   },
   {
     heading: 'Collections & Environment',
     bindings: {
       importCollection: { mac: 'command+bind+o', windows: 'ctrl+bind+o', name: 'Import Collection' }, // D
+      openCollection: { mac: 'command+bind+shift+bind+o', windows: 'ctrl+bind+shift+bind+o', name: 'Open Collection Folder' },
       editEnvironment: { mac: 'command+bind+e', windows: 'ctrl+bind+e', name: 'Edit Environment' }, // D
       newRequest: { mac: 'command+bind+n', windows: 'ctrl+bind+n', name: 'New Request' } // D
     }
@@ -80,6 +91,14 @@ export const KEY_BINDING_SECTIONS = [
 
 export const KEY_BINDING_SEPARATOR = '+bind+';
 
+// Linux has no bindings of its own and shares the 'windows' set.
+export const getKeyBindingOS = () => (isMacOS() ? 'mac' : 'windows');
+
+// Linux is separate for display only: its Meta key is labelled Super, not Win.
+export const getKeyBindingDisplayOS = () => (isLinuxOS() ? 'linux' : getKeyBindingOS());
+
+const BINDING_OS_BY_DISPLAY_OS = { mac: 'mac', windows: 'windows', linux: 'windows' };
+
 export const MODIFIER_SYMBOLS = {
   mac: {
     command: '⌘',
@@ -92,10 +111,32 @@ export const MODIFIER_SYMBOLS = {
     alt: 'Alt',
     shift: 'Shift',
     command: 'Win'
+  },
+  linux: {
+    ctrl: 'Ctrl',
+    alt: 'Alt',
+    shift: 'Shift',
+    command: 'Super'
   }
 };
 
+// Display only; stored bindings keep their own order. macOS follows Apple's HIG;
+// Windows/Linux match Electron's native menus (drawn by Chromium).
+const DISPLAY_MODIFIER_ORDER = {
+  mac: ['ctrl', 'alt', 'shift', 'command'],
+  windows: ['command', 'alt', 'ctrl', 'shift']
+};
+
 export const fromKeysString = (keysStr) => (keysStr ? keysStr.split(KEY_BINDING_SEPARATOR).filter(Boolean) : []);
+
+export const orderKeysForDisplay = (keysArr, os) => {
+  const modifierOrder = DISPLAY_MODIFIER_ORDER[os] || DISPLAY_MODIFIER_ORDER.windows;
+  const rank = (key) => {
+    const index = modifierOrder.indexOf(key);
+    return index === -1 ? modifierOrder.length : index;
+  };
+  return [...keysArr].sort((a, b) => rank(a) - rank(b));
+};
 
 export const formatSingleKeyForDisplay = (key, os) => {
   if (MODIFIER_SYMBOLS[os]?.[key]) return MODIFIER_SYMBOLS[os][key];
@@ -123,7 +164,7 @@ export const formatSingleKeyForDisplay = (key, os) => {
 
 export const formatKeysForDisplay = (keysArr, os, separator = ' + ') => {
   if (!keysArr?.length) return '';
-  return keysArr.map((key) => formatSingleKeyForDisplay(key, os)).join(separator);
+  return orderKeysForDisplay(keysArr, os).map((key) => formatSingleKeyForDisplay(key, os)).join(separator);
 };
 
 export const getKeyBindingForActionByOS = (action, userKeyBindings, os) => {
@@ -131,8 +172,9 @@ export const getKeyBindingForActionByOS = (action, userKeyBindings, os) => {
   return merged?.[action]?.[os] || '';
 };
 
-export const getKeyBindingDisplayTextByOS = (action, userKeyBindings, os) => {
-  return formatKeysForDisplay(fromKeysString(getKeyBindingForActionByOS(action, userKeyBindings, os)), os);
+export const getKeyBindingDisplayTextByOS = (action, userKeyBindings, displayOS, separator) => {
+  const keysStr = getKeyBindingForActionByOS(action, userKeyBindings, BINDING_OS_BY_DISPLAY_OS[displayOS]);
+  return formatKeysForDisplay(fromKeysString(keysStr), displayOS, separator);
 };
 
 /**
@@ -195,6 +237,34 @@ export const getMergedKeyBindings = (userKeyBindings) => {
   return merged;
 };
 
+const normalizedComboSignature = (keysStr) => {
+  const parts = fromKeysString(keysStr)
+    .map((part) => part.toLowerCase())
+    .sort();
+  return parts.length ? parts.join('+') : null;
+};
+
+/**
+ * A default combo yields to a user-customized combo: when a newly introduced default
+ * collides with a combo the user had already assigned to another action, only the
+ * user's binding may fire.
+ */
+const defaultComboYieldsToUserCombo = (action, merged, userKeyBindings, os) => {
+  if (!userKeyBindings || userKeyBindings[action]?.[os]) {
+    return false;
+  }
+
+  const signature = normalizedComboSignature(merged[action][os]);
+  if (!signature) {
+    return false;
+  }
+
+  return Object.entries(userKeyBindings).some(
+    ([otherAction, binding]) =>
+      otherAction !== action && merged[otherAction] && normalizedComboSignature(binding?.[os]) === signature
+  );
+};
+
 /**
  * Retrieves the Mousetrap-compatible key combos for a specific action across all operating systems.
  * Reads from merged defaults + user preferences.
@@ -212,19 +282,11 @@ export const getKeyBindingsForActionAllOS = (action, userKeyBindings) => {
     return null;
   }
 
-  const combos = [];
-
-  // Detect current OS and use appropriate bindings only
-  const isMac = navigator.platform.toLowerCase().includes('mac');
-
-  if (isMac && actionBindings.mac) {
-    const combo = toMousetrapCombo(actionBindings.mac);
-    if (combo) combos.push(combo);
-  } else if (!isMac && actionBindings.windows) {
-    const combo = toMousetrapCombo(actionBindings.windows);
-    if (combo) combos.push(combo);
+  const os = getKeyBindingOS();
+  if (defaultComboYieldsToUserCombo(action, merged, userKeyBindings, os)) {
+    return null;
   }
 
-  // console.log('[keyMappings] getKeyBindingsForActionAllOS:', action, '->', combos);
-  return combos.length > 0 ? combos : null;
+  const combo = toMousetrapCombo(actionBindings[os]);
+  return combo ? [combo] : null;
 };

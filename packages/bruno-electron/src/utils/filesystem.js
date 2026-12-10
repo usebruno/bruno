@@ -6,7 +6,7 @@ const isValidPathname = require('is-valid-path');
 const os = require('os');
 // Single shared implementation lives in @usebruno/common; re-exported below so
 // `require('../utils/filesystem')` consumers keep working unchanged.
-const { sanitizeName, validateName } = require('@usebruno/common').utils;
+const { sanitizeName, validateName, generateUniqueName } = require('@usebruno/common').utils;
 
 const DEFAULT_GITIGNORE = [
   '# Secrets',
@@ -357,28 +357,6 @@ const isWindowsOS = () => {
   return os.platform() === 'win32';
 };
 
-/**
- * Generate a unique name by adding a "copy" suffix if needed
- *
- * @param {string} baseName - The base name
- * @param {Function} checkExists - Function that takes a name and returns true if it exists
- * @returns {string} - A unique name
- */
-const generateUniqueName = (baseName, checkExists) => {
-  if (!checkExists(baseName)) {
-    return baseName;
-  }
-
-  let counter = 1;
-  let uniqueName = `${baseName} copy`;
-
-  while (checkExists(uniqueName)) {
-    counter++;
-    uniqueName = `${baseName} copy ${counter}`;
-  }
-  return uniqueName;
-};
-
 const getCollectionFormat = (collectionPath) => {
   const ocYmlPath = path.join(collectionPath, 'opencollection.yml');
   if (fs.existsSync(ocYmlPath)) {
@@ -620,6 +598,24 @@ const removePath = async (source) => {
   }
 };
 
+const removeWithRetry = (target) => fsPromises.rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+
+const isGitMetadataName = (name) => name.toLowerCase() === '.git';
+
+const removeGitMetadata = async (dir) => {
+  const children = await fsPromises.readdir(dir, { withFileTypes: true });
+
+  for (const child of children) {
+    const childPath = path.join(dir, child.name);
+
+    if (isGitMetadataName(child.name)) {
+      await removeWithRetry(childPath);
+    } else if (child.isDirectory()) {
+      await removeGitMetadata(childPath);
+    }
+  }
+};
+
 /**
  * Move a collection directory from source to destination.
  * Uses fs-extra's move for cross-device compatibility.
@@ -721,33 +717,6 @@ const isCollectionRootBruFile = (pathname, collectionPath) => {
   return path.normalize(dirname) === path.normalize(collectionPath) && basename === 'collection.bru';
 };
 
-const scanForBrunoFiles = async (dir) => {
-  const brunoFolders = [];
-
-  const scanDir = (currentDir) => {
-    const files = fs.readdirSync(currentDir);
-
-    if (files && files.length) {
-      files.forEach((file) => {
-        const fullPath = path.join(currentDir, file);
-        const stat = fs.statSync(fullPath);
-
-        if (stat.isDirectory()) {
-          if (['node_modules', '.git'].includes(file)) {
-            return;
-          }
-          scanDir(fullPath);
-        } else if ((file === 'bruno.json' || file === 'opencollection.yml') && !brunoFolders.includes(currentDir)) {
-          brunoFolders.push(currentDir);
-        }
-      });
-    }
-  };
-
-  scanDir(dir);
-  return brunoFolders;
-};
-
 const posixifyPath = (p) => (p ? p.replace(/\\/g, '/') : p);
 
 module.exports = {
@@ -793,6 +762,8 @@ module.exports = {
   safeWriteFile,
   safeWriteFileSync,
   removePath,
+  isGitMetadataName,
+  removeGitMetadata,
   moveCollectionDirectory,
   getPaths,
   isLargeFile,
@@ -802,6 +773,5 @@ module.exports = {
   isValidDotEnvFilename,
   isBrunoConfigFile,
   isBruEnvironmentConfig,
-  isCollectionRootBruFile,
-  scanForBrunoFiles
+  isCollectionRootBruFile
 };

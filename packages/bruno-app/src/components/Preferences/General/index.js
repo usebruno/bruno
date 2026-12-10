@@ -8,12 +8,25 @@ import { browseDirectory } from 'providers/ReduxStore/slices/collections/actions
 import StyledWrapper from './StyledWrapper';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
+import { IconTrash, IconUpload, IconChevronDown } from '@tabler/icons';
 import path from 'utils/common/path';
-import { IconTrash } from '@tabler/icons';
+import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
+import { SettingsGroup, CheckboxSetting, SettingsField } from '../SettingsLayout';
+import MenuDropdown from 'ui/MenuDropdown';
+import StatusBadge from 'ui/StatusBadge';
+import InfoTip from 'components/InfoTip';
+
+const HTTP_VERSION_OPTIONS = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'http1', label: 'HTTP/1.1' },
+  { id: 'http2', label: 'HTTP/2' }
+];
 
 const General = () => {
   const preferences = useSelector((state) => state.app.preferences);
+  const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
   const dispatch = useDispatch();
+  // The file input is hidden; the visible button forwards its click here.
   const inputFileCaCertificateRef = useRef();
 
   const preferencesSchema = Yup.object().shape({
@@ -27,6 +40,7 @@ const General = () => {
     }),
     storeCookies: Yup.boolean(),
     sendCookies: Yup.boolean(),
+    httpVersion: Yup.string().oneOf(['auto', 'http1', 'http2']),
     timeout: Yup.mixed()
       .transform((value, originalValue) => {
         return originalValue === '' ? undefined : value;
@@ -35,7 +49,7 @@ const General = () => {
       .test('isNumber', 'Request Timeout must be a number', (value) => {
         return value === undefined || !isNaN(value);
       })
-      .test('isValidTimeout', 'Request Timeout must be equal or greater than 0', (value) => {
+      .test('isValidTimeout', 'Request Timeout must be greater than or equal to 0', (value) => {
         return value === undefined || Number(value) >= 0;
       }),
     autoSave: Yup.object({
@@ -50,17 +64,21 @@ const General = () => {
         .test('isValidInterval', 'Save Delay must be at least 500ms', (value) => {
           return value === undefined || Number(value) >= 500;
         })
-    }).test('intervalRequired', 'Save Delay is required when Auto Save is enabled', (value) => {
-      // If autosave is enabled, interval must be provided
-      if (value.enabled && (value.interval === undefined || value.interval === '')) {
-        return false;
-      }
-      return true;
+        .test('intervalRequired', 'Save Delay is required when Auto Save is enabled', function (value) {
+          return !(this.parent.enabled && (value === undefined || value === ''));
+        })
     }),
     oauth2: Yup.object({
       useSystemBrowser: Yup.boolean()
     }),
-    defaultLocation: Yup.string().max(1024)
+    defaultLocation: Yup.string().max(1024),
+    response: Yup.object({
+      maxPreviewSizeMB: Yup.number()
+        .transform((value, originalValue) => (originalValue === '' ? undefined : value))
+        .typeError('Max response size must be a number')
+        .positive('Number must be greater than 0')
+        .max(MAX_PREVIEW_SIZE_LIMIT_MB, `Max response size must be ${MAX_PREVIEW_SIZE_LIMIT_MB} MB or less`)
+    })
   });
 
   const formik = useFormik({
@@ -74,6 +92,7 @@ const General = () => {
         enabled: get(preferences, 'request.keepDefaultCaCertificates.enabled', true)
       },
       timeout: preferences.request.timeout,
+      httpVersion: get(preferences, 'request.httpVersion', 'auto'),
       storeCookies: get(preferences, 'request.storeCookies', true),
       sendCookies: get(preferences, 'request.sendCookies', true),
       autoSave: {
@@ -83,7 +102,10 @@ const General = () => {
       oauth2: {
         useSystemBrowser: get(preferences, 'request.oauth2.useSystemBrowser', false)
       },
-      defaultLocation: get(preferences, 'general.defaultLocation', '')
+      defaultLocation: get(preferences, 'general.defaultLocation', ''),
+      response: {
+        maxPreviewSizeMB
+      }
     },
     validationSchema: preferencesSchema,
     onSubmit: async (values) => {
@@ -111,6 +133,7 @@ const General = () => {
             enabled: newPreferences.keepDefaultCaCertificates.enabled
           },
           timeout: newPreferences.timeout,
+          httpVersion: newPreferences.httpVersion,
           storeCookies: newPreferences.storeCookies,
           sendCookies: newPreferences.sendCookies,
           oauth2: {
@@ -123,6 +146,9 @@ const General = () => {
         },
         general: {
           defaultLocation: newPreferences.defaultLocation
+        },
+        response: {
+          maxPreviewSizeMB: newPreferences.response.maxPreviewSizeMB ?? preferences.response.maxPreviewSizeMB
         }
       }))
       .catch((err) => console.log(err) && toast.error('Failed to update preferences'));
@@ -171,228 +197,255 @@ const General = () => {
         }
       })
       .catch((error) => {
-        formik.setFieldValue('defaultLocation', '');
+        // cancelling resolves false, so this is a real failure: keep the existing value
         console.error(error);
+        toast.error('Failed to browse for a default location');
       });
   };
+
+  const customCaCertificateEnabled = formik.values.customCaCertificate.enabled;
+  const customCaCertificatePath = formik.values.customCaCertificate.filePath;
+  const keepDefaultCaCertificatesDisabled = !(customCaCertificateEnabled && customCaCertificatePath);
+  const autoSaveEnabled = formik.values.autoSave.enabled;
+
+  // gate typed field errors on touched so they are not flashed on every keystroke
+  const autoSaveIntervalTouched = get(formik.touched, 'autoSave.interval', false);
+  const autoSaveError = autoSaveIntervalTouched ? formik.errors.autoSave?.interval : undefined;
+  const timeoutError = formik.touched.timeout ? formik.errors.timeout : undefined;
+  const maxPreviewSizeError = formik.touched.response?.maxPreviewSizeMB ? formik.errors.response?.maxPreviewSizeMB : undefined;
 
   return (
     <StyledWrapper className="w-full">
       <div className="section-header">General Settings</div>
-      <form className="bruno-form" onSubmit={formik.handleSubmit}>
-        <div className="flex items-center mb-2">
-          <input
+      <form className="bruno-form settings-form" onSubmit={formik.handleSubmit}>
+        <SettingsGroup title="Requests">
+          <SettingsField
+            label={(
+              <span className="inline-flex items-center gap-2">
+                HTTP Version
+                <StatusBadge status="info" size="xs">Beta</StatusBadge>
+              </span>
+            )}
+            htmlFor="httpVersion"
+            hint="Select the HTTP version to use for sending the request"
+          >
+            <MenuDropdown
+              items={HTTP_VERSION_OPTIONS.map((option) => ({
+                id: option.id,
+                label: option.label,
+                onClick: () => formik.setFieldValue('httpVersion', option.id)
+              }))}
+              selectedItemId={formik.values.httpVersion}
+              placement="bottom-start"
+              appendTo={() => document.body}
+              popperOptions={{ strategy: 'fixed' }}
+              sameWidth
+            >
+              <button type="button" className="http-version-trigger textbox" data-testid="general-http-version" id="httpVersion">
+                <span>{HTTP_VERSION_OPTIONS.find((option) => option.id === formik.values.httpVersion)?.label || 'Auto'}</span>
+                <IconChevronDown className="caret" size={16} strokeWidth={1.5} />
+              </button>
+            </MenuDropdown>
+          </SettingsField>
+          <SettingsField label="Request Timeout (ms)" htmlFor="timeout" error={timeoutError}>
+            <input
+              id="timeout"
+              type="text"
+              name="timeout"
+              className="textbox numeric-input"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              value={formik.values.timeout}
+            />
+          </SettingsField>
+        </SettingsGroup>
+
+        <SettingsGroup title="Certificates">
+          <CheckboxSetting
             id="sslVerification"
-            type="checkbox"
             name="sslVerification"
+            label="SSL/TLS Certificate Verification"
             checked={formik.values.sslVerification}
             onChange={formik.handleChange}
-            className="mousetrap mr-0"
           />
-          <label className="block ml-2 select-none" htmlFor="sslVerification">
-            SSL/TLS Certificate Verification
-          </label>
-        </div>
-        <div className="flex items-center mt-2">
-          <input
+          <CheckboxSetting
             id="customCaCertificateEnabled"
-            type="checkbox"
             name="customCaCertificate.enabled"
-            checked={formik.values.customCaCertificate.enabled}
+            label="Use Custom CA Certificate"
+            checked={customCaCertificateEnabled}
             onChange={formik.handleChange}
-            className="mousetrap mr-0"
-          />
-          <label className="block ml-2 select-none" htmlFor="customCaCertificateEnabled">
-            Use Custom CA Certificate
-          </label>
-        </div>
-        {formik.values.customCaCertificate.filePath ? (
-          <div
-            className={`flex items-center mt-2 pl-6 ${formik.values.customCaCertificate.enabled ? '' : 'opacity-25'}`}
           >
-            <span className="flex items-center border px-2 rounded-md">
-              {path.basename(formik.values.customCaCertificate.filePath)}
-              <button
-                type="button"
-                tabIndex="-1"
-                className="pl-1"
-                disabled={formik.values.customCaCertificate.enabled ? false : true}
-                onClick={deleteCaCertificate}
-              >
-                <IconTrash strokeWidth={1.5} size={14} />
-              </button>
-            </span>
-          </div>
-        ) : (
-          <div
-            className={`flex items-center mt-2 pl-6 ${formik.values.customCaCertificate.enabled ? '' : 'opacity-25'}`}
-          >
-            <button
-              type="button"
-              tabIndex="-1"
-              className="flex items-center border px-2 rounded-md"
-              disabled={formik.values.customCaCertificate.enabled ? false : true}
-              onClick={() => inputFileCaCertificateRef.current.click()}
-            >
-              Select File
-              <input
-                id="caCertFilePath"
-                type="file"
-                name="customCaCertificate.filePath"
-                className="hidden"
-                ref={inputFileCaCertificateRef}
-                disabled={formik.values.customCaCertificate.enabled ? false : true}
-                onChange={addCaCertificate}
-              />
-            </button>
-          </div>
-        )}
-        <div className="flex items-center mt-2">
-          <input
-            id="keepDefaultCaCertificatesEnabled"
-            type="checkbox"
-            name="keepDefaultCaCertificates.enabled"
-            checked={formik.values.keepDefaultCaCertificates.enabled}
-            onChange={formik.handleChange}
-            className={`mousetrap mr-0 ${formik.values.customCaCertificate.enabled && formik.values.customCaCertificate.filePath ? '' : 'opacity-25'}`}
-            disabled={formik.values.customCaCertificate.enabled && formik.values.customCaCertificate.filePath ? false : true}
-          />
-          <label
-            className={`block ml-2 select-none ${formik.values.customCaCertificate.enabled && formik.values.customCaCertificate.filePath ? '' : 'opacity-25'}`}
-            htmlFor="keepDefaultCaCertificatesEnabled"
-          >
-            Keep Default CA Certificates
-          </label>
-        </div>
-        <div className="flex items-center mt-2">
-          <input
+            <div className={`ca-certificate-picker ${customCaCertificateEnabled ? '' : 'is-disabled'}`}>
+              {customCaCertificatePath ? (
+                <span className="ca-certificate-file">
+                  {path.basename(customCaCertificatePath)}
+                  <button
+                    type="button"
+                    className="ca-certificate-remove"
+                    aria-label="Remove custom CA certificate"
+                    data-testid="general-remove-ca-certificate"
+                    disabled={!customCaCertificateEnabled}
+                    onClick={deleteCaCertificate}
+                  >
+                    <IconTrash strokeWidth={1.5} size={14} />
+                  </button>
+                </span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="ca-certificate-select"
+                    data-testid="general-select-ca-certificate"
+                    disabled={!customCaCertificateEnabled}
+                    onClick={() => inputFileCaCertificateRef.current.click()}
+                  >
+                    <IconUpload strokeWidth={1.5} size={14} aria-hidden="true" />
+                    Select File
+                  </button>
+                  <input
+                    id="caCertFilePath"
+                    type="file"
+                    name="customCaCertificate.filePath"
+                    className="hidden"
+                    ref={inputFileCaCertificateRef}
+                    disabled={!customCaCertificateEnabled}
+                    onChange={addCaCertificate}
+                  />
+                </>
+              )}
+            </div>
+            <CheckboxSetting
+              id="keepDefaultCaCertificatesEnabled"
+              name="keepDefaultCaCertificates.enabled"
+              label="Keep Default CA Certificates"
+              checked={formik.values.keepDefaultCaCertificates.enabled}
+              onChange={formik.handleChange}
+              disabled={keepDefaultCaCertificatesDisabled}
+            />
+          </CheckboxSetting>
+        </SettingsGroup>
+
+        <SettingsGroup title="Cookies & Authorization">
+          <CheckboxSetting
             id="storeCookies"
-            type="checkbox"
             name="storeCookies"
+            label="Store Cookies automatically"
             checked={formik.values.storeCookies}
             onChange={formik.handleChange}
-            className="mousetrap mr-0"
           />
-          <label className="block ml-2 select-none" htmlFor="storeCookies">
-            Store Cookies automatically
-          </label>
-        </div>
-        <div className="flex items-center mt-2">
-          <input
+          <CheckboxSetting
             id="sendCookies"
-            type="checkbox"
             name="sendCookies"
+            label="Send Cookies automatically"
             checked={formik.values.sendCookies}
             onChange={formik.handleChange}
-            className="mousetrap mr-0"
           />
-          <label className="block ml-2 select-none" htmlFor="sendCookies">
-            Send Cookies automatically
-          </label>
-        </div>
-        <div className="flex items-center mt-2">
-          <input
+          <CheckboxSetting
             id="oauth2.useSystemBrowser"
-            type="checkbox"
             name="oauth2.useSystemBrowser"
+            label="Use System Browser for OAuth2 Authorization"
             checked={formik.values.oauth2.useSystemBrowser}
             onChange={formik.handleChange}
-            className="mousetrap mr-0"
           />
-          <label className="block ml-2 select-none" htmlFor="oauth2.useSystemBrowser">
-            Use System Browser for OAuth2 Authorization
-          </label>
-        </div>
-        <div className="flex flex-col mt-6">
-          <label className="block select-none" htmlFor="timeout">
-            Request Timeout (in ms)
-          </label>
-          <input
-            type="text"
-            name="timeout"
-            className="block textbox mt-2 w-16"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck="false"
-            onChange={formik.handleChange}
-            value={formik.values.timeout}
-          />
-        </div>
-        {formik.touched.timeout && formik.errors.timeout ? (
-          <div className="text-red-500">{formik.errors.timeout}</div>
-        ) : null}
-        <div className="flex items-center mt-6">
-          <input
+        </SettingsGroup>
+
+        <SettingsGroup title="Auto Save">
+          <CheckboxSetting
             id="autoSaveEnabled"
-            type="checkbox"
             name="autoSave.enabled"
-            checked={formik.values.autoSave.enabled}
+            label="Enable Auto Save"
+            checked={autoSaveEnabled}
             onChange={formik.handleChange}
-            className="mousetrap mr-0"
           />
-          <label className="block ml-2 select-none" htmlFor="autoSaveEnabled">
-            Enable Auto Save
-          </label>
-        </div>
-        <div className={`flex flex-col mt-2 ${!formik.values.autoSave.enabled ? 'opacity-50' : ''}`}>
-          <label className="block select-none" htmlFor="autoSaveInterval">
-            Save Delay (in ms)
-          </label>
-          <input
-            type="text"
-            name="autoSave.interval"
-            id="autoSaveInterval"
-            className="block textbox mt-2 w-24"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck="false"
-            onChange={formik.handleChange}
-            value={formik.values.autoSave.interval}
-            disabled={!formik.values.autoSave.enabled}
-          />
-        </div>
-        {formik.touched.autoSave && formik.errors.autoSave && typeof formik.errors.autoSave === 'string' && (
-          <div className="text-red-500">{formik.errors.autoSave}</div>
-        )}
-        {formik.touched.autoSave?.interval && formik.errors.autoSave?.interval && (
-          <div className="text-red-500">{formik.errors.autoSave.interval}</div>
-        )}
-        <div className="flex flex-col mt-6">
-          <label className="block select-none default-location-label" htmlFor="defaultLocation">
-            Default Location
-          </label>
-          <p className="text-muted mt-1 text-xs">
-            Used as the default location for new workspaces and collections
-          </p>
-          <input
-            type="text"
-            name="defaultLocation"
-            id="defaultLocation"
-            className="block textbox mt-2 w-full cursor-pointer default-location-input"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck="false"
-            readOnly={true}
-            onChange={formik.handleChange}
-            value={formik.values.defaultLocation || ''}
-            onClick={browseDefaultLocation}
-            placeholder="Click to browse for default location"
-          />
-          <div className="mt-1">
-            <span
-              className="text-link cursor-pointer hover:underline default-location-browse"
+          <SettingsField
+            label="Auto Save Delay (ms)"
+            htmlFor="autoSaveInterval"
+            disabled={!autoSaveEnabled}
+            error={autoSaveError}
+          >
+            <input
+              id="autoSaveInterval"
+              type="text"
+              name="autoSave.interval"
+              className="textbox numeric-input"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              value={formik.values.autoSave.interval}
+              disabled={!autoSaveEnabled}
+            />
+          </SettingsField>
+        </SettingsGroup>
+
+        <SettingsGroup title="Response">
+          <SettingsField
+            label={(
+              <span className="inline-flex items-center">
+                Max Preview Size (in MB)
+                <InfoTip
+                  className="tooltip-mod"
+                  content="Higher limits may impact performance and memory usage."
+                  infotipId="max-preview-size-info"
+                />
+              </span>
+            )}
+            htmlFor="maxPreviewSizeMB"
+            error={maxPreviewSizeError}
+          >
+            <input
+              id="maxPreviewSizeMB"
+              type="text"
+              name="response.maxPreviewSizeMB"
+              className="textbox numeric-input"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              value={formik.values.response.maxPreviewSizeMB}
+            />
+          </SettingsField>
+        </SettingsGroup>
+        <SettingsGroup
+          title="Default Location"
+          description="Used as the default location for new workspaces and collections"
+        >
+          <SettingsField error={formik.errors.defaultLocation} className="default-location-field">
+            <input
+              type="text"
+              name="defaultLocation"
+              id="defaultLocation"
+              aria-label="Default Location"
+              data-testid="general-default-location-input"
+              className="textbox cursor-pointer default-location-input"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              readOnly={true}
+              onChange={formik.handleChange}
+              value={formik.values.defaultLocation || ''}
+              onClick={browseDefaultLocation}
+              placeholder="Click to browse for default location"
+            />
+            <button
+              type="button"
+              className="default-location-browse"
+              data-testid="general-browse-default-location"
               onClick={browseDefaultLocation}
             >
               Browse
-            </span>
-          </div>
-        </div>
-        {formik.touched.defaultLocation && formik.errors.defaultLocation ? (
-          <div className="text-red-500">{formik.errors.defaultLocation}</div>
-        ) : null}
+            </button>
+          </SettingsField>
+        </SettingsGroup>
       </form>
     </StyledWrapper>
   );

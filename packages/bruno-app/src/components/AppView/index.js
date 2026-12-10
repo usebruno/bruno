@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import cloneDeep from 'lodash/cloneDeep';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { sendNetworkRequest } from 'utils/network/index';
 import { findEnvironmentInCollection } from 'utils/collections';
@@ -13,16 +13,16 @@ import { updateRequestPaneTab, setTabAppPreview } from 'providers/ReduxStore/sli
 import { addLog } from 'providers/ReduxStore/slices/logs';
 import { uuid } from 'utils/common';
 import { useTheme } from 'providers/Theme';
+import AppWebviewPane from 'components/AppWebviewPane';
 import EmptyAppState from 'components/EmptyAppState';
 import StyledWrapper from './StyledWrapper';
 import { buildVariables } from './buildVariables';
 import {
   SENTINEL,
-  wrapHtml,
-  toDataUrl,
   serializeTimeline,
   projectResponse,
-  useAppWebview
+  useAppWebview,
+  useAppDocumentUrl
 } from './webview-bridge';
 
 // Request-level ctx bootstrap. Injected into the guest so window.bru exists
@@ -147,8 +147,9 @@ const REQUEST_CTX_BOOTSTRAP = `<script>
 
 const AppView = ({ item, collection, code }) => {
   const dispatch = useDispatch();
+  const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
   const { displayedTheme, theme, themeVariantLight, themeVariantDark } = useTheme();
-  const src = useMemo(() => toDataUrl(wrapHtml(REQUEST_CTX_BOOTSTRAP, code || '')), [code]);
+  const { url: src, error: appDocumentError } = useAppDocumentUrl(`request:${item.uid}`, REQUEST_CTX_BOOTSTRAP, code);
 
   const themePayload = useMemo(
     () => ({
@@ -200,7 +201,7 @@ const AppView = ({ item, collection, code }) => {
           ...runtimeOverrides
         };
 
-        const result = await sendNetworkRequest(requestItem, collection, environment, mergedRuntime);
+        const result = await sendNetworkRequest(requestItem, collection, environment, mergedRuntime, activeWorkspaceUid);
 
         // sendNetworkRequest resolves on network/request errors with `error` set —
         // surface as a guest-side promise rejection rather than a fake success.
@@ -234,7 +235,7 @@ const AppView = ({ item, collection, code }) => {
         push({ type: 'response', requestId, error: err?.message || 'Request failed' });
       }
     },
-    [item, collection, environment, dispatch]
+    [item, collection, environment, activeWorkspaceUid, dispatch]
   );
 
   const handleGuestMessage = useCallback(
@@ -309,13 +310,7 @@ const AppView = ({ item, collection, code }) => {
       </div>
       {code && code.trim().length ? (
         <div className="app-webview-container">
-          <webview
-            ref={webviewRef}
-            src={src}
-            partition="persist:bruno-app-view"
-            webpreferences="disableDialogs=true, javascript=yes"
-            className="app-webview"
-          />
+          <AppWebviewPane src={src} error={appDocumentError} webviewRef={webviewRef} />
         </div>
       ) : (
         <EmptyAppState

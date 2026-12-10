@@ -2,8 +2,7 @@ import { useEffect } from 'react';
 import {
   updateCookies,
   updatePreferences,
-  setGitVersion,
-  setIsOpeningCollection
+  setGitVersion
 } from 'providers/ReduxStore/slices/app';
 import {
   updateServerStatus,
@@ -17,6 +16,7 @@ import {
 } from 'providers/ReduxStore/slices/tabs';
 import {
   brunoConfigUpdateEvent,
+  collectionAddBatchEvent,
   collectionAddDirectoryEvent,
   collectionAddFileEvent,
   collectionChangeFileEvent,
@@ -41,12 +41,15 @@ import {
   hydrateSnapshotForOpenedCollection,
   restoreActiveWorkspaceFromSnapshot
 } from 'providers/ReduxStore/slices/workspaces/actions';
+import { openCollectionModal, recentCollectionsChangedEvent } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { myComputerCollectionsFound, myComputerScanFinished } from 'providers/ReduxStore/slices/open-collection-modal';
 import { workspaceDotEnvUpdateEvent, setWorkspaceDotEnvVariables } from 'providers/ReduxStore/slices/workspaces';
 import toast from 'react-hot-toast';
 import { useDispatch, useStore } from 'react-redux';
 import { isElectron } from 'utils/common/platform';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import { globalEnvironmentsUpdateEvent, updateGlobalEnvironments, _clearScriptGlobalEnvBaseline } from 'providers/ReduxStore/slices/global-environments';
-import { collectionAddOauth2CredentialsByUrl, collectionClearOauth2CredentialsByCredentialsId, updateCollectionLoadingState, collectionLoadedFromTree } from 'providers/ReduxStore/slices/collections/index';
+import { collectionAddOauth2CredentialsByUrl, collectionAddOauth2TimelineEntry, collectionClearOauth2CredentialsByCredentialsId, updateCollectionLoadingState, collectionLoadedFromTree } from 'providers/ReduxStore/slices/collections/index';
 import { migrationProgressEvent } from 'providers/ReduxStore/slices/collection-migration';
 import { addLog } from 'providers/ReduxStore/slices/logs';
 import { loadNotifications } from 'providers/ReduxStore/slices/notifications';
@@ -68,6 +71,9 @@ const useIpcEvents = () => {
       if (window.__IS_DEV__) {
         console.log(type);
         console.log(val);
+      }
+      if (type === 'addBatch') {
+        dispatch(collectionAddBatchEvent({ events: val }));
       }
       if (type === 'addDir') {
         dispatch(
@@ -152,7 +158,19 @@ const useIpcEvents = () => {
     });
 
     const removeOpenCollectionModalListener = ipcRenderer.on('main:open-collection', () => {
-      dispatch(setIsOpeningCollection(true));
+      dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+    });
+
+    const removeRecentCollectionsChangedListener = ipcRenderer.on('main:recent-collections-changed', () => {
+      dispatch(recentCollectionsChangedEvent());
+    });
+
+    const removeCollectionScanBatchListener = ipcRenderer.on('main:collection-scan:batch', (batch) => {
+      dispatch(myComputerCollectionsFound(batch));
+    });
+
+    const removeCollectionScanDoneListener = ipcRenderer.on('main:collection-scan:done', (result) => {
+      dispatch(myComputerScanFinished(result));
     });
 
     const removeWorkspacesReadyListener = ipcRenderer.on('main:workspaces-ready', () => {
@@ -366,6 +384,10 @@ const useIpcEvents = () => {
       dispatch(collectionClearOauth2CredentialsByCredentialsId(val));
     });
 
+    const removeOauth2AuthorizationFailedListener = ipcRenderer.on('main:oauth2-authorization-failed', (val) => {
+      dispatch(collectionAddOauth2TimelineEntry(val));
+    });
+
     const removeHttpStreamNewDataListener = ipcRenderer.on('main:http-stream-new-data', (val) => {
       dispatch(streamDataReceived(val));
     });
@@ -434,6 +456,9 @@ const useIpcEvents = () => {
       removeCollectionMigrationProgressListener();
       removeOpenWorkspaceListener();
       removeOpenCollectionModalListener();
+      removeRecentCollectionsChangedListener();
+      removeCollectionScanBatchListener();
+      removeCollectionScanDoneListener();
       removeWorkspacesReadyListener();
       removeWorkspaceConfigUpdatedListener();
       removeWorkspaceEnvironmentAddedListener();
@@ -457,6 +482,7 @@ const useIpcEvents = () => {
       removeSnapshotHydrationListener();
       removeCollectionOauth2CredentialsUpdatesListener();
       removeCollectionOauth2CredentialsClearListener();
+      removeOauth2AuthorizationFailedListener();
       removeHttpStreamNewDataListener();
       removeHttpStreamEndListener();
       removeCollectionLoadingStateListener();

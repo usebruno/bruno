@@ -45,7 +45,7 @@ const toOpenCollectionConfig = (brunoConfig: BrunoConfig | undefined): Collectio
   if (brunoConfig.clientCertificates?.certs?.length) {
     config.clientCertificates = brunoConfig.clientCertificates.certs
       .map((cert): ClientCertificate | null => {
-        if (cert.type === 'pem') {
+        if (cert.type === 'cert') {
           const pemCert: PemCertificate = {
             domain: cert.domain || '',
             type: 'pem',
@@ -59,7 +59,7 @@ const toOpenCollectionConfig = (brunoConfig: BrunoConfig | undefined): Collectio
             pemCert.disabled = true;
           }
           return pemCert;
-        } else if (cert.type === 'pkcs12') {
+        } else if (cert.type === 'pfx') {
           const pkcs12Cert: Pkcs12Certificate = {
             domain: cert.domain || '',
             type: 'pkcs12',
@@ -170,6 +170,7 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     presets?: BrunoPresets;
     scripts?: { flow?: 'sandwich' | 'sequential' };
     openapi?: BrunoConfig['openapi'];
+    http?: { version?: string };
   } = {};
 
   if (brunoConfig?.ignore?.length) {
@@ -198,6 +199,11 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
   const openApiEntries = normalizeOpenApiSyncConfigs(brunoConfig?.openapi);
   if (openApiEntries.length > 0) {
     brunoExtension.openapi = openApiEntries;
+  }
+
+  const httpVersion = (brunoConfig as any)?.http?.version;
+  if (httpVersion) {
+    brunoExtension.http = { version: httpVersion };
   }
 
   if (Object.keys(brunoExtension).length > 0) {

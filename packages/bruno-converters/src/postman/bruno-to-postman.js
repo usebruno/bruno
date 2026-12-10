@@ -195,6 +195,7 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
       key: v.name,
       value: v.value,
       type: 'default',
+      ...(v.description ? { description: v.description } : {}),
       ...(v.enabled === false ? { disabled: true } : {})
     }));
 
@@ -202,6 +203,7 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
       key: v.name,
       value: v.value,
       type: 'default',
+      ...(v.description ? { description: v.description } : {}),
       ...(v.enabled === false ? { disabled: true } : {})
     }));
 
@@ -885,6 +887,28 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
     return contentTypeHeader ? contentTypeHeader.value : null;
   };
 
+  const getDisabledSystemHeaders = (omitHeaders) => {
+    if (!omitHeaders || !Array.isArray(omitHeaders) || omitHeaders.length === 0) {
+      return null;
+    }
+
+    const disabledHeaders = {};
+    omitHeaders.forEach((headerName) => {
+      if (typeof headerName !== 'string') {
+        return;
+      }
+
+      const name = headerName.trim();
+      if (!name) {
+        return;
+      }
+
+      disabledHeaders[name.toLowerCase()] = true;
+    });
+
+    return Object.keys(disabledHeaders).length > 0 ? disabledHeaders : null;
+  };
+
   const generateItemSection = (itemsArray) => {
     if (!itemsArray || !Array.isArray(itemsArray)) {
       return [];
@@ -906,6 +930,7 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
         const folderAuth = generateAuth(item.root?.request?.auth, false);
         return {
           name: item.name || 'Untitled Folder',
+          ...(item.root?.docs ? { description: item.root.docs } : {}),
           item: generateItemSection(item.items),
           ...(folderAuth ? { auth: folderAuth } : {}),
           ...(folderEvents.length ? { event: folderEvents } : {})
@@ -917,10 +942,19 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
 
         const methodsWithoutBody = ['GET', 'HEAD', 'OPTIONS'];
         const needsBodyPruningDisabled = hasBody && methodsWithoutBody.includes(method);
+        const disabledSystemHeaders = getDisabledSystemHeaders(item.settings?.omitHeaders);
+
+        const protocolProfileBehavior = {};
+        if (needsBodyPruningDisabled) {
+          protocolProfileBehavior.disableBodyPruning = true;
+        }
+        if (disabledSystemHeaders) {
+          protocolProfileBehavior.disabledSystemHeaders = disabledSystemHeaders;
+        }
 
         const postmanItem = {
           name: item.name || 'Untitled Request',
-          ...(needsBodyPruningDisabled ? { protocolProfileBehavior: { disableBodyPruning: true } } : {}),
+          ...(Object.keys(protocolProfileBehavior).length > 0 ? { protocolProfileBehavior } : {}),
           request: generateRequestSection(item.request),
           ...(requestEvents.length ? { event: requestEvents } : {})
         };
