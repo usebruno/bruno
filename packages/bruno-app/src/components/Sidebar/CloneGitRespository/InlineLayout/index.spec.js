@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import themes from 'themes/index';
 import InlineLayout from './index';
@@ -78,5 +78,29 @@ describe('InlineLayout', () => {
 
     expect(screen.getByTestId('clone-git-inline-footer')).toBeInTheDocument();
     expect(screen.getByTestId('clone-git-inline-confirm')).toHaveTextContent('Open');
+  });
+
+  it('shows Back on the left of the footer and runs onBack', () => {
+    const onBack = jest.fn();
+    renderLayout({ onBack, footerLeft: <span>0 of 30 selected</span> });
+
+    const back = screen.getByTestId('clone-git-repository-modal-back-btn');
+    expect(screen.getByTestId('clone-git-inline-footer').firstChild).toContainElement(back);
+    fireEvent.click(back);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no Back without onBack', () => {
+    renderLayout();
+
+    expect(screen.queryByTestId('clone-git-repository-modal-back-btn')).toBeNull();
+  });
+
+  it('draws the shared Git page footer line', () => {
+    renderLayout();
+
+    const style = getComputedStyle(screen.getByTestId('clone-git-inline-footer'));
+    expect(style.borderTopWidth).toBe('1px');
+    expect(style.paddingTop).toBe('0.75rem');
   });
 });

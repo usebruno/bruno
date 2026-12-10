@@ -220,4 +220,138 @@ describe('CloneGitRepository', () => {
     expect(await screen.findByText('Cloning failed')).toBeInTheDocument();
     expect(listSshKeys).not.toHaveBeenCalled();
   });
+
+  describe('footer', () => {
+    const failClone = () => cloneGitRepository.mockReturnValueOnce(() => Promise.reject(new Error('repository not found')));
+
+    it('shows Back with an arrow in the inline footer after a failed clone, with Close and no Cancel', async () => {
+      failClone();
+      renderClone({ variant: 'inline' });
+
+      typeUrlAndClone();
+      await screen.findByText('Cloning failed');
+
+      const back = screen.getByTestId('clone-git-repository-modal-back-btn');
+      expect(screen.getByTestId('clone-git-inline-footer').firstChild).toContainElement(back);
+      expect(back.querySelector('svg')).not.toBeNull();
+      expect(screen.getByTestId('clone-git-inline-confirm')).toHaveTextContent('Close');
+      expect(screen.queryByTestId('clone-git-inline-cancel')).toBeNull();
+
+      fireEvent.click(back);
+      expect(screen.getByLabelText('Repository URL')).toBeInTheDocument();
+    });
+
+    it('keeps the plain Back without an arrow in the modal after a failed clone', async () => {
+      failClone();
+      renderClone();
+
+      typeUrlAndClone();
+      await screen.findByText('Cloning failed');
+
+      expect(screen.getByTestId('clone-git-repository-modal-back-btn').querySelector('svg')).toBeNull();
+    });
+
+    it('shows Back with an arrow in the inline footer on the SSH offer', async () => {
+      cloneGitRepository.mockReturnValueOnce(() => Promise.reject(NO_CREDENTIALS_ERROR));
+      listSshKeys.mockReturnValue(() => Promise.resolve(['id_ed25519']));
+      renderClone({ variant: 'inline' });
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+
+      const back = screen.getByTestId('clone-git-repository-modal-back-btn');
+      expect(screen.getByTestId('clone-git-inline-footer').firstChild).toContainElement(back);
+      expect(back.querySelector('svg')).not.toBeNull();
+    });
+
+    it('shows the selected count number in the text colour in the inline footer', async () => {
+      renderClone({ variant: 'inline' });
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      const count = screen.getByTestId('clone-git-selected-count');
+      expect(count).toHaveTextContent('0 of 2 selected');
+      expect(getComputedStyle(count.querySelector('span')).color).toBe(getComputedStyle(count).color);
+    });
+
+    it('keeps the selected count number highlighted in the modal', async () => {
+      renderClone();
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      const count = screen.getByTestId('clone-git-selected-count');
+      expect(getComputedStyle(count.querySelector('span')).color).not.toBe(getComputedStyle(count).color);
+    });
+  });
+
+  describe('repo header after a clone', () => {
+    it('shows the repo name and where it was cloned, with the home folder as ~, above the list in the inline tab', async () => {
+      renderClone({ variant: 'inline', homePath: '/collections' });
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      expect(screen.getByTestId('clone-git-repo-header-name')).toHaveTextContent('api');
+      expect(screen.getByTestId('clone-git-repo-header')).toHaveTextContent('Cloned to ~/api');
+      expect(screen.queryByTestId('selection-heading')).toBeNull();
+      expect(screen.getByTestId('selection-search-input')).toHaveAttribute('placeholder', 'Search collections');
+    });
+
+    it('shows the full path when it is outside the home folder', async () => {
+      renderClone({ variant: 'inline', homePath: '/Users/me' });
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      expect(screen.getByTestId('clone-git-repo-header')).toHaveTextContent('Cloned to /collections/api');
+    });
+
+    it('shows the repo header when the cloned repo has no collections', async () => {
+      findCollectionsInClonedRepository.mockReturnValue(() => Promise.resolve({ items: [], skippedItems: [] }));
+      renderClone({ variant: 'inline', homePath: '/collections' });
+
+      typeUrlAndClone();
+      await screen.findByText('No Bruno collections were found in this repository.');
+
+      expect(screen.getByTestId('clone-git-repo-header')).toHaveTextContent('Cloned to ~/api');
+    });
+
+    it('keeps the modal as it is: no repo header and the Collections heading', async () => {
+      renderClone({ homePath: '/collections' });
+
+      typeUrlAndClone();
+      await screen.findByRole('button', { name: 'Open' });
+
+      expect(screen.queryByTestId('clone-git-repo-header')).toBeNull();
+      expect(screen.getByTestId('selection-heading')).toBeInTheDocument();
+    });
+  });
+
+  describe.each([
+    ['modal', {}],
+    ['inline', { variant: 'inline' }]
+  ])('focus after Back (%s)', (_variant, props) => {
+    it('puts the focus back in the URL field so Enter works again', async () => {
+      cloneGitRepository.mockReturnValueOnce(() => Promise.reject(new Error('repository not found')));
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByText('Cloning failed');
+      screen.getByTestId('clone-git-repository-modal-back-btn').focus();
+      fireEvent.click(screen.getByTestId('clone-git-repository-modal-back-btn'));
+
+      expect(document.activeElement).toBe(screen.getByLabelText('Repository URL'));
+    });
+  });
+
+  it('shows the full cloned path on hover of the Cloned to line', async () => {
+    renderClone({ variant: 'inline', homePath: '/collections' });
+
+    typeUrlAndClone();
+    await screen.findByRole('button', { name: 'Open' });
+
+    expect(screen.getByTitle('/collections/api')).toHaveTextContent('Cloned to ~/api');
+  });
 });
