@@ -29,6 +29,7 @@ const desc = 'Start a mock server and log the requests it receives';
 
 const REQUEST_LOG_CHANNEL = 'main:mock-server-request-log-batch';
 const WATCH_DEBOUNCE_MS = 150;
+const STDOUT_FLUSH_TIMEOUT_MS = 2000;
 
 const builder = (yargs) => {
   return yargs
@@ -144,6 +145,7 @@ const flushStdout = () => new Promise((resolve) => {
     resolve();
     return;
   }
+  setTimeout(resolve, STDOUT_FLUSH_TIMEOUT_MS).unref();
   process.stdout.write('', () => resolve());
 });
 

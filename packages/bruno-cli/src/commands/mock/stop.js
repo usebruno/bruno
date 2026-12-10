@@ -148,7 +148,9 @@ const getTargets = async (argv) => {
     throw createMockCommandError('Name a mock server or pass --all, not both.', EXIT_STATUS.ERROR_GENERIC);
   }
   if (argv.all) {
-    return { states: await listRunStates() };
+    const workspaceKey = argv.workspacePath ? getWorkspaceKey(argv.workspacePath) : null;
+    const states = await listRunStates();
+    return { states: workspaceKey ? states.filter((state) => state.workspaceKey === workspaceKey) : states };
   }
   if (!argv.mock) {
     throw createMockCommandError('Name a mock server to stop, or pass --all.', EXIT_STATUS.ERROR_GENERIC);

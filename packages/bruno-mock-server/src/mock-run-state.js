@@ -117,13 +117,20 @@ const removeRunState = (mockFile, pid = process.pid) => {
   }
 };
 
+const removeStaleRunStateFile = (filePath, staleState) => {
+  const current = readRunStateFile(filePath);
+  if (!current || (current.pid === staleState?.pid && current.startedAt === staleState?.startedAt)) {
+    removeRunStateFile(filePath);
+  }
+};
+
 const readLiveRunState = async (filePath) => {
   const state = readRunStateFile(filePath);
   if (state && await isRunStateLive(state)) {
     return state;
   }
 
-  removeRunStateFile(filePath);
+  removeStaleRunStateFile(filePath, state);
   return null;
 };
 

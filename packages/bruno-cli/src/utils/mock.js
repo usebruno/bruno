@@ -123,10 +123,19 @@ const filterByMockName = (entries, name, { getName, getPathname }) => {
 
 const resolveMockByName = (name, workspacePathOption) => {
   const workspacePath = resolveWorkspacePath(workspacePathOption);
-  const [mock] = filterByMockName(loadWorkspaceMocks(workspacePath), name, {
+  const matches = filterByMockName(loadWorkspaceMocks(workspacePath), name, {
     getName: (entry) => entry.instance?.name,
     getPathname: (entry) => entry.pathname
   });
+
+  if (matches.length > 1) {
+    throw createMockCommandError(
+      `More than one mock server is named "${name}" (${matches.map((entry) => path.relative(workspacePath, entry.pathname)).join(', ')}). Use its file path.`,
+      EXIT_STATUS.ERROR_GENERIC
+    );
+  }
+
+  const [mock] = matches;
 
   if (!mock) {
     throw createMockCommandError(
