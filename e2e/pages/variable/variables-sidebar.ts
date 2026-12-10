@@ -1,4 +1,5 @@
 import { Page, expect, test } from '../../playwright';
+import { buildDataTypeSelectorLocators } from '../shared-ui/data-type-selector';
 
 type VariablesView = 'used' | 'all';
 type RowAction = 'copy' | 'clear' | 'secret-toggle' | 'object-expand';
@@ -145,6 +146,17 @@ export const chooseDefineScope = async (page: Page, name: string, scopeType: str
     const locators = buildVariablesSidebarLocators(page);
     await locators.defineScopeTrigger(name).click();
     await locators.defineScopeOption(scopeType).click();
+  });
+};
+
+export const chooseDefineDataType = async (page: Page, name: string, dataType: string) => {
+  await test.step(`Choose "${dataType}" as the type to define "${name}" with`, async () => {
+    const editor = buildVariablesSidebarLocators(page).defineEditor(name);
+    const dataTypeSelector = buildDataTypeSelectorLocators(page);
+    await editor.locator('.CodeMirror').hover();
+    await dataTypeSelector.trigger(editor).click();
+    await dataTypeSelector.menuItem(dataType).click();
+    await expect(dataTypeSelector.typeLabel(editor)).toHaveAttribute('data-selected-type', dataType);
   });
 };
 

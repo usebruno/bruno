@@ -3,6 +3,7 @@ import path from 'path';
 import { test, expect, Page } from '../../playwright';
 import {
   buildCommonLocators,
+  chooseDefineDataType,
   chooseDefineScope,
   clearVariablesSidebarPreferences,
   clickVariableRowAction,
@@ -98,6 +99,38 @@ test.describe('Variables sidebar', () => {
       await expect(variablesSidebar.row('request', 'missing_var')).toBeVisible();
       await expect.poll(() => readVariableValue(page, 'request', 'missing_var')).toBe('"search-term"');
       await expect.poll(() => readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).toContain('search-term');
+    });
+  });
+
+  test('defines a numeric value as a number when no type is chosen', async ({ page, collectionFixturePath }) => {
+    await test.step('Open the used variables of a request with an undefined variable', async () => {
+      await openFolderRequest(page, COLLECTION_NAME, FOLDER_NAME, 'list-users');
+      await openVariablesSidebar(page);
+      await selectVariablesView(page, 'used');
+    });
+
+    await defineVariable(page, 'missing_var', '42');
+
+    await test.step('The variable is saved as a number', async () => {
+      await expect.poll(() => readVariableValue(page, 'request', 'missing_var')).toBe('42');
+      await expect.poll(() => readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).toContain('type: number');
+    });
+  });
+
+  test('defines a numeric value as a string when the string type is chosen', async ({ page, collectionFixturePath }) => {
+    await test.step('Open the used variables of a request with an undefined variable', async () => {
+      await openFolderRequest(page, COLLECTION_NAME, FOLDER_NAME, 'list-users');
+      await openVariablesSidebar(page);
+      await selectVariablesView(page, 'used');
+    });
+
+    await chooseDefineDataType(page, 'missing_var', 'string');
+    await defineVariable(page, 'missing_var', '42');
+
+    await test.step('The variable keeps the chosen string type', async () => {
+      await expect.poll(() => readVariableValue(page, 'request', 'missing_var')).toBe('"42"');
+      await expect.poll(() => readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).toContain('missing_var');
+      expect(readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).not.toContain('type: number');
     });
   });
 

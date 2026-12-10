@@ -201,7 +201,7 @@ const VariablesSidebar = ({ collectionUid }) => {
           section={section}
           tableRef={(table) => (table ? tableRefs.current.set(section.key, table) : tableRefs.current.delete(section.key))}
           collection={collectionWithGlobals}
-          item={requestItem}
+          item={scopeItem}
           addToScopes={addToScopes}
           columnWidths={columnWidths[section.key]}
           onColumnWidthsChange={(widths) => setColumnWidths((prev) => ({ ...prev, [section.key]: widths }))}
