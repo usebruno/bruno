@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseRequest, parseFolder, parseEnvironment, type CollectionFormat } from '@usebruno/filestore';
+import { parseRequest, parseFolder, parseEnvironment, parseCollection, type CollectionFormat } from '@usebruno/filestore';
 import { writeCollection, writeCollectionLegacy } from './index';
 
 const FORMATS: CollectionFormat[] = ['bru', 'yml'];
@@ -74,6 +74,19 @@ describe('writeCollection methods', () => {
       expect(graphqlRequest).toHaveProperty('request.body.graphql.query', 'query { viewer { id } }');
     });
 
+    it('writes requests with the same name to their own files, swapping a .bru file extension for the format', async () => {
+      await write(collectionWith({
+        items: [
+          httpItem({ name: '/pet/{petId}', filename: 'GET /pet/{petId}.bru' }),
+          httpItem({ name: '/pet/{petId}', filename: 'DELETE /pet/{petId}.bru', request: { method: 'DELETE', url: 'https://api.example.com/pet/1' } })
+        ]
+      }));
+
+      expect(fs.readdirSync(outputDir).filter((file) => file.includes('pet')).sort()).toEqual([`DELETE -pet-{petId}.${format}`, `GET -pet-{petId}.${format}`]);
+      expect(readRequest(`GET -pet-{petId}.${format}`)).toHaveProperty('name', '/pet/{petId}');
+      expect(readRequest(`DELETE -pet-{petId}.${format}`)).toHaveProperty('request.method', 'DELETE');
+    });
+
     it('writes grpc and websocket requests', async () => {
       await write(collectionWith({
         items: [
@@ -108,6 +121,53 @@ describe('writeCollection methods', () => {
       expect(grpcRequest).toHaveProperty('request.method', '/helloworld.Greeter/SayHello');
       expect(wsRequest).toHaveProperty('type', 'ws-request');
       expect(wsRequest).toHaveProperty('request.url', 'wss://echo.example.com');
+    });
+
+    it('round-trips the grpc proto path, method type, metadata and scripts', async () => {
+      await write(collectionWith({
+        items: [
+          {
+            type: 'grpc-request',
+            name: 'Lots Of Replies',
+            seq: 1,
+            request: {
+              url: 'grpcb.in:9001',
+              method: '/hello.HelloService/LotsOfReplies',
+              methodType: 'server-streaming',
+              protoPath: 'protos/hello.proto',
+              headers: [{ name: 'x-trace-id', value: '{{traceId}}', enabled: true }],
+              auth: { mode: 'inherit' },
+              body: { mode: 'grpc', grpc: [{ name: 'message 1', content: '{"greeting": "hi"}' }] },
+              script: {
+                beforeCallStart: 'console.log("before call");',
+                afterMessageReceive: 'console.log("message");',
+                afterCallEnd: 'console.log("after call");'
+              },
+              docs: 'Streams replies'
+            }
+          }
+        ]
+      }));
+
+      const grpcRequest = readRequest(`Lots Of Replies.${format}`);
+
+      expect(grpcRequest).toMatchObject({
+        type: 'grpc-request',
+        request: {
+          url: 'grpcb.in:9001',
+          method: '/hello.HelloService/LotsOfReplies',
+          methodType: 'server-streaming',
+          protoPath: 'protos/hello.proto',
+          headers: [{ name: 'x-trace-id', value: '{{traceId}}', enabled: true }],
+          body: { mode: 'grpc', grpc: [{ name: 'message 1', content: '{"greeting": "hi"}' }] },
+          script: {
+            beforeCallStart: 'console.log("before call");',
+            afterMessageReceive: 'console.log("message");',
+            afterCallEnd: 'console.log("after call");'
+          },
+          docs: 'Streams replies'
+        }
+      });
     });
 
     it('writes a folder file and nested requests, carrying the folder seq', async () => {
@@ -272,6 +332,37 @@ describe('writeCollection methods', () => {
       type: 'collection',
       ignore: ['node_modules', '.git']
     });
+  });
+
+  it('keeps the converter config in bruno.json, with the collection name and format version', async () => {
+    await writeCollectionLegacy(collectionWith({
+      name: 'Renamed',
+      brunoConfig: {
+        version: '2.0.0',
+        name: 'Converted',
+        type: 'collection',
+        ignore: ['node_modules'],
+        protobuf: { protoFiles: [{ path: '/protos/hello.proto', type: 'file' }] }
+      }
+    }), outputDir, { format: 'bru' });
+
+    expect(JSON.parse(read('bruno.json'))).toEqual({
+      version: '1',
+      name: 'Renamed',
+      type: 'collection',
+      ignore: ['node_modules'],
+      protobuf: { protoFiles: [{ path: '/protos/hello.proto', type: 'file' }] }
+    });
+  });
+
+  it('writes the converter proto files to opencollection.yml', async () => {
+    await writeCollectionLegacy(collectionWith({
+      brunoConfig: { protobuf: { protoFiles: [{ path: '/protos/hello.proto', type: 'file' }] } }
+    }), outputDir, { format: 'yml' });
+
+    const { brunoConfig } = parseCollection(read('opencollection.yml'), { format: 'yml' });
+    expect(brunoConfig).toHaveProperty('name', 'Imported Collection');
+    expect(brunoConfig).toHaveProperty('protobuf.protoFiles', [expect.objectContaining({ path: '/protos/hello.proto' })]);
   });
 
   it('embeds the opencollection version in opencollection.yml', async () => {

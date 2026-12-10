@@ -1,6 +1,6 @@
 # Project Guide
 
-Bruno fork — open-source API client (Electron + React + Redux).
+Bruno — open-source API client (Electron + React + Redux).
 
 Bruno is an API **client**, not a server: it sends requests and handles responses (auth, params, headers, bodies, environments, cookies). Judge every behavior and edge case by "what should a *client* do here?" — surface malformed or hostile responses clearly and stay robust; don't enforce server-side correctness.
 
@@ -14,7 +14,7 @@ npm run lint:fix         # ESLint fix
 npm test --workspaces    # Unit tests (Jest) across all packages
 ```
 
-Full script list: root `package.json`. Setup: `nvm use && npm i --legacy-peer-deps && npm run setup` (Node **v24.22.1**, see `.nvmrc`).
+Full script list: root `package.json`. Setup: `nvm use && npm i --legacy-peer-deps && npm run setup` (Node **v24.22.3**, see `.nvmrc`).
 
 ### Running a single test
 

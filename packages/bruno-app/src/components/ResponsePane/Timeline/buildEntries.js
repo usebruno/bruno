@@ -13,6 +13,11 @@ const findPairedMainTimestamps = (fullTimeline) => {
   const map = new Map();
   fullTimeline.forEach((entry, idx) => {
     if (entry.type !== 'oauth2') return;
+    if (entry.requestUid) {
+      const paired = fullTimeline.find((candidate) => candidate.type === 'request' && candidate.requestUid === entry.requestUid);
+      if (typeof paired?.timestamp === 'number') map.set(idx, paired.timestamp);
+      return;
+    }
     for (let j = idx + 1; j < fullTimeline.length; j++) {
       const candidate = fullTimeline[j];
       if (
