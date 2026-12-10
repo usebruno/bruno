@@ -1,9 +1,10 @@
 import { uuid } from '../common';
 import { extractPackagesFromScript } from './postman-package-detector';
 import { emptyAuth, isSupportedAuthType, toBrunoAuth } from './helpers/auth';
-import { emptyBody, toBrunoFileBody, toBrunoFormUrlEncodedBody, toBrunoMultipartBody, toBrunoRawBody } from './helpers/body';
+import { emptyBody, toBrunoFileBody, toBrunoFormUrlEncodedBody, toBrunoGraphqlBody, toBrunoMultipartBody, toBrunoRawBody } from './helpers/body';
 import { getResponseBodyType, toExampleName } from './helpers/examples';
-import { toBrunoHeaders, toBrunoPathParams, toBrunoQueryParams } from './helpers/key-values';
+import { createGrpcMethodTypeReader, toBrunoGrpcMethod } from './helpers/grpc';
+import { toBrunoHeaders, toBrunoPathParams, toBrunoQueryParams, toBrunoUrlQueryParams } from './helpers/key-values';
 import { createScriptTranslator, toWorkerEvents, translateScriptsInWorkers } from './helpers/scripts';
 import { toBrunoRequestSettings } from './helpers/settings';
 import { toBrunoRequestVars } from './helpers/variables';
@@ -11,21 +12,46 @@ import { createUniqueNamer, ensureString, stripUrlFragment, toKeyValueObject, tr
 
 const ITEM_KINDS = Object.freeze({
   FOLDER: 'collection',
-  HTTP: 'http-request'
+  HTTP: 'http-request',
+  GRAPHQL: 'graphql-request',
+  GRPC: 'grpc-request'
 });
 
 const RAW_BODY_TYPES = new Set(['json', 'xml', 'text', 'html', 'javascript']);
 
 // Collection and folder scripts carry a protocol prefix (`http:beforeRequest`); request scripts do not.
-const SCRIPT_PHASES = {
+// TODO: `graphql:`- and `grpc:`-prefixed collection and folder types should be added when bruno supports them
+const HTTP_SCRIPT_PHASES = {
   'beforeRequest': 'req',
   'http:beforeRequest': 'req',
   'afterResponse': 'res',
   'http:afterResponse': 'res'
 };
 
+const GRAPHQL_SCRIPT_PHASES = {
+  beforeQuery: 'req',
+  afterResponse: 'res'
+};
+
+const GRPC_SCRIPT_PHASES = {
+  beforeInvoke: 'beforeCallStart',
+  onIncomingMessage: 'afterMessageReceive',
+  afterResponse: 'afterCallEnd'
+};
+
+const GRPC_AUTH_TYPES = new Set(['noauth', 'basic', 'bearer', 'apikey', 'oauth2']);
+
+const DEFAULT_GRPC_MESSAGE = '{}';
+
 export const isPostmanV3Collection = (collection) => {
   return collection?.$kind === ITEM_KINDS.FOLDER && Array.isArray(collection.items);
+};
+
+const hasGrpcRequest = (items) => {
+  return (Array.isArray(items) ? items : []).some((item) => {
+    if (item?.$kind === ITEM_KINDS.GRPC) return true;
+    return item?.$kind === ITEM_KINDS.FOLDER && hasGrpcRequest(item.items);
+  });
 };
 
 const joinPath = (parentPath, name) => (parentPath ? `${parentPath} / ${name}` : name);
@@ -47,24 +73,32 @@ const importAuth = (auth, defaultMode, { issues, path }) => {
   return toBrunoAuth(postmanAuth.type, postmanAuth.values);
 };
 
-const readScripts = (scripts, { issues, path }) => {
-  const sources = { req: [], res: [] };
+const importGrpcAuth = (auth, { issues, path }) => {
+  const postmanAuth = readAuth(auth);
+  if (postmanAuth && !GRPC_AUTH_TYPES.has(postmanAuth.type)) {
+    issues.push({ path, severity: 'warning', message: `Auth type "${postmanAuth.type}" is not supported on gRPC requests, imported as no auth` });
+    return emptyAuth('none');
+  }
+
+  return importAuth(auth, 'inherit', { issues, path });
+};
+
+const readScripts = (scripts, phases, { issues, path }) => {
+  const sources = {};
 
   (Array.isArray(scripts) ? scripts : []).forEach((script) => {
     if (!script || typeof script.code !== 'string' || !script.code.trim()) return;
 
-    const phase = SCRIPT_PHASES[script.type];
-    if (!phase) {
+    if (!Object.hasOwn(phases, script.type)) {
       issues.push({ path, severity: 'warning', message: `Unsupported script type "${script.type}", not imported` });
       return;
     }
-    sources[phase].push(script.code);
+
+    const phase = phases[script.type];
+    sources[phase] = sources[phase] ? `${sources[phase]}\n${script.code}` : script.code;
   });
 
-  return {
-    req: sources.req.join('\n'),
-    res: sources.res.join('\n')
-  };
+  return sources;
 };
 
 const toBrunoBody = (body, { issues, path }) => {
@@ -81,6 +115,7 @@ const toBrunoBody = (body, { issues, path }) => {
   if (type === 'formdata') return toBrunoMultipartBody(content);
   if (type === 'urlencoded') return toBrunoFormUrlEncodedBody(content);
   if (type === 'file') return toBrunoFileBody(content?.src);
+  if (type === 'graphql') return toBrunoGraphqlBody(content?.query, content?.variables);
 
   issues.push({ path, severity: 'warning', message: `Unsupported body type "${type}", imported without a body` });
   return emptyBody();
@@ -128,13 +163,14 @@ const toBrunoExample = (example, index, { itemUid, method, issues, path }) => {
   };
 };
 
-const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap }) => {
+const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap, readGrpcMethodType }) => {
   const issues = [];
   const scriptUsages = [];
+  const protoPaths = new Set();
   const translate = createScriptTranslator({ preserveScripts, logTranslationFailures, issues, scriptUsages });
 
-  const importScripts = (scripts, brunoUid, request, path) => {
-    const { req, res } = readScripts(scripts, { issues, path });
+  const importScripts = (scripts, phases, brunoUid, request, path) => {
+    const { req, res } = readScripts(scripts, phases, { issues, path });
     if (!req && !res) return;
 
     if (scriptMap) {
@@ -161,25 +197,84 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap }) 
       docs: transformDescription(item.description)
     };
 
-    importScripts(item.scripts, uid, request, path);
+    importScripts(item.scripts, HTTP_SCRIPT_PHASES, uid, request, path);
 
+    const isGraphql = request.body.mode === 'graphql';
     const brunoItem = {
       uid,
       name,
       filename,
-      type: 'http-request',
+      type: isGraphql ? 'graphql-request' : 'http-request',
       seq,
       request,
       settings: toBrunoRequestSettings(item.settings, (message) => issues.push({ path, severity: 'warning', message }))
     };
 
-    if (Array.isArray(item.examples)) {
+    if (!isGraphql && Array.isArray(item.examples)) {
       brunoItem.examples = item.examples
         .filter((example) => example && typeof example === 'object')
         .map((example, index) => toBrunoExample(example, index, { itemUid: uid, method, issues, path }));
     }
 
     return brunoItem;
+  };
+
+  const importGraphqlRequest = (item, { name, filename, seq, path }) => {
+    const uid = uuid();
+    const url = stripUrlFragment(item.url);
+    const request = {
+      url,
+      method: 'POST',
+      auth: importAuth(item.auth, 'inherit', { issues, path }),
+      headers: toBrunoHeaders(item.headers),
+      params: toBrunoUrlQueryParams(url),
+      body: toBrunoGraphqlBody(item.query, item.variables),
+      docs: transformDescription(item.description)
+    };
+
+    importScripts(item.scripts, GRAPHQL_SCRIPT_PHASES, uid, request, path);
+
+    return {
+      uid,
+      name,
+      filename,
+      type: 'graphql-request',
+      seq,
+      request,
+      settings: toBrunoRequestSettings(item.settings, (message) => issues.push({ path, severity: 'warning', message }))
+    };
+  };
+
+  const importGrpcRequest = (item, { name, filename, seq, path }) => {
+    const schema = item.schema && typeof item.schema === 'object' ? item.schema : {};
+    const message = ensureString(item.message?.content);
+    const protoPath = schema.source === 'file' ? ensureString(schema.location, null) : null;
+    if (protoPath) protoPaths.add(protoPath);
+
+    return {
+      uid: uuid(),
+      name,
+      filename,
+      type: 'grpc-request',
+      seq,
+      request: {
+        url: ensureString(item.url),
+        method: toBrunoGrpcMethod(item.methodPath),
+        methodType: readGrpcMethodType(item.methodDescriptor, item.methodPath),
+        protoPath,
+        headers: toBrunoHeaders(item.metadata),
+        auth: importGrpcAuth(item.auth, { issues, path }),
+        body: {
+          mode: 'grpc',
+          grpc: [{ name: 'message 1', content: message.trim() ? message : DEFAULT_GRPC_MESSAGE }]
+        },
+        script: readScripts(item.scripts, GRPC_SCRIPT_PHASES, { issues, path }),
+        vars: { req: [], res: [] },
+        assertions: [],
+        tests: '',
+        docs: transformDescription(item.description)
+      }
+    };
   };
 
   const importFolder = (item, { name, filename, seq, path }) => {
@@ -192,7 +287,7 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap }) 
       vars: {}
     };
 
-    importScripts(item.scripts, uid, request, path);
+    importScripts(item.scripts, HTTP_SCRIPT_PHASES, uid, request, path);
 
     return {
       uid,
@@ -232,6 +327,12 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap }) 
         } else if (item.$kind === ITEM_KINDS.HTTP) {
           const name = item.name || 'Untitled Request';
           brunoItems.push(importRequest(item, { name, filename: nameRequest(name), seq, path }));
+        } else if (item.$kind === ITEM_KINDS.GRAPHQL) {
+          const name = item.name || 'Untitled Request';
+          brunoItems.push(importGraphqlRequest(item, { name, filename: nameRequest(name), seq, path }));
+        } else if (item.$kind === ITEM_KINDS.GRPC) {
+          const name = item.name || 'Untitled Request';
+          brunoItems.push(importGrpcRequest(item, { name, filename: nameRequest(name), seq, path }));
         } else {
           issues.push({ path, severity: 'error', message: `Unsupported item type "${item.$kind}", not imported`, sourceItem: item });
         }
@@ -254,7 +355,7 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap }) 
     };
 
     // Collection scripts are always translated inline; the worker only handles folders and requests.
-    const { req, res } = readScripts(collection.scripts, { issues, path });
+    const { req, res } = readScripts(collection.scripts, HTTP_SCRIPT_PHASES, { issues, path });
     if (req) request.script.req = translate(req, path);
     if (res) request.script.res = translate(res, path);
 
@@ -269,12 +370,13 @@ const createImporter = ({ preserveScripts, logTranslationFailures, scriptMap }) 
     };
   };
 
-  return { issues, scriptUsages, importItems, importCollectionRoot };
+  return { issues, scriptUsages, protoPaths, importItems, importCollectionRoot };
 };
 
 export const importPostmanV3Collection = async (collection, { useWorkers = false, preserveScripts = false, logTranslationFailures = true }) => {
   const scriptMap = useWorkers && !preserveScripts ? new Map() : null;
-  const { issues, scriptUsages, importItems, importCollectionRoot } = createImporter({ preserveScripts, logTranslationFailures, scriptMap });
+  const readGrpcMethodType = hasGrpcRequest(collection.items) ? await createGrpcMethodTypeReader() : null;
+  const { issues, scriptUsages, protoPaths, importItems, importCollectionRoot } = createImporter({ preserveScripts, logTranslationFailures, scriptMap, readGrpcMethodType });
 
   const name = collection.name || 'Untitled Collection';
   const brunoCollection = {
@@ -286,6 +388,15 @@ export const importPostmanV3Collection = async (collection, { useWorkers = false
     root: importCollectionRoot(collection, name)
   };
   brunoCollection.items = importItems(collection.items);
+
+  if (protoPaths.size > 0) {
+    brunoCollection.brunoConfig = {
+      name,
+      type: 'collection',
+      ignore: ['node_modules', '.git'],
+      protobuf: { protoFiles: [...protoPaths].map((path) => ({ path, type: 'file' })) }
+    };
+  }
 
   if (scriptMap && scriptMap.size > 0) {
     await translateScriptsInWorkers(brunoCollection.items, scriptMap, scriptUsages);

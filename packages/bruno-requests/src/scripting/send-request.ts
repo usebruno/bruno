@@ -3,6 +3,8 @@ import { makeAxiosInstance } from '../network';
 import { getSentHeaders } from '../network/sent-headers';
 import { getHttpHttpsAgents } from '../utils/http-https-agents';
 import type { GetHttpHttpsAgentsParams } from '../utils/http-https-agents';
+import { applyHttp2Transport, canUseHttp2 } from '../utils/http2';
+import type { HttpVersionMode } from '../utils/http2';
 
 type T_SendRequestCallback = (error: any, response: any) => void;
 
@@ -11,7 +13,10 @@ type T_SendRequestCallback = (error: any, response: any) => void;
  * This is the same config used by getHttpHttpsAgents, minus requestUrl which is
  * extracted from the actual request.
  */
-type SendRequestConfig = Omit<GetHttpHttpsAgentsParams, 'requestUrl'>;
+type SendRequestConfig = Omit<GetHttpHttpsAgentsParams, 'requestUrl'> & {
+  /** HTTP version mode (auto | http1 | http2); when http2-capable, the custom transport is attached. */
+  httpVersion?: HttpVersionMode;
+};
 
 type SendRequestEntry = {
   request: { method: string; url: string | undefined; headers: Record<string, any>; data: any };
@@ -213,9 +218,16 @@ const createSendRequest = (config?: SendRequestConfig, options?: SendRequestOpti
     const axiosInstance = makeAxiosInstance();
     const startedAt = Date.now();
 
+    const send = async () => {
+      if (config?.httpVersion && canUseHttp2(config.httpVersion)) {
+        await applyHttp2Transport({ config: normalizedConfig as any, mode: config.httpVersion });
+      }
+      return axiosInstance(normalizedConfig);
+    };
+
     if (!callback) {
       try {
-        const response = await axiosInstance(normalizedConfig);
+        const response = await send();
         recordEntry(normalizedConfig, response, null, startedAt);
         return response;
       } catch (error: any) {
@@ -225,7 +237,7 @@ const createSendRequest = (config?: SendRequestConfig, options?: SendRequestOpti
     }
 
     try {
-      const response = await axiosInstance(normalizedConfig);
+      const response = await send();
       recordEntry(normalizedConfig, response, null, startedAt);
       try {
         await callback(null, response);

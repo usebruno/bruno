@@ -9,6 +9,7 @@ import {
   extractPackagesFromScript,
   TRANSLATOR_INJECTED_GLOBALS
 } from './postman-package-detector';
+import { transformDescription } from './helpers/values';
 import { translatePostmanScript } from './postman-translations';
 import { aggregateScriptUsage, buildPreservedScriptsReport } from './postman-script-report';
 import { collectPackagesFromPostmanV3Collection, importPostmanV3Collection, isPostmanV3Collection } from './postman-v3-to-bruno';
@@ -55,31 +56,6 @@ const parseGraphQLRequest = (graphqlSource) => {
       variables: ''
     };
   }
-};
-
-/**
- * Transforms Postman descriptions to handle both legacy and new formats.
- *
- * Postman changed their description format:
- * - Legacy format: description was a simple string
- * - New format: description is an object with 'content' and 'type' properties
- *
- * This function handles both formats to ensure backward compatibility.
- */
-const transformDescription = (description) => {
-  if (!description) {
-    return '';
-  }
-
-  if (typeof description === 'string') {
-    return description;
-  }
-
-  if (typeof description === 'object' && description.hasOwnProperty('content')) {
-    return description.content;
-  }
-
-  return '';
 };
 
 const isItemAFolder = (item) => {
@@ -262,6 +238,7 @@ const importCollectionLevelVariables = (variables, requestObject) => {
     uid: uuid(),
     name: (v.key ?? '').replace(invalidVariableCharacterRegex, '_'),
     value: v.value == null ? '' : typeof v.value === 'string' ? v.value : JSON.stringify(v.value),
+    description: transformDescription(v.description),
     enabled: !v.disabled
   }));
 
@@ -993,9 +970,9 @@ const searchLanguageByHeader = (headers) => {
   let contentType;
   each(normalizeHeaders(headers), (header) => {
     if (header.key?.toLowerCase() === 'content-type' && !header.disabled) {
-      if (typeof header.value == 'string' && /^[\w\-]+\/([\w\-]+\+)?json/.test(header.value)) {
+      if (typeof header.value === 'string' && /^[\w\-]+\/([\w\-]+\+)?json/.test(header.value)) {
         contentType = 'json';
-      } else if (typeof header.value == 'string' && /^[\w\-]+\/([\w\-]+\+)?xml/.test(header.value)) {
+      } else if (typeof header.value === 'string' && /^[\w\-]+\/([\w\-]+\+)?xml/.test(header.value)) {
         contentType = 'xml';
       }
       return false;
