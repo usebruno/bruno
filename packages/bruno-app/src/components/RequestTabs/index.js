@@ -14,6 +14,8 @@ import ActionIcon from 'ui/ActionIcon/index';
 import { selectCollectionByUid } from 'src/selectors/collections';
 import { selectActiveTab, selectActiveTabUid, makeSelectTabsForCollection } from 'src/selectors/tab';
 
+const WHEEL_LINE_HEIGHT_PX = 40;
+
 const RequestTabs = () => {
   const dispatch = useDispatch();
   const tabsRef = useRef();
@@ -116,6 +118,22 @@ const RequestTabs = () => {
     });
   };
 
+  // A plain mouse wheel only reports vertical deltas, which a horizontal strip ignores, so map them to
+  // horizontal scrolling. Any horizontal component (trackpads, Shift+wheel) already scrolls the strip
+  // natively; adding deltaY on top would double the movement.
+  const handleWheel = (event) => {
+    const container = scrollContainerRef.current;
+    if (!container || event.deltaX !== 0 || event.deltaY === 0) return;
+
+    const pixelsPerUnit = {
+      [WheelEvent.DOM_DELTA_PIXEL]: 1,
+      [WheelEvent.DOM_DELTA_LINE]: WHEEL_LINE_HEIGHT_PX,
+      [WheelEvent.DOM_DELTA_PAGE]: container.clientWidth
+    }[event.deltaMode] ?? 1;
+
+    container.scrollLeft += event.deltaY * pixelsPerUnit;
+  };
+
   // Todo: Must support ephemeral requests
   return (
     <StyledWrapper>
@@ -140,7 +158,13 @@ const RequestTabs = () => {
                 <IconHome2 size={18} strokeWidth={1.5}/>
               </div>
             </li> */}
-            <div className="tabs-scroll-container" style={{ maxWidth: maxTablistWidth }} ref={scrollContainerRef}>
+            <div
+              className="tabs-scroll-container"
+              style={{ maxWidth: maxTablistWidth }}
+              ref={scrollContainerRef}
+              onWheel={handleWheel}
+              data-testid="request-tabs-scroll-container"
+            >
               <ul role="tablist" ref={tabsRef}>
                 {collectionRequestTabs && collectionRequestTabs.length
                   ? collectionRequestTabs.map((tab, index) => {
