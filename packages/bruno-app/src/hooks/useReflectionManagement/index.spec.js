@@ -212,6 +212,64 @@ describe('useReflectionManagement', () => {
     expect(result.current.getCachedMethods({})).toEqual([]);
   });
 
+  it.each([
+    ['an empty url', ''],
+    ['a whitespace-only url', '   ']
+  ])('reflects on nothing and reports no failure for %s', async (_label, url) => {
+    const item = makeItem(url);
+    const collection = makeCollection({ activeEnvUid: null, envs: [] });
+
+    const { result } = renderHook(() => useReflectionManagement(item, collection));
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.loadMethodsFromReflection(url);
+    });
+
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ methods: [], error: null, resolvedUrl: null, skipped: true });
+    expect(result.current.isLoadingMethods).toBe(false);
+  });
+
+  it('reflects on nothing when the variable the url is made of resolves to whitespace', async () => {
+    const item = makeItem('{{host}}');
+    const collection = makeCollection({
+      activeEnvUid: 'env-a',
+      envs: [envWithHost('env-a', '   ')]
+    });
+
+    const { result } = renderHook(() => useReflectionManagement(item, collection));
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.loadMethodsFromReflection('{{host}}');
+    });
+
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(outcome.skipped).toBe(true);
+    expect(outcome.error).toBeNull();
+  });
+
+  it('drops the queued reflection when the url it was queued for is blanked', () => {
+    jest.useFakeTimers();
+    const item = makeItem('grpc://server-a:9000');
+    const collection = makeCollection({ activeEnvUid: null, envs: [] });
+    mockDispatch.mockResolvedValue({ methods: [{ path: '/A/M' }], error: null });
+
+    const { result } = renderHook(() => useReflectionManagement(item, collection));
+    const onDone = jest.fn();
+
+    act(() => {
+      result.current.scheduleReflection('grpc://server-a:9000', onDone);
+      result.current.scheduleReflection('', onDone);
+      jest.advanceTimersByTime(10000);
+    });
+
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
   it('keys on the un-interpolated string when a variable is missing from scope', async () => {
     const item = makeItem('{{host}}');
     const collection = makeCollection({ activeEnvUid: null, envs: [] });
