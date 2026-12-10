@@ -124,4 +124,56 @@ test.describe('Import Postman Collection with maxRedirects', () => {
       });
     }
   });
+
+  test('TC-5502: should fall back to the default maxRedirects and warn when the Postman value is null', { tag: '@sanity' }, async ({
+    page,
+    createTmpDir,
+    installFakeClipboard
+  }) => {
+    const locators = buildCommonLocators(page);
+    await importFixture(page, await createTmpDir('postman-max-redirects-null'));
+
+    await test.step('Null Limit request is imported', async () => {
+      await expect(locators.sidebar.request('Null Limit')).toBeVisible();
+    });
+
+    await test.step('import warning names the Null Limit request', async () => {
+      const clipboard = await installFakeClipboard(page);
+      await locators.import.issuesToastCopyBtn().click();
+      await expect(locators.toast.byMessage('Copied to clipboard')).toBeVisible({ timeout: 3000 });
+
+      const issuesSummary = await clipboard.copiedText();
+      expect(issuesSummary).toContain('[WARNING] Null Limit — Invalid maxRedirects, ignored (must be a number of 0 or more)');
+    });
+
+    await test.step('maxRedirects falls back to the default', async () => {
+      await expectRequestMaxRedirects(page, 'Null Limit', String(DEFAULT_MAX_REDIRECTS));
+    });
+  });
+
+  test('TC-5501: should truncate a fractional maxRedirects to a whole number without a warning', { tag: '@sanity' }, async ({
+    page,
+    createTmpDir,
+    installFakeClipboard
+  }) => {
+    const locators = buildCommonLocators(page);
+    await importFixture(page, await createTmpDir('postman-max-redirects-fractional'));
+
+    await test.step('Fractional Limit request is imported', async () => {
+      await expect(locators.sidebar.request('Fractional Limit')).toBeVisible();
+    });
+
+    await test.step('no warning is reported for the Fractional Limit request', async () => {
+      const clipboard = await installFakeClipboard(page);
+      await locators.import.issuesToastCopyBtn().click();
+      await expect(locators.toast.byMessage('Copied to clipboard')).toBeVisible({ timeout: 3000 });
+
+      const issuesSummary = await clipboard.copiedText();
+      expect(issuesSummary).not.toContain('Fractional Limit');
+    });
+
+    await test.step('maxRedirects 3.5 is truncated to 3', async () => {
+      await expectRequestMaxRedirects(page, 'Fractional Limit', '3');
+    });
+  });
 });
