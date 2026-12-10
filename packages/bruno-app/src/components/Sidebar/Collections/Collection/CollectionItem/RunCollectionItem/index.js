@@ -3,7 +3,7 @@ import get from 'lodash/get';
 import { uuid } from 'utils/common';
 import Modal from 'components/Modal';
 import { useDispatch, useSelector } from 'react-redux';
-import useClearStoredRunnerExchanges from 'hooks/useClearStoredRunnerExchanges';
+import useRunnerEntries from 'hooks/useRunnerEntries';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { runCollectionFolder } from 'providers/ReduxStore/slices/collections/actions';
 import { flattenItems } from 'utils/collections';
@@ -26,7 +26,7 @@ const RunCollectionItem = ({ collectionUid, item, onClose }) => {
   // tags for the collection run
   const tags = get(collection, 'runnerTags', NO_RUNNER_TAGS);
 
-  const clearStoredRunnerExchanges = useClearStoredRunnerExchanges(collection.uid);
+  const { clear: clearStoredRunnerEntries } = useRunnerEntries(collection.uid);
 
   const onSubmit = async (recursive) => {
     dispatch(
@@ -37,7 +37,7 @@ const RunCollectionItem = ({ collectionUid, item, onClose }) => {
       })
     );
     if (!isCollectionRunInProgress) {
-      await clearStoredRunnerExchanges();
+      await clearStoredRunnerEntries();
       dispatch(runCollectionFolder(collection.uid, item ? item.uid : null, recursive, delay ? Number(delay) : null, tags));
     }
     onClose();

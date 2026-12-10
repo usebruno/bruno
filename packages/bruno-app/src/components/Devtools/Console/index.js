@@ -25,10 +25,7 @@ import {
 
 import { DevToolsFilterDropdown } from './FilterDropdown';
 import LogIcon from './LogIcon';
-import useStoredEntries from 'hooks/useStoredEntries';
-import { clearStoredEntries } from 'utils/request-exchanges';
-import { selectActiveWorkspace } from 'src/selectors/collections';
-import { getWorkspaceCollections } from 'utils/collections';
+import useNetworkEntries from 'hooks/useNetworkEntries';
 import { storedExchangeToTimelineEntry } from 'utils/timeline';
 import NetworkTab from './NetworkTab';
 import TerminalTab from './TerminalTab';
@@ -241,30 +238,20 @@ const Console = () => {
   const dispatch = useDispatch();
   const { logs, filters, activeTab, selectedRequest, selectedError, networkFilters, debugErrors, networkRequestsClearedAt } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
-  const workspaces = useSelector((state) => state.workspaces.workspaces);
-  const activeWorkspace = useSelector(selectActiveWorkspace);
-  const workspaceUid = activeWorkspace?.uid;
-  const { rows: storedRequests } = useStoredEntries({
-    view: 'network',
-    workspaceUid,
+  const { rows: storedRequests, clear: clearStoredRequests } = useNetworkEntries({
     live: true,
-    enabled: activeTab === 'network' && Boolean(workspaceUid)
+    enabled: activeTab === 'network'
   });
 
   const allRequests = useMemo(() => {
-    const clearedAt = networkRequestsClearedAt[workspaceUid] || 0;
-    const workspaceCollections = [
-      ...getWorkspaceCollections({ collections, workspaces, activeWorkspace }),
-      ...collections.filter((collection) => collection.uid === activeWorkspace?.scratchCollectionUid)
-    ];
-    const timelineRequests = workspaceCollections.flatMap((collection) => (collection.timeline || [])
-      .filter((entry) => entry.type === 'request' && entry.timestamp > clearedAt));
+    const timelineRequests = collections.flatMap((collection) => (collection.timeline || [])
+      .filter((entry) => entry.type === 'request' && entry.timestamp > networkRequestsClearedAt));
     return [...(storedRequests || []).map(storedExchangeToTimelineEntry), ...timelineRequests].sort((a, b) => a.timestamp - b.timestamp);
-  }, [storedRequests, collections, workspaces, activeWorkspace, workspaceUid, networkRequestsClearedAt]);
+  }, [storedRequests, collections, networkRequestsClearedAt]);
 
   const handleClearNetworkRequests = () => {
-    clearStoredEntries('network', { workspaceUid }).catch((error) => console.error('Failed to clear the network requests', error));
-    dispatch(clearNetworkRequests({ workspaceUid, clearedAt: Date.now() }));
+    clearStoredRequests().catch((error) => console.error('Failed to clear the network requests', error));
+    dispatch(clearNetworkRequests({ clearedAt: Date.now() }));
   };
   const [savedDetailsPanelWidth, setSavedDetailsPanelWidth] = usePersistedState({ key: 'devtools-details-panel-width', default: 400 });
   const consoleRef = useRef(null);

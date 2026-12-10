@@ -872,7 +872,8 @@ export const runCollectionFolder
           recursive,
           delay,
           tags,
-          selectedRequestUids
+          selectedRequestUids,
+          state.workspaces.activeWorkspaceUid
         )
         .then(resolve)
         .catch((err) => {

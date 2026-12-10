@@ -184,9 +184,10 @@ The channel name follows a fixed convention: **`datastore:<statement_file>:<stat
 named. Channel names are written by hand, not generated.
 
 ```js
-ipcMain.handle('datastore:runner_responses:get_runner_response', (_event, params) => {
-  const request_uid = requireUid(params?.request_uid, 'request_uid');
-  return getStatements().execute('get_runner_response', { request_uid });
+ipcMain.handle('datastore:timeline_entries:list_timeline_entries', (_event, params) => {
+  const collectionUid = requireUid(params?.collection_uid, 'collection_uid');
+  const itemUid = requireUid(params?.item_uid, 'item_uid');
+  return requestLogs.timeline.list({ collectionUid, itemUid, ...requirePage(params) });
 });
 ```
 
@@ -194,7 +195,7 @@ ipcMain.handle('datastore:runner_responses:get_runner_response', (_event, params
   straight through to `execute`.
 - The file store has no channels of its own. File ids are sequential and unscoped, so a channel
   that takes one would expose every stored blob; the renderer reaches files only through a
-  domain handler that resolves them from a scoped key (e.g. `get_runner_response` by
+  domain handler that resolves them from a scoped key (e.g. `get_request_log` by
   `request_uid`). File writes stay main-process only — the renderer never chooses what gets
   stored.
 - In the renderer, wrap each channel in a named hook or helper under `src/hooks/useX/index.js`
