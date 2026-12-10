@@ -1,0 +1,26 @@
+info:
+  name: Protocol matches mode
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: '{{dual}}/echo'
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("environment mode is http1, auto or http2", function () {
+          expect(["http1", "auto", "http2"]).to.include(bru.getEnvVar("mode"));
+        });
+
+        test("negotiated protocol matches the environment", function () {
+          expect(res.body.protocol).to.equal(bru.getEnvVar("expectDual"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

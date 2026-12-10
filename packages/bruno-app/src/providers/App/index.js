@@ -10,6 +10,12 @@ import StyledWrapper from './StyledWrapper';
 import useOpenAPISyncPolling from './useOpenAPISyncPolling';
 import useChangelogOnUpdate from './useChangelogOnUpdate';
 import { version } from '../../../package.json';
+import { checkpoint, startBenchmarkFlush, stopBenchmarkFlush, flushEvents } from 'utils/benchmark';
+import { removeLocalStorageValue } from 'utils/common/localStorage';
+import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
+
+if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('bruno');
+clearPersistedScope();
 
 export const AppContext = React.createContext();
 
@@ -24,7 +30,23 @@ export const AppProvider = (props) => {
     dispatch(refreshScreenWidth());
     dispatch(hydrateSidebarState());
     // v3.5.0 v4 migration tab state; feature was removed from main.
-    localStorage.removeItem('v4-migration');
+    removeLocalStorageValue('v4-migration');
+  }, []);
+
+  useEffect(() => {
+    if (!__BRUNO_BENCHMARK__) {
+      return undefined;
+    }
+
+    startBenchmarkFlush();
+    checkpoint('renderer-ready', { version });
+
+    return () => {
+      stopBenchmarkFlush();
+      flushEvents().catch((err) => {
+        console.error('[benchmark] Final renderer flush failed:', err);
+      });
+    };
   }, []);
 
   useEffect(() => {

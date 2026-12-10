@@ -1,107 +1,98 @@
-const fs = require('node:fs');
-const path = require('path');
-const { app, ipcMain } = require('electron');
-const { createDatabase, registerSQLiteIpc, SQLITE_MUTATION_CHANNEL } = require('@usebruno/sqlite');
+const { ipcMain } = require('electron');
+const { MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
+const { getPreferences } = require('../store/preferences');
+const { getStatements, transaction } = require('../services/sqlite');
+const { runnerExchanges } = require('../services/runner-exchange');
+const { requestExchanges } = require('../services/request-exchange');
+const { singleRequestEntries } = require('../services/single-request-entries');
 
-let ipc = null;
+// Mirrored in bruno-app's hooks/useStoredEntries, whose live reads run again on it.
+const REQUEST_EXCHANGES_CHANGED = 'main:request-exchanges-changed';
 
-const LEGACY_FILE_INDEX_DB = 'mount-snapshots.db';
-const LEGACY_FILE_INDEX_SUFFIXES = ['', '-journal', '-wal', '-shm'];
+const notifyRequestExchangesChanged = (mainWindow) => mainWindow.webContents.send(REQUEST_EXCHANGES_CHANGED);
 
-const removeLegacyFileIndex = () => {
-  const legacyPath = path.join(app.getPath('userData'), LEGACY_FILE_INDEX_DB);
-  if (!fs.existsSync(legacyPath)) return;
-
-  for (const suffix of LEGACY_FILE_INDEX_SUFFIXES) {
-    try {
-      fs.rmSync(legacyPath + suffix, { force: true, maxRetries: 3 });
-    } catch (err) {
-      console.warn(`failed to remove ${LEGACY_FILE_INDEX_DB}${suffix}: `, err);
-    }
+const requireUid = (value, name) => {
+  if (typeof value !== 'string' || value === '') {
+    throw new Error(`${name} must be a non-empty string`);
   }
+  return value;
 };
 
-class SqliteEventModel {
-  _db = null;
-  _statements = null;
-  _window = null;
-  constructor(window) {
-    this._window = window;
-    const { db, statements } = createDatabase(path.join(app.getPath('userData'), 'bruno.db'), {
-      pragmas: { auto_vacuum: 'INCREMENTAL', journal_mode: 'WAL' },
-      onMutation: (event) => {
-        this._window?.webContents?.send(SQLITE_MUTATION_CHANNEL, event);
-      }
-    });
-    this._db = db;
-    this._statements = statements;
-    removeLegacyFileIndex();
-    registerSQLiteIpc(ipcMain, statements);
+const resolveMaxPreviewSizeMB = (value) => (Number.isFinite(value) && value > 0
+  ? Math.min(value, MAX_PREVIEW_SIZE_LIMIT_MB)
+  : getPreferences().response.maxPreviewSizeMB);
+
+// Each read runs synchronously on the main process, so a page stays small however deep the history is.
+// Mirrored in bruno-app's hooks/useStoredEntries.
+const MAX_PAGE_LENGTH = 200;
+
+const requireLimit = (value) => {
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_PAGE_LENGTH) {
+    throw new Error(`limit must be an integer from 1 to ${MAX_PAGE_LENGTH}`);
   }
-
-  get statements() {
-    return this._statements;
-  }
-
-  get db() {
-    return this._db;
-  }
-
-  shutdown() {
-    if (this._db) {
-      this._db.close();
-      this._db = null;
-      this._statements = null;
-      this._window = null;
-    }
-  }
-
-  async reclaimDiskSpace({
-    pagesBatchSize = 500,
-    pagesBatchDelayMs = 30,
-    maxReclaimDurationMs = 4000,
-    busyTimeoutMs = 500
-  } = {}) {
-    const raw = this._db?._db;
-    if (!raw) return;
-
-    try {
-      raw.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
-
-      if (raw.prepare('PRAGMA auto_vacuum').get().auto_vacuum !== 2) {
-        raw.exec('VACUUM');
-      }
-
-      const start = Date.now();
-      while (Date.now() - start < maxReclaimDurationMs) {
-        if (raw.prepare('PRAGMA freelist_count').get().freelist_count === 0) break;
-        try {
-          raw.exec(`PRAGMA incremental_vacuum(${pagesBatchSize})`);
-        } catch (err) { }
-        await new Promise((resolve) => setTimeout(resolve, pagesBatchDelayMs));
-      }
-    } catch (err) {
-      console.warn('failed to reclaim disk space: ', err);
-    }
-  }
-}
-
-const registerSqliteIpc = (window) => {
-  if (ipc) return;
-  ipc = new SqliteEventModel(window);
+  return value;
 };
 
-const shutdown = () => {
-  if (ipc) {
-    ipc.shutdown();
-    ipc = null;
+const requireOffset = (value) => {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error('offset must be a non-negative integer');
   }
+  return value;
 };
 
-const getStatements = () => (ipc ? ipc.statements : null);
+const requirePage = (params) => ({ offset: requireOffset(params?.offset), limit: requireLimit(params?.limit) });
 
-const getDatabase = () => (ipc ? ipc.db : null);
+const registerSqliteIpc = (mainWindow) => {
+  const clearAndNotify = async (clearEntries) => {
+    transaction(clearEntries);
+    await requestExchanges.sweep();
+    notifyRequestExchangesChanged(mainWindow);
+  };
 
-const reclaimDiskSpace = (options) => (ipc ? ipc.reclaimDiskSpace(options) : Promise.resolve());
+  ipcMain.handle('datastore:file-index:file_index_size', () => {
+    return Number(getStatements().execute('file_index_size')?.bytes ?? 0);
+  });
 
-module.exports = { registerSqliteIpc, shutdown, getStatements, getDatabase, reclaimDiskSpace };
+  ipcMain.handle('datastore:file-index:file_index_clear', () => {
+    return getStatements().execute('file_index_clear');
+  });
+
+  ipcMain.handle('datastore:runner_responses:get_runner_response', (_event, params) => {
+    const request_uid = requireUid(params?.request_uid, 'request_uid');
+    return runnerExchanges.read(request_uid, resolveMaxPreviewSizeMB(params.max_preview_size_mb));
+  });
+
+  ipcMain.handle('datastore:runner_responses:delete_runner_responses_for_collection', (_event, params) => {
+    const collection_uid = requireUid(params?.collection_uid, 'collection_uid');
+    return runnerExchanges.clearForCollection(collection_uid);
+  });
+
+  ipcMain.handle('datastore:request_exchanges:get_request_exchange', (_event, params) => {
+    const request_uid = requireUid(params?.request_uid, 'request_uid');
+    return requestExchanges.read(request_uid);
+  });
+
+  ipcMain.handle('datastore:single_request_entries:list_timeline_single_request_entries', (_event, params) => {
+    const collection_uid = requireUid(params?.collection_uid, 'collection_uid');
+    const item_uid = requireUid(params?.item_uid, 'item_uid');
+    return getStatements().execute('list_timeline_single_request_entries', { collection_uid, item_uid, ...requirePage(params) });
+  });
+
+  ipcMain.handle('datastore:single_request_entries:list_network_single_request_entries', (_event, params) => {
+    const workspace_uid = requireUid(params?.workspace_uid, 'workspace_uid');
+    return getStatements().execute('list_network_single_request_entries', { workspace_uid, ...requirePage(params) });
+  });
+
+  ipcMain.handle('datastore:single_request_entries:clear_timeline_single_request_entries', (_event, params) => {
+    const collection_uid = requireUid(params?.collection_uid, 'collection_uid');
+    const item_uid = requireUid(params?.item_uid, 'item_uid');
+    return clearAndNotify(() => singleRequestEntries.clearTimeline(collection_uid, item_uid));
+  });
+
+  ipcMain.handle('datastore:single_request_entries:clear_network_single_request_entries', (_event, params) => {
+    const workspace_uid = requireUid(params?.workspace_uid, 'workspace_uid');
+    return clearAndNotify(() => singleRequestEntries.clearNetwork(workspace_uid));
+  });
+};
+
+module.exports = { registerSqliteIpc, notifyRequestExchangesChanged };

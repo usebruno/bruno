@@ -9,9 +9,15 @@ Postman export ──postmanToBruno──▶ Bruno collection ──brunoToPostm
         └──────────────────── compared, subtree by subtree ──────────────────┘
 ```
 
-Currently only the **auth** subtree is covered ([`auth.spec.js`](./auth.spec.js)), but the harness is
-built so other subtrees (body, headers, scripts, params, …) can be added as sibling files with no new
-plumbing. See [Extending](#extending) below.
+Covered so far:
+
+| Spec | Subtree |
+| --- | --- |
+| [`auth.spec.js`](./auth.spec.js) | Auth on the collection, folders and requests |
+| [`descriptions.spec.js`](./descriptions.spec.js) | Descriptions on the collection, folders and requests, and on collection variables, headers, query and path params, and urlencoded and form-data fields |
+
+Other subtrees (body, scripts, …) can be added as sibling files with no new plumbing. See
+[Extending](#extending) below.
 
 ---
 
@@ -38,7 +44,7 @@ a hand-built object can't reproduce.
 Tests are **data-driven off the files in [`fixtures/`](./fixtures)**. Every `*.postman_collection.json`
 is discovered automatically and run through the round-trip. This is deliberate:
 
-- **No hand-written expected values.** The input fixture's own auth is the source of truth — the test
+- **No hand-written expected values.** The input fixture's own content is the source of truth — the test
   asserts the output equals the input (minus documented exceptions), so adding coverage is "drop a
   file", not "write an expectation".
 - **Real-world shape.** Fixtures are actual Postman exports, so they include the quirks (omitted
@@ -49,9 +55,10 @@ is discovered automatically and run through the round-trip. This is deliberate:
 - **More auth coverage:** export a collection of the desired auth type from Postman, drop it into
   `fixtures/`. It's picked up automatically. A new whitelist entry is only needed if it exercises a
   field Bruno doesn't model yet (see below).
-- **Another subtree** (e.g. body): add `body.spec.js` alongside `auth.spec.js`, reusing the same
-  fixtures. Factor the shared "walk + diff by node path" logic the way [`compare-auth.js`](./compare-auth.js)
-  does for auth, keeping each subtree's normalization rules in its own module.
+- **Another subtree** (e.g. body): add `body.spec.js` alongside the existing specs, reusing the same
+  fixtures. Fixture loading and the failure-line formatter (`formatDiff`) are shared from
+  [`helpers.js`](./helpers.js). Put the subtree's "walk + diff by node path" logic and its normalization
+  rules in its own `compare-<subtree>.js` module.
 
 ---
 
@@ -124,6 +131,15 @@ lossless no-op, not a diff. Collapsing this structurally (rather than whitelisti
 keeps the whitelist focused on real differences and avoids churn when a fixture's empty fields change.
 Confirmed safe: Postman's importer defaults any missing auth param, so omitting empties never errors.
 
+**Exception — keys with a non-empty Postman default.** "Absent == unset" is false for a param Postman
+omits only because it sits at a non-empty default it still applies: oauth2 `headerPrefix` omitted means
+`Bearer`, so collapsing it would hide Bruno dropping the prefix. `POSTMAN_NON_EMPTY_DEFAULTS` in
+`compare-auth.js` materializes these on the *original* side (key absent or `null`), each with an
+`appliesWhen` predicate since the default is usually conditional — `headerPrefix` applies when the token
+goes in the header, and an absent `addTokenTo` counts as header because Postman resolves an unspecified
+placement to Request Headers. These predicates model **Postman's** defaults, never Bruno's importer:
+matching the importer would make the oracle ratify it instead of checking it.
+
 ### `grantType` on oauth2 diffs
 
 Each oauth2 diff is tagged with the node's grant type (from the original, falling back to the
@@ -145,6 +161,7 @@ inherits differently, is caught rather than averaged away.
 ```bash
 # from packages/bruno-converters
 npx jest tests/postman/round-trip/auth.spec.js
+npx jest tests/postman/round-trip/descriptions.spec.js
 ```
 
 On failure, each un-whitelisted diff prints a readable line — `DROPPED` (Bruno lost a field),
