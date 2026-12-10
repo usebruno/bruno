@@ -119,11 +119,11 @@ const RequestTabs = () => {
   };
 
   // A plain mouse wheel only reports vertical deltas, which a horizontal strip ignores, so map them to
-  // horizontal scrolling. Any horizontal component (trackpads, Shift+wheel) already scrolls the strip
-  // natively; adding deltaY on top would double the movement.
+  // horizontal scrolling. Trackpads (deltaX) and Shift+wheel already scroll the strip natively; on
+  // Windows/Linux Shift+wheel still arrives as deltaY, so it is skipped explicitly to avoid scrolling twice.
   const handleWheel = (event) => {
     const container = scrollContainerRef.current;
-    if (!container || event.deltaX !== 0 || event.deltaY === 0) return;
+    if (!container || event.shiftKey || event.deltaX !== 0 || event.deltaY === 0) return;
 
     const pixelsPerUnit = {
       [WheelEvent.DOM_DELTA_PIXEL]: 1,
