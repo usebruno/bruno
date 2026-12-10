@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import classnames from 'classnames';
 import { Virtuoso } from 'react-virtuoso';
-import { IconFolder, IconSearch, IconX } from '@tabler/icons';
+import { IconFolder, IconX } from '@tabler/icons';
+import SearchField from 'components/SearchField';
 import ActionIcon from 'ui/ActionIcon';
 import Button from 'ui/Button';
 import Checkbox from 'ui/Checkbox';
@@ -10,7 +11,7 @@ import { toPathKey, toRowPathKey } from 'providers/ReduxStore/slices/open-collec
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import NoMatch from '../NoMatch';
 import CollectionListRow from './CollectionListRow';
-import { tildify } from '../../utils/collection-location';
+import { tildify } from 'utils/common/home-path';
 import { focusWhenFocusIsLost } from '../../utils/focus';
 import StyledWrapper from './StyledWrapper';
 
@@ -139,21 +140,17 @@ const CollectionList = ({
   return (
     <StyledWrapper>
       <div className="collection-list-search-row">
-        <div className="collection-list-search">
-          <IconSearch size={14} strokeWidth={1.5} aria-hidden="true" />
-          <input
-            ref={searchInput}
-            type="text"
-            placeholder={searchPlaceholder}
-            aria-label="Search collections"
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            autoFocus={autoFocusSearch}
-            data-focus-on-show={autoFocusSearch || undefined}
-            data-testid={`${testIdPrefix}-search`}
-          />
+        <SearchField
+          ref={searchInput}
+          className="collection-list-search"
+          placeholder={searchPlaceholder}
+          aria-label="Search collections"
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          autoFocus={autoFocusSearch}
+          data-focus-on-show={autoFocusSearch || undefined}
+          data-testid={`${testIdPrefix}-search`}
+        >
           {searchText && (
             <ActionIcon
               type="button"
@@ -166,7 +163,7 @@ const CollectionList = ({
               <IconX size={14} strokeWidth={1.5} />
             </ActionIcon>
           )}
-        </div>
+        </SearchField>
         {showSelectAll && (
           <Checkbox
             className="collection-list-select-all"
