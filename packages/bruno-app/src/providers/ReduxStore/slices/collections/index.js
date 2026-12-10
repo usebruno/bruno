@@ -3930,7 +3930,7 @@ export const collectionsSlice = createSlice({
       const filteredOauth2Credentials = filter(
         collectionOauth2Credentials,
         (creds) =>
-          !(creds.url === url && creds.collectionUid === collectionUid && creds.credentialsId === credentialsId)
+          !(creds.url === url && creds.collectionUid === collectionUid && creds.credentialsId === credentialsId && ((creds.folderUid || null) === (folderUid || null)) && ((creds.itemUid || null) === (itemUid || null)))
       );
 
       // Add the new credential with folderUid and itemUid
@@ -3977,9 +3977,9 @@ export const collectionsSlice = createSlice({
       addOauth2TimelineEntry(collection, { folderUid, itemUid, timestamp, data: { debugInfo: debugInfo.data } });
     },
 
-    // Clears a specific credential matching url + collectionUid + credentialsId (used by UI "Clear OAuth2 Cache")
+    // Clears a specific credential matching url + collectionUid + credentialsId + folderUid + itemUid (used by UI "Clear OAuth2 Cache")
     collectionClearOauth2CredentialsByUrlAndCredentialsId: (state, action) => {
-      const { collectionUid, url, credentialsId } = action.payload;
+      const { collectionUid, url, credentialsId, folderUid, itemUid } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
       if (!collection) return;
 
@@ -3988,7 +3988,7 @@ export const collectionsSlice = createSlice({
         const filteredOauth2Credentials = filter(
           collectionOauth2Credentials,
           (creds) =>
-            !(creds.url === url && creds.collectionUid === collectionUid && creds.credentialsId === credentialsId)
+            !(creds.url === url && creds.collectionUid === collectionUid && creds.credentialsId === credentialsId && ((creds.folderUid || null) === (folderUid || null)) && ((creds.itemUid || null) === (itemUid || null)))
         );
         collection.oauth2Credentials = filteredOauth2Credentials;
       }
