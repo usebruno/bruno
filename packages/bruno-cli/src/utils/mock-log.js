@@ -53,12 +53,11 @@ const formatBody = (body) => {
   return text.length > MAX_BODY_LENGTH ? `${text.slice(0, MAX_BODY_LENGTH)}… (${text.length} characters)` : text;
 };
 
-const stripControlCharacters = (text) => Array.from(String(text))
-  .filter((character) => {
-    const code = character.codePointAt(0);
-    return code > 31 && (code < 127 || code > 159);
-  })
-  .join('');
+const stripControlCharacters = (text) => text.replace(/\p{Cc}/gu, '');
+
+const formatLogValue = (value) => stripControlCharacters(
+  typeof value === 'string' ? value : JSON.stringify(redactValue(value)) ?? ''
+);
 
 const formatNamedValues = (label, values) => {
   const entries = Object.entries(values || {});
@@ -68,7 +67,7 @@ const formatNamedValues = (label, values) => {
 
   return [
     theme.muted(`  ${label}`),
-    ...entries.map(([name, value]) => `${DETAIL_INDENT}${stripControlCharacters(name)}: ${isSensitiveName(name) ? REDACTED : stripControlCharacters(value)}`)
+    ...entries.map(([name, value]) => `${DETAIL_INDENT}${stripControlCharacters(name)}: ${isSensitiveName(name) ? REDACTED : formatLogValue(value)}`)
   ];
 };
 

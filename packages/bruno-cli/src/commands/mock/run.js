@@ -117,16 +117,37 @@ const watchMockFile = ({ pathname, mockServerUid, workspacePath }) => {
     }
   };
 
-  fs.watch(path.dirname(pathname), (_eventType, changedFile) => {
+  const watcher = fs.watch(path.dirname(pathname), (_eventType, changedFile) => {
     if (changedFile && changedFile.toString() !== filename) {
       return;
     }
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(reload, WATCH_DEBOUNCE_MS);
   });
+
+  watcher.on('error', (error) => {
+    clearTimeout(reloadTimer);
+    watcher.close();
+    console.warn(theme.warning(`Stopped watching ${filename} (${error.message}); the mock server keeps running. Restart bru mock run to watch it again.`));
+  });
+
+  return {
+    close: () => {
+      clearTimeout(reloadTimer);
+      watcher.close();
+    }
+  };
 };
 
-const stopOnSignal = (mockServerUid) => {
+const flushStdout = () => new Promise((resolve) => {
+  if (!process.stdout.writableLength) {
+    resolve();
+    return;
+  }
+  process.stdout.write('', () => resolve());
+});
+
+const stopOnSignal = (mockServerUid, getWatcher) => {
   let stopping = false;
 
   const onSignal = async () => {
@@ -135,7 +156,9 @@ const stopOnSignal = (mockServerUid) => {
     }
     stopping = true;
     console.log(theme.muted('\nStopping mock server...'));
+    getWatcher()?.close();
     await mockServer.stop(mockServerUid);
+    await flushStdout();
     process.exit(0);
   };
 
@@ -195,7 +218,8 @@ const handler = async (argv) => {
     exitWithError(createMockCommandError(error.message, exitCode));
   }
 
-  stopOnSignal(instance.uid);
+  let watcher = null;
+  stopOnSignal(instance.uid, () => watcher);
 
   console.log(theme.success(`Mock server "${instance.name}" running at ${formatMockUrl(argv.host, port)}`));
   if (ALL_INTERFACES_HOSTS.includes(argv.host)) {
@@ -206,7 +230,7 @@ const handler = async (argv) => {
   }
   printRouteTable(getRouteTable(instance.uid, workspacePath));
   if (argv.watch) {
-    watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath });
+    watcher = watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath });
     console.log(theme.muted(`Watching ${path.basename(mock.pathname)} for route changes (port and delay changes need a restart)`));
   }
   console.log(theme.muted('Press Ctrl+C to stop'));

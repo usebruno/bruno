@@ -1,7 +1,7 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
 const path = require('path');
-const { generateUidBasedOnHash } = require('@usebruno/common').utils;
+const crypto = require('crypto');
 const { runCli } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
@@ -107,10 +107,15 @@ describe('bru mock status and bru mock stop', () => {
   it('does not stop a mock running in the Bruno app, including with --all', async () => {
     const appPort = await getFreePort();
     const appListener = await holdPort(appPort);
-    const mockFile = path.join(fs.realpathSync(workspaceDir), 'mocks', 'no-port.yml');
+    const workspacePath = fs.realpathSync(workspaceDir);
+    const mockFile = path.join(workspacePath, 'mocks', 'no-port.yml');
+    const recordName = crypto.createHash('sha256').update(mockFile).digest('hex');
     fs.mkdirSync(runStateDir(), { recursive: true });
-    fs.writeFileSync(path.join(runStateDir(), `${generateUidBasedOnHash(mockFile)}.json`), JSON.stringify({
+    fs.writeFileSync(path.join(runStateDir(), `${recordName}.json`), JSON.stringify({
       mockFile,
+      mockFileKey: mockFile,
+      workspacePath,
+      workspaceKey: workspacePath,
       name: 'no-port',
       pid: process.pid,
       port: appPort,

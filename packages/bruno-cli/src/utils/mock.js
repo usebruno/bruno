@@ -113,13 +113,20 @@ const resolveMockByPath = (reference, workspacePathOption) => {
   return { workspacePath, ...mock };
 };
 
+const filterByMockName = (entries, name, { getName, getPathname }) => {
+  const target = name.toLowerCase();
+  const byDisplayName = entries.filter((entry) => getName(entry)?.toLowerCase() === target);
+  return byDisplayName.length
+    ? byDisplayName
+    : entries.filter((entry) => path.parse(getPathname(entry)).name.toLowerCase() === target);
+};
+
 const resolveMockByName = (name, workspacePathOption) => {
   const workspacePath = resolveWorkspacePath(workspacePathOption);
-  const mocks = loadWorkspaceMocks(workspacePath);
-  const target = name.toLowerCase();
-
-  const mock = mocks.find((entry) => entry.instance?.name.toLowerCase() === target)
-    || mocks.find((entry) => path.parse(entry.pathname).name.toLowerCase() === target);
+  const [mock] = filterByMockName(loadWorkspaceMocks(workspacePath), name, {
+    getName: (entry) => entry.instance?.name,
+    getPathname: (entry) => entry.pathname
+  });
 
   if (!mock) {
     throw createMockCommandError(
@@ -231,6 +238,7 @@ module.exports = {
   createMockCommandError,
   createTable,
   exitWithError,
+  filterByMockName,
   formatMockSource,
   formatMockUrl,
   formatPort,

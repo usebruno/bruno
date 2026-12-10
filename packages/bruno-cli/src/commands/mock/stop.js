@@ -1,10 +1,15 @@
-const fs = require('fs');
 const path = require('path');
 const { setTimeout: sleep } = require('node:timers/promises');
-const { getRunState, isProcessAlive, listRunStates, removeRunState } = require('@usebruno/mock-server');
+const { getRunState, isProcessAlive, listRunStates, removeRunState, toCanonicalPath } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../../constants');
 const { theme } = require('../../utils/theme');
-const { createMockCommandError, exitWithError, isMockFilePathReference, resolveWorkspacePath } = require('../../utils/mock');
+const {
+  createMockCommandError,
+  exitWithError,
+  filterByMockName,
+  isMockFilePathReference,
+  resolveWorkspacePath
+} = require('../../utils/mock');
 const { findWorkspacePath } = require('../../utils/workspace');
 
 const command = 'stop [mock]';
@@ -88,6 +93,9 @@ const stopRunState = async (state, timeoutMs) => {
 };
 
 const describeResult = (result) => {
+  if (!result.wasRunning && result.runningElsewhere) {
+    return theme.muted(`Mock server "${result.name}" is not running in this workspace (${result.runningElsewhere} running in other workspaces; stop it by its file path or --workspace-path)`);
+  }
   if (!result.wasRunning) {
     return theme.muted(`Mock server "${result.name}" is not running`);
   }
@@ -98,28 +106,41 @@ const describeResult = (result) => {
   return theme.success(`Stopped mock server "${result.name}" (pid ${result.pid}, port ${result.port})${how}`);
 };
 
-const toRealPath = (target) => (target && fs.existsSync(target) ? fs.realpathSync.native(target) : target);
+const getWorkspaceKey = (workspacePathOption) => {
+  const workspacePath = workspacePathOption ? resolveWorkspacePath(workspacePathOption) : findWorkspacePath(process.cwd());
+  return workspacePath ? toCanonicalPath(workspacePath) : null;
+};
 
-const findStatesByName = async (name, workspacePathOption) => {
-  const target = name.toLowerCase();
-  const matches = (await listRunStates()).filter((state) => (
-    state.name?.toLowerCase() === target || path.parse(state.mockFile).name.toLowerCase() === target
-  ));
+const matchStatesByName = (states, name) => filterByMockName(states, name, {
+  getName: (state) => state.name,
+  getPathname: (state) => state.mockFile
+});
 
-  if (!workspacePathOption && matches.length < 2) {
-    return matches;
+const findStatesByName = async (name, workspaceKey) => {
+  const states = await listRunStates();
+  const matches = matchStatesByName(states.filter((state) => !workspaceKey || state.workspaceKey === workspaceKey), name);
+
+  if (matches.length > 1) {
+    throw createMockCommandError(
+      `More than one running mock server is named "${name}" (${matches.map((state) => state.mockFile).join(', ')}). Stop it by its file path.`,
+      EXIT_STATUS.ERROR_GENERIC
+    );
   }
 
-  const workspacePath = toRealPath(workspacePathOption ? resolveWorkspacePath(workspacePathOption) : findWorkspacePath(process.cwd()));
-  const inWorkspace = matches.filter((state) => toRealPath(state.workspacePath) === workspacePath);
-  if (inWorkspace.length === 1 || (workspacePathOption && !inWorkspace.length)) {
-    return inWorkspace;
-  }
+  const runningElsewhere = matches.length || !workspaceKey ? 0 : matchStatesByName(states, name).length;
+  return { matches, runningElsewhere };
+};
 
-  throw createMockCommandError(
-    `More than one running mock server is named "${name}" (${matches.map((state) => state.mockFile).join(', ')}). Stop it by its file path.`,
-    EXIT_STATUS.ERROR_GENERIC
-  );
+const findStateByPath = async (reference, workspacePathOption) => {
+  const pathname = path.resolve(reference);
+  const state = await getRunState(pathname);
+  if (state && workspacePathOption && state.workspaceKey !== getWorkspaceKey(workspacePathOption)) {
+    throw createMockCommandError(
+      `Mock file ${pathname} is not in the workspace ${path.resolve(workspacePathOption)}`,
+      EXIT_STATUS.ERROR_GENERIC
+    );
+  }
+  return state;
 };
 
 const getTargets = async (argv) => {
@@ -134,13 +155,15 @@ const getTargets = async (argv) => {
   }
 
   if (isMockFilePathReference(argv.mock)) {
-    const pathname = path.resolve(argv.mock);
-    const state = await getRunState(pathname);
-    return { states: state ? [state] : [], notRunning: state ? null : { name: path.parse(pathname).name, wasRunning: false } };
+    const state = await findStateByPath(argv.mock, argv.workspacePath);
+    return { states: state ? [state] : [], notRunning: state ? null : { name: path.parse(argv.mock).name, wasRunning: false } };
   }
 
-  const states = await findStatesByName(argv.mock, argv.workspacePath);
-  return { states, notRunning: states.length ? null : { name: argv.mock, wasRunning: false } };
+  const { matches, runningElsewhere } = await findStatesByName(argv.mock, getWorkspaceKey(argv.workspacePath));
+  return {
+    states: matches,
+    notRunning: matches.length ? null : { name: argv.mock, wasRunning: false, ...(runningElsewhere && { runningElsewhere }) }
+  };
 };
 
 const handler = async (argv) => {

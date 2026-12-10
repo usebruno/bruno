@@ -6,7 +6,6 @@ const crypto = require('crypto');
 const { ALL_INTERFACES_HOSTS, LOCALHOST_IPV4 } = require('./constants');
 
 const PROBE_TIMEOUT_MS = 250;
-const LOOPBACK_HOSTS = [LOCALHOST_IPV4, 'localhost', '::1'];
 
 const getRunStateDir = () => path.join(os.homedir(), '.bruno', 'mock-servers');
 
@@ -18,14 +17,14 @@ const realpathOrNull = (target) => {
   }
 };
 
-const getRunStateKey = (mockFile) => {
-  const resolved = path.resolve(mockFile);
+const toCanonicalPath = (target) => {
+  const resolved = path.resolve(target);
   const realDir = realpathOrNull(path.dirname(resolved));
   return realpathOrNull(resolved) || (realDir ? path.join(realDir, path.basename(resolved)) : resolved);
 };
 
 const getRunStatePath = (mockFile) => {
-  const digest = crypto.createHash('sha256').update(getRunStateKey(mockFile)).digest('hex');
+  const digest = crypto.createHash('sha256').update(toCanonicalPath(mockFile)).digest('hex');
   return path.join(getRunStateDir(), `${digest}.json`);
 };
 
@@ -48,19 +47,25 @@ const isProcessAlive = (pid) => {
   }
 };
 
-const isListening = (host, port) => new Promise((resolve) => {
+const PORT_PROBE = {
+  LISTENING: 'listening',
+  CLOSED: 'closed',
+  UNKNOWN: 'unknown'
+};
+
+const probePort = (host, port) => new Promise((resolve) => {
   const probeHost = !host || ALL_INTERFACES_HOSTS.includes(host) ? LOCALHOST_IPV4 : host;
   const socket = net.connect({ port, host: probeHost });
-  const finish = (listening) => {
+  const finish = (result) => {
     socket.removeAllListeners();
     socket.destroy();
-    resolve(listening);
+    resolve(result);
   };
 
   socket.setTimeout(PROBE_TIMEOUT_MS);
-  socket.once('connect', () => finish(true));
-  socket.once('timeout', () => finish(LOOPBACK_HOSTS.includes(probeHost)));
-  socket.once('error', () => finish(false));
+  socket.once('connect', () => finish(PORT_PROBE.LISTENING));
+  socket.once('timeout', () => finish(PORT_PROBE.UNKNOWN));
+  socket.once('error', (error) => finish(error.code === 'ECONNREFUSED' ? PORT_PROBE.CLOSED : PORT_PROBE.UNKNOWN));
 });
 
 const readRunStateFile = (filePath) => {
@@ -84,16 +89,19 @@ const isRunStateLive = async (state) => (
   && Number.isInteger(state.pid)
   && state.pid > 0
   && isProcessAlive(state.pid)
-  && isListening(state.host, state.port)
+  && (await probePort(state.host, state.port)) !== PORT_PROBE.CLOSED
 );
 
-const writeRunState = ({ mockFile, ...fields }) => {
+const writeRunState = ({ mockFile, workspacePath, ...fields }) => {
   const filePath = getRunStatePath(mockFile);
   const tempPath = `${filePath}.${process.pid}.tmp`;
 
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(tempPath, JSON.stringify({
     mockFile: path.resolve(mockFile),
+    mockFileKey: toCanonicalPath(mockFile),
+    workspacePath,
+    workspaceKey: workspacePath ? toCanonicalPath(workspacePath) : null,
     ...fields,
     startedAt: new Date().toISOString()
   }, null, 2));
@@ -120,7 +128,7 @@ const readLiveRunState = async (filePath) => {
 const getRunState = async (mockFile) => {
   const filePath = getRunStatePath(mockFile);
   const state = fs.existsSync(filePath) ? await readLiveRunState(filePath) : null;
-  return state && getRunStateKey(state.mockFile) === getRunStateKey(mockFile) ? state : null;
+  return state && state.mockFileKey === toCanonicalPath(mockFile) ? state : null;
 };
 
 const listRunStates = async () => {
@@ -148,5 +156,6 @@ module.exports = {
   isProcessAlive,
   listRunStates,
   removeRunState,
+  toCanonicalPath,
   writeRunState
 };
