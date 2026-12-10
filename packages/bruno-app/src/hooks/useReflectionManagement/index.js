@@ -23,19 +23,23 @@ export default function useReflectionManagement(item, collection) {
   const resolveUrl = (url) => {
     if (!url || typeof url !== 'string') return null;
     const vars = getAllVariables(collection, item);
-    return interpolate(url, vars) || url;
+    return (interpolate(url, vars) || url).trim() || null;
   };
 
   /**
    * Load gRPC methods from server reflection
    * @param {string} url - The gRPC server URL
    * @param {boolean} isManualRefresh - Whether this is a manual refresh
-   * @returns {Promise<{methods: Array, error: Error|null, resolvedUrl: string|null}>}
+   * @returns {Promise<{methods: Array, error: Error|null, resolvedUrl: string|null, skipped?: boolean}>}
    */
   const loadMethodsFromReflection = async (url, isManualRefresh = false) => {
+    if (typeof url !== 'string') {
+      return { methods: [], error: new Error('No URL provided'), resolvedUrl: null };
+    }
+
     const resolvedUrl = resolveUrl(url);
     if (!resolvedUrl) {
-      return { methods: [], error: new Error('No URL provided'), resolvedUrl };
+      return { methods: [], error: null, resolvedUrl, skipped: true };
     }
 
     const cachedMethods = reflectionCache[resolvedUrl];
@@ -126,6 +130,11 @@ export default function useReflectionManagement(item, collection) {
    * @param {(result: {methods, error, fromCache}) => void} onDone
    */
   const scheduleReflection = (url, onDone) => {
+    // A queued reflection would otherwise fire on the url the user just cleared
+    if (!resolveUrl(url)) {
+      debouncedLoad.cancel();
+      return;
+    }
     debouncedLoad(url, onDone);
   };
 

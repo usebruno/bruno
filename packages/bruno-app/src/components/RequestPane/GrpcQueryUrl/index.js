@@ -110,7 +110,9 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     });
   };
 
-  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl }) => {
+  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, skipped }) => {
+    if (skipped) return;
+
     if (error) {
       toast.error(`Failed to load gRPC methods: ${error.message || 'Unknown error'}`);
 
@@ -179,10 +181,10 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
       }, 0);
     }
 
-    if (!protoFilePath && value) {
-      setIsReflectionMode(true);
-      reflectionManagement.scheduleReflection(finalUrl, claimLatestReflectionSlot());
-    }
+    if (protoFilePath) return;
+
+    setIsReflectionMode(true);
+    reflectionManagement.scheduleReflection(finalUrl, claimLatestReflectionSlot());
   };
 
   const handleProtoFileLoad = async (filePath, isManualRefresh = false) => {
@@ -278,7 +280,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
         itemUid: item.uid,
         collectionUid: collection.uid
       }));
-      if (url) {
+      if (url?.trim()) {
         handleReflection(url);
       }
     } else {
@@ -294,7 +296,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
       handleProtoFileLoad(protoFilePath);
       return;
     }
-    if (!url) return;
+    if (!url?.trim()) return;
     setIsReflectionMode(true);
     handleReflection(url);
   }, [collection.activeEnvironmentUid]);
@@ -351,6 +353,10 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
             onClick={(e) => {
               e.stopPropagation();
               if (isReflectionMode) {
+                if (!url?.trim()) {
+                  toast.error('Please enter a valid gRPC server URL');
+                  return;
+                }
                 handleReflection(url, true);
               } else if (protoFilePath) {
                 handleProtoFileLoad(protoFilePath, true);
