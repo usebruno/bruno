@@ -26,10 +26,10 @@ describe('setActiveTab', () => {
 });
 
 describe('clearNetworkRequests', () => {
-  it('clears the network requests of one workspace only', () => {
-    let state = reducer(undefined, clearNetworkRequests({ workspaceUid: 'ws-a', clearedAt: 1000 }));
-    state = reducer(state, clearNetworkRequests({ workspaceUid: 'ws-b', clearedAt: 2000 }));
+  it('records when the network requests were last cleared', () => {
+    let state = reducer(undefined, clearNetworkRequests({ clearedAt: 1000 }));
+    state = reducer(state, clearNetworkRequests({ clearedAt: 2000 }));
 
-    expect(state.networkRequestsClearedAt).toEqual({ 'ws-a': 1000, 'ws-b': 2000 });
+    expect(state.networkRequestsClearedAt).toBe(2000);
   });
 });

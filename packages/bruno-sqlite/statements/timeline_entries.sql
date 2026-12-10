@@ -20,11 +20,14 @@ WHERE timeline_entries.collection_uid = @collection_uid AND timeline_entries.ite
 ORDER BY timeline_entries.created_at DESC, timeline_entries.rowid DESC
 LIMIT @limit OFFSET @offset;
 
--- name: delete_item_timeline_entries :exec
-DELETE FROM timeline_entries WHERE collection_uid = @collection_uid AND item_uid = @item_uid;
+-- name: delete_item_timeline_entries :many
+DELETE FROM timeline_entries WHERE collection_uid = @collection_uid AND item_uid = @item_uid
+RETURNING request_uid AS requestUid;
 
--- name: delete_workspace_timeline_entries :exec
-DELETE FROM timeline_entries WHERE workspace_uid = @workspace_uid;
+-- name: delete_workspace_timeline_entries :many
+DELETE FROM timeline_entries WHERE workspace_uid = @workspace_uid
+RETURNING request_uid AS requestUid;
 
--- name: delete_all_timeline_entries :exec
-DELETE FROM timeline_entries;
+-- name: delete_all_timeline_entries :many
+DELETE FROM timeline_entries
+RETURNING request_uid AS requestUid;

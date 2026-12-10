@@ -2,13 +2,14 @@ import React from 'react';
 import { useDispatch } from 'react-redux';
 import StyledWrapper from './StyledWrapper';
 import { clearRequestTimeline } from 'providers/ReduxStore/slices/collections/index';
-import { clearStoredEntries } from 'utils/request-exchanges';
+import useTimelineEntries from 'hooks/useTimelineEntries';
 
 const ClearTimeline = ({ collection, item }) => {
   const dispatch = useDispatch();
+  const { clear: clearStoredTimeline } = useTimelineEntries({ collectionUid: collection.uid, itemUid: item.uid, enabled: false });
 
   const clearResponse = () => {
-    clearStoredEntries('timeline', { collectionUid: collection.uid, itemUid: item.uid }).catch((error) => console.error('Failed to clear the timeline', error));
+    clearStoredTimeline().catch((error) => console.error('Failed to clear the timeline', error));
     dispatch(
       clearRequestTimeline({
         itemUid: item.uid,

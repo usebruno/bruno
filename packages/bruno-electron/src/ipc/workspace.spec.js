@@ -39,23 +39,14 @@ jest.mock('../utils/delete-workspace', () => ({
   deleteWorkspaceFolder: jest.fn()
 }));
 
-jest.mock('../services/sqlite', () => ({
-  transaction: jest.fn((callback) => callback())
-}));
-
-jest.mock('../services/single-request-entries', () => ({
-  singleRequestEntries: { removeWorkspace: jest.fn() }
-}));
-
-jest.mock('../services/request-exchange', () => ({
-  requestExchanges: { sweep: jest.fn(async () => {}) }
+jest.mock('../services/request-logs', () => ({
+  requestLogs: { removeWorkspace: jest.fn(async () => {}) }
 }));
 
 const registerWorkspaceIpc = require('./workspace');
 const { forgetRecentCollections } = require('../app/recent-collections');
 const { deleteWorkspaceFolder } = require('../utils/delete-workspace');
-const { singleRequestEntries } = require('../services/single-request-entries');
-const { requestExchanges } = require('../services/request-exchange');
+const { requestLogs } = require('../services/request-logs');
 const { getWorkspaceUid } = require('../utils/workspace-config');
 
 describe('IPC workspace handlers', () => {
@@ -75,8 +66,7 @@ describe('IPC workspace handlers', () => {
       deleteWorkspaceFolder.mockResolvedValue({ success: true, detachedPaths: [] });
 
       await expect(deleteWorkspace()).resolves.toEqual({ success: true, detachedPaths: [] });
-      expect(singleRequestEntries.removeWorkspace).toHaveBeenCalledWith(getWorkspaceUid(workspacePath));
-      expect(requestExchanges.sweep).toHaveBeenCalledTimes(1);
+      expect(requestLogs.removeWorkspace).toHaveBeenCalledWith(getWorkspaceUid(workspacePath));
     });
 
     it('keeps the stored requests when the folder could not be deleted', async () => {
@@ -84,13 +74,12 @@ describe('IPC workspace handlers', () => {
 
       await deleteWorkspace();
 
-      expect(singleRequestEntries.removeWorkspace).not.toHaveBeenCalled();
-      expect(requestExchanges.sweep).not.toHaveBeenCalled();
+      expect(requestLogs.removeWorkspace).not.toHaveBeenCalled();
     });
 
     it('still reports the deleted folder when removing its stored requests fails', async () => {
       deleteWorkspaceFolder.mockResolvedValue({ success: true, detachedPaths: [] });
-      requestExchanges.sweep.mockRejectedValueOnce(new Error('disk full'));
+      requestLogs.removeWorkspace.mockRejectedValueOnce(new Error('disk full'));
       jest.spyOn(console, 'error').mockImplementation(() => {});
 
       await expect(deleteWorkspace()).resolves.toEqual({ success: true, detachedPaths: [] });

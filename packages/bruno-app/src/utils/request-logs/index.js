@@ -1,0 +1,63 @@
+export const REQUEST_LOGS_CHANGED = 'main:request-logs-changed';
+
+export const listTimelineEntries = ({ collectionUid, itemUid }, { offset, limit }) => {
+  return window.ipcRenderer.invoke('datastore:timeline_entries:list_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid, offset, limit });
+};
+
+export const clearTimelineEntries = ({ collectionUid, itemUid }) => {
+  return window.ipcRenderer.invoke('datastore:timeline_entries:delete_item_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid });
+};
+
+export const listNetworkEntries = ({ offset, limit }) => {
+  return window.ipcRenderer.invoke('datastore:network_entries:list_network_entries', { offset, limit });
+};
+
+export const clearNetworkEntries = () => {
+  return window.ipcRenderer.invoke('datastore:network_entries:delete_all_network_entries');
+};
+
+export const clearRunnerEntries = (collectionUid) => {
+  return window.ipcRenderer.invoke('datastore:runner_entries:delete_collection_runner_entries', { collection_uid: collectionUid });
+};
+
+export const getRequestLog = (requestUid, { maxPreviewSizeMB } = {}) => {
+  return window.ipcRenderer.invoke('datastore:request_logs:get_request_log', { request_uid: requestUid, max_preview_size_mb: maxPreviewSizeMB });
+};
+
+export const createCoalescedReader = (read, onResult) => {
+  let active = true;
+  let isReading = false;
+  let isStale = false;
+  const run = () => {
+    if (!active) return;
+    if (isReading) {
+      isStale = true;
+      return;
+    }
+    isReading = true;
+    read()
+      .then((result) => active && onResult(result))
+      .catch((error) => console.error('Failed to read stored request logs', error))
+      .finally(() => {
+        isReading = false;
+        if (isStale) {
+          isStale = false;
+          run();
+        }
+      });
+  };
+  return { run, stop: () => (active = false) };
+};
+
+export const subscribeToStore = (read, onResult, { live }) => {
+  const reader = createCoalescedReader(read, onResult);
+  reader.run();
+  const stopListening = live ? window.ipcRenderer.on(REQUEST_LOGS_CHANGED, reader.run) : null;
+  return {
+    reload: reader.run,
+    stop: () => {
+      reader.stop();
+      if (stopListening) stopListening();
+    }
+  };
+};

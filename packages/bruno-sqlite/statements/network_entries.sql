@@ -17,12 +17,13 @@ SELECT
   network_entries.created_at AS createdAt
 FROM network_entries
 JOIN request_logs ON request_logs.request_uid = network_entries.request_uid
-WHERE network_entries.workspace_uid = @workspace_uid
 ORDER BY network_entries.created_at DESC, network_entries.rowid DESC
 LIMIT @limit OFFSET @offset;
 
--- name: delete_workspace_network_entries :exec
-DELETE FROM network_entries WHERE workspace_uid = @workspace_uid;
+-- name: delete_workspace_network_entries :many
+DELETE FROM network_entries WHERE workspace_uid = @workspace_uid
+RETURNING request_uid AS requestUid;
 
--- name: delete_all_network_entries :exec
-DELETE FROM network_entries;
+-- name: delete_all_network_entries :many
+DELETE FROM network_entries
+RETURNING request_uid AS requestUid;

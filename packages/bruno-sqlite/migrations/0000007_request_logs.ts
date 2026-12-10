@@ -23,6 +23,19 @@ export const up = (): string => {
       updated_at INTEGER NOT NULL
     );
 
+    CREATE INDEX request_logs_request_metadata_file_idx
+      ON request_logs (request_metadata_file_id) WHERE request_metadata_file_id IS NOT NULL;
+    CREATE INDEX request_logs_request_headers_file_idx
+      ON request_logs (request_headers_file_id) WHERE request_headers_file_id IS NOT NULL;
+    CREATE INDEX request_logs_request_body_file_idx
+      ON request_logs (request_body_file_id) WHERE request_body_file_id IS NOT NULL;
+    CREATE INDEX request_logs_response_metadata_file_idx
+      ON request_logs (response_metadata_file_id) WHERE response_metadata_file_id IS NOT NULL;
+    CREATE INDEX request_logs_response_headers_file_idx
+      ON request_logs (response_headers_file_id) WHERE response_headers_file_id IS NOT NULL;
+    CREATE INDEX request_logs_response_body_file_idx
+      ON request_logs (response_body_file_id) WHERE response_body_file_id IS NOT NULL;
+
     CREATE TABLE request_log_messages (
       request_uid TEXT NOT NULL REFERENCES request_logs(request_uid) ON DELETE CASCADE,
       sequence INTEGER NOT NULL,
@@ -32,6 +45,9 @@ export const up = (): string => {
       created_at INTEGER NOT NULL,
       PRIMARY KEY (request_uid, sequence)
     );
+
+    CREATE INDEX request_log_messages_body_file_idx
+      ON request_log_messages (body_file_id) WHERE body_file_id IS NOT NULL;
 
     CREATE TABLE timeline_entries (
       request_uid TEXT PRIMARY KEY REFERENCES request_logs(request_uid) ON DELETE CASCADE,
@@ -54,8 +70,8 @@ export const up = (): string => {
       updated_at INTEGER NOT NULL
     );
 
-    CREATE INDEX network_entries_workspace_idx
-      ON network_entries (workspace_uid, created_at);
+    CREATE INDEX network_entries_created_idx
+      ON network_entries (created_at);
 
     CREATE TABLE history_entries (
       request_uid TEXT PRIMARY KEY REFERENCES request_logs(request_uid) ON DELETE CASCADE,

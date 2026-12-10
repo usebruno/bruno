@@ -1,16 +1,14 @@
 const { ipcMain } = require('electron');
 const { MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 const { getPreferences } = require('../store/preferences');
-const { getStatements, transaction } = require('../services/sqlite');
-const { runnerExchanges } = require('../services/runner-exchange');
+const { getStatements } = require('../services/sqlite');
 const recentCollections = require('../services/recent-collections');
-const { requestExchanges } = require('../services/request-exchange');
-const { singleRequestEntries } = require('../services/single-request-entries');
+const { requestLogs } = require('../services/request-logs');
 
-// Mirrored in bruno-app's hooks/useStoredEntries, whose live reads run again on it.
-const REQUEST_EXCHANGES_CHANGED = 'main:request-exchanges-changed';
+// Mirrored in bruno-app's utils/request-logs, whose live reads run again on it.
+const REQUEST_LOGS_CHANGED = 'main:request-logs-changed';
 
-const notifyRequestExchangesChanged = (mainWindow) => mainWindow.webContents.send(REQUEST_EXCHANGES_CHANGED);
+const notifyRequestLogsChanged = (mainWindow) => mainWindow.webContents.send(REQUEST_LOGS_CHANGED);
 
 const requireUid = (value, name) => {
   if (typeof value !== 'string' || value === '') {
@@ -24,7 +22,7 @@ const resolveMaxPreviewSizeMB = (value) => (Number.isFinite(value) && value > 0
   : getPreferences().response.maxPreviewSizeMB);
 
 // Each read runs synchronously on the main process, so a page stays small however deep the history is.
-// Mirrored in bruno-app's hooks/useStoredEntries.
+// Mirrored in bruno-app's hooks/usePagedEntries.
 const MAX_PAGE_LENGTH = 200;
 
 const requireLimit = (value) => {
@@ -45,9 +43,8 @@ const requirePage = (params) => ({ offset: requireOffset(params?.offset), limit:
 
 const registerSqliteIpc = (mainWindow) => {
   const clearAndNotify = async (clearEntries) => {
-    transaction(clearEntries);
-    await requestExchanges.sweep();
-    notifyRequestExchangesChanged(mainWindow);
+    await clearEntries();
+    notifyRequestLogsChanged(mainWindow);
   };
 
   ipcMain.handle('datastore:file-index:file_index_size', () => {
@@ -58,46 +55,39 @@ const registerSqliteIpc = (mainWindow) => {
     return getStatements().execute('file_index_clear');
   });
 
-  ipcMain.handle('datastore:runner_responses:get_runner_response', (_event, params) => {
-    const request_uid = requireUid(params?.request_uid, 'request_uid');
-    return runnerExchanges.read(request_uid, resolveMaxPreviewSizeMB(params.max_preview_size_mb));
-  });
-
-  ipcMain.handle('datastore:runner_responses:delete_runner_responses_for_collection', (_event, params) => {
+  ipcMain.handle('datastore:runner_entries:delete_collection_runner_entries', (_event, params) => {
     const collection_uid = requireUid(params?.collection_uid, 'collection_uid');
-    return runnerExchanges.clearForCollection(collection_uid);
+    return requestLogs.runner.clear(collection_uid);
   });
 
   ipcMain.handle('datastore:recent_collections:list_recent_collections', () => {
     return recentCollections.list();
   });
 
-  ipcMain.handle('datastore:request_exchanges:get_request_exchange', (_event, params) => {
+  ipcMain.handle('datastore:request_logs:get_request_log', (_event, params) => {
     const request_uid = requireUid(params?.request_uid, 'request_uid');
-    return requestExchanges.read(request_uid);
+    return requestLogs.read(request_uid, { maxPreviewSizeMB: resolveMaxPreviewSizeMB(params.max_preview_size_mb) });
   });
 
-  ipcMain.handle('datastore:single_request_entries:list_timeline_single_request_entries', (_event, params) => {
-    const collection_uid = requireUid(params?.collection_uid, 'collection_uid');
-    const item_uid = requireUid(params?.item_uid, 'item_uid');
-    return getStatements().execute('list_timeline_single_request_entries', { collection_uid, item_uid, ...requirePage(params) });
+  ipcMain.handle('datastore:timeline_entries:list_timeline_entries', (_event, params) => {
+    const collectionUid = requireUid(params?.collection_uid, 'collection_uid');
+    const itemUid = requireUid(params?.item_uid, 'item_uid');
+    return requestLogs.timeline.list({ collectionUid, itemUid, ...requirePage(params) });
   });
 
-  ipcMain.handle('datastore:single_request_entries:list_network_single_request_entries', (_event, params) => {
-    const workspace_uid = requireUid(params?.workspace_uid, 'workspace_uid');
-    return getStatements().execute('list_network_single_request_entries', { workspace_uid, ...requirePage(params) });
+  ipcMain.handle('datastore:network_entries:list_network_entries', (_event, params) => {
+    return requestLogs.network.list(requirePage(params));
   });
 
-  ipcMain.handle('datastore:single_request_entries:clear_timeline_single_request_entries', (_event, params) => {
-    const collection_uid = requireUid(params?.collection_uid, 'collection_uid');
-    const item_uid = requireUid(params?.item_uid, 'item_uid');
-    return clearAndNotify(() => singleRequestEntries.clearTimeline(collection_uid, item_uid));
+  ipcMain.handle('datastore:timeline_entries:delete_item_timeline_entries', (_event, params) => {
+    const collectionUid = requireUid(params?.collection_uid, 'collection_uid');
+    const itemUid = requireUid(params?.item_uid, 'item_uid');
+    return clearAndNotify(() => requestLogs.timeline.clear(collectionUid, itemUid));
   });
 
-  ipcMain.handle('datastore:single_request_entries:clear_network_single_request_entries', (_event, params) => {
-    const workspace_uid = requireUid(params?.workspace_uid, 'workspace_uid');
-    return clearAndNotify(() => singleRequestEntries.clearNetwork(workspace_uid));
+  ipcMain.handle('datastore:network_entries:delete_all_network_entries', () => {
+    return clearAndNotify(() => requestLogs.network.clear());
   });
 };
 
-module.exports = { registerSqliteIpc, notifyRequestExchangesChanged };
+module.exports = { registerSqliteIpc, notifyRequestLogsChanged };

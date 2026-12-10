@@ -343,7 +343,7 @@ erDiagram
 
 **Indexes**
 
-- `network_entries_workspace_idx` on (`workspace_uid`, `created_at`)
+- `network_entries_created_idx` on (`created_at`)
 
 ## `recent_collections`
 
@@ -376,6 +376,10 @@ erDiagram
 - `body_file_id` → `files.id`
 - `request_uid` → `request_logs.request_uid`
 
+**Indexes**
+
+- `request_log_messages_body_file_idx` on (`body_file_id`)
+
 ## `request_logs`
 
 | Column | Type | Not null | Default | Key |
@@ -407,6 +411,15 @@ erDiagram
 - `request_body_file_id` → `files.id`
 - `request_headers_file_id` → `files.id`
 - `request_metadata_file_id` → `files.id`
+
+**Indexes**
+
+- `request_logs_request_body_file_idx` on (`request_body_file_id`)
+- `request_logs_request_headers_file_idx` on (`request_headers_file_id`)
+- `request_logs_request_metadata_file_idx` on (`request_metadata_file_id`)
+- `request_logs_response_body_file_idx` on (`response_body_file_id`)
+- `request_logs_response_headers_file_idx` on (`response_headers_file_id`)
+- `request_logs_response_metadata_file_idx` on (`response_metadata_file_id`)
 
 ## `runner_entries`
 

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { createTestDatabase, tableNames, type TestDatabase } from '../utils';
 import { migrations } from '../../src/generated/node/migrations';
+import { statements } from '../../src/generated/node/statements';
 
 const { DB } = require('../../src/node/db');
 
@@ -55,6 +56,11 @@ describe('request logs', () => {
     expect(addMessage('req-2').sequence).toBe(1);
   });
 
+  it('adds no message to a request log that does not exist', () => {
+    expect(addMessage('missing')).toBeUndefined();
+    expect(execute('list_request_log_messages', { request_uid: 'missing', limit: 10, offset: 0 })).toEqual([]);
+  });
+
   it('keeps a request log while any entry table references it', () => {
     openLog('timeline-only');
     openLog('network-only');
@@ -68,9 +74,33 @@ describe('request logs', () => {
       .prepare(`INSERT INTO history_entries (request_uid, workspace_uid, collection_uid, item_uid, created_at, updated_at) VALUES ('history-only', 'ws-1', 'col-1', 'item-1', 1, 1)`)
       .run();
 
-    execute('delete_unreferenced_request_logs');
+    execute('delete_unreferenced_request_logs', { request_uids: JSON.stringify(['timeline-only', 'network-only', 'runner-only', 'history-only', 'orphan']) });
 
     expect(logUids()).toEqual(['history-only', 'network-only', 'runner-only', 'timeline-only']);
+  });
+
+  it('sweeps only the request logs it is given', () => {
+    openLog('cleared');
+    openLog('untouched');
+
+    execute('delete_unreferenced_request_logs', { request_uids: JSON.stringify(['cleared']) });
+
+    expect(logUids()).toEqual(['untouched']);
+  });
+
+  it.each([
+    ['delete_unreferenced_request_logs', 'request_logs'],
+    ['delete_unreferenced_request_log_messages', 'request_log_messages']
+  ])('%s looks up the given request logs by key instead of scanning %s', (name, table) => {
+    const { sql } = statements.find((statement) => statement.name === name)!;
+    const plan = (database.db as any)._db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all({ request_uids: '[]' })
+      .map((row: { detail: string }) => row.detail)
+      .join(' ');
+
+    expect(plan).toMatch(new RegExp(`SEARCH ${table} USING (COVERING )?INDEX \\S+ \\(request_uid=\\?\\)`));
+    expect(plan).not.toContain(`SCAN ${table}`);
   });
 
   it('sweeps the messages of unreferenced request logs', () => {
@@ -81,8 +111,24 @@ describe('request logs', () => {
     addMessage('orphan');
     addMessage('orphan');
 
-    expect(execute('delete_unreferenced_request_log_messages')).toHaveLength(2);
+    expect(execute('delete_unreferenced_request_log_messages', { request_uids: JSON.stringify(['kept', 'orphan']) })).toHaveLength(2);
     expect(execute('list_request_log_messages', { request_uid: 'kept', limit: 10, offset: 0 })).toHaveLength(1);
+  });
+
+  it('finds every row that references a file by index', () => {
+    const raw = (database.db as any)._db;
+    const referrers = raw
+      .prepare(`SELECT m.name AS ref_table FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) fk WHERE m.type = 'table' AND fk."table" = 'files'`)
+      .all()
+      .map((row: { ref_table: string }) => row.ref_table);
+    const plan = raw
+      .prepare('EXPLAIN QUERY PLAN DELETE FROM files WHERE id = ?')
+      .all(1)
+      .map((row: { detail: string }) => row.detail)
+      .join(' | ');
+
+    expect(referrers).toEqual(expect.arrayContaining(['request_logs', 'request_log_messages']));
+    new Set(referrers).forEach((table) => expect(plan).not.toContain(`SCAN ${table}`));
   });
 
   it('lists timeline entries for an item, newest first', () => {

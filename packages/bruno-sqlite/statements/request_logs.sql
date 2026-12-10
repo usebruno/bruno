@@ -35,7 +35,8 @@ WHERE request_uid = @request_uid;
 
 -- name: delete_unreferenced_request_logs :many
 DELETE FROM request_logs
-WHERE NOT EXISTS (SELECT 1 FROM timeline_entries WHERE timeline_entries.request_uid = request_logs.request_uid)
+WHERE request_uid IN (SELECT value FROM json_each(@request_uids))
+  AND NOT EXISTS (SELECT 1 FROM timeline_entries WHERE timeline_entries.request_uid = request_logs.request_uid)
   AND NOT EXISTS (SELECT 1 FROM network_entries WHERE network_entries.request_uid = request_logs.request_uid)
   AND NOT EXISTS (SELECT 1 FROM history_entries WHERE history_entries.request_uid = request_logs.request_uid)
   AND NOT EXISTS (SELECT 1 FROM runner_entries WHERE runner_entries.request_uid = request_logs.request_uid)

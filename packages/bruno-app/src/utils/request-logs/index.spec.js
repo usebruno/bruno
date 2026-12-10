@@ -1,4 +1,4 @@
-import { subscribeToStore, REQUEST_EXCHANGES_CHANGED } from './index';
+import { subscribeToStore, REQUEST_LOGS_CHANGED } from './index';
 
 const deferred = () => {
   let resolve;
@@ -21,7 +21,7 @@ describe('subscribeToStore', () => {
     };
   });
 
-  const notifyChanged = () => listeners.get(REQUEST_EXCHANGES_CHANGED)?.();
+  const notifyChanged = () => listeners.get(REQUEST_LOGS_CHANGED)?.();
 
   it('reads again when a stored exchange changes, while live', async () => {
     const read = jest.fn().mockResolvedValueOnce('request leg').mockResolvedValueOnce('response leg');
@@ -70,6 +70,6 @@ describe('subscribeToStore', () => {
     await flush();
 
     expect(onResult).not.toHaveBeenCalled();
-    expect(listeners.has(REQUEST_EXCHANGES_CHANGED)).toBe(false);
+    expect(listeners.has(REQUEST_LOGS_CHANGED)).toBe(false);
   });
 });

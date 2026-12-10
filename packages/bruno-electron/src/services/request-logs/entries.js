@@ -1,0 +1,79 @@
+const { getStatements } = require('../sqlite');
+
+const deleteEntries = (statement, params) => getStatements().execute(statement, params).map((row) => row.requestUid);
+
+class Entries {
+  #statements;
+
+  constructor(remove, statements) {
+    this._remove = remove;
+    this.#statements = statements;
+  }
+
+  add({ requestUid, workspaceUid, collectionUid, itemUid, createdAt }, columns = {}) {
+    getStatements().execute(this.#statements.insert, {
+      request_uid: requestUid,
+      workspace_uid: workspaceUid,
+      collection_uid: collectionUid,
+      item_uid: itemUid,
+      created_at: createdAt,
+      ...columns
+    });
+  }
+
+  deleteForWorkspace(workspaceUid) {
+    return deleteEntries(this.#statements.deleteForWorkspace, { workspace_uid: workspaceUid });
+  }
+
+  deleteAll() {
+    return deleteEntries(this.#statements.deleteAll);
+  }
+}
+
+class TimelineEntries extends Entries {
+  constructor(remove) {
+    super(remove, { insert: 'insert_timeline_entry', deleteForWorkspace: 'delete_workspace_timeline_entries', deleteAll: 'delete_all_timeline_entries' });
+  }
+
+  list({ collectionUid, itemUid, limit, offset }) {
+    return getStatements().execute('list_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid, limit, offset });
+  }
+
+  clear(collectionUid, itemUid) {
+    return this._remove(() => deleteEntries('delete_item_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid }));
+  }
+}
+
+class NetworkEntries extends Entries {
+  constructor(remove) {
+    super(remove, { insert: 'insert_network_entry', deleteForWorkspace: 'delete_workspace_network_entries', deleteAll: 'delete_all_network_entries' });
+  }
+
+  list({ limit, offset }) {
+    return getStatements().execute('list_network_entries', { limit, offset });
+  }
+
+  clear() {
+    return this._remove(() => this.deleteAll());
+  }
+}
+
+class RunnerEntries extends Entries {
+  constructor(remove) {
+    super(remove, { insert: 'insert_runner_entry', deleteForWorkspace: 'delete_workspace_runner_entries', deleteAll: 'delete_all_runner_entries' });
+  }
+
+  add({ iterationIndex = 0, ...entry }) {
+    super.add(entry, { iteration_index: iterationIndex });
+  }
+
+  clear(collectionUid) {
+    return this._remove(() => deleteEntries('delete_collection_runner_entries', { collection_uid: collectionUid }));
+  }
+
+  clearAll() {
+    return this._remove(() => this.deleteAll());
+  }
+}
+
+module.exports = { TimelineEntries, NetworkEntries, RunnerEntries };
