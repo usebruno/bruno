@@ -151,7 +151,7 @@ const CollectionSettings = ({ collection }) => {
             onClick={() => setTab('settings')}
           >
             Settings
-            {(hasPresets || hasProxy || hasClientCerts || hasHttpVersion) && <StatusDot />}
+            {(hasPresets || hasProxy || hasClientCerts || hasHttpVersion || hasGraphqlVersion) && <StatusDot />}
           </div>
         </div>
         {AI_TABS.includes(tab) && (
