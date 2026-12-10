@@ -48,7 +48,7 @@ const MyComputerSubtitle = () => {
         onClick={isScanning ? undefined : () => dispatch(scanMyComputer())}
         data-testid="my-computer-rescan"
       >
-        <IconRefresh size={12} strokeWidth={2} className={isScanning ? 'is-spinning' : undefined} />
+        <IconRefresh size={12} strokeWidth={2} className={isScanning ? 'animate-spin' : undefined} />
       </ActionIcon>
     </StyledWrapper>
   );

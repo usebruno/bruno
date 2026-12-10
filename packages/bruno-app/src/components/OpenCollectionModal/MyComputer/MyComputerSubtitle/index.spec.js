@@ -128,7 +128,7 @@ describe('MyComputerSubtitle', () => {
     expect(rescan).toHaveAttribute('aria-disabled', 'true');
     expect(rescan).not.toBeDisabled();
     expect(rescan).toHaveFocus();
-    expect(rescan.querySelector('svg')).toHaveClass('is-spinning');
+    expect(rescan.querySelector('svg')).toHaveClass('animate-spin');
     expect(callIpc).not.toHaveBeenCalled();
   });
 
@@ -136,7 +136,7 @@ describe('MyComputerSubtitle', () => {
     const { store } = renderSubtitle({ status: 'done', locations: searchedLocations });
     const rescan = rescanButton();
     expect(rescan).toHaveAttribute('aria-disabled', 'false');
-    expect(rescan.querySelector('svg')).not.toHaveClass('is-spinning');
+    expect(rescan.querySelector('svg')).not.toHaveClass('animate-spin');
     rescan.focus();
 
     fireEvent.click(rescan);

@@ -28,7 +28,7 @@ const StyledWrapper = styled.div`
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 1.5rem;
+    border-radius: 50%;
     background: ${(props) => props.theme.status.info.background};
     color: ${(props) => props.theme.textLink};
   }

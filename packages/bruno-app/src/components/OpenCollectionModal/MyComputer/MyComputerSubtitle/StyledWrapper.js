@@ -1,10 +1,4 @@
-import styled, { keyframes } from 'styled-components';
-
-const spin = keyframes`
-  to {
-    transform: rotate(360deg);
-  }
-`;
+import styled from 'styled-components';
 
 const StyledWrapper = styled.span`
   display: flex;
@@ -31,10 +25,6 @@ const StyledWrapper = styled.span`
       cursor: default;
       background: none;
       color: ${(props) => props.theme.colors.text.muted};
-    }
-
-    .is-spinning {
-      animation: ${spin} 0.9s linear infinite;
     }
   }
 `;

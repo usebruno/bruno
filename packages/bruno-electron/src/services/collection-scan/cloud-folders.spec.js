@@ -1,7 +1,7 @@
 const fsPromises = require('node:fs/promises');
 
-jest.mock('../collection-search/run-command', () => ({
-  ...jest.requireActual('../collection-search/run-command'),
+jest.mock('../../utils/run-command', () => ({
+  ...jest.requireActual('../../utils/run-command'),
   runCommand: jest.fn()
 }));
 
@@ -16,7 +16,7 @@ jest.mock('native-reg', () => ({
 }));
 
 const registry = require('native-reg');
-const { runCommand } = require('../collection-search/run-command');
+const { runCommand } = require('../../utils/run-command');
 const { findCloudFolders, isDatalessFile, findCloudOnlyFiles } = require('./cloud-folders');
 
 const POWERSHELL_PATTERN = /^[A-Za-z]:\\[^\\]+\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/;
