@@ -23,7 +23,7 @@ export default function useReflectionManagement(item, collection) {
   const resolveUrl = (url) => {
     if (!url || typeof url !== 'string') return null;
     const vars = getAllVariables(collection, item);
-    return (interpolate(url, vars) || url).trim() || null;
+    return interpolate(url, vars).trim() || null;
   };
 
   /**
