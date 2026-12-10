@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ReactNode } from 'react';
 import { createContext, useContext } from 'react';
+import { removeLocalStorageKeysByPrefix } from 'utils/common/localStorage';
 
 export const ScopedPersistedContext = createContext<string>('');
 
@@ -14,7 +15,5 @@ export function ScopedPersistenceProvider({ scope, children }: { scope: string; 
 
 export function clearPersistedScope(scope: string) {
   const prefix = scope ? `persisted::${scope}::` : 'persisted::';
-  Object.keys(localStorage)
-    .filter((k) => k.startsWith(prefix))
-    .forEach((k) => localStorage.removeItem(k));
+  removeLocalStorageKeysByPrefix(prefix);
 }
