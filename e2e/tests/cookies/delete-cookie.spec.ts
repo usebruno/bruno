@@ -16,6 +16,7 @@ test.describe('Cookies Modal', () => {
     await test.step('Open the Cookies modal from the status bar', async () => {
       await cookies.statusBarTrigger().click();
     });
+
     await addCookie(page, COOKIE);
 
     await test.step('Click the delete icon on the cookie row', async () => {

@@ -17,6 +17,7 @@ test.describe('Cookies Modal', () => {
     await test.step('Open the Cookies modal from the status bar', async () => {
       await cookies.statusBarTrigger().click();
     });
+
     await addCookie(page, COOKIE);
 
     await editCookieValue(page, COOKIE.domain, COOKIE.key, UPDATED_VALUE);
