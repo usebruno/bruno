@@ -10,6 +10,7 @@ import {
   setSelectedRequest
 } from 'providers/ReduxStore/slices/logs';
 import { useResizableColumns } from 'hooks/useResizableColumns';
+import { formatDuration } from 'utils/common';
 import StyledWrapper from './StyledWrapper';
 import { sortRequests } from './utils';
 
@@ -56,12 +57,6 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
       second: '2-digit',
       fractionalSecondDigits: 3
     });
-  };
-
-  const formatDuration = (duration) => {
-    if (!duration) return '-';
-    if (duration < 1000) return `${Math.round(duration)}ms`;
-    return `${(duration / 1000).toFixed(2)}s`;
   };
 
   const formatSize = (size) => {
@@ -122,7 +117,7 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
       </div>
 
       <div className="request-duration">
-        {formatDuration(res?.duration)}
+        {res?.duration ? formatDuration(res.duration) : '-'}
       </div>
 
       <div className="request-size">
@@ -132,7 +127,7 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
   );
 };
 
-const NetworkTab = () => {
+const NetworkTab = ({ requests: allRequests }) => {
   const dispatch = useDispatch();
   const [sortConfig, setSortConfig] = usePersistedState({ key: 'devtools-network-sort', default: { key: null, direction: null } });
   const [savedColWidths, setSavedColWidths] = usePersistedState({ key: 'devtools-network-col-widths', default: null });
@@ -151,25 +146,6 @@ const NetworkTab = () => {
   });
 
   const { networkFilters, selectedRequest } = useSelector((state) => state.logs);
-  const collections = useSelector((state) => state.collections.collections);
-
-  const allRequests = useMemo(() => {
-    const requests = [];
-    collections.forEach((collection) => {
-      if (collection.timeline) {
-        collection.timeline
-          .filter((entry) => entry.type === 'request')
-          .forEach((entry) => {
-            requests.push({
-              ...entry,
-              collectionName: collection.name,
-              collectionUid: collection.uid
-            });
-          });
-      }
-    });
-    return requests.sort((a, b) => a.timestamp - b.timestamp);
-  }, [collections]);
 
   const filteredRequests = useMemo(() => {
     return allRequests.filter((request) => {

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useState, useMemo, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Virtuoso } from 'react-virtuoso';
 import StyledWrapper from './StyledWrapper';
@@ -8,19 +8,26 @@ import InlineCollectionCreator from './InlineCollectionCreator';
 import SidebarRow from './SidebarRow';
 import { clearSidebarSelection } from 'providers/ReduxStore/slices/collections';
 import { buildSidebarEntries, getSelectionInfo } from 'utils/collections/index';
-import { flattenSidebarTree, buildIndexes } from 'utils/collections/flattenSidebarTree';
+import { flattenSidebarTree } from 'utils/collections/flattenSidebarTree';
 import { CollectionItemDragPreview } from './Collection/CollectionItem/CollectionItemDragPreview';
 import useBulkActionsMenu from 'hooks/useBulkActionsMenu';
+import useCollectionsSearch from 'hooks/useCollectionsSearch';
+import { SIDEBAR_ROW_HEIGHT } from 'utils/common/constants';
+import useSidebarAutoReveal from 'hooks/useSidebarAutoReveal';
 import BulkActionsMenu from 'components/Sidebar/Collections/BulkActionsMenu';
+import { selectCollections, selectCollectionSortOrder, selectSelectedSidebarUids } from 'src/selectors/collections';
 
 const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismissCreate, onOpenAdvancedCreate }) => {
   const [searchText, setSearchText] = useState('');
-  const { collections, collectionSortOrder, selectedSidebarUids } = useSelector((state) => state.collections);
-  const { workspaces, activeWorkspaceUid } = useSelector((state) => state.workspaces);
-  const activeTabUid = useSelector((state) => state.tabs.activeTabUid);
+  const [searchCollapsedCollectionUids, setSearchCollapsedCollectionUids] = useState(() => new Set());
+  const collections = useSelector(selectCollections);
+  const collectionSortOrder = useSelector(selectCollectionSortOrder);
+  const selectedSidebarUids = useSelector(selectSelectedSidebarUids);
+  const workspaces = useSelector((state) => state.workspaces.workspaces);
+  const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
   const dispatch = useDispatch();
   const virtuosoRef = useRef(null);
-  const lastScrolledTabUidRef = useRef(null);
+  const scrollerRef = useRef(null);
 
   const { openBulkMenu, menuProps } = useBulkActionsMenu();
 
@@ -35,11 +42,56 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     [activeWorkspace, collections, workspaces, collectionSortOrder]
   );
 
-  // Flatten the tree into ordered rows. itemsByUid / collectionsByUid resolve a row's live object.
-  const { rows, itemsByUid, collectionsByUid } = useMemo(
-    () => flattenSidebarTree(sidebarEntries, { searchText }),
-    [sidebarEntries, searchText]
+  const {
+    query: debouncedSearchText,
+    itemsByRoot,
+    indexing: searchIndexing,
+    matchCount: searchMatchCount,
+    setSearchContext,
+    setQuery,
+    onRangeChanged
+  } = useCollectionsSearch({ sidebarEntries });
+
+  const handleSearchTextChange = (text) => {
+    setSearchCollapsedCollectionUids((collapsed) => (collapsed.size ? new Set() : collapsed));
+    setSearchText(text);
+    setQuery(text);
+  };
+
+  const toggleSearchCollection = (uid) => {
+    setSearchCollapsedCollectionUids((collapsed) => {
+      const next = new Set(collapsed);
+      next.has(uid) ? next.delete(uid) : next.add(uid);
+      return next;
+    });
+  };
+
+  const renderedSidebarEntries = useMemo(
+    () => sidebarEntries.map((entry) => {
+      // A collection turns 'mounted' before the watcher has delivered its items, so keep showing
+      // the search index's items until loading finishes; switching early empties the list.
+      const isReady = entry.collection?.mountStatus === 'mounted' && !entry.collection.isLoading;
+      if (entry.kind !== 'loaded' || isReady) return entry;
+      const items = itemsByRoot.get(entry.collection.pathname);
+      if (items === undefined) return entry;
+      return { ...entry, collection: { ...entry.collection, items } };
+    }),
+    [sidebarEntries, itemsByRoot]
   );
+
+  // Flatten the tree into ordered rows. itemsByUid / collectionsByUid resolve a row's live object.
+  const { rows, itemsByUid, collectionsByUid, rowIndexByItemUid, rowIndexByCollectionUid } = useMemo(
+    () => flattenSidebarTree(renderedSidebarEntries, {
+      searchText: debouncedSearchText,
+      searchCollapsedCollectionUids
+    }),
+    [renderedSidebarEntries, debouncedSearchText, searchCollapsedCollectionUids]
+  );
+  // Syncs the rows into the search store, which lives outside React, before paint so the scroll range
+  // it searches never lags the rendered list. Doing this in the useMemo above would be a render-time side effect.
+  useLayoutEffect(() => {
+    setSearchContext({ rows });
+  }, [rows, setSearchContext]);
 
   // Ghost rows carry only path/name. GitRemoteCollectionRow needs the full entry (for `remote`).
   const ghostsByPath = useMemo(() => {
@@ -78,20 +130,7 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     return selectionInfo.effectiveSelection.map((entry) => ({ ...entry.item, sourceCollectionUid: entry.collectionUid }));
   }, [selectionInfo]);
 
-  const { rowIndexByItemUid, rowIndexByCollectionUid } = useMemo(() => buildIndexes(rows), [rows]);
-
-  // Resolve the active tab's row index (item rows first, then collection headers).
-  const rowIndex = rowIndexByItemUid.get(activeTabUid);
-  const activeRowIndex = activeTabUid !== null
-    ? (rowIndex ?? rowIndexByCollectionUid.get(activeTabUid) ?? null)
-    : null;
-
-  useEffect(() => {
-    if (activeRowIndex === null) return;
-    if (lastScrolledTabUidRef.current === activeTabUid) return;
-    virtuosoRef.current?.scrollIntoView({ index: activeRowIndex, behavior: 'smooth' });
-    lastScrolledTabUidRef.current = activeTabUid;
-  }, [activeTabUid, activeRowIndex]);
+  useSidebarAutoReveal({ rowIndexByItemUid, rowIndexByCollectionUid, sidebarEntries, virtuosoRef, scrollerRef });
 
   // Clear multi-selection only when clicking the bare scroller background.
   // The `contains` guard ignores events propagated from portaled menus/modals in <body>.
@@ -104,7 +143,7 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
 
   if (!sidebarEntries.length) {
     return (
-      <StyledWrapper>
+      <StyledWrapper data-testid="collections">
         {isCreatingCollection && (
           <InlineCollectionCreator
             onComplete={onDismissCreate}
@@ -120,7 +159,12 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
   return (
     <StyledWrapper data-testid="collections">
       {showSearch && (
-        <CollectionSearch searchText={searchText} setSearchText={setSearchText} />
+        <CollectionSearch
+          searchText={searchText}
+          setSearchText={handleSearchTextChange}
+          indexing={searchIndexing}
+          matchCount={searchMatchCount}
+        />
       )}
 
       {isCreatingCollection && (
@@ -137,16 +181,20 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
       >
         <Virtuoso
           ref={virtuosoRef}
+          scrollerRef={(el) => { scrollerRef.current = el; }}
           data-testid="sidebar-collections-scroller"
           style={{ height: '100%' }}
           data={rows}
+          rangeChanged={onRangeChanged}
           computeItemKey={(_, row) => row.id}
-          defaultItemHeight={26}
+          defaultItemHeight={SIDEBAR_ROW_HEIGHT}
           increaseViewportBy={{ top: 400, bottom: 600 }}
           itemContent={(_, row) => (
             <SidebarRow
               row={row}
-              searchText={searchText}
+              searchText={debouncedSearchText}
+              searchCollapsedCollectionUids={searchCollapsedCollectionUids}
+              toggleSearchCollection={toggleSearchCollection}
               openBulkMenu={openBulkMenu}
               itemsByUid={itemsByUid}
               collectionsByUid={collectionsByUid}

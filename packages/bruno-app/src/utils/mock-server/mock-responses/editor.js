@@ -1,4 +1,4 @@
-import { cloneDeep } from 'lodash';
+import { cloneDeep, isEqual } from 'lodash';
 import { findCollectionByUid, findItemInCollection } from 'utils/collections';
 import { extractMockResponseRoutePath } from 'utils/mock-server/mock-responses';
 
@@ -80,7 +80,13 @@ export const mockResponseFromEditorItem = (item, responseUid, rules, savedMockRe
     throw new Error('Mock response draft not found');
   }
 
+  if (savedMockResponse.raw !== undefined) {
+    throw new Error('This route type can\'t be edited in this version of Bruno');
+  }
+
+  // Start from the saved response so fields the editor doesn't expose (origin, docs, …) survive a save.
   return {
+    ...cloneDeep(savedMockResponse),
     uid: responseUid,
     name: example.name || '',
     description: example.description || '',
@@ -89,9 +95,40 @@ export const mockResponseFromEditorItem = (item, responseUid, rules, savedMockRe
       url: extractMockResponseRoutePath(example.request?.url, { preserveTemplateVars: true })
     },
     response: cloneDeep(example.response),
-    rules: stripConditionUids(rules),
-    ...(savedMockResponse.copiedFrom ? { copiedFrom: cloneDeep(savedMockResponse.copiedFrom) } : {})
+    rules: stripConditionUids(rules)
   };
+};
+
+export const hasUnsavedMockResponseChanges = (editor, responseUid) => {
+  if (!editor) return false;
+  try {
+    const { savedMockResponse } = editor;
+    const draft = mockResponseFromEditorItem(editor.item, responseUid, editor.rules, savedMockResponse);
+    const saved = mockResponseFromEditorItem(
+      buildMockResponseEditorItem(savedMockResponse),
+      responseUid,
+      savedMockResponse.rules,
+      savedMockResponse
+    );
+    return !isEqual(draft, saved);
+  } catch {
+    return true;
+  }
+};
+
+export const getUnsavedMockResponses = (editors) => (
+  Object.entries(editors)
+    .filter(([responseUid, editor]) => hasUnsavedMockResponseChanges(editor, responseUid))
+    .map(([responseUid, editor]) => ({ uid: responseUid, name: editor.savedMockResponse?.name }))
+);
+
+export const shouldRebuildMockResponseEditor = (editor, storedResponse) => {
+  if (!editor || editor.savedMockResponse?.uid !== storedResponse.uid) {
+    return true;
+  }
+
+  return !isEqual(editor.savedMockResponse, storedResponse)
+    && !hasUnsavedMockResponseChanges(editor, storedResponse.uid);
 };
 
 export const findItemForExampleEditor = (state, collectionUid, itemUid) => {

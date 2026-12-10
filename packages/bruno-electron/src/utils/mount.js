@@ -12,11 +12,36 @@ const hashFileAsync = async (absPath) => sha256(await fs.promises.readFile(absPa
 const idForAbsolutePath = (absolutePath) => sha256(posixifyPath(absolutePath)).slice(0, 21);
 const uidForSeed = (seed) => sha256(seed).slice(0, 21);
 
+// null when absolutePath is not inside root
+const relativePathWithin = (root, absolutePath) => {
+  const relativePath = path.relative(root, absolutePath);
+  const escapesRoot = relativePath === '..' || relativePath.startsWith(`..${path.sep}`);
+  return escapesRoot || path.isAbsolute(relativePath) ? null : relativePath;
+};
+
 const resolveDenylist = (patterns) => [...DEFAULT_DENYLIST, ...(patterns || [])];
 
-const isDenied = (relativePathPosix, patterns) => {
+const GLOB_METACHAR = /[*?[\]{}]/;
+
+// Plain folder names are prefixes, same as the watcher. Globs stay path.matchesGlob
+// on the path itself: stripping a trailing slash turns `**/` into `**`.
+const matchesPlainPrefix = (relativePathPosix, patterns) => {
   for (const pattern of patterns) {
-    if (path.matchesGlob(relativePathPosix, pattern)) return true;
+    const raw = posixifyPath(pattern);
+    if (!raw || GLOB_METACHAR.test(raw)) continue;
+    const folder = raw.replace(/\/+$/, '');
+    if (!folder) continue;
+    if (relativePathPosix === folder || relativePathPosix.startsWith(`${folder}/`)) return true;
+  }
+  return false;
+};
+
+const isDenied = (relativePathPosix, patterns) => {
+  if (matchesPlainPrefix(relativePathPosix, patterns)) return true;
+  for (const pattern of patterns) {
+    const raw = posixifyPath(pattern);
+    if (!raw || !GLOB_METACHAR.test(raw)) continue;
+    if (path.matchesGlob(relativePathPosix, raw)) return true;
   }
   return false;
 };
@@ -54,6 +79,7 @@ const walk = (root, denylist) => {
 
       if (isDir) {
         if (DENY_DIRS.has(entry.name)) continue;
+        if (matchesPlainPrefix(posixifyPath(childRel), denylist)) continue;
         visit(childAbs, childRel);
       } else if (isFile) {
         if (isDenied(posixifyPath(childRel), denylist)) continue;
@@ -65,8 +91,8 @@ const walk = (root, denylist) => {
   return out;
 };
 
-const COLLECTION_ROOT_BASENAMES = new Set(['collection.bru', 'collection.yml', 'opencollection.yml']);
-const FOLDER_ROOT_BASENAMES = new Set(['folder.bru', 'folder.yml']);
+const COLLECTION_ROOT_BASENAMES = new Set(['collection.bru', 'collection.yml', 'collection.yaml', 'opencollection.yml']);
+const FOLDER_ROOT_BASENAMES = new Set(['folder.bru', 'folder.yml', 'folder.yaml']);
 const BRUNO_CONFIG_BASENAME = 'bruno.json';
 const ENVIRONMENTS_DIR = 'environments';
 
@@ -102,11 +128,13 @@ module.exports = {
   FOLDER_ROOT_BASENAMES,
   BRUNO_CONFIG_BASENAME,
   ENVIRONMENTS_DIR,
+  DENY_DIRS,
   hashFile,
   hashFileAsync,
   posixifyPath,
   idForAbsolutePath,
   uidForSeed,
+  relativePathWithin,
   resolveDenylist,
   isDenied,
   walk,

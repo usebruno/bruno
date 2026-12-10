@@ -62,8 +62,9 @@ const Response = ({ collection, response, item }) => {
         dataBuffer={dataBuffer}
         error={error}
         headers={headers}
-        item={item}
+        item={{ ...item, response: { ...response, dataBuffer, status: statusCode ?? status } }}
         type="response"
+        isBodyHeldBack={Boolean(response?.isBodyHeldBack)}
       />
     </>
   );

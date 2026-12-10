@@ -22,8 +22,7 @@ const externalDeps = [
   'ajv',
   // Node built-ins
   'worker_threads',
-  'path',
-  'fs'
+  'path'
 ];
 
 const commonPlugins = [
@@ -36,7 +35,8 @@ const commonPlugins = [
   typescript({
     tsconfig: './tsconfig.json',
     declaration: false,
-    declarationMap: false
+    declarationMap: false,
+    emitDeclarationOnly: false
   }),
   terser({
     maxWorkers: Math.max(1, os.availableParallelism())
