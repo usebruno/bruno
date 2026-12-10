@@ -175,7 +175,7 @@ class WorkspaceWatcher {
   _addMockServerWatcher(win, workspacePath, workspaceUid, pollingMode = null) {
     const mocksDir = getMocksDirPath(workspacePath);
     const self = this;
-    const { usePolling, interval, binaryInterval } = getPollingOptions(mocksDir, pollingMode);
+    const pollingOptions = getPollingOptions(workspacePath, pollingMode);
 
     this._closeMockServerWatcher(workspacePath);
 
@@ -184,9 +184,7 @@ class WorkspaceWatcher {
         ignoreInitial: false,
         persistent: true,
         ignorePermissionErrors: true,
-        usePolling,
-        interval,
-        binaryInterval,
+        ...pollingOptions,
         depth: 0
       });
 
@@ -197,7 +195,7 @@ class WorkspaceWatcher {
 
       addPollingFallback(dirWatcher, {
         watchPath: mocksDir,
-        isPolling: usePolling,
+        isPolling: pollingOptions.usePolling,
         restart: (fallbackMode) => self._addMockServerWatcher(win, workspacePath, workspaceUid, fallbackMode)
       });
 
@@ -206,14 +204,10 @@ class WorkspaceWatcher {
     }
 
     const mockServerWatcher = chokidar.watch(path.join(mocksDir, '*.yml'), {
-      // On a recovery rebuild, replay existing files: an edit made while no watcher was running would
-      // otherwise leave a stale mock cache that a later save could write back over the edit.
       ignoreInitial: !pollingMode,
       persistent: true,
       ignorePermissionErrors: true,
-      usePolling,
-      interval,
-      binaryInterval,
+      ...pollingOptions,
       awaitWriteFinish: {
         stabilityThreshold: 100,
         pollInterval: 10
@@ -234,7 +228,7 @@ class WorkspaceWatcher {
 
     addPollingFallback(mockServerWatcher, {
       watchPath: mocksDir,
-      isPolling: usePolling,
+      isPolling: pollingOptions.usePolling,
       restart: (fallbackMode) => self._addMockServerWatcher(win, workspacePath, workspaceUid, fallbackMode)
     });
 
@@ -260,7 +254,7 @@ class WorkspaceWatcher {
     this._closeMockServerWatcher(workspacePath);
 
     const self = this;
-    const { usePolling, interval, binaryInterval } = getPollingOptions(workspacePath, pollingMode);
+    const pollingOptions = getPollingOptions(workspacePath, pollingMode);
     // a failure on any one of these means the whole workspace path is unwatchable, so they all
     // restart together with polling forced on
     const restartWithPolling = (fallbackMode) => self.addWatcher(win, workspacePath, fallbackMode);
@@ -276,9 +270,7 @@ class WorkspaceWatcher {
         ignoreInitial: true,
         persistent: true,
         ignorePermissionErrors: true,
-        usePolling,
-        interval,
-        binaryInterval,
+        ...pollingOptions,
         awaitWriteFinish: {
           stabilityThreshold: 80,
           pollInterval: 10
@@ -287,14 +279,15 @@ class WorkspaceWatcher {
 
       watcher.on('change', () => handleWorkspaceFileChange(win, workspacePath));
 
-      // On a recovery rebuild, workspace.yml may have changed while no watcher was running: reload it once
+      // When polling is forced (a recovery rebuild, or the environments folder appearing in a workspace that already
+      // fell back), workspace.yml may have changed while no watcher was running: reload it once. Reloading is idempotent.
       if (pollingMode) {
         handleWorkspaceFileChange(win, workspacePath);
       }
 
       addPollingFallback(watcher, {
         watchPath: workspaceFilePath,
-        isPolling: usePolling,
+        isPolling: pollingOptions.usePolling,
         restart: restartWithPolling
       });
 
@@ -305,13 +298,12 @@ class WorkspaceWatcher {
 
       if (fs.existsSync(environmentsDir)) {
         const envWatcher = chokidar.watch(path.join(environmentsDir, `*.yml`), {
-          // On a recovery rebuild, replay existing files so edits made while no watcher was running show up
+          // When polling is forced, replay existing files so edits made while no watcher was running show up,
+          // as do files created together with a new environments folder
           ignoreInitial: !pollingMode,
           persistent: true,
           ignorePermissionErrors: true,
-          usePolling,
-          interval,
-          binaryInterval,
+          ...pollingOptions,
           awaitWriteFinish: {
             stabilityThreshold: 100,
             pollInterval: 10
@@ -332,7 +324,7 @@ class WorkspaceWatcher {
 
         addPollingFallback(envWatcher, {
           watchPath: environmentsDir,
-          isPolling: usePolling,
+          isPolling: pollingOptions.usePolling,
           restart: restartWithPolling
         });
 
@@ -342,9 +334,7 @@ class WorkspaceWatcher {
           ignoreInitial: false,
           persistent: true,
           ignorePermissionErrors: true,
-          usePolling,
-          interval,
-          binaryInterval,
+          ...pollingOptions,
           depth: 0
         });
 
@@ -355,7 +345,7 @@ class WorkspaceWatcher {
 
         addPollingFallback(dirWatcher, {
           watchPath: environmentsDir,
-          isPolling: usePolling,
+          isPolling: pollingOptions.usePolling,
           restart: restartWithPolling
         });
 

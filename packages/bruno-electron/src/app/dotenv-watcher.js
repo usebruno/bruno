@@ -101,13 +101,11 @@ class DotEnvWatcher {
       this.collectionWatchers.get(collectionPath).close();
     }
 
-    const { usePolling, interval, binaryInterval } = getPollingOptions(collectionPath, pollingMode);
+    const pollingOptions = getPollingOptions(collectionPath, pollingMode);
 
     const watcher = chokidar.watch(collectionPath, {
       ...DEFAULT_WATCHER_OPTIONS,
-      usePolling,
-      interval,
-      binaryInterval,
+      ...pollingOptions,
       disableGlobbing: true,
       awaitWriteFinish: {
         stabilityThreshold: 80,
@@ -133,7 +131,7 @@ class DotEnvWatcher {
 
     addPollingFallback(watcher, {
       watchPath: collectionPath,
-      isPolling: usePolling,
+      isPolling: pollingOptions.usePolling,
       restart: (fallbackMode) => this.addCollectionWatcher(win, collectionPath, collectionUid, fallbackMode)
     });
 
@@ -159,13 +157,11 @@ class DotEnvWatcher {
       this.workspaceWatchers.get(workspacePath).close();
     }
 
-    const { usePolling, interval, binaryInterval } = getPollingOptions(workspacePath, pollingMode);
+    const pollingOptions = getPollingOptions(workspacePath, pollingMode);
 
     const watcher = chokidar.watch(workspacePath, {
       ...DEFAULT_WATCHER_OPTIONS,
-      usePolling,
-      interval,
-      binaryInterval,
+      ...pollingOptions,
       disableGlobbing: true,
       awaitWriteFinish: {
         stabilityThreshold: 80,
@@ -192,7 +188,7 @@ class DotEnvWatcher {
 
     addPollingFallback(watcher, {
       watchPath: workspacePath,
-      isPolling: usePolling,
+      isPolling: pollingOptions.usePolling,
       restart: (fallbackMode) => this.addWorkspaceWatcher(win, workspacePath, workspaceUid, fallbackMode)
     });
 

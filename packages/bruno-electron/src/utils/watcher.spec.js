@@ -5,8 +5,6 @@ jest.mock('./filesystem', () => ({
 const { isWSLPath } = require('./filesystem');
 const {
   POLLING_MODE,
-  canFallbackToPolling,
-  getFallbackMode,
   getPollingOptions,
   addPollingFallback
 } = require('./watcher');
@@ -32,23 +30,40 @@ describe('watcher utils', () => {
     isWSLPath.mockReturnValue(false);
   });
 
-  describe('canFallbackToPolling', () => {
-    it.each(['ENOSPC', 'EMFILE', 'UNKNOWN'])('treats %s as recoverable by polling', (code) => {
-      expect(canFallbackToPolling({ code })).toBe(true);
+  describe('which errors fall back to polling', () => {
+    it.each([
+      ['UNKNOWN', 'REMOTE'],
+      ['ENOSPC', 'LOCAL'],
+      ['EMFILE', 'LOCAL']
+    ])('rebuilds on %s with the %s polling mode', (code, modeKey) => {
+      const watcher = createWatcher();
+      const restart = jest.fn();
+      addPollingFallback(watcher, { watchPath: '/some/path', restart });
+
+      watcher.handlers.error({ code });
+
+      expect(restart).toHaveBeenCalledWith(POLLING_MODE[modeKey]);
     });
 
-    it.each([{ code: 'ENOENT' }, { code: undefined }, undefined, null])('leaves %p alone', (error) => {
-      expect(canFallbackToPolling(error)).toBe(false);
-    });
-  });
+    it.each([{ code: 'ENOENT' }, { code: undefined }, undefined, null])('only logs %p', (error) => {
+      const watcher = createWatcher();
+      const restart = jest.fn();
+      addPollingFallback(watcher, { watchPath: '/some/path', restart });
 
-  describe('getFallbackMode', () => {
-    it('treats UNKNOWN as a remote filesystem', () => {
-      expect(getFallbackMode({ code: 'UNKNOWN' })).toBe(POLLING_MODE.REMOTE);
+      watcher.handlers.error(error);
+
+      expect(restart).not.toHaveBeenCalled();
+      expect(console.error).toHaveBeenCalled();
     });
 
-    it.each(['ENOSPC', 'EMFILE'])('treats %s as a local disk out of watch handles', (code) => {
-      expect(getFallbackMode({ code })).toBe(POLLING_MODE.LOCAL);
+    it('logs the mode and interval it falls back to', () => {
+      const watcher = createWatcher();
+      addPollingFallback(watcher, { watchPath: 'U:\\collection', restart: jest.fn() });
+
+      watcher.handlers.error({ code: 'UNKNOWN' });
+
+      const logged = console.error.mock.calls.map((args) => args.join(' ')).join('\n');
+      expect(logged).toContain(`remote, every ${POLLING_MODE.REMOTE.intervalMs} ms`);
     });
   });
 
@@ -57,23 +72,20 @@ describe('watcher utils', () => {
       expect(getPollingOptions('/home/user/collection')).toEqual({ usePolling: false });
     });
 
-    it('watches natively when callers pass the old `false`', () => {
-      expect(getPollingOptions('/home/user/collection', false)).toEqual({ usePolling: false });
-    });
-
     it('polls a network share slowly, binary files included', () => {
       expect(getPollingOptions('U:\\bruno\\collection', POLLING_MODE.REMOTE)).toEqual({
         usePolling: true,
         interval: POLLING_MODE.REMOTE.intervalMs,
-        binaryInterval: POLLING_MODE.REMOTE.intervalMs
+        binaryInterval: POLLING_MODE.REMOTE.binaryIntervalMs
       });
     });
 
     it('polls a local disk that ran out of watch handles fast', () => {
       expect(getPollingOptions('/home/user/collection', POLLING_MODE.LOCAL)).toEqual({
         usePolling: true,
-        interval: POLLING_MODE.LOCAL.intervalMs,
-        binaryInterval: POLLING_MODE.LOCAL.intervalMs
+        interval: 100,
+        // binary files keep chokidar's default, to spare a machine already short on watch handles
+        binaryInterval: 300
       });
     });
 
@@ -82,7 +94,7 @@ describe('watcher utils', () => {
       expect(getPollingOptions('\\\\server\\share\\collection')).toEqual({
         usePolling: true,
         interval: POLLING_MODE.REMOTE.intervalMs,
-        binaryInterval: POLLING_MODE.REMOTE.intervalMs
+        binaryInterval: POLLING_MODE.REMOTE.binaryIntervalMs
       });
     });
 

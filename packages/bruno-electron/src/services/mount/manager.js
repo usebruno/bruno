@@ -107,7 +107,7 @@ class MountManager {
 
       // skip the startup walk (already done) and stage live edits into the cache
       const collectionWatcher = require('../../app/collection-watcher');
-      collectionWatcher.addWatcher(entry.win, collectionPath, collectionUid, brunoConfig, false, false, {
+      collectionWatcher.addWatcher(entry.win, collectionPath, collectionUid, brunoConfig, null, false, {
         ignoreInitial: true,
         fileIndex: this.#getIndex()
       });

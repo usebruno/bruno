@@ -4,7 +4,6 @@ const path = require('path');
 const chokidar = require('chokidar');
 const {
   hasRequestExtension,
-  isWSLPath,
   normalizeAndResolvePath,
   sizeInMB,
   getCollectionFormat
@@ -895,13 +894,11 @@ class CollectionWatcher {
     // Keep in sync with `ALWAYS_IGNORED` in bruno-app's useCollectionsSearch hook.
     const defaultIgnores = ['node_modules', '.git'];
 
-    const { usePolling, interval, binaryInterval } = getPollingOptions(watchPath, pollingMode);
+    const pollingOptions = getPollingOptions(watchPath, pollingMode);
 
     const watcher = chokidar.watch(watchPath, {
       ignoreInitial,
-      usePolling,
-      interval,
-      binaryInterval,
+      ...pollingOptions,
       ignored: (filepath) => {
         const normalizedPath = normalizeAndResolvePath(filepath);
         const relativePath = path.relative(watchPath, normalizedPath);
@@ -956,8 +953,10 @@ class CollectionWatcher {
 
     addPollingFallback(watcher, {
       watchPath,
-      isPolling: usePolling,
-      restart: (fallbackMode) => this.addWatcher(win, watchPath, collectionUid, brunoConfig, fallbackMode, useWorkerThread, options)
+      isPolling: pollingOptions.usePolling,
+      // A rebuild always scans the collection again, even on the cache path (ignoreInitial: true): files changed
+      // while no watcher was running would otherwise stay stale. Re-added files update the existing tree items.
+      restart: (fallbackMode) => this.addWatcher(win, watchPath, collectionUid, brunoConfig, fallbackMode, useWorkerThread, { ...options, ignoreInitial: false })
     });
 
     this.watchers[watchPath] = watcher;
@@ -1039,7 +1038,7 @@ class CollectionWatcher {
 
   // Add watcher for transient directory
   // The tempDirectoryPath is stored in this.tempDirectoryMap[collectionPath] so removeWatcher can clean it up
-  addTempDirectoryWatcher(win, tempDirectoryPath, collectionUid, collectionPath) {
+  addTempDirectoryWatcher(win, tempDirectoryPath, collectionUid, collectionPath, pollingMode = null) {
     if (this.watchers[tempDirectoryPath]) {
       this.watchers[tempDirectoryPath].close();
     }
@@ -1053,9 +1052,12 @@ class CollectionWatcher {
       return basename === 'metadata.json';
     };
 
+    const pollingOptions = getPollingOptions(tempDirectoryPath, pollingMode);
+
     const watcher = chokidar.watch(tempDirectoryPath, {
-      ignoreInitial: true, // Don't process existing files
-      usePolling: isWSLPath(tempDirectoryPath) ? true : false,
+      // Don't process existing files, except on a rebuild: files added while no watcher was running would be missed
+      ignoreInitial: !pollingMode,
+      ...pollingOptions,
       ignored,
       persistent: true,
       ignorePermissionErrors: true,
@@ -1116,10 +1118,13 @@ class CollectionWatcher {
 
     watcher
       .on('add', (pathname) => addTempFile(pathname))
-      .on('unlink', (pathname) => unlinkTempFile(pathname))
-      .on('error', (error) => {
-        console.error(`An error occurred in the temp directory watcher for: ${tempDirectoryPath}`, error);
-      });
+      .on('unlink', (pathname) => unlinkTempFile(pathname));
+
+    addPollingFallback(watcher, {
+      watchPath: tempDirectoryPath,
+      isPolling: pollingOptions.usePolling,
+      restart: (fallbackMode) => this.addTempDirectoryWatcher(win, tempDirectoryPath, collectionUid, collectionPath, fallbackMode)
+    });
 
     this.watchers[tempDirectoryPath] = watcher;
   }

@@ -146,6 +146,40 @@ describe('CollectionWatcher', () => {
     expect(retryOptions.interval).toBe(POLLING_MODE.LOCAL.intervalMs);
   });
 
+  it('scans the collection again on a rebuild, even when it was opened from the cache (ignoreInitial)', () => {
+    const watchPath = path.join('tmp', 'collection');
+    const win = { webContents: { send: jest.fn() } };
+    const chokidar = require('chokidar');
+
+    collectionWatcher.addWatcher(win, watchPath, 'collection-uid', {}, null, false, { ignoreInitial: true });
+    expect(chokidar.watch.mock.calls[0][1].ignoreInitial).toBe(true);
+
+    watcherHandlers.error({ code: 'UNKNOWN' });
+
+    // files changed while no watcher was running must not stay stale
+    expect(chokidar.watch.mock.calls[1][1]).toMatchObject({ usePolling: true, ignoreInitial: false });
+  });
+
+  it('falls back to polling for the temp directory watcher too, replaying its files', () => {
+    const tempDirectoryPath = path.join('tmp', 'bruno-transient');
+    const win = { webContents: { send: jest.fn() } };
+    const chokidar = require('chokidar');
+
+    collectionWatcher.addTempDirectoryWatcher(win, tempDirectoryPath, 'collection-uid', path.join('tmp', 'collection'));
+    expect(chokidar.watch.mock.calls[0][1]).toMatchObject({ usePolling: false, ignoreInitial: true });
+
+    watcherHandlers.error({ code: 'ENOSPC' });
+
+    expect(mockWatcher.close).toHaveBeenCalled();
+    expect(chokidar.watch).toHaveBeenCalledTimes(2);
+    expect(chokidar.watch.mock.calls[1][0]).toBe(tempDirectoryPath);
+    expect(chokidar.watch.mock.calls[1][1]).toMatchObject({
+      usePolling: true,
+      interval: POLLING_MODE.LOCAL.intervalMs,
+      ignoreInitial: false
+    });
+  });
+
   it('does not restart again once the polling watcher is the one erroring', () => {
     const watchPath = path.join('tmp', 'collection');
     const win = { webContents: { send: jest.fn() } };

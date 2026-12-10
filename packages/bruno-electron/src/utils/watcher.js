@@ -1,15 +1,17 @@
 const { isWSLPath } = require('./filesystem');
 
 const POLLING_MODE = Object.freeze({
-  // WSL, SMB shares and mapped network drives.
-  REMOTE: Object.freeze({ name: 'remote', intervalMs: 2000 }),
-  // Local filesystems that have exhausted native watch handles.
-  LOCAL: Object.freeze({ name: 'local', intervalMs: 100 })
+  // Poll less frequently on WSL and network drives to reduce network overhead.
+  REMOTE: Object.freeze({ name: 'remote', intervalMs: 2000, binaryIntervalMs: 2000 }),
+
+  // Poll faster on local filesystems, keeping chokidar's default binary interval.
+  LOCAL: Object.freeze({ name: 'local', intervalMs: 100, binaryIntervalMs: 300 })
 });
 
 // ENOSPC / EMFILE: system limit for native file watchers reached.
-// UNKNOWN: native watching fails on Windows network drives
-// since Electron 43 (libuv 1.52).
+// UNKNOWN: native watching can fail on Windows network drives since Electron 43 (libuv 1.52).
+// Since UNKNOWN can also represent other OS errors, we allow polling for all such failures.
+// Once enabled, polling remains active until the watcher is recreated.
 const POLLING_FALLBACK_ERRORS = ['ENOSPC', 'EMFILE', 'UNKNOWN'];
 
 const canFallbackToPolling = (error) =>
@@ -37,7 +39,7 @@ const getPollingOptions = (watchPath, pollingMode = null) => {
   return {
     usePolling: true,
     interval: mode.intervalMs,
-    binaryInterval: mode.intervalMs
+    binaryInterval: mode.binaryIntervalMs
   };
 };
 
@@ -61,19 +63,11 @@ const getWatchErrorMessage = (error, watchPath) => {
  * Restarts the watcher with polling when native watching fails
  * with a recoverable error.
  */
-const addPollingFallback = (watcher, {
-  watchPath,
-  isPolling = false,
-  restart: restartWatcher
-}) => {
+const addPollingFallback = (watcher, { watchPath, isPolling = false, restart }) => {
   let hasRestarted = false;
 
   watcher.on('error', (error) => {
-    const canRestart
-      = !hasRestarted
-        && !isPolling
-        && restartWatcher
-        && canFallbackToPolling(error);
+    const canRestart = !hasRestarted && !isPolling && Boolean(restart) && canFallbackToPolling(error);
 
     if (!canRestart) {
       console.error(`An error occurred in the watcher for: ${watchPath}`, error);
@@ -84,19 +78,18 @@ const addPollingFallback = (watcher, {
     hasRestarted = true;
     watcher.close();
 
+    const fallbackMode = getFallbackMode(error);
     console.error(
       getWatchErrorMessage(error, watchPath),
-      'Retrying with polling. This will be slower.'
+      `Retrying with polling (${fallbackMode.name}, every ${fallbackMode.intervalMs} ms). This will be slower.`
     );
 
-    restartWatcher(getFallbackMode(error));
+    restart(fallbackMode);
   });
 };
 
 module.exports = {
   POLLING_MODE,
-  canFallbackToPolling,
-  getFallbackMode,
   getPollingOptions,
   addPollingFallback
 };

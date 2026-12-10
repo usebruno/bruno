@@ -2432,7 +2432,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         || (filesCount > MAX_COLLECTION_FILES_COUNT)
         || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
 
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
+    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, null, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
 
     // Add watcher for transient directory
     watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
@@ -2493,7 +2493,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           || (filesCount > MAX_COLLECTION_FILES_COUNT)
           || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
 
-      watcher.addWatcher(mainWindow, collectionPath, collectionUid, brunoConfig, false, shouldLoadCollectionAsync);
+      watcher.addWatcher(mainWindow, collectionPath, collectionUid, brunoConfig, null, shouldLoadCollectionAsync);
 
       return { success: true };
     } catch (error) {
