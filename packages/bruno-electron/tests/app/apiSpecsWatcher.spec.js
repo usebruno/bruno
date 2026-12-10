@@ -118,4 +118,68 @@ describe('ApiSpecWatcher', () => {
     expect(type).toBe('changeFile');
     expect(file.resolvedJson.paths['/hello'].get.operationId).toBe('helloEdited');
   }, 20000);
+
+  describe('when native watching fails', () => {
+    const chokidar = require('chokidar');
+    const { POLLING_MODE } = require('../../src/utils/watcher');
+    let fakeWatchers;
+
+    beforeEach(() => {
+      fakeWatchers = [];
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      jest.spyOn(chokidar, 'watch').mockImplementation((watchPath, options) => {
+        const handlers = {};
+        const fakeWatcher = {
+          options,
+          handlers,
+          on: jest.fn((event, handler) => {
+            handlers[event] = handler;
+            return fakeWatcher;
+          }),
+          add: jest.fn(),
+          unwatch: jest.fn(),
+          close: jest.fn()
+        };
+        fakeWatchers.push(fakeWatcher);
+        return fakeWatcher;
+      });
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('rebuilds the watcher with polling on a network drive (UNKNOWN)', async () => {
+      const specPath = path.join(specDir, 'openapi.yaml');
+      fs.writeFileSync(specPath, 'openapi: 3.0.3\ninfo:\n  title: Orders API\npaths: {}\n');
+
+      apiSpecWatcher.addWatcher(win, specPath, 'api-spec-uid', {});
+      await sleep(150);
+      expect(fakeWatchers).toHaveLength(1);
+      expect(fakeWatchers[0].options.usePolling).toBe(false);
+
+      fakeWatchers[0].handlers.error({ code: 'UNKNOWN' });
+      // chokidar reports a failure per path. only the first one rebuilds
+      fakeWatchers[0].handlers.error({ code: 'UNKNOWN' });
+      await sleep(150);
+
+      expect(fakeWatchers[0].close).toHaveBeenCalled();
+      expect(fakeWatchers).toHaveLength(2);
+      expect(fakeWatchers[1].options).toMatchObject({
+        usePolling: true,
+        interval: POLLING_MODE.REMOTE.intervalMs,
+        binaryInterval: POLLING_MODE.REMOTE.intervalMs
+      });
+      expect(apiSpecWatcher.watchers[specPath]).toBe(fakeWatchers[1]);
+    });
+
+    it('polls a spec on a UNC path from the start', async () => {
+      const specPath = '\\\\server\\share\\openapi.yaml';
+
+      apiSpecWatcher.addWatcher(win, specPath, 'api-spec-uid', {});
+      await sleep(150);
+
+      expect(fakeWatchers[0].options.usePolling).toBe(true);
+    });
+  });
 });
