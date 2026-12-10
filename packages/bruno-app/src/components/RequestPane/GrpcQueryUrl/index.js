@@ -111,7 +111,10 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   };
 
   const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, skipped }) => {
-    if (skipped) return;
+    if (skipped) {
+      setLoadedMethods([]);
+      return;
+    }
 
     if (error) {
       toast.error(`Failed to load gRPC methods: ${error.message || 'Unknown error'}`);
@@ -155,7 +158,14 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
 
   const handleReflection = async (url, isManualRefresh = false) => {
     const applyIfLatest = claimLatestReflectionSlot();
-    applyIfLatest(await reflectionManagement.loadMethodsFromReflection(url, isManualRefresh));
+    const result = await reflectionManagement.loadMethodsFromReflection(url, isManualRefresh);
+
+    // Only a refresh the user asked for reports an endpoint there was nothing to reflect on
+    if (isManualRefresh && result.skipped) {
+      toast.error('Please enter a valid gRPC server URL');
+    }
+
+    applyIfLatest(result);
   };
 
   const onUrlChange = (value) => {
@@ -353,10 +363,6 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
             onClick={(e) => {
               e.stopPropagation();
               if (isReflectionMode) {
-                if (!url?.trim()) {
-                  toast.error('Please enter a valid gRPC server URL');
-                  return;
-                }
                 handleReflection(url, true);
               } else if (protoFilePath) {
                 handleProtoFileLoad(protoFilePath, true);

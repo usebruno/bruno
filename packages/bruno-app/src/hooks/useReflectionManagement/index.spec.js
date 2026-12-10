@@ -231,6 +231,25 @@ describe('useReflectionManagement', () => {
     expect(result.current.isLoadingMethods).toBe(false);
   });
 
+  it('reflects on nothing when the variable the url is made of resolves to an empty string', async () => {
+    const item = makeItem('{{host}}');
+    const collection = makeCollection({
+      activeEnvUid: 'env-a',
+      envs: [envWithHost('env-a', '')]
+    });
+
+    const { result } = renderHook(() => useReflectionManagement(item, collection));
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.loadMethodsFromReflection('{{host}}');
+    });
+
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(outcome.skipped).toBe(true);
+    expect(outcome.error).toBeNull();
+  });
+
   it('reflects on nothing when the variable the url is made of resolves to whitespace', async () => {
     const item = makeItem('{{host}}');
     const collection = makeCollection({
