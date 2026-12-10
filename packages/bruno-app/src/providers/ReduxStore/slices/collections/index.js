@@ -1249,6 +1249,10 @@ export const collectionsSlice = createSlice({
           let newPathParams = [];
 
           const claimExistingQueryParam = (urlQueryParam, isMatch) => {
+            if (urlQueryParam.uid) {
+              return;
+            }
+
             const existingQueryParam = find(enabledQueryParams, isMatch);
 
             // once found, remove it - trying our best here to accommodate duplicate query params
@@ -1263,13 +1267,15 @@ export const collectionsSlice = createSlice({
           each(urlQueryParams, (urlQueryParam) => {
             urlQueryParam.enabled = true;
             urlQueryParam.type = 'query';
+            claimExistingQueryParam(urlQueryParam, (p) => p?.name === urlQueryParam?.name && p?.value === urlQueryParam?.value);
+          });
+
+          each(urlQueryParams, (urlQueryParam) => {
             claimExistingQueryParam(urlQueryParam, (p) => p?.name === urlQueryParam?.name);
           });
 
           each(urlQueryParams, (urlQueryParam) => {
-            if (!urlQueryParam.uid) {
-              claimExistingQueryParam(urlQueryParam, (p) => p?.value === urlQueryParam?.value);
-            }
+            claimExistingQueryParam(urlQueryParam, (p) => p?.value === urlQueryParam?.value);
             urlQueryParam.uid = urlQueryParam.uid || uuid();
           });
 
