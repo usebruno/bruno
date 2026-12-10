@@ -26,6 +26,7 @@ import {
 =======
 >>>>>>> 20d758f3c (Use buildCommonLocators for API spec tab e2e tests)
   typeIntoApiSpecEditor,
+  getApiSpecEditorValue,
   pressSaveShortcut,
   clickApiSpecSaveIcon,
   closeOtherTabsFrom,
@@ -374,6 +375,7 @@ test.describe('API specs open as workspace tabs', () => {
     });
     const originalContents = fs.readFileSync(specPath, 'utf8');
 
+<<<<<<< HEAD
     await createTransientRequest(page);
     await fillRequestUrl(page, 'https://example.com/close-check');
     await tabs.requestTabDraftIndicator('Untitled').waitFor();
@@ -390,6 +392,13 @@ test.describe('API specs open as workspace tabs', () => {
       await expect(unsavedChangesModal.button('Don\'t Save')).toBeVisible();
       await expect(unsavedChangesModal.button('Cancel')).toBeVisible();
       await expect(unsavedChangesModal.button('Save')).toBeVisible();
+=======
+    const editorFirstLine = render.specEditorFirstLine();
+
+    await test.step('Type an unsaved edit on the first spec', async () => {
+      await openApiSpecSidebarItem(page, FIRST_SPEC.name);
+      await typeIntoApiSpecEditor(page, SPEC_A_MARKER);
+>>>>>>> f91a0cc28 (addressed coderabbit comments)
     });
 
 <<<<<<< HEAD
@@ -406,8 +415,12 @@ test.describe('API specs open as workspace tabs', () => {
       await expect(tabs.requestTab(EDITABLE_SPEC.file)).toBeVisible();
 =======
     await test.step('Verify that the first spec shows its edit', async () => {
+<<<<<<< HEAD
       await expect(render.specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_A_MARKER.trim());
 >>>>>>> 20d758f3c (Use buildCommonLocators for API spec tab e2e tests)
+=======
+      await expect(editorFirstLine).toContainText(SPEC_A_MARKER.trim());
+>>>>>>> f91a0cc28 (addressed coderabbit comments)
     });
 
     await render.cancelButton().click();
@@ -428,8 +441,8 @@ test.describe('API specs open as workspace tabs', () => {
       expect(fs.readFileSync(specPath, 'utf8')).toBe(originalContents);
 =======
     await test.step('Verify that the second spec shows only its own edit', async () => {
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_B_MARKER.trim());
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_A_MARKER.trim());
+      await expect(editorFirstLine).toContainText(SPEC_B_MARKER.trim());
+      await expect.poll(() => getApiSpecEditorValue(page)).not.toContain(SPEC_A_MARKER.trim());
     });
 
     await test.step('Switch back to the first spec', async () => {
@@ -437,8 +450,8 @@ test.describe('API specs open as workspace tabs', () => {
     });
 
     await test.step('Verify that the first spec keeps its edit', async () => {
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_A_MARKER.trim());
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_B_MARKER.trim());
+      await expect(editorFirstLine).toContainText(SPEC_A_MARKER.trim());
+      await expect.poll(() => getApiSpecEditorValue(page)).not.toContain(SPEC_B_MARKER.trim());
     });
 
     await test.step('Switch to the second spec', async () => {
@@ -446,9 +459,14 @@ test.describe('API specs open as workspace tabs', () => {
     });
 
     await test.step('Verify that the second spec keeps its edit', async () => {
+<<<<<<< HEAD
       await expect(render.specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_B_MARKER.trim());
       await expect(render.specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_A_MARKER.trim());
 >>>>>>> 20d758f3c (Use buildCommonLocators for API spec tab e2e tests)
+=======
+      await expect(editorFirstLine).toContainText(SPEC_B_MARKER.trim());
+      await expect.poll(() => getApiSpecEditorValue(page)).not.toContain(SPEC_A_MARKER.trim());
+>>>>>>> f91a0cc28 (addressed coderabbit comments)
     });
   });
 
