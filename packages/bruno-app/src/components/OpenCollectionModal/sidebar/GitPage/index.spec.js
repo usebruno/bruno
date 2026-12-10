@@ -87,6 +87,15 @@ describe('GitPage', () => {
     expect(screen.getByLabelText('Repository URL')).toBeInTheDocument();
   });
 
+  it('pads the panel itself so the footer line can reach its edges without being cut off', async () => {
+    renderPage();
+    await act(async () => {});
+
+    const panel = screen.getByTestId('open-collection-git-panel');
+    expect(panel).toHaveClass('git-page-panel', 'overflow-y-auto');
+    expect(getComputedStyle(panel).getPropertyValue('--git-page-side-padding').trim()).toBe('1.25rem');
+  });
+
   it('says the URL is not valid and does not clone it', async () => {
     cloneGitRepository.mockClear();
     renderPage();
