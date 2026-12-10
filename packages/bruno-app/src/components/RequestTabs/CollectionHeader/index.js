@@ -5,7 +5,6 @@ import {
   IconBox,
   IconChevronDown,
   IconRun,
-  IconEye,
   IconSettings,
   IconDots,
   IconEdit,
@@ -19,6 +18,7 @@ import {
   IconCode,
   IconAppWindow,
   IconTransform,
+  IconVariable,
   IconHome,
   IconTerminal2,
   IconTrash
@@ -30,6 +30,7 @@ import { updateWorkspace } from 'providers/ReduxStore/slices/workspaces';
 import { showInFolder } from 'providers/ReduxStore/slices/collections/actions';
 import { toggleCollectionFileMode } from 'providers/ReduxStore/slices/collections';
 import { toggleAiSidebar } from 'providers/ReduxStore/slices/chat';
+import { showAiSidebar, toggleVariablesSidebar } from 'providers/ReduxStore/slices/app';
 import { showMigrateToYmlModal } from 'providers/ReduxStore/slices/collection-migration';
 import { findItemInCollection, findItemInCollectionByPathname } from 'utils/collections';
 import get from 'lodash/get';
@@ -56,10 +57,11 @@ import { useTheme } from 'providers/Theme';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import { getMockServerInstances, openMockServerDashboard } from 'utils/mock-server/mock-server-instances';
+import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 
 const readDismissedCollections = () => {
   try {
-    const raw = localStorage.getItem('bruno.migrateToYmlPill.dismissed');
+    const raw = getLocalStorageValue('bruno.migrateToYmlPill.dismissed', null);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -76,6 +78,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   const preferences = useSelector((state) => state.app.preferences);
   const isAiEnabled = get(preferences, 'ai.enabled', false);
   const isAiSidebarOpen = useSelector((state) => state.chat.isOpen);
+  const isVariablesSidebarOpen = useSelector((state) => state.app.isVariablesSidebarOpen);
 
   // Get the current active workspace
   const currentWorkspace = useSelector(selectActiveWorkspace);
@@ -130,9 +133,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     const dismissed = readDismissedCollections();
     if (!dismissed.includes(collection.pathname)) {
       dismissed.push(collection.pathname);
-      try {
-        localStorage.setItem('bruno.migrateToYmlPill.dismissed', JSON.stringify(dismissed));
-      } catch { }
+      setLocalStorageValue('bruno.migrateToYmlPill.dismissed', JSON.stringify(dismissed));
     }
     setMigratePillDismissed(true);
   };
@@ -273,16 +274,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     );
   };
 
-  const viewVariables = () => {
-    dispatch(
-      addTab({
-        uid: uuid(),
-        collectionUid: collection.uid,
-        type: 'variables'
-      })
-    );
-  };
-
   const viewCollectionSettings = () => {
     dispatch(
       addTab({
@@ -324,7 +315,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
 
   // Build overflow menu items for the "..." dropdown
   const overflowMenuItems = [
-    { id: 'variables', label: 'Variables', leftSection: IconEye, onClick: viewVariables },
     // File mode is exposed via the Request/App/File view-mode toggle when the active
     // request has apps enabled; keep it in the overflow as a fallback everywhere else.
     ...(!appAvailable
@@ -720,10 +710,21 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                   </ToolHint>
                 </div>
               )}
+              <ToolHint text="Variables" toolhintId="VariablesSidebarToolhintId" place="bottom">
+                <ActionIcon
+                  onClick={() => dispatch(toggleVariablesSidebar())}
+                  aria-label="Variables"
+                  size="sm"
+                  data-testid="variables-sidebar-toggle"
+                  className={isVariablesSidebarOpen ? 'active' : ''}
+                >
+                  <IconVariable size={16} strokeWidth={1.5} />
+                </ActionIcon>
+              </ToolHint>
               {isAiEnabled && (
                 <ToolHint text="AI Assistant" toolhintId="AiAssistantToolhintId" place="bottom">
                   <ActionIcon
-                    onClick={() => dispatch(toggleAiSidebar())}
+                    onClick={() => dispatch(isAiSidebarOpen ? toggleAiSidebar() : showAiSidebar())}
                     aria-label="AI Assistant"
                     size="sm"
                     data-testid="ai-assistant"

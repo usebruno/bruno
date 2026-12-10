@@ -84,11 +84,11 @@ export const tabsSlice = createSlice({
         apiSpecPathname,
         tabName,
         responseName,
-        openInEditMode
+        openInEditMode,
+        name
       } = action.payload;
 
       const nonReplaceableTabTypes = [
-        'variables',
         'collection-runner',
         'environment-settings',
         'global-environment-settings',
@@ -172,6 +172,7 @@ export const tabsSlice = createSlice({
           ...(mockServerUid ? { mockServerUid } : {}),
           ...(apiSpecPathname ? { apiSpecPathname } : {}),
           ...(tabName ? { tabName } : {}),
+          ...(name ? { name } : {}),
           ...(responseName ? { responseName } : {}),
           ...(openInEditMode ? { openInEditMode: true } : {})
         };
@@ -214,6 +215,7 @@ export const tabsSlice = createSlice({
         ...(mockServerUid ? { mockServerUid } : {}),
         ...(apiSpecPathname ? { apiSpecPathname } : {}),
         ...(tabName ? { tabName } : {}),
+        ...(name ? { name } : {}),
         ...(responseName ? { responseName } : {}),
         ...(openInEditMode ? { openInEditMode: true } : {})
       });

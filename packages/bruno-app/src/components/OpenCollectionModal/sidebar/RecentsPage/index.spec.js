@@ -10,6 +10,7 @@ import { addTab } from 'providers/ReduxStore/slices/tabs';
 import appReducer from 'providers/ReduxStore/slices/app';
 import openCollectionModalReducer from 'providers/ReduxStore/slices/open-collection-modal';
 import { openCollectionModal, recentCollectionsChangedEvent } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import RecentsPage from './index';
 
 jest.mock('nanoid', () => {
@@ -62,7 +63,7 @@ const renderPage = ({ open = [openCollectionInRedux] } = {}) => {
         return next(action);
       })
   });
-  store.dispatch(openCollectionModal('recents'));
+  store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
   render(
     <Provider store={store}>
       <ThemeProvider>
@@ -194,7 +195,7 @@ describe('RecentsPage', () => {
     recentsReturn(Promise.resolve([]));
     renderPage();
 
-    expect(await screen.findByTestId('recents-empty')).toHaveTextContent('No collections opened yet');
+    expect(await screen.findByTestId('recents-empty')).toHaveTextContent('No Recent collections here..');
     expect(rowNames()).toEqual([]);
   });
 
@@ -202,6 +203,8 @@ describe('RecentsPage', () => {
     const { store } = renderPage();
     await findRows();
     const search = (text) => fireEvent.change(screen.getByTestId('recents-search'), { target: { value: text } });
+
+    expect(screen.queryByTestId('recents-choose-folder')).not.toBeInTheDocument();
 
     search('shop');
     expect(rowNames()).toEqual(['Orders']);
@@ -214,30 +217,24 @@ describe('RecentsPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('recents-no-match-choose-folder'));
     });
-    expect(modalState(store).page).toBe('choose-folder');
+    expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
     expect(browseDirectories).toHaveBeenCalledTimes(1);
   });
 
-  it('explains an empty Recents and offers the other ways to open a collection', async () => {
+  it('shows an empty Recents with a way to browse for a collection folder', async () => {
     recentsReturn(Promise.resolve([]));
     const { store } = renderPage({ open: [] });
 
     const emptyState = await screen.findByTestId('recents-empty');
-    expect(emptyState).toHaveTextContent('No collections opened yet');
-    expect(emptyState).toHaveTextContent('Open a Bruno collection folder to work on it in place. Collections you open show up here next time.');
-    expect(emptyState).toHaveTextContent('Have a .yml, .zip or a Postman export? Import it');
+    expect(emptyState).toHaveTextContent('No Recent collections here..');
+    expect(emptyState).toHaveTextContent('Start with a sample collection');
+    expect(within(emptyState).getAllByRole('button').map((button) => button.textContent)).toEqual(['Choose folder']);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Open a collection folder…' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
     });
-    expect(modalState(store).page).toBe('choose-folder');
+    expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
     expect(browseDirectories).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show collections on this computer' }));
-    expect(modalState(store).page).toBe('my-computer');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Import it' }));
-    expect(modalState(store).page).toBe('import');
   });
 
   it('says why Recents is not available and lists the collections after trying again', async () => {
@@ -279,7 +276,7 @@ describe('RecentsPage', () => {
     expect(screen.getByTestId('recents-open-selected')).toHaveTextContent('Open 1 collection');
   });
 
-  it('puts focus on Open a collection folder when trying again finds no collections', async () => {
+  it('puts focus on Choose folder when trying again finds no collections', async () => {
     recentsReturn(Promise.reject(new Error('disk failure')));
     renderPage({ open: [] });
     const tryAgain = await screen.findByRole('button', { name: 'Try again' });
@@ -291,7 +288,7 @@ describe('RecentsPage', () => {
     });
 
     expect(screen.getByTestId('recents-empty')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open a collection folder…' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Choose folder' })).toHaveFocus();
   });
 
   it('updates the list when the recent collections change and keeps the ticked ones', async () => {
@@ -340,6 +337,6 @@ describe('RecentsPage', () => {
       store.dispatch(recentCollectionsChangedEvent());
     });
 
-    expect(screen.getByRole('button', { name: 'Open a collection folder…' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Choose folder' })).toHaveFocus();
   });
 });

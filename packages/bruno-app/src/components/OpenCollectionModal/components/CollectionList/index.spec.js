@@ -2,8 +2,17 @@ import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VirtuosoMockContext } from 'react-virtuoso';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'providers/Theme';
+import appReducer from 'providers/ReduxStore/slices/app';
+import { toRowPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 import CollectionList from './index';
+
+jest.mock('providers/ReduxStore/slices/open-collection-modal/collection-paths', () => {
+  const actual = jest.requireActual('providers/ReduxStore/slices/open-collection-modal/collection-paths');
+  return { ...actual, toRowPathKey: jest.fn(actual.toRowPathKey) };
+});
 
 const collections = [
   { path: '/Users/me/work/payments', name: 'payments', meta: 'Opened 5m ago' },
@@ -12,23 +21,30 @@ const collections = [
   { path: '/Users/me/work/accounts', name: 'Accounts', meta: 'Opened 3d ago' }
 ];
 
-const renderList = (props = {}) => {
+const renderList = (props = {}, preferences = {}) => {
   const handlers = { onChooseFolder: jest.fn(), onOpen: jest.fn(), onSwitch: jest.fn(), onCancel: jest.fn() };
+  const store = configureStore({
+    reducer: { app: appReducer },
+    preloadedState: { app: { ...appReducer(undefined, { type: 'init' }), preferences } }
+  });
   const list = (listProps) => (
-    <ThemeProvider>
-      <VirtuosoMockContext.Provider value={{ viewportHeight: 1000, itemHeight: 49 }}>
-        <CollectionList
-          collections={collections}
-          openPathKeys={new Set()}
-          hiddenPathKeys={new Set()}
-          getMeta={(collection) => collection.meta}
-          noMatchText="Only collections you have opened before are listed."
-          testIdPrefix="list"
-          {...handlers}
-          {...listProps}
-        />
-      </VirtuosoMockContext.Provider>
-    </ThemeProvider>
+    <Provider store={store}>
+      <ThemeProvider>
+        <VirtuosoMockContext.Provider value={{ viewportHeight: 1000, itemHeight: 49 }}>
+          <CollectionList
+            collections={collections}
+            openPathKeys={new Set()}
+            homePath="/Users/me"
+            hiddenPathKeys={new Set()}
+            getMeta={(collection) => collection.meta}
+            noMatchText="Only collections you have opened before are listed."
+            testIdPrefix="list"
+            {...handlers}
+            {...listProps}
+          />
+        </VirtuosoMockContext.Provider>
+      </ThemeProvider>
+    </Provider>
   );
   const { rerender } = render(list(props));
   return { ...handlers, rerender: (nextProps) => rerender(list({ ...props, ...nextProps })) };
@@ -322,8 +338,22 @@ describe('CollectionList', () => {
     search('/users/me/shop');
     expect(rowNames()).toEqual(['Orders']);
 
+    search('me\\shop');
+    expect(rowNames()).toEqual(['Orders']);
+
+    search('"/users/me/shop"');
+    expect(rowNames()).toEqual(['Orders']);
+
     search('~/work/');
     expect(rowNames()).toEqual(['payments', 'Billing', 'Accounts']);
+  });
+
+  it('finds collections by what their rows show, not by the home folder hidden behind ~', () => {
+    renderList({ collections: [...collections, { path: '/Users/sam/api', name: 'api', meta: null }] });
+
+    search('users');
+
+    expect(rowNames()).toEqual(['api']);
   });
 
   it('keeps rows ticked while the search hides them and opens them with the rest', () => {
@@ -350,8 +380,8 @@ describe('CollectionList', () => {
     const noMatch = screen.getByTestId('list-no-match');
     expect(noMatch).toHaveTextContent('No collection matches “zzz”');
     expect(noMatch).toHaveTextContent('Only collections you have opened before are listed.');
-    const chooseFolder = within(noMatch).getByRole('button', { name: 'Choose folder…' });
-    expect(chooseFolder).toHaveAttribute('title', 'Choose a collection folder to open it in place');
+    const chooseFolder = within(noMatch).getByRole('button', { name: 'Choose folder' });
+    expect(chooseFolder).not.toHaveAttribute('title');
     fireEvent.click(chooseFolder);
     expect(onChooseFolder).toHaveBeenCalled();
   });
@@ -367,12 +397,22 @@ describe('CollectionList', () => {
     expect(openSelectedButton()).toHaveTextContent('Open 1 collection');
   });
 
+  it('leaves Choose folder out of the search row when asked, and still offers it when nothing matches', () => {
+    const { onChooseFolder } = renderList({ showChooseFolderNextToSearch: false });
+
+    expect(screen.queryByTestId('list-choose-folder')).not.toBeInTheDocument();
+
+    search('zzz');
+    fireEvent.click(within(screen.getByTestId('list-no-match')).getByRole('button', { name: 'Choose folder' }));
+    expect(onChooseFolder).toHaveBeenCalled();
+  });
+
   it('offers to choose a folder next to the search box', () => {
     const { onChooseFolder } = renderList();
     const chooseFolder = screen.getByTestId('list-choose-folder');
 
-    expect(chooseFolder).toHaveTextContent('Choose folder…');
-    expect(chooseFolder).toHaveAttribute('title', 'Choose a collection folder to open it in place');
+    expect(chooseFolder).toHaveTextContent('Choose folder');
+    expect(chooseFolder).not.toHaveAttribute('title');
     expect(searchBox()).toHaveAttribute('placeholder', 'Search collections');
     expect(searchBox()).toHaveAccessibleName('Search collections');
     expect(searchBox()).toHaveAttribute('spellcheck', 'false');
@@ -380,6 +420,47 @@ describe('CollectionList', () => {
 
     fireEvent.click(chooseFolder);
     expect(onChooseFolder).toHaveBeenCalled();
+  });
+
+  it('shows the search placeholder it is given and keeps the search box name', () => {
+    renderList({ searchPlaceholder: 'Search 4 collections' });
+
+    expect(searchBox()).toHaveAttribute('placeholder', 'Search 4 collections');
+    expect(searchBox()).toHaveAccessibleName('Search collections');
+  });
+
+  it('shows a banner between the search row and the rows', () => {
+    renderList({ banner: <div data-testid="list-banner">Add more folders to search.</div> });
+    const banner = screen.getByTestId('list-banner');
+
+    expect(screen.getByTestId('list-choose-folder').compareDocumentPosition(banner)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(banner.compareDocumentPosition(screen.getByTestId('list-list'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('shows the empty text while there are no collections and nothing is searched', () => {
+    renderList({ collections: [], emptyText: 'Looking for collections…' });
+
+    expect(screen.getByTestId('list-list-empty')).toHaveTextContent('Looking for collections…');
+
+    search('   ');
+    expect(screen.getByTestId('list-list-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('list-no-match')).not.toBeInTheDocument();
+  });
+
+  it('says nothing matches a search even while there are no collections', () => {
+    renderList({ collections: [], emptyText: 'Looking for collections…' });
+
+    search('orders');
+
+    expect(screen.getByTestId('list-no-match')).toHaveTextContent('No collection matches “orders”');
+    expect(screen.queryByTestId('list-list-empty')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing in an empty list that has no empty text', () => {
+    renderList({ collections: [] });
+
+    expect(screen.queryByTestId('list-list-empty')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('list-no-match')).not.toBeInTheDocument();
   });
 
   it('puts focus in the search box when it appears', () => {
@@ -416,5 +497,103 @@ describe('CollectionList', () => {
 
     expect(itemFor('Accounts')).toHaveClass('is-last');
     expect(itemFor('Orders')).not.toHaveClass('is-last');
+  });
+
+  it('starts with the collections it is given already ticked', () => {
+    renderList({ initialSelectedPaths: ['/Users/me/work/billing'] });
+
+    expect(checkboxFor('Billing')).toBeChecked();
+    expect(checkboxFor('payments')).not.toBeChecked();
+    expect(openSelectedButton()).toHaveTextContent('Open 1 collection');
+  });
+
+  it('leaves out choosing a folder when it is not offered', () => {
+    renderList({ onChooseFolder: undefined, noMatchText: undefined });
+
+    expect(screen.queryByTestId('list-choose-folder')).not.toBeInTheDocument();
+
+    search('zzz');
+
+    expect(screen.getByTestId('list-no-match')).toHaveTextContent(/^No collection matches “zzz”$/);
+    expect(screen.queryByTestId('list-no-match-choose-folder')).not.toBeInTheDocument();
+  });
+
+  it('leaves focus where it is when the search box should not take it', () => {
+    renderList({ autoFocusSearch: false });
+
+    expect(searchBox()).not.toHaveFocus();
+    expect(searchBox()).not.toHaveAttribute('data-focus-on-show');
+  });
+
+  it('lists 5,000 collections the same with and without hidden rows and Select all, working out keys only for the rows it shows', () => {
+    const manyCollections = Array.from({ length: 5000 }, (_value, index) => ({ path: `/Users/me/work/api-${index}`, name: `API ${index}` }));
+    const listed = () => ({
+      names: rowNames(),
+      openNames: rows().filter((row) => row.classList.contains('is-open')).map((row) => within(row).getByTestId('list-row-name').textContent),
+      footer: openLine()
+    });
+    toRowPathKey.mockClear();
+
+    const { rerender } = renderList({ collections: manyCollections, openPathKeys: new Set(['/Users/me/work/api-2']) });
+    const keysWorkedOut = toRowPathKey.mock.calls.length;
+    const shown = listed();
+    rerender({ hiddenPathKeys: new Set(['/Users/me/elsewhere/api']), showSelectAll: true });
+
+    expect(shown.names.slice(0, 3)).toEqual(['API 0', 'API 1', 'API 2']);
+    expect(shown.openNames).toEqual(['API 2']);
+    expect(shown.footer).toBeNull();
+    expect(listed()).toEqual(shown);
+    expect(keysWorkedOut).toBeLessThan(manyCollections.length / 10);
+  });
+
+  describe('Select all', () => {
+    const selectAll = () => screen.getByTestId('list-select-all');
+
+    it('is only shown when asked for', () => {
+      renderList();
+
+      expect(screen.queryByTestId('list-select-all')).not.toBeInTheDocument();
+    });
+
+    it('ticks every row that can be opened, then clears them', () => {
+      renderList({ showSelectAll: true, openPathKeys: new Set(['/Users/me/shop/orders-api']) });
+
+      fireEvent.click(selectAll());
+
+      expect(selectAll()).toBeChecked();
+      expect(within(rowFor('Orders')).queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(openSelectedButton()).toHaveTextContent('Open 3 collections');
+
+      fireEvent.click(selectAll());
+
+      expect(selectAll()).not.toBeChecked();
+      expect(openSelectedButton()).not.toBeInTheDocument();
+    });
+
+    it('is partly ticked while only some rows are ticked', () => {
+      renderList({ showSelectAll: true });
+
+      fireEvent.click(rowFor('Billing'));
+
+      expect(selectAll()).not.toBeChecked();
+      expect(selectAll().indeterminate).toBe(true);
+    });
+
+    it('only ticks the rows the search shows', () => {
+      renderList({ showSelectAll: true });
+      search('work');
+
+      fireEvent.click(selectAll());
+      search('');
+
+      expect(checkboxFor('Orders')).not.toBeChecked();
+      expect(openSelectedButton()).toHaveTextContent('Open 3 collections');
+    });
+
+    it('cannot be used when no shown row can be ticked', () => {
+      renderList({ showSelectAll: true, ...openAndHidden(everythingOpen) });
+
+      expect(selectAll()).toBeDisabled();
+    });
   });
 });

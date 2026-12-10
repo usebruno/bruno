@@ -27,6 +27,7 @@ import WSMessagesList from './WsResponsePane/WSMessagesList';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import { useSetAsVariable } from 'providers/SetAsVariable/context';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
+import useStoredEntries from 'hooks/useStoredEntries';
 
 // Width threshold for expanded right-side action buttons
 const RIGHT_CONTENT_EXPANDED_WIDTH = 135;
@@ -87,6 +88,8 @@ const ResponsePane = ({ item, collection }) => {
   const requestTimeline = ([...(collection.timeline || [])]).filter((obj) => {
     if (obj.itemUid === item.uid) return true;
   });
+  const { rows: storedTimeline } = useStoredEntries({ view: 'timeline', collectionUid: collection.uid, itemUid: item.uid, live: true });
+  const hasTimeline = requestTimeline.length > 0 || storedTimeline?.length > 0;
 
   const selectTab = (tab) => {
     dispatch(
@@ -118,9 +121,6 @@ const ResponsePane = ({ item, collection }) => {
     }
   }, [response.size, response.dataBuffer]);
   const responseHeadersCount = typeof response.headers === 'object' ? Object.entries(response.headers).length : 0;
-  const responseHttpVersion = response.httpVersion
-    ? `HTTP/${String(response.httpVersion) === '2.0' ? '2' : response.httpVersion}`
-    : null;
 
   const allTabs = useMemo(() => {
     return [
@@ -183,7 +183,7 @@ const ResponsePane = ({ item, collection }) => {
         return <ResponseHeaders headers={response.headers} />;
       }
       case 'timeline': {
-        return <Timeline collection={collection} item={item} activeTabUid={activeTabUid} />;
+        return <Timeline collection={collection} item={item} activeTabUid={activeTabUid} storedRows={storedTimeline} />;
       }
       case 'tests': {
         return (
@@ -219,7 +219,7 @@ const ResponsePane = ({ item, collection }) => {
     );
   }
 
-  if (!item.response && !requestTimeline?.length) {
+  if (!item.response && !hasTimeline) {
     return (
       <HeightBoundContainer>
         <Placeholder />
@@ -266,23 +266,12 @@ const ResponsePane = ({ item, collection }) => {
           </div>
         </>
       ) : null}
-      <div className="flex items-center">
-        <div className="flex items-center response-pane-status" data-testid="response-pane-status">
-          <StatusCode status={response.status} isStreaming={item.response?.stream?.running} />
-          {item.response?.stream?.running
-            ? <ResponseStopWatch startTimestamp={item.requestSent?.timestamp} />
-            : <ResponseTime duration={response.duration} />}
-          <ResponseSize size={responseSize} />
-        </div>
-        {responseHttpVersion ? (
-          <div
-            className="response-http-version ml-2"
-            title={`Response received over ${responseHttpVersion}`}
-            data-testid="response-http-version"
-          >
-            {responseHttpVersion}
-          </div>
-        ) : null}
+      <div className="flex items-center response-pane-status" data-testid="response-pane-status">
+        <StatusCode status={response.status} isStreaming={item.response?.stream?.running} />
+        {item.response?.stream?.running
+          ? <ResponseStopWatch startTimestamp={item.requestSent?.timestamp} />
+          : <ResponseTime duration={response.duration} />}
+        <ResponseSize size={responseSize} />
       </div>
 
       <div className="flex items-center response-pane-actions">
@@ -324,11 +313,12 @@ const ResponsePane = ({ item, collection }) => {
           onContextMenu={(event) => setAsVariable.openFromDomSelection(event, { collection, item })}
         >
           {!item?.response ? (
-            focusedTab?.responsePaneTab === 'timeline' && requestTimeline?.length ? (
+            focusedTab?.responsePaneTab === 'timeline' && hasTimeline ? (
               <Timeline
                 collection={collection}
                 item={item}
                 activeTabUid={activeTabUid}
+                storedRows={storedTimeline}
               />
             ) : null
           ) : (

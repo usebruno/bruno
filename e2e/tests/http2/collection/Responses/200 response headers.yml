@@ -1,0 +1,23 @@
+info:
+  name: 200 response headers
+  type: http
+  seq: 28
+
+http:
+  method: GET
+  url: "{{dual}}/headers/response?count=200&size=20"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("all 200 present", function () { var h = res.getHeaders(); for (var i = 0; i < 200; i++) expect(h["x-h-" + i]).to.exist; });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

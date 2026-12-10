@@ -13,6 +13,7 @@ import { flattenItems } from 'utils/collections/index';
 import { getRelativePath } from 'utils/common/path';
 import { addTab, updateRequestPaneTab, updateScriptPaneTab } from 'providers/ReduxStore/slices/tabs';
 import { updateSettingsSelectedTab, updatedFolderSettingsSelectedTab } from 'providers/ReduxStore/slices/collections';
+import useStoredExchange from 'hooks/useStoredExchange';
 import { getBadge } from '../entryMeta';
 
 const findFolderByScopeFile = (collection, sourceFile) => {
@@ -26,8 +27,9 @@ const findFolderByScopeFile = (collection, sourceFile) => {
 
 const TimelineItem = ({
   timestamp,
-  request,
-  response,
+  requestUid,
+  request: summaryRequest,
+  response: summaryResponse,
   error,
   item,
   collection,
@@ -42,6 +44,9 @@ const TimelineItem = ({
     key: `timeline-${timestamp}`,
     default: false
   });
+  const stored = useStoredExchange({ requestUid, live: true, enabled: isExpanded });
+  const request = stored.request ?? summaryRequest;
+  const response = stored.response ?? summaryResponse;
   const [activeTab, setActiveTab] = useState('request');
   // CodeMirror reads its size on mount and stays blank if hidden. Lazy-mount
   // each tab on first visit and keep it mounted, toggling display only.

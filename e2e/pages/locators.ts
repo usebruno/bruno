@@ -29,7 +29,7 @@ import { buildEnvironmentLocators } from './environment/environment';
 import { buildTimelineHeaderLocators, buildTimelineLocators } from './response/timeline';
 import { buildSetAsVariableLocators } from './variable/set-as-variable';
 import { buildDevToolsLocators } from './app-shell/devtools';
-import { buildVariablesTabLocators } from './variable/variables-tab';
+import { buildVariablesSidebarLocators } from './variable/variables-sidebar';
 import { buildWorkspaceOverviewLocators } from './workspace/workspace-overview';
 import { buildStartPageLocators } from './workspace/start-page';
 import { buildDeleteWorkspaceModalLocators } from './workspace/delete-workspace-modal';
@@ -51,12 +51,11 @@ import { buildPaneTabsLocators } from './shared-ui/pane-tabs';
 import { buildTableLocator } from './shared-ui/table';
 import { buildAssertionsTableLocator } from './request/assertions';
 import { buildGrpcLocators } from './request/grpc';
-import { buildOpenCollectionPickerLocators } from './collection/open-collection-picker';
 import { buildDataTypeSelectorLocators } from './shared-ui/data-type-selector';
-import { buildCollectionsPlusMenuLocators } from './collection/manage';
 import { buildImportCollectionLocators } from './collection/import';
 import { buildExportCollectionLocators } from './collection/export';
 import { buildCollectionPresetsLocators } from './collection/settings';
+import { buildCollectionSettingsHeadersLocators } from './collection/settings-headers';
 import { buildTagsLocators } from './shared-ui/tags';
 import { buildVarInfoPopupLocators } from './variable/tooltip';
 import { buildAiAssistLocators } from './request/script';
@@ -107,7 +106,7 @@ export const buildCommonLocators = (page: Page) => ({
   migrateToYml: buildMigrateToYmlLocators(page),
   renameCollection: buildRenameCollectionLocators(page),
   environment: buildEnvironmentLocators(page),
-  variablesTab: buildVariablesTabLocators(page),
+  variablesSidebar: buildVariablesSidebarLocators(page),
   actions: buildItemActionLocators(page),
   dropdown: buildDropdownLocators(page),
   tabs: buildRequestTabsLocators(page),
@@ -117,7 +116,6 @@ export const buildCommonLocators = (page: Page) => ({
   aiAssist: buildAiAssistLocators(page),
   folder: buildFolderLocators(page),
   modal: buildModalLocators(page),
-  openCollectionPicker: buildOpenCollectionPickerLocators(page),
   codeMirror: buildCodeMirrorLocators(page),
   dataTypeSelector: buildDataTypeSelectorLocators(page),
   filePicker: buildFilePickerLocators(page),
@@ -125,12 +123,12 @@ export const buildCommonLocators = (page: Page) => ({
   varInfoPopup: buildVarInfoPopupLocators(page),
   auth: buildAuthLocators(page),
   presets: buildCollectionPresetsLocators(page),
+  collectionSettingsHeaders: buildCollectionSettingsHeadersLocators(page),
   tags: buildTagsLocators(page),
   generateDocs: buildGenerateDocsLocators(page),
   runnerResults: buildRunnerResultsLocators(page),
   response: buildResponseLocators(page),
   timeline: buildTimelineLocators(page),
-  plusMenu: buildCollectionsPlusMenuLocators(page),
   import: buildImportCollectionLocators(page),
   export: buildExportCollectionLocators(page),
   /**

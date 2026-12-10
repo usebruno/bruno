@@ -14,6 +14,7 @@ import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
 import { SettingsGroup, CheckboxSetting, SettingsField } from '../SettingsLayout';
 import MenuDropdown from 'ui/MenuDropdown';
 import StatusBadge from 'ui/StatusBadge';
+import InfoTip from 'components/InfoTip';
 
 const HTTP_VERSION_OPTIONS = [
   { id: 'auto', label: 'Auto' },
@@ -384,7 +385,20 @@ const General = () => {
         </SettingsGroup>
 
         <SettingsGroup title="Response">
-          <SettingsField label="Max Response Size (in MB)" htmlFor="maxPreviewSizeMB" error={maxPreviewSizeError}>
+          <SettingsField
+            label={(
+              <span className="inline-flex items-center">
+                Max Preview Size (in MB)
+                <InfoTip
+                  className="tooltip-mod"
+                  content="Higher limits may impact performance and memory usage."
+                  infotipId="max-preview-size-info"
+                />
+              </span>
+            )}
+            htmlFor="maxPreviewSizeMB"
+            error={maxPreviewSizeError}
+          >
             <input
               id="maxPreviewSizeMB"
               type="text"

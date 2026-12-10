@@ -14,7 +14,7 @@ const EmptyState = ({ icon: Icon, isLoading = false, title, children, actions, f
         </span>
       )}
       {title && <h4 className="empty-state-title">{title}</h4>}
-      <p className="empty-state-text">{children}</p>
+      {children && <p className="empty-state-text">{children}</p>}
       {actions && (
         <div ref={focusFirstActionWhenFocusIsLost} className="empty-state-actions">
           {actions}

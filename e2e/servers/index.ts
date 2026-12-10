@@ -5,3 +5,4 @@
  */
 export * from './http';
 export * from './mock-openai';
+export * from './git-http';

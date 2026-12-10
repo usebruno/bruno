@@ -61,7 +61,6 @@ const {
   getPaths,
   generateUniqueName,
   isValidDotEnvFilename,
-  scanForBrunoFiles,
   withFileLock,
   removeGitMetadata,
   posixifyPath
@@ -1525,15 +1524,12 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         };
 
         const getBrunoJsonConfig = (collection) => {
-          let brunoConfig = collection.brunoConfig;
-
-          if (!brunoConfig) {
-            brunoConfig = {
-              name: collection.name,
-              type: 'collection',
-              ignore: ['node_modules', '.git']
-            };
-          }
+          const brunoConfig = collection.brunoConfig || {
+            type: 'collection',
+            ignore: ['node_modules', '.git']
+          };
+          // collection.name reflects the auto-rename on a folder collision; a supplied brunoConfig.name does not
+          brunoConfig.name = collection.name;
           if (brunoConfig.proxy) {
             brunoConfig.proxy = transformProxyConfig(brunoConfig.proxy);
           }
@@ -2156,13 +2152,6 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           });
         }
 
-        const handleOAuth2Response = (response) => {
-          if (response.error && !response.debugInfo) {
-            throw new Error(response.error);
-          }
-          return response;
-        };
-
         switch (grantType) {
           case 'authorization_code':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2172,7 +2161,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'client_credentials':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2182,7 +2171,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'password':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2192,7 +2181,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'implicit':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2200,7 +2189,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               request: requestCopy,
               collectionUid,
               forceFetch: true
-            }).then(handleOAuth2Response);
+            });
 
           default:
             return {
@@ -2213,7 +2202,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
       }
     } catch (error) {
-      return Promise.reject(error);
+      return { error: error.message, debugInfo: error.debugInfo };
     }
   });
 
@@ -2416,7 +2405,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname }) => {
+  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname }) => {
     let tempDirectoryPath = null;
     try {
       // Ensure the transient base directory exists
@@ -2443,7 +2432,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         || (filesCount > MAX_COLLECTION_FILES_COUNT)
         || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
 
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null });
+    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
 
     // Add watcher for transient directory
     watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
@@ -2865,35 +2854,6 @@ const registerMainEventHandlers = (mainWindow) => {
 
   ipcMain.on('main:collection-opened', async (win, pathname, uid, brunoConfig) => {
     app.addRecentDocument(pathname);
-  });
-
-  ipcMain.handle('renderer:scan-for-bruno-files', async (event, dir) => {
-    try {
-      const collectionPaths = await scanForBrunoFiles(dir);
-
-      const scanResults = await Promise.all(
-        collectionPaths.map(async (pathname) => {
-          try {
-            const brunoConfig = await getCollectionConfigFile(pathname);
-
-            return {
-              pathname,
-              name: brunoConfig.name
-            };
-          } catch (error) {
-            console.warn(`Skipping invalid Bruno collection at ${pathname}: ${error.message}`);
-            return { pathname, skipped: true };
-          }
-        })
-      );
-
-      return {
-        items: scanResults.filter((result) => !result.skipped),
-        skippedItems: scanResults.filter((result) => result.skipped).map(({ pathname }) => pathname)
-      };
-    } catch (error) {
-      throw new Error(error.message);
-    }
   });
 
   // The app listen for this event and allows the user to save unsaved requests before closing the app

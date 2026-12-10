@@ -1,7 +1,9 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useDispatch, useSelector } from 'react-redux';
+import { ThemeProvider } from 'providers/Theme';
 import CreateMockServerModal from './index';
+import { browseMockServerSpec } from 'providers/ReduxStore/slices/mock-server/actions';
 import { loadMockResponsesFromSpec } from 'providers/ReduxStore/slices/mock-server/index';
 import { createMockServerInstance, saveMockServerInstance } from 'utils/mock-server/mock-server-instances';
 
@@ -30,6 +32,10 @@ jest.mock('components/Modal', () => ({ children, handleConfirm, handleCancel, co
 
 jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   mountCollection: jest.fn(() => Promise.resolve())
+}));
+
+jest.mock('providers/ReduxStore/slices/mock-server/actions', () => ({
+  browseMockServerSpec: jest.fn(() => ({ type: 'browse-spec' }))
 }));
 
 jest.mock('providers/ReduxStore/slices/mock-server/index', () => ({
@@ -80,9 +86,22 @@ const storeState = {
   mockServer: { instancesByWorkspace: { 'ws-1': [] } }
 };
 
-const renderModal = (props = {}) => {
-  useSelector.mockImplementation((selector) => selector(storeState));
-  return render(<CreateMockServerModal onClose={jest.fn()} {...props} />);
+const renderModal = (props = {}, state = storeState) => {
+  useSelector.mockImplementation((selector) => selector(state));
+  return render(
+    <ThemeProvider>
+      <CreateMockServerModal onClose={jest.fn()} {...props} />
+    </ThemeProvider>
+  );
+};
+
+const emptyWorkspaceState = {
+  ...storeState,
+  apiSpec: { apiSpecs: [] },
+  workspaces: {
+    activeWorkspaceUid: 'ws-1',
+    workspaces: [{ uid: 'ws-1', collections: [], apiSpecs: [] }]
+  }
 };
 
 const specServer = {
@@ -152,13 +171,13 @@ describe('CreateMockServerModal validation', () => {
     });
 
     fireEvent.click(screen.getByTestId('modal-submit-btn'));
-    expect(await screen.findByText('API spec is required')).toBeInTheDocument();
+    expect(await screen.findByText('Select an API spec or browse for one')).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('mock-server-spec-select'), {
-      target: { value: 'spec-1' }
+      target: { value: '/tmp/pet.yaml' }
     });
     await waitFor(() => {
-      expect(screen.queryByText('API spec is required')).not.toBeInTheDocument();
+      expect(screen.queryByText('Select an API spec or browse for one')).not.toBeInTheDocument();
     });
   });
 });
@@ -168,7 +187,7 @@ describe('CreateMockServerModal API spec validation', () => {
     renderModal();
     fireEvent.change(screen.getByTestId('mock-server-name-input'), { target: { value: 'Spec Server' } });
     fireEvent.click(screen.getByTestId('mock-server-source-spec'));
-    fireEvent.change(screen.getByTestId('mock-server-spec-select'), { target: { value: 'spec-1' } });
+    fireEvent.change(screen.getByTestId('mock-server-spec-select'), { target: { value: '/tmp/pet.yaml' } });
     fireEvent.click(screen.getByTestId('modal-submit-btn'));
   };
 
@@ -210,6 +229,10 @@ describe('CreateMockServerModal API spec validation', () => {
 
     expect(await screen.findByText('API spec does not define any paths.')).toBeInTheDocument();
     expect(saveMockServerInstance).not.toHaveBeenCalled();
+    expect(loadMockResponsesFromSpec).toHaveBeenCalledWith(expect.objectContaining({
+      mockServerUid: 'ms-1',
+      specPath: '/tmp/pet.yaml'
+    }));
   });
 
   it('shows a fallback spec error when validation fails without a message', async () => {
@@ -232,7 +255,7 @@ describe('CreateMockServerModal opened from an API spec', () => {
     renderModal({ defaultSourceType: 'spec', defaultApiSpecUid: 'spec-1' });
 
     expect(screen.getByTestId('mock-server-source-spec')).toBeChecked();
-    expect(screen.getByTestId('mock-server-spec-select')).toHaveValue('spec-1');
+    expect(screen.getByTestId('mock-server-spec-select')).toHaveValue('/tmp/pet.yaml');
   });
 
   it('leaves the spec unselected when the dropdown does not list it, so Create asks for one', async () => {
@@ -242,6 +265,79 @@ describe('CreateMockServerModal opened from an API spec', () => {
     fireEvent.change(screen.getByTestId('mock-server-name-input'), { target: { value: 'Spec Server' } });
     fireEvent.click(screen.getByTestId('modal-submit-btn'));
 
-    expect(await screen.findByText('API spec is required')).toBeInTheDocument();
+    expect(await screen.findByText('Select an API spec or browse for one')).toBeInTheDocument();
+  });
+});
+
+describe('CreateMockServerModal browsing for an API spec', () => {
+  const mockBrowseResult = (pathname) => {
+    loadMockResponsesFromSpec.mockReturnValue({ type: 'validate-spec' });
+    useDispatch.mockReturnValue(jest.fn((action) => {
+      if (action?.type === 'browse-spec') return Promise.resolve(pathname);
+      if (action?.type === 'validate-spec') return { unwrap: () => Promise.resolve({ responses: [] }) };
+      return Promise.resolve(action);
+    }));
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    createMockServerInstance.mockImplementation((values) => ({ uid: 'ms-1', ...values }));
+  });
+
+  it('keeps the API spec source available in a workspace without specs, offering to browse', () => {
+    mockBrowseResult(null);
+    renderModal({}, emptyWorkspaceState);
+
+    expect(screen.getByTestId('mock-server-source-manual')).toBeChecked();
+    expect(screen.getByTestId('mock-server-source-spec')).not.toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('mock-server-source-spec'));
+    expect(screen.queryByTestId('mock-server-spec-select')).not.toBeInTheDocument();
+    expect(screen.getByTestId('mock-server-spec-browse-btn')).toHaveTextContent('Choose an API spec file…');
+  });
+
+  it('selects a browsed spec by its filename and creates the mock server from it', async () => {
+    mockBrowseResult('/tmp/specs/orders.yaml');
+    renderModal({}, emptyWorkspaceState);
+
+    fireEvent.change(screen.getByTestId('mock-server-name-input'), { target: { value: 'Orders' } });
+    fireEvent.click(screen.getByTestId('mock-server-source-spec'));
+    fireEvent.click(screen.getByTestId('mock-server-spec-browse-btn'));
+
+    const select = await screen.findByTestId('mock-server-spec-select');
+    expect(browseMockServerSpec).toHaveBeenCalled();
+    expect(select).toHaveValue('/tmp/specs/orders.yaml');
+    expect(select.selectedOptions[0]).toHaveTextContent('orders.yaml');
+
+    fireEvent.click(screen.getByTestId('modal-submit-btn'));
+
+    await waitFor(() => expect(saveMockServerInstance).toHaveBeenCalled());
+    expect(loadMockResponsesFromSpec).toHaveBeenCalledWith(expect.objectContaining({ specPath: '/tmp/specs/orders.yaml' }));
+  });
+
+  it('switches to a browsed spec from beside the workspace spec list and clears the required error', async () => {
+    mockBrowseResult('/tmp/specs/orders.yaml');
+    renderModal({ defaultSourceType: 'spec' });
+
+    fireEvent.change(screen.getByTestId('mock-server-name-input'), { target: { value: 'Orders' } });
+    fireEvent.click(screen.getByTestId('modal-submit-btn'));
+    expect(await screen.findByText('Select an API spec or browse for one')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('mock-server-spec-browse-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-server-spec-select')).toHaveValue('/tmp/specs/orders.yaml');
+    });
+    expect(screen.queryByText('Select an API spec or browse for one')).not.toBeInTheDocument();
+  });
+
+  it('keeps the current selection when the file dialog is cancelled', async () => {
+    mockBrowseResult(null);
+    renderModal({ defaultSourceType: 'spec', defaultApiSpecUid: 'spec-1' });
+
+    fireEvent.click(screen.getByTestId('mock-server-spec-browse-btn'));
+
+    await waitFor(() => expect(browseMockServerSpec).toHaveBeenCalled());
+    expect(screen.getByTestId('mock-server-spec-select')).toHaveValue('/tmp/pet.yaml');
   });
 });
