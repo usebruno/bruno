@@ -2,11 +2,11 @@ import { test, expect, waitForReadyPage } from '../../../playwright';
 import { buildGrpcCommonLocators, typeGrpcUrl } from '../../../pages';
 import {
   LOADED_FROM_REFLECTION,
-  NO_ENDPOINT,
   REFLECTION_DEBOUNCE_MS,
   REFLECTION_TIMEOUT_MS,
   SERVED_URL,
   UNSERVED_URL,
+  noEndpointToasts,
   openBlankGrpcRequest,
   reflectionToasts
 } from './helpers';
@@ -30,7 +30,7 @@ test.describe('grpc reflection on a blank endpoint', () => {
     await test.step('a refresh before anything is typed asks for an endpoint', async () => {
       await locators.method.refresh().click();
 
-      await expect(locators.toast.byMessage(NO_ENDPOINT).first()).toBeVisible();
+      await expect.poll(async () => (await noEndpointToasts(toasts)).length).toBe(1);
       expect(await reflectionToasts(toasts)).toStrictEqual([]);
     });
 
@@ -45,7 +45,7 @@ test.describe('grpc reflection on a blank endpoint', () => {
     await test.step('a refresh with whitespace for an endpoint asks for a real one', async () => {
       await locators.method.refresh().click();
 
-      await expect(locators.toast.byMessage(NO_ENDPOINT).first()).toBeVisible();
+      await expect.poll(async () => (await noEndpointToasts(toasts)).length).toBe(2);
       expect(await reflectionToasts(toasts)).toStrictEqual([]);
     });
 
@@ -62,6 +62,13 @@ test.describe('grpc reflection on a blank endpoint', () => {
       await page.waitForTimeout(UNSERVED_SETTLE_MS);
 
       expect(await reflectionToasts(toasts)).toStrictEqual([expect.stringMatching(LOADED_FROM_REFLECTION)]);
+    });
+
+    await test.step('a refresh with the url cleared drops the methods the old endpoint left behind', async () => {
+      await locators.method.refresh().click();
+
+      await expect.poll(async () => (await noEndpointToasts(toasts)).length).toBe(3);
+      await expect(locators.method.dropdown()).toBeHidden();
     });
   });
 });

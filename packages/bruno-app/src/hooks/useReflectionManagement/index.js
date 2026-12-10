@@ -127,10 +127,9 @@ export default function useReflectionManagement(item, collection) {
   /**
    * Debounced reflection call. Cancels on unmount.
    * @param {string} url
-   * @param {(result: {methods, error, fromCache}) => void} onDone
+   * @param {(result: {methods, error, fromCache, resolvedUrl, skipped}) => void} onDone
    */
   const scheduleReflection = (url, onDone) => {
-    // A queued reflection would otherwise fire on the url the user just cleared
     if (!resolveUrl(url)) {
       debouncedLoad.cancel();
       return;

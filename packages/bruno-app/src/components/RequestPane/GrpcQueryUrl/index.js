@@ -47,8 +47,9 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     path: method,
     type: type
   });
-  const [isReflectionMode, setIsReflectionMode] = useState(!item?.request?.protoPath);
-  const [protoFilePath, setProtoFilePath] = useState(item?.request?.protoPath || '');
+  const initialProtoPath = item?.request?.protoPath || '';
+  const [isReflectionMode, setIsReflectionMode] = useState(!initialProtoPath);
+  const [protoFilePath, setProtoFilePath] = useState(initialProtoPath);
   const [showGrpcurlModal, setShowGrpcurlModal] = useState(false);
   const [grpcurlCommand, setGrpcurlCommand] = useState('');
   const [showProtoDropdown, setShowProtoDropdown] = useState(false);
@@ -111,10 +112,11 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     });
   };
 
-  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, skipped, isManualRefresh }) => {
+  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, skipped }, { isManualRefresh = false } = {}) => {
     if (skipped) {
       if (isManualRefresh) {
         toast.error(NO_ENDPOINT_MESSAGE);
+        setLoadedMethods([]);
       }
       return;
     }
@@ -153,16 +155,16 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   // claim is dropped.
   const claimLatestReflectionSlot = () => {
     const requestId = ++latestReflectionRequestIdRef.current;
-    return (result) => {
+    return (result, options) => {
       if (requestId !== latestReflectionRequestIdRef.current) return;
-      applyReflectionResult(result);
+      applyReflectionResult(result, options);
     };
   };
 
   const handleReflection = async (url, isManualRefresh = false) => {
     const applyIfLatest = claimLatestReflectionSlot();
     const result = await reflectionManagement.loadMethodsFromReflection(url, isManualRefresh);
-    applyIfLatest({ ...result, isManualRefresh });
+    applyIfLatest(result, { isManualRefresh });
   };
 
   const onUrlChange = (value) => {
@@ -191,6 +193,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     if (protoFilePath) return;
 
     setIsReflectionMode(true);
+    // The slot is claimed even for a blank url — that is what orphans a reflection already in flight.
     reflectionManagement.scheduleReflection(finalUrl, claimLatestReflectionSlot());
   };
 
@@ -216,7 +219,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   };
 
   const handleGrpcurl = async (url) => {
-    if (!url) {
+    if (!url?.trim()) {
       toast.error(NO_ENDPOINT_MESSAGE);
       return;
     }
@@ -356,10 +359,10 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
             className="flex items-center"
             onClick={(e) => {
               e.stopPropagation();
-              if (protoFilePath) {
-                handleProtoFileLoad(protoFilePath, true);
-              } else if (isReflectionMode) {
+              if (isReflectionMode) {
                 handleReflection(url, true);
+              } else if (protoFilePath) {
+                handleProtoFileLoad(protoFilePath, true);
               } else {
                 toast.error('No proto file selected');
               }
