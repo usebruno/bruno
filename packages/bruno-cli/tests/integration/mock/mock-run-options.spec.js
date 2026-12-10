@@ -1,9 +1,13 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
+const { CLI_BIN } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
-const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, runMockCli, startMock, waitFor } = require('./mock-helpers');
+const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, homeEnv, runMockCli, startMock, waitFor } = require('./mock-helpers');
+
+const STALLED_SHUTDOWN_LIMIT_MS = 8000;
 
 describe('bru mock run --watch, --verbose and --delay', () => {
   let workspaceDir;
@@ -78,6 +82,46 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       expect(output).toContain(sizeLine);
       expect(output).not.toContain('secret-');
       expect(output).not.toContain('xxxxxxxx');
+    }, TEST_TIMEOUT);
+  });
+
+  describe('shutdown', () => {
+    (process.platform === 'darwin' ? it : it.skip)('exits on SIGTERM even when nothing reads its output', async () => {
+      const port = await getFreePort();
+      const child = spawn(process.execPath, [CLI_BIN, 'mock', 'run', 'orders-api', '--port', String(port), '--verbose'], {
+        cwd: workspaceDir,
+        env: { ...process.env, ...homeEnv(path.join(workspaceDir, '.home')) },
+        stdio: ['ignore', 'pipe', 'ignore']
+      });
+      const exited = new Promise((resolve) => child.on('close', resolve));
+
+      try {
+        const isUp = () => fetch(`http://127.0.0.1:${port}/orders`).then(() => true, () => false);
+        const deadline = Date.now() + 20000;
+        while (!(await isUp()) && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+
+        const body = JSON.stringify({ note: 'x'.repeat(4000) });
+        for (let batch = 0; batch < 5; batch += 1) {
+          await Promise.all(Array.from({ length: 100 }, () => fetch(`http://127.0.0.1:${port}/orders`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body
+          }).then((response) => response.arrayBuffer())));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        const signalledAt = Date.now();
+        child.kill('SIGTERM');
+        const code = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve('still running'), STALLED_SHUTDOWN_LIMIT_MS))]);
+        expect(code).toBe(0);
+        expect(Date.now() - signalledAt).toBeLessThan(STALLED_SHUTDOWN_LIMIT_MS);
+      } finally {
+        child.kill('SIGKILL');
+        child.stdout.destroy();
+        await exited;
+      }
     }, TEST_TIMEOUT);
   });
 

@@ -144,6 +144,60 @@ describe('bru mock status and bru mock stop', () => {
     }
   }, TEST_TIMEOUT);
 
+  it('stops every mock in one workspace with --all --workspace-path and leaves other workspaces running', async () => {
+    const otherWorkspaceDir = copyFixtureToTmpDir(FIXTURE_DIR, 'mock-process-other');
+    let other = null;
+
+    try {
+      const mine = await start(['orders-api', '--port', String(await getFreePort())]);
+      other = await startMock(['orders-api', '--port', String(await getFreePort())], otherWorkspaceDir, env);
+
+      const invalid = await cli(['mock', 'stop', '--all', '--workspace-path', path.join(workspaceDir, 'missing')]);
+      expect(invalid.code).toBe(11);
+      expect((await fetch(`${mine.baseUrl}/orders`)).status).toBe(200);
+      expect((await fetch(`${other.baseUrl}/orders`)).status).toBe(200);
+
+      const stopped = await cliJson(['mock', 'stop', '--all', '--workspace-path', workspaceDir]);
+      expect(stopped.code).toBe(0);
+      expect(stopped.body).toEqual([expect.objectContaining({ pid: mine.child.pid, stopped: true })]);
+      await mine.exited;
+      expect((await fetch(`${other.baseUrl}/orders`)).status).toBe(200);
+    } finally {
+      if (other) {
+        other.child.kill('SIGKILL');
+        await other.exited;
+      }
+      removeTmpDir(otherWorkspaceDir);
+    }
+  }, TEST_TIMEOUT);
+
+  it('shortens mock file paths inside the home folder only, not in a sibling folder with a longer name', async () => {
+    const baseDir = fs.realpathSync(createTmpDir('mock-home-boundary'));
+    const homeOnlyEnv = homeEnv(path.join(baseDir, 'bob'));
+    const insideHome = path.join(baseDir, 'bob', 'workspace');
+    const siblingOfHome = path.join(baseDir, 'bobby', 'workspace');
+    const started = [];
+
+    try {
+      for (const dir of [insideHome, siblingOfHome]) {
+        fs.cpSync(FIXTURE_DIR, dir, { recursive: true });
+        started.push(await startMock(['orders-api', '--port', String(await getFreePort())], dir, homeOnlyEnv));
+      }
+
+      const status = await runCli(['mock', 'status'], baseDir, homeOnlyEnv);
+      const output = stripAnsi(status.stdout);
+      expect(output).toContain(path.join('~', 'workspace', 'mocks', 'orders-api.yml'));
+      expect(output).toContain(path.join(siblingOfHome, 'mocks', 'orders-api.yml'));
+      expect(output).not.toContain(`~by${path.sep}`);
+    } finally {
+      for (const mock of started) {
+        mock.child.kill('SIGKILL');
+        await mock.exited;
+      }
+      removeTmpDir(baseDir);
+    }
+  }, TEST_TIMEOUT);
+
   it('rejects stop with neither a mock nor --all', async () => {
     const result = await cli(['mock', 'stop']);
     expect(result.code).toBe(255);

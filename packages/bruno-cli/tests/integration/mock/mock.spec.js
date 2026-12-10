@@ -168,6 +168,22 @@ describe('bru mock', () => {
       expect(mock.routes.map(({ method, path: routePath }) => `${method} ${routePath}`)).toEqual(['GET /orders', 'GET /orders/:id']);
     }, TEST_TIMEOUT);
 
+    it('refuses a name shared by two mock files and lists both, while a file path still selects one', async () => {
+      const mocksDir = path.join(workspaceDir, 'mocks');
+      fs.copyFileSync(path.join(mocksDir, 'orders-api.yml'), path.join(mocksDir, 'orders-api-copy.yml'));
+
+      const byName = await runMockCli(['mock', 'get', 'orders-api'], workspaceDir);
+      expect(byName.code).toBe(255);
+      const message = stripAnsi(byName.stderr);
+      expect(message).toContain('More than one mock server is named "orders-api"');
+      expect(message).toContain(path.join('mocks', 'orders-api.yml'));
+      expect(message).toContain(path.join('mocks', 'orders-api-copy.yml'));
+
+      const byPath = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api-copy.yml'), '--json'], workspaceDir);
+      expect(byPath.code).toBe(0);
+      expect(JSON.parse(byPath.stdout)).toMatchObject({ name: 'orders-api', file: expect.stringContaining('orders-api-copy.yml') });
+    }, TEST_TIMEOUT);
+
     it('prints a JSON error and exits 18 for an unknown mock server', async () => {
       const result = await runMockCli(['mock', 'get', 'unknown', '--json'], workspaceDir);
       expect(result.code).toBe(18);
