@@ -27,6 +27,7 @@ import MethodDropdown from './MethodDropdown';
 import ProtoFileDropdown from './ProtoFileDropdown';
 import ToolHint from 'components/ToolHint';
 
+const NO_ENDPOINT_MESSAGE = 'Please enter a valid gRPC server URL';
 const STREAMING_METHOD_TYPES = ['client-streaming', 'server-streaming', 'bidi-streaming'];
 const CLIENT_STREAMING_METHOD_TYPES = ['client-streaming', 'bidi-streaming'];
 
@@ -46,7 +47,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     path: method,
     type: type
   });
-  const [isReflectionMode, setIsReflectionMode] = useState(false);
+  const [isReflectionMode, setIsReflectionMode] = useState(!item?.request?.protoPath);
   const [protoFilePath, setProtoFilePath] = useState(item?.request?.protoPath || '');
   const [showGrpcurlModal, setShowGrpcurlModal] = useState(false);
   const [grpcurlCommand, setGrpcurlCommand] = useState('');
@@ -110,9 +111,11 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     });
   };
 
-  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, skipped }) => {
+  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, skipped, isManualRefresh }) => {
     if (skipped) {
-      setLoadedMethods([]);
+      if (isManualRefresh) {
+        toast.error(NO_ENDPOINT_MESSAGE);
+      }
       return;
     }
 
@@ -159,13 +162,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   const handleReflection = async (url, isManualRefresh = false) => {
     const applyIfLatest = claimLatestReflectionSlot();
     const result = await reflectionManagement.loadMethodsFromReflection(url, isManualRefresh);
-
-    // Only a refresh the user asked for reports an endpoint there was nothing to reflect on
-    if (isManualRefresh && result.skipped) {
-      toast.error('Please enter a valid gRPC server URL');
-    }
-
-    applyIfLatest(result);
+    applyIfLatest({ ...result, isManualRefresh });
   };
 
   const onUrlChange = (value) => {
@@ -220,7 +217,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
 
   const handleGrpcurl = async (url) => {
     if (!url) {
-      toast.error('Please enter a valid gRPC server URL');
+      toast.error(NO_ENDPOINT_MESSAGE);
       return;
     }
 
@@ -290,9 +287,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
         itemUid: item.uid,
         collectionUid: collection.uid
       }));
-      if (url?.trim()) {
-        handleReflection(url);
-      }
+      handleReflection(url);
     } else {
       setLoadedMethods([]);
       setSelectedGrpcMethod(null);
@@ -306,7 +301,6 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
       handleProtoFileLoad(protoFilePath);
       return;
     }
-    if (!url?.trim()) return;
     setIsReflectionMode(true);
     handleReflection(url);
   }, [collection.activeEnvironmentUid]);
@@ -362,10 +356,10 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
             className="flex items-center"
             onClick={(e) => {
               e.stopPropagation();
-              if (isReflectionMode) {
-                handleReflection(url, true);
-              } else if (protoFilePath) {
+              if (protoFilePath) {
                 handleProtoFileLoad(protoFilePath, true);
+              } else if (isReflectionMode) {
+                handleReflection(url, true);
               } else {
                 toast.error('No proto file selected');
               }
