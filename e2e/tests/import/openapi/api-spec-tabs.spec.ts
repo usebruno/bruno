@@ -16,6 +16,7 @@ import {
   createApiSpecFromWorkspaceCollection,
   buildApiSpecPanelLocators,
   typeIntoApiSpecEditor,
+  getApiSpecEditorValue,
   pressSaveShortcut,
   closeOtherTabsFrom,
   closeApiSpecTab,
@@ -267,13 +268,15 @@ test.describe('API specs open as workspace tabs', () => {
     await openApiSpecFromDialog(page, electronApp, firstPath);
     await openApiSpecFromDialog(page, electronApp, secondPath);
 
+    const editorFirstLine = render.specEditorFirstLine();
+
     await test.step('Type an unsaved edit on the first spec', async () => {
       await openApiSpecSidebarItem(page, FIRST_SPEC.name);
       await typeIntoApiSpecEditor(page, SPEC_A_MARKER);
     });
 
     await test.step('Verify that the first spec shows its edit', async () => {
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_A_MARKER.trim());
+      await expect(editorFirstLine).toContainText(SPEC_A_MARKER.trim());
     });
 
     await test.step('Type a different unsaved edit on the second spec', async () => {
@@ -282,8 +285,8 @@ test.describe('API specs open as workspace tabs', () => {
     });
 
     await test.step('Verify that the second spec shows only its own edit', async () => {
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_B_MARKER.trim());
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_A_MARKER.trim());
+      await expect(editorFirstLine).toContainText(SPEC_B_MARKER.trim());
+      await expect.poll(() => getApiSpecEditorValue(page)).not.toContain(SPEC_A_MARKER.trim());
     });
 
     await test.step('Switch back to the first spec', async () => {
@@ -291,8 +294,8 @@ test.describe('API specs open as workspace tabs', () => {
     });
 
     await test.step('Verify that the first spec keeps its edit', async () => {
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_A_MARKER.trim());
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_B_MARKER.trim());
+      await expect(editorFirstLine).toContainText(SPEC_A_MARKER.trim());
+      await expect.poll(() => getApiSpecEditorValue(page)).not.toContain(SPEC_B_MARKER.trim());
     });
 
     await test.step('Switch to the second spec', async () => {
@@ -300,8 +303,8 @@ test.describe('API specs open as workspace tabs', () => {
     });
 
     await test.step('Verify that the second spec keeps its edit', async () => {
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).toContainText(SPEC_B_MARKER.trim());
-      await expect(render.specEditor().locator('.CodeMirror-line').first()).not.toContainText(SPEC_A_MARKER.trim());
+      await expect(editorFirstLine).toContainText(SPEC_B_MARKER.trim());
+      await expect.poll(() => getApiSpecEditorValue(page)).not.toContain(SPEC_A_MARKER.trim());
     });
   });
 
