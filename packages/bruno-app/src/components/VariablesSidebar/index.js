@@ -13,6 +13,7 @@ import {
   getEffectiveActiveEnvironmentUid,
   getGlobalEnvironmentVariables,
   getGlobalEnvironmentVariablesMasked,
+  isItemAFolder,
   isItemARequest
 } from 'utils/collections';
 import { resolveFolderScopeTarget } from 'utils/variables';
@@ -54,10 +55,9 @@ const VariablesSidebar = ({ collectionUid }) => {
   const dispatch = useDispatch();
   const collection = useSelector((state) => selectCollectionByUid(state, collectionUid));
   const [initialWidth] = useState(readSavedWidth);
-  const [selectedView, setSelectedView] = useState('used');
+  const [selectedView, setSelectedView] = usePersistedState({ key: 'variables-sidebar.view', default: 'used' });
   const [objectSelection, setObjectSelection] = useState(null);
-  const [collapsedUsed, setCollapsedUsed] = usePersistedState({ key: 'variables-sidebar.collapsed.used', default: [] });
-  const [collapsedAll, setCollapsedAll] = usePersistedState({ key: 'variables-sidebar.collapsed.all', default: [] });
+  const [savedCollapsed, setSavedCollapsed] = usePersistedState({ key: 'variables-sidebar.collapsed', default: null });
   const [columnWidths, setColumnWidths] = usePersistedState({ key: 'variables-sidebar.column-widths', default: {} });
 
   const activeTab = useSelector(selectActiveTab);
@@ -81,6 +81,11 @@ const VariablesSidebar = ({ collectionUid }) => {
 
   const activeItem = activeTab ? findItemInCollection(collection, activeTab.uid) : null;
   const requestItem = activeItem && isItemARequest(activeItem) ? activeItem : null;
+  const scopeItem = requestItem ?? (activeItem && isItemAFolder(activeItem) ? activeItem : null);
+  const contextKey = `${collectionUid}:${scopeItem?.uid ?? ''}`;
+  if (savedCollapsed && savedCollapsed.contextKey !== contextKey) {
+    setSavedCollapsed(null);
+  }
   const view = requestItem ? selectedView : 'all';
 
   const collectionWithGlobals = useMemo(() => ({
@@ -92,8 +97,8 @@ const VariablesSidebar = ({ collectionUid }) => {
   }), [collection, globalEnvironments, activeGlobalEnvironmentUid]);
 
   const allSections = useMemo(
-    () => getSidebarSections({ collection, item: requestItem, globalEnvironments, activeGlobalEnvironmentUid }),
-    [collection, requestItem, globalEnvironments, activeGlobalEnvironmentUid]
+    () => getSidebarSections({ collection, item: scopeItem, globalEnvironments, activeGlobalEnvironmentUid }),
+    [collection, scopeItem, globalEnvironments, activeGlobalEnvironmentUid]
   );
   const usedSections = useMemo(
     () => (requestItem ? getUsedSections({ collection: collectionWithGlobals, item: requestItem, sections: allSections }) : []),
@@ -117,8 +122,14 @@ const VariablesSidebar = ({ collectionUid }) => {
 
   const actions = useVariableActions({ collectionUid, itemUid: requestItem?.uid });
 
-  const collapsed = view === 'used' ? collapsedUsed : collapsedAll;
-  const setCollapsed = view === 'used' ? setCollapsedUsed : setCollapsedAll;
+  const collapsedForContext = (saved) => (
+    saved?.contextKey === contextKey ? saved : { contextKey, used: [], all: [] }
+  );
+  const collapsed = collapsedForContext(savedCollapsed)[view];
+  const toggleCollapsed = (sectionKey) => setSavedCollapsed((prev) => {
+    const current = collapsedForContext(prev);
+    return { ...current, [view]: toggleKey(current[view], sectionKey) };
+  });
 
   const toggleSecretReveal = useCallback((section, name) => {
     const key = secretRevealKey(section, name);
@@ -142,7 +153,7 @@ const VariablesSidebar = ({ collectionUid }) => {
 
   const scrollRef = useRef(null);
   const tableRefs = useRef(new Map());
-  useSidebarScroll(scrollRef, tableRefs, view);
+  useSidebarScroll(scrollRef, tableRefs, view, contextKey);
 
   const viewTabs = [
     ...(requestItem
@@ -182,7 +193,7 @@ const VariablesSidebar = ({ collectionUid }) => {
         count={section.rows.length}
         isDanger={section.scope === SCOPES.UNDEFINED}
         expanded={!collapsed.includes(section.key)}
-        onToggle={() => setCollapsed((prev) => toggleKey(prev, section.key))}
+        onToggle={() => toggleCollapsed(section.key)}
         onTitleClick={navigateToScope(section)}
         testId={`variables-sidebar-${section.key}-section`}
       >
@@ -192,8 +203,8 @@ const VariablesSidebar = ({ collectionUid }) => {
           collection={collectionWithGlobals}
           item={requestItem}
           addToScopes={addToScopes}
-          columnWidths={columnWidths}
-          onColumnWidthsChange={setColumnWidths}
+          columnWidths={columnWidths[section.key]}
+          onColumnWidthsChange={(widths) => setColumnWidths((prev) => ({ ...prev, [section.key]: widths }))}
           isSecretRevealed={isSecretRevealed}
           onToggleSecretReveal={toggleSecretReveal}
           onOpenObject={setObjectSelection}

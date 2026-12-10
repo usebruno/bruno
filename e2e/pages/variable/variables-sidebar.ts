@@ -2,6 +2,7 @@ import { Page, expect, test } from '../../playwright';
 
 type VariablesView = 'used' | 'all';
 type RowAction = 'copy' | 'clear' | 'secret-toggle' | 'object-expand';
+type TableColumn = 'name' | 'value';
 type ValueTokenType = 'string' | 'number' | 'boolean' | 'property' | 'variable';
 
 const VALUE_TOKEN_CLASSES: Record<ValueTokenType, string> = {
@@ -53,6 +54,9 @@ export const buildVariablesSidebarLocators = (page: Page) => {
     defineEditor: (name: string) => row('undefined', name).getByTestId('variables-sidebar-define-editor'),
     defineScopeTrigger: (name: string) => row('undefined', name).getByTestId('variables-sidebar-add-to'),
     defineScopeOption: (scopeType: string) => page.getByTestId(`variables-sidebar-add-to-${scopeType}`),
+    columnHeader: (sectionKey: string, column: TableColumn) => table(sectionKey).getByTestId(`column-header-${column}`),
+    columnResizeHandle: (sectionKey: string, column: TableColumn) =>
+      table(sectionKey).getByTestId(`variables-sidebar-${sectionKey}-table-resize-handle-${column}`),
     viewTab: (view: VariablesView) => sidebar().getByTestId(`responsive-tab-${view}`),
     scroller: (view: VariablesView) => sidebar().getByTestId(`variables-sidebar-${view}`)
   };
@@ -251,3 +255,25 @@ export const clearVariablesSidebarPreferences = async (page: Page) => {
       .forEach((key) => localStorage.removeItem(key));
   });
 };
+
+export const dragVariablesColumnDivider = async (page: Page, sectionKey: string, deltaX: number) => {
+  await test.step(`Drag the Name column divider of the ${sectionKey} table by ${deltaX}px`, async () => {
+    const handle = buildVariablesSidebarLocators(page).columnResizeHandle(sectionKey, 'name');
+    await handle.hover();
+
+    const box = await handle.boundingBox();
+    if (!box) throw new Error(`The Name column divider of the ${sectionKey} table is not rendered`);
+
+    const startX = box.x + box.width / 2;
+    const startY = box.y + 10;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + deltaX, startY, { steps: 10 });
+    await page.mouse.up();
+  });
+};
+
+export const readVariablesColumnWidth = (page: Page, sectionKey: string, column: TableColumn): Promise<number> =>
+  buildVariablesSidebarLocators(page)
+    .columnHeader(sectionKey, column)
+    .evaluate((element) => Math.round(element.getBoundingClientRect().width));
