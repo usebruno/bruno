@@ -30,6 +30,7 @@ const initialState = {
   lastPage: DEFAULT_OPEN_COLLECTION_PAGE,
   openingId: null,
   importLoadId: null,
+  pageBusy: false,
   importRequest: null,
   homePath: null,
   chooseFolder: {
@@ -124,6 +125,9 @@ export const openCollectionModalSlice = createSlice({
       if (state.openingId === action.payload) {
         state.openingId = null;
       }
+    },
+    pageBusyChanged: (state, action) => {
+      state.pageBusy = action.payload;
     },
     recentsLoadStarted: (state, action) => {
       state.recents.loadId = action.payload;
@@ -234,6 +238,7 @@ export const {
   importRequestTaken,
   collectionsOpeningStarted,
   collectionsOpeningEnded,
+  pageBusyChanged,
   recentsLoadStarted,
   recentsLoadFinished,
   recentsLoadFailed,

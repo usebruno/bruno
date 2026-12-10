@@ -1,4 +1,5 @@
 import React from 'react';
+import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
 import { useDispatch } from 'react-redux';
 import { IconDownload, IconCopy, IconEye, IconAlertTriangle } from '@tabler/icons';
 import toast from 'react-hot-toast';
@@ -9,10 +10,11 @@ import Button from 'ui/Button/index';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 
-const LargeResponseWarning = ({ item, collectionUid, responseSize, isDownloadOnly, onRevealResponse }) => {
+const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealResponse }) => {
   const { ipcRenderer } = window;
   const dispatch = useDispatch();
   const response = item.response || {};
+  const isDownloadOnly = Boolean(response.isBodyHeldBack) || responseSize > MAX_PREVIEW_SIZE_LIMIT_MB * 1024 * 1024;
 
   const openPreferences = () => {
     dispatch(updateActivePreferencesTab({ tab: 'general' }));

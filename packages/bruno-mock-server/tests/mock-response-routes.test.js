@@ -43,6 +43,38 @@ describe('mock-response-routes', () => {
     })).toThrow('Invalid mock server file');
   });
 
+  it('keeps route types without a runtime out of the route map', () => {
+    const mocksDir = path.join(workspacePath, 'mocks');
+    fs.mkdirSync(mocksDir, { recursive: true });
+    const pathname = path.join(mocksDir, 'mixed.yml');
+    fs.writeFileSync(pathname, [
+      'mockserver: "2.0.0"',
+      'info:',
+      '  name: Mixed',
+      '  type: mock',
+      'config:',
+      '  port: 4001',
+      'routes:',
+      '  - info: { name: List users, type: http }',
+      '    http:',
+      '      request: { method: GET, url: /users }',
+      '      response: { status: 200 }',
+      '  - info: { name: Cart query, type: graphql }',
+      '    graphql:',
+      '      request: { url: /graphql, operationName: GetCart }',
+      '      response: { status: 200 }',
+      '  - ~',
+      '  - just a string',
+      ''
+    ].join('\n'), 'utf8');
+
+    const { getMockServerUid } = require('../src/mock-server-store');
+    const routeMap = buildRouteMapFromMockResponses({ mockServerUid: getMockServerUid(pathname), workspacePath });
+
+    expect([...routeMap.keys()]).toEqual(['GET /users']);
+    expect(countRouteResponses(routeMap)).toBe(1);
+  });
+
   it('extracts route paths from mock response urls', () => {
     expect(extractRoutePath('{{baseUrl}}/products')).toBe('/products');
     expect(extractRoutePath('{{baseUrl}}/breeds')).toBe('/breeds');

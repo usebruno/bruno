@@ -10,8 +10,8 @@ import {
   expandCollection,
   expandFolder
 } from '../../../pages';
-import { waitForReadyPage } from '../../../utils';
-import { currentGitBranch, hasGitInstalled, runGit } from './helpers';
+import { waitForReadyPage, hasGitInstalled, runGit } from '../../../utils';
+import { currentGitBranch } from './helpers';
 
 const initUserDataPath = path.join(__dirname, 'init-user-data');
 const fixturesPath = path.join(__dirname, 'fixtures');

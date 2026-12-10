@@ -16,6 +16,7 @@ import {
 } from 'providers/ReduxStore/slices/tabs';
 import {
   brunoConfigUpdateEvent,
+  collectionAddBatchEvent,
   collectionAddDirectoryEvent,
   collectionAddFileEvent,
   collectionChangeFileEvent,
@@ -48,7 +49,7 @@ import { useDispatch, useStore } from 'react-redux';
 import { isElectron } from 'utils/common/platform';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import { globalEnvironmentsUpdateEvent, updateGlobalEnvironments, _clearScriptGlobalEnvBaseline } from 'providers/ReduxStore/slices/global-environments';
-import { collectionAddOauth2CredentialsByUrl, collectionClearOauth2CredentialsByCredentialsId, updateCollectionLoadingState, collectionLoadedFromTree } from 'providers/ReduxStore/slices/collections/index';
+import { collectionAddOauth2CredentialsByUrl, collectionAddOauth2TimelineEntry, collectionClearOauth2CredentialsByCredentialsId, updateCollectionLoadingState, collectionLoadedFromTree } from 'providers/ReduxStore/slices/collections/index';
 import { migrationProgressEvent } from 'providers/ReduxStore/slices/collection-migration';
 import { addLog } from 'providers/ReduxStore/slices/logs';
 import { loadNotifications } from 'providers/ReduxStore/slices/notifications';
@@ -70,6 +71,9 @@ const useIpcEvents = () => {
       if (window.__IS_DEV__) {
         console.log(type);
         console.log(val);
+      }
+      if (type === 'addBatch') {
+        dispatch(collectionAddBatchEvent({ events: val }));
       }
       if (type === 'addDir') {
         dispatch(
@@ -380,6 +384,10 @@ const useIpcEvents = () => {
       dispatch(collectionClearOauth2CredentialsByCredentialsId(val));
     });
 
+    const removeOauth2AuthorizationFailedListener = ipcRenderer.on('main:oauth2-authorization-failed', (val) => {
+      dispatch(collectionAddOauth2TimelineEntry(val));
+    });
+
     const removeHttpStreamNewDataListener = ipcRenderer.on('main:http-stream-new-data', (val) => {
       dispatch(streamDataReceived(val));
     });
@@ -474,6 +482,7 @@ const useIpcEvents = () => {
       removeSnapshotHydrationListener();
       removeCollectionOauth2CredentialsUpdatesListener();
       removeCollectionOauth2CredentialsClearListener();
+      removeOauth2AuthorizationFailedListener();
       removeHttpStreamNewDataListener();
       removeHttpStreamEndListener();
       removeCollectionLoadingStateListener();

@@ -436,6 +436,76 @@ describe('brunoToPostman collection variables', () => {
       { key: 'resDisabled', value: 'r2', type: 'default', disabled: true }
     ]);
   });
+
+  it('should write each collection variable\'s description', () => {
+    const collection = {
+      items: [],
+      root: {
+        request: {
+          vars: {
+            req: [{ name: 'baseUrl', value: 'https://example.com', description: 'API host' }],
+            res: [{ name: 'token', value: 'abc123', description: 'Auth token' }]
+          }
+        }
+      }
+    };
+
+    const result = brunoToPostman(collection);
+
+    expect(result.variable).toEqual([
+      { key: 'baseUrl', value: 'https://example.com', type: 'default', description: 'API host' },
+      { key: 'token', value: 'abc123', type: 'default', description: 'Auth token' }
+    ]);
+  });
+
+  it('should omit the description when a variable has none', () => {
+    const collection = {
+      items: [],
+      root: {
+        request: {
+          vars: {
+            req: [
+              { name: 'missing', value: '1' },
+              { name: 'blank', value: '2', description: '' }
+            ]
+          }
+        }
+      }
+    };
+
+    const result = brunoToPostman(collection);
+
+    expect(result.variable).toEqual([
+      { key: 'missing', value: '1', type: 'default' },
+      { key: 'blank', value: '2', type: 'default' }
+    ]);
+  });
+});
+
+describe('brunoToPostman folder docs', () => {
+  it('should write the folder\'s docs as its Postman description', () => {
+    const collection = {
+      items: [{ type: 'folder', name: 'Users', items: [], root: { docs: 'Endpoints for accounts' } }]
+    };
+
+    const result = brunoToPostman(collection);
+
+    expect(result.item[0].description).toBe('Endpoints for accounts');
+  });
+
+  it('should omit the description when the folder has no docs', () => {
+    const collection = {
+      items: [
+        { type: 'folder', name: 'Missing', items: [] },
+        { type: 'folder', name: 'Blank', items: [], root: { docs: '' } }
+      ]
+    };
+
+    const result = brunoToPostman(collection);
+
+    expect(result.item[0]).not.toHaveProperty('description');
+    expect(result.item[1]).not.toHaveProperty('description');
+  });
 });
 
 describe('brunoToPostman auth export', () => {
