@@ -2,7 +2,7 @@ const path = require('path');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { getRunState, isProcessAlive, listRunStates, removeRunState, toCanonicalPath } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../../constants');
-const { theme } = require('../../utils/theme');
+const chalk = require('chalk');
 const {
   createMockCommandError,
   exitWithError,
@@ -94,16 +94,16 @@ const stopRunState = async (state, timeoutMs) => {
 
 const describeResult = (result) => {
   if (!result.wasRunning && result.runningElsewhere) {
-    return theme.muted(`Mock server "${result.name}" is not running in this workspace (${result.runningElsewhere} running in other workspaces; stop it by its file path or --workspace-path)`);
+    return chalk.dim(`Mock server "${result.name}" is not running in this workspace (${result.runningElsewhere} running in other workspaces; stop it by its file path or --workspace-path)`);
   }
   if (!result.wasRunning) {
-    return theme.muted(`Mock server "${result.name}" is not running`);
+    return chalk.dim(`Mock server "${result.name}" is not running`);
   }
   if (!result.stopped) {
-    return theme.warning(`Mock server "${result.name}" is ${result.reason}`);
+    return chalk.yellow(`Mock server "${result.name}" is ${result.reason}`);
   }
   const how = result.forced ? ' (forced after the timeout)' : '';
-  return theme.success(`Stopped mock server "${result.name}" (pid ${result.pid}, port ${result.port})${how}`);
+  return chalk.green(`Stopped mock server "${result.name}" (pid ${result.pid}, port ${result.port})${how}`);
 };
 
 const getWorkspaceKey = (workspacePathOption) => {
@@ -179,7 +179,7 @@ const handler = async (argv) => {
     if (argv.json) {
       console.log(JSON.stringify(argv.all ? results : results[0], null, 2));
     } else if (!results.length) {
-      console.log(theme.muted('No mock servers are running'));
+      console.log(chalk.dim('No mock servers are running'));
     } else {
       results.forEach((result) => console.log(describeResult(result)));
     }

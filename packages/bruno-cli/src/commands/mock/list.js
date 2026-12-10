@@ -1,6 +1,6 @@
 const path = require('path');
 const { getMocksDirPath } = require('@usebruno/mock-server');
-const { theme } = require('../../utils/theme');
+const chalk = require('chalk');
 const {
   createTable,
   exitWithError,
@@ -37,7 +37,7 @@ const handler = (argv) => {
 
     mocks
       .filter((mock) => mock.error)
-      .forEach((mock) => console.error(theme.warning(`Skipped unreadable mock file ${mock.pathname}: ${mock.error.message}`)));
+      .forEach((mock) => console.error(chalk.yellow(`Skipped unreadable mock file ${mock.pathname}: ${mock.error.message}`)));
 
     if (argv.json) {
       console.log(JSON.stringify(readableMocks.map((mock) => ({
@@ -58,11 +58,11 @@ const handler = (argv) => {
 
     const table = createTable(['Name', 'Port', 'Routes', 'Source', 'File']);
     readableMocks.forEach((mock) => table.push([
-      theme.strong(mock.instance.name),
+      chalk.bold(mock.instance.name),
       formatPort(mock.configuredPort),
       mock.responses.length,
       formatMockSource(mock.instance, workspacePath),
-      theme.muted(path.relative(workspacePath, mock.pathname))
+      chalk.dim(path.relative(workspacePath, mock.pathname))
     ]));
     console.log(table.toString());
   } catch (error) {

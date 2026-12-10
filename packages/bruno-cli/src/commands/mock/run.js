@@ -11,7 +11,7 @@ const {
 } = require('@usebruno/mock-server');
 const { MOCK_SERVER_DELAY_MAX_MS } = require('@usebruno/common').utils;
 const { EXIT_STATUS } = require('../../constants');
-const { theme } = require('../../utils/theme');
+const chalk = require('chalk');
 const {
   createMockCommandError,
   exitWithError,
@@ -83,7 +83,7 @@ const resolvePort = async (portOption, configuredPort) => {
 
   const port = await mockServer.suggestPort(DEFAULT_MOCK_SERVER_PORT);
   if (port !== DEFAULT_MOCK_SERVER_PORT) {
-    console.warn(theme.warning(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));
+    console.warn(chalk.yellow(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));
   }
   return port;
 };
@@ -93,7 +93,7 @@ const getRouteTable = (mockServerUid, workspacePath) => (
 );
 
 const printRouteTable = (routes) => {
-  console.log(routes.length ? formatRouteTable(routes) : theme.warning('No routes defined; every request will get a 404'));
+  console.log(routes.length ? formatRouteTable(routes) : chalk.yellow('No routes defined; every request will get a 404'));
 };
 
 const watchMockFile = ({ pathname, mockServerUid, workspacePath }) => {
@@ -103,17 +103,17 @@ const watchMockFile = ({ pathname, mockServerUid, workspacePath }) => {
   const reload = async () => {
     reloadTimer = null;
     if (!fs.existsSync(pathname)) {
-      console.warn(theme.warning(`${filename} was removed; keeping the current routes`));
+      console.warn(chalk.yellow(`${filename} was removed; keeping the current routes`));
       return;
     }
 
     invalidateMockServerFile(pathname);
     try {
       await mockServer.refreshRoutes(mockServerUid, { mockServerUid, workspacePath });
-      console.log(theme.success(`Reloaded ${filename}`));
+      console.log(chalk.green(`Reloaded ${filename}`));
       printRouteTable(getRouteTable(mockServerUid, workspacePath));
     } catch (error) {
-      console.warn(theme.warning(`Could not reload ${filename}, keeping the current routes: ${error.message}`));
+      console.warn(chalk.yellow(`Could not reload ${filename}, keeping the current routes: ${error.message}`));
     }
   };
 
@@ -128,7 +128,7 @@ const watchMockFile = ({ pathname, mockServerUid, workspacePath }) => {
   watcher.on('error', (error) => {
     clearTimeout(reloadTimer);
     watcher.close();
-    console.warn(theme.warning(`Stopped watching ${filename} (${error.message}); the mock server keeps running. Restart bru mock run to watch it again.`));
+    console.warn(chalk.yellow(`Stopped watching ${filename} (${error.message}); the mock server keeps running. Restart bru mock run to watch it again.`));
   });
 
   return {
@@ -155,7 +155,7 @@ const stopOnSignal = (mockServerUid, getWatcher) => {
       process.exit(0);
     }
     stopping = true;
-    console.log(theme.muted('\nStopping mock server...'));
+    console.log(chalk.dim('\nStopping mock server...'));
     getWatcher()?.close();
     await mockServer.stop(mockServerUid);
     await flushStdout();
@@ -221,19 +221,19 @@ const handler = async (argv) => {
   let watcher = null;
   stopOnSignal(instance.uid, () => watcher);
 
-  console.log(theme.success(`Mock server "${instance.name}" running at ${formatMockUrl(argv.host, port)}`));
+  console.log(`${chalk.green(`Mock server "${instance.name}" running at`)} ${chalk.cyan(formatMockUrl(argv.host, port))}`);
   if (ALL_INTERFACES_HOSTS.includes(argv.host)) {
-    console.log(theme.muted(`Listening on all interfaces (${argv.host})`));
+    console.log(chalk.dim(`Listening on all interfaces (${argv.host})`));
   }
   if (globalDelay) {
-    console.log(theme.muted(`Responses delayed by ${globalDelay} ms`));
+    console.log(chalk.dim(`Responses delayed by ${globalDelay} ms`));
   }
   printRouteTable(getRouteTable(instance.uid, workspacePath));
   if (argv.watch) {
     watcher = watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath });
-    console.log(theme.muted(`Watching ${path.basename(mock.pathname)} for route changes (port and delay changes need a restart)`));
+    console.log(chalk.dim(`Watching ${path.basename(mock.pathname)} for route changes (port and delay changes need a restart)`));
   }
-  console.log(theme.muted('Press Ctrl+C to stop'));
+  console.log(chalk.dim('Press Ctrl+C to stop'));
 };
 
 module.exports = { command, desc, builder, handler };

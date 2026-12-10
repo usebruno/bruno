@@ -1,6 +1,6 @@
 const path = require('path');
 const { buildRouteMapFromMockResponses, routeMapToRouteTable } = require('@usebruno/mock-server');
-const { theme } = require('../../utils/theme');
+const chalk = require('chalk');
 const { exitWithError, formatMockSource, formatPort, formatRouteTable, getMockSource, resolveMock } = require('../../utils/mock');
 
 const command = 'get <mock>';
@@ -43,14 +43,14 @@ const handler = (argv) => {
       return;
     }
 
-    console.log(theme.strong(instance.name));
-    console.log(`  ${theme.muted('File')}    ${theme.muted(path.relative(workspacePath, mock.pathname))}`);
-    console.log(`  ${theme.muted('Port')}    ${formatPort(mock.configuredPort)}`);
-    console.log(`  ${theme.muted('Delay')}   ${instance.globalDelay} ms`);
-    console.log(`  ${theme.muted('Source')}  ${formatMockSource(instance, workspacePath)}`);
+    console.log(chalk.bold(instance.name));
+    console.log(`  ${chalk.dim('File')}    ${chalk.dim(path.relative(workspacePath, mock.pathname))}`);
+    console.log(`  ${chalk.dim('Port')}    ${formatPort(mock.configuredPort)}`);
+    console.log(`  ${chalk.dim('Delay')}   ${instance.globalDelay} ms`);
+    console.log(`  ${chalk.dim('Source')}  ${formatMockSource(instance, workspacePath)}`);
 
     if (!routes.length) {
-      console.log(theme.muted('\nNo routes'));
+      console.log(chalk.dim('\nNo routes'));
       return;
     }
 

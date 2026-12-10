@@ -1,6 +1,6 @@
 const { isSensitiveName } = require('@usebruno/common').utils;
-const { theme } = require('./theme');
-const { formatStatusCode } = require('./mock');
+const chalk = require('chalk');
+const { formatMethod, formatStatusCode } = require('./mock');
 
 const REDACTED = '[redacted]';
 const MAX_BODY_LENGTH = 2000;
@@ -66,7 +66,7 @@ const formatNamedValues = (label, values) => {
   }
 
   return [
-    theme.muted(`  ${label}`),
+    chalk.dim(`  ${label}`),
     ...entries.map(([name, value]) => `${DETAIL_INDENT}${stripControlCharacters(name)}: ${isSensitiveName(name) ? REDACTED : formatLogValue(value)}`)
   ];
 };
@@ -80,23 +80,23 @@ const formatRequestDetails = (request) => {
   return [
     ...formatNamedValues('headers', request.headers),
     ...formatNamedValues('query', request.query),
-    ...(body ? [theme.muted('  body'), `${DETAIL_INDENT}${body}`] : [])
+    ...(body ? [chalk.dim('  body'), `${DETAIL_INDENT}${body}`] : [])
   ];
 };
 
 const formatLogEntry = (entry, { verbose = false } = {}) => {
   const parts = [
-    theme.muted(new Date(entry.timestamp).toTimeString().slice(0, 8)),
-    theme.method(entry.method),
+    chalk.dim(new Date(entry.timestamp).toTimeString().slice(0, 8)),
+    formatMethod(entry.method),
     entry.path,
     formatStatusCode(entry.statusCode),
-    entry.matched ? entry.matchedMockResponseName : theme.warning(describeMiss(entry.matchTrace))
+    entry.matched ? entry.matchedMockResponseName : chalk.yellow(describeMiss(entry.matchTrace))
   ];
 
   if (entry.error) {
-    parts.push(theme.danger(entry.error));
+    parts.push(chalk.red(entry.error));
   }
-  parts.push(theme.muted(`${entry.duration}ms`));
+  parts.push(chalk.dim(`${entry.duration}ms`));
 
   const line = parts.filter(Boolean).join('  ');
   return verbose ? [line, ...formatRequestDetails(entry.request)].join('\n') : line;

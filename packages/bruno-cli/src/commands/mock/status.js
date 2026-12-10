@@ -1,6 +1,6 @@
 const os = require('os');
 const { listRunStates } = require('@usebruno/mock-server');
-const { theme } = require('../../utils/theme');
+const chalk = require('chalk');
 const { createTable, exitWithError, formatMockUrl } = require('../../utils/mock');
 
 const command = 'status';
@@ -51,12 +51,12 @@ const handler = async (argv) => {
 
     const table = createTable(['Name', 'URL', 'Started by', 'PID', 'Started', 'Mock file']);
     states.forEach((state) => table.push([
-      theme.strong(state.name),
-      theme.value(formatMockUrl(state.host, state.port)),
+      chalk.bold(state.name),
+      chalk.cyan(formatMockUrl(state.host, state.port)),
       STARTED_BY_LABELS[state.startedBy] || state.startedBy,
       state.pid,
       new Date(state.startedAt).toLocaleString(),
-      theme.muted(shortenHomePath(state.mockFile))
+      chalk.dim(shortenHomePath(state.mockFile))
     ]));
     console.log(table.toString());
   } catch (error) {

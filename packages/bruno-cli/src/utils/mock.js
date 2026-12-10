@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { getMockServerDelayError } = require('@usebruno/common').utils;
-const { theme } = require('./theme');
+const chalk = require('chalk');
 const Table = require('cli-table3');
 const { ALL_INTERFACES_HOSTS, getMockServerFromFile, getMocksDirPath } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../constants');
@@ -21,7 +21,7 @@ const exitWithError = (error, { json = false } = {}) => {
   if (json) {
     console.error(JSON.stringify({ error: error.message, code: exitCode }));
   } else {
-    console.error(theme.danger(error.message));
+    console.error(chalk.red(error.message));
   }
 
   process.exit(exitCode);
@@ -166,18 +166,28 @@ const formatMockSource = (instance, workspacePath) => {
 const TABLE_CHARS_WITHOUT_ROW_LINES = { 'mid': '', 'left-mid': '', 'mid-mid': '', 'right-mid': '' };
 
 const createTable = (head) => new Table({
-  head: head.map((title) => theme.strong(theme.accent(title))),
-  style: { head: [], border: ['grey'] },
+  head: head.map((title) => chalk.bold(title)),
+  style: { head: [], border: [] },
   chars: TABLE_CHARS_WITHOUT_ROW_LINES
 });
 
 const formatStatusCode = (statusCode) => {
-  if (statusCode >= 500) return theme.danger(statusCode);
-  if (statusCode >= 400) return theme.warning(statusCode);
-  return theme.success(statusCode);
+  if (statusCode >= 500) return chalk.red(statusCode);
+  if (statusCode >= 400) return chalk.yellow(statusCode);
+  return chalk.green(statusCode);
 };
 
-const formatPort = (port) => (port ? theme.value(port) : theme.muted('not set'));
+const formatPort = (port) => (port ? chalk.cyan(port) : chalk.dim('not set'));
+
+const METHOD_COLORS = {
+  GET: chalk.green,
+  POST: chalk.magenta,
+  PUT: chalk.yellow,
+  PATCH: chalk.yellow,
+  DELETE: chalk.red
+};
+
+const formatMethod = (method) => (METHOD_COLORS[method] || chalk.cyan)(method);
 
 const parsePortOption = (value) => {
   if (value === undefined || value === 'auto') {
@@ -226,7 +236,7 @@ const formatMockUrl = (host, port) => {
 const formatRouteTable = (routes) => {
   const table = createTable(['Method', 'Path', 'Response', 'Status']);
   routes.forEach((route) => route.responses.forEach((response, index) => table.push([
-    index === 0 ? theme.method(route.method) : '',
+    index === 0 ? formatMethod(route.method) : '',
     index === 0 ? route.path : '',
     response.name,
     formatStatusCode(response.status)
@@ -241,6 +251,7 @@ module.exports = {
   filterByMockName,
   formatMockSource,
   formatMockUrl,
+  formatMethod,
   formatPort,
   formatRouteTable,
   formatStatusCode,
