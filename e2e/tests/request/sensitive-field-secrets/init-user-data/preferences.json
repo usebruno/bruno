@@ -1,0 +1,16 @@
+{
+  "lastOpenedCollections": [
+    "{{collectionPath}}/api-key-plain",
+    "{{collectionPath}}/request-variable",
+    "{{collectionPath}}/secret-environment",
+    "{{collectionPath}}/save-as-secret",
+    "{{collectionPath}}/mark-as-secret-field",
+    "{{collectionPath}}/mark-as-secret-table"
+  ],
+  "preferences": {
+    "onboarding": {
+      "hasLaunchedBefore": true,
+      "hasSeenWelcomeModal": true
+    }
+  }
+}
