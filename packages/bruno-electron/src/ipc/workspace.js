@@ -15,6 +15,9 @@ const { globalEnvironmentsStore } = require('../store/global-environments');
 const { resolveLastOpenedWorkspacePaths } = require('../utils/workspace-startup');
 const { forgetRecentCollections } = require('../app/recent-collections');
 const { isWorkspaceZip } = require('../utils/workspace-detection');
+const { transaction } = require('../services/sqlite');
+const { requestExchanges } = require('../services/request-exchange');
+const { singleRequestEntries } = require('../services/single-request-entries');
 
 const {
   createWorkspaceConfig,
@@ -56,6 +59,16 @@ const prepareWorkspaceConfigForClient = (workspaceConfig, workspacePath, isDefau
     };
   }
   return config;
+};
+
+// The stored requests can hold credentials, so they go with the workspace's folder.
+const forgetWorkspaceExchanges = async (workspaceUid) => {
+  try {
+    transaction(() => singleRequestEntries.removeWorkspace(workspaceUid));
+    await requestExchanges.sweep();
+  } catch (error) {
+    console.error('[workspace] failed to remove the stored requests of a deleted workspace', error);
+  }
 };
 
 const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => {
@@ -311,26 +324,32 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
     }
   });
 
-  ipcMain.handle('renderer:delete-workspace', (event, workspacePath) => deleteWorkspaceFolder({
-    workspacePath,
-    openWorkspacePaths: lastOpenedWorkspaces.getAll(),
-    defaultWorkspacePath: defaultWorkspaceManager.getDefaultWorkspacePath(),
-    moveToTrash: (folderPath) => shell.trashItem(folderPath),
-    beforeDelete: async () => {
-      const collectionPaths = [...new Set([
-        ...getWorkspaceCollectionPathsInsideFolder(workspacePath),
-        ...require('../app/collection-watcher').getWatchedPaths().filter((watchPath) => isPathInsideFolder(workspacePath, watchPath))
-      ])];
-      for (const collectionPath of collectionPaths) {
-        await detachCollection(collectionPath);
+  ipcMain.handle('renderer:delete-workspace', async (event, workspacePath) => {
+    const result = await deleteWorkspaceFolder({
+      workspacePath,
+      openWorkspacePaths: lastOpenedWorkspaces.getAll(),
+      defaultWorkspacePath: defaultWorkspaceManager.getDefaultWorkspacePath(),
+      moveToTrash: (folderPath) => shell.trashItem(folderPath),
+      beforeDelete: async () => {
+        const collectionPaths = [...new Set([
+          ...getWorkspaceCollectionPathsInsideFolder(workspacePath),
+          ...require('../app/collection-watcher').getWatchedPaths().filter((watchPath) => isPathInsideFolder(workspacePath, watchPath))
+        ])];
+        for (const collectionPath of collectionPaths) {
+          await detachCollection(collectionPath);
+        }
+        if (workspaceWatcher) {
+          workspaceWatcher.removeWatcher(workspacePath);
+        }
+        terminalManager.killSessionsInside(workspacePath);
+        return collectionPaths;
       }
-      if (workspaceWatcher) {
-        workspaceWatcher.removeWatcher(workspacePath);
-      }
-      terminalManager.killSessionsInside(workspacePath);
-      return collectionPaths;
+    });
+    if (result.success) {
+      await forgetWorkspaceExchanges(getWorkspaceUid(workspacePath));
     }
-  }));
+    return result;
+  });
 
   ipcMain.handle('renderer:export-workspace', async (event, workspacePath, workspaceName) => {
     try {

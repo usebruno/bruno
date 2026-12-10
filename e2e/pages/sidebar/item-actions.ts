@@ -9,6 +9,7 @@ import { EmptyStateRequestType, buildSidebarLocators } from './collection-tree';
 import { buildModalLocators } from '../shared-ui/modal';
 import { buildDropdownLocators } from '../shared-ui/dropdown';
 import { buildToastLocators } from '../app-shell/toast';
+import { buildDevToolsLocators } from '../app-shell/devtools';
 
 /**
  * Locators for the actions (three-dot) menus on collection and item rows.
@@ -169,6 +170,16 @@ const openCollectionActionsMenu = async (page: Page, collectionName: string) => 
   const trigger = menu.trigger();
   await trigger.waitFor({ state: 'visible' });
   await trigger.click();
+};
+
+export const openCollectionInTerminal = async (page: Page, collectionName: string, sessionName: string) => {
+  await test.step(`Open collection "${collectionName}" in terminal`, async () => {
+    const { sidebar } = buildLocators(page);
+    const devtools = buildDevToolsLocators(page);
+    await openCollectionActionsMenu(page, collectionName);
+    await sidebar.rowMenu(collectionName, 'collection').item('terminal').click();
+    await devtools.terminalSessionByName(sessionName).first().waitFor({ state: 'visible' });
+  });
 };
 
 export const cloneItem = async (page: Page, name: string) => {

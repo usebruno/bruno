@@ -8,11 +8,16 @@ import {
 import * as fs from 'fs';
 import * as path from 'path';
 import { waitForReadyPage, waitForSnapshotApiSpecTabs } from '../../../utils';
-import { buildCommonLocators, createTransientRequest, closeAllTabs } from '../../../pages';
+import {
+  buildCommonLocators,
+  createTransientRequest,
+  closeAllTabs
+} from '../../../pages';
 import {
   openApiSpecFromDialog,
   openApiSpecSidebarItem,
   createApiSpec,
+  createApiSpecFromWorkspaceCollection,
   buildApiSpecPanelLocators,
   typeIntoApiSpecEditor,
   pressSaveShortcut,
@@ -63,17 +68,23 @@ test.describe('API specs open as workspace tabs', () => {
     await expect(sidebarItem(FIRST_SPEC.name)).toHaveClass(/active/);
   });
 
-  test('opens a newly created spec as a tab straight away', async ({ page, electronApp, createTmpDir }) => {
+  test('TC-7381: Verify creating a spec opens the new file as a tab', { tag: '@sanity' }, async ({
+    page,
+    electronApp,
+    createTmpDir
+  }) => {
     const locators = buildCommonLocators(page);
     const { sidebarItem, specEditor } = buildApiSpecPanelLocators(page);
     const specsDir = await createTmpDir('api-spec-create');
 
     await createApiSpec(page, electronApp, 'created-spec', specsDir);
 
-    await expect(locators.tabs.requestTab('created-spec.yaml')).toBeVisible();
-    await expect(locators.tabs.activeRequestTab()).toContainText('created-spec.yaml');
-    await expect(specEditor()).toHaveCount(1);
-    await expect(sidebarItem('created-spec')).toBeVisible();
+    await test.step('Verify that the new blank spec opens as an active tab and appears in the sidebar', async () => {
+      await expect(locators.tabs.requestTab('created-spec.yaml')).toBeVisible();
+      await expect(locators.tabs.activeRequestTab()).toContainText('created-spec.yaml');
+      await expect(specEditor()).toHaveCount(1);
+      await expect(sidebarItem('created-spec')).toBeVisible();
+    });
   });
 
   test('focuses the tab it already opened when the same spec is picked again', async ({
@@ -226,7 +237,7 @@ test.describe('API specs open as workspace tabs', () => {
       .toBe(true);
   });
 
-  test('closes the tab when the spec is removed from the workspace', async ({
+  test('TC-7376: Verify removing a spec from the sidebar closes its tab', { tag: '@sanity' }, async ({
     page,
     electronApp,
     createTmpDir
@@ -240,13 +251,123 @@ test.describe('API specs open as workspace tabs', () => {
 
     await openApiSpecFromDialog(page, electronApp, specPath);
     await openApiSpecSidebarItem(page, EDITABLE_SPEC.name);
-    await expect(locators.tabs.requestTab(EDITABLE_SPEC.file)).toBeVisible();
+
+    await test.step('Ensure that the spec tab is open before remove', async () => {
+      await expect(locators.tabs.requestTab(EDITABLE_SPEC.file)).toBeVisible();
+    });
 
     await removeApiSpecFromWorkspace(page, EDITABLE_SPEC.name);
 
-    await expect(sidebarItem(EDITABLE_SPEC.name)).toHaveCount(0);
-    await expect(locators.tabs.requestTab(EDITABLE_SPEC.file)).toHaveCount(0);
-    expect(fs.existsSync(specPath)).toBe(true);
+    await test.step('Verify that the sidebar entry and tab are gone, but the file remains on disk', async () => {
+      await expect(sidebarItem(EDITABLE_SPEC.name)).toHaveCount(0);
+      await expect(locators.tabs.requestTab(EDITABLE_SPEC.file)).toHaveCount(0);
+      expect(fs.existsSync(specPath)).toBe(true);
+    });
+  });
+
+  test('TC-7375: Verify closing a spec tab leaves the spec in the sidebar', { tag: '@sanity' }, async ({
+    page,
+    electronApp,
+    createTmpDir
+  }) => {
+    const { openApi: { render }, tabs } = buildCommonLocators(page);
+
+    const tmpDir = await createTmpDir('api-spec-close-reopen');
+    const specPath = path.join(tmpDir, FIRST_SPEC.file);
+
+    fs.copyFileSync(fixture(FIRST_SPEC.file), specPath);
+
+    await openApiSpecFromDialog(page, electronApp, specPath);
+    await openApiSpecSidebarItem(page, FIRST_SPEC.name);
+
+    await test.step('Ensure that the spec tab is open', async () => {
+      await expect(tabs.requestTab(FIRST_SPEC.file)).toBeVisible();
+    });
+
+    await closeApiSpecTab(page, FIRST_SPEC.file);
+
+    await test.step('Verify that the tab is gone but the sidebar still lists the spec', async () => {
+      await expect(tabs.requestTab(FIRST_SPEC.file)).toHaveCount(0);
+      await expect(render.sidebarItem(FIRST_SPEC.name)).toBeVisible();
+    });
+
+    await openApiSpecSidebarItem(page, FIRST_SPEC.name);
+
+    await test.step('Verify clicking the sidebar opens the tab again', async () => {
+      await expect(tabs.requestTab(FIRST_SPEC.file)).toBeVisible();
+      await expect(tabs.activeRequestTab()).toContainText(FIRST_SPEC.file);
+    });
+  });
+
+  test('TC-7380: Verify the sidebar highlights only the spec of the active tab', { tag: '@sanity' }, async ({
+    page,
+    electronApp,
+    createTmpDir
+  }) => {
+    const { openApi: { render }, tabs, titleBar } = buildCommonLocators(page);
+
+    const specsDir = await createTmpDir('api-spec-active-highlight');
+    const firstPath = path.join(specsDir, FIRST_SPEC.file);
+    const secondPath = path.join(specsDir, SECOND_SPEC.file);
+
+    fs.copyFileSync(fixture(FIRST_SPEC.file), firstPath);
+    fs.copyFileSync(fixture(SECOND_SPEC.file), secondPath);
+
+    await openApiSpecFromDialog(page, electronApp, firstPath);
+    await openApiSpecFromDialog(page, electronApp, secondPath);
+
+    await openApiSpecSidebarItem(page, FIRST_SPEC.name);
+
+    await test.step('Verify only the first spec row is highlighted', async () => {
+      await expect(tabs.requestTab(FIRST_SPEC.file)).toBeVisible();
+      await expect(render.sidebarItem(FIRST_SPEC.name)).toHaveAttribute('data-selected', 'true');
+      await expect(render.sidebarItem(SECOND_SPEC.name)).not.toHaveAttribute('data-selected', 'true');
+    });
+
+    await openApiSpecSidebarItem(page, SECOND_SPEC.name);
+
+    await test.step('Verify highlight moves to the second spec only', async () => {
+      await expect(tabs.requestTab(SECOND_SPEC.file)).toBeVisible();
+      await expect(render.sidebarItem(SECOND_SPEC.name)).toHaveAttribute('data-selected', 'true');
+      await expect(render.sidebarItem(FIRST_SPEC.name)).not.toHaveAttribute('data-selected', 'true');
+    });
+
+    await test.step('Focus the workspace overview', async () => {
+      await titleBar.homeButton().click();
+    });
+
+    await test.step('Verify no spec row stays highlighted', async () => {
+      await expect(render.sidebarItem(FIRST_SPEC.name)).not.toHaveAttribute('data-selected', 'true');
+      await expect(render.sidebarItem(SECOND_SPEC.name)).not.toHaveAttribute('data-selected', 'true');
+    });
+  });
+});
+
+test.describe('Create API spec from a Bruno collection opens as a tab', () => {
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await removeAllApiSpecsFromWorkspace(page);
+    await closeAllTabs(page);
+  });
+
+  test('TC-7382: Verify creating an API spec from a Bruno collection opens it as a tab', { tag: '@sanity' }, async ({
+    pageWithUserData: page
+  }) => {
+    const { openApi: { render }, sidebar, tabs } = buildCommonLocators(page);
+    const collectionName = 'export-collection-to-spec';
+    const specName = 'from-collection-spec';
+
+    await sidebar.collection(collectionName).waitFor({ state: 'visible' });
+
+    await createApiSpecFromWorkspaceCollection(page, {
+      name: specName,
+      collectionName
+    });
+
+    await test.step('Verify the new spec opens as an active tab and appears in the sidebar', async () => {
+      await expect(tabs.requestTab(`${specName}.yaml`)).toBeVisible();
+      await expect(tabs.activeRequestTab()).toContainText(`${specName}.yaml`);
+      await expect(render.sidebarItem(specName)).toBeVisible();
+    });
   });
 });
 

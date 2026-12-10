@@ -60,6 +60,7 @@ export {
   getHttp2RequestDetails,
   resolveHttpVersion,
   getCollectionHttpVersion,
+  resolveRequestHttpVersion,
   isRetryableHttp2Error,
   isReplayableBody,
   addHttp2RetryInterceptor

@@ -260,6 +260,22 @@ const applyDataType = (variable, dataType) => {
   return variable;
 };
 
+const addOauth2TimelineEntry = (collection, { folderUid, itemUid, requestUid, timestamp, data }) => {
+  if (!collection.timeline) {
+    collection.timeline = [];
+  }
+
+  collection.timeline.push({
+    type: 'oauth2',
+    collectionUid: collection.uid,
+    folderUid,
+    itemUid,
+    requestUid,
+    timestamp,
+    data
+  });
+};
+
 const acknowledgeSavedDraft = (item, savedDraft) => {
   if (!item || !item.draft || !savedDraft) {
     return;
@@ -742,32 +758,6 @@ export const collectionsSlice = createSlice({
           item.response = action.payload.response;
           item.cancelTokenUid = item.response.stream?.running ? item.cancelTokenUid : null;
           item.requestStartTime = null;
-
-          if (!collection.timeline) {
-            collection.timeline = [];
-          }
-
-          const timelineRequest = action.payload.requestSent || item.requestSent || item.request;
-
-          // Ensure timestamp is a number (milliseconds since epoch)
-          const timestamp = timelineRequest?.timestamp instanceof Date
-            ? timelineRequest.timestamp.getTime()
-            : timelineRequest?.timestamp || Date.now();
-
-          // Append the new timeline entry with numeric timestamp
-          collection.timeline.push({
-            type: 'request',
-            collectionUid: collection.uid,
-            folderUid: null,
-            itemUid: item.uid,
-            requestUid: item.requestUid,
-            timestamp: timestamp,
-            data: {
-              request: timelineRequest,
-              response: action.payload.response,
-              timestamp: timestamp
-            }
-          });
         }
       }
     },
@@ -3326,6 +3316,12 @@ export const collectionsSlice = createSlice({
         });
       }
     },
+    collectionAddBatchEvent: (state, action) => {
+      for (const { type, payload } of action.payload.events) {
+        if (type === 'addDir') collectionsSlice.caseReducers.collectionAddDirectoryEvent(state, { payload: { dir: payload } });
+        else if (type === 'addFile') collectionsSlice.caseReducers.collectionAddFileEvent(state, { payload: { file: payload } });
+      }
+    },
     collectionChangeFileEvent: (state, action) => {
       const { file } = action.payload;
       const isCollectionRoot = file.meta.collectionRoot ? true : false;
@@ -3576,23 +3572,6 @@ export const collectionsSlice = createSlice({
             if (item.requestState === 'queued') {
               item.requestState = 'sending';
               item.cancelTokenUid = cancelTokenUid;
-            }
-
-            // If response was already received (race condition: responseReceived fired before
-            // request-sent arrived), retroactively update the timeline entry that was created
-            // with the raw item.request fallback so it has the actual sent request data.
-            if (item.requestState === 'received' && Array.isArray(collection.timeline)) {
-              for (let i = collection.timeline.length - 1; i >= 0; i--) {
-                const entry = collection.timeline[i];
-                if (entry.itemUid === item.uid && entry.requestUid === requestUid && entry.type === 'request') {
-                  entry.data.request = requestSent;
-                  if (requestSent.timestamp) {
-                    entry.timestamp = requestSent.timestamp;
-                    entry.data.timestamp = requestSent.timestamp;
-                  }
-                  break;
-                }
-              }
             }
           }
 
@@ -3942,7 +3921,7 @@ export const collectionsSlice = createSlice({
       }
     },
     collectionAddOauth2CredentialsByUrl: (state, action) => {
-      const { collectionUid, folderUid, itemUid, url, credentials, credentialsId, debugInfo, executionMode } = action.payload;
+      const { collectionUid, folderUid, itemUid, requestUid, url, credentials, credentialsId, debugInfo, executionMode } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
       if (!collection) return;
 
@@ -3976,16 +3955,11 @@ export const collectionsSlice = createSlice({
       // skip the shared timeline push so it doesn't leak into the standalone view.
       if (executionMode === 'runner') return;
 
-      if (!collection.timeline) {
-        collection.timeline = [];
-      }
-
       if (debugInfo) {
-        collection.timeline.push({
-          type: 'oauth2',
-          collectionUid,
+        addOauth2TimelineEntry(collection, {
           folderUid,
           itemUid,
+          requestUid,
           timestamp: Date.now(),
           data: {
             collectionUid,
@@ -3998,6 +3972,14 @@ export const collectionsSlice = createSlice({
           }
         });
       }
+    },
+
+    collectionAddOauth2TimelineEntry: (state, action) => {
+      const { collectionUid, folderUid, itemUid, timestamp, debugInfo } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection || !debugInfo) return;
+
+      addOauth2TimelineEntry(collection, { folderUid, itemUid, timestamp, data: { debugInfo: debugInfo.data } });
     },
 
     // Clears a specific credential matching url + collectionUid + credentialsId (used by UI "Clear OAuth2 Cache")
@@ -4560,6 +4542,7 @@ export const {
   updateCollectionProtobuf,
   collectionAddFileEvent,
   collectionAddDirectoryEvent,
+  collectionAddBatchEvent,
   collectionChangeFileEvent,
   collectionUnlinkFileEvent,
   collectionUnlinkDirectoryEvent,
@@ -4583,6 +4566,7 @@ export const {
   moveCollection,
   streamDataReceived,
   collectionAddOauth2CredentialsByUrl,
+  collectionAddOauth2TimelineEntry,
   collectionClearOauth2CredentialsByUrlAndCredentialsId,
   collectionClearOauth2CredentialsByCredentialsId,
   updateFolderAuth,

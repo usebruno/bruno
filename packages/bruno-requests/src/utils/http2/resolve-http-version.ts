@@ -31,3 +31,27 @@ export const getCollectionHttpVersion = (brunoConfig: CollectionHttpConfig, requ
   const version = requestMode === 'graphql' ? settings?.graphql?.httpVersion : settings?.http?.httpVersion;
   return version ?? undefined;
 };
+
+export type ResolveRequestHttpVersionParams = {
+  /** The request uses NTLM auth (its own or inherited). */
+  usesNtlm?: boolean;
+  /** An explicit override that wins over settings, e.g. the CLI's --http-version. */
+  override?: string | null;
+  collectionHttpVersion?: string | null;
+  fallback?: string | null;
+};
+
+export const resolveRequestHttpVersion = ({
+  usesNtlm = false,
+  override = null,
+  collectionHttpVersion,
+  fallback
+}: ResolveRequestHttpVersionParams): HttpVersionMode => {
+  if (usesNtlm) {
+    return HttpVersionMode.Http1;
+  }
+  if (override) {
+    return override as HttpVersionMode;
+  }
+  return resolveHttpVersion(collectionHttpVersion, fallback);
+};
