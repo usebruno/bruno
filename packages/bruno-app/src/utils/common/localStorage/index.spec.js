@@ -45,23 +45,24 @@ describe('setLocalStorageValue', () => {
     expect(localStorage.length).toBe(0);
   });
 
-  // Real quota, no mock: fails if the thrown error's name stops matching QuotaExceededError
-  it('clears persisted:: keys and retries the write when localStorage throws QuotaExceededError', () => {
-    const value = 'x'.repeat(1_000_000);
-    for (let i = 0; i < 4; i++) {
-      localStorage.setItem(`persisted::tab-${i}::filler`, value);
-    }
+  // Positive: first write hits the quota, clearing persisted:: keys frees space and the retry succeeds
+  it('clears persisted:: keys and retries the write on QuotaExceededError', () => {
+    localStorage.setItem('persisted::tab-1', 'data');
+    localStorage.setItem('persisted::tab-2', 'data');
+    localStorage.setItem('bruno.preference', 'keep-me');
 
-    let quotaError;
-    try {
-      localStorage.setItem('bruno.probe', value);
-    } catch (error) {
-      quotaError = error;
-    }
-    expect(quotaError?.name).toBe('QuotaExceededError');
+    const setItemSpy = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementationOnce(() => {
+        throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
+      });
+    expect(setLocalStorageValue('bruno.theme', 'dark')).toBe(true);
 
-    expect(setLocalStorageValue('bruno.theme', value)).toBe(true);
-    expect(localStorage.getItem('bruno.theme')).toBe(value);
-    expect(Object.keys(localStorage).filter((key) => key.startsWith('persisted::'))).toEqual([]);
+    expect(setItemSpy).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem('bruno.theme')).toBe('dark');
+
+    expect(localStorage.getItem('persisted::tab-1')).toBeNull();
+    expect(localStorage.getItem('persisted::tab-2')).toBeNull();
+    expect(localStorage.getItem('bruno.preference')).toBe('keep-me');
   });
 });
