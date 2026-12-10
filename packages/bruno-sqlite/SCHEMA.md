@@ -38,17 +38,19 @@ erDiagram
   }
   request_exchanges {
     TEXT request_uid PK
-    INTEGER status
-    INTEGER duration
-    INTEGER size
-    INTEGER request_file_id FK
-    INTEGER response_file_id FK
-    INTEGER body_file_id FK
-    TEXT status_text
-    TEXT method
-    TEXT url
+    TEXT request_method
+    TEXT request_url
+    INTEGER response_status
+    TEXT response_status_text
+    INTEGER response_size
+    INTEGER round_trip_ms
     TEXT tests
     TEXT assertions
+    INTEGER request_file_id FK
+    INTEGER response_file_id FK
+    INTEGER response_body_file_id FK
+    INTEGER created_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
   }
   runner_responses {
     TEXT request_uid PK
@@ -82,11 +84,12 @@ erDiagram
     TEXT workspace_uid "NOT NULL"
     TEXT collection_uid "NOT NULL"
     TEXT item_uid
-    INTEGER created_at "NOT NULL"
     INTEGER in_timeline "NOT NULL"
     INTEGER in_network "NOT NULL"
+    INTEGER created_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
   }
-  files ||--o{ request_exchanges : "request_exchanges.body_file_id -> files.id"
+  files ||--o{ request_exchanges : "request_exchanges.response_body_file_id -> files.id"
   files ||--o{ request_exchanges : "request_exchanges.response_file_id -> files.id"
   files ||--o{ request_exchanges : "request_exchanges.request_file_id -> files.id"
   files ||--o{ runner_responses : "runner_responses.body_file_id -> files.id"
@@ -149,21 +152,23 @@ erDiagram
 | Column | Type | Not null | Default | Key |
 |---|---|---|---|---|
 | `request_uid` | TEXT |  |  | PK |
-| `status` | INTEGER |  |  |  |
-| `duration` | INTEGER |  |  |  |
-| `size` | INTEGER |  |  |  |
-| `request_file_id` | INTEGER |  |  |  |
-| `response_file_id` | INTEGER |  |  |  |
-| `body_file_id` | INTEGER |  |  |  |
-| `status_text` | TEXT |  |  |  |
-| `method` | TEXT |  |  |  |
-| `url` | TEXT |  |  |  |
+| `request_method` | TEXT |  |  |  |
+| `request_url` | TEXT |  |  |  |
+| `response_status` | INTEGER |  |  |  |
+| `response_status_text` | TEXT |  |  |  |
+| `response_size` | INTEGER |  |  |  |
+| `round_trip_ms` | INTEGER |  |  |  |
 | `tests` | TEXT |  |  |  |
 | `assertions` | TEXT |  |  |  |
+| `request_file_id` | INTEGER |  |  |  |
+| `response_file_id` | INTEGER |  |  |  |
+| `response_body_file_id` | INTEGER |  |  |  |
+| `created_at` | INTEGER | yes |  |  |
+| `updated_at` | INTEGER | yes |  |  |
 
 **Foreign keys**
 
-- `body_file_id` → `files.id`
+- `response_body_file_id` → `files.id`
 - `response_file_id` → `files.id`
 - `request_file_id` → `files.id`
 
@@ -222,9 +227,10 @@ erDiagram
 | `workspace_uid` | TEXT | yes |  |  |
 | `collection_uid` | TEXT | yes |  |  |
 | `item_uid` | TEXT |  |  |  |
-| `created_at` | INTEGER | yes |  |  |
 | `in_timeline` | INTEGER | yes | `0` |  |
 | `in_network` | INTEGER | yes | `0` |  |
+| `created_at` | INTEGER | yes |  |  |
+| `updated_at` | INTEGER | yes |  |  |
 
 **Foreign keys**
 

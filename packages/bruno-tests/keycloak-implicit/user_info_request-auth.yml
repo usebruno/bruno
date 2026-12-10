@@ -1,0 +1,30 @@
+info:
+  name: user_info_request-auth
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{key-host}}/realms/bruno/protocol/openid-connect/userinfo"
+  auth:
+    type: oauth2
+    flow: implicit
+    authorizationUrl: "{{key-host}}/realms/bruno/protocol/openid-connect/auth"
+    callbackUrl: "{{key-host}}/realms/bruno/account"
+    credentials:
+      clientId: bruno
+    scope: openid
+    tokenConfig:
+      id: credentials
+      placement:
+        header: Bearer
+      source: access_token
+    settings:
+      autoFetchToken: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
