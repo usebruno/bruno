@@ -1,4 +1,4 @@
-import { describeLastUse, formatRelativeTime } from './relative-time';
+import { formatRelativeTime } from './relative-time';
 
 const NOW = new Date(2026, 10, 13, 12, 0);
 const MINUTE = 60 * 1000;
@@ -34,14 +34,5 @@ describe('formatRelativeTime', () => {
     ['a day in an earlier year', 'Oct 3, 2025', new Date(2025, 9, 3).getTime()]
   ])('shows %s as %s', (_description, shown, timestamp) => {
     expect(formatRelativeTime(timestamp)).toBe(shown);
-  });
-});
-
-describe('describeLastUse', () => {
-  it.each([
-    ['opened', 'Opened 5m ago'],
-    ['closed', 'Closed 5m ago']
-  ])('says when a collection was last %s', (lastEvent, shown) => {
-    expect(describeLastUse({ lastEvent, usedAt: ago(5 * MINUTE) })).toBe(shown);
   });
 });

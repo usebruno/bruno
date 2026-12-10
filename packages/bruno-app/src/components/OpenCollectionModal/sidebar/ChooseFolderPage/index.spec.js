@@ -164,17 +164,13 @@ describe('ChooseFolderPage', () => {
     expect(screen.queryByTestId('choose-folder-open-selected')).not.toBeInTheDocument();
   });
 
-  it('keeps the collections already open behind Show, and once shown lists them last and offers to switch to them', () => {
+  it('lists the collections already open in their place by path, with an Open button, ticked when picked', () => {
     renderPage({ chooseFolder: { result: listResult }, openCollectionPaths: ['/work/api'] });
 
-    expect(rowNames()).toEqual(['Billing']);
-    expect(screen.getByTestId('choose-folder-open-line')).toHaveTextContent('1 collection already open in this workspace isn’t shown. Show');
-
-    fireEvent.click(screen.getByTestId('choose-folder-open-toggle'));
-
-    expect(rowNames()).toEqual(['Billing', 'API']);
-    expect(within(rowFor('API')).getByTestId('choose-folder-row-switch')).toHaveTextContent('Switch');
-    expect(within(rowFor('API')).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(rowNames()).toEqual(['API', 'Billing']);
+    expect(within(rowFor('API')).getByTestId('choose-folder-row-open')).toHaveTextContent('Open');
+    expect(within(rowFor('API')).getByRole('checkbox')).toBeChecked();
+    expect(screen.getByTestId('choose-folder-open-selected')).toHaveTextContent('Open 1 collection');
   });
 
   it('opens the selected collections', () => {

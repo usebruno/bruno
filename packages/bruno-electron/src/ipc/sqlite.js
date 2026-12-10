@@ -3,7 +3,6 @@ const { MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 const { getPreferences } = require('../store/preferences');
 const { getStatements, transaction } = require('../services/sqlite');
 const { runnerExchanges } = require('../services/runner-exchange');
-const recentCollections = require('../services/recent-collections');
 const { requestExchanges } = require('../services/request-exchange');
 const { singleRequestEntries } = require('../services/single-request-entries');
 
@@ -66,10 +65,6 @@ const registerSqliteIpc = (mainWindow) => {
   ipcMain.handle('datastore:runner_responses:delete_runner_responses_for_collection', (_event, params) => {
     const collection_uid = requireUid(params?.collection_uid, 'collection_uid');
     return runnerExchanges.clearForCollection(collection_uid);
-  });
-
-  ipcMain.handle('datastore:recent_collections:list_recent_collections', () => {
-    return recentCollections.list();
   });
 
   ipcMain.handle('datastore:request_exchanges:get_request_exchange', (_event, params) => {

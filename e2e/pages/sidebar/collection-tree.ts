@@ -506,6 +506,16 @@ export const expandCollection = async (page: Page, collectionName: string) => {
   });
 };
 
+export const collapseCollection = async (page: Page, collectionName: string) => {
+  await test.step(`Collapse collection "${collectionName}"`, async () => {
+    const locators = buildLocators(page);
+    const chevron = locators.sidebar.collectionChevron(collectionName);
+    await chevron.waitFor({ state: 'visible', timeout: 5000 });
+    const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
+    if (isExpanded) await chevron.click();
+  });
+};
+
 export type CollectionSortOrder = 'default' | 'alphabetical' | 'reverseAlphabetical';
 
 // The sort item's label names the order a click switches to, so it identifies the current order.
