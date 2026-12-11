@@ -43,6 +43,7 @@ export const getWorkspaceDisplayName = (name) => {
 const AppTitleBar = () => {
   const dispatch = useDispatch();
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [showSantaHat, setShowSantaHat] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const osClass = getOsClass();
   const isWindows = osClass === 'os-windows';
@@ -284,7 +285,9 @@ const AppTitleBar = () => {
 
         {/* Center section: Bruno logo + text */}
         <div className="titlebar-center">
-          <Bruno width={18} />
+          <span className="bruno-logo" onDoubleClick={() => setShowSantaHat((prev) => !prev)}>
+            <Bruno width={18} santaHat={showSantaHat} />
+          </span>
           <span className="bruno-text">Bruno</span>
         </div>
 
