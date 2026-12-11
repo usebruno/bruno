@@ -1,14 +1,26 @@
 import { test, expect } from '../../playwright';
-import { closeAllCollections } from '../../pages';
-import { setupRequestDocs, clickDocsToolbarBtn } from './actions';
+import { buildCommonLocators, closeAllCollections, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
+import { clickDocsToolbarBtn, getMarkdownSource, selectWordInLine } from './actions';
 
 test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
-  test.afterEach(async ({ page }) => {
+  test.beforeEach(async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
+    await openRequest(page, 'richtext-docs', 'docs-req');
+    await selectRequestPaneTab(page, 'Docs');
+    await locators.docs.editToggle().click();
+    await locators.docs.proseMirror().waitFor({ state: 'visible' });
+  });
+
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await closeAllOpenTabs(page);
+  });
+
+  test.afterAll(async ({ pageWithUserData: page }) => {
     await closeAllCollections(page);
   });
 
-  test('Line-Level Formatting', async ({ page, createTmpDir }) => {
-    const locators = await setupRequestDocs(page, createTmpDir, 'test-richtext-line-formatting');
+  test('Line-Level Formatting', async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
 
     const prosemirror = locators.docs.proseMirror();
     await expect(prosemirror).toBeVisible();
@@ -28,8 +40,8 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
     await expect(prosemirror.locator('p')).toContainText('Line 2');
   });
 
-  test('Toolbar Tooltips visibility', async ({ page, createTmpDir }) => {
-    const locators = await setupRequestDocs(page, createTmpDir, 'test-richtext-tooltips');
+  test('Toolbar Tooltips visibility', async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
 
     const boldButton = locators.docs.toolbarBtn('Bold');
     await expect(boldButton).toBeVisible();
@@ -39,8 +51,8 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
     await expect(locators.docs.tooltip('Bold')).toBeVisible();
   });
 
-  test('Text Formatting and Undo/Redo', async ({ page, createTmpDir }) => {
-    const locators = await setupRequestDocs(page, createTmpDir, 'test-richtext-formatting');
+  test('Text Formatting and Undo/Redo', async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
 
     const prosemirror = locators.docs.proseMirror();
     await expect(prosemirror).toBeVisible();
@@ -72,5 +84,45 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
 
     await clickDocsToolbarBtn(locators, 'Inline code');
     await expect(prosemirror.locator('code')).toHaveText('World');
+  });
+
+  test('TC-6468: Bold, Italic and Strikethrough from the toolbar format the selected words', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
+    const prosemirror = locators.docs.proseMirror();
+
+    const lineText = 'bold italic strike';
+
+    await prosemirror.click();
+    await page.keyboard.type(lineText);
+
+    await test.step('Select "bold" and click Bold', async () => {
+      await selectWordInLine(page, lineText, 'bold');
+      await clickDocsToolbarBtn(locators, 'Bold');
+
+      await expect(prosemirror.locator('strong')).toHaveText('bold');
+      await expect(locators.docs.toolbarBtn('Bold')).toHaveClass(/is-active/);
+    });
+
+    await test.step('Select "italic" and click Italic', async () => {
+      await selectWordInLine(page, lineText, 'italic');
+      await clickDocsToolbarBtn(locators, 'Italic');
+
+      await expect(prosemirror.locator('em')).toHaveText('italic');
+    });
+
+    await test.step('Select "strike" and click Strikethrough', async () => {
+      await selectWordInLine(page, lineText, 'strike');
+      await clickDocsToolbarBtn(locators, 'Strikethrough');
+
+      await expect(prosemirror.locator('s')).toHaveText('strike');
+    });
+
+    await test.step('Markdown shows the bold, italic and strike markers', async () => {
+      const markdown = await getMarkdownSource(locators);
+
+      expect(markdown).toContain('**bold**');
+      expect(markdown).toMatch(/(\*italic\*|_italic_)/);
+      expect(markdown).toContain('~~strike~~');
+    });
   });
 });
