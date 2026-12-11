@@ -1,21 +1,25 @@
 import { useCallback } from 'react';
-import { useSelector } from 'react-redux';
-import { getKeyBindingDisplayTextByOS, getKeyBindingDisplayOS } from 'providers/Hotkeys/keyMappings';
+import { getKeyBindingDisplayOS } from 'providers/Hotkeys/keyMappings';
+import useKeybindingDisplayKeys from 'hooks/useKeybindingDisplayKeys';
 
 const MENU_SHORTCUT_SEPARATORS = { mac: ' ', windows: '+', linux: '+' };
 
 /**
  * Returns a function that maps an action ID (e.g. 'cloneItem') to its shortcut text for the current OS.
  * The text is '' while keybindings are disabled, so menus never show a shortcut that won't fire.
+ *
+ * Built on useKeybindingDisplayKeys, which owns the keybinding lookup; this hook only joins the keys.
+ * To render each key as its own keycap, use useKeybindingDisplayKeys directly.
  */
 function useKeybindingDisplayText() {
-  const userKeyBindings = useSelector((state) => state.app.preferences?.keyBindings);
-  const keybindingsEnabled = useSelector((state) => state.app.preferences?.keybindingsEnabled !== false);
+  const getKeybindingDisplayKeys = useKeybindingDisplayKeys();
   const os = getKeyBindingDisplayOS();
+  const separator = MENU_SHORTCUT_SEPARATORS[os];
 
-  return useCallback((action) => (
-    keybindingsEnabled ? getKeyBindingDisplayTextByOS(action, userKeyBindings, os, MENU_SHORTCUT_SEPARATORS[os]) : ''
-  ), [keybindingsEnabled, userKeyBindings, os]);
+  return useCallback(
+    (action) => getKeybindingDisplayKeys(action).join(separator),
+    [getKeybindingDisplayKeys, separator]
+  );
 }
 
 export default useKeybindingDisplayText;
