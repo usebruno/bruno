@@ -174,12 +174,12 @@ test.describe('AI Assist tab-bar placement', () => {
     await openCollectionSettings(page, collectionName);
 
     await test.step('Tests tab shows the AI Assist button', async () => {
-      await selectCollectionPaneTab(page, 'Tests');
+      await selectCollectionPaneTab(page, 'tests');
       await expect(locators.aiAssist.settingsTabBarTrigger('tests')).toBeVisible();
     });
 
     await test.step('Each Script sub-tab shows its own AI Assist button', async () => {
-      await selectCollectionPaneTab(page, 'Script');
+      await selectCollectionPaneTab(page, 'script');
       await selectCollectionScriptPaneTab(page, 'pre-request');
       await expect(locators.aiAssist.settingsTabBarTrigger('pre-request')).toBeVisible();
       await selectCollectionScriptPaneTab(page, 'post-response');
@@ -187,7 +187,7 @@ test.describe('AI Assist tab-bar placement', () => {
     });
 
     await test.step('Docs (Overview) shows the AI Assist button only in edit mode', async () => {
-      await selectCollectionPaneTab(page, 'Overview');
+      await selectCollectionPaneTab(page, 'overview');
       await expect(locators.aiAssist.trigger('docs')).toHaveCount(0);
 
       await locators.docs.editToggle().click();
