@@ -192,7 +192,28 @@ const resolveEnvironmentFilePath = (collectionPathname, environmentName, format)
   return envFilePath;
 };
 
+// Handlers that create files or folders report the created path to the collection watcher,
+// so the sidebar updates right away even when polling a network drive lags (see notifyPathAdded)
+const CREATED_PATH_FROM_RESULT = {
+  'renderer:new-request': (result) => result?.pathname,
+  'renderer:new-folder': (result) => result?.pathname,
+  'renderer:clone-folder': (result) => result?.pathname,
+  'renderer:rename-item-filename': (result) => (typeof result === 'string' ? result : null),
+  'renderer:move-item': (result) => result?.newPathname
+};
+
+const notifyCreatedPath = (watcher, channel, handler) => async (event, ...args) => {
+  const result = await handler(event, ...args);
+  const createdPath = CREATED_PATH_FROM_RESULT[channel]?.(result);
+  if (createdPath) {
+    watcher?.notifyPathAdded?.(createdPath);
+  }
+  return result;
+};
+
 const registerRendererEventHandlers = (mainWindow, watcher) => {
+  const handleCreateIpc = (channel, handler) => ipcMain.handle(channel, notifyCreatedPath(watcher, channel, handler));
+
   // create collection
   ipcMain.handle(
     'renderer:create-collection',
@@ -552,7 +573,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // new request
-  ipcMain.handle('renderer:new-request', async (event, pathname, request) => {
+  handleCreateIpc('renderer:new-request', async (event, pathname, request) => {
     try {
       const collectionPath = findCollectionPathByItemPath(pathname);
       if (!collectionPath) {
@@ -795,6 +816,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       const content = await stringifyEnvironment(environment, { format });
 
       await writeFile(envFilePath, content);
+      watcher?.notifyPathAdded?.(envFilePath);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -1160,7 +1182,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // rename item
-  ipcMain.handle('renderer:rename-item-filename', async (event, { oldPath, newPath, newName, newFilename, collectionPathname }) => {
+  handleCreateIpc('renderer:rename-item-filename', async (event, { oldPath, newPath, newName, newFilename, collectionPathname }) => {
     const tempDir = path.join(os.tmpdir(), `temp-folder-${Date.now()}`);
     const isWindowsOSAndNotWSLPathAndItemHasSubDirectories = isDirectory(oldPath) && isWindowsOS() && !isWSLPath(oldPath) && hasSubDirectories(oldPath);
     try {
@@ -1265,7 +1287,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // new folder
-  ipcMain.handle('renderer:new-folder', async (event, { pathname, folderData, format }) => {
+  handleCreateIpc('renderer:new-folder', async (event, { pathname, folderData, format }) => {
     const resolvedFolderName = sanitizeName(path.basename(pathname));
     try {
       validatePathIsInsideCollection(pathname);
@@ -1634,7 +1656,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     };
   });
 
-  ipcMain.handle('renderer:clone-folder', async (event, itemFolder, collectionPath, collectionPathname) => {
+  handleCreateIpc('renderer:clone-folder', async (event, itemFolder, collectionPath, collectionPathname) => {
     try {
       validatePathIsInsideCollection(collectionPath);
 
@@ -1786,7 +1808,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  ipcMain.handle('renderer:move-item', async (event, { targetDirname, sourcePathname }) => {
+  handleCreateIpc('renderer:move-item', async (event, { targetDirname, sourcePathname }) => {
     validatePathIsInsideCollection(sourcePathname);
     validatePathIsInsideCollection(targetDirname);
 
@@ -2432,7 +2454,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         || (filesCount > MAX_COLLECTION_FILES_COUNT)
         || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
 
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
+    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, null, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
 
     // Add watcher for transient directory
     watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
@@ -2493,7 +2515,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           || (filesCount > MAX_COLLECTION_FILES_COUNT)
           || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
 
-      watcher.addWatcher(mainWindow, collectionPath, collectionUid, brunoConfig, false, shouldLoadCollectionAsync);
+      watcher.addWatcher(mainWindow, collectionPath, collectionUid, brunoConfig, null, shouldLoadCollectionAsync);
 
       return { success: true };
     } catch (error) {

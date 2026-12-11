@@ -30,10 +30,12 @@ const dotEnvWatcher = require('./dotenv-watcher');
 const { checkpoint } = require('../utils/benchmark');
 const parseQueue = require('../services/mount/parse-queue');
 const { stageParsedToSearchIndex, removeFromSearchIndexPath } = require('../services/search-index/watcher-stage');
+const { POLLING_MODE, getPollingOptions, addPollingFallback } = require('../utils/watcher');
+
+// Polling mode each watcher was forced into (if any)
+const pollingModeByWatcher = new WeakMap();
 
 const MAX_FILE_SIZE = 2.5 * 1024 * 1024;
-const WSL_POLLING_INTERVAL_MS = 2000;
-const DEFAULT_POLLING_INTERVAL_MS = 100;
 
 const environmentSecretsStore = new EnvironmentSecretsStore();
 
@@ -870,7 +872,7 @@ class CollectionWatcher {
     delete this.prioritizedPathnames[collectionUid];
   }
 
-  addWatcher(win, watchPath, collectionUid, brunoConfig, forcePolling = false, useWorkerThread, options = {}) {
+  addWatcher(win, watchPath, collectionUid, brunoConfig, pollingMode = null, useWorkerThread, options = {}) {
     const existingWatcher = this.watchers[watchPath];
     if (existingWatcher) {
       existingWatcher.close();
@@ -896,10 +898,11 @@ class CollectionWatcher {
     // Keep in sync with `ALWAYS_IGNORED` in bruno-app's useCollectionsSearch hook.
     const defaultIgnores = ['node_modules', '.git'];
 
+    const pollingOptions = getPollingOptions(watchPath, pollingMode);
+
     const watcher = chokidar.watch(watchPath, {
       ignoreInitial,
-      usePolling: isWSLPath(watchPath) || forcePolling ? true : false,
-      interval: isWSLPath(watchPath) ? WSL_POLLING_INTERVAL_MS : DEFAULT_POLLING_INTERVAL_MS,
+      ...pollingOptions,
       ignored: (filepath) => {
         const normalizedPath = normalizeAndResolvePath(filepath);
         const relativePath = path.relative(watchPath, normalizedPath);
@@ -944,47 +947,66 @@ class CollectionWatcher {
       disableGlobbing: true
     });
 
-    let startedNewWatcher = false;
     watcher
       .on('ready', () => onWatcherSetupComplete(win, watchPath, collectionUid, this, workspacePathname))
       .on('add', (pathname) => add(win, pathname, collectionUid, watchPath, useWorkerThread, this))
       .on('addDir', (pathname) => addDirectory(win, pathname, collectionUid, watchPath))
       .on('change', (pathname) => change(win, pathname, collectionUid, watchPath))
       .on('unlink', (pathname) => unlink(win, pathname, collectionUid, watchPath))
-      .on('unlinkDir', (pathname) => unlinkDir(win, pathname, collectionUid, watchPath))
-      .on('error', (error) => {
-        // `EMFILE` is an error code thrown when too many files are watched at the same time see: https://github.com/usebruno/bruno/issues/627
-        // `ENOSPC` stands for "Error No space" but is also thrown if the file watcher limit is reached.
-        // `UNKNOWN` is thrown by chokidar on network drives (e.g. SMB shares) where native watching is unsupported.
-        // To prevent loops `!forcePolling` is checked.
-        if ((error.code === 'ENOSPC' || error.code === 'EMFILE' || error.code === 'UNKNOWN') && !startedNewWatcher && !forcePolling) {
-          // This callback is called for every file the watcher is trying to watch. To prevent a spam of messages and
-          // Multiple watcher being started `startedNewWatcher` is set to prevent this.
-          startedNewWatcher = true;
-          watcher.close();
-          const isNetworkShareError = error.code === 'UNKNOWN';
-          console.error(
-            `\nCould not start watcher for ${watchPath}:`,
-            isNetworkShareError
-              ? 'Native file watching is not supported on this path (likely a network share).'
-              : 'ENOSPC: System limit for number of file watchers reached!',
-            'Trying again with polling, this will be slower!\n',
-            isNetworkShareError
-              ? 'This is expected behavior on network drives (e.g. SMB shares).'
-              : 'Update your system config to allow more concurrently watched files with:',
-            isNetworkShareError
-              ? ''
-              : '"echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p"'
-          );
-          this.addWatcher(win, watchPath, collectionUid, brunoConfig, true, useWorkerThread, options);
-        } else {
-          console.error(`An error occurred in the watcher for: ${watchPath}`, error);
-        }
-      });
+      .on('unlinkDir', (pathname) => unlinkDir(win, pathname, collectionUid, watchPath));
+
+    addPollingFallback(watcher, {
+      watchPath,
+      isPolling: pollingOptions.usePolling,
+      restart: (fallbackMode) => this.addWatcher(win, watchPath, collectionUid, brunoConfig, fallbackMode, useWorkerThread, options)
+    });
 
     this.watchers[watchPath] = watcher;
+    pollingModeByWatcher.set(watcher, pollingMode);
 
     dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid);
+  }
+
+  // Most specific watched collection folder containing pathname
+  _findWatchPathFor(pathname) {
+    let best = null;
+    for (const watchPath of Object.keys(this.watchers)) {
+      if (!this.watchers[watchPath]) continue;
+      const relative = path.relative(watchPath, pathname);
+      const isInside = relative && !relative.startsWith('..') && !path.isAbsolute(relative);
+      if (isInside && (!best || watchPath.length > best.length)) {
+        best = watchPath;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Report a path Bruno just created to its watcher, without waiting for polling to notice it.
+   * On network drives Windows can serve a stale folder timestamp for over a minute, so polling misses new files.
+   * chokidar skips paths it already tracks, so nothing is reported twice.
+   */
+  notifyPathAdded(pathname) {
+    if (!pathname) return;
+
+    const watchPath = this._findWatchPathFor(pathname);
+    const watcher = watchPath ? this.watchers[watchPath] : null;
+    // Only network drives, i.e. watchers that fell back to remote polling
+    if (!watcher || watcher.closed || pollingModeByWatcher.get(watcher) !== POLLING_MODE.REMOTE) return;
+
+    let stats;
+    try {
+      stats = fs.statSync(pathname);
+    } catch (err) {
+      return;
+    }
+
+    // chokidar treats add() as an initial add, so with ignoreInitial it tracks the path silently: emit it ourselves
+    const reportedByChokidar = !watcher.options?.ignoreInitial;
+    watcher.add(pathname);
+    if (!reportedByChokidar) {
+      watcher.emit(stats.isDirectory() ? 'addDir' : 'add', pathname, stats);
+    }
   }
 
   hasWatcher(watchPath) {
