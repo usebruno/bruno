@@ -9,14 +9,15 @@ const DEFAULT_AGING_MS = 1000;
 const priorityOf = (task) => task.options?.metadata?.priority ?? JobPriority.mount;
 
 /**
- * workerpool custom queueStrategy — lower metadata.priority runs first, with aging so
- * mount work is not starved; `remove` supports search cancel / reprioritize.
+ * workerpool queueStrategy: lowest metadata.priority first, aged so mount work is not starved.
+ * Aging lowers every waiting entry's score at the same rate, so order is fixed at push time by
+ * key = priority + enqueuedAt / agingMs, which lets a min-heap serve pop without rescoring.
  * @see https://github.com/josdejong/workerpool/blob/master/examples/priorityQueue.js
  */
 class PriorityQueue {
   #now;
   #agingMs;
-  #entries = [];
+  #heap = [];
   #sequence = 0;
 
   constructor({ now = Date.now, agingMs = DEFAULT_AGING_MS } = {}) {
@@ -24,55 +25,81 @@ class PriorityQueue {
     this.#agingMs = agingMs;
   }
 
+  #before(a, b) {
+    return a.key !== b.key ? a.key < b.key : a.sequence < b.sequence;
+  }
+
+  #siftUp(index) {
+    const heap = this.#heap;
+    const entry = heap[index];
+    while (index > 0) {
+      const parent = (index - 1) >> 1;
+      if (!this.#before(entry, heap[parent])) break;
+      heap[index] = heap[parent];
+      index = parent;
+    }
+    heap[index] = entry;
+  }
+
+  #siftDown(index) {
+    const heap = this.#heap;
+    const entry = heap[index];
+    const half = heap.length >> 1;
+    while (index < half) {
+      let child = 2 * index + 1;
+      if (child + 1 < heap.length && this.#before(heap[child + 1], heap[child])) child += 1;
+      if (!this.#before(heap[child], entry)) break;
+      heap[index] = heap[child];
+      index = child;
+    }
+    heap[index] = entry;
+  }
+
   push(task) {
-    this.#entries.push({
+    const enqueuedAt = this.#now();
+    this.#heap.push({
       task,
-      enqueuedAt: this.#now(),
+      key: priorityOf(task) + enqueuedAt / this.#agingMs,
       sequence: this.#sequence++
     });
+    this.#siftUp(this.#heap.length - 1);
   }
 
   pop() {
-    if (!this.#entries.length) return undefined;
+    const heap = this.#heap;
+    if (!heap.length) return undefined;
 
-    const now = this.#now();
-    let bestIndex = 0;
-    let bestScore = Infinity;
-
-    for (let index = 0; index < this.#entries.length; index += 1) {
-      const entry = this.#entries[index];
-      const priority = priorityOf(entry.task);
-      const effective = priority - (now - entry.enqueuedAt) / this.#agingMs;
-      const score = effective * 1e6 + entry.sequence;
-      if (score < bestScore) {
-        bestScore = score;
-        bestIndex = index;
-      }
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      this.#siftDown(0);
     }
-
-    const [entry] = this.#entries.splice(bestIndex, 1);
-    return entry.task;
+    return top.task;
   }
 
   size() {
-    return this.#entries.length;
+    return this.#heap.length;
   }
 
   contains(task) {
-    return this.#entries.some((entry) => entry.task === task);
+    return this.#heap.some((entry) => entry.task === task);
   }
 
   clear() {
-    this.#entries.length = 0;
+    this.#heap.length = 0;
   }
 
   remove(predicate) {
     const removed = [];
     const kept = [];
-    for (const entry of this.#entries) {
+    for (const entry of this.#heap) {
       (predicate(entry.task) ? removed : kept).push(entry);
     }
-    this.#entries = kept;
+    if (!removed.length) return [];
+    // filtering broke heap order
+    this.#heap = kept;
+    for (let index = (kept.length >> 1) - 1; index >= 0; index -= 1) this.#siftDown(index);
     return removed.map((entry) => entry.task);
   }
 }

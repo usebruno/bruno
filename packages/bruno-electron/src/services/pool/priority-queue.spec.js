@@ -90,3 +90,26 @@ describe('PriorityQueue', () => {
     expect(queue.pop().name).toBe('mount');
   });
 });
+
+describe('PriorityQueue at scale', () => {
+  it('drains a large queue in priority then FIFO order', () => {
+    const queue = new PriorityQueue({ now: clock().now });
+    const total = 2000;
+    for (let i = 0; i < total; i += 1) queue.push(task(i % 3 === 0 ? JobPriority.index : JobPriority.mount, String(i)));
+
+    const order = [];
+    while (queue.size()) order.push(Number(queue.pop().name));
+
+    const indexCount = Math.ceil(total / 3);
+    const byNumber = (a, b) => a - b;
+    expect(order.slice(0, indexCount)).toEqual(order.filter((n) => n % 3 === 0).sort(byNumber));
+    expect(order.slice(indexCount)).toEqual(order.filter((n) => n % 3 !== 0).sort(byNumber));
+  });
+
+  it('keeps heap order after remove', () => {
+    const queue = new PriorityQueue();
+    ['a', 'b', 'c', 'd', 'e'].forEach((name) => queue.push(task(JobPriority.mount, name)));
+    queue.remove((t) => t.name === 'b' || t.name === 'd');
+    expect([queue.pop().name, queue.pop().name, queue.pop().name]).toEqual(['a', 'c', 'e']);
+  });
+});

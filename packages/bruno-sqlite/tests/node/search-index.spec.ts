@@ -43,9 +43,24 @@ describe('search_index statements', () => {
     upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'newer.bru', request_name: 'Newer', mtime: 200n });
     const stale = upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'newer.bru', request_name: 'Stale', mtime: 100n });
 
-    const rows = statements.execute('search_index_rows_for_collection', { collection_path: collectionPath }) as Array<{ requestName: string }>;
+    const rows = statements.execute('search_index_rows_for_paths', { collection_path: collectionPath, paths: JSON.stringify(['newer.bru']) }) as Array<{ requestName: string }>;
     expect(stale.changes).toBe(0);
     expect(rows[0].requestName).toBe('Newer');
+  });
+
+  it('reads only the requested request and folder rows', () => {
+    const collectionPath = '/collections/demo';
+    upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'a.bru' });
+    upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'b.bru' });
+    upsertRequest({ collection_path: '/collections/other', collection_name: 'Other', request_path: 'a.bru' });
+    statements.execute('search_index_name_folder', {
+      collection_path: collectionPath, folder_path: 'f', folder_name: 'F', collection_name: 'Demo', seq: 1, source_path: 'f/folder.bru', mtime: 1n, hash: 'hf'
+    });
+
+    const rows = statements.execute('search_index_rows_for_paths', { collection_path: collectionPath, paths: JSON.stringify(['a.bru', 'f', 'missing.bru']) }) as Array<{ requestPath: string }>;
+    const folders = statements.execute('search_index_folders_for_paths', { collection_path: collectionPath, paths: JSON.stringify(['f', 'a.bru']) }) as Array<{ folderPath: string }>;
+    expect(rows.map((row) => row.requestPath)).toEqual(['a.bru']);
+    expect(folders.map((row) => row.folderPath)).toEqual(['f']);
   });
 
   // The count must equal the sidebar rows shown for request name/url and folder name matches
