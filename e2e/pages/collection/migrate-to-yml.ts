@@ -5,6 +5,7 @@ import {
   test
 } from '../../playwright';
 import { buildSidebarLocators } from '../sidebar/collection-tree';
+import { buildTitleBarLocators } from '../app-shell/title-bar';
 
 /**
  * Migrate-to-yml UI: the "Convert to YML" entry points, the app-level migration
@@ -36,6 +37,8 @@ export const buildMigrateToYmlLocators = (page: Page) => {
     draftsTitle: () => draftsStep().getByTestId('migration-drafts-title'),
     draftsSummary: () => draftsStep().getByTestId('migration-drafts-summary'),
     draftsItems: () => draftsStep().getByTestId('migration-drafts-item'),
+    draftsGoToTab: (itemText: string) =>
+      draftsStep().getByTestId('migration-drafts-item').filter({ hasText: itemText }).getByTestId('migration-drafts-go-to-tab'),
     draftsSaveAll: () => page.getByTestId('migration-drafts-save-all'),
     draftsDiscardAll: () => page.getByTestId('migration-drafts-discard-all'),
     draftsBack: () => page.getByTestId('migration-drafts-back'),
@@ -116,6 +119,19 @@ export const discardAllDraftsAndMigrate = async (page: Page) => {
 };
 
 /**
+ * Clicks a drafts-step row's "Inspect tab" button, which only shows while the row is hovered.
+ * A hover that lands while the modal is still sliding in ends up off the row once it settles,
+ * so the hover and click are retried together.
+ */
+export const inspectDraftTab = async (page: Page, itemText: string) => {
+  const locators = buildMigrateToYmlLocators(page);
+  await expect(async () => {
+    await locators.draftsItems().filter({ hasText: itemText }).hover();
+    await locators.draftsGoToTab(itemText).click({ timeout: 1000 });
+  }).toPass({ timeout: 5000 });
+};
+
+/**
  * Return to the migrate confirmation view from the drafts step.
  */
 export const returnFromDraftsStep = async (page: Page) => {
@@ -134,5 +150,44 @@ export const cancelMigrationFromDraftsStep = async (page: Page) => {
     await returnFromDraftsStep(page);
     await locators.cancelMigrationButton().click();
     await locators.modal().waitFor({ state: 'hidden' });
+  });
+};
+
+/**
+ * Bulk "Convert collections to YML" flow: the banner with the
+ * "Convert to YML" button on the workspace overview and the modal it opens
+ */
+export const buildBulkMigrateToYmlLocators = (page: Page) => {
+  const modal = () => page.getByTestId('bulk-migrate-to-yml-modal');
+  const row = (collectionName: string) =>
+    modal().locator(`[data-testid="bulk-migrate-row"][data-collection-name=${JSON.stringify(collectionName)}]`);
+
+  return {
+    banner: () => page.getByTestId('workspace-bru-format-banner'),
+    openButton: () => page.getByTestId('workspace-convert-to-yml-button'),
+    modal,
+    modalTitle: () => modal().getByTestId('modal-title'),
+    row,
+    rows: () => modal().getByTestId('bulk-migrate-row'),
+    rowCheckbox: (collectionName: string) => row(collectionName).getByTestId('bulk-migrate-row-checkbox'),
+    rowError: (collectionName: string) => row(collectionName).getByTestId('bulk-migrate-row-error'),
+    selectAll: () => modal().getByTestId('bulk-migrate-select-all'),
+    ymlCount: () => modal().getByTestId('bulk-migrate-yml-count'),
+    submitButton: () => page.getByTestId('bulk-migrate-to-yml-modal-submit-btn'),
+    summary: () => modal().getByTestId('bulk-migrate-summary'),
+    failureHint: () => modal().getByTestId('bulk-migrate-failure-hint'),
+    retryButton: () => page.getByTestId('bulk-migrate-retry')
+  };
+};
+
+/**
+ * Opens the bulk convert modal from the workspace overview banner.
+ */
+export const openBulkMigrateToYmlModal = async (page: Page) => {
+  await test.step('Open the bulk convert modal from the workspace overview', async () => {
+    const locators = buildBulkMigrateToYmlLocators(page);
+    await buildTitleBarLocators(page).homeButton().click();
+    await locators.openButton().click();
+    await locators.modal().waitFor({ state: 'visible' });
   });
 };

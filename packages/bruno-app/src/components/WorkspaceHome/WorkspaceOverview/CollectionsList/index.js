@@ -350,6 +350,9 @@ const CollectionsList = ({ workspace }) => {
                     <IconBox size={18} strokeWidth={1.5} />
                   </div>
                   <div className="collection-name">{collection.name}</div>
+                  {collection.format === 'bru' && (
+                    <StatusBadge status="muted" size="xs">BRU</StatusBadge>
+                  )}
                   {!isDefaultWorkspace && collection.isGitBacked && (
                     <StatusBadge
                       status="info"

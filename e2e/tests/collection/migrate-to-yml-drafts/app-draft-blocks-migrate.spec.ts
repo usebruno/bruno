@@ -62,7 +62,7 @@ test.describe('Migrate to YML — unsaved collection app', () => {
       await expect(migrate.draftsStep()).toBeVisible();
       await expect(migrate.draftsTitle()).toHaveText('Hold on..');
       await expect(migrate.draftsSummary()).toHaveText('You have unsaved changes in 1 item. Save or discard them before migrating.');
-      await expect(migrate.draftsItems()).toHaveText([`• App: ${APP_NAME}`]);
+      await expect(migrate.draftsItems()).toHaveText([`App: ${APP_NAME}`]);
 
       await expect(migrate.draftsDiscardAll()).toBeVisible();
       await expect(migrate.draftsDiscardAll()).toBeEnabled();

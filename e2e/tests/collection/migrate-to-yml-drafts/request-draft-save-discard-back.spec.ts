@@ -7,6 +7,7 @@ import {
   createCollection,
   createRequest,
   fillRequestUrl,
+  inspectDraftTab,
   openMigrateToYmlModalFromOverview,
   openMigrateDraftsStep,
   saveAllDraftsAndMigrate,
@@ -115,6 +116,31 @@ test.describe('Migrate to YML — request draft happy paths', () => {
       const bru = fs.readFileSync(path.join(collectionDir, 'req.bru'), 'utf8');
       expect(bru).toContain(SAVED_URL);
       expect(bru).not.toContain(EDITED_SUFFIX);
+    });
+  });
+
+  test('Inspect tab closes the migrate modal and focuses the unsaved request', async ({ page, createTmpDir }) => {
+    const loc = buildCommonLocators(page);
+    const migrate = loc.migrateToYml;
+    const parentDir = await createTmpDir('migrate-drafts-req-inspect');
+    const collectionName = 'migrate-drafts-req-inspect';
+
+    await createCollection(page, collectionName, parentDir, 'bru');
+    await createRequest(page, 'req', collectionName, { method: 'GET', url: SAVED_URL });
+    await loc.sidebar.request('req').click();
+    await fillRequestUrl(page, EDITED_SUFFIX);
+    await expect(loc.tabs.tabDraftIndicator(loc.tabs.activeRequestTab())).toBeVisible();
+
+    // Opening the modal from the overview makes Collection Settings the active tab.
+    await openMigrateToYmlModalFromOverview(page, collectionName);
+    await openMigrateDraftsStep(page);
+
+    await test.step('Inspect tab on the request row closes the modal and focuses its tab', async () => {
+      await inspectDraftTab(page, 'Request: req');
+      await expect(migrate.draftsStep()).toBeHidden();
+      await expect(migrate.modal()).toBeHidden();
+      await expect(loc.tabs.activeRequestTabLabel()).toContainText('req');
+      await expect(loc.tabs.tabDraftIndicator(loc.tabs.activeRequestTab())).toBeVisible();
     });
   });
 });
