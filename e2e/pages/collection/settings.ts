@@ -203,6 +203,16 @@ export const focusCollectionSettingsTab = async (page: Page, { timeout = 10000 }
   });
 };
 
+export const closeCollectionSettingsTab = async (page: Page) => {
+  await test.step('Close the collection settings tab', async () => {
+    const locators = buildLocators(page);
+    const tab = locators.tabs.collectionSettingsTab();
+    await tab.hover();
+    await locators.tabs.closeTabIcon(tab).click();
+    await expect(tab).toHaveCount(0);
+  });
+};
+
 /**
  * Add a script to a collection's Settings → Script tab.
  * @param page - The page object

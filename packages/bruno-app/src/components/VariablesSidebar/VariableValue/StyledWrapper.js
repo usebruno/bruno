@@ -45,6 +45,11 @@ const StyledWrapper = styled.div`
       font-family: ${MONO} !important;
     }
 
+    // overrides MultiLineEditor's read-only not-allowed cursor, which is also !important
+    .read-only .CodeMirror .CodeMirror-lines {
+      cursor: text !important;
+    }
+
     &.is-multiline {
       max-height: ${OBJECT_CELL_MAX_HEIGHT};
 

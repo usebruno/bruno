@@ -11,7 +11,7 @@ type SavedRequest = {
  * Returns undefined when the file can't be read or parsed yet: the app rewrites the
  * request on save, so a read racing that write can see a partial file. Callers poll
  * on this value, and `expect.poll` fails outright on a thrown error instead of
- * retrying — see `readExportedJson` in tests/utils/helpers.ts for the JSON twin.
+ * retrying — see `readExportedJson` in e2e/utils/helpers.ts for the JSON twin.
  *
  * @param requestPath - Absolute path to the request's .yml file
  * @param varName - The variable name under `runtime.variables`
