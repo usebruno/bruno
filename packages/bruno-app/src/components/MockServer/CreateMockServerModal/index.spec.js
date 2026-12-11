@@ -182,6 +182,32 @@ describe('CreateMockServerModal validation', () => {
   });
 });
 
+describe('CreateMockServerModal delay validation', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useDispatch.mockReturnValue(jest.fn(() => Promise.resolve()));
+  });
+
+  const manualServer = { ...specServer, sourceType: 'manual', specPath: null };
+
+  it('shows the allowed range as helper text', () => {
+    renderModal({ editingInstance: manualServer });
+
+    expect(screen.getByText('Whole number of milliseconds, 0 to 20000.')).toBeInTheDocument();
+  });
+
+  it('refuses to save settings when the delay is above the maximum', async () => {
+    renderModal({ editingInstance: manualServer });
+
+    fireEvent.change(screen.getByTestId('mock-server-settings-delay-input'), { target: { value: '20001' } });
+    fireEvent.click(screen.getByTestId('modal-submit-btn'));
+
+    expect(await screen.findByText('Delay must be 20000 ms or less')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-server-settings-delay-input')).toHaveAttribute('aria-invalid', 'true');
+    expect(saveMockServerInstance).not.toHaveBeenCalled();
+  });
+});
+
 describe('CreateMockServerModal API spec validation', () => {
   const submitSpecServer = () => {
     renderModal();
