@@ -30,7 +30,8 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   cloneGitRepository: jest.fn(),
   fetchBranchesForRepositoryUrl: jest.fn(() => () => Promise.resolve({ branches: [], defaultBranch: '' })),
   findCollectionsInClonedRepository: jest.fn(),
-  openMultipleCollections: jest.fn()
+  openMultipleCollections: jest.fn(),
+  waitForCollectionInStore: jest.fn(() => Promise.resolve())
 }));
 
 const SOURCE_URL = 'https://gitlab.com/acme/api.git';
@@ -39,6 +40,7 @@ const createModalStore = (modal = {}) =>
   configureStore({
     reducer: {
       app: () => ({ gitVersion: '2.40.0', gitOperationProgress: {}, preferences: { general: { defaultLocation: '/home/user/collections' } } }),
+      collections: () => ({ collections: [] }),
       workspaces: () => ({ workspaces: [], activeWorkspaceUid: null }),
       openCollectionModal: openCollectionModalReducer,
       actionTypes: (state = [], action) => [...state, action.type]

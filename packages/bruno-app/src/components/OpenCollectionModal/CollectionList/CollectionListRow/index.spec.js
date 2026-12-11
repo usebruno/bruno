@@ -5,11 +5,10 @@ import CollectionListRow from './index';
 
 const PAYMENTS_COLLECTION = { name: 'payments-api', path: '/Users/sam/projects/payments-api' };
 
-const renderRow = ({ isOpen = false, isSelected = false } = {}) => {
+const renderRow = ({ isSelected = false } = {}) => {
   const handlers = {
     onToggle: jest.fn(),
     onOpen: jest.fn(),
-    onSwitch: jest.fn(),
     onMoveFocus: jest.fn()
   };
   render(
@@ -17,8 +16,7 @@ const renderRow = ({ isOpen = false, isSelected = false } = {}) => {
       <CollectionListRow
         collection={PAYMENTS_COLLECTION}
         homePath="/Users/sam"
-        meta="Opened 2 days ago"
-        isOpen={isOpen}
+        meta="2d ago"
         isSelected={isSelected}
         isSelecting={false}
         testIdPrefix="recents"
@@ -38,7 +36,7 @@ describe('CollectionListRow', () => {
 
     expect(screen.getByTestId('recents-row-name')).toHaveTextContent('payments-api');
     expect(screen.getByTestId('recents-row-path')).toHaveTextContent('~/projects');
-    expect(screen.getByTestId('recents-row-meta')).toHaveTextContent('Opened 2 days ago');
+    expect(screen.getByTestId('recents-row-meta')).toHaveTextContent('2d ago');
   });
 
   it('keeps the full path of the collection in the path tooltip', () => {
@@ -67,79 +65,51 @@ describe('CollectionListRow', () => {
     expect(isPlainClickAllowed).toBe(true);
   });
 
-  describe('for a collection that is not open', () => {
-    it('shows a checkbox that follows whether the row is ticked', () => {
-      renderRow({ isSelected: true });
+  it('shows a checkbox that follows whether the row is ticked', () => {
+    renderRow({ isSelected: true });
 
-      expect(selectCheckbox()).toBeChecked();
-    });
-
-    it('ticks the row when the row is clicked', () => {
-      const { onToggle } = renderRow();
-
-      fireEvent.click(row());
-
-      expect(onToggle).toHaveBeenCalledTimes(1);
-    });
-
-    it('ticks the row with Space on its checkbox', () => {
-      const { onToggle } = renderRow();
-
-      fireEvent.keyDown(selectCheckbox(), { key: ' ' });
-
-      expect(onToggle).toHaveBeenCalledTimes(1);
-    });
-
-    it('opens the collection with Enter on its checkbox', () => {
-      const { onOpen, onToggle } = renderRow();
-
-      fireEvent.keyDown(selectCheckbox(), { key: 'Enter' });
-
-      expect(onOpen).toHaveBeenCalledTimes(1);
-      expect(onToggle).not.toHaveBeenCalled();
-    });
-
-    it('opens the collection from its Open button without ticking the row', () => {
-      const { onOpen, onToggle } = renderRow();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Open payments-api' }));
-
-      expect(onOpen).toHaveBeenCalledTimes(1);
-      expect(onToggle).not.toHaveBeenCalled();
-    });
-
-    it('does not tick the row when Space is pressed on its Open button', () => {
-      const { onToggle } = renderRow();
-
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Open payments-api' }), { key: ' ' });
-
-      expect(onToggle).not.toHaveBeenCalled();
-    });
+    expect(selectCheckbox()).toBeChecked();
   });
 
-  describe('for a collection that is already open', () => {
-    it('shows no checkbox', () => {
-      renderRow({ isOpen: true });
+  it('ticks the row when the row is clicked', () => {
+    const { onToggle } = renderRow();
 
-      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    });
+    fireEvent.click(row());
 
-    it('switches to the collection from its Switch button', () => {
-      const { onSwitch, onOpen } = renderRow({ isOpen: true });
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Switch to payments-api' }));
+  it('ticks the row with Space on its checkbox', () => {
+    const { onToggle } = renderRow();
 
-      expect(onSwitch).toHaveBeenCalledTimes(1);
-      expect(onOpen).not.toHaveBeenCalled();
-    });
+    fireEvent.keyDown(selectCheckbox(), { key: ' ' });
 
-    it('does nothing when the row is clicked', () => {
-      const { onToggle, onSwitch } = renderRow({ isOpen: true });
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
 
-      fireEvent.click(row());
+  it('opens the collection with Enter on its checkbox', () => {
+    const { onOpen, onToggle } = renderRow();
 
-      expect(onToggle).not.toHaveBeenCalled();
-      expect(onSwitch).not.toHaveBeenCalled();
-    });
+    fireEvent.keyDown(selectCheckbox(), { key: 'Enter' });
+
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('opens the collection from its Open button without ticking the row', () => {
+    const { onOpen, onToggle } = renderRow();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open payments-api' }));
+
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('does not tick the row when Space is pressed on its Open button', () => {
+    const { onToggle } = renderRow();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Open payments-api' }), { key: ' ' });
+
+    expect(onToggle).not.toHaveBeenCalled();
   });
 });

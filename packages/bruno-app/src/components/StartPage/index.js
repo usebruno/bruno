@@ -113,7 +113,7 @@ const StartPage = ({ workspace }) => {
     {
       id: 'open-or-import',
       icon: IconFolder,
-      label: 'Open or import collection',
+      label: 'Open or Import collection',
       menu: [
         { id: 'open', icon: IconFolder, label: 'Open collection folder', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)) },
         { id: 'import', icon: IconDownload, label: 'Import collection', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT)) }
