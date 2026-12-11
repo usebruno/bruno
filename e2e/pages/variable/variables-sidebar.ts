@@ -1,7 +1,10 @@
 import { Page, expect, test } from '../../playwright';
+import { buildDataTypeSelectorLocators } from '../shared-ui/data-type-selector';
+import { dragTableColumnDivider } from '../shared-ui/table';
 
 type VariablesView = 'used' | 'all';
 type RowAction = 'copy' | 'clear' | 'secret-toggle' | 'object-expand';
+type TableColumn = 'name' | 'value';
 type ValueTokenType = 'string' | 'number' | 'boolean' | 'property' | 'variable';
 
 const VALUE_TOKEN_CLASSES: Record<ValueTokenType, string> = {
@@ -53,6 +56,9 @@ export const buildVariablesSidebarLocators = (page: Page) => {
     defineEditor: (name: string) => row('undefined', name).getByTestId('variables-sidebar-define-editor'),
     defineScopeTrigger: (name: string) => row('undefined', name).getByTestId('variables-sidebar-add-to'),
     defineScopeOption: (scopeType: string) => page.getByTestId(`variables-sidebar-add-to-${scopeType}`),
+    columnHeader: (sectionKey: string, column: TableColumn) => table(sectionKey).getByTestId(`column-header-${column}`),
+    columnResizeHandle: (sectionKey: string, column: TableColumn) =>
+      table(sectionKey).getByTestId(`variables-sidebar-${sectionKey}-table-resize-handle-${column}`),
     viewTab: (view: VariablesView) => sidebar().getByTestId(`responsive-tab-${view}`),
     scroller: (view: VariablesView) => sidebar().getByTestId(`variables-sidebar-${view}`)
   };
@@ -141,6 +147,17 @@ export const chooseDefineScope = async (page: Page, name: string, scopeType: str
     const locators = buildVariablesSidebarLocators(page);
     await locators.defineScopeTrigger(name).click();
     await locators.defineScopeOption(scopeType).click();
+  });
+};
+
+export const chooseDefineDataType = async (page: Page, name: string, dataType: string) => {
+  await test.step(`Choose "${dataType}" as the type to define "${name}" with`, async () => {
+    const editor = buildVariablesSidebarLocators(page).defineEditor(name);
+    const dataTypeSelector = buildDataTypeSelectorLocators(page);
+    await editor.locator('.CodeMirror').hover();
+    await dataTypeSelector.trigger(editor).click();
+    await dataTypeSelector.menuItem(dataType).click();
+    await editor.locator(`[data-selected-type="${dataType}"]`).waitFor();
   });
 };
 
@@ -251,3 +268,14 @@ export const clearVariablesSidebarPreferences = async (page: Page) => {
       .forEach((key) => localStorage.removeItem(key));
   });
 };
+
+export const dragVariablesColumnDivider = async (page: Page, sectionKey: string, deltaX: number) => {
+  await test.step(`Drag the Name column divider of the ${sectionKey} table by ${deltaX}px`, async () => {
+    await dragTableColumnDivider(page, buildVariablesSidebarLocators(page).columnResizeHandle(sectionKey, 'name'), deltaX);
+  });
+};
+
+export const readVariablesColumnWidth = (page: Page, sectionKey: string, column: TableColumn): Promise<number> =>
+  buildVariablesSidebarLocators(page)
+    .columnHeader(sectionKey, column)
+    .evaluate((element) => Math.round(element.getBoundingClientRect().width));

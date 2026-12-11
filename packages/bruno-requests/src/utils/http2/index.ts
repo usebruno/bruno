@@ -1,7 +1,7 @@
 export { establishTlsConnection, buildTlsConnectOptions, pickTlsFields, wrapLookup, stripIpv6Brackets, ALPN_BY_MODE, TLS_FIELDS } from './tls-connect-options';
 export type { HttpVersionMode, BrunoTlsOptions, BuildTlsConnectOptionsParams, ConnectTlsParams, ConnectTlsResult } from './tls-connect-options';
 
-export { acquireSession, closeSession, closeAllSessions, getSessionCount, getSessionEntries, getSessionKey, hasLiveSession } from './session-pool';
+export { acquireSession, closeSessionByToken, closeAllSessions, getSessionCount, getSessionEntries, getSessionKey, hasLiveSession } from './session-pool';
 export type { AcquireSessionParams, AcquireResult, PooledSession, SessionState, TimelineEntry, CodedError } from './session-pool';
 
 export { buildHttp2RequestHeaders, CONNECTION_HEADERS } from './headers';

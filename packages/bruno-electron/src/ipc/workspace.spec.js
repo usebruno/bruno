@@ -32,7 +32,7 @@ jest.mock('./mount', () => ({
 }));
 
 jest.mock('../app/recent-collections', () => ({
-  forgetRecentCollections: jest.fn()
+  removeRecentCollections: jest.fn()
 }));
 
 jest.mock('../utils/delete-workspace', () => ({
@@ -52,7 +52,7 @@ jest.mock('../services/request-exchange', () => ({
 }));
 
 const registerWorkspaceIpc = require('./workspace');
-const { forgetRecentCollections } = require('../app/recent-collections');
+const { removeRecentCollections } = require('../app/recent-collections');
 const { deleteWorkspaceFolder } = require('../utils/delete-workspace');
 const { singleRequestEntries } = require('../services/single-request-entries');
 const { requestExchanges } = require('../services/request-exchange');
@@ -124,14 +124,14 @@ describe('IPC workspace handlers', () => {
       await removeCollectionFromWorkspaceHandler({}, 'team-uid', workspacePath, ordersCollection, { deleteFiles: true });
 
       expect(fs.existsSync(ordersCollection)).toBe(false);
-      expect(forgetRecentCollections).toHaveBeenCalledWith([ordersCollection]);
+      expect(removeRecentCollections).toHaveBeenCalledWith([ordersCollection]);
     });
 
     it('keeps the Recents row of a collection it only removes from the workspace', async () => {
       await removeCollectionFromWorkspaceHandler({}, 'team-uid', workspacePath, ordersCollection);
 
       expect(fs.existsSync(ordersCollection)).toBe(true);
-      expect(forgetRecentCollections).not.toHaveBeenCalled();
+      expect(removeRecentCollections).not.toHaveBeenCalled();
     });
   });
 });
