@@ -61,7 +61,7 @@ Remember, these rules are here to make our codebase harmonious. If something doe
 
 ### E2E Tests
 
-When reviewing Electron-specific Playwright tests, treat `<project-root>/tests/**` as the canonical location for specs, typically matching `<project-root>/tests/**/*.spec.{ts,js}`. For broader Playwright workflow guidance, also refer to `docs/playwright-testing-guide.md`.
+When reviewing Electron-specific Playwright tests, treat `<project-root>/e2e/tests/**` as the canonical location for specs, typically matching `<project-root>/e2e/tests/**/*.spec.{ts,js}`. For broader Playwright workflow guidance, also refer to `docs/playwright-testing-guide.md`.
 
 Goal: rewrite or critique the tests so they are genuinely behavioural, maintainable, and safely parallelizable.
 
@@ -94,7 +94,7 @@ Rules:
    - Assert: verify observable behavioural outcome.
    - Cleanup: remove isolated resources.
 
-6. Centralise locators and actions in page modules under `tests/utils/page/*` — never inline raw selectors in a spec. See the **Best Practices** section of `docs/playwright-testing-guide.md` for the page-module pattern and `buildCommonLocators` usage.
+6. Centralise locators and actions in page modules under `e2e/pages/*` — never inline raw selectors in a spec. See the **Best Practices** section of `docs/playwright-testing-guide.md` for the page-module pattern and `buildCommonLocators` usage.
 
 For each test file:
 - Identify behavioural vs non-behavioural tests.

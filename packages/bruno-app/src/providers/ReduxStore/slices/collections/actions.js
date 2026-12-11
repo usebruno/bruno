@@ -4027,7 +4027,7 @@ export const reopenClosedTab = ({ collectionUid } = {}) => async (dispatch) => {
   await dispatch(ensureActiveTabInCurrentWorkspace());
 };
 
-const waitForCollectionInStore = (getState, collectionUid, { timeoutMs = 15000, intervalMs = 50 } = {}) => {
+export const waitForCollectionInStore = (getState, collectionUid, { timeoutMs = 15000, intervalMs = 50 } = {}) => {
   return new Promise((resolve, reject) => {
     const startedAt = Date.now();
     const check = () => {
