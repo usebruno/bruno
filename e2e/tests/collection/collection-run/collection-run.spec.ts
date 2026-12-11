@@ -224,4 +224,35 @@ test.describe('Collection runner', () => {
       await expect(runnerResults.itemPath('Second Skipped Ping')).toHaveCount(1);
     });
   });
+
+  test('should stop the run when a pre-request script calls bru.runner.stopExecution() and then throws', async ({ pageWithUserData: page }) => {
+    const stopCollectionName = 'stop-execution-run';
+    const { runnerResults } = buildCommonLocators(page);
+    const runner = buildRunnerLocators(page);
+    const runButton = runner.runCollectionButton();
+    const sidebar = buildSidebarLocators(page);
+    const menu = sidebar.rowMenu(stopCollectionName, 'collection');
+
+    await test.step(`Open run from the ${stopCollectionName} menu row item`, async () => {
+      await sidebar.collectionRow(stopCollectionName).hover();
+      await menu.trigger().click();
+      await menu.item('run').click();
+      await runner.configPanel().waitFor({ state: 'visible' });
+    });
+
+    await test.step('Verify the run button text', async () => {
+      await expect(runButton).toHaveText('Run 2 Requests');
+    });
+
+    await test.step('Run the collection and verify it stops after the failing request', async () => {
+      await runButton.click();
+      // Run Again appears only after the whole collection run finishes
+      await runner.runAgainButton().waitFor();
+
+      await expect(runner.allCount()).toHaveText('1');
+      await expect(runner.failedCount()).toHaveText('1');
+      await expect(runnerResults.itemPath('Validate Input')).toHaveCount(1);
+      await expect(runnerResults.itemPath('Follow Up Ping')).toHaveCount(0);
+    });
+  });
 });
