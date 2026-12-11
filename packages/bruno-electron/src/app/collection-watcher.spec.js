@@ -149,18 +149,30 @@ describe('CollectionWatcher', () => {
     expect(retryOptions.interval).toBe(POLLING_MODE.LOCAL.intervalMs);
   });
 
-  it('scans the collection again on a rebuild, even when it was opened from the cache (ignoreInitial)', () => {
+  it('keeps the caller\'s options on a rebuild (no rescan that could wipe drafts)', () => {
     const watchPath = path.join('tmp', 'collection');
     const win = { webContents: { send: jest.fn() } };
     const chokidar = require('chokidar');
 
     collectionWatcher.addWatcher(win, watchPath, 'collection-uid', {}, null, false, { ignoreInitial: true });
-    expect(chokidar.watch.mock.calls[0][1].ignoreInitial).toBe(true);
 
     watcherHandlers.error({ code: 'UNKNOWN' });
 
-    // files changed while no watcher was running must not stay stale
-    expect(chokidar.watch.mock.calls[1][1]).toMatchObject({ usePolling: true, ignoreInitial: false });
+    expect(chokidar.watch.mock.calls[1][1]).toMatchObject({ usePolling: true, ignoreInitial: true });
+  });
+
+  it('retries a local watch-limit error exactly as before (100 ms, no custom binary interval)', () => {
+    const watchPath = path.join('tmp', 'collection');
+    const win = { webContents: { send: jest.fn() } };
+    const chokidar = require('chokidar');
+
+    collectionWatcher.addWatcher(win, watchPath, 'collection-uid');
+
+    watcherHandlers.error({ code: 'EMFILE' });
+
+    const retryOptions = chokidar.watch.mock.calls[1][1];
+    expect(retryOptions).toMatchObject({ usePolling: true, interval: 100 });
+    expect(retryOptions).not.toHaveProperty('binaryInterval');
   });
 
   it('does not restart again once the polling watcher is the one erroring', () => {
@@ -191,8 +203,8 @@ describe('CollectionWatcher', () => {
       fs.rmSync(collectionDir, { recursive: true, force: true });
     });
 
-    it('hands a new file to the collection watcher, which reports it', () => {
-      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid');
+    it('hands a new file to a watcher that fell back to remote polling (network drive), which reports it', () => {
+      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid', {}, POLLING_MODE.REMOTE);
       const requestPath = path.join(collectionDir, 'folder', 'new-request.yml');
 
       collectionWatcher.notifyPathAdded(requestPath);
@@ -203,7 +215,7 @@ describe('CollectionWatcher', () => {
     });
 
     it('reports the path itself when the watcher skips initial files (collection opened from the cache)', () => {
-      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid', {}, null, false, { ignoreInitial: true });
+      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid', {}, POLLING_MODE.REMOTE, false, { ignoreInitial: true });
       const folderPath = path.join(collectionDir, 'folder');
       const requestPath = path.join(folderPath, 'new-request.yml');
 
@@ -215,8 +227,35 @@ describe('CollectionWatcher', () => {
       expect(mockWatcher.emit).toHaveBeenCalledWith('addDir', folderPath, expect.anything());
     });
 
+    it.each([
+      ['native watching (local disk)', null],
+      ['a local disk that ran out of watch handles', POLLING_MODE.LOCAL]
+    ])('leaves %s alone', (_label, pollingMode) => {
+      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid', {}, pollingMode);
+
+      collectionWatcher.notifyPathAdded(path.join(collectionDir, 'folder', 'new-request.yml'));
+
+      expect(mockWatcher.add).not.toHaveBeenCalled();
+      expect(mockWatcher.emit).not.toHaveBeenCalled();
+    });
+
+    it('leaves WSL paths alone: they poll by design, not because native watching failed', () => {
+      const { isWSLPath } = require('../utils/filesystem');
+      isWSLPath.mockReturnValue(true);
+      try {
+        collectionWatcher.addWatcher(win, collectionDir, 'collection-uid');
+
+        collectionWatcher.notifyPathAdded(path.join(collectionDir, 'folder', 'new-request.yml'));
+
+        expect(mockWatcher.options.usePolling).toBe(true);
+        expect(mockWatcher.add).not.toHaveBeenCalled();
+      } finally {
+        isWSLPath.mockReturnValue(false);
+      }
+    });
+
     it('does nothing for a path outside every collection, or one that is not on disk', () => {
-      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid');
+      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid', {}, POLLING_MODE.REMOTE);
 
       collectionWatcher.notifyPathAdded(path.join(os.tmpdir(), 'somewhere-else', 'request.yml'));
       collectionWatcher.notifyPathAdded(path.join(collectionDir, 'folder', 'missing.yml'));

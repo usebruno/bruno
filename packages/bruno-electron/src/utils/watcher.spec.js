@@ -68,11 +68,11 @@ describe('watcher utils', () => {
   });
 
   describe('getPollingOptions', () => {
-    it('watches natively on an ordinary local path, leaving the intervals to chokidar', () => {
-      expect(getPollingOptions('/home/user/collection')).toEqual({ usePolling: false });
+    it('watches natively on an ordinary local path, as before', () => {
+      expect(getPollingOptions('/home/user/collection')).toEqual({ usePolling: false, interval: 100 });
     });
 
-    it('polls a network share slowly, binary files included', () => {
+    it('polls a network drive slowly, binary files included', () => {
       expect(getPollingOptions('U:\\bruno\\collection', POLLING_MODE.REMOTE)).toEqual({
         usePolling: true,
         interval: POLLING_MODE.REMOTE.intervalMs,
@@ -80,27 +80,16 @@ describe('watcher utils', () => {
       });
     });
 
-    it('polls a local disk that ran out of watch handles fast', () => {
-      expect(getPollingOptions('/home/user/collection', POLLING_MODE.LOCAL)).toEqual({
-        usePolling: true,
-        interval: 100,
-        // binary files keep chokidar's default, to spare a machine already short on watch handles
-        binaryInterval: 300
-      });
+    it('polls a local disk that ran out of watch handles as before', () => {
+      expect(getPollingOptions('/home/user/collection', POLLING_MODE.LOCAL)).toEqual({ usePolling: true, interval: 100 });
     });
 
-    it('polls slowly from the start when isWSLPath matches the path', () => {
+    it('polls WSL paths as before, whatever mode is passed', () => {
       isWSLPath.mockReturnValue(true);
-      expect(getPollingOptions('\\\\server\\share\\collection')).toEqual({
-        usePolling: true,
-        interval: POLLING_MODE.REMOTE.intervalMs,
-        binaryInterval: POLLING_MODE.REMOTE.binaryIntervalMs
-      });
-    });
-
-    it('keeps a WSL path on the slow interval even when the restart reason is local', () => {
-      isWSLPath.mockReturnValue(true);
-      expect(getPollingOptions('\\\\wsl.localhost\\Ubuntu\\c', POLLING_MODE.LOCAL).interval).toBe(POLLING_MODE.REMOTE.intervalMs);
+      const expected = { usePolling: true, interval: 2000 };
+      expect(getPollingOptions('\\\\wsl.localhost\\Ubuntu\\c')).toEqual(expected);
+      expect(getPollingOptions('\\\\wsl.localhost\\Ubuntu\\c', POLLING_MODE.LOCAL)).toEqual(expected);
+      expect(getPollingOptions('\\\\wsl.localhost\\Ubuntu\\c', POLLING_MODE.REMOTE)).toEqual(expected);
     });
   });
 
@@ -160,33 +149,15 @@ describe('watcher utils', () => {
       expect(console.error).toHaveBeenCalled();
     });
 
-    describe('watch-limit message', () => {
-      const originalPlatform = process.platform;
-      const setPlatform = (platform) => Object.defineProperty(process, 'platform', { value: platform });
-      const loggedMessage = () => console.error.mock.calls.map((args) => args.join(' ')).join('\n');
+    it.each(['ENOSPC', 'EMFILE'])('logs the original watch-limit message on %s', (code) => {
+      const watcher = createWatcher();
+      addPollingFallback(watcher, { watchPath: '/home/user/collection', restart: jest.fn() });
 
-      afterEach(() => setPlatform(originalPlatform));
+      watcher.handlers.error({ code });
 
-      it('shows the inotify sysctl hint on Linux', () => {
-        setPlatform('linux');
-        const watcher = createWatcher();
-        addPollingFallback(watcher, { watchPath: '/home/user/collection', restart: jest.fn() });
-
-        watcher.handlers.error({ code: 'ENOSPC' });
-
-        expect(loggedMessage()).toContain('fs.inotify.max_user_watches');
-      });
-
-      it.each(['darwin', 'win32'])('leaves the Linux-only sysctl hint out on %s', (platform) => {
-        setPlatform(platform);
-        const watcher = createWatcher();
-        addPollingFallback(watcher, { watchPath: '/Users/me/collection', restart: jest.fn() });
-
-        watcher.handlers.error({ code: 'EMFILE' });
-
-        expect(loggedMessage()).toContain('EMFILE');
-        expect(loggedMessage()).not.toContain('sysctl');
-      });
+      const logged = console.error.mock.calls.map((args) => args.join(' ')).join('\n');
+      expect(logged).toContain('System limit for number of file watchers reached!');
+      expect(logged).toContain('fs.inotify.max_user_watches');
     });
 
     it('registers an error listener even with no restart, so chokidar cannot crash the main process', () => {

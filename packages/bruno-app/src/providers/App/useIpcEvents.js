@@ -55,50 +55,6 @@ import { addLog } from 'providers/ReduxStore/slices/logs';
 import { loadNotifications } from 'providers/ReduxStore/slices/notifications';
 import { updateSystemResources } from 'providers/ReduxStore/slices/performance';
 import { apiSpecAddFileEvent, apiSpecChangeFileEvent } from 'providers/ReduxStore/slices/apiSpec';
-import { findCollectionByUid, findItemInCollectionByPathname } from 'utils/collections/index';
-
-// Debug only: enable in DevTools with localStorage.setItem('BRUNO_DEBUG_WATCHER', '1') and reload.
-// Logs every collection tree update from the watcher and whether it ended up in the sidebar.
-const isWatcherDebugEnabled = () => {
-  try {
-    return window.localStorage.getItem('BRUNO_DEBUG_WATCHER') === '1';
-  } catch (err) {
-    return false;
-  }
-};
-
-const TREE_ITEM_TYPES = ['addFile', 'addDir', 'change', 'unlink', 'unlinkDir'];
-
-const logTreeUpdateOutcome = (store, type, val) => {
-  const entries = type === 'addBatch' ? (val || []) : [{ type, payload: val }];
-  const receivedAt = new Date().toISOString();
-  console.log(`[watcher-ui ${receivedAt}] received`, type, type === 'addBatch' ? `${entries.length} events` : val?.meta?.pathname);
-
-  // unlink is dispatched after 100ms, so check a bit later than that
-  setTimeout(() => {
-    const collections = store.getState().collections.collections;
-    let missed = 0;
-    entries.forEach(({ type: entryType, payload }) => {
-      if (!TREE_ITEM_TYPES.includes(entryType)) return;
-      const meta = payload?.meta || {};
-      const collection = findCollectionByUid(collections, meta.collectionUid);
-      const item = collection ? findItemInCollectionByPathname(collection, meta.pathname) : null;
-      const shouldBePresent = entryType !== 'unlink' && entryType !== 'unlinkDir';
-      const applied = shouldBePresent ? Boolean(item) : !item;
-      if (!applied) missed += 1;
-      if (!applied || type !== 'addBatch') {
-        console.log(`[watcher-ui ${new Date().toISOString()}] ${applied ? 'applied' : 'NOT APPLIED'}`, entryType, meta.pathname, {
-          collectionFound: Boolean(collection),
-          collectionPath: collection?.pathname,
-          inSidebar: Boolean(item)
-        });
-      }
-    });
-    if (type === 'addBatch') {
-      console.log(`[watcher-ui ${new Date().toISOString()}] batch applied`, { events: entries.length, notApplied: missed });
-    }
-  }, 300);
-};
 
 const useIpcEvents = () => {
   const dispatch = useDispatch();
@@ -112,9 +68,6 @@ const useIpcEvents = () => {
     const { ipcRenderer } = window;
 
     const _collectionTreeUpdated = (type, val) => {
-      if (isWatcherDebugEnabled()) {
-        logTreeUpdateOutcome(store, type, val);
-      }
       if (window.__IS_DEV__) {
         console.log(type);
         console.log(val);
