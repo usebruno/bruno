@@ -188,7 +188,7 @@ test.describe('manage protofile', () => {
   });
 
   test('proto file dropdown settings button opens Settings → Protobuf', async ({ pageWithUserData: page }) => {
-    const { protoFile, request, paneTabs, tabs } = buildGrpcCommonLocators(page);
+    const { method, protoFile, request, paneTabs, tabs } = buildGrpcCommonLocators(page);
     const settings = buildCollectionSettingsPanelLocators(page);
 
     await test.step('Move collection settings off Settings → Protobuf', async () => {
@@ -200,6 +200,7 @@ test.describe('manage protofile', () => {
     await test.step('Open the gRPC request and switch the proto dropdown to proto file mode', async () => {
       await openFolderRequest(page, 'Grpcbin', 'HelloService', 'sayHello');
       await request.queryUrlContainer().waitFor({ state: 'visible' });
+      await expect(method.dropdown()).toBeVisible({ timeout: 30000 });
       await protoFile.dropdownTrigger().click();
       await protoFile.modeToggle().click();
       await expect(protoFile.collectionSettingsButton()).toBeVisible();
