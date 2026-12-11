@@ -23,6 +23,10 @@ Projects: `default` (main), `system-pac` (depends on `default`), `mock-server`, 
 `test:e2e:*` scripts and CI jobs. Config: `playwright.config.ts` — `fullyParallel: true`, `workers` unset
 (Playwright default, not single-worker), retries 0 local / 2 CI.
 
+`BRUNO_APP` runs the suite against a built app instead of the checkout: `playwright/setup.ts` fetches it
+through `playwright/builds.ts` and the fixtures launch it with `--user-data-dir`. Accepted values and
+details: [the guide](../../docs/playwright-testing-guide.md#running-against-a-built-app).
+
 ## Test Fixtures (playwright/index.ts)
 
 See `playwright/index.ts` for the current set; the table covers the common ones.

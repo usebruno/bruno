@@ -61,14 +61,17 @@ export default defineConfig({
     }
   ],
 
+  globalSetup: './e2e/playwright/setup.ts',
+
   webServer: [
-    {
+    // A built app (BRUNO_APP) loads its own UI, so only the checkout needs the dev server
+    ...(process.env.BRUNO_APP ? [] : [{
       command: 'npm run dev:web',
-      stdout: 'pipe',
+      stdout: 'pipe' as const,
       wait: { stdout: /ready\s+built in/i },
       reuseExistingServer: !process.env.CI,
       timeout: 10 * 60 * 1000
-    },
+    }]),
     {
       command: 'npm start --workspace=packages/bruno-tests',
       url: 'http://localhost:8081/ping',
