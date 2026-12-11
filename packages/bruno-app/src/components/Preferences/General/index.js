@@ -348,6 +348,7 @@ const General = () => {
             id="oauth2.useSystemBrowser"
             name="oauth2.useSystemBrowser"
             label="Use System Browser for OAuth2 Authorization"
+            description="Opens the authorization page in your default browser instead of Bruno's built-in window. Applies to all requests."
             checked={formik.values.oauth2.useSystemBrowser}
             onChange={formik.handleChange}
           />
