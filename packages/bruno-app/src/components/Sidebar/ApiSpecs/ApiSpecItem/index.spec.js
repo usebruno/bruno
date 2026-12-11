@@ -27,11 +27,11 @@ jest.mock('components/Sidebar/SidebarAccordionContext', () => ({
 
 jest.mock('utils/common/platform', () => ({ getRevealInFolderLabel: () => 'Reveal in Finder' }));
 
-const mockToggleMenu = jest.fn();
+const mockShowMenu = jest.fn();
 jest.mock('ui/MenuDropdown', () => {
   const { forwardRef, useImperativeHandle } = jest.requireActual('react');
   return forwardRef(({ items }, ref) => {
-    useImperativeHandle(ref, () => ({ toggle: mockToggleMenu }));
+    useImperativeHandle(ref, () => ({ show: mockShowMenu }));
     return (
       <div>
         {items.filter((item) => item.type !== 'divider').map((item) => (
@@ -89,13 +89,32 @@ describe('ApiSpecItem', () => {
     jest.restoreAllMocks();
   });
 
-  it('opens the actions menu on right-click', () => {
+  it('opens the actions menu at the pointer on right-click', () => {
     renderRow(OPENAPI_SPEC);
 
-    const defaultAllowed = fireEvent.contextMenu(screen.getByText(OPENAPI_SPEC.name));
+    const defaultAllowed = fireEvent.contextMenu(screen.getByText(OPENAPI_SPEC.name), { clientX: 12, clientY: 34 });
 
     expect(defaultAllowed).toBe(false);
-    expect(mockToggleMenu).toHaveBeenCalledTimes(1);
+    expect(mockShowMenu).toHaveBeenCalledTimes(1);
+    expect(mockShowMenu).toHaveBeenCalledWith({ x: 12, y: 34 });
+  });
+
+  it('falls back to the row anchor when the context menu has no pointer position', () => {
+    renderRow(OPENAPI_SPEC);
+
+    fireEvent.contextMenu(screen.getByText(OPENAPI_SPEC.name), { clientX: 0, clientY: 0 });
+
+    expect(mockShowMenu).toHaveBeenCalledWith(undefined);
+  });
+
+  it('keeps the menu open at the new pointer on a repeated right-click', () => {
+    renderRow(OPENAPI_SPEC);
+
+    fireEvent.contextMenu(screen.getByText(OPENAPI_SPEC.name), { clientX: 12, clientY: 34 });
+    fireEvent.contextMenu(screen.getByText(OPENAPI_SPEC.name), { clientX: 56, clientY: 78 });
+
+    expect(mockShowMenu).toHaveBeenNthCalledWith(1, { x: 12, y: 34 });
+    expect(mockShowMenu).toHaveBeenNthCalledWith(2, { x: 56, y: 78 });
   });
 
   it('leaves the open menu alone when one of its items is right-clicked', () => {
@@ -103,7 +122,7 @@ describe('ApiSpecItem', () => {
 
     fireEvent.contextMenu(screen.getByText('reveal'));
 
-    expect(mockToggleMenu).not.toHaveBeenCalled();
+    expect(mockShowMenu).not.toHaveBeenCalled();
   });
 
   it('opens the spec tab with Enter on the focused row', () => {

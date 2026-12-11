@@ -10,6 +10,7 @@ import {
 import { saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { insertTaskIntoQueue } from 'providers/ReduxStore/slices/app';
 import { uuid } from 'utils/common';
+import { getContextMenuPosition } from 'utils/common/contextMenu';
 import { IconDots, IconEdit, IconCopy, IconTrash, IconCode } from '@tabler/icons';
 import ExampleIcon from 'components/Icons/ExampleIcon';
 import range from 'lodash/range';
@@ -213,7 +214,7 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
       return;
     }
 
-    menuDropdownRef.current?.show();
+    menuDropdownRef.current?.show(getContextMenuPosition(e));
   };
 
   const itemRowClassName = classnames('flex collection-item-name relative items-center', {

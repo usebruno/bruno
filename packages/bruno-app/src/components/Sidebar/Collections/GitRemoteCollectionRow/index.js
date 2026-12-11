@@ -3,6 +3,7 @@ import { IconBrandGit, IconCopy, IconDots, IconUnlink } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import ActionIcon from 'ui/ActionIcon';
 import MenuDropdown from 'ui/MenuDropdown';
+import { getContextMenuPosition } from 'utils/common/contextMenu';
 import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import CloneGitRepository from 'components/Sidebar/CloneGitRespository';
 import RemoveGitRemote from 'components/WorkspaceHome/WorkspaceOverview/CollectionsList/RemoveGitRemote';
@@ -28,7 +29,7 @@ const GitRemoteCollectionRow = ({ entry }) => {
 
   const handleRightClick = (event) => {
     event.preventDefault();
-    menuDropdownRef.current?.show();
+    menuDropdownRef.current?.show(getContextMenuPosition(event));
   };
 
   const menuItems = [
