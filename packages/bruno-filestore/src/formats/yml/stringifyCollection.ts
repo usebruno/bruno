@@ -13,6 +13,7 @@ import { toOpenCollectionVariables } from './common/variables';
 import { toOpenCollectionActions } from './common/actions';
 import { toOpenCollectionScripts } from './common/scripts';
 import type { Auth } from '@opencollection/types/common/auth';
+import type { RequestSettings } from '@opencollection/types/common/request-defaults';
 import { HTTP_SCRIPT_KEYS } from '@usebruno/common';
 
 const hasCollectionConfig = (brunoConfig: any): boolean => {
@@ -174,7 +175,9 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
     }
 
     // request defaults
-    if (hasRequestDefaults(collectionRoot)) {
+    const httpVersion = brunoConfig.requestSettings?.http?.httpVersion;
+    const graphqlHttpVersion = brunoConfig.requestSettings?.graphql?.httpVersion;
+    if (hasRequestDefaults(collectionRoot) || httpVersion || graphqlHttpVersion) {
       oc.request = {};
 
       // headers
@@ -216,6 +219,18 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
         if (ocScripts) {
           oc.request.scripts = ocScripts;
         }
+      }
+
+      // settings: http version per request type. a slot is only written when set (unset = Inherit)
+      const settings: RequestSettings = {};
+      if (httpVersion) {
+        settings.http = { httpVersion };
+      }
+      if (graphqlHttpVersion) {
+        settings.graphql = { httpVersion: graphqlHttpVersion };
+      }
+      if (Object.keys(settings).length) {
+        oc.request.settings = settings;
       }
     }
 
@@ -289,14 +304,6 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
         oc.extensions.bruno = {};
       }
       (oc.extensions.bruno as any).openapi = openApiEntries;
-    }
-
-    // bruno-specific http version (collection-level override of the app default).
-    if (brunoConfig.http?.version) {
-      if (!oc.extensions.bruno) {
-        oc.extensions.bruno = {};
-      }
-      (oc.extensions.bruno as any).http = { version: brunoConfig.http.version };
     }
 
     return stringifyYml(oc);

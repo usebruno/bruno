@@ -3,7 +3,7 @@ import { toOpenCollectionActions, toOpenCollectionAuth, toOpenCollectionHeaders,
 import { toOpenCollectionEnvironments } from "./environment";
 import { toOpenCollectionFolder } from "./folder";
 import { toOpenCollectionItems } from "./items";
-import { BrunoCollection, BrunoCollectionRoot, BrunoConfig, BrunoPresets, ClientCertificate, CollectionConfig, OpenCollection, PemCertificate, Pkcs12Certificate, Protobuf } from "./types";
+import { BrunoCollection, BrunoCollectionRoot, BrunoConfig, BrunoPresets, ClientCertificate, CollectionConfig, OpenCollection, PemCertificate, Pkcs12Certificate, Protobuf, RequestSettings } from "./types";
 import { HTTP_SCRIPT_KEYS } from '@usebruno/common';
 
 const toOpenCollectionConfig = (brunoConfig: BrunoConfig | undefined): CollectionConfig | undefined => {
@@ -126,7 +126,9 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     openCollection.items = items as OpenCollection['items'];
   }
 
-  if (hasRequestDefaults(collection.root as BrunoCollectionRoot)) {
+  const httpVersion = brunoConfig?.requestSettings?.http?.httpVersion;
+  const graphqlHttpVersion = brunoConfig?.requestSettings?.graphql?.httpVersion;
+  if (hasRequestDefaults(collection.root as BrunoCollectionRoot) || httpVersion || graphqlHttpVersion) {
     const request = (collection.root as BrunoCollectionRoot)?.request;
     openCollection.request = {};
 
@@ -154,6 +156,18 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     if (scripts) {
       openCollection.request.scripts = scripts;
     }
+
+    // http version per request type. a missing slot means Inherit (the app preference)
+    const settings: RequestSettings = {};
+    if (httpVersion) {
+      settings.http = { httpVersion };
+    }
+    if (graphqlHttpVersion) {
+      settings.graphql = { httpVersion: graphqlHttpVersion };
+    }
+    if (Object.keys(settings).length) {
+      openCollection.request.settings = settings;
+    }
   }
 
   if ((collection.root as BrunoCollectionRoot)?.docs) {
@@ -170,7 +184,6 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     presets?: BrunoPresets;
     scripts?: { flow?: 'sandwich' | 'sequential' };
     openapi?: BrunoConfig['openapi'];
-    http?: { version?: string };
   } = {};
 
   if (brunoConfig?.ignore?.length) {
@@ -199,11 +212,6 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
   const openApiEntries = normalizeOpenApiSyncConfigs(brunoConfig?.openapi);
   if (openApiEntries.length > 0) {
     brunoExtension.openapi = openApiEntries;
-  }
-
-  const httpVersion = (brunoConfig as any)?.http?.version;
-  if (httpVersion) {
-    brunoExtension.http = { version: httpVersion };
   }
 
   if (Object.keys(brunoExtension).length > 0) {

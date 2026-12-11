@@ -1,11 +1,12 @@
 import React, { useRef } from 'react';
 import classnames from 'classnames';
-import { IconAdjustmentsHorizontal, IconWorld, IconCertificate, IconApi } from '@tabler/icons';
+import { IconAdjustmentsHorizontal, IconWorld, IconCertificate, IconApi, IconBrandGraphql } from '@tabler/icons';
 import StatusDot from 'components/StatusDot';
 import Presets from '../Presets';
 import ProxySettings from '../ProxySettings';
 import ClientCertSettings from '../ClientCertSettings';
 import HttpSettings from '../HttpSettings';
+import GraphqlSettings from '../GraphqlSettings';
 import StyledWrapper from './StyledWrapper';
 
 const GROUPS = [
@@ -21,7 +22,10 @@ const GROUPS = [
   {
     key: 'protocols',
     label: 'Protocols',
-    items: [{ key: 'http', label: 'HTTP', Icon: IconApi }]
+    items: [
+      { key: 'http', label: 'HTTP', Icon: IconApi },
+      { key: 'graphql', label: 'GraphQL', Icon: IconBrandGraphql }
+    ]
   }
 ];
 
@@ -39,6 +43,8 @@ const renderSection = (section, collection) => {
       return <ClientCertSettings collection={collection} />;
     case 'http':
       return <HttpSettings collection={collection} />;
+    case 'graphql':
+      return <GraphqlSettings collection={collection} />;
     case 'presets':
     default:
       return <Presets collection={collection} />;
