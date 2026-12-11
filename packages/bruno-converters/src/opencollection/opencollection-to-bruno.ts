@@ -14,6 +14,7 @@ const fromOpenCollectionConfig = (oc: OpenCollection): BrunoConfig => {
     presets?: BrunoPresets;
     scripts?: { flow?: unknown };
     openapi?: BrunoConfig['openapi'];
+    collectionSync?: { sourceUrl?: unknown };
   } | undefined;
 
   const ignoreList = brunoExtension && Array.isArray(brunoExtension.ignore)
@@ -51,6 +52,11 @@ const fromOpenCollectionConfig = (oc: OpenCollection): BrunoConfig => {
   const openApiEntries = normalizeOpenApiSyncConfigs(brunoExtension?.openapi);
   if (openApiEntries.length > 0) {
     brunoConfig.openapi = openApiEntries;
+  }
+
+  const collectionSyncUrl = brunoExtension?.collectionSync?.sourceUrl;
+  if (typeof collectionSyncUrl === 'string' && collectionSyncUrl.length > 0) {
+    brunoConfig.collectionSync = { sourceUrl: collectionSyncUrl };
   }
 
   const httpVersion = (brunoExtension as any)?.http?.version;

@@ -291,6 +291,13 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
       (oc.extensions.bruno as any).openapi = openApiEntries;
     }
 
+    if (brunoConfig.collectionSync?.sourceUrl) {
+      if (!oc.extensions.bruno) {
+        oc.extensions.bruno = {};
+      }
+      (oc.extensions.bruno as any).collectionSync = { sourceUrl: brunoConfig.collectionSync.sourceUrl };
+    }
+
     // bruno-specific http version (collection-level override of the app default).
     if (brunoConfig.http?.version) {
       if (!oc.extensions.bruno) {

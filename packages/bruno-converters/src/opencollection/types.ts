@@ -226,6 +226,9 @@ export interface BrunoConfig {
     autoCheck?: boolean;
     autoCheckInterval?: number;
   }>;
+  collectionSync?: {
+    sourceUrl: string;
+  };
 }
 
 export interface BrunoCollectionRoot {

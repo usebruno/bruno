@@ -170,6 +170,7 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     presets?: BrunoPresets;
     scripts?: { flow?: 'sandwich' | 'sequential' };
     openapi?: BrunoConfig['openapi'];
+    collectionSync?: BrunoConfig['collectionSync'];
     http?: { version?: string };
   } = {};
 
@@ -199,6 +200,11 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
   const openApiEntries = normalizeOpenApiSyncConfigs(brunoConfig?.openapi);
   if (openApiEntries.length > 0) {
     brunoExtension.openapi = openApiEntries;
+  }
+
+  const collectionSyncUrl = brunoConfig?.collectionSync?.sourceUrl;
+  if (typeof collectionSyncUrl === 'string' && collectionSyncUrl.length > 0) {
+    brunoExtension.collectionSync = { sourceUrl: collectionSyncUrl };
   }
 
   const httpVersion = (brunoConfig as any)?.http?.version;

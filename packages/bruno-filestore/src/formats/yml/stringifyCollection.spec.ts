@@ -132,6 +132,26 @@ describe('stringifyCollection — OpenAPI sync config', () => {
   });
 });
 
+describe('stringifyCollection — Collection Sync config', () => {
+  const baseRoot = {
+    meta: null,
+    request: { headers: [], auth: { mode: 'none' }, script: { req: null, res: null }, tests: null, vars: { req: [], res: [] } },
+    docs: null
+  } as any;
+
+  it('round-trips the source URL', () => {
+    const collectionSync = { sourceUrl: 'https://example.com/collection.yml' };
+    const yml = stringifyCollection(baseRoot, { name: 'c', collectionSync });
+    expect(yml).toMatch(/collectionSync:\s*\n\s*sourceUrl: https:\/\/example.com\/collection.yml/);
+    expect(parseCollection(yml).brunoConfig.collectionSync).toEqual(collectionSync);
+  });
+
+  it('writes nothing without a source URL', () => {
+    expect(stringifyCollection(baseRoot, { name: 'c' })).not.toMatch(/collectionSync/);
+    expect(parseCollection(stringifyCollection(baseRoot, { name: 'c' })).brunoConfig.collectionSync).toBeUndefined();
+  });
+});
+
 describe('stringifyCollection — client certificates', () => {
   const baseRoot = {
     meta: null,

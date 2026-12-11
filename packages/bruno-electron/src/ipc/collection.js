@@ -192,6 +192,123 @@ const resolveEnvironmentFilePath = (collectionPathname, environmentName, format)
   return envFilePath;
 };
 
+/**
+ * Writes a collection (as the importers produce it) to a folder on disk: the collection file, folders, requests,
+ * scripts and environments. Returns the Bruno config written for it.
+ * relativeTo: the folder the collection ends up in, for the paths it keeps relative to itself (an OpenAPI spec
+ * file); Collection Sync writes to a temporary folder first.
+ */
+const writeCollectionToDisk = async (coll, collectionPath, format, { relativeTo = collectionPath } = {}) => {
+  const claimUniqueFilename = (filename, claimedFilenames) => {
+    const { name, ext } = path.parse(filename);
+    let uniqueFilename = filename;
+    let counter = 1;
+    while (claimedFilenames.has(uniqueFilename.toLowerCase())) {
+      uniqueFilename = `${name} (${counter})${ext}`;
+      counter++;
+    }
+    claimedFilenames.add(uniqueFilename.toLowerCase());
+    return uniqueFilename;
+  };
+
+  // Recursive function to parse the collection items and create files/folders
+  const parseCollectionItems = async (items = [], currentPath) => {
+    const requestFilenames = new Set();
+    await Promise.all(items.map(async (item) => {
+      if (['http-request', 'graphql-request', 'grpc-request', 'ws-request'].includes(item.type)) {
+        const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), requestFilenames);
+        const content = await stringifyRequestViaWorker(item, { format });
+        const filePath = path.join(currentPath, sanitizedFilename);
+        safeWriteFileSync(filePath, content);
+      }
+      if (item.type === 'folder') {
+        const sanitizedFolderName = sanitizeName(item?.filename || item?.name);
+        const folderPath = path.join(currentPath, sanitizedFolderName);
+        fs.mkdirSync(folderPath, { recursive: true });
+
+        if (item?.root?.meta?.name) {
+          const folderFilePath = path.join(folderPath, `folder.${format}`);
+          item.root.meta.seq = item.seq;
+          const folderContent = await stringifyFolder(item.root, { format });
+          safeWriteFileSync(folderFilePath, folderContent);
+        }
+
+        if (item.items && item.items.length) {
+          await parseCollectionItems(item.items, folderPath);
+        }
+      }
+      // Handle items of type 'js'
+      if (item.type === 'js') {
+        const sanitizedFilename = sanitizeName(item?.filename || `${item.name}.js`);
+        const filePath = path.join(currentPath, sanitizedFilename);
+        safeWriteFileSync(filePath, item.fileContent);
+      }
+    }));
+  };
+
+  const parseEnvironments = async (environments = [], collectionPath) => {
+    const envDirPath = path.join(collectionPath, 'environments');
+    if (!fs.existsSync(envDirPath)) {
+      fs.mkdirSync(envDirPath);
+    }
+
+    await Promise.all(environments.map(async (env) => {
+      const content = await stringifyEnvironment(env, { format });
+      const sanitizedEnvFilename = sanitizeName(`${env.name}.${format}`);
+      const filePath = path.join(envDirPath, sanitizedEnvFilename);
+      safeWriteFileSync(filePath, content);
+    }));
+  };
+
+  const getBrunoJsonConfig = (collection) => {
+    const brunoConfig = collection.brunoConfig || {
+      type: 'collection',
+      ignore: ['node_modules', '.git']
+    };
+    // collection.name reflects the auto-rename on a folder collision; a supplied brunoConfig.name does not
+    brunoConfig.name = collection.name;
+    if (brunoConfig.proxy) {
+      brunoConfig.proxy = transformProxyConfig(brunoConfig.proxy);
+    }
+    return brunoConfig;
+  };
+
+  await createDirectory(collectionPath);
+
+  const brunoConfig = getBrunoJsonConfig(coll);
+
+  // Convert absolute local file paths to collection-relative (git-shareable)
+  if (Array.isArray(brunoConfig.openapi)) {
+    for (const entry of brunoConfig.openapi) {
+      if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
+        entry.sourceUrl = path.relative(relativeTo, entry.sourceUrl);
+      }
+    }
+  }
+
+  if (format === 'yml') {
+    brunoConfig.opencollection = '1.0.0';
+    const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
+    await writeFile(path.join(collectionPath, 'opencollection.yml'), collectionContent);
+  } else if (format === 'bru') {
+    const bruJsonConfig = { ...brunoConfig, version: '1' };
+    if (brunoConfig.version) {
+      bruJsonConfig.collectionVersion = brunoConfig.version;
+    }
+    const stringifiedBrunoConfig = await stringifyJson(bruJsonConfig);
+    await writeFile(path.join(collectionPath, 'bruno.json'), stringifiedBrunoConfig);
+
+    const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
+    await writeFile(path.join(collectionPath, 'collection.bru'), collectionContent);
+  } else {
+    throw new Error(`Invalid format: ${format}`);
+  }
+
+  await parseCollectionItems(coll.items, collectionPath);
+  await parseEnvironments(coll.environments, collectionPath);
+  return brunoConfig;
+};
+
 const registerRendererEventHandlers = (mainWindow, watcher) => {
   // create collection
   ipcMain.handle(
@@ -1462,115 +1579,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           coll.name = uniqueName;
         }
 
-        const claimUniqueFilename = (filename, claimedFilenames) => {
-          const { name, ext } = path.parse(filename);
-          let uniqueFilename = filename;
-          let counter = 1;
-          while (claimedFilenames.has(uniqueFilename.toLowerCase())) {
-            uniqueFilename = `${name} (${counter})${ext}`;
-            counter++;
-          }
-          claimedFilenames.add(uniqueFilename.toLowerCase());
-          return uniqueFilename;
-        };
-
-        // Recursive function to parse the collection items and create files/folders
-        const parseCollectionItems = async (items = [], currentPath) => {
-          const requestFilenames = new Set();
-          await Promise.all(items.map(async (item) => {
-            if (['http-request', 'graphql-request', 'grpc-request', 'ws-request'].includes(item.type)) {
-              const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), requestFilenames);
-              const content = await stringifyRequestViaWorker(item, { format });
-              const filePath = path.join(currentPath, sanitizedFilename);
-              safeWriteFileSync(filePath, content);
-            }
-            if (item.type === 'folder') {
-              const sanitizedFolderName = sanitizeName(item?.filename || item?.name);
-              const folderPath = path.join(currentPath, sanitizedFolderName);
-              fs.mkdirSync(folderPath, { recursive: true });
-
-              if (item?.root?.meta?.name) {
-                const folderFilePath = path.join(folderPath, `folder.${format}`);
-                item.root.meta.seq = item.seq;
-                const folderContent = await stringifyFolder(item.root, { format });
-                safeWriteFileSync(folderFilePath, folderContent);
-              }
-
-              if (item.items && item.items.length) {
-                await parseCollectionItems(item.items, folderPath);
-              }
-            }
-            // Handle items of type 'js'
-            if (item.type === 'js') {
-              const sanitizedFilename = sanitizeName(item?.filename || `${item.name}.js`);
-              const filePath = path.join(currentPath, sanitizedFilename);
-              safeWriteFileSync(filePath, item.fileContent);
-            }
-          }));
-        };
-
-        const parseEnvironments = async (environments = [], collectionPath) => {
-          const envDirPath = path.join(collectionPath, 'environments');
-          if (!fs.existsSync(envDirPath)) {
-            fs.mkdirSync(envDirPath);
-          }
-
-          await Promise.all(environments.map(async (env) => {
-            const content = await stringifyEnvironment(env, { format });
-            const sanitizedEnvFilename = sanitizeName(`${env.name}.${format}`);
-            const filePath = path.join(envDirPath, sanitizedEnvFilename);
-            safeWriteFileSync(filePath, content);
-          }));
-        };
-
-        const getBrunoJsonConfig = (collection) => {
-          const brunoConfig = collection.brunoConfig || {
-            type: 'collection',
-            ignore: ['node_modules', '.git']
-          };
-          // collection.name reflects the auto-rename on a folder collision; a supplied brunoConfig.name does not
-          brunoConfig.name = collection.name;
-          if (brunoConfig.proxy) {
-            brunoConfig.proxy = transformProxyConfig(brunoConfig.proxy);
-          }
-          return brunoConfig;
-        };
-
-        await createDirectory(collectionPath);
-
         const uid = generateUidBasedOnHash(collectionPath);
-        const brunoConfig = getBrunoJsonConfig(coll);
-
-        // Convert absolute local file paths to collection-relative (git-shareable)
-        if (Array.isArray(brunoConfig.openapi)) {
-          for (const entry of brunoConfig.openapi) {
-            if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
-              entry.sourceUrl = path.relative(collectionPath, entry.sourceUrl);
-            }
-          }
-        }
-
-        if (format === 'yml') {
-          brunoConfig.opencollection = '1.0.0';
-          const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
-          await writeFile(path.join(collectionPath, 'opencollection.yml'), collectionContent);
-        } else if (format === 'bru') {
-          const bruJsonConfig = { ...brunoConfig, version: '1' };
-          if (brunoConfig.version) {
-            bruJsonConfig.collectionVersion = brunoConfig.version;
-          }
-          const stringifiedBrunoConfig = await stringifyJson(bruJsonConfig);
-          await writeFile(path.join(collectionPath, 'bruno.json'), stringifiedBrunoConfig);
-
-          const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
-          await writeFile(path.join(collectionPath, 'collection.bru'), collectionContent);
-        } else {
-          throw new Error(`Invalid format: ${format}`);
-        }
-
-        // create folder and files based on collection
-        await parseCollectionItems(coll.items, collectionPath);
-        await parseEnvironments(coll.environments, collectionPath);
+        const brunoConfig = await writeCollectionToDisk(coll, collectionPath, format);
 
         // Save OpenAPI spec file for sync support
         const rawOpenAPISpec = options.rawOpenAPISpecs?.[coll.uid];
@@ -2876,3 +2886,4 @@ const registerCollectionsIpc = (mainWindow, watcher) => {
 };
 
 module.exports = registerCollectionsIpc;
+module.exports.writeCollectionToDisk = writeCollectionToDisk;
