@@ -92,6 +92,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Run E2E Tests
         uses: ./.github/actions/tests/run-e2e-tests
@@ -119,6 +121,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Setup Feature Dependencies
         uses: ./.github/actions/ssl/macos/setup-feature-specific-deps
@@ -154,6 +158,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Run Auth E2E Tests
         uses: ./.github/actions/auth/oauth1/macos/run-auth-e2e-tests
@@ -175,6 +181,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Setup Keycloak
         uses: ./.github/actions/auth/oauth2/setup-keycloak

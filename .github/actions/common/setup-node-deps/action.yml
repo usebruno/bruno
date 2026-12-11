@@ -1,6 +1,10 @@
 name: 'Setup Node Dependencies'
 description: 'Install Node.js and npm dependencies'
 inputs:
+  prepare-electron:
+    description: 'Install the Electron binary before tests run'
+    required: false
+    default: 'false'
   skip-build:
     description: 'Skip building libraries'
     required: false
@@ -22,6 +26,12 @@ runs:
     - name: Install node dependencies
       shell: ${{ inputs.shell }}
       run: npm ci --legacy-peer-deps
+
+    # Prepare the binary before parallel Playwright workers can both try to install it.
+    - name: Install Electron binary
+      if: inputs.prepare-electron == 'true'
+      shell: ${{ inputs.shell }}
+      run: npm exec --no -- install-electron
 
     - name: Build libraries
       if: inputs.skip-build != 'true'
