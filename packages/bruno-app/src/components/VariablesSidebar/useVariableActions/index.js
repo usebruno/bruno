@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { parseValueByDataType } from '@usebruno/common/utils';
 import { updateVariableInScope } from 'providers/ReduxStore/slices/collections/actions';
 import { appSetRuntimeVariable, deleteRuntimeVariable } from 'providers/ReduxStore/slices/collections';
-import { buildScopeInfo, inferDataTypeFromText } from 'utils/variables';
+import { buildScopeInfo } from 'utils/variables';
 import { findCollectionByUid, findItemInCollection } from 'utils/collections';
 import { SCOPES } from '../constants';
 
@@ -56,7 +56,7 @@ const useVariableActions = ({ collectionUid, itemUid }) => {
     persist(row.name, '', buildRowScopeInfo(section, row, getCollection(), undefined));
   }, [dispatch, persist, collectionUid, getCollection]);
 
-  const defineVariable = useCallback((name, text, scopeType) => {
+  const defineVariable = useCallback((name, text, scopeType, dataType) => {
     const collection = getCollection();
     const scopeInfo = buildScopeInfo({
       scopeType,
@@ -64,7 +64,7 @@ const useVariableActions = ({ collectionUid, itemUid }) => {
       collection,
       item: itemUid ? findItemInCollection(collection, itemUid) : null,
       variableName: name,
-      dataType: inferDataTypeFromText(text)
+      dataType
     });
     persist(name, text, scopeInfo);
   }, [store, persist, getCollection, itemUid]);

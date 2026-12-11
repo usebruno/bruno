@@ -9,7 +9,7 @@ import {
 const COLLECTION_NAME = 'folder-tags-yml';
 
 /**
- * The yml mirror of `tests/folder/tags`. Folder tags live in `info.tags` of folder.yml rather than
+ * The yml mirror of `e2e/tests/folder/tags`. Folder tags live in `info.tags` of folder.yml rather than
  * `meta.tags` of folder.bru. The tree is identical:
  *
  *   untagged                  -> []
