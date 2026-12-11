@@ -193,43 +193,70 @@ const resolveEnvironmentFilePath = (collectionPathname, environmentName, format)
   return envFilePath;
 };
 
-// Debug only (BRUNO_DEBUG_WATCHER=1): trace the IPC calls that change files, and check the watcher reports each change
+// IPC calls that change files in a collection.
+//
+// Each one that creates a file or folder reports the path it created to the collection watcher, so the sidebar
+// updates right away. Without this, on a network drive the polling fallback can take over a minute to notice a
+// new file (Windows serves a stale folder timestamp), and the request would not show up in the meantime.
+const CREATED_PATH_FROM_RESULT = {
+  'renderer:new-request': (result) => result?.pathname,
+  'renderer:new-folder': (result) => result?.pathname,
+  'renderer:clone-folder': (result) => result?.pathname,
+  'renderer:rename-item-filename': (result) => (typeof result === 'string' ? result : null),
+  'renderer:move-item': (result) => result?.newPathname
+};
+
+// Debug only (BRUNO_DEBUG_WATCHER=1): the paths each call touches, to trace it and check the watcher reports them
 const TRACED_FILE_CHANNELS = {
   'renderer:new-request': (pathname) => [pathname],
   'renderer:save-request': (pathname) => [pathname],
   'renderer:new-folder': ({ pathname } = {}) => [pathname],
+  'renderer:clone-folder': (itemFolder, collectionPath) => [collectionPath],
   'renderer:delete-item': (pathname) => [pathname],
   'renderer:rename-item-name': ({ itemPath } = {}) => [itemPath],
   'renderer:rename-item-filename': ({ oldPath, newPath } = {}) => [oldPath, newPath],
   'renderer:move-item': ({ targetDirname, sourcePathname } = {}) => [sourcePathname, targetDirname && sourcePathname ? path.join(targetDirname, path.basename(sourcePathname)) : null],
-  'renderer:create-environment': (collectionPathname, name) => [collectionPathname ? path.join(collectionPathname, 'environments') : null]
+  'renderer:create-environment': (collectionPathname) => [collectionPathname ? path.join(collectionPathname, 'environments') : null]
 };
 
-const traceFileIpc = (watcher, channel, handler) => async (event, ...args) => {
-  if (!isWatcherDebugEnabled()) {
-    return handler(event, ...args);
+const wrapFileIpc = (watcher, channel, handler) => async (event, ...args) => {
+  const debug = isWatcherDebugEnabled();
+  const paths = debug ? (TRACED_FILE_CHANNELS[channel]?.(...args) || []).filter((p) => typeof p === 'string' && p) : [];
+  const startedAt = Date.now();
+  if (debug) {
+    debugWatcher(`ipc ${channel} start`, { paths });
   }
 
-  const paths = (TRACED_FILE_CHANNELS[channel](...args) || []).filter((p) => typeof p === 'string' && p);
-  const startedAt = Date.now();
-  debugWatcher(`ipc ${channel} start`, { paths });
-
+  let result;
   try {
-    const result = await handler(event, ...args);
-    debugWatcher(`ipc ${channel} done`, {
-      ms: Date.now() - startedAt,
-      paths: paths.map((p) => ({ path: p, existsOnDisk: fs.existsSync(p) }))
-    });
-    paths.forEach((p) => watcher?.expectWatcherEvent?.(p, channel));
-    return result;
+    result = await handler(event, ...args);
   } catch (error) {
-    debugWatcher(`ipc ${channel} failed`, { ms: Date.now() - startedAt, paths, error: error?.message });
+    if (debug) {
+      debugWatcher(`ipc ${channel} failed`, { ms: Date.now() - startedAt, paths, error: error?.message });
+    }
     throw error;
   }
+
+  const createdPath = CREATED_PATH_FROM_RESULT[channel]?.(result);
+  if (createdPath) {
+    watcher?.notifyPathAdded?.(createdPath);
+  }
+
+  if (debug) {
+    const checkedPaths = [...new Set(createdPath ? [...paths, createdPath] : paths)];
+    debugWatcher(`ipc ${channel} done`, {
+      ms: Date.now() - startedAt,
+      createdPath,
+      paths: checkedPaths.map((p) => ({ path: p, existsOnDisk: fs.existsSync(p) }))
+    });
+    checkedPaths.forEach((p) => watcher?.expectWatcherEvent?.(p, channel));
+  }
+
+  return result;
 };
 
 const registerRendererEventHandlers = (mainWindow, watcher) => {
-  const handleFileIpc = (channel, handler) => ipcMain.handle(channel, traceFileIpc(watcher, channel, handler));
+  const handleFileIpc = (channel, handler) => ipcMain.handle(channel, wrapFileIpc(watcher, channel, handler));
 
   // create collection
   ipcMain.handle(
@@ -833,6 +860,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       const content = await stringifyEnvironment(environment, { format });
 
       await writeFile(envFilePath, content);
+      // see CREATED_PATH_FROM_RESULT: show the new environment right away, even on a network drive
+      watcher?.notifyPathAdded?.(envFilePath);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -1672,7 +1701,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     };
   });
 
-  ipcMain.handle('renderer:clone-folder', async (event, itemFolder, collectionPath, collectionPathname) => {
+  handleFileIpc('renderer:clone-folder', async (event, itemFolder, collectionPath, collectionPathname) => {
     try {
       validatePathIsInsideCollection(collectionPath);
 

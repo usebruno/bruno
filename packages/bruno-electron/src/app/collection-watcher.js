@@ -1044,6 +1044,59 @@ class CollectionWatcher {
     dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid);
   }
 
+  // The collection watcher whose folder contains pathname (the most specific one, if folders are nested)
+  _findWatchPathFor(pathname) {
+    let best = null;
+    for (const watchPath of Object.keys(this.watchers)) {
+      if (!this.watchers[watchPath]) continue;
+      const relative = path.relative(watchPath, pathname);
+      const isInside = relative && !relative.startsWith('..') && !path.isAbsolute(relative);
+      if (isInside && (!best || watchPath.length > best.length)) {
+        best = watchPath;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Bruno has just created this file or folder itself: report it to its collection watcher now, instead of
+   * waiting for the watcher to notice it.
+   *
+   * On a network drive the polling fallback only re-lists a folder when the folder's timestamp changes, and
+   * Windows can keep serving a stale timestamp for over a minute, so new requests would not show up for that
+   * long. chokidar skips paths it already watches, so a path that is reported here is not reported again when
+   * the poller (or native watching) catches up later, and one that was already reported is not reported twice.
+   */
+  notifyPathAdded(pathname) {
+    if (!pathname) return;
+
+    const watchPath = this._findWatchPathFor(pathname);
+    const watcher = watchPath ? this.watchers[watchPath] : null;
+    if (!watcher || watcher.closed) {
+      debugWatcher('notify: no open watcher for path created by Bruno', { pathname, watchPath });
+      return;
+    }
+
+    let stats;
+    try {
+      stats = fs.statSync(pathname);
+    } catch (err) {
+      debugWatcher('notify: path created by Bruno is not on disk', { pathname, code: err.code });
+      return;
+    }
+
+    debugWatcher('notify: path created by Bruno', { pathname, watchPath, isDirectory: stats.isDirectory() });
+
+    // Paths added after start count as initial adds in chokidar, so they are only reported when the watcher
+    // reports its initial files (ignoreInitial: false). Otherwise chokidar starts tracking the path silently,
+    // and the event is raised here once, through the watcher's own listeners.
+    const reportedByChokidar = !watcher.options?.ignoreInitial;
+    watcher.add(pathname);
+    if (!reportedByChokidar) {
+      watcher.emit(stats.isDirectory() ? 'addDir' : 'add', pathname, stats);
+    }
+  }
+
   // Debug only: after Bruno itself creates, deletes or moves a file, check that a watcher reported it
   expectWatcherEvent(pathname, action) {
     if (!isWatcherDebugEnabled() || !pathname) return;

@@ -6,11 +6,15 @@ const mockWatcher = {
     watcherHandlers[event] = handler;
     return mockWatcher;
   }),
-  close: jest.fn()
+  close: jest.fn(),
+  add: jest.fn(),
+  emit: jest.fn(),
+  options: {}
 };
 
 jest.mock('chokidar', () => ({
   watch: jest.fn((watchPath, options) => {
+    mockWatcher.options = options;
     return mockWatcher;
   })
 }));
@@ -170,5 +174,55 @@ describe('CollectionWatcher', () => {
     watcherHandlers.error({ code: 'UNKNOWN' });
 
     expect(chokidar.watch).toHaveBeenCalledTimes(2);
+  });
+  describe('notifyPathAdded (paths Bruno creates itself)', () => {
+    const fs = require('fs');
+    const os = require('os');
+    let collectionDir;
+    const win = { webContents: { send: jest.fn() } };
+
+    beforeEach(() => {
+      collectionDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-notify-'));
+      fs.mkdirSync(path.join(collectionDir, 'folder'));
+      fs.writeFileSync(path.join(collectionDir, 'folder', 'new-request.yml'), 'info:\n  name: new\n');
+    });
+
+    afterEach(() => {
+      fs.rmSync(collectionDir, { recursive: true, force: true });
+    });
+
+    it('hands a new file to the collection watcher, which reports it', () => {
+      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid');
+      const requestPath = path.join(collectionDir, 'folder', 'new-request.yml');
+
+      collectionWatcher.notifyPathAdded(requestPath);
+
+      expect(mockWatcher.add).toHaveBeenCalledWith(requestPath);
+      // ignoreInitial is off on a normal open, so chokidar reports the added path itself
+      expect(mockWatcher.emit).not.toHaveBeenCalled();
+    });
+
+    it('reports the path itself when the watcher skips initial files (collection opened from the cache)', () => {
+      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid', {}, null, false, { ignoreInitial: true });
+      const folderPath = path.join(collectionDir, 'folder');
+      const requestPath = path.join(folderPath, 'new-request.yml');
+
+      collectionWatcher.notifyPathAdded(requestPath);
+      collectionWatcher.notifyPathAdded(folderPath);
+
+      expect(mockWatcher.add).toHaveBeenCalledWith(requestPath);
+      expect(mockWatcher.emit).toHaveBeenCalledWith('add', requestPath, expect.anything());
+      expect(mockWatcher.emit).toHaveBeenCalledWith('addDir', folderPath, expect.anything());
+    });
+
+    it('does nothing for a path outside every collection, or one that is not on disk', () => {
+      collectionWatcher.addWatcher(win, collectionDir, 'collection-uid');
+
+      collectionWatcher.notifyPathAdded(path.join(os.tmpdir(), 'somewhere-else', 'request.yml'));
+      collectionWatcher.notifyPathAdded(path.join(collectionDir, 'folder', 'missing.yml'));
+
+      expect(mockWatcher.add).not.toHaveBeenCalled();
+      expect(mockWatcher.emit).not.toHaveBeenCalled();
+    });
   });
 });
