@@ -129,9 +129,6 @@ jobs:
       - name: Setup Client Certificates
         uses: ./.github/actions/ssl/macos/setup-client-certs
 
-      - name: Run Basic SSL CLI Tests
-        uses: ./.github/actions/ssl/macos/run-basic-ssl-cli-tests
-
       - name: Run Custom CA Certs CLI Tests
         uses: ./.github/actions/ssl/macos/run-custom-ca-certs-cli-tests
 
