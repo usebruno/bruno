@@ -52,9 +52,9 @@ const StyledWrapper = styled.div`
     pointer-events: none;
   }
 
-  &:not(.is-open):hover,
-  &:not(.is-open):has(:focus-visible),
-  &.is-selecting:not(.is-open) {
+  &:hover,
+  &:has(:focus-visible),
+  &.is-selecting {
     .collection-list-row-icon {
       opacity: 0;
     }
@@ -128,16 +128,6 @@ const StyledWrapper = styled.div`
 
     .collection-list-row-meta {
       visibility: hidden;
-    }
-  }
-
-  &.is-open {
-    cursor: default;
-
-    .collection-list-row-icon,
-    .collection-list-row-name,
-    .collection-list-row-path {
-      opacity: 0.55;
     }
   }
 `;

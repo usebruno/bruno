@@ -1,4 +1,5 @@
 import {
+  IconBrandGit,
   IconClock,
   IconDeviceLaptop,
   IconDownload,
@@ -10,6 +11,7 @@ import ImportPage from './ImportPage';
 import RecentsPage from './RecentsPage';
 import MyComputerPage from './MyComputerPage';
 import MyComputerSubtitle from './MyComputerPage/MyComputerSubtitle';
+import GitPage from './GitPage';
 import LocationsPage from './LocationsPage';
 
 /**
@@ -32,7 +34,7 @@ export const OPEN_COLLECTION_PAGES = [
     id: OPEN_COLLECTION_PAGE.RECENTS,
     label: 'Recents',
     title: 'Recents',
-    description: 'Collections you recently closed or opened',
+    description: 'Collections you recently added to or removed from a workspace',
     icon: IconClock,
     component: RecentsPage
   },
@@ -60,6 +62,15 @@ export const OPEN_COLLECTION_PAGES = [
     icon: IconDeviceLaptop,
     group: 'sources',
     component: MyComputerPage
+  },
+  {
+    id: OPEN_COLLECTION_PAGE.GIT,
+    label: 'Git',
+    title: 'Clone from Git',
+    description: 'Collections hosted in your GitHub repos or any remote repos',
+    icon: IconBrandGit,
+    group: 'sources',
+    component: GitPage
   }
 ];
 

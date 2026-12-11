@@ -10,13 +10,15 @@ import openCollectionModalReducer, {
   collectionsOpeningEnded,
   collectionsOpeningStarted,
   hideOpenCollectionModal,
-  showOpenCollectionModal
+  showOpenCollectionModal,
+  showOpenCollectionPage
 } from 'providers/ReduxStore/slices/open-collection-modal';
 import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { openWorkspaceAtPath } from 'providers/ReduxStore/slices/workspaces/actions';
 import OpenCollectionModal from 'components/OpenCollectionModal';
 import { OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
 import { ImportHandoffContext } from '../ImportHandoff/context';
+import { getTabbableElements } from '../../utils/focus';
 import ModalShell from './index';
 
 jest.mock('nanoid', () => {
@@ -24,15 +26,21 @@ jest.mock('nanoid', () => {
   return { customAlphabet: () => () => `mock-id-${(count += 1)}` };
 });
 jest.mock('providers/ReduxStore/slices/workspaces/actions', () => ({ openWorkspaceAtPath: jest.fn(() => () => Promise.resolve()) }));
+let mockChooseFolderHasNoControls = false;
 jest.mock('../../sidebar/ChooseFolderPage', () => ({
   __esModule: true,
-  default: () => (
+  default: () => mockChooseFolderHasNoControls ? <div /> : (
     <div>
       <a href="#docs" data-testid="page-link">Docs</a>
       <input type="checkbox" aria-label="Option" data-testid="page-checkbox" />
       <input type="file" hidden />
     </div>
   )
+}));
+
+jest.mock('../../sidebar/GitPage', () => ({
+  __esModule: true,
+  default: () => <input aria-label="Repository URL" data-testid="git-page-url" />
 }));
 
 jest.mock('../../sidebar/RecentsPage', () => ({
@@ -91,11 +99,15 @@ describe('ModalShell', () => {
     delete Element.prototype.checkVisibility;
   });
 
+  beforeEach(() => {
+    mockChooseFolderHasNoControls = false;
+  });
+
   it('shows the page from the store with its title and description', () => {
     renderShell(OPEN_COLLECTION_PAGE.RECENTS);
 
     expect(screen.getByTestId('open-collection-page-title')).toHaveTextContent('Recents');
-    expect(screen.getByText('Collections you recently closed or opened')).toBeInTheDocument();
+    expect(screen.getByText('Collections you recently added to or removed from a workspace')).toBeInTheDocument();
     expect(screen.getByTestId('open-collection-page-recents')).toBeInTheDocument();
   });
 
@@ -112,6 +124,15 @@ describe('ModalShell', () => {
     const title = screen.getByTestId('open-collection-page-title');
     expect(title).toHaveTextContent('My computer');
     expect(title.parentElement).toContainElement(screen.getByTestId('my-computer-subtitle'));
+  });
+
+  it('titles the Git page Clone from Git with its subtitle, keeping Git as the menu label', () => {
+    renderShell(OPEN_COLLECTION_PAGE.GIT);
+
+    const title = screen.getByTestId('open-collection-page-title');
+    expect(title).toHaveTextContent(/^Clone from Git$/);
+    expect(title.parentElement).toHaveTextContent('Collections hosted in your GitHub repos or any remote repos');
+    expect(screen.getByTestId('open-collection-menu-item-git')).toHaveTextContent(/^Git$/);
   });
 
   it('keeps a page and what was typed in it when you leave and come back, putting focus in its search box', async () => {
@@ -236,6 +257,51 @@ describe('ModalShell', () => {
     await waitFor(() => expect(checkbox).toHaveFocus());
   });
 
+  describe('the Git page', () => {
+    it('stays mounted and hidden on other pages, and comes back as it was', () => {
+      const store = renderShell('git');
+      const urlInput = screen.getByTestId('git-page-url');
+      fireEvent.change(urlInput, { target: { value: 'https://github.com/org/repo' } });
+
+      act(() => {
+        store.dispatch(showOpenCollectionPage('recents'));
+      });
+
+      const keptGitPage = screen.getByTestId('open-collection-page-slot-git');
+      expect(keptGitPage).toHaveAttribute('hidden');
+      expect(keptGitPage).toHaveAttribute('inert');
+      expect(screen.getByLabelText('Search recents')).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(showOpenCollectionPage('git'));
+      });
+
+      expect(screen.getByTestId('open-collection-page-slot-git')).not.toHaveAttribute('hidden');
+      expect(screen.getByTestId('open-collection-page-slot-git')).not.toHaveAttribute('inert');
+      expect(screen.getByTestId('git-page-url')).toBe(urlInput);
+      expect(urlInput).toHaveValue('https://github.com/org/repo');
+      expect(screen.getByLabelText('Search recents')).not.toBeVisible();
+    });
+
+    it('is not mounted until it is first opened', () => {
+      renderShell('recents');
+
+      expect(screen.queryByTestId('open-collection-page-slot-git')).toBeNull();
+      expect(screen.queryByTestId('git-page-url')).toBeNull();
+    });
+
+    it('leaves the hidden Git page out of the Tab order', () => {
+      const store = renderShell('git');
+      act(() => {
+        store.dispatch(showOpenCollectionPage('choose-folder'));
+      });
+
+      const tabbable = getTabbableElements(screen.getByTestId('open-collection-modal'));
+      expect(tabbable).not.toContain(screen.getByTestId('git-page-url'));
+      expect(tabbable).toContain(screen.getByTestId('page-checkbox'));
+    });
+  });
+
   describe('dragging over the modal', () => {
     const fileDrag = { types: ['Files'] };
     const dialog = () => screen.getByTestId('open-collection-modal');
@@ -298,6 +364,15 @@ describe('ModalShell', () => {
       fireEvent.dragEnter(dialog(), { dataTransfer: fileDrag });
 
       expect(queryOverlay()).not.toBeInTheDocument();
+    });
+
+    it('offers the drop while a clone runs on the Git page', () => {
+      const store = createStore({ isOpen: true, page: 'git', pageBusy: true });
+      renderWithStore(<ModalShell />, store);
+
+      fireEvent.dragEnter(dialog(), { dataTransfer: fileDrag });
+
+      expect(queryOverlay()).toBeInTheDocument();
     });
 
     it('offers the drop once collections finish opening during the drag', () => {
@@ -671,6 +746,26 @@ describe('ModalShell', () => {
     fireEvent.keyDown(document.body, { key: 'Tab' });
 
     expect(screen.getByTestId('open-collection-menu-item-recents')).toHaveFocus();
+  });
+
+  it('takes focus back to the dialog when the control it remembers is on the hidden Git page', () => {
+    mockChooseFolderHasNoControls = true;
+    const store = createStore({ isOpen: true, page: 'git' });
+    renderWithStore(
+      <>
+        <ModalShell />
+        <input data-testid="background-search" aria-label="Search sidebar" />
+      </>,
+      store
+    );
+    screen.getByTestId('git-page-url').focus();
+    act(() => {
+      store.dispatch(showOpenCollectionPage('choose-folder'));
+    });
+
+    screen.getByTestId('background-search').focus();
+
+    expect(screen.getByTestId('open-collection-modal')).toHaveFocus();
   });
 
   it('takes focus back when a control behind it grabs focus', () => {

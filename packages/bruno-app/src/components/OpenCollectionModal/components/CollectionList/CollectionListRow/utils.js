@@ -1,4 +1,4 @@
-import { tildify } from '../../../utils/collection-location';
+import { tildify } from 'utils/common/home-path';
 
 export const formatRowPath = (pathname, name, homePath) => {
   const shownPath = tildify(pathname, homePath);

@@ -1,0 +1,4 @@
+name: oauth2
+variables:
+  - name: key-host
+    value: http://localhost:8080

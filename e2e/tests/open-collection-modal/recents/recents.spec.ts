@@ -1,13 +1,20 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, closeElectronApp, ElectronApplication, Page } from '../../../playwright';
-import { buildCommonLocators, closeAllCollections, mockBrowseFiles, openCollectionFromDialog, removeCollection } from '../../../pages';
+import {
+  buildCommonLocators,
+  closeAllCollections,
+  closeCollectionSettingsTab,
+  collapseCollection,
+  mockBrowseFiles,
+  openCollectionFromDialog,
+  removeCollection
+} from '../../../pages';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, showOpenCollectionModal } from '../../../pages/open-collection-modal/shell';
 import {
   buildRecentsLocators,
   openRecentCollection,
-  selectRecentCollections,
-  switchToRecentCollection
+  selectRecentCollections
 } from '../../../pages/open-collection-modal/recents';
 import { restoreDocumentsPath, stubDocumentsPath, waitForReadyPage } from '../../../utils';
 
@@ -16,8 +23,7 @@ const ALPHA = 'Recent Alpha';
 const BETA = 'Recent Beta';
 const GAMMA = 'Recent Gamma';
 const NO_MATCH_QUERY = 'no-such-collection';
-const CLOSED_RECENTLY = /^Closed (just now|\d+m ago)$/;
-const OPENED_RECENTLY = /^Opened (just now|\d+m ago)$/;
+const RECENTLY = /^(just now|\d+m ago)$/;
 
 const recordRecentsHistory = async (page: Page, app: ElectronApplication, root: string) => {
   await test.step('Open Recent Beta and Recent Gamma, close Recent Beta, open Recent Alpha, then close Recent Gamma', async () => {
@@ -117,21 +123,18 @@ test.describe('Recents', () => {
       });
     });
 
-    test('marks each collection as closed or open', async () => {
+    test('says when each collection was closed or opened', async () => {
       const recents = buildRecentsLocators(page);
 
       await showOpenCollectionModal(page, 'recents');
 
-      await test.step('Verify the closed collections say when they were closed and offer Open', async () => {
-        await expect(recents.rowMeta(GAMMA)).toHaveText(CLOSED_RECENTLY);
+      await test.step('Verify every collection says when it was last opened or closed and offers Open', async () => {
+        await expect(recents.rowMeta(GAMMA)).toHaveText(RECENTLY);
         await expect(recents.rowOpenButton(GAMMA)).toHaveText('Open');
-        await expect(recents.rowMeta(BETA)).toHaveText(CLOSED_RECENTLY);
+        await expect(recents.rowMeta(ALPHA)).toHaveText(RECENTLY);
+        await expect(recents.rowOpenButton(ALPHA)).toHaveText('Open');
+        await expect(recents.rowMeta(BETA)).toHaveText(RECENTLY);
         await expect(recents.rowOpenButton(BETA)).toHaveText('Open');
-      });
-
-      await test.step('Verify the open collection says when it was opened and offers Switch', async () => {
-        await expect(recents.rowMeta(ALPHA)).toHaveText(OPENED_RECENTLY);
-        await expect(recents.rowSwitchButton(ALPHA)).toHaveText('Switch');
       });
     });
 
@@ -272,7 +275,24 @@ test.describe('Recents', () => {
       });
     });
 
-    test('lists a collection opened from Recents as open', async () => {
+    test('Open expands a newly opened collection and shows its settings', async () => {
+      const { sidebar, tabs } = buildCommonLocators(page);
+      const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+      await closeCollectionSettingsTab(page);
+
+      await showOpenCollectionModal(page, 'recents');
+      await openRecentCollection(page, BETA);
+
+      await test.step('Verify the modal closes on the settings of Recent Beta, expanded in the sidebar', async () => {
+        await expect(openCollectionModal.root()).toBeHidden();
+        await expect(tabs.collectionSettingsTab()).toBeVisible();
+        await expect(tabs.activeRequestTab()).toContainText('Collection');
+        await expect(sidebar.emptyStateCta(BETA)).toBeVisible();
+      });
+    });
+
+    test('lists a collection opened from Recents first', async () => {
       const openCollectionModal = buildOpenCollectionModalLocators(page);
       const recents = buildRecentsLocators(page);
 
@@ -284,9 +304,8 @@ test.describe('Recents', () => {
 
       await showOpenCollectionModal(page, 'recents');
 
-      await test.step('Verify Recent Beta says it was opened and offers Switch', async () => {
-        await expect(recents.rowMeta(BETA)).toHaveText(OPENED_RECENTLY);
-        await expect(recents.rowSwitchButton(BETA)).toHaveText('Switch');
+      await test.step('Verify Recent Beta moved to the top', async () => {
+        await expect(recents.rowNames()).toHaveText([BETA, GAMMA, ALPHA]);
       });
     });
 
@@ -310,30 +329,77 @@ test.describe('Recents', () => {
       });
     });
 
-    test('Switch reveals an open collection and shows its settings', async () => {
+    test('Open on an open collection reveals it and shows its settings', async () => {
       const { sidebar, tabs } = buildCommonLocators(page);
       const openCollectionModal = buildOpenCollectionModalLocators(page);
 
-      await showOpenCollectionModal(page, 'recents');
-      await switchToRecentCollection(page, ALPHA);
+      await closeCollectionSettingsTab(page);
+      await collapseCollection(page, ALPHA);
 
-      await test.step('Verify the modal closes on the settings of Recent Alpha', async () => {
+      await test.step('Verify Recent Alpha is collapsed', async () => {
+        await expect(sidebar.emptyStateCta(ALPHA)).toHaveCount(0);
+      });
+
+      await showOpenCollectionModal(page, 'recents');
+      await openRecentCollection(page, ALPHA);
+
+      await test.step('Verify the modal closes on the settings of Recent Alpha, expanded in the sidebar', async () => {
         await expect(openCollectionModal.root()).toBeHidden();
+        await expect(tabs.collectionSettingsTab()).toBeVisible();
         await expect(tabs.activeRequestTab()).toContainText('Collection');
         await expect(sidebar.emptyStateCta(ALPHA)).toBeVisible();
       });
     });
 
-    test('a collection whose folder is gone fails to open and leaves Recents', async ({ collectionFixturePath }) => {
+    test('leaves a collection whose folder was deleted out of Recents and forgets it', async ({ collectionFixturePath }) => {
+      const { toast } = buildCommonLocators(page);
+      const recents = buildRecentsLocators(page);
+      const gammaPath = path.join(collectionFixturePath!, 'recent-gamma');
+      const movedGammaPath = path.join(collectionFixturePath!, 'recent-gamma-moved');
+
+      await test.step('Move the folder of Recent Gamma away, as if it was deleted', async () => {
+        await expect(async () => {
+          await fs.promises.rename(gammaPath, movedGammaPath);
+        }).toPass({ timeout: 10_000 });
+      });
+
+      await showOpenCollectionModal(page, 'recents');
+
+      await test.step('Verify Recent Gamma is not listed and no error is shown', async () => {
+        await expect(recents.rowNames()).toHaveText([ALPHA, BETA]);
+        await expect(toast.all()).toHaveCount(0);
+      });
+
+      await closeOpenCollectionModal(page);
+
+      await test.step('Put the folder of Recent Gamma back', async () => {
+        await expect(async () => {
+          await fs.promises.rename(movedGammaPath, gammaPath);
+        }).toPass({ timeout: 10_000 });
+      });
+
+      await showOpenCollectionModal(page, 'recents');
+
+      await test.step('Verify Recents forgot Recent Gamma', async () => {
+        await expect(recents.rowNames()).toHaveText([ALPHA, BETA]);
+      });
+    });
+
+    test('a collection whose folder is deleted after Recents loads fails to open and leaves Recents', async ({ collectionFixturePath }) => {
       const { toast } = buildCommonLocators(page);
       const openCollectionModal = buildOpenCollectionModalLocators(page);
       const recents = buildRecentsLocators(page);
+
+      await showOpenCollectionModal(page, 'recents');
+
+      await test.step('Verify Recent Gamma is listed', async () => {
+        await expect(recents.rowNames()).toHaveText([GAMMA, ALPHA, BETA]);
+      });
 
       await test.step('Delete the folder of Recent Gamma', async () => {
         await fs.promises.rm(path.join(collectionFixturePath!, 'recent-gamma'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       });
 
-      await showOpenCollectionModal(page, 'recents');
       await openRecentCollection(page, GAMMA);
 
       await test.step('Verify opening fails, the modal stays on Recents and Recent Gamma leaves the list', async () => {

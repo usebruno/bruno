@@ -67,6 +67,24 @@ const RST_CODE_NAMES: Record<number, string> = {
   13: 'HTTP_1_1_REQUIRED'
 };
 
+const ALPN_REFUSED = /NO_APPLICATION_PROTOCOL|no application protocol/i;
+const HTTP2_NOT_SUPPORTED_MESSAGE = 'The server does not support HTTP/2 (it refused h2 during the TLS handshake). Use Auto or HTTP/1.1.';
+
+export const clarifyHttp2Error = (err: any): void => {
+  if (!err || err.code !== 'ERR_HTTP2_STREAM_CANCEL' || !err.cause) return;
+
+  const cause = err.cause;
+  if (cause.name === 'AbortError' || cause.code === 'ABORT_ERR') return;
+  if (ALPN_REFUSED.test(`${cause.code ?? ''} ${cause.message ?? ''}`)) {
+    err.code = 'ERR_HTTP2_NOT_SUPPORTED';
+    err.message = HTTP2_NOT_SUPPORTED_MESSAGE;
+    return;
+  }
+
+  if (cause.code) err.code = cause.code;
+  if (cause.message) err.message = cause.message;
+};
+
 /**
  * Add the response fields Axios expects from an HTTP/1.1 IncomingMessage.
  */
@@ -115,6 +133,7 @@ const handleStreamEvents = (
   stream.once('error', (err: any) => {
     settled = true;
     errored = true;
+    clarifyHttp2Error(err);
     if (err && err.rstCode == null && stream.rstCode != null) {
       err.rstCode = stream.rstCode;
     }

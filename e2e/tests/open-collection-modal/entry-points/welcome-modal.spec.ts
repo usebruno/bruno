@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, closeElectronApp, ElectronApplication, Page } from '../../../playwright';
-import { restoreDocumentsPath, stubDocumentsPath, waitForReadyPage } from '../../../utils';
+import { waitForReadyPage } from '../../../utils';
 import { buildWelcomeModalLocators, goToWelcomeModalActions } from '../../../pages/app-shell/welcome-modal';
 import { buildOpenCollectionModalLocators } from '../../../pages/open-collection-modal/shell';
 
@@ -32,7 +32,6 @@ test.describe('Welcome modal hand-off to the Open collection modal', () => {
   });
 
   test.afterEach(async () => {
-    await restoreDocumentsPath(electronApp);
     await closeElectronApp(electronApp);
   });
 
@@ -53,13 +52,9 @@ test.describe('Welcome modal hand-off to the Open collection modal', () => {
     });
   });
 
-  test('opens My computer from Open existing collection', async ({ createTmpDir }) => {
+  test('opens Choose folder from Open existing collection', async () => {
     const welcomeModal = buildWelcomeModalLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
-
-    await test.step('Point the documents folder at an empty temporary folder', async () => {
-      await stubDocumentsPath(electronApp, await createTmpDir('welcome-modal-documents'));
-    });
 
     await goToWelcomeModalActions(page);
 
@@ -67,10 +62,10 @@ test.describe('Welcome modal hand-off to the Open collection modal', () => {
       await welcomeModal.openExistingCollectionButton().click();
     });
 
-    await test.step('Verify the welcome modal closes and the Open collection modal shows My computer', async () => {
+    await test.step('Verify the welcome modal closes and the Open collection modal shows Choose folder', async () => {
       await expect(welcomeModal.root()).toBeHidden();
-      await expect(openCollectionModal.pageView('my-computer')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('My computer');
+      await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Choose folder');
     });
   });
 
