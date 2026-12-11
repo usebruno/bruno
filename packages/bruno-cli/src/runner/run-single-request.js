@@ -773,7 +773,7 @@ const runSingleRequest = async function (
     } catch (err) {
       if (err?.response) {
         responseTime = measureResponseTime(err.response.config.metadata);
-        const { data, dataBuffer } = parseDataFromResponse(err?.response);
+        const { data, dataBuffer } = parseDataFromResponse(err?.response, request.__brunoDisableParsingResponseJson);
         err.response.data = data;
         err.response.dataBuffer = dataBuffer;
         response = err.response;
