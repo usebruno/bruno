@@ -1,5 +1,14 @@
 import { test, expect } from '../../playwright';
-import { closeAllCollections, selectEnvironment } from '../../pages';
+import {
+  buildGrpcCommonLocators,
+  closeAllCollections,
+  closeRequestTabDiscardingChanges,
+  openCollectionSettings,
+  openFolderRequest,
+  selectCollectionPaneTab,
+  selectEnvironment
+} from '../../pages';
+import { buildCollectionSettingsPanelLocators } from '../../pages/collection/settings';
 
 test.describe('manage protofile', () => {
   test.beforeAll(async ({ pageWithUserData: page }) => {
@@ -14,7 +23,7 @@ test.describe('manage protofile', () => {
   test('protofiles, import paths from bruno.json are visible in the protobuf settings', async ({ pageWithUserData: page }) => {
     await page.locator('#sidebar-collection-name').filter({ hasText: 'Grpcbin' }).click();
 
-    await page.getByRole('tab', { name: 'Protobuf' }).click();
+    await selectCollectionPaneTab(page, 'protobuf');
 
     // Wait for protobuf settings to load
     const protobufProtoFilesSection = page.getByTestId('protobuf-proto-files-section');
@@ -136,8 +145,8 @@ test.describe('manage protofile', () => {
 
   test('product.proto successfully loads methods once import path is provided', async ({ pageWithUserData: page }) => {
     await page.locator('#sidebar-collection-name').filter({ hasText: 'Grpcbin' }).click();
-    // add import path within collection setting, protobuf tab
-    await page.getByRole('tab', { name: 'Protobuf' }).click();
+    // add import path within Settings → Protobuf
+    await selectCollectionPaneTab(page, 'protobuf');
 
     // Wait for protobuf settings to load
     const protobufImportPathsSection = page.getByTestId('protobuf-import-paths-section');
@@ -176,5 +185,40 @@ test.describe('manage protofile', () => {
     await requestTab.hover();
     await requestTab.getByTestId('request-tab-close-icon').click({ force: true });
     await page.getByRole('button', { name: 'Don\'t Save' }).click();
+  });
+
+  test('proto file dropdown settings button opens Settings → Protobuf', async ({ pageWithUserData: page }) => {
+    const { method, protoFile, request, paneTabs, tabs } = buildGrpcCommonLocators(page);
+    const settings = buildCollectionSettingsPanelLocators(page);
+
+    await test.step('Move collection settings off Settings → Protobuf', async () => {
+      await openCollectionSettings(page, 'Grpcbin');
+      await selectCollectionPaneTab(page, 'presets');
+      await selectCollectionPaneTab(page, 'overview');
+    });
+
+    await test.step('Open the gRPC request and switch the proto dropdown to proto file mode', async () => {
+      await openFolderRequest(page, 'Grpcbin', 'HelloService', 'sayHello');
+      await request.queryUrlContainer().waitFor({ state: 'visible' });
+      await expect(method.dropdown()).toBeVisible({ timeout: 30000 });
+      await protoFile.dropdownTrigger().click();
+      await protoFile.modeToggle().click();
+      await expect(protoFile.collectionSettingsButton()).toBeVisible();
+    });
+
+    await test.step('Click the collection settings button in the proto files tab', async () => {
+      await protoFile.collectionSettingsButton().click();
+    });
+
+    await test.step('Collection settings open on Settings → Protobuf', async () => {
+      await expect(tabs.collectionSettingsTab()).toBeVisible();
+      await expect(paneTabs.collectionSettingsTab('settings')).toContainClass('active');
+      await expect(paneTabs.collectionSettingsTab('protobuf')).toHaveAttribute('aria-selected', 'true');
+      await expect(settings.protobufProtoFilesSection()).toBeVisible();
+    });
+
+    await test.step('Close the gRPC request tab, discarding the mode switch', async () => {
+      await closeRequestTabDiscardingChanges(page, 'sayHello');
+    });
   });
 });

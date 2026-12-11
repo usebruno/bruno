@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { useDispatch } from 'react-redux';
 import StyledWrapper from './StyledWrapper';
+import SettingsHeader from '../SettingsHeader';
 import {
   IconTrash,
   IconFile,
@@ -109,8 +110,10 @@ const ProtobufSettings = ({ collection }) => {
         onChange={handleFileInputChange}
       />
 
+      <SettingsHeader title="Protobuf" description="Manage the proto files and import paths gRPC requests in this collection can use." />
+
       {/* Proto Files Section */}
-      <div className="mb-6" data-testid="protobuf-proto-files-section">
+      <div className="mt-5 mb-6" data-testid="protobuf-proto-files-section">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center">
             <label className="flex items-center" htmlFor="protoFiles">

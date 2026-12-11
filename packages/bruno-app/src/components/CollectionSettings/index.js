@@ -8,7 +8,6 @@ import Auth from './Auth';
 import Script from './Script';
 import Test from './Tests';
 import Settings from './Settings';
-import Protobuf from './Protobuf';
 import StyledWrapper from './StyledWrapper';
 import Vars from './Vars/index';
 import StatusDot from 'components/StatusDot';
@@ -71,12 +70,13 @@ const CollectionSettings = ({ collection }) => {
   const hasPresets = presets && ((presets.requestType && presets.requestType !== DEFAULT_PRESET_REQUEST_TYPE) || (presets.requestUrl && presets.requestUrl !== ''));
   const hasProxy = Object.keys(proxyConfig).length > 0 && proxyEnabled;
   const hasClientCerts = clientCertConfig.length > 0;
+  const hasProtoFiles = protobufConfig.protoFiles?.length > 0;
   // A collection HTTP version other than Inherit is a configured override
   const httpVersion = collection.draft?.brunoConfig
     ? get(collection, 'draft.brunoConfig.http.version', 'inherit')
     : get(collection, 'brunoConfig.http.version', 'inherit');
   const hasHttpVersion = httpVersion !== 'inherit';
-  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, http: hasHttpVersion };
+  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, protobuf: hasProtoFiles, http: hasHttpVersion };
   const isSettingsTab = tab === 'settings';
 
   const getTabPanel = (tab) => {
@@ -101,9 +101,6 @@ const CollectionSettings = ({ collection }) => {
       }
       case 'settings': {
         return <Settings collection={collection} section={collection.settingsSection} onSelect={setSettingsSection} indicators={settingsIndicators} />;
-      }
-      case 'protobuf': {
-        return <Protobuf collection={collection} />;
       }
     }
   };
@@ -141,10 +138,6 @@ const CollectionSettings = ({ collection }) => {
             Tests
             {hasTests && <StatusDot />}
           </div>
-          <div className={getTabClassname('protobuf')} role="tab" data-testid="collection-settings-tab-protobuf" onClick={() => setTab('protobuf')}>
-            Protobuf
-            {protobufConfig.protoFiles && protobufConfig.protoFiles.length > 0 && <StatusDot />}
-          </div>
           <div
             className={getTabClassname('settings')}
             role="tab"
@@ -152,7 +145,7 @@ const CollectionSettings = ({ collection }) => {
             onClick={() => setTab('settings')}
           >
             Settings
-            {(hasPresets || hasProxy || hasClientCerts || hasHttpVersion) && <StatusDot />}
+            {(hasPresets || hasProxy || hasClientCerts || hasProtoFiles || hasHttpVersion) && <StatusDot />}
           </div>
         </div>
         {AI_TABS.includes(tab) && (

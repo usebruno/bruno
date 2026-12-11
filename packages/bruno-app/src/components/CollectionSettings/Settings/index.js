@@ -1,10 +1,11 @@
 import React, { useRef } from 'react';
 import classnames from 'classnames';
-import { IconAdjustmentsHorizontal, IconWorld, IconCertificate, IconApi } from '@tabler/icons';
+import { IconAdjustmentsHorizontal, IconWorld, IconCertificate, IconFileCode, IconApi } from '@tabler/icons';
 import StatusDot from 'components/StatusDot';
 import Presets from '../Presets';
 import ProxySettings from '../ProxySettings';
 import ClientCertSettings from '../ClientCertSettings';
+import Protobuf from '../Protobuf';
 import HttpSettings from '../HttpSettings';
 import StyledWrapper from './StyledWrapper';
 
@@ -15,7 +16,8 @@ const GROUPS = [
     items: [
       { key: 'presets', label: 'Presets', Icon: IconAdjustmentsHorizontal },
       { key: 'proxy', label: 'Proxy', Icon: IconWorld },
-      { key: 'clientCert', label: 'Client certificates', Icon: IconCertificate }
+      { key: 'clientCert', label: 'Client certificates', Icon: IconCertificate },
+      { key: 'protobuf', label: 'Protobuf', Icon: IconFileCode }
     ]
   },
   {
@@ -37,6 +39,8 @@ const renderSection = (section, collection) => {
       return <ProxySettings collection={collection} />;
     case 'clientCert':
       return <ClientCertSettings collection={collection} />;
+    case 'protobuf':
+      return <Protobuf collection={collection} />;
     case 'http':
       return <HttpSettings collection={collection} />;
     case 'presets':
