@@ -17,7 +17,7 @@ const Table = require('cli-table3');
 const { findItemInCollection, createCollectionJsonFromPathname, getCallStack, getEffectiveTagsByPathname, FORMAT_CONFIG } = require('../utils/collection');
 const { hasExecutableTestInScript } = require('../utils/request');
 const { createSkippedFileResults } = require('../utils/run');
-const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
+const { sanitizeResultsForReporter, getReferencedProcessEnvValues, redactReportValues } = require('../utils/sanitize-results');
 const { getSystemProxy } = require('@usebruno/requests');
 const { loadEnvironmentFromFile } = require('../utils/environment');
 const command = 'run [paths...]';
@@ -1018,14 +1018,16 @@ const handler = async function (argv) {
 
     const formatKeys = Object.keys(formats);
     if (formatKeys && formatKeys.length > 0) {
+      const secretValues = getReferencedProcessEnvValues(requestItems, processEnvVars);
+      const reportResults = secretValues.length ? redactReportValues(results, secretValues) : results;
       const outputJson = {
         summary,
-        results
+        results: reportResults
       };
 
       const reporters = {
         json: (path) => fs.writeFileSync(path, JSON.stringify(outputJson, null, 2)),
-        junit: (path) => makeJUnitOutput(results, path),
+        junit: (path) => makeJUnitOutput(reportResults, path),
         html: (path) => makeHtmlOutput(outputJson, path, { runStartTime, runCompletionTime, environment: environmentName })
       };
 
