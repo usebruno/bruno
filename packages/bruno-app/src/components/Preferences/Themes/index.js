@@ -3,6 +3,7 @@ import { rgba } from 'polished';
 import { useTheme } from 'providers/Theme';
 import themes, { getLightThemes, getDarkThemes } from 'themes/index';
 import { IconBrightnessUp, IconMoon, IconDeviceDesktop } from '@tabler/icons';
+import ToggleSwitch from 'components/ToggleSwitch';
 import StyledWrapper from './StyledWrapper';
 
 const ThemePreview = ({ themeId, isDark }) => {
@@ -28,7 +29,7 @@ const ThemeVariantCard = ({ theme, isSelected, onClick }) => {
   const isDark = theme.mode === 'dark';
 
   return (
-    <div className={`theme-variant-card ${isSelected ? 'selected' : ''}`} onClick={onClick}>
+    <div className={`theme-variant-card ${isSelected ? 'selected' : ''}`} onClick={onClick} data-testid={`theme-variant-${theme.id}`}>
       <ThemePreview themeId={theme.id} isDark={isDark} />
       <span className="theme-variant-name">{theme.name}</span>
     </div>
@@ -42,10 +43,19 @@ const Themes = () => {
     themeVariantLight,
     setThemeVariantLight,
     themeVariantDark,
-    setThemeVariantDark
+    setThemeVariantDark,
+    showBackgroundImage,
+    setShowBackgroundImage
   } = useTheme();
 
   const lightThemes = getLightThemes();
+  const activeVariantsByMode = {
+    light: [themeVariantLight],
+    dark: [themeVariantDark],
+    system: [themeVariantLight, themeVariantDark]
+  };
+  const activeVariants = activeVariantsByMode[storedTheme] || [];
+  const hasBackgroundImage = activeVariants.some((variant) => Boolean(themes[variant]?.backgroundImage));
   const darkThemes = getDarkThemes();
 
   const themeModes = [
@@ -120,6 +130,23 @@ const Themes = () => {
             {renderThemeVariants(lightThemes, themeVariantLight, setThemeVariantLight, 'Light Theme')}
             <div className="section-divider" />
             {renderThemeVariants(darkThemes, themeVariantDark, setThemeVariantDark, 'Dark Theme')}
+          </>
+        )}
+
+        {hasBackgroundImage && (
+          <>
+            <div className="section-divider" />
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="theme-variant-label">Background Image</div>
+                <div className="text-muted">Show the selected theme's decorative background image</div>
+              </div>
+              <ToggleSwitch
+                isOn={showBackgroundImage}
+                handleToggle={() => setShowBackgroundImage(!showBackgroundImage)}
+                data-testid="theme-background-image-toggle"
+              />
+            </div>
           </>
         )}
       </div>

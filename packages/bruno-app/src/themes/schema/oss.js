@@ -1199,6 +1199,23 @@ export const ossSchema = {
       },
       required: ['collection'],
       additionalProperties: false
+    },
+
+    backgroundImage: {
+      type: 'object',
+      description: 'Optional decorative image painted over the app window, like the background image in a JetBrains theme.json',
+      properties: {
+        image: { type: 'string', description: 'Image URL or imported asset path' },
+        opacity: { type: 'number', minimum: 0, maximum: 1, description: 'Image opacity from 0 to 1. Keep it low (0.05-0.25) so text stays readable' },
+        fill: { type: 'string', enum: ['scale', 'contain', 'tile', 'center'], description: 'How the image fills the window' },
+        anchor: {
+          type: 'string',
+          enum: ['center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
+          description: 'Where the image is anchored'
+        }
+      },
+      required: ['image'],
+      additionalProperties: false
     }
   },
   required: [
