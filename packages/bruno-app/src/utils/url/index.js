@@ -1,5 +1,5 @@
 import { interpolate } from '@usebruno/common';
-import { DEFAULT_SCHEME, hasExplicitScheme } from '@usebruno/common/utils';
+import { DEFAULT_SCHEME, getSingleLetterPrefixedPathParamName, hasExplicitScheme } from '@usebruno/common/utils';
 import { version as appVersion } from '../../../package.json';
 
 /**
@@ -66,6 +66,14 @@ export const parsePathParams = (url) => {
       const name = segment.slice(1);
       if (name && !foundParams.has(name)) {
         foundParams.add(name);
+      }
+      return;
+    }
+
+    const prefixedName = getSingleLetterPrefixedPathParamName(segment);
+    if (prefixedName) {
+      if (!foundParams.has(prefixedName)) {
+        foundParams.add(prefixedName);
       }
       return;
     }
@@ -181,6 +189,14 @@ export const interpolateUrlPathParams = (url, params, variables = {}, options = 
           const pathParam = params.find((p) => p?.name === name && p?.type === 'path');
           return hasResolvablePathParamValue(pathParam) ? substituteValue(pathParam.value) : segment;
           // return pathParam ? substituteValue(pathParam.value) : segment;
+        }
+
+        const prefixedName = getSingleLetterPrefixedPathParamName(segment);
+        if (prefixedName) {
+          const pathParam = params.find((p) => p?.name === prefixedName && p?.type === 'path');
+          return hasResolvablePathParamValue(pathParam)
+            ? segment.replace(`:${prefixedName}`, () => substituteValue(pathParam.value))
+            : segment;
         }
 
         // for OData-style parameters (parameters inside parentheses)
