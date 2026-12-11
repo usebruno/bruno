@@ -315,7 +315,7 @@ describe('stringifyCollection proxy target protocols', () => {
     }
   });
 
-  it.each([['http'], ['https'], ['http', 'https']])('round trips target protocols %j through yml', (targetProtocols) => {
+  it.each([[['http']], [['https']], [['http', 'https']]])('round trips target protocols %j through yml', (targetProtocols) => {
     const yml = stringifyCollection(baseRoot, configWith(targetProtocols));
     expect(parseCollection(yml).brunoConfig.proxy.config.targetProtocols).toEqual(targetProtocols);
   });

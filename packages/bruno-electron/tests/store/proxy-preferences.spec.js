@@ -346,7 +346,7 @@ describe('Proxy Preferences Migration', () => {
   });
 
   describe('Target protocols', () => {
-    it.each([['http'], ['https'], ['http', 'https']])('keeps saved target protocols %j without widening', async (targetProtocols) => {
+    it.each([[['http']], [['https']], [['http', 'https']]])('keeps saved target protocols %j without widening', async (targetProtocols) => {
       const preferences = getPreferences();
       preferences.proxy.source = 'manual';
       preferences.proxy.config.targetProtocols = targetProtocols;
