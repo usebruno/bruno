@@ -107,7 +107,7 @@ describe('ModalShell', () => {
     renderShell(OPEN_COLLECTION_PAGE.RECENTS);
 
     expect(screen.getByTestId('open-collection-page-title')).toHaveTextContent('Recents');
-    expect(screen.getByText('Collections you recently closed or opened')).toBeInTheDocument();
+    expect(screen.getByText('Collections you recently added to or removed from a workspace')).toBeInTheDocument();
     expect(screen.getByTestId('open-collection-page-recents')).toBeInTheDocument();
   });
 
