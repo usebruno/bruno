@@ -3,7 +3,6 @@ import Mousetrap from 'mousetrap';
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
-import { IconAlertCircle } from '@tabler/icons';
 import { ThemeProvider } from 'providers/Theme';
 import { getKeyBindingOS, getKeyBindingsForActionAllOS } from 'providers/Hotkeys/keyMappings';
 import appReducer from 'providers/ReduxStore/slices/app';
@@ -15,7 +14,6 @@ import openCollectionModalReducer, {
   showOpenCollectionPage
 } from 'providers/ReduxStore/slices/open-collection-modal';
 import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { openWorkspaceAtPath } from 'providers/ReduxStore/slices/workspaces/actions';
 import { DEFAULT_OPEN_COLLECTION_PAGE, OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
 import { ImportHandoffContext } from './ImportHandoff';
 import { getTabbableElements } from './utils/focus';
@@ -25,7 +23,6 @@ jest.mock('nanoid', () => {
   let count = 0;
   return { customAlphabet: () => () => `mock-id-${(count += 1)}` };
 });
-jest.mock('providers/ReduxStore/slices/workspaces/actions', () => ({ openWorkspaceAtPath: jest.fn(() => () => Promise.resolve()) }));
 let mockChooseFolderHasNoControls = false;
 jest.mock('./ChooseFolder', () => ({
   __esModule: true,
@@ -409,51 +406,6 @@ describe('OpenCollectionModal', () => {
     });
   });
 
-  it('offers to import the file a note names', async () => {
-    const importFile = { path: '/work/backup.zip', name: 'backup.zip', format: 'zip' };
-    const result = { id: 'search-1', type: 'message', note: { tone: 'info', text: 'Needs importing.', importFile } };
-    const store = createStore({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, chooseFolder: { ...closedState.chooseFolder, result } });
-    renderWithStore(<OpenCollectionModal />, store);
-
-    fireEvent.click(screen.getByTestId('open-collection-note-action'));
-
-    expect(store.getState().openCollectionModal.page).toBe(OPEN_COLLECTION_PAGE.IMPORT);
-    await waitFor(() => expect(store.getState().openCollectionModal.importLoadId).toBeNull());
-  });
-
-  it.each([
-    ['Open as workspace', { type: 'list', collections: [{ path: '/work/petstore/orders', name: 'Orders' }], folders: ['/work/petstore'], preselect: [] }],
-    ['Open workspace', { type: 'list', collections: [], folders: ['/work/petstore'], preselect: [] }]
-  ])('offers "%s" for the workspace a note names and opens it', async (label, outcome) => {
-    const result = { id: 'search-1', ...outcome, note: { tone: 'info', text: 'Part of a workspace.', workspacePath: '/work/petstore' } };
-    const store = createStore({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, chooseFolder: { ...closedState.chooseFolder, result } });
-    renderWithStore(<OpenCollectionModal />, store);
-
-    fireEvent.click(screen.getByRole('button', { name: label }));
-
-    expect(openWorkspaceAtPath).toHaveBeenCalledWith('/work/petstore');
-    await waitFor(() => expect(store.getState().openCollectionModal.isOpen).toBe(false));
-  });
-
-  it('leaves the note without an action when it names no file', () => {
-    const result = { id: 'search-1', type: 'message', note: { tone: 'info', text: 'Not a collection.' } };
-    const store = createStore({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, chooseFolder: { ...closedState.chooseFolder, result } });
-    renderWithStore(<OpenCollectionModal />, store);
-
-    expect(screen.queryByTestId('open-collection-note-action')).not.toBeInTheDocument();
-  });
-
-  it('shows a note in the danger tone', () => {
-    const result = { id: 'search-1', type: 'message', note: { tone: 'danger', text: 'notes isn’t a Bruno collection.' } };
-    const store = createStore({ isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, chooseFolder: { ...closedState.chooseFolder, result } });
-    renderWithStore(<OpenCollectionModal />, store);
-    const { container: dangerIcon } = render(<IconAlertCircle />);
-
-    const note = screen.getByTestId('open-collection-note');
-    expect(note).toHaveTextContent('notes isn’t a Bruno collection.');
-    expect(note.querySelector('.note-icon').innerHTML).toBe(dangerIcon.querySelector('svg').innerHTML);
-  });
-
   describe('the header of a found list on Choose folder', () => {
     const renderFoundList = ({ collections, folders }) => {
       const result = { id: 'search-1', type: 'list', collections, folders, preselect: [], note: null };
@@ -511,74 +463,6 @@ describe('OpenCollectionModal', () => {
       renderFoundList({ collections: [{ path: '/Users/sam/work/orders', name: 'Orders' }], folders: ['/Users/sam/work'] });
 
       expect(screen.getByText('1 collection found in /Users/sam/work')).toBeInTheDocument();
-    });
-  });
-
-  describe('Add to search locations on the note of a found list', () => {
-    const note = { tone: 'info', text: 'work isn’t a collection itself, but it has 2 collections inside. Pick the ones to open.' };
-    const renderListNote = (fields) => {
-      const result = { id: 'search-1', type: 'list', collections: [], preselect: [], note, ...fields };
-      const store = configureStore({
-        reducer: { openCollectionModal: openCollectionModalReducer, app: appReducer },
-        preloadedState: {
-          openCollectionModal: { ...closedState, isOpen: true, page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, chooseFolder: { ...closedState.chooseFolder, result } }
-        }
-      });
-      renderWithStore(<OpenCollectionModal />, store);
-    };
-
-    afterEach(() => {
-      delete window.ipcRenderer;
-    });
-
-    it('adds the folders the list was found in, says so and keeps focus in the note', async () => {
-      window.ipcRenderer = { invoke: jest.fn(() => Promise.resolve()), send: jest.fn() };
-      renderListNote({ folders: ['/Users/me/work'] });
-      const action = screen.getByTestId('open-collection-note-action');
-      expect(action).toHaveTextContent('Add to search locations');
-      action.focus();
-
-      await act(async () => {
-        fireEvent.click(action);
-      });
-
-      expect(window.ipcRenderer.invoke).toHaveBeenCalledWith('renderer:save-search-folders', ['/Users/me/work']);
-      expect(screen.getByTestId('open-collection-note')).toHaveTextContent('Bruno now also searches work. Its collections show up in My computer too.');
-      expect(screen.queryByTestId('open-collection-note-action')).not.toBeInTheDocument();
-      expect(screen.getByTestId('open-collection-note-dismiss')).toHaveFocus();
-    });
-
-    it('ignores another click while the save is pending, keeping the note and its action when that save fails', async () => {
-      let failSave;
-      window.ipcRenderer = {
-        invoke: jest.fn(() => new Promise((_resolve, reject) => {
-          failSave = reject;
-        })),
-        send: jest.fn()
-      };
-      renderListNote({ folders: ['/Users/me/work'] });
-      const action = screen.getByTestId('open-collection-note-action');
-
-      fireEvent.click(action);
-      await act(async () => {
-        fireEvent.click(action);
-      });
-      expect(screen.getByTestId('open-collection-note')).toHaveTextContent(note.text);
-
-      await act(async () => {
-        failSave(new Error('disk full'));
-      });
-      expect(screen.getByTestId('open-collection-note')).toHaveTextContent(note.text);
-
-      fireEvent.click(screen.getByTestId('open-collection-note-action'));
-      expect(window.ipcRenderer.invoke).toHaveBeenCalledTimes(2);
-    });
-
-    it('is not offered when its folders were already added', () => {
-      renderListNote({ folders: ['/Users/me/work'], addedToSearch: true });
-
-      expect(screen.getByTestId('open-collection-note')).toHaveTextContent(note.text);
-      expect(screen.queryByTestId('open-collection-note-action')).not.toBeInTheDocument();
     });
   });
 
@@ -660,7 +544,7 @@ describe('OpenCollectionModal', () => {
     expect(screen.getByRole('textbox', { name: 'Search recents' })).toHaveFocus();
   });
 
-  it('shows the Choose folder note between the header and the page, and dismisses it', () => {
+  it('shows the Choose folder note between the header and the page', () => {
     const note = { tone: 'info', text: 'Show this folder in My computer every time?' };
     const store = createStore({
       isOpen: true,
@@ -675,11 +559,6 @@ describe('OpenCollectionModal', () => {
     const shownNote = screen.getByTestId('open-collection-note');
     expect(shownNote).toHaveTextContent(note.text);
     expect(shownNote.closest('.modal-page')).toBeNull();
-
-    fireEvent.click(screen.getByTestId('open-collection-note-dismiss'));
-
-    expect(screen.queryByTestId('open-collection-note')).not.toBeInTheDocument();
-    expect(store.getState().openCollectionModal.chooseFolder.result.note).toBeNull();
   });
 
   it('moves focus to the page when the focused note is dismissed', () => {

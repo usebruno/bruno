@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
+import { IconAlertCircle } from '@tabler/icons';
 import { ThemeProvider } from 'providers/Theme';
 import openCollectionModalReducer from 'providers/ReduxStore/slices/open-collection-modal';
 import {
@@ -21,6 +22,11 @@ jest.mock('providers/ReduxStore/slices/open-collection-modal/actions', () => ({
 const TEAM_WORKSPACE_PATH = '/work/team-space';
 const PAYMENTS_COLLECTION = { name: 'payments-api', path: '/work/team-space/payments-api' };
 const POSTMAN_EXPORT = { name: 'postman.zip', path: '/work/exports/postman.zip', format: 'zip' };
+
+const folderThatIsNotACollection = {
+  type: 'message',
+  note: { tone: 'danger', text: 'notes isn’t a Bruno collection.' }
+};
 
 const folderWithImportableFile = {
   type: 'message',
@@ -81,6 +87,14 @@ const renderChooseFolderNote = (folderResult) => {
 const note = () => screen.queryByTestId('open-collection-note');
 
 describe('ChooseFolderNote', () => {
+  beforeAll(() => {
+    Element.prototype.checkVisibility = () => true;
+  });
+
+  afterAll(() => {
+    delete Element.prototype.checkVisibility;
+  });
+
   it('shows nothing before a folder has been chosen', () => {
     renderChooseFolderNote(null);
 
@@ -91,6 +105,19 @@ describe('ChooseFolderNote', () => {
     renderChooseFolderNote(workspaceWithNoCollections);
 
     expect(note()).toHaveTextContent('team-space is a Bruno workspace, not a collection.');
+  });
+
+  it('shows the note in its tone', () => {
+    renderChooseFolderNote(folderThatIsNotACollection);
+    const { container: dangerIcon } = render(<IconAlertCircle />);
+
+    expect(note().querySelector('.note-icon').innerHTML).toBe(dangerIcon.querySelector('svg').innerHTML);
+  });
+
+  it('offers no action when the note names no file, workspace or folders', () => {
+    renderChooseFolderNote(folderThatIsNotACollection);
+
+    expect(screen.queryByTestId('open-collection-note-action')).not.toBeInTheDocument();
   });
 
   it('offers to import the file the folder holds and hands it to the import', () => {
@@ -125,6 +152,17 @@ describe('ChooseFolderNote', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to search locations' }));
 
     expect(addFolderResultToSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves focus to Dismiss when Add to search locations is pressed', () => {
+    addFolderResultToSearch.mockReturnValue(() => Promise.resolve());
+    renderChooseFolderNote(foldersNotInSearch);
+    const addButton = screen.getByRole('button', { name: 'Add to search locations' });
+    addButton.focus();
+
+    fireEvent.click(addButton);
+
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveFocus();
   });
 
   it('adds the folders only once when pressed again before the first add finishes', async () => {
