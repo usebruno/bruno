@@ -16,7 +16,7 @@
  * The service and its reflection are mounted again under each subpath in SUBPATH_MOUNTS,
  * whose paths differ only in case. Each mount names itself in its reply — by label as well as
  * by path, so the mounts stay distinguishable under a case-insensitive assertion — and a client
- * that lowercases the URL lands on the wrong one (see tests/grpc/subpath).
+ * that lowercases the URL lands on the wrong one (see e2e/tests/grpc/subpath).
  *
  * Usage:
  *   node ./src/grpc/index.js                 # standalone

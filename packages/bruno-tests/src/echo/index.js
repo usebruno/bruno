@@ -16,7 +16,7 @@ router.all('/headers', (req, res) => {
 
 // httpbin.org/anything-style echo — returns the full request shape so e2e
 // tests can verify exactly what reached the server. Used by the # encoding
-// scenarios in tests/request/generate-code/send-vs-snippet.spec.ts so the
+// scenarios in e2e/tests/request/generate-code/send-vs-snippet.spec.ts so the
 // suite doesn't depend on the public httpbin.org service (which 503s under
 // load). Mimics httpbin's URL-decode-for-display so assertions can still
 // match against the human-readable `#authentication` form even when the

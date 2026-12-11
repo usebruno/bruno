@@ -18,6 +18,7 @@ const externalDeps = [
   '@opencollection/types',
   /@opencollection\/types\/.*/,
   // Runtime dependencies
+  '@babel/parser',
   'lodash',
   'lodash/each',
   'lodash/get',
@@ -29,6 +30,7 @@ const externalDeps = [
   'markdown-it',
   'mime-types',
   'nanoid',
+  'protobufjs/ext/descriptor/index.js',
   'xml2js',
   // Node built-ins
   'path',
