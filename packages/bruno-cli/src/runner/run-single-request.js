@@ -142,11 +142,12 @@ const runSingleRequest = async function (
   const relativeItemPathname = path.relative(collectionPath, itemPathname);
 
   const logResults = (results, title, scriptType = null, request = null) => {
-    if (results?.length) {
+    const visibleResults = getOptions().failuresOnly ? results?.filter((result) => result.status !== 'pass') : results;
+    if (visibleResults?.length) {
       if (title) {
         console.log(chalk.dim(title));
       }
-      each(results, (r) => {
+      each(visibleResults, (r) => {
         const message = r.description || `${r.lhsExpr}: ${r.rhsExpr}`;
         if (r.status === 'pass') {
           console.log(chalk.green(`   ✓ `) + chalk.dim(message));
