@@ -50,7 +50,6 @@ const createCollectionJsonFromPathname = (collectionPath) => {
   const environmentsPath = path.join(collectionPath, 'environments');
 
   const traverse = (currentPath) => {
-    if (currentPath.includes('node_modules')) return [];
     const currentDirItems = [];
 
     for (const file of fs.readdirSync(currentPath)) {
