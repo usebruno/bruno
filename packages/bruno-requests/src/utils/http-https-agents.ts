@@ -10,7 +10,7 @@ import { SocksProxyAgent } from 'socks-proxy-agent';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { isEmpty, get, isUndefined, isNull } from 'lodash';
 import { getCACertificates } from './ca-cert';
-import { transformProxyConfig } from './proxy-util';
+import { transformProxyConfig, shouldProxyTargetProtocol } from './proxy-util';
 import { getOrCreateHttpsAgent, getOrCreateHttpAgent } from './agent-cache';
 import { applyEcdhCurveToSecureContext } from './hybrid-key-exchange';
 import { getPacResolver } from './pac-resolver';
@@ -40,6 +40,7 @@ type ProxyConfig = {
   port?: number | null;
   auth?: ProxyAuth;
   bypassProxy?: string;
+  targetProtocols?: string[];
   mode?: ProxyMode;
   pac?: {
     source: string;
@@ -492,7 +493,7 @@ async function createAgents({
   const hostname = extractHostname(requestUrl);
 
   if (proxyMode === 'on') {
-    const shouldProxy = shouldUseProxy(requestUrl, get(proxyConfig, 'bypassProxy', ''));
+    const shouldProxy = shouldUseProxy(requestUrl, get(proxyConfig, 'bypassProxy', '')) && shouldProxyTargetProtocol(requestUrl, get(proxyConfig, 'targetProtocols'));
     if (shouldProxy) {
       const proxyProtocol = get(proxyConfig, 'protocol');
       const proxyHostname = get(proxyConfig, 'hostname');

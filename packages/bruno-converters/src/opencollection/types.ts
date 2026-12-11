@@ -199,6 +199,7 @@ export interface BrunoConfig {
         password?: string;
       };
       bypassProxy?: string;
+      targetProtocols?: string[];
     };
   };
   clientCertificates?: {

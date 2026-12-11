@@ -11,7 +11,7 @@ jest.mock('electron-store', () => {
   });
 });
 
-const { getPreferences, savePreferences } = require('../../src/store/preferences');
+const { getPreferences, savePreferences, preferencesUtil } = require('../../src/store/preferences');
 
 describe('Proxy Preferences Migration', () => {
   beforeEach(() => {
@@ -342,6 +342,22 @@ describe('Proxy Preferences Migration', () => {
       expect(preferences.proxy.source).toBe('inherit');
       expect(preferences.proxy.disabled).toBeUndefined();
       expect(preferences.proxy.inherit).toBeUndefined();
+    });
+  });
+
+  describe('Target protocols', () => {
+    it.each([[['http']], [['https']], [['http', 'https']]])('keeps saved target protocols %j without widening', async (targetProtocols) => {
+      const preferences = getPreferences();
+      preferences.proxy.source = 'manual';
+      preferences.proxy.config.targetProtocols = targetProtocols;
+      await savePreferences(preferences);
+      expect(getPreferences().proxy.config.targetProtocols).toEqual(targetProtocols);
+      expect(preferencesUtil.getGlobalProxyConfig().config.targetProtocols).toEqual(targetProtocols);
+    });
+
+    it('defaults target protocols to both when the saved field is absent', () => {
+      mockStoreData['preferences'] = { proxy: { source: 'manual', config: { protocol: 'http', hostname: 'proxy.example.com', port: 8080 } } };
+      expect(getPreferences().proxy.config.targetProtocols).toEqual(['http', 'https']);
     });
   });
 });
