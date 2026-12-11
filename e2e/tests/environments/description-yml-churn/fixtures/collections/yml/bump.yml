@@ -1,0 +1,14 @@
+info:
+  name: bump
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: '{{baseUrl}}/ping'
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setEnvVar("counter", "1");
