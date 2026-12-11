@@ -244,6 +244,7 @@ const Console = () => {
   const workspaces = useSelector((state) => state.workspaces.workspaces);
   const activeWorkspace = useSelector(selectActiveWorkspace);
   const workspaceUid = activeWorkspace?.uid;
+  const wsNetworkRequests = useSelector((state) => state.logs.wsNetworkRequests?.[workspaceUid]);
   const { rows: storedRequests } = useStoredEntries({
     view: 'network',
     workspaceUid,
@@ -258,9 +259,11 @@ const Console = () => {
       ...collections.filter((collection) => collection.uid === activeWorkspace?.scratchCollectionUid)
     ];
     const timelineRequests = workspaceCollections.flatMap((collection) => (collection.timeline || [])
-      .filter((entry) => entry.type === 'request' && entry.timestamp > clearedAt));
-    return [...(storedRequests || []).map(storedExchangeToTimelineEntry), ...timelineRequests].sort((a, b) => a.timestamp - b.timestamp);
-  }, [storedRequests, collections, workspaces, activeWorkspace, workspaceUid, networkRequestsClearedAt]);
+      .filter((entry) => entry.type === 'request' && entry.protocol !== 'ws' && entry.timestamp > clearedAt));
+    const collectionUids = new Set(workspaceCollections.map((collection) => collection.uid));
+    const wsRequests = (wsNetworkRequests || []).filter((entry) => collectionUids.has(entry.collectionUid));
+    return [...(storedRequests || []).map(storedExchangeToTimelineEntry), ...timelineRequests, ...wsRequests].sort((a, b) => a.timestamp - b.timestamp);
+  }, [storedRequests, collections, workspaces, activeWorkspace, workspaceUid, networkRequestsClearedAt, wsNetworkRequests]);
 
   const handleClearNetworkRequests = () => {
     clearStoredEntries('network', { workspaceUid }).catch((error) => console.error('Failed to clear the network requests', error));
