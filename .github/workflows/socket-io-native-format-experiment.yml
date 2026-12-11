@@ -1,0 +1,36 @@
+name: Socket.IO native format experiment
+
+on:
+  push:
+    branches:
+      - feature/5887-native-format-experiment
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codecs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm ci --legacy-peer-deps
+      - run: npm run build:graphql-docs
+      - run: npm run build:bruno-query
+      - run: npm run build:bruno-common
+      - run: npm run build:schema-types
+      - run: npm run test --workspace=packages/bruno-lang
+      - run: npm run test --workspace=packages/bruno-filestore -- --runInBand
+      - run: npm run build:bruno-filestore
+      - name: Install isolated Socket.IO transport dependencies
+        working-directory: experiments/socket-io
+        run: npm install --workspaces=false --ignore-scripts --no-audit --no-fund
+      - name: Test saved draft requests against real Socket.IO server
+        working-directory: experiments/socket-io
+        run: npm run test:native --workspaces=false

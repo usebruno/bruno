@@ -1,0 +1,80 @@
+name: Socket.IO prototype validation
+
+on:
+  push:
+    branches:
+      - feature/5887-socket-io-transport-prototype
+    paths:
+      - 'experiments/socket-io/**'
+      - '.github/workflows/socket-io-prototype.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: experiments/socket-io
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm test --workspaces=false
+      - run: npm install --workspaces=false --ignore-scripts --no-audit --no-fund
+      - run: npm run test:integration --workspaces=false
+  desktop-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: experiments/socket-io
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm install --workspaces=false --ignore-scripts --no-audit --no-fund
+      - name: Install Electron for desktop smoke test
+        run: npm install --workspaces=false --no-save --package-lock=false --no-audit --no-fund electron@43.8.4
+      - name: Configure Linux Electron sandbox
+        if: runner.os == 'Linux'
+        run: |
+          path_file="$RUNNER_TEMP/socket-io-electron-path"
+          node -e 'require("node:fs").writeFileSync(process.argv[1], require("electron"))' "$path_file"
+          electron_path="$(cat "$path_file")"
+          sandbox="$(dirname "$electron_path")/chrome-sandbox"
+          test -f "$sandbox"
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
+      - name: Linux desktop smoke test
+        if: runner.os == 'Linux'
+        env:
+          SOCKET_IO_DEMO_SCREENSHOT: socket-io-demo.png
+        run: xvfb-run -a npm run test:desktop --workspaces=false
+      - name: Windows desktop smoke test
+        if: runner.os == 'Windows'
+        env:
+          SOCKET_IO_DEMO_SCREENSHOT: socket-io-demo.png
+        run: npm run test:desktop --workspaces=false
+      - uses: actions/upload-artifact@v6
+        with:
+          name: socket-io-demo-${{ matrix.os }}
+          path: experiments/socket-io/socket-io-demo.png
+          if-no-files-found: error

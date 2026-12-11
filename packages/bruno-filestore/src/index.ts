@@ -174,3 +174,6 @@ export type { RedactedBlock, RedactionResult } from './formats/bru/utils/redact-
 export { BruParserWorker };
 export * from './types';
 export * from './constants';
+
+// Explicitly experimental codecs; normal request parsing remains unchanged.
+export { parseSocketIoBru, stringifySocketIoBru, parseSocketIoYml, stringifySocketIoYml, normalizeSocketIoDraft } from './formats/socketio';
