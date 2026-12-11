@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   IconBrandGit,
@@ -144,7 +144,7 @@ const OpenCollectionDialog = () => {
     setVisitedPageIds([...visitedPageIds, menuPage.id]);
   }
 
-  const close = useCallback(() => dispatch(closeOpenCollectionModal()), [dispatch]);
+  const close = () => dispatch(closeOpenCollectionModal());
   const { dialogRef, attachDialog } = useDialogFocusTrap({ onEscape: close });
   const { showDropOverlay, dropHandlers } = useFileDrop({
     onDrop: (dataTransfer) => importFrom(openDroppedItems(readDroppedItems(dataTransfer, window.ipcRenderer.getFilePath)))

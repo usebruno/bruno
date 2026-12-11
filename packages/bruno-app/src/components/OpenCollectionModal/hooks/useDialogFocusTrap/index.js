@@ -21,6 +21,8 @@ const keepTabInside = (dialog, event) => {
 const useDialogFocusTrap = ({ onEscape }) => {
   const [opener] = useState(() => document.activeElement);
   const dialogRef = useRef(null);
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
 
   const attachDialog = useCallback((dialog) => {
     dialogRef.current = dialog;
@@ -45,7 +47,7 @@ const useDialogFocusTrap = ({ onEscape }) => {
       }
       if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault();
-        onEscape();
+        onEscapeRef.current();
       } else if (event.key === 'Tab') {
         keepTabInside(dialog, event);
       }
@@ -60,7 +62,7 @@ const useDialogFocusTrap = ({ onEscape }) => {
         opener.focus();
       }
     };
-  }, [onEscape, opener]);
+  }, [opener]);
 
   return { dialogRef, attachDialog };
 };
