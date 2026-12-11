@@ -4,6 +4,7 @@ const path = require('path');
 const chokidar = require('chokidar');
 const {
   hasRequestExtension,
+  isWSLPath,
   normalizeAndResolvePath,
   sizeInMB,
   getCollectionFormat
@@ -961,8 +962,7 @@ class CollectionWatcher {
 
     this.watchers[watchPath] = watcher;
 
-    // the .env watcher covers the same path, so it hits the same native-watch failure
-    dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid, pollingMode);
+    dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid);
   }
 
   hasWatcher(watchPath) {
@@ -1038,7 +1038,7 @@ class CollectionWatcher {
 
   // Add watcher for transient directory
   // The tempDirectoryPath is stored in this.tempDirectoryMap[collectionPath] so removeWatcher can clean it up
-  addTempDirectoryWatcher(win, tempDirectoryPath, collectionUid, collectionPath, pollingMode = null) {
+  addTempDirectoryWatcher(win, tempDirectoryPath, collectionUid, collectionPath) {
     if (this.watchers[tempDirectoryPath]) {
       this.watchers[tempDirectoryPath].close();
     }
@@ -1052,12 +1052,9 @@ class CollectionWatcher {
       return basename === 'metadata.json';
     };
 
-    const pollingOptions = getPollingOptions(tempDirectoryPath, pollingMode);
-
     const watcher = chokidar.watch(tempDirectoryPath, {
-      // Don't process existing files, except on a rebuild: files added while no watcher was running would be missed
-      ignoreInitial: !pollingMode,
-      ...pollingOptions,
+      ignoreInitial: true, // Don't process existing files
+      usePolling: isWSLPath(tempDirectoryPath) ? true : false,
       ignored,
       persistent: true,
       ignorePermissionErrors: true,
@@ -1118,13 +1115,10 @@ class CollectionWatcher {
 
     watcher
       .on('add', (pathname) => addTempFile(pathname))
-      .on('unlink', (pathname) => unlinkTempFile(pathname));
-
-    addPollingFallback(watcher, {
-      watchPath: tempDirectoryPath,
-      isPolling: pollingOptions.usePolling,
-      restart: (fallbackMode) => this.addTempDirectoryWatcher(win, tempDirectoryPath, collectionUid, collectionPath, fallbackMode)
-    });
+      .on('unlink', (pathname) => unlinkTempFile(pathname))
+      .on('error', (error) => {
+        console.error(`An error occurred in the temp directory watcher for: ${tempDirectoryPath}`, error);
+      });
 
     this.watchers[tempDirectoryPath] = watcher;
   }

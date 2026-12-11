@@ -72,7 +72,6 @@ jest.mock('./dotenv-watcher', () => ({
 }));
 
 const { getBrunoConfig } = require('../store/bruno-config');
-const dotEnvWatcher = require('./dotenv-watcher');
 const { POLLING_MODE } = require('../utils/watcher');
 const collectionWatcher = require('./collection-watcher');
 
@@ -160,26 +159,6 @@ describe('CollectionWatcher', () => {
     expect(chokidar.watch.mock.calls[1][1]).toMatchObject({ usePolling: true, ignoreInitial: false });
   });
 
-  it('falls back to polling for the temp directory watcher too, replaying its files', () => {
-    const tempDirectoryPath = path.join('tmp', 'bruno-transient');
-    const win = { webContents: { send: jest.fn() } };
-    const chokidar = require('chokidar');
-
-    collectionWatcher.addTempDirectoryWatcher(win, tempDirectoryPath, 'collection-uid', path.join('tmp', 'collection'));
-    expect(chokidar.watch.mock.calls[0][1]).toMatchObject({ usePolling: false, ignoreInitial: true });
-
-    watcherHandlers.error({ code: 'ENOSPC' });
-
-    expect(mockWatcher.close).toHaveBeenCalled();
-    expect(chokidar.watch).toHaveBeenCalledTimes(2);
-    expect(chokidar.watch.mock.calls[1][0]).toBe(tempDirectoryPath);
-    expect(chokidar.watch.mock.calls[1][1]).toMatchObject({
-      usePolling: true,
-      interval: POLLING_MODE.LOCAL.intervalMs,
-      ignoreInitial: false
-    });
-  });
-
   it('does not restart again once the polling watcher is the one erroring', () => {
     const watchPath = path.join('tmp', 'collection');
     const win = { webContents: { send: jest.fn() } };
@@ -191,18 +170,5 @@ describe('CollectionWatcher', () => {
     watcherHandlers.error({ code: 'UNKNOWN' });
 
     expect(chokidar.watch).toHaveBeenCalledTimes(2);
-  });
-
-  it('hands the .env watcher the same polling decision', () => {
-    const watchPath = path.join('tmp', 'collection');
-    const collectionUid = 'collection-uid';
-    const win = { webContents: { send: jest.fn() } };
-
-    collectionWatcher.addWatcher(win, watchPath, collectionUid);
-    expect(dotEnvWatcher.addCollectionWatcher).toHaveBeenLastCalledWith(win, watchPath, collectionUid, null);
-
-    watcherHandlers.error({ code: 'UNKNOWN' });
-
-    expect(dotEnvWatcher.addCollectionWatcher).toHaveBeenLastCalledWith(win, watchPath, collectionUid, POLLING_MODE.REMOTE);
   });
 });

@@ -4,7 +4,6 @@ const path = require('node:path');
 const chokidar = require('chokidar');
 const { getApiSpecUid } = require('../cache/apiSpecUids');
 const { isDirectory } = require('../utils/filesystem');
-const { getPollingOptions, addPollingFallback } = require('../utils/watcher');
 const { parseApiSpecContent, resolveExternalApiSpecRefs, getApiSpecDisplayName } = require('../utils/apiSpecs');
 
 const hasApiSpecExtension = (filename) => {
@@ -87,7 +86,7 @@ class ApiSpecWatcher {
     delete this.pendingWatchers[watchPath];
   }
 
-  addWatcher(win, watchPath, apiSpecUid, brunoConfig, workspacePath = null, pollingMode = null) {
+  addWatcher(win, watchPath, apiSpecUid, brunoConfig, workspacePath = null) {
     // Avoid creating watcher for directories
     if (isDirectory(watchPath)) return;
 
@@ -109,10 +108,9 @@ class ApiSpecWatcher {
     const self = this;
     this.pendingWatchers[watchPath] = setTimeout(() => {
       delete self.pendingWatchers[watchPath];
-      const pollingOptions = getPollingOptions(watchPath, pollingMode);
       const watcher = chokidar.watch(watchPath, {
         ignoreInitial: false,
-        ...pollingOptions,
+        usePolling: watchPath.startsWith('\\\\') ? true : false,
         ignored: (filepath) => {
           const normalizedPath = filepath.replace(/\\/g, '/');
           const relativePath = path.relative(watchPath, normalizedPath);
@@ -150,13 +148,8 @@ class ApiSpecWatcher {
           if (isSpecItself(pathname, watchPath)) return;
           refWatchState.watchedRefFilePaths.delete(path.resolve(pathname));
           change(win, watchPath, refWatchState);
-        });
-
-      addPollingFallback(watcher, {
-        watchPath,
-        isPolling: pollingOptions.usePolling,
-        restart: (fallbackMode) => self.addWatcher(win, watchPath, apiSpecUid, brunoConfig, workspacePath, fallbackMode)
-      });
+        })
+        .on('error', (err) => console.error(`API spec watcher error for ${watchPath}:`, err));
 
       self.watchers[watchPath] = watcher;
     }, 100);

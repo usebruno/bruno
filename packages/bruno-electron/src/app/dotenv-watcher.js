@@ -3,7 +3,6 @@ const path = require('path');
 const chokidar = require('chokidar');
 const { parseDotEnv } = require('@usebruno/filestore');
 const { setDotEnvVars, clearDotEnvVars, setWorkspaceDotEnvVars, clearWorkspaceDotEnvVars } = require('../store/process-env');
-const { getPollingOptions, addPollingFallback } = require('../utils/watcher');
 
 const isDotEnvFile = (filename) => {
   return filename === '.env' || filename.startsWith('.env.');
@@ -96,16 +95,13 @@ class DotEnvWatcher {
     this.workspaceWatchers = new Map();
   }
 
-  addCollectionWatcher(win, collectionPath, collectionUid, pollingMode = null) {
+  addCollectionWatcher(win, collectionPath, collectionUid) {
     if (this.collectionWatchers.has(collectionPath)) {
       this.collectionWatchers.get(collectionPath).close();
     }
 
-    const pollingOptions = getPollingOptions(collectionPath, pollingMode);
-
     const watcher = chokidar.watch(collectionPath, {
       ...DEFAULT_WATCHER_OPTIONS,
-      ...pollingOptions,
       disableGlobbing: true,
       awaitWriteFinish: {
         stabilityThreshold: 80,
@@ -128,11 +124,8 @@ class DotEnvWatcher {
     watcher.on('add', handleFile);
     watcher.on('change', handleFile);
     watcher.on('unlink', handleUnlink);
-
-    addPollingFallback(watcher, {
-      watchPath: collectionPath,
-      isPolling: pollingOptions.usePolling,
-      restart: (fallbackMode) => this.addCollectionWatcher(win, collectionPath, collectionUid, fallbackMode)
+    watcher.on('error', (err) => {
+      console.error(`Collection watcher error for ${collectionPath}:`, err);
     });
 
     this.collectionWatchers.set(collectionPath, watcher);
@@ -152,16 +145,13 @@ class DotEnvWatcher {
     return this.collectionWatchers.has(collectionPath);
   }
 
-  addWorkspaceWatcher(win, workspacePath, workspaceUid, pollingMode = null) {
+  addWorkspaceWatcher(win, workspacePath, workspaceUid) {
     if (this.workspaceWatchers.has(workspacePath)) {
       this.workspaceWatchers.get(workspacePath).close();
     }
 
-    const pollingOptions = getPollingOptions(workspacePath, pollingMode);
-
     const watcher = chokidar.watch(workspacePath, {
       ...DEFAULT_WATCHER_OPTIONS,
-      ...pollingOptions,
       disableGlobbing: true,
       awaitWriteFinish: {
         stabilityThreshold: 80,
@@ -185,11 +175,8 @@ class DotEnvWatcher {
     watcher.on('add', handleFile);
     watcher.on('change', handleFile);
     watcher.on('unlink', handleUnlink);
-
-    addPollingFallback(watcher, {
-      watchPath: workspacePath,
-      isPolling: pollingOptions.usePolling,
-      restart: (fallbackMode) => this.addWorkspaceWatcher(win, workspacePath, workspaceUid, fallbackMode)
+    watcher.on('error', (err) => {
+      console.error(`Workspace watcher error for ${workspacePath}:`, err);
     });
 
     this.workspaceWatchers.set(workspacePath, watcher);
