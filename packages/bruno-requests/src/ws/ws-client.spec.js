@@ -200,6 +200,40 @@ describe('WsClient', () => {
       expect(client.connectionStatus('req-1')).toBe('connected');
     });
 
+    it('keeps the replacement socket close pending when an obsolete socket closes', async () => {
+      jest.useFakeTimers();
+      await start();
+      const original = mockSockets[0];
+      original.open();
+
+      const originalClose = client.close('req-1');
+      original.terminate = jest.fn();
+      jest.advanceTimersByTime(5000);
+      await originalClose;
+
+      await start();
+      const replacement = mockSockets[1];
+      replacement.open();
+      const replacementClose = client.close('req-1');
+      let resolved = false;
+      replacementClose.then(() => { resolved = true; });
+
+      original.finishClose();
+      await Promise.resolve();
+
+      expect(resolved).toBe(false);
+      expect(client.connectionStatus('req-1')).toBe('disconnecting');
+      expect(client.close('req-1')).toBe(replacementClose);
+
+      const terminate = jest.spyOn(replacement, 'terminate');
+      jest.advanceTimersByTime(5000);
+      await replacementClose;
+
+      expect(terminate).toHaveBeenCalledTimes(1);
+      expect(client.activeConnections.has('req-1')).toBe(false);
+      expect(client.connectionStatus('req-1')).toBe('disconnected');
+    });
+
     it('waits for an in-flight close before opening a new socket', async () => {
       await start();
       mockSockets[0].open();
@@ -291,6 +325,30 @@ describe('WsClient', () => {
       mockSockets[1].open();
 
       expect(mockSockets[1].sent).toEqual([]);
+    });
+
+    it.each(['col-1', 'col-2'])('completes an in-flight close when collection %s cleanup drops a late queue', async (queueCollectionUid) => {
+      jest.useFakeTimers();
+      await start();
+      mockSockets[0].open();
+
+      const closing = client.close('req-1');
+      let resolved = false;
+      closing.then(() => { resolved = true; });
+      client.queueMessage('req-1', queueCollectionUid, 'late', 'raw');
+
+      client.closeForCollection(queueCollectionUid);
+      expect(client.messageQueues['req-1']).toBeUndefined();
+      expect(client.activeConnections.get('req-1').connection).toBe(mockSockets[0]);
+
+      mockSockets[0].finishClose();
+      await Promise.resolve();
+
+      expect(resolved).toBe(true);
+      expect(client.connectionStatus('req-1')).toBe('disconnected');
+      expect(client.closingResolvers.size).toBe(0);
+      expect(events.filter((e) => e.eventName === 'main:ws:close').map((e) => e.args[2].code)).toEqual([1000]);
+      await closing;
     });
 
     it('resets seq so a reconnect does not continue the old counter', async () => {
