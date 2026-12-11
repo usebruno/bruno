@@ -233,10 +233,12 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
       // Create a link at the very bottom
       await prosemirror.click();
 
-      // Go to the end of the document
-      await page.keyboard.down(modifier);
+      // Go to the end of the document. Ctrl+ArrowDown only moves one paragraph on
+      // Windows, so that platform uses the function key with ArrowDown instead.
+      const jumpKey = process.platform === 'win32' ? 'Fn' : modifier;
+      await page.keyboard.down(jumpKey);
       await page.keyboard.press('ArrowDown');
-      await page.keyboard.up(modifier);
+      await page.keyboard.up(jumpKey);
 
       await page.keyboard.press('Enter');
       await page.keyboard.type('Bottom Link');
