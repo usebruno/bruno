@@ -42,4 +42,35 @@ const sanitizeResultsForReporter = (results, { skipAllHeaders = false, skipHeade
   }
 };
 
-module.exports = { sanitizeResultsForReporter };
+
+const getReferencedProcessEnvValues = (requests, processEnvVars) => {
+  const references = JSON.stringify(requests || []);
+  const names = new Set();
+  const variablePattern = /\{\{\s*process\.env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+
+  for (const match of references.matchAll(variablePattern)) {
+    names.add(match[1]);
+  }
+
+  return [...names]
+    .map((name) => processEnvVars?.[name])
+    .filter((value) => typeof value === 'string' && value.length > 0)
+    .sort((a, b) => b.length - a.length);
+};
+
+const redactReportValues = (value, sensitiveValues) => {
+  if (typeof value === 'string') {
+    return sensitiveValues.reduce((result, secret) => result.split(secret).join('********'), value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactReportValues(item, sensitiveValues));
+  }
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, redactReportValues(item, sensitiveValues)])
+    );
+  }
+  return value;
+};
+
+module.exports = { sanitizeResultsForReporter, getReferencedProcessEnvValues, redactReportValues };
