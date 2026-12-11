@@ -427,6 +427,10 @@ class PreferencesStore {
     }
 
     const merged = merge({}, defaultPreferences, preferences);
+    const savedTargetProtocols = get(preferences, 'proxy.config.targetProtocols');
+    if (Array.isArray(savedTargetProtocols)) {
+      merged.proxy.config.targetProtocols = savedTargetProtocols.filter((protocol) => protocol === 'http' || protocol === 'https');
+    }
     const maxPreviewSizeMB = Number(merged.response.maxPreviewSizeMB);
     merged.response.maxPreviewSizeMB = Number.isFinite(maxPreviewSizeMB) && maxPreviewSizeMB > 0
       ? Math.min(maxPreviewSizeMB, MAX_PREVIEW_SIZE_LIMIT_MB)

@@ -67,6 +67,12 @@ const hasPresets = (brunoConfig: any): boolean => {
     || brunoConfig?.presets?.defaultEnvironment?.length;
 };
 
+type ProxyConfigWithTargetProtocols = NonNullable<NonNullable<OpenCollection['config']>['proxy']> & {
+  config?: NonNullable<NonNullable<NonNullable<OpenCollection['config']>['proxy']>['config']> & {
+    targetProtocols?: string[];
+  };
+};
+
 const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
   try {
     const oc: OpenCollection = {};
@@ -114,7 +120,7 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
         && typeof brunoConfig.proxy.config === 'object';
 
       if (isValidProxyFormat) {
-        oc.config.proxy = {
+        const proxyConfig: ProxyConfigWithTargetProtocols = {
           inherit: brunoConfig.proxy.inherit,
           config: {
             protocol: brunoConfig.proxy.config.protocol || 'http',
@@ -128,6 +134,7 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
             targetProtocols: Array.isArray(brunoConfig.proxy.config.targetProtocols) ? brunoConfig.proxy.config.targetProtocols.filter((p: string) => p === 'http' || p === 'https') : ['http', 'https']
           }
         };
+        oc.config.proxy = proxyConfig as NonNullable<NonNullable<OpenCollection['config']>['proxy']>;
 
         // Add optional disabled field if true
         if (brunoConfig.proxy.disabled === true) {

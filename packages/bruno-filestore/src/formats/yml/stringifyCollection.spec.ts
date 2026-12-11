@@ -296,3 +296,57 @@ describe('stringifyCollection — HTTP version (collection-level)', () => {
     expect(parseCollection(stringifyCollection(baseRoot, { name: 'c', http: { version: 'http1' } })).brunoConfig.http?.version).toBe('http1');
   });
 });
+
+describe('stringifyCollection proxy target protocols', () => {
+  const baseRoot = {
+    meta: null,
+    request: { headers: [], auth: { mode: 'none' }, script: { req: null, res: null }, tests: null, vars: { req: [], res: [] } },
+    docs: null
+  } as any;
+  const configWith = (targetProtocols?: string[]) => ({
+    name: 'c',
+    proxy: {
+      inherit: false,
+      config: {
+        protocol: 'http', hostname: 'proxy.example.com', port: 8080,
+        auth: { username: '', password: '' }, bypassProxy: '',
+        ...(targetProtocols ? { targetProtocols } : {})
+      }
+    }
+  });
+
+  it.each([['http'], ['https'], ['http', 'https']])('round trips target protocols %j through yml', (targetProtocols) => {
+    const yml = stringifyCollection(baseRoot, configWith(targetProtocols));
+    expect(parseCollection(yml).brunoConfig.proxy.config.targetProtocols).toEqual(targetProtocols);
+  });
+
+  it('defaults old yml without target protocols to both', () => {
+    const yml = [
+      'opencollection: "1.0.0"',
+      'info:',
+      '  name: c',
+      'config:',
+      '  proxy:',
+      '    inherit: false',
+      '    config:',
+      '      protocol: http',
+      '      hostname: proxy.example.com',
+      '      port: 8080',
+      '      auth:',
+      '        username: ""',
+      '        password: ""',
+      '      bypassProxy: ""',
+      ''
+    ].join('\n');
+    expect(parseCollection(yml).brunoConfig.proxy.config.targetProtocols).toEqual(['http', 'https']);
+  });
+
+  it('round trips target protocols through bruno.json collection config', () => {
+    for (const targetProtocols of [['http'], ['https'], ['http', 'https']]) {
+      const parsed = JSON.parse(JSON.stringify(configWith(targetProtocols)));
+      expect(parsed.proxy.config.targetProtocols).toEqual(targetProtocols);
+    }
+    const oldConfig = JSON.parse(JSON.stringify(configWith()));
+    expect(oldConfig.proxy.config.targetProtocols).toBeUndefined();
+  });
+});

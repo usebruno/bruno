@@ -168,6 +168,10 @@ const ProxySettings = ({ close }) => {
   const targetProtocols = Array.isArray(formik.values.config.targetProtocols) ? formik.values.config.targetProtocols : ['http', 'https'];
   const handleTargetProtocolChange = (value, checked) => {
     const next = checked ? [...targetProtocols, value] : targetProtocols.filter((item) => item !== value);
+    if (!next.length) {
+      toast.error('Select at least one target protocol');
+      return;
+    }
     formik.setFieldValue('config.targetProtocols', ['http', 'https'].filter((item) => next.includes(item)));
   };
 
