@@ -264,6 +264,89 @@ describe('swagger2-to-bruno body handling', () => {
     expect(req.request.body.mode).toBe('json');
   });
 
+  it('should ignore media type parameters in consumes for body parameters', () => {
+    const spec = {
+      swagger: '2.0',
+      info: { title: 'Charset API', version: '1.0' },
+      host: 'api.example.com',
+      consumes: ['application/json;charset=UTF-8'],
+      paths: {
+        '/items': {
+          post: {
+            summary: 'Create item',
+            parameters: [
+              {
+                in: 'body',
+                name: 'body',
+                schema: { type: 'object', properties: { name: { type: 'string', example: 'widget' } } }
+              }
+            ],
+            responses: { 200: { description: 'OK' } }
+          }
+        }
+      }
+    };
+    const collection = swagger2ToBruno(spec);
+    const req = collection.items.find((i) => i.name === 'Create item');
+
+    expect(req.request.body.mode).toBe('json');
+    expect(JSON.parse(req.request.body.json)).toEqual({ name: 'widget' });
+  });
+
+  it('should ignore media type parameters in consumes for formData parameters', () => {
+    const spec = {
+      swagger: '2.0',
+      info: { title: 'Charset Form API', version: '1.0' },
+      host: 'api.example.com',
+      consumes: ['multipart/form-data; charset=utf-8'],
+      paths: {
+        '/profile': {
+          post: {
+            summary: 'Update profile',
+            parameters: [{ in: 'formData', name: 'nickname', type: 'string' }],
+            responses: { 200: { description: 'OK' } }
+          }
+        }
+      }
+    };
+    const collection = swagger2ToBruno(spec);
+    const req = collection.items.find((i) => i.name === 'Update profile');
+
+    expect(req.request.body.mode).toBe('multipartForm');
+    expect(req.request.body.multipartForm[0].name).toBe('nickname');
+  });
+
+  it('should accept consumes written as a single string', () => {
+    const spec = {
+      swagger: '2.0',
+      info: { title: 'String Consumes API', version: '1.0' },
+      host: 'api.example.com',
+      paths: {
+        '/profile': {
+          post: {
+            summary: 'Update profile',
+            consumes: 'multipart/form-data',
+            parameters: [{ in: 'formData', name: 'nickname', type: 'string' }],
+            responses: { 200: { description: 'OK' } }
+          }
+        },
+        '/items': {
+          post: {
+            summary: 'Create item',
+            consumes: 'application/json;charset=UTF-8',
+            parameters: [{ in: 'body', name: 'body', schema: { type: 'object' } }],
+            responses: { 200: { description: 'OK' } }
+          }
+        }
+      }
+    };
+    const collection = swagger2ToBruno(spec);
+    const findRequest = (name) => collection.items.find((i) => i.name === name).request;
+
+    expect(findRequest('Update profile').body.mode).toBe('multipartForm');
+    expect(findRequest('Create item').body.mode).toBe('json');
+  });
+
   it('should handle */* content type as text', () => {
     const spec = {
       swagger: '2.0',
