@@ -54,6 +54,7 @@ const { requestExchanges } = require('../../services/request-exchange');
 const { singleRequestEntries } = require('../../services/single-request-entries');
 const { transaction } = require('../../services/sqlite');
 const { notifyRequestExchangesChanged } = require('../sqlite');
+const { getResponseSaveDefaultPath, rememberResponseSavePath } = require('./response-save-location');
 
 const ERROR_OCCURRED_WHILE_EXECUTING_REQUEST = 'Error occurred while executing the request!';
 
@@ -2384,14 +2385,18 @@ const registerNetworkIpc = (mainWindow) => {
         );
       };
 
-      const dirPath = pathname ? path.dirname(pathname) : app.getPath('downloads');
+      const fallbackDirPath = pathname ? undefined : app.getPath('downloads');
       const fileName = determineFileName();
-      const filePath = await chooseFileToSave(mainWindow, path.join(dirPath, fileName));
+      const filePath = await chooseFileToSave(
+        mainWindow,
+        getResponseSaveDefaultPath(pathname, fileName, fallbackDirPath)
+      );
       if (filePath && !response.dataBuffer && typeof response.storedRequestUid === 'string') {
         // TODO(chirag): The renderer's storedIn picks the statement here. Drop it once runner exchanges
         // move to request_exchanges and there is a single table to read the body from.
         const exchanges = response.storedIn === 'request' ? requestExchanges : runnerExchanges;
         await exchanges.saveBody(response.storedRequestUid, filePath);
+        rememberResponseSavePath(filePath);
         return { success: true, filePath };
       }
       if (filePath) {
@@ -2402,6 +2407,7 @@ const registerNetworkIpc = (mainWindow) => {
         } else {
           await writeFile(filePath, data, true);
         }
+        rememberResponseSavePath(filePath);
         return { success: true, filePath };
       }
       return { success: false, cancelled: true };
