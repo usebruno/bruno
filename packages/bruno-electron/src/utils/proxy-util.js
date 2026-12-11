@@ -75,6 +75,15 @@ const shouldUseProxy = (url, proxyBypass) => {
   });
 };
 
+
+const shouldProxyTargetProtocol = (url, targetProtocols) => {
+  if (!Array.isArray(targetProtocols)) return true;
+  let protocol;
+  try { protocol = new URL(url).protocol.replace(':', ''); } catch { return true; }
+  if (protocol !== 'http' && protocol !== 'https') return true;
+  return targetProtocols.includes(protocol);
+};
+
 async function setupProxyAgents({
   requestConfig,
   proxyMode = 'off',
@@ -118,7 +127,7 @@ async function setupProxyAgents({
   const hostname = parsedUrl.hostname || null;
 
   if (proxyMode === 'on') {
-    const shouldProxy = shouldUseProxy(requestConfig.url, get(proxyConfig, 'bypassProxy', ''));
+    const shouldProxy = shouldUseProxy(requestConfig.url, get(proxyConfig, 'bypassProxy', '')) && shouldProxyTargetProtocol(requestConfig.url, get(proxyConfig, 'targetProtocols'));
     if (shouldProxy) {
       const proxyProtocol = interpolateString(get(proxyConfig, 'protocol'), interpolationOptions);
       const proxyHostname = interpolateString(get(proxyConfig, 'hostname'), interpolationOptions);
@@ -337,7 +346,7 @@ const resolveHttpHttpsAgents = async (url, options = {}) => {
 
   if (proxyMode === 'on') {
     const hasProxyHostname = !options.skipProxyWithoutHostname || Boolean(get(globalProxyConfigData, 'hostname'));
-    const shouldProxy = hasProxyHostname && shouldUseProxy(url, get(globalProxyConfigData, 'bypassProxy', ''));
+    const shouldProxy = hasProxyHostname && shouldUseProxy(url, get(globalProxyConfigData, 'bypassProxy', '')) && shouldProxyTargetProtocol(url, get(globalProxyConfigData, 'targetProtocols'));
     if (shouldProxy) {
       const proxyProtocol = get(globalProxyConfigData, 'protocol');
       const proxyHostname = get(globalProxyConfigData, 'hostname');

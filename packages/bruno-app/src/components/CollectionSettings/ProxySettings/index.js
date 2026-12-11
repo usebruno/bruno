@@ -38,7 +38,8 @@ const ProxySettings = ({ collection }) => {
         username: '',
         password: ''
       },
-      bypassProxy: ''
+      bypassProxy: '',
+      targetProtocols: ['http', 'https']
     }
   };
 
@@ -220,6 +221,15 @@ const ProxySettings = ({ collection }) => {
   const enabledValue = disabled ? 'false' : (inherit ? 'inherit' : 'true');
 
   const selectedProtocol = currentProxyConfig.config?.protocol || 'http';
+  const targetProtocols = Array.isArray(currentProxyConfig.config?.targetProtocols) ? currentProxyConfig.config.targetProtocols : ['http', 'https'];
+  const handleTargetProtocolChange = (value, checked) => {
+    const next = checked ? [...targetProtocols, value] : targetProtocols.filter((item) => item !== value);
+    if (!next.length) {
+      toast.error('Select at least one target protocol');
+      return;
+    }
+    updateProxy({ config: { ...currentProxyConfig.config, targetProtocols: ['http', 'https'].filter((item) => next.includes(item)) } });
+  };
 
   return (
     <StyledWrapper className="h-full w-full">
@@ -373,6 +383,22 @@ const ProxySettings = ({ collection }) => {
                   </FormField>
                 </div>
               </div>
+
+              <FormField label="Target protocols" description="Choose which request protocols go through this proxy. Both can be selected.">
+                <div className="flex items-center gap-4">
+                  {['http', 'https'].map((value) => (
+                    <label key={value} className="flex items-center gap-2">
+                      <Checkbox
+                        id={`targetProtocols.${value}`}
+                        checked={targetProtocols.includes(value)}
+                        onChange={(e) => handleTargetProtocolChange(value, e.target.checked)}
+                        data-testid={`collection-proxy-target-${value}`}
+                      />
+                      <span>{value.toUpperCase()}</span>
+                    </label>
+                  ))}
+                </div>
+              </FormField>
 
               <FormField
                 label="Proxy bypass"

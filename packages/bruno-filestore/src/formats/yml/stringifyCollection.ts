@@ -124,7 +124,8 @@ const stringifyCollection = (collectionRoot: any, brunoConfig: any): string => {
               username: brunoConfig.proxy.config.auth?.username || '',
               password: brunoConfig.proxy.config.auth?.password || ''
             },
-            bypassProxy: brunoConfig.proxy.config.bypassProxy || ''
+            bypassProxy: brunoConfig.proxy.config.bypassProxy || '',
+            targetProtocols: Array.isArray(brunoConfig.proxy.config.targetProtocols) ? brunoConfig.proxy.config.targetProtocols.filter((p: string) => p === 'http' || p === 'https') : ['http', 'https']
           }
         };
 

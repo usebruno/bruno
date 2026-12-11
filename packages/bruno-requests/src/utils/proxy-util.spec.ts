@@ -1,4 +1,4 @@
-import { transformProxyConfig } from './proxy-util';
+import { transformProxyConfig, normalizeTargetProtocols, shouldProxyTargetProtocol } from './proxy-util';
 
 describe('transformProxyConfig', () => {
   describe('Migration from old to new format', () => {
@@ -29,7 +29,8 @@ describe('transformProxyConfig', () => {
               username: 'user',
               password: 'pass'
             },
-            bypassProxy: 'localhost'
+            bypassProxy: 'localhost',
+            targetProtocols: ['http', 'https']
           }
         });
         expect((result as any).disabled).toBeUndefined(); // disabled: false is omitted
@@ -389,5 +390,24 @@ describe('transformProxyConfig', () => {
         expect((result as any).config.auth.password).toBe('');
       });
     });
+  });
+});
+
+describe('target protocols', () => {
+  test('defaults to both http and https', () => {
+    expect(normalizeTargetProtocols(undefined)).toEqual(['http', 'https']);
+    expect(shouldProxyTargetProtocol('http://example.com', undefined)).toBe(true);
+    expect(shouldProxyTargetProtocol('https://example.com', undefined)).toBe(true);
+  });
+
+  test('proxies only selected target protocols', () => {
+    expect(shouldProxyTargetProtocol('http://example.com', ['https'])).toBe(false);
+    expect(shouldProxyTargetProtocol('https://example.com', ['https'])).toBe(true);
+    expect(shouldProxyTargetProtocol('http://example.com', ['http'])).toBe(true);
+    expect(shouldProxyTargetProtocol('https://example.com', ['http'])).toBe(false);
+  });
+
+  test('ignores unknown values', () => {
+    expect(normalizeTargetProtocols(['https', 'ftp'])).toEqual(['https']);
   });
 });
