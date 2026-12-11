@@ -117,7 +117,7 @@ const ProtoFileDropdown = ({
 
   const handleOpenCollectionProtobufSettings = (e) => {
     e.stopPropagation();
-    dispatch(openCollectionSettings(collection.uid, 'protobuf'));
+    dispatch(openCollectionSettings(collection.uid, 'settings', 'protobuf'));
   };
 
   const ProtoFileDropdownIcon = forwardRef((props, ref) => {

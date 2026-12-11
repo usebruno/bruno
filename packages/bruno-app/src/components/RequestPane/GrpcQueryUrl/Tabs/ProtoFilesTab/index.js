@@ -21,6 +21,7 @@ const ProtoFilesTab = ({
             <button
               onClick={onOpenCollectionProtobufSettings}
               className="settings-button"
+              data-testid="grpc-proto-files-settings-button"
             >
               <IconSettings size={16} strokeWidth={1.5} />
             </button>
