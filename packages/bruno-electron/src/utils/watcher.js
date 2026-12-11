@@ -10,6 +10,9 @@ const debugWatcher = (...args) => {
   }
 };
 
+// Who called the function that logs this: a few stack frames, to find out what created or closed a watcher
+const callerStack = () => (new Error().stack || '').split('\n').slice(3, 7).map((line) => line.trim()).join(' <- ');
+
 const POLLING_MODE = Object.freeze({
   // Poll less frequently on WSL and network drives to reduce network overhead.
   REMOTE: Object.freeze({ name: 'remote', intervalMs: 2000, binaryIntervalMs: 2000 }),
@@ -112,6 +115,7 @@ module.exports = {
   POLLING_MODE,
   isWatcherDebugEnabled,
   debugWatcher,
+  callerStack,
   getPollingOptions,
   addPollingFallback
 };

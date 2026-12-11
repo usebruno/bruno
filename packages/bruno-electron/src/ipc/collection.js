@@ -3,6 +3,7 @@ const fs = require('fs');
 const fsExtra = require('fs-extra');
 const os = require('os');
 const path = require('path');
+const { isWatcherDebugEnabled, debugWatcher } = require('../utils/watcher');
 const archiver = require('archiver');
 const extractZip = require('extract-zip');
 const AdmZip = require('adm-zip');
@@ -192,7 +193,44 @@ const resolveEnvironmentFilePath = (collectionPathname, environmentName, format)
   return envFilePath;
 };
 
+// Debug only (BRUNO_DEBUG_WATCHER=1): trace the IPC calls that change files, and check the watcher reports each change
+const TRACED_FILE_CHANNELS = {
+  'renderer:new-request': (pathname) => [pathname],
+  'renderer:save-request': (pathname) => [pathname],
+  'renderer:new-folder': ({ pathname } = {}) => [pathname],
+  'renderer:delete-item': (pathname) => [pathname],
+  'renderer:rename-item-name': ({ itemPath } = {}) => [itemPath],
+  'renderer:rename-item-filename': ({ oldPath, newPath } = {}) => [oldPath, newPath],
+  'renderer:move-item': ({ targetDirname, sourcePathname } = {}) => [sourcePathname, targetDirname && sourcePathname ? path.join(targetDirname, path.basename(sourcePathname)) : null],
+  'renderer:create-environment': (collectionPathname, name) => [collectionPathname ? path.join(collectionPathname, 'environments') : null]
+};
+
+const traceFileIpc = (watcher, channel, handler) => async (event, ...args) => {
+  if (!isWatcherDebugEnabled()) {
+    return handler(event, ...args);
+  }
+
+  const paths = (TRACED_FILE_CHANNELS[channel](...args) || []).filter((p) => typeof p === 'string' && p);
+  const startedAt = Date.now();
+  debugWatcher(`ipc ${channel} start`, { paths });
+
+  try {
+    const result = await handler(event, ...args);
+    debugWatcher(`ipc ${channel} done`, {
+      ms: Date.now() - startedAt,
+      paths: paths.map((p) => ({ path: p, existsOnDisk: fs.existsSync(p) }))
+    });
+    paths.forEach((p) => watcher?.expectWatcherEvent?.(p, channel));
+    return result;
+  } catch (error) {
+    debugWatcher(`ipc ${channel} failed`, { ms: Date.now() - startedAt, paths, error: error?.message });
+    throw error;
+  }
+};
+
 const registerRendererEventHandlers = (mainWindow, watcher) => {
+  const handleFileIpc = (channel, handler) => ipcMain.handle(channel, traceFileIpc(watcher, channel, handler));
+
   // create collection
   ipcMain.handle(
     'renderer:create-collection',
@@ -552,7 +590,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // new request
-  ipcMain.handle('renderer:new-request', async (event, pathname, request) => {
+  handleFileIpc('renderer:new-request', async (event, pathname, request) => {
     try {
       const collectionPath = findCollectionPathByItemPath(pathname);
       if (!collectionPath) {
@@ -583,7 +621,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // save request
-  ipcMain.handle('renderer:save-request', async (event, pathname, request, format) => {
+  handleFileIpc('renderer:save-request', async (event, pathname, request, format) => {
     try {
       if (!fs.existsSync(pathname)) {
         throw new Error(`path: ${pathname} does not exist`);
@@ -755,7 +793,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // create environment
-  ipcMain.handle('renderer:create-environment', async (event, collectionPathname, name, variables, color, inheritedEnvironmentName) => {
+  handleFileIpc('renderer:create-environment', async (event, collectionPathname, name, variables, color, inheritedEnvironmentName) => {
     try {
       validatePathIsInsideCollection(collectionPathname);
 
@@ -1114,7 +1152,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // rename item
-  ipcMain.handle('renderer:rename-item-name', async (event, { itemPath, newName, collectionPathname }) => {
+  handleFileIpc('renderer:rename-item-name', async (event, { itemPath, newName, collectionPathname }) => {
     try {
       validatePathIsInsideCollection(itemPath);
 
@@ -1160,7 +1198,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // rename item
-  ipcMain.handle('renderer:rename-item-filename', async (event, { oldPath, newPath, newName, newFilename, collectionPathname }) => {
+  handleFileIpc('renderer:rename-item-filename', async (event, { oldPath, newPath, newName, newFilename, collectionPathname }) => {
     const tempDir = path.join(os.tmpdir(), `temp-folder-${Date.now()}`);
     const isWindowsOSAndNotWSLPathAndItemHasSubDirectories = isDirectory(oldPath) && isWindowsOS() && !isWSLPath(oldPath) && hasSubDirectories(oldPath);
     try {
@@ -1265,7 +1303,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // new folder
-  ipcMain.handle('renderer:new-folder', async (event, { pathname, folderData, format }) => {
+  handleFileIpc('renderer:new-folder', async (event, { pathname, folderData, format }) => {
     const resolvedFolderName = sanitizeName(path.basename(pathname));
     try {
       validatePathIsInsideCollection(pathname);
@@ -1287,7 +1325,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   });
 
   // delete file/folder
-  ipcMain.handle('renderer:delete-item', async (event, pathname, type, collectionPathname) => {
+  handleFileIpc('renderer:delete-item', async (event, pathname, type, collectionPathname) => {
     try {
       validatePathIsInsideCollection(pathname);
 
@@ -1786,7 +1824,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  ipcMain.handle('renderer:move-item', async (event, { targetDirname, sourcePathname }) => {
+  handleFileIpc('renderer:move-item', async (event, { targetDirname, sourcePathname }) => {
     validatePathIsInsideCollection(sourcePathname);
     validatePathIsInsideCollection(targetDirname);
 

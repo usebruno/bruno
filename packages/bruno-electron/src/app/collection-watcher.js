@@ -30,9 +30,23 @@ const dotEnvWatcher = require('./dotenv-watcher');
 const { checkpoint } = require('../utils/benchmark');
 const parseQueue = require('../services/mount/parse-queue');
 const { stageParsedToSearchIndex, removeFromSearchIndexPath } = require('../services/search-index/watcher-stage');
-const { getPollingOptions, addPollingFallback, isWatcherDebugEnabled, debugWatcher } = require('../utils/watcher');
+const { getPollingOptions, addPollingFallback, isWatcherDebugEnabled, debugWatcher, callerStack } = require('../utils/watcher');
 
 const MAX_FILE_SIZE = 2.5 * 1024 * 1024;
+
+// Debug only: the last event a watcher reported per path, to spot changes Bruno made that no watcher noticed
+const debugSeenPaths = new Map();
+const debugPathKey = (pathname) => path.resolve(pathname).toLowerCase();
+const recordDebugEvent = (event, pathname) => debugSeenPaths.set(debugPathKey(pathname), { event, at: Date.now() });
+
+// Debug only: log each path the watcher ignores, once
+const debugIgnoredPaths = new Set();
+const logIgnoredOnce = (watchPath, filepath, reason) => {
+  const key = debugPathKey(filepath);
+  if (debugIgnoredPaths.has(key)) return;
+  debugIgnoredPaths.add(key);
+  debugWatcher('ignored by watcher', { watchPath, filepath, reason });
+};
 
 const environmentSecretsStore = new EnvironmentSecretsStore();
 
@@ -68,6 +82,9 @@ const treeUpdateBatches = new Map();
 const flushTreeUpdates = (collectionUid) => {
   const batch = treeUpdateBatches.get(collectionUid);
   if (!batch) return;
+  if (batch.events.length) {
+    debugWatcher('flush batched UI updates', { collectionUid, count: batch.events.length, windowDestroyed: batch.win.isDestroyed() });
+  }
   clearTimeout(batch.timer);
   batch.timer = null;
   if (!batch.events.length) return;
@@ -78,16 +95,19 @@ const flushTreeUpdates = (collectionUid) => {
 };
 
 const startTreeUpdateBatch = (win, collectionUid) => {
+  debugWatcher('start batching UI updates (collection loading)', { collectionUid });
   flushTreeUpdates(collectionUid);
   treeUpdateBatches.set(collectionUid, { win, events: [], timer: null });
 };
 
 const endTreeUpdateBatch = (collectionUid) => {
+  debugWatcher('stop batching UI updates (collection loaded)', { collectionUid });
   flushTreeUpdates(collectionUid);
   treeUpdateBatches.delete(collectionUid);
 };
 
 const discardTreeUpdateBatch = (collectionUid) => {
+  debugWatcher('discard batched UI updates', { collectionUid, pending: treeUpdateBatches.get(collectionUid)?.events.length || 0 });
   clearTimeout(treeUpdateBatches.get(collectionUid)?.timer);
   treeUpdateBatches.delete(collectionUid);
 };
@@ -761,6 +781,7 @@ const unlinkDir = async (win, pathname, collectionUid, collectionPath) => {
 };
 
 const onWatcherSetupComplete = (win, watchPath, collectionUid, watcher, workspacePathname = null) => {
+  debugWatcher('watcher setup complete (ready)', { watchPath, collectionUid });
   // Mark discovery as complete
   watcher.completeCollectionDiscovery(win, collectionUid);
   checkpoint('watcher-initial-scan-complete', { collectionPathname: watchPath, workspacePathname });
@@ -809,6 +830,7 @@ class CollectionWatcher {
   }
 
   startCollectionDiscovery(win, collectionUid) {
+    debugWatcher('collection discovery started', { collectionUid });
     this.initializeLoadingState(collectionUid);
     const state = this.loadingStates[collectionUid];
 
@@ -829,6 +851,7 @@ class CollectionWatcher {
   }
 
   markFileAsProcessed(win, collectionUid, filepath) {
+    debugWatcher('file processed', { collectionUid, filepath, pendingBefore: this.loadingStates[collectionUid]?.pendingFiles?.size });
     if (!this.loadingStates[collectionUid]) return;
 
     const state = this.loadingStates[collectionUid];
@@ -865,6 +888,7 @@ class CollectionWatcher {
   }
 
   cleanupLoadingState(collectionUid) {
+    debugWatcher('cleanup loading state', { collectionUid });
     discardTreeUpdateBatch(collectionUid);
     delete this.loadingStates[collectionUid];
     delete this.prioritizedPathnames[collectionUid];
@@ -872,6 +896,12 @@ class CollectionWatcher {
 
   addWatcher(win, watchPath, collectionUid, brunoConfig, pollingMode = null, useWorkerThread, options = {}) {
     const existingWatcher = this.watchers[watchPath];
+    debugWatcher('addWatcher called', {
+      watchPath,
+      pollingMode: pollingMode?.name || null,
+      replacingExisting: Boolean(existingWatcher),
+      caller: isWatcherDebugEnabled() ? callerStack() : undefined
+    });
     if (existingWatcher) {
       existingWatcher.close();
     }
@@ -919,15 +949,22 @@ class CollectionWatcher {
           return true;
         }
 
+        const debug = isWatcherDebugEnabled();
+
         // Check if any path segment matches a default ignore pattern (handles symlinks)
         const pathSegments = relativePath.split(path.sep);
         if (pathSegments.some((segment) => defaultIgnores.includes(segment))) {
           return true;
         }
 
+        if (debug && relativePath.startsWith('..')) {
+          logIgnoredOnce(watchPath, filepath, `outside the collection (relative path ${relativePath})`);
+        }
+
         // mocks/ at the collection root holds mock-server data; a nested folder
         // that happens to be named "mocks" elsewhere in the collection stays watched
         if (pathSegments[0] === 'mocks') {
+          if (debug) logIgnoredOnce(watchPath, filepath, 'mocks/ folder');
           return true;
         }
 
@@ -964,7 +1001,10 @@ class CollectionWatcher {
     if (isWatcherDebugEnabled()) {
       const startedAt = Date.now();
       watcher
-        .on('all', (event, pathname) => debugWatcher('event', event, pathname))
+        .on('all', (event, pathname) => {
+          recordDebugEvent(event, pathname);
+          debugWatcher('event', event, pathname);
+        })
         .on('raw', (event, rawPath, details) => debugWatcher('raw', event, rawPath, details?.watchedPath))
         .on('ready', () => {
           const watched = watcher.getWatched();
@@ -972,6 +1012,23 @@ class CollectionWatcher {
           const entries = Object.values(watched).reduce((count, names) => count + names.length, 0);
           debugWatcher('ready', { watchPath, usePolling: pollingOptions.usePolling, ms: Date.now() - startedAt, dirs, entries });
         });
+
+      // Every 30s: is this watcher still open, still the registered one, and how much is it watching?
+      const heartbeat = setInterval(() => {
+        const watched = watcher.getWatched();
+        debugWatcher('heartbeat', {
+          watchPath,
+          closed: Boolean(watcher.closed),
+          registered: this.watchers[watchPath] === watcher,
+          usePolling: pollingOptions.usePolling,
+          dirs: Object.keys(watched).length,
+          entries: Object.values(watched).reduce((count, names) => count + names.length, 0)
+        });
+        if (watcher.closed) {
+          clearInterval(heartbeat);
+        }
+      }, 30000);
+      heartbeat.unref?.();
     }
 
     addPollingFallback(watcher, {
@@ -987,6 +1044,44 @@ class CollectionWatcher {
     dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid);
   }
 
+  // Debug only: after Bruno itself creates, deletes or moves a file, check that a watcher reported it
+  expectWatcherEvent(pathname, action) {
+    if (!isWatcherDebugEnabled() || !pathname) return;
+
+    const requestedAt = Date.now();
+    const key = debugPathKey(pathname);
+    const check = (afterMs) => {
+      const timer = setTimeout(() => {
+        const seen = debugSeenPaths.get(key);
+        const reported = Boolean(seen && seen.at >= requestedAt);
+        const watchPath = Object.keys(this.watchers).find((p) => this.watchers[p] && key.startsWith(debugPathKey(p) + path.sep));
+        const watcher = watchPath ? this.watchers[watchPath] : null;
+
+        let inParentListing;
+        try {
+          inParentListing = fs.readdirSync(path.dirname(pathname)).includes(path.basename(pathname));
+        } catch (err) {
+          inParentListing = `readdir failed: ${err.code}`;
+        }
+
+        debugWatcher(reported ? 'check OK: watcher reported it' : 'check MISSING: no watcher event yet', {
+          action,
+          pathname,
+          afterMs,
+          existsOnDisk: fs.existsSync(pathname),
+          inParentListing,
+          watcherEvent: reported ? `${seen.event} after ${seen.at - requestedAt}ms` : 'none',
+          watchPath: watchPath || 'no watcher covers this path',
+          watcherClosed: watcher ? Boolean(watcher.closed) : null,
+          usePolling: watcher ? Boolean(watcher.options?.usePolling) : null
+        });
+      }, afterMs);
+      timer.unref?.();
+    };
+    check(5000);
+    check(15000);
+  }
+
   hasWatcher(watchPath) {
     return this.watchers[watchPath];
   }
@@ -997,6 +1092,11 @@ class CollectionWatcher {
 
   removeWatcher(watchPath, win, collectionUid) {
     const existingWatcher = this.watchers[watchPath];
+    debugWatcher('removeWatcher called', {
+      watchPath,
+      hadWatcher: Boolean(existingWatcher),
+      caller: isWatcherDebugEnabled() ? callerStack() : undefined
+    });
     if (existingWatcher) {
       existingWatcher.close();
     }
