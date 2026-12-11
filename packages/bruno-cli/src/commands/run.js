@@ -15,7 +15,7 @@ const { parseDotEnv } = require('@usebruno/filestore');
 const constants = require('../constants');
 const Table = require('cli-table3');
 const { findItemInCollection, createCollectionJsonFromPathname, getCallStack, getEffectiveTagsByPathname, FORMAT_CONFIG } = require('../utils/collection');
-const { hasExecutableTestInScript } = require('../utils/request');
+const { filterRequestsWithTests } = require('../utils/request');
 const { createSkippedFileResults } = require('../utils/run');
 const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
 const { getSystemProxy } = require('@usebruno/requests');
@@ -745,18 +745,7 @@ const handler = async function (argv) {
     requestItems = getCallStack(resolvedPaths, collection, { recursive });
 
     if (testsOnly) {
-      requestItems = requestItems.filter((item) => {
-        const requestHasTests = hasExecutableTestInScript(item.request?.tests);
-        const requestHasActiveAsserts = item.request?.assertions.some((x) => x.enabled) || false;
-
-        const preRequestScript = item.request?.script?.req;
-        const requestHasPreRequestTests = hasExecutableTestInScript(preRequestScript);
-
-        const postResponseScript = item.request?.script?.res;
-        const requestHasPostResponseTests = hasExecutableTestInScript(postResponseScript);
-
-        return requestHasTests || requestHasActiveAsserts || requestHasPreRequestTests || requestHasPostResponseTests;
-      });
+      requestItems = filterRequestsWithTests(requestItems, collection);
     }
 
     if (includeTags.length || excludeTags.length) {

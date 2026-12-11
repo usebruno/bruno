@@ -38,6 +38,29 @@ const hasExecutableTestInScript = (script) => {
   return hasValidTest;
 };
 
+const hasScriptTests = (request) => [request?.tests, request?.script?.req, request?.script?.res].some(hasExecutableTestInScript);
+
+// Follow the same collection/folder scopes as mergeScripts, without preparing or mutating requests.
+const filterRequestsWithTests = (requestItems, collection) => {
+  const collectionRoot = collection?.draft?.root || collection?.root || {};
+  const testablePaths = new Set();
+
+  const walk = (items, inheritedTests) => {
+    for (const item of items || []) {
+      if (item.type === 'folder') {
+        const folderRoot = item?.draft || item?.root;
+        walk(item.items, inheritedTests || hasScriptTests(folderRoot?.request));
+      } else if (item.request && (inheritedTests || hasScriptTests(item.request) || item.request.assertions?.some((assertion) => assertion.enabled))) {
+        testablePaths.add(item.pathname);
+      }
+    }
+  };
+
+  walk(collection.items, hasScriptTests(collectionRoot.request));
+  return requestItems.filter((item) => testablePaths.has(item.pathname));
+};
+
 module.exports = {
-  hasExecutableTestInScript
+  hasExecutableTestInScript,
+  filterRequestsWithTests
 };
