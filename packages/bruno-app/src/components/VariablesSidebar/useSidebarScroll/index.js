@@ -36,13 +36,18 @@ const readPosition = (el) => ({
 const findAnchorRow = (el, anchor) =>
   el.querySelector(`[data-section-key="${anchor.sectionKey}"] tr[data-item-index="${anchor.index}"]`);
 
-const useSidebarScroll = (scrollRef, tableRefs, view) => {
+const useSidebarScroll = (scrollRef, tableRefs, view, contextKey) => {
   const [positions, setPositions] = usePersistedState({ key: 'variables-sidebar.scroll', default: {} });
   const positionsRef = useRef(positions);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+
+    if (positionsRef.current.contextKey !== contextKey) {
+      positionsRef.current = { contextKey };
+      setPositions(positionsRef.current);
+    }
 
     const saved = positionsRef.current[view] || TOP_POSITION;
     const distanceToTarget = () => {
@@ -134,7 +139,7 @@ const useSidebarScroll = (scrollRef, tableRefs, view) => {
       clearTimeout(zeroTimeout);
       save(lastPosition);
     };
-  }, [scrollRef, tableRefs, view, setPositions]);
+  }, [scrollRef, tableRefs, view, contextKey, setPositions]);
 };
 
 export default useSidebarScroll;
