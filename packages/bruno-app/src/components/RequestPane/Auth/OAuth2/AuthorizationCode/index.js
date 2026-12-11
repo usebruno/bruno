@@ -312,7 +312,7 @@ const OAuth2AuthorizationCode = ({ save, item = {}, request, handleRun, updateAu
             selectedItemId={tokenPlacement}
             placement="bottom-end"
           >
-            <div className="flex items-center justify-end token-placement-label select-none">
+            <div className="flex items-center justify-end token-placement-label select-none" data-testid="oauth2-token-placement-label">
               {tokenPlacement == 'url' ? 'URL' : 'Headers'}
               <IconCaretDown className="caret ml-1 mr-1" size={14} strokeWidth={2} />
             </div>

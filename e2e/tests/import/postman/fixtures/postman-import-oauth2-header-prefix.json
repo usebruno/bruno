@@ -1,0 +1,117 @@
+{
+  "info": {
+    "_postman_id": "5f3c1b2a-6d7e-4f80-9a1b-2c3d4e5f6a70",
+    "name": "OAuth2 Header Prefix",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Custom Header Prefix",
+      "request": {
+        "auth": {
+          "type": "oauth2",
+          "oauth2": [
+            {
+              "key": "grant_type",
+              "value": "authorization_code",
+              "type": "string"
+            },
+            {
+              "key": "addTokenTo",
+              "value": "header",
+              "type": "string"
+            },
+            {
+              "key": "headerPrefix",
+              "value": "Token",
+              "type": "string"
+            },
+            {
+              "key": "authUrl",
+              "value": "https://example.com/auth",
+              "type": "string"
+            },
+            {
+              "key": "accessTokenUrl",
+              "value": "https://example.com/token",
+              "type": "string"
+            },
+            {
+              "key": "clientId",
+              "value": "client-id",
+              "type": "string"
+            },
+            {
+              "key": "clientSecret",
+              "value": "client-secret",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://example.com/api",
+          "protocol": "https",
+          "host": [
+            "example",
+            "com"
+          ],
+          "path": [
+            "api"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Default Token Placement",
+      "request": {
+        "auth": {
+          "type": "oauth2",
+          "oauth2": [
+            {
+              "key": "grant_type",
+              "value": "authorization_code",
+              "type": "string"
+            },
+            {
+              "key": "authUrl",
+              "value": "https://example.com/auth",
+              "type": "string"
+            },
+            {
+              "key": "accessTokenUrl",
+              "value": "https://example.com/token",
+              "type": "string"
+            },
+            {
+              "key": "clientId",
+              "value": "client-id",
+              "type": "string"
+            },
+            {
+              "key": "clientSecret",
+              "value": "client-secret",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://example.com/api",
+          "protocol": "https",
+          "host": [
+            "example",
+            "com"
+          ],
+          "path": [
+            "api"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}
