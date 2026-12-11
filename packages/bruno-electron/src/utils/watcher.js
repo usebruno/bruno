@@ -1,5 +1,15 @@
 const { isWSLPath } = require('./filesystem');
 
+// Verbose watcher logging for debugging file watching (e.g. on network drives).
+// Enable by starting Bruno with BRUNO_DEBUG_WATCHER=1.
+const isWatcherDebugEnabled = () => /^(1|true|yes)$/i.test(process.env.BRUNO_DEBUG_WATCHER || '');
+
+const debugWatcher = (...args) => {
+  if (isWatcherDebugEnabled()) {
+    console.log(`[watcher ${new Date().toISOString()}]`, ...args);
+  }
+};
+
 const POLLING_MODE = Object.freeze({
   // Poll less frequently on WSL and network drives to reduce network overhead.
   REMOTE: Object.freeze({ name: 'remote', intervalMs: 2000, binaryIntervalMs: 2000 }),
@@ -68,6 +78,16 @@ const addPollingFallback = (watcher, { watchPath, isPolling = false, restart }) 
 
   watcher.on('error', (error) => {
     const canRestart = !hasRestarted && !isPolling && Boolean(restart) && canFallbackToPolling(error);
+    debugWatcher('error', {
+      watchPath,
+      code: error?.code,
+      errno: error?.errno,
+      syscall: error?.syscall,
+      path: error?.path,
+      decision: canRestart ? 'restart with polling' : 'log only',
+      hasRestarted,
+      isPolling
+    });
 
     if (!canRestart) {
       console.error(`An error occurred in the watcher for: ${watchPath}`, error);
@@ -90,6 +110,8 @@ const addPollingFallback = (watcher, { watchPath, isPolling = false, restart }) 
 
 module.exports = {
   POLLING_MODE,
+  isWatcherDebugEnabled,
+  debugWatcher,
   getPollingOptions,
   addPollingFallback
 };

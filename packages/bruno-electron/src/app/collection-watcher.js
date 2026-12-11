@@ -30,7 +30,7 @@ const dotEnvWatcher = require('./dotenv-watcher');
 const { checkpoint } = require('../utils/benchmark');
 const parseQueue = require('../services/mount/parse-queue');
 const { stageParsedToSearchIndex, removeFromSearchIndexPath } = require('../services/search-index/watcher-stage');
-const { getPollingOptions, addPollingFallback } = require('../utils/watcher');
+const { getPollingOptions, addPollingFallback, isWatcherDebugEnabled, debugWatcher } = require('../utils/watcher');
 
 const MAX_FILE_SIZE = 2.5 * 1024 * 1024;
 
@@ -95,6 +95,7 @@ const discardTreeUpdateBatch = (collectionUid) => {
 const sendTreeUpdate = (win, type, payload) => {
   const collectionUid = payload.meta.collectionUid;
   const batch = treeUpdateBatches.get(collectionUid);
+  debugWatcher('send to UI', type, payload?.meta?.pathname, batch ? '(batched while loading)' : '(immediate)');
   if (batch && batch.win === win && BATCHED_TREE_UPDATE_TYPES.has(type)) {
     // callers mutate and re-send the same payload object, so snapshot it like an immediate send would
     batch.events.push({ type, payload: structuredClone(payload) });
@@ -897,6 +898,14 @@ class CollectionWatcher {
 
     const pollingOptions = getPollingOptions(watchPath, pollingMode);
 
+    debugWatcher('start collection watcher', {
+      watchPath,
+      collectionUid,
+      pollingMode: pollingMode?.name || null,
+      ignoreInitial,
+      ...pollingOptions
+    });
+
     const watcher = chokidar.watch(watchPath, {
       ignoreInitial,
       ...pollingOptions,
@@ -951,6 +960,19 @@ class CollectionWatcher {
       .on('change', (pathname) => change(win, pathname, collectionUid, watchPath))
       .on('unlink', (pathname) => unlink(win, pathname, collectionUid, watchPath))
       .on('unlinkDir', (pathname) => unlinkDir(win, pathname, collectionUid, watchPath));
+
+    if (isWatcherDebugEnabled()) {
+      const startedAt = Date.now();
+      watcher
+        .on('all', (event, pathname) => debugWatcher('event', event, pathname))
+        .on('raw', (event, rawPath, details) => debugWatcher('raw', event, rawPath, details?.watchedPath))
+        .on('ready', () => {
+          const watched = watcher.getWatched();
+          const dirs = Object.keys(watched).length;
+          const entries = Object.values(watched).reduce((count, names) => count + names.length, 0);
+          debugWatcher('ready', { watchPath, usePolling: pollingOptions.usePolling, ms: Date.now() - startedAt, dirs, entries });
+        });
+    }
 
     addPollingFallback(watcher, {
       watchPath,
