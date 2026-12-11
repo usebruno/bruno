@@ -220,6 +220,31 @@ describe('utils', () => {
       expect(cleanJson(input)).toEqual(input);
     });
 
+    it('typed arrays keep their element values', () => {
+      const input = {
+        Int16Array: Int16Array.of(300, -2),
+        Uint32Array: Uint32Array.of(70000, 5),
+        Float32Array: Float32Array.of(1.5, -2.5),
+        Float64Array: Float64Array.of(Math.PI, 1e100)
+      };
+
+      const out = cleanJson(input);
+
+      expect(out.Int16Array).toBeInstanceOf(Int16Array);
+      expect(Array.from(out.Int16Array)).toEqual([300, -2]);
+      expect(Array.from(out.Uint32Array)).toEqual([70000, 5]);
+      expect(Array.from(out.Float32Array)).toEqual([1.5, -2.5]);
+      expect(Array.from(out.Float64Array)).toEqual([Math.PI, 1e100]);
+    });
+
+    it('typed array views only serialize the bytes they cover', () => {
+      const view = new Uint8Array([1, 2, 3, 4, 5, 6]).subarray(2, 4);
+
+      const out = cleanJson({ view });
+
+      expect(Array.from(out.view)).toEqual([3, 4]);
+    });
+
     it('replaces circular references with [Circular Reference]', () => {
       const obj = { a: 1 };
       obj.self = obj;
