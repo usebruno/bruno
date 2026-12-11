@@ -61,7 +61,7 @@ const buildLocators = (page: Page) => ({
   tabs: buildRequestTabsLocators(page)
 });
 
-const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientcert', 'http'];
+const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientcert', 'protobuf', 'http'];
 
 /**
  * Open a collection's settings tab by clicking on it in the sidebar
@@ -87,7 +87,7 @@ export const openCollectionSettings = async (page: Page, collectionName: string,
  * Select a tab in the collection settings pane
  * @param page - The page object
  * @param tabName - The tab name key (e.g. 'auth', 'headers', 'overview', 'script', 'vars'), or a
- *   Settings section ('presets', 'proxy', 'clientCert', 'http'), which opens the Settings tab first
+ *   Settings section ('presets', 'proxy', 'clientCert', 'protobuf', 'http'), which opens the Settings tab first
  * @returns void
  */
 export const selectCollectionPaneTab = async (page: Page, tabName: string) => {
@@ -95,7 +95,7 @@ export const selectCollectionPaneTab = async (page: Page, tabName: string) => {
     const locators = buildLocators(page);
     const key = tabName.toLowerCase() === 'clientcert' ? 'clientCert' : tabName.toLowerCase();
     if (COLLECTION_SETTINGS_SECTIONS.includes(tabName.toLowerCase())) {
-      // Presets, Proxy and Client certificates live in the Settings tab's sidebar
+      // Settings sections live in the Settings tab's sidebar
       const settingsTab = locators.paneTabs.collectionSettingsTab('settings');
       await settingsTab.click();
       await expect(settingsTab).toContainClass('active');

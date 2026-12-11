@@ -33,10 +33,10 @@ test.describe('Collection settings tabs', () => {
       { key: 'auth', label: 'Auth', content: settings.authModeSelector() },
       { key: 'script', label: 'Script', content: settings.scriptIntro() },
       { key: 'tests', label: 'Tests', content: settings.testsIntro() },
-      { key: 'protobuf', label: 'Protobuf', content: settings.protobufProtoFilesSection() },
       { key: 'presets', label: 'Presets', content: presets.saveBtn() },
       { key: 'proxy', label: 'Proxy', content: settings.proxyIntro() },
-      { key: 'clientCert', label: 'Client certificates', content: settings.clientCertSaveBtn() }
+      { key: 'clientCert', label: 'Client certificates', content: settings.clientCertSaveBtn() },
+      { key: 'protobuf', label: 'Protobuf', content: settings.protobufProtoFilesSection() }
     ];
 
     await test.step('Open Bruno and create a collection', async () => {
