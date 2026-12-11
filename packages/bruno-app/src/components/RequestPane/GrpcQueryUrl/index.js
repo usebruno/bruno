@@ -193,7 +193,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     if (protoFilePath) return;
 
     setIsReflectionMode(true);
-    // The slot is claimed even for a blank url — that is what orphans a reflection already in flight.
+    // The slot is claimed even for a blank url, which orphans a reflection already in flight.
     reflectionManagement.scheduleReflection(finalUrl, claimLatestReflectionSlot());
   };
 
