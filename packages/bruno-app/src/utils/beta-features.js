@@ -9,7 +9,8 @@ export const BETA_FEATURES = Object.freeze({
   OPENAPI_SYNC: 'openapi-sync',
   AI_ASSISTANT: 'ai-assistant',
   FILE_CACHE: 'file-cache',
-  AKAMAI_EDGEGRID: 'akamai-edgegrid'
+  AKAMAI_EDGEGRID: 'akamai-edgegrid',
+  HTTP2: 'http2'
 });
 
 /**

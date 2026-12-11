@@ -59,6 +59,12 @@ const BETA_FEATURES = [
     description:
       'Sign requests with the Akamai EdgeGrid authentication scheme. Select it from the Auth type dropdown on any request, folder, or collection.',
     docsUrl: 'https://link.usebruno.com/docs/auth'
+  },
+  {
+    id: BETA_FEATURE_IDS.HTTP2,
+    label: 'HTTP/2',
+    description: 'Send requests over HTTP/2. Choose the HTTP version for the whole app in Preferences, or for a collection in its settings.',
+    action: { label: 'Go to General settings', tab: 'general' }
   }
 ];
 
