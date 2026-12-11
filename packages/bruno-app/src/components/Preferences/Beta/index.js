@@ -63,7 +63,8 @@ const BETA_FEATURES = [
   {
     id: BETA_FEATURE_IDS.HTTP2,
     label: 'HTTP/2',
-    description: 'Send requests over HTTP/2. Choose the HTTP version for the whole app in Preferences, or for a collection in its settings.'
+    description: 'Send requests over HTTP/2. Choose the HTTP version for the whole app in Preferences, or for a collection in its settings.',
+    action: { label: 'Go to General settings', tab: 'general' }
   }
 ];
 
