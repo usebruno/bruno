@@ -7,7 +7,7 @@ import StyledWrapper from './StyledWrapper';
 
 const SOURCES_LABEL_ID = 'open-collection-sources-label';
 
-const moveFocusWithArrowKeys = (event) => {
+const handleFocusWithArrowKeys = (event) => {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
     return;
   }
@@ -51,7 +51,7 @@ const Sidebar = ({ titleId, pages, activePageId }) => {
   };
 
   return (
-    <StyledWrapper aria-labelledby={titleId} onKeyDown={moveFocusWithArrowKeys} data-testid="open-collection-menu">
+    <StyledWrapper aria-labelledby={titleId} onKeyDown={handleFocusWithArrowKeys} data-testid="open-collection-menu">
       <h2 id={titleId}>Open collection</h2>
       {topPages.map(renderItem)}
       <div className="menu-section" role="group" aria-labelledby={SOURCES_LABEL_ID}>
