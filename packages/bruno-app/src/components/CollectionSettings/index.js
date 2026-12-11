@@ -8,7 +8,6 @@ import Auth from './Auth';
 import Script from './Script';
 import Test from './Tests';
 import Settings from './Settings';
-import Protobuf from './Protobuf';
 import StyledWrapper from './StyledWrapper';
 import Vars from './Vars/index';
 import StatusDot from 'components/StatusDot';
@@ -71,6 +70,7 @@ const CollectionSettings = ({ collection }) => {
   const hasPresets = presets && ((presets.requestType && presets.requestType !== DEFAULT_PRESET_REQUEST_TYPE) || (presets.requestUrl && presets.requestUrl !== ''));
   const hasProxy = Object.keys(proxyConfig).length > 0 && proxyEnabled;
   const hasClientCerts = clientCertConfig.length > 0;
+  const hasProtoFiles = protobufConfig.protoFiles?.length > 0;
   // An HTTP or GraphQL version other than Inherit is a configured override
   const brunoConfigPath = collection.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
   const hasHttpVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.http.httpVersion`));
@@ -100,9 +100,6 @@ const CollectionSettings = ({ collection }) => {
       }
       case 'settings': {
         return <Settings collection={collection} section={collection.settingsSection} onSelect={setSettingsSection} indicators={settingsIndicators} />;
-      }
-      case 'protobuf': {
-        return <Protobuf collection={collection} />;
       }
     }
   };
@@ -140,10 +137,6 @@ const CollectionSettings = ({ collection }) => {
             Tests
             {hasTests && <StatusDot />}
           </div>
-          <div className={getTabClassname('protobuf')} role="tab" data-testid="collection-settings-tab-protobuf" onClick={() => setTab('protobuf')}>
-            Protobuf
-            {protobufConfig.protoFiles && protobufConfig.protoFiles.length > 0 && <StatusDot />}
-          </div>
           <div
             className={getTabClassname('settings')}
             role="tab"
@@ -151,7 +144,7 @@ const CollectionSettings = ({ collection }) => {
             onClick={() => setTab('settings')}
           >
             Settings
-            {(hasPresets || hasProxy || hasClientCerts || hasHttpVersion || hasGraphqlVersion) && <StatusDot />}
+            {(hasPresets || hasProxy || hasClientCerts || hasHttpVersion || hasGraphqlVersion || hasProtoFiles) && <StatusDot />}
           </div>
         </div>
         {AI_TABS.includes(tab) && (
