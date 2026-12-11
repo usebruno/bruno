@@ -3,6 +3,7 @@ import {
   buildGrpcCommonLocators,
   closeAllCollections,
   closeRequestTabDiscardingChanges,
+  openCollectionSettings,
   openFolderRequest,
   selectCollectionPaneTab,
   selectEnvironment
@@ -189,6 +190,12 @@ test.describe('manage protofile', () => {
   test('proto file dropdown settings button opens Settings → Protobuf', async ({ pageWithUserData: page }) => {
     const { protoFile, request, paneTabs, tabs } = buildGrpcCommonLocators(page);
     const settings = buildCollectionSettingsPanelLocators(page);
+
+    await test.step('Move collection settings off Settings → Protobuf', async () => {
+      await openCollectionSettings(page, 'Grpcbin');
+      await selectCollectionPaneTab(page, 'presets');
+      await selectCollectionPaneTab(page, 'overview');
+    });
 
     await test.step('Open the gRPC request and switch the proto dropdown to proto file mode', async () => {
       await openFolderRequest(page, 'Grpcbin', 'HelloService', 'sayHello');
