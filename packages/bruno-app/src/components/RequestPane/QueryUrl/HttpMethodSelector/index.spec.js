@@ -59,7 +59,7 @@ describe('HttpMethodSelector', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        const standardMethods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD', 'TRACE', 'CONNECT'];
+        const standardMethods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD', 'TRACE', 'CONNECT', 'QUERY'];
         const dropdownItems = screen.getAllByRole('menuitem');
         const renderedMethods = dropdownItems.map((item) => item.textContent.trim());
 
@@ -100,6 +100,17 @@ describe('HttpMethodSelector', () => {
       fireEvent.click(postMethod);
 
       expect(mockOnMethodSelect).toHaveBeenCalledWith('POST');
+    });
+
+    it('should call onMethodSelect with QUERY when QUERY is clicked', async () => {
+      renderWithTheme(<HttpMethodSelector onMethodSelect={mockOnMethodSelect} />);
+
+      fireEvent.click(screen.getByRole('button'));
+
+      const queryMethod = await screen.findByRole('menuitem', { name: /^QUERY/ });
+      fireEvent.click(queryMethod);
+
+      expect(mockOnMethodSelect).toHaveBeenCalledWith('QUERY');
     });
   });
 
