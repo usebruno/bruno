@@ -45,6 +45,7 @@ const StyledWrapper = styled.div`
       font-family: ${MONO} !important;
     }
 
+    // overrides MultiLineEditor's read-only not-allowed cursor, which is also !important
     .read-only .CodeMirror .CodeMirror-lines {
       cursor: text !important;
     }

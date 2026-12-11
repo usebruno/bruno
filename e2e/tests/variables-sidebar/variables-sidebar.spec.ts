@@ -129,8 +129,7 @@ test.describe('Variables sidebar', () => {
 
     await test.step('The variable keeps the chosen string type', async () => {
       await expect.poll(() => readVariableValue(page, 'request', 'missing_var')).toBe('"42"');
-      await expect.poll(() => readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).toContain('missing_var');
-      expect(readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).not.toContain('type: number');
+      await expect.poll(() => readFixtureFile(collectionFixturePath!, FOLDER_NAME, 'list-users.yml')).toMatch(/- name: missing_var\s+value: "42"/);
     });
   });
 

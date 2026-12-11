@@ -1,5 +1,6 @@
 import { Page, expect, test } from '../../playwright';
 import { buildDataTypeSelectorLocators } from '../shared-ui/data-type-selector';
+import { dragTableColumnDivider } from '../shared-ui/table';
 
 type VariablesView = 'used' | 'all';
 type RowAction = 'copy' | 'clear' | 'secret-toggle' | 'object-expand';
@@ -156,7 +157,7 @@ export const chooseDefineDataType = async (page: Page, name: string, dataType: s
     await editor.locator('.CodeMirror').hover();
     await dataTypeSelector.trigger(editor).click();
     await dataTypeSelector.menuItem(dataType).click();
-    await expect(dataTypeSelector.typeLabel(editor)).toHaveAttribute('data-selected-type', dataType);
+    await editor.locator(`[data-selected-type="${dataType}"]`).waitFor();
   });
 };
 
@@ -270,18 +271,7 @@ export const clearVariablesSidebarPreferences = async (page: Page) => {
 
 export const dragVariablesColumnDivider = async (page: Page, sectionKey: string, deltaX: number) => {
   await test.step(`Drag the Name column divider of the ${sectionKey} table by ${deltaX}px`, async () => {
-    const handle = buildVariablesSidebarLocators(page).columnResizeHandle(sectionKey, 'name');
-    await handle.hover();
-
-    const box = await handle.boundingBox();
-    if (!box) throw new Error(`The Name column divider of the ${sectionKey} table is not rendered`);
-
-    const startX = box.x + box.width / 2;
-    const startY = box.y + 10;
-    await page.mouse.move(startX, startY);
-    await page.mouse.down();
-    await page.mouse.move(startX + deltaX, startY, { steps: 10 });
-    await page.mouse.up();
+    await dragTableColumnDivider(page, buildVariablesSidebarLocators(page).columnResizeHandle(sectionKey, 'name'), deltaX);
   });
 };
 

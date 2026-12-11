@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IconX } from '@tabler/icons';
 import { closeVariablesSidebar } from 'providers/ReduxStore/slices/app';
@@ -83,9 +83,11 @@ const VariablesSidebar = ({ collectionUid }) => {
   const requestItem = activeItem && isItemARequest(activeItem) ? activeItem : null;
   const scopeItem = requestItem ?? (activeItem && isItemAFolder(activeItem) ? activeItem : null);
   const contextKey = `${collectionUid}:${scopeItem?.uid ?? ''}`;
-  if (savedCollapsed && savedCollapsed.contextKey !== contextKey) {
-    setSavedCollapsed(null);
-  }
+  useEffect(() => {
+    if (savedCollapsed && savedCollapsed.contextKey !== contextKey) {
+      setSavedCollapsed(null);
+    }
+  }, [savedCollapsed, contextKey, setSavedCollapsed]);
   const view = requestItem ? selectedView : 'all';
 
   const collectionWithGlobals = useMemo(() => ({
