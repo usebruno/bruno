@@ -352,6 +352,20 @@ const collectBruFilesForMigration = (root, extraIgnored = []) => {
   return results;
 };
 
+const countFiles = (count) => `${count} ${count === 1 ? 'file' : 'files'}`;
+
+// Bru parse errors read "Line N, col M:", then source lines with a caret, then the reason.
+// Keep only the line number and the reason.
+const describeParseError = (error) => {
+  const message = error?.message || 'Unknown error';
+  const location = message.match(/Line (\d+), col \d+/);
+  if (!location) {
+    return { line: null, reason: message.split(/\r?\n/)[0] };
+  }
+  const lines = message.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return { line: Number(location[1]), reason: lines[lines.length - 1] };
+};
+
 /**
  * Converts every .bru file of a collection to its yml equivalent on disk, then removes
  * the bru sources. Destructive work is deferred to the very end and guarded by a backup
@@ -467,13 +481,15 @@ const migrateCollectionOnDisk = async ({
         if (parseError?.message === MIGRATION_CANCELLED_MESSAGE) {
           throw parseError;
         }
-        parseErrors.push(`${bruFilePath}: ${parseError.message}`);
+        const relativePath = path.relative(collectionPathname, bruFilePath);
+        const { line, reason } = describeParseError(parseError);
+        parseErrors.push(line ? `${relativePath}, line ${line}: ${reason}` : `${relativePath}: ${reason}`);
       }
       emitProgress('parsing', i + 1, bruFiles.length);
     }
 
     if (parseErrors.length > 0) {
-      throw new Error(`Migration aborted — ${parseErrors.length} file(s) failed to parse:\n${parseErrors.join('\n')}`);
+      throw new Error(`${countFiles(parseErrors.length)} failed to parse:\n${parseErrors.join('\n')}`);
     }
 
     const collisions = conversionPlan
@@ -483,7 +499,9 @@ const migrateCollectionOnDisk = async ({
       collisions.push(ocYmlPath);
     }
     if (collisions.length > 0) {
-      throw new Error(`Migration aborted — target yml file(s) already exist:\n${collisions.join('\n')}`);
+      const verb = collisions.length === 1 ? 'exists' : 'exist';
+      const relativeCollisions = collisions.map((ymlPath) => path.relative(collectionPathname, ymlPath));
+      throw new Error(`${countFiles(collisions.length)} already ${verb} and would be overwritten:\n${relativeCollisions.join('\n')}`);
     }
 
     // Phase 2: write the converted yml files

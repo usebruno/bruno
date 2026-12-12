@@ -31,7 +31,8 @@ import {
   generateTransientRequestName,
   isPutObjectPresignedUrl
 } from 'utils/collections';
-import { uuid, waitForNextTick } from 'utils/common';
+import { uuid, waitForNextTick, pluralizeWord } from 'utils/common';
+import { formatIpcError } from 'utils/common/error';
 import { cancelNetworkRequest, connectWS, sendGrpcRequest, sendNetworkRequest, sendWsRequest } from 'utils/network/index';
 import { callIpc } from 'utils/common/ipc';
 import brunoClipboard from 'utils/bruno-clipboard';
@@ -126,6 +127,14 @@ import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/select
 import { getNeighbourCollectionUid, getWorkspaceTab } from 'utils/tabs';
 import { updateSettingsSelectedTab } from './index';
 import { migrationStarted, migrationCancelRequested, migrationEnded } from 'providers/ReduxStore/slices/collection-migration';
+import {
+  bulkMigrationStarted,
+  bulkMigrationRetryStarted,
+  bulkMigrationItemStarted,
+  bulkMigrationItemEnded,
+  bulkMigrationCancelRequested,
+  bulkMigrationEnded
+} from 'providers/ReduxStore/slices/bulk-collection-migration';
 import { flushSnapshotNow } from 'providers/ReduxStore/middlewares/snapshot/middleware';
 import { saveGlobalEnvironment, clearGlobalEnvironmentDraft, _clearScriptGlobalEnvBaseline } from 'providers/ReduxStore/slices/global-environments';
 import { getTabToFocusForCurrentWorkspace } from 'providers/ReduxStore/slices/workspaces/getTabToFocusForCurrentWorkspace';
@@ -4044,22 +4053,21 @@ export const waitForCollectionInStore = (getState, collectionUid, { timeoutMs = 
   });
 };
 
-export const migrateCollectionToYml = (collectionUid) => async (dispatch, getState) => {
+const isYmlMigrationRunning = (state) => {
+  const isRunning = (status) => status === 'migrating' || status === 'cancelling';
+  return isRunning(state.collectionMigration.status) || isRunning(state.bulkCollectionMigration.status);
+};
+
+const convertCollectionToYml = (collectionUid, { onFailure = () => { }, remount = true } = {}) => async (dispatch, getState) => {
   const { ipcRenderer } = window;
   const state = getState();
-
-  if (state.collectionMigration.status === 'migrating' || state.collectionMigration.status === 'cancelling') {
-    return;
-  }
 
   const collection = findCollectionByUid(state.collections.collections, collectionUid);
   if (!collection) {
     throw new Error('Collection not found');
   }
   const collectionPathname = collection.pathname;
-  const { workspaces } = state;
-  const activeWorkspace = workspaces.workspaces.find((w) => w.uid === workspaces.activeWorkspaceUid);
-  const workspacePathname = activeWorkspace?.pathname || null;
+  const workspacePathname = selectActiveWorkspace(state)?.pathname || null;
 
   // The collection re-opens through the normal main:collection-opened flow, but that event
   // arrives before this thunk regains control and openCollectionEvent awaits nested IPC —
@@ -4067,6 +4075,9 @@ export const migrateCollectionToYml = (collectionUid) => async (dispatch, getSta
   // freshly opened collection outside boot hydration and sidebar clicks).
   const remountReopenedCollection = async () => {
     const reopenedCollection = await waitForCollectionInStore(getState, collectionUid);
+    if (!remount) {
+      return;
+    }
     await dispatch(mountCollection({
       collectionUid,
       collectionPathname: reopenedCollection.pathname,
@@ -4076,7 +4087,6 @@ export const migrateCollectionToYml = (collectionUid) => async (dispatch, getSta
     }));
   };
 
-  dispatch(migrationStarted());
   const closedCollection = getActiveCollectionBeforeClose(getState(), (t) => t.collectionUid === collectionUid);
   dispatch(closeAllCollectionTabs({ collectionUid }));
   dispatch(focusNeighbourOfClosedCollection(closedCollection));
@@ -4090,10 +4100,49 @@ export const migrateCollectionToYml = (collectionUid) => async (dispatch, getSta
   // disappears from the ui during migration and comes back on reopen.
   dispatch(_removeCollection({ collectionUid }));
 
+  let convertedOnDisk = false;
   try {
     await ipcRenderer.invoke('renderer:migrate-collection-to-yml', collectionPathname, collectionUid);
-
+    convertedOnDisk = true;
     await remountReopenedCollection();
+  } catch (err) {
+    onFailure(err);
+    await remountReopenedCollection().catch(() => {
+      toast.error('Collection could not be reopened automatically. Please reopen it manually.');
+    });
+    err.convertedOnDisk = convertedOnDisk;
+    throw err;
+  }
+};
+
+const isMigrationCancelledError = (err) => /migration cancelled/i.test(err?.message || '');
+
+export const migrateCollectionToYml = (collectionUid) => async (dispatch, getState) => {
+  const state = getState();
+
+  if (isYmlMigrationRunning(state)) {
+    toast.error('Another conversion is in progress');
+    return;
+  }
+
+  if (!findCollectionByUid(state.collections.collections, collectionUid)) {
+    throw new Error('Collection not found');
+  }
+
+  dispatch(migrationStarted());
+
+  try {
+    await dispatch(convertCollectionToYml(collectionUid, {
+      onFailure: (err) => {
+        const wasCancelled = getState().collectionMigration.status === 'cancelling' || isMigrationCancelledError(err);
+        if (wasCancelled) {
+          toast('Migration cancelled');
+        } else {
+          toast.error(`Migration failed: ${err?.message || 'Unknown error'}`);
+        }
+      }
+    }));
+
     // Freshly created collections start collapsed; expand it back like before migration
     const migratedCollection = findCollectionByUid(getState().collections.collections, collectionUid);
     if (migratedCollection?.collapsed) {
@@ -4106,20 +4155,6 @@ export const migrateCollectionToYml = (collectionUid) => async (dispatch, getSta
       type: 'collection-settings'
     }));
     toast.success('Collection migrated to YML format successfully');
-  } catch (err) {
-    const wasCancelled = getState().collectionMigration.status === 'cancelling'
-      || /migration cancelled/i.test(err?.message || '');
-    if (wasCancelled) {
-      toast('Migration cancelled');
-    } else {
-      toast.error(`Migration failed: ${err?.message || 'Unknown error'}`);
-    }
-    // Main restored the disk and re-opened the original collection; hold the locked
-    // modal open until it is back in the store so the sidebar never sits empty.
-    await remountReopenedCollection().catch(() => {
-      toast.error('Collection could not be reopened automatically. Please reopen it manually.');
-    });
-    throw err;
   } finally {
     dispatch(migrationEnded());
   }
@@ -4129,4 +4164,144 @@ export const cancelMigrateCollectionToYml = (collectionUid) => (dispatch) => {
   const { ipcRenderer } = window;
   dispatch(migrationCancelRequested());
   return ipcRenderer.invoke('renderer:cancel-migrate-collection-to-yml', collectionUid);
+};
+
+const waitForMountToFinish = (getState, collectionUid, shouldStop) => new Promise((resolve) => {
+  const check = () => {
+    const collection = findCollectionByUid(getState().collections.collections, collectionUid);
+    if (!collection) {
+      return resolve(null);
+    }
+    if (collection.mountStatus !== 'mounting' || shouldStop()) {
+      return resolve(collection.mountStatus);
+    }
+    setTimeout(check, 50);
+  };
+  check();
+});
+
+const getBulkMigrationOutcome = (err, { isCancelling, isOpen }) => {
+  if (err?.convertedOnDisk) {
+    return { status: 'done', error: isOpen ? null : 'Converted, but it could not be reopened. Reopen it from the workspace.' };
+  }
+  if (isCancelling || isMigrationCancelledError(err)) {
+    return { status: 'cancelled' };
+  }
+  if (/already in YML format/i.test(err?.message || '')) {
+    return { status: 'done' };
+  }
+  return { status: 'failed', error: formatIpcError(err) || 'Unknown error' };
+};
+
+const toastBulkMigrationSummary = (items) => {
+  const countByStatus = (status) => items.filter((item) => item.status === status).length;
+  const converted = countByStatus('done');
+  const failed = countByStatus('failed');
+
+  if (countByStatus('cancelled') > 0) {
+    toast(`Conversion cancelled. ${converted} of ${items.length} ${pluralizeWord('collection', items.length)} converted.`);
+  } else if (failed > 0) {
+    toast.error(`${failed} of ${items.length} ${pluralizeWord('collection', items.length)} failed to convert`);
+  } else {
+    toast.success(`Converted ${converted} ${pluralizeWord('collection', converted)} to YML format`);
+  }
+};
+
+const runBulkMigrationQueue = (collectionUids) => async (dispatch, getState) => {
+  const isCancelling = () => getState().bulkCollectionMigration.status === 'cancelling';
+
+  for (const collectionUid of collectionUids) {
+    if (isCancelling()) {
+      break;
+    }
+
+    dispatch(bulkMigrationItemStarted({ collectionUid }));
+
+    try {
+      const collection = findCollectionByUid(getState().collections.collections, collectionUid);
+      if (!collection) {
+        throw new Error('Collection is no longer open');
+      }
+      if (collection.format !== 'bru') {
+        dispatch(bulkMigrationItemEnded({ collectionUid, status: 'done' }));
+        continue;
+      }
+
+      const wasCollapsed = collection.collapsed;
+      const mountStatus = await waitForMountToFinish(getState, collectionUid, isCancelling);
+
+      if (isCancelling()) {
+        dispatch(bulkMigrationItemEnded({ collectionUid, status: 'cancelled' }));
+        break;
+      }
+      if (mountStatus === null) {
+        throw new Error('Collection is no longer open');
+      }
+
+      // Only collections that were mounted need to be opened
+      await dispatch(convertCollectionToYml(collectionUid, { remount: mountStatus === 'mounted' }));
+
+      // Freshly created collections start collapsed, expand it back if it was expanded before migration
+      const migratedCollection = findCollectionByUid(getState().collections.collections, collectionUid);
+      if (!wasCollapsed && migratedCollection?.collapsed) {
+        dispatch(toggleCollection(collectionUid));
+      }
+
+      dispatch(bulkMigrationItemEnded({ collectionUid, status: 'done' }));
+    } catch (err) {
+      const isOpen = Boolean(findCollectionByUid(getState().collections.collections, collectionUid));
+      dispatch(bulkMigrationItemEnded({ collectionUid, ...getBulkMigrationOutcome(err, { isCancelling: isCancelling(), isOpen }) }));
+    }
+  }
+
+  dispatch(bulkMigrationEnded());
+  toastBulkMigrationSummary(getState().bulkCollectionMigration.items);
+};
+
+export const migrateCollectionsToYml = (collectionUids) => async (dispatch, getState) => {
+  const state = getState();
+
+  if (isYmlMigrationRunning(state)) {
+    return;
+  }
+
+  const collections = collectionUids
+    .map((collectionUid) => findCollectionByUid(state.collections.collections, collectionUid))
+    .filter(Boolean);
+
+  dispatch(bulkMigrationStarted({
+    collections: collections.map((collection) => ({
+      collectionUid: collection.uid,
+      collectionPathname: collection.pathname,
+      collectionName: collection.name
+    }))
+  }));
+
+  await dispatch(runBulkMigrationQueue(collections.map((collection) => collection.uid)));
+};
+
+export const retryFailedBulkMigrations = () => async (dispatch, getState) => {
+  const state = getState();
+
+  if (isYmlMigrationRunning(state)) {
+    return;
+  }
+
+  const collectionUids = state.bulkCollectionMigration.items
+    .filter((item) => item.status === 'failed')
+    .map((item) => item.collectionUid);
+
+  dispatch(bulkMigrationRetryStarted({ collectionUids }));
+  await dispatch(runBulkMigrationQueue(collectionUids));
+};
+
+export const cancelBulkMigrateCollectionsToYml = () => async (dispatch, getState) => {
+  const { ipcRenderer } = window;
+  dispatch(bulkMigrationCancelRequested());
+
+  const inProgress = getState().bulkCollectionMigration.items.find((item) => item.status === 'migrating');
+  if (!inProgress) {
+    return;
+  }
+  return ipcRenderer.invoke('renderer:cancel-migrate-collection-to-yml', inProgress.collectionUid);
 };

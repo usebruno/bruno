@@ -234,8 +234,12 @@ describe('migrateCollectionOnDisk', () => {
     fs.writeFileSync(filePath('broken.bru'), 'meta { this is not parseable');
     const before = snapshotDisk();
 
-    await expect(runMigration()).rejects.toThrow(/failed to parse/);
+    const error = await runMigration().catch((err) => err);
+    const [summary, fileLine, ...rest] = error.message.split('\n');
 
+    expect(summary).toBe('1 file failed to parse:');
+    expect(fileLine).toMatch(/^broken\.bru, line \d+: \S/);
+    expect(rest).toEqual([]);
     expect(snapshotDisk()).toEqual(before);
   });
 
@@ -243,7 +247,7 @@ describe('migrateCollectionOnDisk', () => {
     fs.writeFileSync(filePath('ping.yml'), 'pre-existing file\n');
     const before = snapshotDisk();
 
-    await expect(runMigration()).rejects.toThrow(/already exist/);
+    await expect(runMigration()).rejects.toThrow('1 file already exists and would be overwritten:\nping.yml');
 
     expect(snapshotDisk()).toEqual(before);
     expect(fs.readFileSync(filePath('ping.yml'), 'utf8')).toBe('pre-existing file\n');
