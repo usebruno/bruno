@@ -14,6 +14,8 @@ import ActionIcon from 'ui/ActionIcon/index';
 import { selectCollectionByUid } from 'src/selectors/collections';
 import { selectActiveTab, selectActiveTabUid, makeSelectTabsForCollection } from 'src/selectors/tab';
 
+const WHEEL_LINE_HEIGHT_PX = 40;
+
 const RequestTabs = () => {
   const dispatch = useDispatch();
   const tabsRef = useRef();
@@ -116,6 +118,25 @@ const RequestTabs = () => {
     });
   };
 
+  // A plain mouse wheel only reports vertical deltas, which a horizontal strip ignores, so map them to
+  // horizontal scrolling. Trackpads (deltaX) and Shift+wheel already scroll the strip natively; on
+  // Windows/Linux Shift+wheel still arrives as deltaY, so it is skipped explicitly to avoid scrolling twice.
+  // Ctrl+wheel and trackpad pinch are zoom gestures. React bubbles events from portaled modals and menus
+  // rendered by a tab, so only events whose DOM target is inside the strip count.
+  const handleWheel = (event) => {
+    const container = scrollContainerRef.current;
+    if (!container || !container.contains(event.target)) return;
+    if (event.shiftKey || event.ctrlKey || event.deltaX !== 0 || event.deltaY === 0) return;
+
+    const pixelsPerUnit = {
+      [WheelEvent.DOM_DELTA_PIXEL]: 1,
+      [WheelEvent.DOM_DELTA_LINE]: WHEEL_LINE_HEIGHT_PX,
+      [WheelEvent.DOM_DELTA_PAGE]: container.clientWidth
+    }[event.deltaMode] ?? 1;
+
+    container.scrollLeft += event.deltaY * pixelsPerUnit;
+  };
+
   // Todo: Must support ephemeral requests
   return (
     <StyledWrapper>
@@ -140,7 +161,13 @@ const RequestTabs = () => {
                 <IconHome2 size={18} strokeWidth={1.5}/>
               </div>
             </li> */}
-            <div className="tabs-scroll-container" style={{ maxWidth: maxTablistWidth }} ref={scrollContainerRef}>
+            <div
+              className="tabs-scroll-container"
+              style={{ maxWidth: maxTablistWidth }}
+              ref={scrollContainerRef}
+              onWheel={handleWheel}
+              data-testid="request-tabs-scroll-container"
+            >
               <ul role="tablist" ref={tabsRef}>
                 {collectionRequestTabs && collectionRequestTabs.length
                   ? collectionRequestTabs.map((tab, index) => {
