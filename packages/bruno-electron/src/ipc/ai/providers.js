@@ -1,5 +1,6 @@
 const { createOpenAI } = require('@ai-sdk/openai');
 const { createAnthropic } = require('@ai-sdk/anthropic');
+const { fetchWithProxyAndCa } = require('../../utils/fetch-with-proxy-and-ca');
 const {
   COPILOT_PROVIDER_ID,
   COPILOT_PROVIDER_LABEL,
@@ -8,10 +9,14 @@ const {
   copilotBrunoModelId,
   getCopilotCatalog,
   findCopilotModel,
-  createCopilotSdk
+  createCopilotSdk,
+  createCopilotLanguageModel
 } = require('./copilot');
+const { createStatelessResponsesModel } = require('./stateless-responses');
 
 const OPENAI_COMPATIBLE_PREFIX = 'openai-compatible:';
+
+const API_FORMATS = ['chat-completions', 'responses'];
 
 const isOpenAiCompatibleProviderId = (id) =>
   typeof id === 'string' && id.startsWith(OPENAI_COMPATIBLE_PREFIX);
@@ -27,8 +32,8 @@ const PROVIDERS = {
     label: 'OpenAI',
     apiKeyPlaceholder: 'sk-...',
     apiKeyHelpUrl: 'https://platform.openai.com/api-keys',
-    createSdk: ({ apiKey }) => createOpenAI({ apiKey }),
-    validateApiKey: ({ apiKey }) => fetch('https://api.openai.com/v1/models', {
+    createSdk: ({ apiKey }) => createOpenAI({ apiKey, fetch: fetchWithProxyAndCa }),
+    validateApiKey: ({ apiKey }) => fetchWithProxyAndCa('https://api.openai.com/v1/models', {
       headers: { Authorization: `Bearer ${apiKey}` },
       signal: AbortSignal.timeout(10000)
     })
@@ -38,8 +43,8 @@ const PROVIDERS = {
     label: 'Anthropic',
     apiKeyPlaceholder: 'sk-ant-...',
     apiKeyHelpUrl: 'https://console.anthropic.com/settings/keys',
-    createSdk: ({ apiKey }) => createAnthropic({ apiKey }),
-    validateApiKey: ({ apiKey }) => fetch('https://api.anthropic.com/v1/models', {
+    createSdk: ({ apiKey }) => createAnthropic({ apiKey, fetch: fetchWithProxyAndCa }),
+    validateApiKey: ({ apiKey }) => fetchWithProxyAndCa('https://api.anthropic.com/v1/models', {
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       signal: AbortSignal.timeout(10000)
     })
@@ -123,7 +128,7 @@ const getSdk = ({ providerId, apiKey, baseURL }) => {
   if (sdk) return sdk;
 
   if (isCompat) {
-    sdk = createOpenAI({ apiKey: effectiveKey, baseURL });
+    sdk = createOpenAI({ apiKey: effectiveKey, baseURL, fetch: fetchWithProxyAndCa });
   } else if (providerId === COPILOT_PROVIDER_ID) {
     sdk = createCopilotSdk({ token: apiKey, apiEndpoint: baseURL });
   } else {
@@ -185,7 +190,8 @@ const listModels = (aiPreferences) => {
         id: model.id,
         label: model.label || model.modelId,
         provider: providerIdFromEndpointId(endpoint.id),
-        isCustom: true
+        isCustom: true,
+        apiFormat: model.apiFormat || 'chat-completions'
       });
     }
   }
@@ -212,7 +218,8 @@ const resolveModelDefinition = (modelId, aiPreferences) => {
       providerId: COPILOT_PROVIDER_ID,
       sdkModelId: copilotModel.modelId,
       label: copilotModel.label,
-      baseURL: getCopilotCatalog().apiEndpoint
+      baseURL: getCopilotCatalog().apiEndpoint,
+      apiFormat: copilotModel.apiFormat
     };
   }
 
@@ -227,7 +234,8 @@ const resolveModelDefinition = (modelId, aiPreferences) => {
         providerId: providerIdFromEndpointId(endpoint.id),
         sdkModelId: match.modelId,
         label: match.label || match.modelId,
-        baseURL: endpoint.baseURL || ''
+        baseURL: endpoint.baseURL || '',
+        apiFormat: match.apiFormat || 'chat-completions'
       };
     }
   }
@@ -249,7 +257,7 @@ const providerLabel = (providerId, aiPreferences) => {
  * Resolve a Bruno model id to a vercel-ai SDK model instance.
  * Throws if the provider isn't configured (no key) or the model is unknown.
  */
-const getModel = (modelId, { aiPreferences, getApiKey }) => {
+const getModel = (modelId, { aiPreferences, getApiKey, apiFormatOverride }) => {
   const def = resolveModelDefinition(modelId, aiPreferences);
   if (!def) throw new Error(`Unknown model: ${modelId}`);
 
@@ -276,8 +284,19 @@ const getModel = (modelId, { aiPreferences, getApiKey }) => {
   }
 
   const sdk = getSdk({ providerId: def.providerId, apiKey, baseURL: def.baseURL });
-  if (isCompat || isCopilot) return sdk.chat(def.sdkModelId);
-  return sdk(def.sdkModelId);
+
+  if (isCopilot) return createCopilotLanguageModel(sdk, { modelId: def.sdkModelId, apiFormat: def.apiFormat });
+
+  // Built-in providers keep the SDK default; only custom (OpenAI-compatible)
+  // endpoints let the user pick between Chat Completions and the Responses API.
+  if (!isCompat) return sdk(def.sdkModelId);
+
+  const format = apiFormatOverride || def.apiFormat;
+  if (!API_FORMATS.includes(format)) {
+    throw new Error(`Unsupported API format "${format}"`);
+  }
+  if (format === 'responses') return createStatelessResponsesModel(sdk.responses(def.sdkModelId));
+  return sdk.chat(def.sdkModelId);
 };
 
 /**
@@ -300,7 +319,13 @@ const getAvailableModels = ({ aiPreferences, hasApiKey }) => {
       if (!endpoint?.baseURL) continue;
     }
 
-    out.push({ id: model.id, label: model.label, provider: model.provider, multiplier: model.multiplier });
+    out.push({
+      id: model.id,
+      label: model.label,
+      provider: model.provider,
+      multiplier: model.multiplier,
+      apiFormat: model.apiFormat
+    });
   }
   return out;
 };
@@ -322,7 +347,7 @@ const validateApiKeyForProvider = async ({ providerId, apiKey, aiPreferences }) 
     throw new Error('Endpoint Base URL is not configured');
   }
   const url = `${endpoint.baseURL.replace(/\/$/, '')}/models`;
-  return fetch(url, {
+  return fetchWithProxyAndCa(url, {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
     signal: AbortSignal.timeout(10000)
   });
@@ -332,6 +357,7 @@ module.exports = {
   PROVIDERS,
   MODEL_DEFINITIONS,
   OPENAI_COMPATIBLE_PREFIX,
+  API_FORMATS,
   listProviders,
   listModels,
   getModel,

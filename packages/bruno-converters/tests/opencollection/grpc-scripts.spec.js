@@ -126,17 +126,22 @@ describe('brunoToOpenCollection (export): grpc lifecycle scripts', () => {
     ]);
   });
 
-  it('drops hooks whose code is only whitespace', () => {
+  it('keeps hooks whose code is only whitespace', () => {
     const oc = exportItems([
       grpcItem({ beforeCallStart: '   ', beforeMessageSend: ' ', afterMessageReceive: '\t', afterCallEnd: '\n\t\n' })
     ]);
 
-    expect(oc.items[0].runtime?.scripts).toBeUndefined();
+    expect(oc.items[0].runtime.scripts).toEqual([
+      { type: 'grpc:before-call-start', code: '   ' },
+      { type: 'grpc:before-message-send', code: ' ' },
+      { type: 'grpc:after-message-receive', code: '\t' },
+      { type: 'grpc:after-call-end', code: '\n\t\n' }
+    ]);
   });
 
-  it('drops a blank hook while keeping its populated sibling', () => {
+  it('drops an empty hook while keeping its populated sibling', () => {
     const oc = exportItems([
-      grpcItem({ beforeCallStart: '   ', beforeMessageSend: '  ', afterMessageReceive: 'afterReceive()', afterCallEnd: 'after()' })
+      grpcItem({ beforeCallStart: '', beforeMessageSend: '', afterMessageReceive: 'afterReceive()', afterCallEnd: 'after()' })
     ]);
 
     expect(oc.items[0].runtime.scripts).toEqual([

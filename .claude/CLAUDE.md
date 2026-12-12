@@ -1,6 +1,6 @@
 # Project Guide
 
-Bruno fork — open-source API client (Electron + React + Redux).
+Bruno — open-source API client (Electron + React + Redux).
 
 Bruno is an API **client**, not a server: it sends requests and handles responses (auth, params, headers, bodies, environments, cookies). Judge every behavior and edge case by "what should a *client* do here?" — surface malformed or hostile responses clearly and stay robust; don't enforce server-side correctness.
 
@@ -24,7 +24,7 @@ npm test --workspace=packages/bruno-app -- path/to/file.spec.js
 npm test --workspace=packages/bruno-requests -- -t "test name pattern"
 
 # Single e2e test (Playwright) — a project flag is REQUIRED (config has no default)
-npx playwright test tests/collection/create-collection.spec.ts --project=default
+npx playwright test e2e/tests/collection/create/create-collection.spec.ts --project=default
 npx playwright test --project=default -g "test name pattern"
 ```
 
@@ -46,7 +46,7 @@ npm run watch:common            # also watch:requests, watch:converters
 
 - **Main process entry**: `packages/bruno-electron/src/index.js`
 - **Renderer + Redux store**: `packages/bruno-app/src/providers/ReduxStore/`
-- Packages live under `packages/`, with top-level `tests/` and `playwright/`.
+- Packages live under `packages/`, with Playwright e2e code under `e2e/` (`e2e/tests/` specs, `e2e/pages/` page objects, `e2e/playwright/` fixtures, `e2e/utils/` helpers).
 
 ## Testing
 

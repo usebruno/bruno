@@ -61,10 +61,10 @@ const BETA_FEATURES = [
     docsUrl: 'https://link.usebruno.com/docs/auth'
   },
   {
-    id: BETA_FEATURE_IDS.GRPC_SCRIPTING,
-    label: 'gRPC Scripting',
-    description: 'Write scripts for gRPC requests. Inspect messages, metadata, and status across the call lifecycle.',
-    docsUrl: 'https://link.usebruno.com/docs/grpc-scripting'
+    id: BETA_FEATURE_IDS.HTTP2,
+    label: 'HTTP/2',
+    description: 'Send requests over HTTP/2. Choose the HTTP version for the whole app in Preferences, or for a collection in its settings.',
+    action: { label: 'Go to General settings', tab: 'general' }
   }
 ];
 

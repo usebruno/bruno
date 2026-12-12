@@ -1,0 +1,26 @@
+info:
+  name: IPv4 literal host (127.0.0.1)
+  type: http
+  seq: 10
+
+http:
+  method: GET
+  url: https://127.0.0.1:8443/echo
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test(":authority is 127.0.0.1:8443", function () { expect(res.getBody().authority).to.equal("127.0.0.1:8443"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

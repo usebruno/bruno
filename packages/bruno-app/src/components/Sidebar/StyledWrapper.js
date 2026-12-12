@@ -165,6 +165,42 @@ const Wrapper = styled.div`
     &:hover div.drag-request-border {
       border-left: solid 1px ${(props) => props.theme.sidebar.dragbar.activeBorder};
     }
+
+    &.collapsed {
+      left: 4px;
+      right: auto;
+      width: 4px;
+      z-index: 10;
+
+      div.drag-request-border,
+      &:hover div.drag-request-border {
+        border-left: none;
+      }
+    }
+  }
+
+  .sidebar-handle-tooltip {
+    .hint {
+      margin-top: 2px;
+      color: ${(props) => props.theme.colors.text.muted};
+    }
+
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 2px;
+      border-radius: 3px;
+      border: 1px solid ${(props) => props.theme.input.border};
+      background: ${(props) => props.theme.background.base};
+      color: ${(props) => props.theme.table.input.color};
+      font-size: 10px;
+      font-weight: 500;
+      font-family: inherit;
+      line-height: 1;
+    }
   }
 `;
 
