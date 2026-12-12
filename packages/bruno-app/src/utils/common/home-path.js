@@ -1,5 +1,7 @@
 import { normalizePath } from 'utils/common/path';
-import { toPathKey } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
+import { isWindowsOS } from 'utils/common/platform';
+
+const toKey = (pathname) => (isWindowsOS() ? pathname.toLowerCase() : pathname);
 
 export const tildify = (pathname, homePath) => {
   const shownPath = normalizePath(pathname) || pathname;
@@ -7,7 +9,7 @@ export const tildify = (pathname, homePath) => {
   if (!homeFolder) {
     return shownPath;
   }
-  const pathKey = toPathKey(shownPath);
-  const homeKey = toPathKey(homeFolder);
+  const pathKey = toKey(shownPath);
+  const homeKey = toKey(homeFolder);
   return pathKey === homeKey || pathKey.startsWith(`${homeKey}/`) ? `~${shownPath.slice(homeFolder.length)}` : shownPath;
 };

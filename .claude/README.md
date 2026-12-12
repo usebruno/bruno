@@ -42,7 +42,7 @@ Start Claude Code (`claude`) from the Bruno root and everything loads on its own
 
 ```bash
 /code-review            # review the current branch against main before pushing
-/write-e2e-test         # scaffold a Playwright spec under tests/
+/write-e2e-test         # scaffold a Playwright spec under e2e/tests/
 ```
 
 Otherwise just work normally — Claude consults the rules on demand. Machine-specific overrides go
@@ -68,7 +68,7 @@ It operationalizes the Claude Code docs — read them before making structural c
 | Mechanism | Lives in | Loads | Use it for |
 |---|---|---|---|
 | Project instructions | `.claude/CLAUDE.md` | Every session (full file) | Facts true in nearly every session and not inferable from code: orientation, non-obvious setup, global invariants, pointers to everything else. |
-| Path-scoped rule | `.claude/rules/<topic>.md` with `paths:` | When Claude reads a file matching `paths:` | A coding constraint or convention specific to one area (a package, `tests/`, DSL files). One topic per file. |
+| Path-scoped rule | `.claude/rules/<topic>.md` with `paths:` | When Claude reads a file matching `paths:` | A coding constraint or convention specific to one area (a package, `e2e/`, DSL files). One topic per file. |
 | On-demand reference | `.claude/reference/<topic>.md` | Only when Claude `Read`s it | Long maps / reference material too big to auto-load. Point to it from CLAUDE.md or a rule. |
 | Skill | `.claude/skills/<name>/SKILL.md` (+ support files) | On `/invoke` or when the model judges the description relevant | A reusable multi-step *procedure* or workflow (review, scaffold a test). Not a fact. |
 | Settings / hooks | `.claude/settings.json` | Startup (from launch dir) / deterministic lifecycle events | Shared permissions/env; deterministic enforcement that must happen every time regardless of the model. Advisory guidance is **not** a hook. |

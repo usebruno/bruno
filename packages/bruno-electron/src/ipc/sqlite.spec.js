@@ -6,7 +6,6 @@ jest.mock('../services/sqlite', () => ({ getStatements: jest.fn(), transaction: 
 jest.mock('../services/runner-exchange', () => ({
   runnerExchanges: { read: jest.fn(), clearForCollection: jest.fn() }
 }));
-jest.mock('../services/recent-collections', () => ({ list: jest.fn() }));
 jest.mock('../store/preferences', () => ({ getPreferences: () => ({ response: { maxPreviewSizeMB: 10 } }) }));
 jest.mock('../services/request-exchange', () => ({ requestExchanges: { read: jest.fn(), sweep: jest.fn() } }));
 jest.mock('../services/single-request-entries', () => ({
@@ -16,7 +15,6 @@ jest.mock('../services/single-request-entries', () => ({
 const { ipcMain } = require('electron');
 const { getStatements } = require('../services/sqlite');
 const { runnerExchanges } = require('../services/runner-exchange');
-const recentCollections = require('../services/recent-collections');
 const { requestExchanges } = require('../services/request-exchange');
 const { singleRequestEntries } = require('../services/single-request-entries');
 const { registerSqliteIpc } = require('./sqlite');
@@ -42,7 +40,6 @@ describe('registerSqliteIpc', () => {
       'datastore:file-index:file_index_clear',
       'datastore:runner_responses:get_runner_response',
       'datastore:runner_responses:delete_runner_responses_for_collection',
-      'datastore:recent_collections:list_recent_collections',
       'datastore:request_exchanges:get_request_exchange',
       'datastore:single_request_entries:list_timeline_single_request_entries',
       'datastore:single_request_entries:list_network_single_request_entries',
@@ -140,33 +137,6 @@ describe('registerSqliteIpc', () => {
         expect(runnerExchanges.clearForCollection).not.toHaveBeenCalled();
       }
     );
-  });
-
-  describe('list_recent_collections', () => {
-    const channel = 'datastore:recent_collections:list_recent_collections';
-
-    beforeEach(() => {
-      recentCollections.list.mockReset();
-    });
-
-    it('returns the rows the service lists, ignoring what the window sends', () => {
-      const rows = [
-        { path: '/projects/orders', name: 'Orders API', usedAt: 2, lastEvent: 'opened' },
-        { path: '/projects/users', name: 'Users API', usedAt: 1, lastEvent: 'closed' }
-      ];
-      recentCollections.list.mockReturnValue(rows);
-
-      expect(invoke(channel, { max_rows: 1000 })).toBe(rows);
-      expect(recentCollections.list).toHaveBeenCalledWith();
-    });
-
-    it('surfaces the error when the rows cannot be read', () => {
-      recentCollections.list.mockImplementation(() => {
-        throw new Error('The database is unavailable, cannot run statement "list_recent_collections"');
-      });
-
-      expect(() => invoke(channel)).toThrow('The database is unavailable');
-    });
   });
 
   describe('get_request_exchange', () => {

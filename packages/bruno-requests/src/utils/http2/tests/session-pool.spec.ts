@@ -16,7 +16,7 @@ const makeFakeSession = (): FakeSession =>
 const mockConnect = jest.fn();
 jest.mock('node:http2', () => ({ __esModule: true, default: { connect: (...a: unknown[]) => mockConnect(...a) } }));
 
-import { acquireSession, getSessionKey, closeAllSessions, getSessionCount, hasLiveSession } from '../session-pool';
+import { acquireSession, getSessionKey, closeAllSessions, getSessionCount, hasLiveSession, sessionToken, closeSessionByToken } from '../session-pool';
 
 let queued: FakeSession[] = [];
 beforeEach(() => {
@@ -224,5 +224,59 @@ describe('idle close', () => {
     expect(s.close).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1000);
     expect(s.close).toHaveBeenCalled();
+  });
+});
+
+describe('session where the server rejects with ENHANCE_YOUR_CALM', () => {
+  it('is retired after a stream is reset with ENHANCE_YOUR_CALM. the next request opens a fresh session', () => {
+    const s1 = makeFakeSession();
+    queued.push(s1);
+    const { pooled } = acquireSession({ origin: HTTPS });
+    s1.emit('connect');
+    const stream: any = pooled.request({ ':path': '/upload' });
+    stream.rstCode = 11;
+    stream.emit('close');
+
+    expect(s1.close).toHaveBeenCalled();
+    expect(hasLiveSession({ origin: HTTPS })).toBe(false);
+    acquireSession({ origin: HTTPS });
+    expect(mockConnect).toHaveBeenCalledTimes(2);
+  });
+
+  it('other resets keep the session', () => {
+    const s1 = makeFakeSession();
+    queued.push(s1);
+    const { pooled } = acquireSession({ origin: HTTPS });
+    s1.emit('connect');
+    const stream: any = pooled.request({ ':path': '/x' });
+    stream.rstCode = 2; // INTERNAL_ERROR
+    stream.emit('close');
+
+    expect(hasLiveSession({ origin: HTTPS })).toBe(true);
+    acquireSession({ origin: HTTPS });
+    expect(mockConnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sessionToken / closeSessionByToken', () => {
+  it('is an opaque 16-hex id that does not contain the proxy credentials', () => {
+    const key = getSessionKey({ origin: HTTPS, proxyUri: 'http://bruno:s3cret-pass@proxy:3128' });
+    expect(key).toContain('s3cret-pass'); // the internal key does
+    const token = sessionToken(key);
+    expect(token).toMatch(/^[0-9a-f]{16}$/);
+    expect(token).not.toContain('s3cret');
+    expect(sessionToken(key)).toBe(token);
+  });
+
+  it('closes only the session with that token', () => {
+    const s1 = makeFakeSession();
+    const s2 = makeFakeSession();
+    queued.push(s1, s2);
+    acquireSession({ origin: HTTPS });
+    acquireSession({ origin: 'https://other.test:8443' });
+    closeSessionByToken(sessionToken(getSessionKey({ origin: HTTPS })));
+    expect(s1.close).toHaveBeenCalled();
+    expect(s2.close).not.toHaveBeenCalled();
+    expect(hasLiveSession({ origin: 'https://other.test:8443' })).toBe(true);
   });
 });

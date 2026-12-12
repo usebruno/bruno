@@ -30,7 +30,8 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   cloneGitRepository: jest.fn(),
   fetchBranchesForRepositoryUrl: jest.fn(() => () => Promise.resolve({ branches: [], defaultBranch: '' })),
   findCollectionsInClonedRepository: jest.fn(),
-  openMultipleCollections: jest.fn()
+  openMultipleCollections: jest.fn(),
+  waitForCollectionInStore: jest.fn(() => Promise.resolve())
 }));
 
 const SOURCE_URL = 'https://gitlab.com/acme/api.git';
@@ -39,6 +40,7 @@ const createModalStore = (modal = {}) =>
   configureStore({
     reducer: {
       app: () => ({ gitVersion: '2.40.0', gitOperationProgress: {}, preferences: { general: { defaultLocation: '/home/user/collections' } } }),
+      collections: () => ({ collections: [] }),
       workspaces: () => ({ workspaces: [], activeWorkspaceUid: null }),
       openCollectionModal: openCollectionModalReducer,
       actionTypes: (state = [], action) => [...state, action.type]
@@ -85,6 +87,15 @@ describe('GitPage', () => {
     expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
     expect(screen.getByTestId('open-collection-git-panel')).not.toHaveClass('pt-4');
     expect(screen.getByLabelText('Repository URL')).toBeInTheDocument();
+  });
+
+  it('pads the panel itself so the footer line can reach its edges without being cut off', async () => {
+    renderPage();
+    await act(async () => {});
+
+    const panel = screen.getByTestId('open-collection-git-panel');
+    expect(panel).toHaveClass('git-page-panel', 'overflow-y-auto');
+    expect(getComputedStyle(panel).getPropertyValue('--git-page-side-padding').trim()).toBe('1.25rem');
   });
 
   it('says the URL is not valid and does not clone it', async () => {

@@ -2,7 +2,7 @@ import classnames from 'classnames';
 import { IconFolder, IconX } from '@tabler/icons';
 import { SEARCH_LOCATION_KINDS } from '@usebruno/common';
 import ActionIcon from 'ui/ActionIcon';
-import { tildify } from '../../../utils/collection-location';
+import { tildify } from 'utils/common/home-path';
 import { focusNextTabbable } from '../../../utils/focus';
 import { describeLocationStatus } from '../../../utils/search-locations';
 import StyledWrapper from './StyledWrapper';

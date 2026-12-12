@@ -11,7 +11,7 @@ jest.mock('nanoid', () => {
 });
 
 const RECENT_COLLECTIONS_CHANGED = 'main:recent-collections-changed';
-const LIST_RECENT_COLLECTIONS = 'datastore:recent_collections:list_recent_collections';
+const LIST_RECENT_COLLECTIONS = 'renderer:recent-collections:remove-deleted-and-list';
 const COLLECTION_SCAN_BATCH = 'main:collection-scan:batch';
 const COLLECTION_SCAN_DONE = 'main:collection-scan:done';
 

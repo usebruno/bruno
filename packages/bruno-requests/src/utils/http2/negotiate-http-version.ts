@@ -13,6 +13,8 @@ export type NegotiateHttpVersionParams = {
   lookup?: LookupFunction;
   proxyUri?: string | null;
   ttlMs?: number;
+  /** How long the ALPN probe may take; defaults to 10 s. */
+  timeoutMs?: number;
 };
 
 export type HttpVersionDecision = {
@@ -20,6 +22,8 @@ export type HttpVersionDecision = {
   reason: string;
   offered?: string[];
   alpn?: string | null;
+  /** The ALPN probe gave up because the server did not answer in time. */
+  timedOut?: boolean;
 };
 
 type AlpnCacheEntry = {
@@ -50,6 +54,9 @@ const getProbeErrorReason = (error: any): string => {
   return error.message || error.name || 'unknown error';
 };
 
+const isProbeTimeout = (error: any): boolean =>
+  !!error && (error.code === 'ETIMEDOUT' || /timed out/i.test(String(error.message || '')));
+
 export async function negotiateHttpVersion(
   params: NegotiateHttpVersionParams
 ): Promise<HttpVersionDecision> {
@@ -59,7 +66,8 @@ export async function negotiateHttpVersion(
     tlsOptions,
     lookup,
     proxyUri = null,
-    ttlMs = DEFAULT_ALPN_TTL_MS
+    ttlMs = DEFAULT_ALPN_TTL_MS,
+    timeoutMs = PROBE_TIMEOUT_MS
   } = params;
 
   let parsedUrl: URL;
@@ -117,12 +125,13 @@ export async function negotiateHttpVersion(
       tlsOptions,
       mode: HttpVersionMode.Auto,
       lookup,
-      timeoutMs: PROBE_TIMEOUT_MS
+      timeoutMs
     });
   } catch (error) {
     return {
       httpVersion: 1,
-      reason: `ALPN probe failed (${getProbeErrorReason(error)}); using HTTP/1.1`
+      reason: `ALPN probe failed (${getProbeErrorReason(error)}); using HTTP/1.1`,
+      timedOut: isProbeTimeout(error)
     };
   }
 

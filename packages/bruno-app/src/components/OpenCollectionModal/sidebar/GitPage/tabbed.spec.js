@@ -83,8 +83,9 @@ describe('GitPage with more than one tab', () => {
   it('puts a 16px gap between the tab bar and every panel', () => {
     renderTabbedPage();
 
-    expect(panelOf('other')).toHaveClass('pt-4', 'px-5');
-    expect(panelOf('git-url')).toHaveClass('pt-4', 'px-5');
+    expect(panelOf('other')).toHaveClass('pt-4', 'git-page-panel');
+    expect(panelOf('git-url')).toHaveClass('pt-4', 'git-page-panel');
+    expect(getComputedStyle(panelOf('git-url')).getPropertyValue('--git-page-side-padding').trim()).toBe('1.25rem');
   });
 
   it('links each tab to its panel', () => {

@@ -57,10 +57,11 @@ import { useTheme } from 'providers/Theme';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import { getMockServerInstances, openMockServerDashboard } from 'utils/mock-server/mock-server-instances';
+import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 
 const readDismissedCollections = () => {
   try {
-    const raw = localStorage.getItem('bruno.migrateToYmlPill.dismissed');
+    const raw = getLocalStorageValue('bruno.migrateToYmlPill.dismissed', null);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -132,9 +133,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     const dismissed = readDismissedCollections();
     if (!dismissed.includes(collection.pathname)) {
       dismissed.push(collection.pathname);
-      try {
-        localStorage.setItem('bruno.migrateToYmlPill.dismissed', JSON.stringify(dismissed));
-      } catch { }
+      setLocalStorageValue('bruno.migrateToYmlPill.dismissed', JSON.stringify(dismissed));
     }
     setMigratePillDismissed(true);
   };
