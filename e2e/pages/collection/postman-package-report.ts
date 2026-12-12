@@ -1,9 +1,5 @@
 import { Page } from '../../playwright';
 
-/**
- * Locators for the "Install packages" dialog shown after importing a Postman collection whose
- * scripts require npm packages.
- */
 export const buildPostmanPackageReportLocators = (page: Page) => {
   const modal = () => page.getByTestId('postman-package-report-modal');
   const needsInstallSection = () => modal().getByTestId('postman-package-report-needs-install');
@@ -23,14 +19,12 @@ export const buildPostmanPackageReportLocators = (page: Page) => {
   };
 };
 
-/** Closes the dialog with Skip, leaving the listed packages uninstalled. */
 export const skipPackageInstall = async (page: Page) => {
   const report = buildPostmanPackageReportLocators(page);
   await report.skipButton().click();
   await report.modal().waitFor({ state: 'hidden' });
 };
 
-/** Closes the dialog with Done, when it has nothing to install. */
 export const closePackageReport = async (page: Page) => {
   const report = buildPostmanPackageReportLocators(page);
   await report.confirmButton().click();

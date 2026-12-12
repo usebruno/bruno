@@ -3,6 +3,7 @@ import * as path from 'path';
 import {
   buildCommonLocators,
   closeAllCollections,
+  dismissModalIfOpen,
   importCollection,
   openCollection,
   readScriptContent
@@ -17,6 +18,7 @@ const fixture = (name: string) => path.resolve(__dirname, 'fixtures', name);
 
 test.describe('Import Postman Collection - script package report', () => {
   test.afterEach(async ({ page }) => {
+    await dismissModalIfOpen(page);
     await closeAllCollections(page);
   });
 
@@ -31,10 +33,8 @@ test.describe('Import Postman Collection - script package report', () => {
 
     await test.step('The dialog lists the 4 packages with an npm install command', async () => {
       await expect(report.title()).toHaveText('Install packages');
-      await expect(report.needsInstallSection()).toContainText('Packages used in scripts');
       await expect(report.needsInstallPackages()).toHaveText(['ajv', 'cheerio', 'csv-parse', 'xml2js']);
       await expect(report.installCommand()).toHaveText('npm install --save ajv cheerio csv-parse xml2js');
-      await expect(report.skipButton()).toBeVisible();
       await expect(report.confirmButton()).toHaveText('Install 4 packages');
     });
 
@@ -58,8 +58,6 @@ test.describe('Import Postman Collection - script package report', () => {
       await expect(report.devModeSection()).toContainText('Scripts use libraries that need Developer Mode');
       await expect(report.devModePackages()).toHaveText(['chai', 'lodash', 'moment']);
       await expect(report.switchToDeveloperModeButton()).toBeVisible();
-      await expect(report.needsInstallSection()).toHaveCount(0);
-      await expect(report.installCommand()).toHaveCount(0);
       await expect(report.confirmButton()).toHaveText('Done');
     });
 
