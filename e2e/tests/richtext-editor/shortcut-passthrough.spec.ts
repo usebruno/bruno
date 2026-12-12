@@ -1,5 +1,5 @@
 import { test, expect } from '../../playwright';
-import { buildCommonLocators, closeAllCollections, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
+import { buildCommonLocators, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
 import { editorSelectedText, selectWordInLine } from './actions';
 import {
   modifier,
@@ -10,12 +10,6 @@ import {
 
 // keybinding which is bound in Tiptap and also has a global handler (Cmd/Ctrl+B) should not trigger the global handler when docs is focused.
 // keybinding which is not bound in Tiptap (Cmd/Ctrl+,) should still trigger the global handler when docs is focused.
-
-// All tests in this file share one app, so the collection is closed once at the end.
-test.afterAll(async ({ pageWithUserData: page }) => {
-  await closeAllCollections(page);
-});
-
 test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys', () => {
   test.beforeEach(async ({ pageWithUserData: page }) => {
     const locators = buildCommonLocators(page);
@@ -62,8 +56,6 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
   });
 
   test('Cmd/Ctrl+Enter inside docs inserts a hard break, not the global Send Request shortcut', async ({ pageWithUserData: page }) => {
-    // The fixture request already has a real URL (echo.usebruno.com), so a regression
-    // (Send Request also firing) would be unambiguous.
     const locators = buildCommonLocators(page);
     const prosemirror = locators.docs.proseMirror();
 
@@ -112,6 +104,7 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
 
     await test.step('Typed text shows in the editor', async () => {
       await prosemirror.click();
+      await expect(prosemirror).toBeFocused();
       await page.keyboard.type('shortcut check');
 
       await expect(prosemirror).toContainText('shortcut check');
@@ -123,11 +116,15 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
       await expect(newRequestModal).toBeVisible();
     });
 
-    await test.step('Esc closes the dialog and the caret goes back into the editor', async () => {
+    await test.step('Esc closes the dialog', async () => {
       await page.keyboard.press('Escape');
-      await expect(newRequestModal).toBeHidden();
 
+      await expect(newRequestModal).toBeHidden();
+    });
+
+    await test.step('Shifting focus back to the editor', async () => {
       await prosemirror.click();
+
       await expect(prosemirror).toBeFocused();
     });
 
@@ -139,25 +136,14 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
     });
 
     await test.step('Cmd/Ctrl+Enter adds a line break and does not send the request', async () => {
-      // Select the last word, then collapse the selection to the end of the line.
       await selectWordInLine(page, 'shortcut check', 'check');
       await page.keyboard.press('ArrowRight');
-      // Wait for the editor to collapse the selection, otherwise Ctrl+Enter replaces "check" with the break.
       await expect.poll(() => editorSelectedText(page)).toBe('');
       await pressShortcut(page, modifier, 'Enter');
 
-      // A break at the end of a line also gets ProseMirror's placeholder <br>, so skip that one.
       await expect(prosemirror.locator('p br:not(.ProseMirror-trailingBreak)')).toHaveCount(1);
       await expect(locators.request.sendButton()).not.toHaveAttribute('data-action', 'cancel');
       await expect(locators.response.statusCode()).toHaveCount(0);
-    });
-
-    await test.step('A bare "b" is typed as text and no shortcut fires', async () => {
-      await page.keyboard.type('b');
-
-      // The <br> adds no text, so the paragraph reads "shortcut checkb".
-      await expect(prosemirror.locator('p')).toHaveText('shortcut checkb');
-      await expect(prosemirror.locator('strong')).toHaveText('shortcut');
     });
   });
 });

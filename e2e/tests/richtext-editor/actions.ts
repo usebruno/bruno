@@ -105,31 +105,28 @@ export const pasteIntoRichTextEditor = async (locators: DocsLocators, text: stri
   }, text);
 };
 
-// Text selected in the editor's own state, which is what toolbar buttons and shortcuts format.
-// It can lag behind the browser selection on slow runners, so the browser selection alone is not enough.
 export const editorSelectedText = (page: Page) =>
-  page.evaluate(() => {
-    const editor = (document.querySelector('.ProseMirror') as any).editor;
-    const { from, to } = editor.state.selection;
-    return editor.state.doc.textBetween(from, to);
+  buildCommonLocators(page).docs.proseMirror().evaluate((el: any) => {
+    const { from, to } = el.editor.state.selection;
+    return el.editor.state.doc.textBetween(from, to);
   });
 
-// Selects `word` inside the current editor line (`lineText`) with Home + Shift+ArrowRight, then waits until the
-// editor has the same selection. If key presses get dropped on a slow runner, the selection is redone.
-// On macOS Home scrolls instead of moving the caret, so Cmd+ArrowLeft is used there to reach the line start.
 export const selectWordInLine = async (page: Page, lineText: string, word: string) => {
   const offset = lineText.indexOf(word);
+  expect(offset, `selectWordInLine: "${word}" not found in "${lineText}"`).toBeGreaterThanOrEqual(0);
   const lineStartKey = process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home';
 
   await expect(async () => {
-    await page.keyboard.press(lineStartKey);
-    for (let i = 0; i < offset; i++) {
-      await page.keyboard.press('ArrowRight');
+    if ((await editorSelectedText(page)) !== word) {
+      await page.keyboard.press(lineStartKey);
+      for (let i = 0; i < offset; i++) {
+        await page.keyboard.press('ArrowRight');
+      }
+      for (let i = 0; i < word.length; i++) {
+        await page.keyboard.press('Shift+ArrowRight');
+      }
     }
-    for (let i = 0; i < word.length; i++) {
-      await page.keyboard.press('Shift+ArrowRight');
-    }
-    await expect.poll(() => editorSelectedText(page), { timeout: 2000 }).toBe(word);
+    expect(await editorSelectedText(page)).toBe(word);
   }).toPass({ timeout: 10000 });
 };
 

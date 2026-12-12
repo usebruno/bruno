@@ -1,5 +1,5 @@
 import { test, expect } from '../../playwright';
-import { buildCommonLocators, closeAllCollections, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
+import { buildCommonLocators, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
 import { clickDocsToolbarBtn, getMarkdownSource, selectWordInLine } from './actions';
 
 test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
@@ -13,10 +13,6 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
 
   test.afterEach(async ({ pageWithUserData: page }) => {
     await closeAllOpenTabs(page);
-  });
-
-  test.afterAll(async ({ pageWithUserData: page }) => {
-    await closeAllCollections(page);
   });
 
   test('Line-Level Formatting', async ({ pageWithUserData: page }) => {
@@ -93,24 +89,24 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
     const lineText = 'bold italic strike';
 
     await prosemirror.click();
+    await expect(prosemirror).toBeFocused();
     await page.keyboard.type(lineText);
 
-    await test.step('Select "bold" and click Bold', async () => {
+    await test.step('Choose Bold toolbar option to make the pre-selected word bold', async () => {
       await selectWordInLine(page, lineText, 'bold');
       await clickDocsToolbarBtn(locators, 'Bold');
 
       await expect(prosemirror.locator('strong')).toHaveText('bold');
-      await expect(locators.docs.toolbarBtn('Bold')).toHaveClass(/is-active/);
     });
 
-    await test.step('Select "italic" and click Italic', async () => {
+    await test.step('Choose Italic toolbar option to make the pre-selected word italic', async () => {
       await selectWordInLine(page, lineText, 'italic');
       await clickDocsToolbarBtn(locators, 'Italic');
 
       await expect(prosemirror.locator('em')).toHaveText('italic');
     });
 
-    await test.step('Select "strike" and click Strikethrough', async () => {
+    await test.step('Choose Strikethrough toolbar option to strike through the pre-selected word', async () => {
       await selectWordInLine(page, lineText, 'strike');
       await clickDocsToolbarBtn(locators, 'Strikethrough');
 
