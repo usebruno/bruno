@@ -102,4 +102,20 @@ describe('CollectionWatcher', () => {
     expect(ignored(gitDir)).toBe(true);
     expect(ignored(nodeModulesDir)).toBe(true);
   });
+
+  it('retries with polling when chokidar throws UNKNOWN error (network share)', () => {
+    const watchPath = path.join('tmp', 'collection');
+    const collectionUid = 'collection-uid';
+    const win = { webContents: { send: jest.fn() } };
+
+    collectionWatcher.addWatcher(win, watchPath, collectionUid);
+
+    // Simulate chokidar emitting an UNKNOWN error (e.g. network drive / SMB share)
+    watcherHandlers.error({ code: 'UNKNOWN' });
+
+    // Verify watcher was restarted with usePolling: true
+    const watchCalls = require('chokidar').watch.mock.calls;
+    const lastCall = watchCalls[watchCalls.length - 1];
+    expect(lastCall[1].usePolling).toBe(true);
+  });
 });
