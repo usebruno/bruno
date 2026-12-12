@@ -1,0 +1,12 @@
+{
+  "maximized": false,
+  "lastOpenedCollections": [
+    "{{collectionPath}}"
+  ],
+  "preferences": {
+    "autoSave": {
+      "enabled": true,
+      "interval": 1000
+    }
+  }
+}
