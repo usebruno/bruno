@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { runCommand, getPowerShellPath } = require('../collection-search/run-command');
+const { runCommand, getPowerShellPath } = require('../../utils/run-command');
 
 const POWERSHELL_TIMEOUT = 10000;
 const MAX_ENCODED_PATHS_LENGTH = 30000;

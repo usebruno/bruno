@@ -97,8 +97,7 @@ describe('collection scan IPC', () => {
   it('registers start and cancel channels that start and cancel a scan', async () => {
     expect(ipcMain.handle.mock.calls.map(([channel]) => channel)).toEqual([
       'renderer:collection-scan:start',
-      'renderer:collection-scan:cancel',
-      'renderer:get-home-path'
+      'renderer:collection-scan:cancel'
     ]);
 
     const [[, start], [, cancel]] = ipcMain.handle.mock.calls;
@@ -151,16 +150,6 @@ describe('collection scan IPC', () => {
       { id: 'computer', path: '/', kind: 'computer' }
     ]);
     expect(child.postMessage).toHaveBeenCalledWith(expect.objectContaining({ homePath: at('real-home') }));
-  });
-
-  it('tells the window the home folder it searches, the real one of a snap on Linux', () => {
-    const [, getHomePath] = ipcMain.handle.mock.calls.find(([channel]) => channel === 'renderer:get-home-path');
-
-    expect(getHomePath()).toBe(os.homedir());
-
-    runOn('linux', { ...process.env, SNAP_REAL_HOME: at('real-home') });
-
-    expect(getHomePath()).toBe(at('real-home'));
   });
 
   it('uses the home folder of the account outside Linux even when SNAP_REAL_HOME is set', async () => {
