@@ -1,6 +1,6 @@
 // To implement grpc event handlers
 const { ipcMain, app } = require('electron');
-const { GrpcClient } = require('@usebruno/requests');
+const { GrpcClient, serializeGrpcError } = require('@usebruno/requests');
 const { safeParseJSON, safeStringifyJSON } = require('../../utils/common');
 const { cloneDeep, get } = require('lodash');
 const { preferencesUtil } = require('../../store/preferences');
@@ -317,7 +317,7 @@ const registerGrpcEventHandlers = (window) => {
       if (error instanceof Error) {
         throw error;
       }
-      sendEvent('grpc:error', request.uid, collection.uid, { error: error.message });
+      sendEvent('grpc:error', request.uid, collection.uid, { error: serializeGrpcError(error) });
       return { success: false, error: error.message };
     }
   });
@@ -475,14 +475,13 @@ const registerGrpcEventHandlers = (window) => {
         passphrase,
         pfx,
         verifyOptions,
-        sendEvent,
         proxyConfig: grpcProxyConfig
       });
 
       return { success: true, methods: safeParseJSON(safeStringifyJSON(methods)) };
     } catch (error) {
       console.error('Error loading gRPC methods from reflection:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: serializeGrpcError(error) };
     }
   });
 

@@ -51,6 +51,7 @@ import {
   requestCancelled,
   resetRunResults,
   responseReceived,
+  grpcResponseReceived,
   updateLastAction,
   setCollectionSecurityConfig,
   updateCollectionVersion as _updateCollectionVersion,
@@ -120,6 +121,7 @@ import { sanitizeName } from 'utils/common/regex';
 import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPLICATE_SECRET_NAMES_ERROR, isEnvironmentValidationError } from 'utils/environments';
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';
 import { safeParseJSON, safeStringifyJSON } from 'utils/common/index';
+import { formatIpcError } from 'utils/common/error';
 import { resolveInheritedAuth } from 'utils/auth';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
@@ -742,7 +744,18 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
       sendGrpcRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables)
         .then(resolve)
         .catch((err) => {
-          toast.error(err.message);
+          // A call that never opened emits no gRPC event, so the response pane only learns
+          // why from here
+          const message = formatIpcError(err) || 'Failed to start the gRPC request';
+          toast.error(message);
+          dispatch(
+            grpcResponseReceived({
+              itemUid,
+              collectionUid,
+              eventType: 'error',
+              eventData: { error: message }
+            })
+          );
         });
     } else if (isWsRequest) {
       const wsMessages = itemCopy.draft?.request?.body?.ws || itemCopy.request?.body?.ws || [];

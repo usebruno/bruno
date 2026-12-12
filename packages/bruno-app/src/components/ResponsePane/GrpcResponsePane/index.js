@@ -3,6 +3,7 @@ import find from 'lodash/find';
 import classnames from 'classnames';
 import { useDispatch, useSelector } from 'react-redux';
 import { updateResponsePaneTab } from 'providers/ReduxStore/slices/tabs';
+import { grpcReflectionError } from 'providers/ReduxStore/slices/collections';
 import Overlay from '../Overlay';
 import Placeholder from '../Placeholder';
 import ResponseAlertsSection from '../ResponseAlertsSection';
@@ -19,6 +20,7 @@ import ResponseClear from '../ResponseClear';
 import StyledWrapper from './StyledWrapper';
 import ResponseTrailers from './ResponseTrailers';
 import GrpcQueryResult from './GrpcQueryResult';
+import GrpcError from './GrpcError';
 import ResponseLayoutToggle from '../ResponseLayoutToggle';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
@@ -51,6 +53,11 @@ const GrpcResponsePane = ({ item, collection }) => {
   });
 
   const response = item.response || {};
+  const reflectionError = item.reflectionError;
+
+  const dismissReflectionError = () => {
+    dispatch(grpcReflectionError({ itemUid: item.uid, collectionUid: collection.uid, error: null }));
+  };
 
   const metadataCount = Array.isArray(response.metadata) ? response.metadata.length : 0;
   const trailersCount = Array.isArray(response.trailers) ? response.trailers.length : 0;
@@ -138,7 +145,7 @@ const GrpcResponsePane = ({ item, collection }) => {
     );
   }
 
-  if (!item.response && !requestTimeline?.length && !hasTestResults) {
+  if (!item.response && !requestTimeline?.length && !hasTestResults && !reflectionError) {
     return (
       <HeightBoundContainer>
         {standaloneAlerts}
@@ -192,6 +199,14 @@ const GrpcResponsePane = ({ item, collection }) => {
       <section className="response-pane-content">
         {isLoading ? <Overlay item={item} collection={collection} /> : null}
         {alertsSection}
+        {isResponseTabActive ? (
+          <GrpcError
+            testId="grpc-reflection-error"
+            title="gRPC Reflection Error"
+            error={reflectionError}
+            onClose={dismissReflectionError}
+          />
+        ) : null}
         <div className={classnames('response-tab-content', { hidden: responsePaneErrors.isCardFullPane })}>
           {!item?.response ? (
             focusedTab?.responsePaneTab === 'timeline' && requestTimeline?.length ? (
