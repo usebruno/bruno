@@ -180,6 +180,24 @@ export const focusCodeEditor = async (page: Page, editorId: string) => {
 };
 
 /**
+ * Type the character produced by Swiss German Option+G, regardless of the host keyboard layout.
+ */
+export const typeSwissGermanAtShortcut = async (page: Page) => {
+  const session = await page.context().newCDPSession(page);
+  const key = { modifiers: 1, key: '@', code: 'KeyG', windowsVirtualKeyCode: 71 };
+  await session.send('Input.dispatchKeyEvent', { ...key, type: 'keyDown', text: '@' });
+  await session.send('Input.dispatchKeyEvent', { ...key, type: 'keyUp' });
+  await session.detach();
+};
+
+/**
+ * Open Jump to Line with its platform-specific shortcut.
+ */
+export const openCodeEditorJumpToLine = async (page: Page) => {
+  await page.keyboard.press(process.platform === 'darwin' ? 'Control+g' : 'Alt+g');
+};
+
+/**
  * Scroll the editor so that the given line is visible.
  */
 export const scrollCodeEditorToLine = async (page: Page, editorId: string, line: number) => {
