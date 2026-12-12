@@ -112,6 +112,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Configure Chrome Sandbox
         run: |
@@ -182,6 +184,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Setup Feature Dependencies
         uses: ./.github/actions/ssl/linux/setup-feature-specific-deps
@@ -219,6 +223,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Setup Feature Dependencies
         uses: ./.github/actions/auth/oauth1/linux/setup-feature-specific-deps
@@ -245,6 +251,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Setup Feature Dependencies
         uses: ./.github/actions/auth/oauth1/linux/setup-feature-specific-deps
@@ -277,6 +285,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Setup HTTP/2 Testbed
         uses: ./.github/actions/http2/linux/setup-testbed

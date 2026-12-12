@@ -41,6 +41,8 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
+        with:
+          prepare-electron: 'true'
 
       - name: Configure Chrome Sandbox
         if: matrix.os-name == 'ubuntu'
