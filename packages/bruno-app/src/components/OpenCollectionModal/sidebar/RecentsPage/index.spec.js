@@ -35,9 +35,9 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const billing = { path: '/Users/me/work/billing', name: 'Billing', updatedAt: Date.now() - 5 * MINUTE };
-const openOne = { path: '/Users/me/work/open', name: 'Open One', updatedAt: Date.now() - 2 * HOUR };
-const orders = { path: '/Users/me/shop/orders', name: 'Orders', updatedAt: Date.now() - 3 * DAY };
+const billing = { path: '/Users/me/work/billing', name: 'Billing', openedAt: Date.now() - 5 * MINUTE, removedAt: null };
+const openOne = { path: '/Users/me/work/open', name: 'Open One', openedAt: Date.now() - 3 * DAY, removedAt: Date.now() - 2 * HOUR };
+const orders = { path: '/Users/me/shop/orders', name: 'Orders', openedAt: Date.now() - 3 * DAY, removedAt: Date.now() - 5 * DAY };
 const recentCollections = [billing, openOne, orders];
 
 const openedInRedux = (uid, pathname, name) => ({ uid, pathname, name, mountStatus: 'mounted', collapsed: false });
@@ -107,7 +107,7 @@ describe('RecentsPage', () => {
     expect(within(rowFor('Open One')).getByLabelText('Select Open One')).toBeInTheDocument();
   });
 
-  it('says when each collection was last opened or closed, without saying which', async () => {
+  it('shows the later of when each collection was opened or removed, without saying which', async () => {
     renderPage();
     await findRows();
 
@@ -123,9 +123,9 @@ describe('RecentsPage', () => {
     expect(rowNames()).toEqual(['Billing', 'Open One', 'Orders']);
   });
 
-  it('lists a collection closed in another workspace but open in this one in its recorded place, with the time it was closed and an Open button', async () => {
-    const closedInOtherWorkspace = { path: '/Users/me/work/restored', name: 'Restored', updatedAt: Date.now() - MINUTE };
-    recentsReturn(Promise.resolve([closedInOtherWorkspace, ...recentCollections]));
+  it('lists a collection removed from another workspace but open in this one in its recorded place, with the time it was removed and an Open button', async () => {
+    const removedInOtherWorkspace = { path: '/Users/me/work/restored', name: 'Restored', openedAt: Date.now() - DAY, removedAt: Date.now() - MINUTE };
+    recentsReturn(Promise.resolve([removedInOtherWorkspace, ...recentCollections]));
     renderPage({ open: [openCollectionInRedux, restoredCollectionInRedux] });
     await findRows();
 

@@ -14,7 +14,7 @@ import CollectionList from '../../components/CollectionList';
 import EmptyState from '../../components/EmptyState';
 import { formatRelativeTime } from '../../utils/relative-time';
 
-const describeLastUse = (recent) => formatRelativeTime(recent.updatedAt);
+const describeLastUse = (recent) => formatRelativeTime(Math.max(recent.openedAt ?? 0, recent.removedAt ?? 0));
 
 const RecentsPage = () => {
   const dispatch = useDispatch();
