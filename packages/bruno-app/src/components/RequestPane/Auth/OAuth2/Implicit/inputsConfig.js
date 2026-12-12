@@ -1,19 +1,23 @@
 const inputsConfig = [
   {
     key: 'authorizationUrl',
-    label: 'Authorization URL'
+    label: 'Authorization URL',
+    testId: 'oauth2-implicit-authorization-url'
   },
   {
     key: 'clientId',
-    label: 'Client ID'
+    label: 'Client ID',
+    testId: 'oauth2-implicit-client-id'
   },
   {
     key: 'scope',
-    label: 'Scope'
+    label: 'Scope',
+    testId: 'oauth2-implicit-scope'
   },
   {
     key: 'state',
-    label: 'State'
+    label: 'State',
+    testId: 'oauth2-implicit-state'
   }
 ];
 
