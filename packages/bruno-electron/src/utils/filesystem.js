@@ -566,12 +566,52 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
+// Environment files live directly inside a collection's `environments`
+// directory and can hold credentials, so they must not be readable by other
+// users on the same machine (see issue #2016).
+const ENVIRONMENT_FILE_MODE = 0o600;
+
+const isEnvironmentFile = (filePath) => {
+  if (!filePath || typeof filePath !== 'string') return false;
+  const isEnvExtension = ['.bru', '.yml'].includes(path.extname(filePath).toLowerCase());
+  return isEnvExtension && path.basename(path.dirname(filePath)) === 'environments';
+};
+
+// Restrict an environment file to owner-only read/write (0600). The mode is
+// applied at creation time AND via chmod after every write: `mode` alone would
+// not tighten a file that already exists, and chmod alone leaves a new file
+// briefly world-readable under a permissive umask (022 creates it 0644) — and
+// a write failure would skip the chmod entirely. The chmod therefore stays:
+// it fixes up environment files created by older Bruno versions on their next
+// save. No-op on Windows, where POSIX permission modes do not apply. Failures
+// are logged, not thrown: a chmod problem must not make the save itself fail.
+const restrictEnvironmentFilePermissions = (filePath) => {
+  if (isWindowsOS() || !isEnvironmentFile(filePath)) return;
+  try {
+    fs.chmodSync(filePath, ENVIRONMENT_FILE_MODE);
+  } catch (err) {
+    console.error(`Error restricting permissions of environment file at ${filePath}:`, err);
+  }
+};
+
+// Write options for an environment file: mode 0600 at creation time so the
+// file is never briefly world-readable under a permissive umask. Only affects
+// newly created files — an existing file keeps its mode until the chmod in
+// restrictEnvironmentFilePermissions runs. Caller-supplied options (e.g.
+// encoding) are preserved; non-environment files pass through untouched.
+const environmentFileWriteOptions = (filePath, options) => {
+  if (isWindowsOS() || !isEnvironmentFile(filePath)) return options;
+  if (typeof options === 'string') return { encoding: options, mode: ENVIRONMENT_FILE_MODE };
+  return { ...options, mode: ENVIRONMENT_FILE_MODE };
+};
+
 async function safeWriteFile(filePath, data, options) {
   const safePath = getSafePathToWrite(filePath);
 
   try {
     const fsExtra = require('fs-extra');
-    fsExtra.outputFileSync(safePath, data, options);
+    fsExtra.outputFileSync(safePath, data, environmentFileWriteOptions(safePath, options));
+    restrictEnvironmentFilePermissions(safePath);
   } catch (err) {
     console.error(`Error writing file at ${safePath}:`, err);
     return Promise.reject(err);
@@ -580,7 +620,8 @@ async function safeWriteFile(filePath, data, options) {
 
 function safeWriteFileSync(filePath, data) {
   const safePath = getSafePathToWrite(filePath);
-  fs.writeFileSync(safePath, data);
+  fs.writeFileSync(safePath, data, environmentFileWriteOptions(safePath));
+  restrictEnvironmentFilePermissions(safePath);
 }
 
 // Recursively removes a source <file/directory>.
@@ -770,6 +811,7 @@ module.exports = {
   generateUniqueName,
   getCollectionFormat,
   isDotEnvFile,
+  isEnvironmentFile,
   isValidDotEnvFilename,
   isBrunoConfigFile,
   isBruEnvironmentConfig,
