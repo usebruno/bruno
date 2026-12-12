@@ -2,6 +2,7 @@ const { ipcMain, BrowserWindow } = require('electron');
 const { validateWorkspacePath } = require('../../utils/workspace-config');
 const { assertSpecSourceLinkable, browseMockServerSpec, readMockServerSpec } = require('./spec-source');
 const {
+  LOCALHOST_IPV4,
   mockServer,
   buildMockResponsesFromSpec,
   appendMockResponses,
@@ -63,7 +64,7 @@ const registerMockServerIpc = (mainWindow) => {
 
   ipcMain.handle('renderer:mock-server-start', async (_event, payload) => {
     try {
-      const result = await mockServer.start(payload);
+      const result = await mockServer.start({ ...payload, host: LOCALHOST_IPV4, startedBy: 'app' });
       return { success: true, ...result };
     } catch (err) {
       return { success: false, error: err.message };

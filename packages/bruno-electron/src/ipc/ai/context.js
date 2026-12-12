@@ -7,33 +7,9 @@
  * variable marked `secret: true` appears) stay consistent across surfaces.
  */
 
-// --- Sensitive header / param / variable names ---------------------------
-
-const SENSITIVE_HEADER_PATTERNS = [
-  /^authorization$/i,
-  /^proxy-authorization$/i,
-  /^cookie$/i,
-  /^set-cookie$/i,
-  /^x-api-key$/i,
-  /^x-auth-token$/i,
-  /^x-access-token$/i,
-  /^x-csrf-token$/i,
-  /api[_-]?key/i,
-  // Catches refresh_token, id_token, csrfToken, plain TOKEN, etc. on top of
-  // the specific access/auth-token forms above.
-  /token/i,
-  /access[_-]?token/i,
-  /auth[_-]?token/i,
-  /secret/i,
-  /password/i
-];
+const { isSensitiveName } = require('@usebruno/common').utils;
 
 const REDACTED_VALUE = '<redacted>';
-
-const isSensitiveName = (name) => {
-  if (!name) return false;
-  return SENSITIVE_HEADER_PATTERNS.some((re) => re.test(name));
-};
 
 const maskValue = (name, value) => (isSensitiveName(name) ? REDACTED_VALUE : value);
 
@@ -461,7 +437,6 @@ const formatSearchRequestsResult = ({ items, totalMatched, limit }, query) => {
 
 module.exports = {
   // patterns + helpers
-  SENSITIVE_HEADER_PATTERNS,
   REDACTED_VALUE,
   REDACTION_NOTICE,
   isSensitiveName,

@@ -34,6 +34,8 @@ const EXIT_STATUS = {
   ERROR_GLOBAL_ENV_REQUIRES_WORKSPACE: 12,
   // The specified global environment was not found
   ERROR_GLOBAL_ENV_NOT_FOUND: 13,
+  ERROR_PORT_IN_USE: 17,
+  ERROR_MOCK_NOT_FOUND: 18,
   // Everything else
   ERROR_GENERIC: 255
 };

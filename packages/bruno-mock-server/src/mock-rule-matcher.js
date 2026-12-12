@@ -1,4 +1,5 @@
-const { isSensitiveName, REDACTED_VALUE } = require('./utils');
+const { isSensitiveName } = require('@usebruno/common').utils;
+const { REDACTED_VALUE } = require('./constants');
 
 const getJsonPathValue = (body, jsonPath) => {
   if (body === undefined || body === null) {

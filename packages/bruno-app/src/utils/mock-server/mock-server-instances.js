@@ -465,22 +465,12 @@ export const checkMockServerPortAvailable = async (port, instances, { excludeUid
   return result;
 };
 
-export const getMockServerPortError = (portCheck, port) => {
+export const getMockServerPortError = (portCheck) => {
   if (!portCheck || portCheck.available) {
     return null;
   }
 
-  const normalizedPort = Number(port);
-
-  if (portCheck.reason === 'system') {
-    return `Port ${normalizedPort} is already in use on this system.`;
-  }
-
-  if (portCheck.reason === 'bruno' || portCheck.reason === 'bruno-config') {
-    return `Port ${normalizedPort} is already used by another mock server in Bruno.`;
-  }
-
-  return 'Port must be between 1 and 65535.';
+  return portCheck.message;
 };
 
 export const suggestAvailableMockServerPort = async (instances, { excludeUid, startPort } = {}) => {
