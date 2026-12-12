@@ -55,7 +55,8 @@ export const flushSnapshotNow = async (getState) => {
  * Only saves after app signals it's ready (snapshotReady = true)
  */
 export const snapshotMiddleware = ({ getState }) => (next) => (action) => {
-  const wasSnapshotReady = getState().app.snapshotReady;
+  const previousState = getState();
+  const wasSnapshotReady = previousState.app.snapshotReady;
   const result = next(action);
 
   if (action.type === 'app/setSnapshotReady' && action.payload === false && wasSnapshotReady) {
@@ -69,6 +70,9 @@ export const snapshotMiddleware = ({ getState }) => (next) => (action) => {
   }
 
   const state = getState();
+  if (action.type === 'tabs/finishRecentTabCycle' && !previousState.tabs?.recentTabCycle) {
+    return result;
+  }
   if (state.app.snapshotReady && SAVE_TRIGGERS.has(action.type)) {
     scheduleSave(getState);
   }

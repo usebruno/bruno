@@ -159,6 +159,47 @@ const StyledWrapper = styled.div`
     gap: 10px;
   }
 
+  .recent-tabs-option,
+  .recent-tabs-option label,
+  .recent-tabs-shortcuts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .recent-tabs-option {
+    padding: 6px 0;
+  }
+
+  .recent-tabs-disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .recent-tabs-option label {
+    cursor: pointer;
+  }
+
+  .recent-tabs-info {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding: 3px;
+    border-radius: 3px;
+  }
+
+  .recent-tabs-info:focus-visible {
+    outline: 2px solid ${(props) => props.theme.primary.solid};
+    outline-offset: 2px;
+  }
+
+  .tooltip-mod.recent-tabs-tooltip {
+    max-width: min(320px, calc(100vw - 32px));
+    white-space: normal;
+    overflow-wrap: break-word;
+    line-height: 1.5;
+    text-align: left;
+  }
+
   .keybinding-row .edit-btn,
   .keybinding-row .reset-btn {
     flex-shrink: 0;

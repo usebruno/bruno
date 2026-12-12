@@ -21,8 +21,20 @@ const ensureTabUid = (tab) => {
 const initialState = {
   tabs: [],
   activeTabUid: null,
+  recentlyUsedTabUids: [],
+  recentTabCycle: null,
   recentlyClosedTabs: [], // LIFO stack of closed tabs, grouped by collection
   sidebarRevealRequest: null
+};
+
+const updateTabVisitHistory = (state) => {
+  state.recentTabCycle = null;
+  const openTabUids = new Set(state.tabs.map((tab) => tab.uid));
+  const history = (state.recentlyUsedTabUids || []).filter((uid) => openTabUids.has(uid));
+  const activeUid = state.activeTabUid;
+  state.recentlyUsedTabUids = activeUid && openTabUids.has(activeUid)
+    ? [activeUid, ...history.filter((uid) => uid !== activeUid)]
+    : history;
 };
 
 const findMockServerTab = (tabs, mockServerUid) => find(tabs, (tab) => (
@@ -105,12 +117,14 @@ export const tabsSlice = createSlice({
       const existingTab = find(state.tabs, (tab) => tab.uid === uid);
       if (existingTab) {
         state.activeTabUid = ensureTabUid(existingTab);
+        updateTabVisitHistory(state);
         return;
       }
 
       const existingPathnameTab = findTabByPathname(state.tabs, { collectionUid, pathname, type, exampleName, exampleIndex });
       if (existingPathnameTab) {
         state.activeTabUid = ensureTabUid(existingPathnameTab);
+        updateTabVisitHistory(state);
         return;
       }
 
@@ -130,6 +144,7 @@ export const tabsSlice = createSlice({
 
         if (existingTab) {
           state.activeTabUid = ensureTabUid(existingTab);
+          updateTabVisitHistory(state);
           return;
         }
       }
@@ -178,6 +193,7 @@ export const tabsSlice = createSlice({
         };
 
         state.activeTabUid = uid;
+        updateTabVisitHistory(state);
         return;
       }
 
@@ -220,16 +236,44 @@ export const tabsSlice = createSlice({
         ...(openInEditMode ? { openInEditMode: true } : {})
       });
       state.activeTabUid = uid;
+      updateTabVisitHistory(state);
     },
     focusTab: (state, action) => {
       const { uid } = action.payload;
       const tabExists = state.tabs.some((t) => t.uid === uid);
       if (tabExists) {
         state.activeTabUid = uid;
+        updateTabVisitHistory(state);
       }
     },
     clearActiveTab: (state) => {
       state.activeTabUid = null;
+      state.recentTabCycle = null;
+    },
+    cycleRecentlyUsedTab: (state, action) => {
+      const activeTab = state.tabs.find((tab) => tab.uid === state.activeTabUid);
+      if (!activeTab) return;
+
+      if (!state.recentTabCycle) {
+        const collectionTabs = state.tabs.filter((tab) => tab.collectionUid === activeTab.collectionUid);
+        const openUids = new Set(collectionTabs.map((tab) => tab.uid));
+        // Restored, unvisited tabs follow the known visit history in tab-bar order.
+        const tabUids = [...new Set([
+          activeTab.uid,
+          ...(state.recentlyUsedTabUids || []),
+          ...openUids
+        ])].filter((uid) => openUids.has(uid));
+        if (tabUids.length < 2) return;
+        state.recentTabCycle = { tabUids, index: 0 };
+      }
+
+      const cycle = state.recentTabCycle;
+      const direction = action.payload?.reverse ? -1 : 1;
+      cycle.index = (cycle.index + direction + cycle.tabUids.length) % cycle.tabUids.length;
+      state.activeTabUid = cycle.tabUids[cycle.index];
+    },
+    finishRecentTabCycle: (state) => {
+      if (state.recentTabCycle) updateTabVisitHistory(state);
     },
     switchTab: (state, action) => {
       if (!state.tabs || !state.tabs.length) {
@@ -250,6 +294,7 @@ export const tabsSlice = createSlice({
       }
 
       state.activeTabUid = state.tabs[toBeActivatedTabIndex].uid;
+      updateTabVisitHistory(state);
     },
     updateRequestPaneTabWidth: (state, action) => {
       const tab = find(state.tabs, (t) => t.uid === action.payload.uid);
@@ -481,6 +526,7 @@ export const tabsSlice = createSlice({
       if (!state.tabs || !state.tabs.length) {
         state.activeTabUid = null;
       }
+      updateTabVisitHistory(state);
     },
     closeAllCollectionTabs: (state, action) => {
       const { collectionUid } = action.payload;
@@ -496,6 +542,7 @@ export const tabsSlice = createSlice({
           state.activeTabUid = overviewTab ? overviewTab.uid : null;
         }
       }
+      updateTabVisitHistory(state);
     },
     makeTabPermanent: (state, action) => {
       const { uid } = action.payload;
@@ -593,7 +640,10 @@ export const tabsSlice = createSlice({
       const { oldUid, newUid } = action.payload;
       const tab = find(state.tabs, (t) => t.uid === oldUid);
       if (tab) {
+        if (state.recentTabCycle) updateTabVisitHistory(state);
         tab.uid = newUid;
+        state.recentTabCycle = null;
+        state.recentlyUsedTabUids = (state.recentlyUsedTabUids || []).map((uid) => uid === oldUid ? newUid : uid);
         if (tab.type === 'folder-settings') {
           tab.folderUid = newUid;
         }
@@ -649,6 +699,7 @@ export const tabsSlice = createSlice({
       if (!state.activeTabUid && activeTabWasInCollection) {
         state.activeTabUid = state.tabs.find((t) => t.collectionUid === collectionUid)?.uid || null;
       }
+      updateTabVisitHistory(state);
     },
     updateTabState: (state, action) => {
       const { uid, tabState } = action.payload;
@@ -681,6 +732,7 @@ export const tabsSlice = createSlice({
 
       state.tabs.push(tab);
       state.activeTabUid = tab.uid;
+      updateTabVisitHistory(state);
     },
     removeRecentlyClosedTabs: (state, action) => {
       const { tabUids } = action.payload;
@@ -693,6 +745,8 @@ export const {
   addTab,
   focusTab,
   clearActiveTab,
+  cycleRecentlyUsedTab,
+  finishRecentTabCycle,
   switchTab,
   updateRequestPaneTabWidth,
   updateRequestPaneTabHeight,

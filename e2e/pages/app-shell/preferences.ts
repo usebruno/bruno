@@ -28,6 +28,10 @@ export const buildPreferencesLocators = (page: Page) => ({
   },
   /** Locators on the Keybindings tab, each takes the action id (e.g. `triggerAutocomplete`) */
   keybindings: {
+    recentTabsToggle: () => page.getByTestId('recent-tabs-toggle'),
+    recentTabsInfo: () => page.getByTestId('recent-tabs-info'),
+    recentTabsRow: (direction: 'Forward' | 'Backward') => page.getByRole('row').filter({ hasText: `Cycle Recently Used Tabs ${direction}` }),
+    tooltip: () => page.getByRole('tooltip'),
     /** The switch that turns all keybindings on or off; its checkbox is hidden, the label is clickable */
     enabledToggle: () => page.getByTestId('keybindings-enabled-toggle'),
     row: (action: string) => page.getByTestId(`keybinding-row-${action}`),

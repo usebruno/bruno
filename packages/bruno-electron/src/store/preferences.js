@@ -68,6 +68,7 @@ const defaultPreferences = {
     lastSeenVersion: null
   },
   general: {
+    cycleTabsInRecentlyUsedOrder: false,
     defaultLocation: '',
     defaultWorkspacePath: ''
   },
@@ -198,6 +199,7 @@ const preferencesSchema = Yup.object().shape({
     lastSeenVersion: Yup.string().nullable()
   }),
   general: Yup.object({
+    cycleTabsInRecentlyUsedOrder: Yup.boolean(),
     defaultLocation: Yup.string().max(1024).nullable(),
     defaultWorkspacePath: Yup.string().max(1024).nullable()
   }),

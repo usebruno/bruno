@@ -15,6 +15,7 @@ import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import { isEnvironmentValidationError } from 'utils/environments';
 import toast from 'react-hot-toast';
 import { getKeyBindingsForActionAllOS } from './keyMappings';
+import useRecentTabNavigation from './useRecentTabNavigation';
 
 export const HotkeysContext = React.createContext();
 
@@ -30,6 +31,7 @@ export const HotkeysProvider = (props) => {
   const [tabUidsToClose, setTabUidsToClose] = useState([]);
   const preferences = useSelector((state) => state.app.preferences);
   const sidebarCollapsed = useSelector((state) => state.app.sidebarCollapsed);
+  useRecentTabNavigation(keybindingsEnabled && preferences?.general?.cycleTabsInRecentlyUsedOrder === true);
 
   const getCurrentCollection = () => {
     const activeTab = find(tabs, (t) => t.uid === activeTabUid);
