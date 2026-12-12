@@ -17,6 +17,7 @@ const {
 } = require('@usebruno/filestore');
 
 const { uuid } = require('../utils/common');
+const { isPathIgnored } = require('@usebruno/common');
 const { parseValueByDataType } = require('@usebruno/common/utils');
 const { getRequestUid } = require('../cache/requestUids');
 const { decryptStringSafe } = require('../utils/encryption');
@@ -923,16 +924,7 @@ class CollectionWatcher {
         }
 
         // node_modules / .git are already covered by the path-segment check above
-        const userIgnores = getBrunoConfig(collectionUid)?.ignore || [];
-        const normalizedRelativePath = relativePath.split(path.sep).join('/');
-
-        return userIgnores.some((ignorePattern) => {
-          const normalizedIgnorePattern = ignorePattern.replace(/\\/g, '/');
-          if (!normalizedIgnorePattern) {
-            return false;
-          }
-          return normalizedRelativePath === normalizedIgnorePattern || normalizedRelativePath.startsWith(`${normalizedIgnorePattern}/`);
-        });
+        return isPathIgnored(relativePath, getBrunoConfig(collectionUid)?.ignore);
       },
       persistent: true,
       ignorePermissionErrors: true,
