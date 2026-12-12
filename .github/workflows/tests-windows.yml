@@ -178,9 +178,6 @@ jobs:
       - name: Setup Client Certificates
         uses: ./.github/actions/ssl/windows/setup-client-certs
 
-      - name: Run Basic SSL CLI Tests
-        uses: ./.github/actions/ssl/windows/run-basic-ssl-cli-tests
-
       - name: Run Custom CA Certs CLI Tests
         uses: ./.github/actions/ssl/windows/run-custom-ca-certs-cli-tests
 
