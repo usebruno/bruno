@@ -1,17 +1,18 @@
 import { collectionSchema, environmentSchema, itemSchema } from '@usebruno/schema';
-import { parseQueryParams, extractPromptVariables, getDataTypeFromValue, resolveEnvironmentInheritance } from '@usebruno/common/utils';
+import { parseQueryParams, extractPromptVariables, getDataTypeFromValue, nextCopyName, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { DEFAULT_HTTP_ITEM_SETTINGS } from '@usebruno/common';
 import { REQUEST_TYPES, DEFAULT_COLLECTION_FORMAT, VARIABLE_ADD_SCOPES } from 'utils/common/constants';
 import cloneDeep from 'lodash/cloneDeep';
 import filter from 'lodash/filter';
 import find from 'lodash/find';
+import last from 'lodash/last';
 import get from 'lodash/get';
+import isEqual from 'lodash/isEqual';
 import set from 'lodash/set';
 import trim from 'lodash/trim';
 import path, { normalizePath, isPathExternalToBasePath } from 'utils/common/path';
 import { insertTaskIntoQueue } from 'providers/ReduxStore/slices/app';
 import toast from 'react-hot-toast';
-import IpcErrorModal from 'components/Errors/IpcErrorModal/index';
 import SaveFileErrorModal from 'components/Errors/SaveFileErrorModal/index';
 import {
   findCollectionByUid,
@@ -54,11 +55,13 @@ import {
   setCollectionSecurityConfig,
   updateCollectionVersion as _updateCollectionVersion,
   collectionAddOauth2CredentialsByUrl,
+  collectionAddOauth2TimelineEntry,
   collectionClearOauth2CredentialsByUrlAndCredentialsId,
   initRunRequestEvent,
   updateRunnerConfiguration as _updateRunnerConfiguration,
   updateActiveConnections,
   saveRequest as _saveRequest,
+  saveRequests as _saveRequests,
   saveEnvironment as _saveEnvironment,
   saveEnvironmentExtends as _saveEnvironmentExtends,
   updateEnvironmentColor as _updateEnvironmentColor,
@@ -83,12 +86,14 @@ import {
   toggleCollection,
   expandCollection,
   expandItem,
-  setSidebarSelection
+  setSidebarSelection,
+  addCopyNameReservation,
+  settleCopyNameReservation,
+  removeCopyNameReservation
 } from './index';
 
 import { each } from 'lodash';
-import { closeAllCollectionTabs, closeTabs as _closeTabs, focusTab, reopenLastClosedTab, setSidebarRevealRequest } from 'providers/ReduxStore/slices/tabs';
-import { getTabNavigationVersion } from 'providers/ReduxStore/slices/tabs';
+import { closeAllCollectionTabs, closeTabs as _closeTabs, clearActiveTab, clearExampleEditModesForItems, focusTab, getTabNavigationVersion, reopenLastClosedTab, setSidebarRevealRequest } from 'providers/ReduxStore/slices/tabs';
 import { restoreCollectionTabs } from 'providers/ReduxStore/slices/mock-server/actions';
 import { clearOpenApiSyncTabState } from 'providers/ReduxStore/slices/openapi-sync';
 import { removeCollectionFromWorkspace } from 'providers/ReduxStore/slices/workspaces';
@@ -97,6 +102,7 @@ import { interpolateUrl, parsePathParams, splitOnFirst } from 'utils/url/index';
 import { sendCollectionOauth2Request as _sendCollectionOauth2Request } from 'utils/network/index';
 import {
   getGlobalEnvironmentVariables,
+  getGlobalEnvironmentName,
   findCollectionByPathname,
   getReorderedItemsInTargetDirectory,
   resetSequencesInFolder,
@@ -106,14 +112,18 @@ import {
   getTreePathFromCollectionToItem,
   mergeHeaders,
   isPathOrDescendant,
-  isCollectionItemCollapsed
+  isCollectionItemCollapsed,
+  getWorkspaceDrafts,
+  flattenItems
 } from 'utils/collections/index';
 import { sanitizeName } from 'utils/common/regex';
-import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPLICATE_SECRET_NAMES_ERROR } from 'utils/environments';
+import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPLICATE_SECRET_NAMES_ERROR, isEnvironmentValidationError } from 'utils/environments';
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';
 import { safeParseJSON, safeStringifyJSON } from 'utils/common/index';
 import { resolveInheritedAuth } from 'utils/auth';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
+import { getNeighbourCollectionUid, getWorkspaceTab } from 'utils/tabs';
 import { updateSettingsSelectedTab } from './index';
 import { migrationStarted, migrationCancelRequested, migrationEnded } from 'providers/ReduxStore/slices/collection-migration';
 import { flushSnapshotNow } from 'providers/ReduxStore/middlewares/snapshot/middleware';
@@ -128,10 +138,6 @@ import {
   waitForCollectionTabHydration,
   hydrateSnapshotLookups
 } from 'utils/snapshot';
-
-// Display name for a cloned/pasted item: always "<source> copy" (semantic).
-// Filename uniqueness is resolved silently by the electron main process
-const copyDisplayName = (originalName) => `${originalName} copy`;
 
 export const renameCollection = (newName, collectionUid) => (dispatch, getState) => {
   const state = getState();
@@ -167,6 +173,7 @@ export const saveRequest = (itemUid, collectionUid, silent = false) => (dispatch
       return reject();
     }
 
+    const savedDraft = findItemInCollection(collection, itemUid).draft;
     const itemToSave = transformRequestToSaveToFilesystem(item);
     const { ipcRenderer } = window;
 
@@ -180,7 +187,8 @@ export const saveRequest = (itemUid, collectionUid, silent = false) => (dispatch
         dispatch(
           _saveRequest({
             itemUid,
-            collectionUid
+            collectionUid,
+            savedDraft
           })
         );
       })
@@ -270,11 +278,23 @@ export const saveMultipleRequests = (items) => (dispatch, getState) => {
 
     ipcRenderer
       .invoke('renderer:save-multiple-requests', itemsToSave)
+      .then(() => {
+        const savedDraftsByCollection = new Map();
+        each(items, (item) => {
+          if (!savedDraftsByCollection.has(item.collectionUid)) {
+            savedDraftsByCollection.set(item.collectionUid, []);
+          }
+          savedDraftsByCollection.get(item.collectionUid).push({ itemUid: item.uid, savedDraft: item.draft });
+        });
+        savedDraftsByCollection.forEach((savedDrafts, collectionUid) => {
+          dispatch(_saveRequests({ collectionUid, savedDrafts }));
+        });
+      })
       .then(resolve)
-      .catch((err) => {
-        toast.error('Failed to save requests!');
-        reject(err);
-      });
+      .catch(reject);
+  }).catch((err) => {
+    toast.error(err?.name === 'ValidationError' ? err.message : 'Failed to save requests!');
+    throw err;
   });
 };
 
@@ -439,6 +459,80 @@ export const saveMultipleFolders = (folderDrafts) => (dispatch, getState) => {
   });
 };
 
+export const saveAllWorkspaceDrafts = () => async (dispatch, getState) => {
+  const state = getState();
+  const { workspaces, activeWorkspaceUid } = state.workspaces;
+  const { collectionDrafts, folderDrafts, requestDrafts, fileDrafts, environmentDrafts, transientRequestDrafts } = getWorkspaceDrafts({
+    collections: state.collections.collections,
+    workspaces,
+    activeWorkspace: workspaces.find((w) => w.uid === activeWorkspaceUid)
+  });
+
+  const saves = [];
+
+  if (collectionDrafts.length > 0) {
+    saves.push(dispatch(saveMultipleCollections(collectionDrafts)));
+  }
+  if (folderDrafts.length > 0) {
+    saves.push(dispatch(saveMultipleFolders(folderDrafts)));
+  }
+  const requestDraftsByCollection = new Map();
+  requestDrafts.forEach((draft) => {
+    if (!requestDraftsByCollection.has(draft.collectionUid)) {
+      requestDraftsByCollection.set(draft.collectionUid, []);
+    }
+    requestDraftsByCollection.get(draft.collectionUid).push(draft);
+  });
+  requestDraftsByCollection.forEach((collectionRequestDrafts, collectionUid) => {
+    saves.push(
+      dispatch(saveMultipleRequests(collectionRequestDrafts))
+        .then(() => {
+          const savedCollection = findCollectionByUid(getState().collections.collections, collectionUid);
+          const submittedUids = new Set(collectionRequestDrafts.map((draft) => draft.uid));
+          const itemUids = flattenItems(savedCollection ? savedCollection.items : [])
+            .filter((item) => submittedUids.has(item.uid) && !item.draft)
+            .map((item) => item.uid);
+          dispatch(clearExampleEditModesForItems({ itemUids }));
+        })
+    );
+  });
+  fileDrafts.forEach(({ content, itemUid, collectionUid }) => {
+    saves.push(
+      dispatch(saveFile(content, itemUid, collectionUid, true)).catch((err) => {
+        toast.error(err?.message || 'Failed to save file!');
+        throw err;
+      })
+    );
+  });
+  environmentDrafts.forEach(({ variables, environmentUid, collectionUid }) => {
+    saves.push(
+      dispatch(saveEnvironment(variables, environmentUid, collectionUid))
+        .then(() => {
+          const collection = findCollectionByUid(getState().collections.collections, collectionUid);
+          const currentDraft = collection ? collection.environmentsDraft : null;
+          if (currentDraft && currentDraft.environmentUid === environmentUid && isEqual(currentDraft.variables, variables)) {
+            dispatch(clearEnvironmentsDraft({ collectionUid }));
+          }
+        })
+        .catch((err) => {
+          toast.error(isEnvironmentValidationError(err) ? err.message : 'Failed to save environment');
+          throw err;
+        })
+    );
+  });
+
+  if (saves.length > 0) {
+    const results = await Promise.allSettled(saves);
+    if (results.every((result) => result.status === 'fulfilled')) {
+      toast.success('Changes saved successfully');
+    }
+  }
+
+  transientRequestDrafts.forEach((draft) => {
+    dispatch(saveRequest(draft.uid, draft.collectionUid, true)).catch(() => null);
+  });
+};
+
 export const sendCollectionOauth2Request = (collectionUid, itemUid) => (dispatch, getState) => {
   const state = getState();
   const { globalEnvironments, activeGlobalEnvironmentUid } = state.globalEnvironments;
@@ -457,6 +551,7 @@ export const sendCollectionOauth2Request = (collectionUid, itemUid) => (dispatch
       activeGlobalEnvironmentUid
     });
     collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
+    collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
 
     const environment = resolveEnvironmentInheritance({
       environments: collectionCopy.environments,
@@ -501,6 +596,7 @@ export const wsConnectOnly = (item, collectionUid) => (dispatch, getState) => {
       activeGlobalEnvironmentUid
     });
     collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
+    collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
 
     const environment = resolveEnvironmentInheritance({
       environments: collectionCopy.environments,
@@ -613,6 +709,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
       activeGlobalEnvironmentUid
     });
     collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
+    collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
 
     const requestUid = uuid();
     itemCopy.requestUid = requestUid;
@@ -658,7 +755,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
           toast.error(err.message);
         });
     } else {
-      sendNetworkRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables)
+      sendNetworkRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, state.workspaces.activeWorkspaceUid)
         .then((response) => {
           const { requestSent, ...responseData } = response;
           // Ensure any timestamps in the response are converted to numbers
@@ -674,23 +771,18 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
             responseReceived({
               itemUid,
               collectionUid,
-              response: serializedResponse,
-              requestSent
+              response: serializedResponse
             })
           );
         })
         .then(resolve)
         .catch((err) => {
-          const request = itemCopy.draft?.request || itemCopy.request;
-          const requestSent = request ? { url: request.url, method: request.method } : undefined;
-
           if (err && err.message === 'Error invoking remote method \'send-http-request\': Error: Request cancelled') {
             dispatch(
               responseReceived({
                 itemUid,
                 collectionUid,
-                response: null,
-                requestSent
+                response: null
               })
             );
             return;
@@ -708,8 +800,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
             responseReceived({
               itemUid,
               collectionUid,
-              response: errorResponse,
-              requestSent
+              response: errorResponse
             })
           );
         });
@@ -753,6 +844,7 @@ export const runCollectionFolder
         activeGlobalEnvironmentUid
       });
       collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
+      collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
 
       const folder = findItemInCollection(collectionCopy, folderUid);
 
@@ -956,7 +1048,7 @@ export const cloneItem = (newName, newFilename, itemUid, collectionUid) => (disp
               itemPathname: result?.pathname || fullPathname
             })
           );
-          resolve();
+          resolve(result);
         })
         .catch(reject);
     } else {
@@ -978,11 +1070,26 @@ export const cloneItem = (newName, newFilename, itemUid, collectionUid) => (disp
               itemPathname: result?.pathname || fullName
             })
           );
-          resolve();
+          resolve(result);
         })
         .catch(reject);
     }
   });
+};
+
+export const reserveCopyName = (collectionUid, directory, sourceName, siblings = []) => (dispatch, getState) => {
+  const collection = findCollectionByUid(getState().collections.collections, collectionUid);
+  const pendingNames = filter(collection.copyNameReservations, { directory }).map((reservation) => reservation.name);
+  const name = nextCopyName(sourceName, [...siblings.map((sibling) => sibling.name), ...pendingNames]);
+  const reservationUid = uuid();
+
+  dispatch(addCopyNameReservation({ collectionUid, reservation: { uid: reservationUid, directory, name, pathname: null } }));
+
+  return {
+    name,
+    settle: (pathname) => dispatch(settleCopyNameReservation({ collectionUid, reservationUid, pathname })),
+    release: () => dispatch(removeCopyNameReservation({ collectionUid, reservationUid }))
+  };
 };
 
 export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatch, getState) => {
@@ -1025,9 +1132,10 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
 
         // Handle folder pasting
         if (isItemAFolder(copiedItem)) {
-          // Display name becomes "<source> copy"; electron resolves the
+          // Display name takes the next free copy slot in the destination; electron resolves the
           // filesystem name uniqueness silently.
-          const newName = copyDisplayName(copiedItem.name);
+          const copyName = dispatch(reserveCopyName(targetCollectionUid, targetParentPathname, copiedItem.name, existingItems));
+          const newName = copyName.name;
           const newFilename = sanitizeName(newName);
 
           set(copiedItem, 'name', newName);
@@ -1038,11 +1146,18 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
           const fullPathname = path.join(targetParentPathname, newFilename);
           const { ipcRenderer } = window;
 
-          await ipcRenderer.invoke('renderer:clone-folder', copiedItem, fullPathname, targetCollection.pathname);
+          try {
+            const result = await ipcRenderer.invoke('renderer:clone-folder', copiedItem, fullPathname, targetCollection.pathname);
+            copyName.settle(result.pathname);
+          } catch (error) {
+            copyName.release();
+            throw error;
+          }
         } else {
-          // Handle request pasting — display name "<source> copy"
+          // Handle request pasting — display name takes the next free copy slot in the destination;
           // electron resolves the filename uniqueness and returns the path actually used.
-          const newName = copyDisplayName(copiedItem.name);
+          const copyName = dispatch(reserveCopyName(targetCollectionUid, targetParentPathname, copiedItem.name, existingItems));
+          const newName = copyName.name;
           const newFilename = sanitizeName(newName);
 
           const filename = resolveRequestFilename(newFilename, targetCollection.format);
@@ -1055,8 +1170,15 @@ export const pasteItem = (targetCollectionUid, targetItemUid = null) => (dispatc
           const requestItems = filter(existingItems, (i) => i.type !== 'folder');
           itemToSave.seq = requestItems ? requestItems.length + 1 : 1;
 
-          const validatedItem = await itemSchema.validate(itemToSave);
-          const result = await ipcRenderer.invoke('renderer:new-request', fullPathname, validatedItem, targetCollection.format);
+          let result;
+          try {
+            const validatedItem = await itemSchema.validate(itemToSave);
+            result = await ipcRenderer.invoke('renderer:new-request', fullPathname, validatedItem, targetCollection.format);
+            copyName.settle(result.pathname);
+          } catch (error) {
+            copyName.release();
+            throw error;
+          }
 
           dispatch(insertTaskIntoQueue({
             uid: uuid(),
@@ -1970,6 +2092,7 @@ export const loadGrpcMethodsFromReflection = (item, collectionUid, url) => async
       activeGlobalEnvironmentUid
     });
     collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
+    collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
     const environment = resolveEnvironmentInheritance({
       environments: collectionCopy.environments,
       targetEnvironment: findEnvironmentInCollection(collectionCopy, collectionCopy.activeEnvironmentUid)
@@ -2019,6 +2142,7 @@ export const generateGrpcurlCommand = (item, collectionUid) => async (dispatch, 
       activeGlobalEnvironmentUid
     });
     collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
+    collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
     const environment = resolveEnvironmentInheritance({
       environments: collectionCopy.environments,
       targetEnvironment: findEnvironmentInCollection(collectionCopy, collectionCopy.activeEnvironmentUid)
@@ -2458,6 +2582,10 @@ export const removeVariableFromScope = ({ collectionUid, scope, ownerUid, variab
  */
 export const updateVariableInScope = (variableName, newValue, scopeInfo, collectionUid) => (dispatch, getState) => {
   return new Promise((resolve, reject) => {
+    const announceSaved = (existingVariable) => {
+      toast.success(`Variable "${variableName}" ${existingVariable ? 'updated' : 'created'}`);
+    };
+
     if (!scopeInfo || !variableName) {
       return reject(new Error('Invalid scope information or variable name'));
     }
@@ -2474,7 +2602,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
         return reject(new Error('Process environment variables cannot be edited'));
       }
 
-      if (type === 'runtime' || (collection && collection.runtimeVariables && collection.runtimeVariables[variableName])) {
+      if (type === 'runtime') {
         return reject(new Error('Runtime variables are set by scripts and cannot be edited'));
       }
 
@@ -2496,9 +2624,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
           // not pre-resolving a secret-name collision here
           // saveEnvironment's writesCollidingSecrets guard rejects it instead.
           return dispatch(saveEnvironment(updatedVariables, environment.uid, collectionUid))
-            .then(() => {
-              toast.success(`Variable "${variableName}" ${variable ? 'updated' : 'created'}`);
-            })
+            .then(() => announceSaved(variable))
             .then(resolve)
             .catch(reject);
         }
@@ -2511,19 +2637,20 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
             dispatch(updateCollectionVar({
               collectionUid,
               type: 'request',
-              var: withDataType({ ...variable, value: newValue }, data.dataType)
+              var: { ...variable, value: newValue, dataType: data.dataType }
             }));
           } else {
             // Create new variable in draft with actual values
             dispatch(addCollectionVar({
               collectionUid,
               type: 'request',
-              var: withDataType({ name: variableName, value: newValue, enabled: true }, data.dataType)
+              var: { name: variableName, value: newValue, enabled: true, dataType: data.dataType }
             }));
           }
 
           // Save collection root to persist the changes
-          return dispatch(saveCollectionSettings(collectionUid))
+          return dispatch(saveCollectionSettings(collectionUid, null, true))
+            .then(() => announceSaved(variable))
             .then(resolve)
             .catch(reject);
         }
@@ -2537,7 +2664,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
               collectionUid,
               folderUid: folder.uid,
               type: 'request',
-              var: withDataType({ ...variable, value: newValue }, data.dataType)
+              var: { ...variable, value: newValue, dataType: data.dataType }
             }));
           } else {
             // Create new variable in draft with actual values
@@ -2545,12 +2672,13 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
               collectionUid,
               folderUid: folder.uid,
               type: 'request',
-              var: withDataType({ name: variableName, value: newValue, enabled: true }, data.dataType)
+              var: { name: variableName, value: newValue, enabled: true, dataType: data.dataType }
             }));
           }
 
           // Save folder root to persist the changes
-          return dispatch(saveFolderRoot(collectionUid, folder.uid))
+          return dispatch(saveFolderRoot(collectionUid, folder.uid, true))
+            .then(() => announceSaved(variable))
             .then(resolve)
             .catch(reject);
         }
@@ -2564,7 +2692,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
               collectionUid,
               itemUid: item.uid,
               type: 'request',
-              var: withDataType({ ...variable, value: newValue }, data.dataType)
+              var: { ...variable, value: newValue, dataType: data.dataType }
             }));
           } else {
             // Create new variable in draft with actual values
@@ -2572,12 +2700,13 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
               collectionUid,
               itemUid: item.uid,
               type: 'request',
-              var: withDataType({ name: variableName, value: newValue, local: false, enabled: true }, data.dataType)
+              var: { name: variableName, value: newValue, local: false, enabled: true, dataType: data.dataType }
             }));
           }
 
           // Save request to persist the changes
           return dispatch(saveRequest(item.uid, collectionUid, true))
+            .then(() => announceSaved(variable))
             .then(resolve)
             .catch(reject);
         }
@@ -2604,9 +2733,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
             variables: updatedVariables,
             environmentUid: activeGlobalEnvUid
           }))
-            .then(() => {
-              toast.success(`Variable "${variableName}" ${variable ? 'updated' : 'created'}`);
-            })
+            .then(() => announceSaved(variable))
             .then(resolve)
             .catch(reject);
         }
@@ -2777,6 +2904,33 @@ export const selectSidebarRange = ({ uid, searchText }) => (dispatch, getState) 
   dispatch(setSidebarSelection(visibleUids.slice(start, end + 1)));
 };
 
+const getActiveCollectionBeforeClose = (state, isClosing) => {
+  const activeTab = find(state.tabs?.tabs, (t) => t.uid === state.tabs?.activeTabUid);
+  const workspace = activeTab && isClosing(activeTab) && state.workspaces ? selectActiveWorkspace(state) : null;
+  if (!workspace) return null;
+  return {
+    collectionUid: activeTab.collectionUid,
+    workspace,
+    switcherOrder: [workspace.scratchCollectionUid, ...selectCollectionsWithOpenTabs(state).map((c) => c.uid)]
+  };
+};
+
+const focusNeighbourOfClosedCollection = (closedCollection) => (dispatch, getState) => {
+  if (!closedCollection) return;
+  const { collectionUid, workspace, switcherOrder } = closedCollection;
+  const tabsOf = (uid) => getState().tabs.tabs.filter((t) => t.collectionUid === uid);
+  if (tabsOf(collectionUid).length > 0) return;
+
+  const neighbourUid = getNeighbourCollectionUid(switcherOrder, collectionUid, (uid) => tabsOf(uid).length > 0);
+  if (neighbourUid) {
+    const neighbourTabs = tabsOf(neighbourUid);
+    const isAfterClosed = switcherOrder.indexOf(neighbourUid) > switcherOrder.indexOf(collectionUid);
+    dispatch(focusTab({ uid: (isAfterClosed ? neighbourTabs[0] : last(neighbourTabs)).uid }));
+  } else if (workspace.scratchCollectionUid && collectionUid !== workspace.scratchCollectionUid) {
+    dispatch(addTab(getWorkspaceTab(workspace.scratchCollectionUid, 'workspaceOverview')));
+  }
+};
+
 export const removeCollection = (collectionUid) => (dispatch, getState) => {
   return new Promise((resolve, reject) => {
     const state = getState();
@@ -2800,16 +2954,18 @@ export const removeCollection = (collectionUid) => (dispatch, getState) => {
     }
 
     ipcRenderer
-      .invoke('renderer:remove-collection', collection.pathname, collectionUid, workspaceId)
+      .invoke('renderer:remove-collection', collection.pathname, collectionUid, workspaceId, collection.name)
       .then(() => {
         // Check if the collection still exists in other workspaces
         return ipcRenderer.invoke('renderer:get-collection-workspaces', collection.pathname);
       })
       .then((remainingWorkspaces) => {
+        const closedCollection = getActiveCollectionBeforeClose(getState(), (t) => t.collectionUid === collectionUid);
         // Close tabs for this collection
         dispatch(closeAllCollectionTabs({ collectionUid }));
         // Invalidate any pending openCollectionSettingsTab for this collection
         bumpCollectionInvalidationGen(collectionUid);
+        dispatch(focusNeighbourOfClosedCollection(closedCollection));
 
         // Remove collection from workspace in Redux state
         if (activeWorkspace) {
@@ -2867,9 +3023,11 @@ export const moveCollectionToWorkspace = (collectionUid) => (dispatch, getState)
         collectionName: collection.name
       })
       .then(async (result) => {
+        const closedCollection = getActiveCollectionBeforeClose(getState(), (t) => t.collectionUid === collectionUid);
         dispatch(closeAllCollectionTabs({ collectionUid }));
         // Invalidate any pending openCollectionSettingsTab for this collection
         bumpCollectionInvalidationGen(collectionUid);
+        dispatch(focusNeighbourOfClosedCollection(closedCollection));
         dispatch(removeCollectionFromWorkspace({
           workspaceUid: activeWorkspace.uid,
           collectionLocation: collection.pathname
@@ -3423,7 +3581,20 @@ export const fetchOauth2Credentials = (payload) => async (dispatch, getState) =>
   return new Promise((resolve, reject) => {
     window.ipcRenderer
       .invoke('renderer:fetch-oauth2-credentials', { itemUid, request, collection })
-      .then(({ credentials, url, collectionUid, credentialsId, debugInfo }) => {
+      .then(({ error, credentials, url, collectionUid, credentialsId, debugInfo }) => {
+        if (error) {
+          dispatch(
+            collectionAddOauth2TimelineEntry({
+              collectionUid: collection.uid,
+              timestamp: Date.now(),
+              debugInfo: safeParseJSON(safeStringifyJSON(debugInfo)),
+              folderUid: folderUid || null,
+              itemUid: !folderUid ? itemUid : null
+            })
+          );
+          reject(new Error(error));
+          return;
+        }
         dispatch(
           collectionAddOauth2CredentialsByUrl({
             credentials,
@@ -3622,7 +3793,7 @@ export const openCollectionSettingsTab = (collectionUid) => (dispatch, getState)
 };
 
 export const mountCollection
-  = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null }) =>
+  = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null, prioritizedPathname = null }) =>
     (dispatch, getState) => {
       if (collectionUid && inFlightCollectionMounts.has(collectionUid)) {
         return inFlightCollectionMounts.get(collectionUid);
@@ -3636,7 +3807,7 @@ export const mountCollection
       dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounting' }));
       const fileCacheEnabled = getState().app?.preferences?.cache?.file?.enabled;
       const channel = fileCacheEnabled ? 'renderer:mount-collection-v2' : 'renderer:mount-collection';
-      const mountPromise = callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname })
+      const mountPromise = callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname })
         .then(async (transientDirPath) => {
           // If the mount generation changed, this mount was invalidated —
           // skip all post-mount dispatches to avoid clobbering fresh state.
@@ -3790,18 +3961,12 @@ export const deleteDotEnvFile = (collectionUid, filename = '.env') => (dispatch,
 
 export const cloneGitRepository = (data) => (dispatch, getState) => {
   const { ipcRenderer } = window;
-  return new Promise((resolve, reject) => {
-    ipcRenderer
-      .invoke('renderer:clone-git-repository', data)
-      .then((res) => {
-        console.log('clone done', res);
-      })
-      .then(resolve)
-      .catch((err) => {
-        toast.custom(<IpcErrorModal error={err?.message} />);
-        reject();
-      });
-  });
+  return ipcRenderer.invoke('renderer:clone-git-repository', data);
+};
+
+export const listSshKeys = () => (dispatch, getState) => {
+  const { ipcRenderer } = window;
+  return ipcRenderer.invoke('renderer:list-ssh-keys');
 };
 
 export const fetchBranchesForRepositoryUrl = (url) => (dispatch, getState) => {
@@ -3809,16 +3974,24 @@ export const fetchBranchesForRepositoryUrl = (url) => (dispatch, getState) => {
   return ipcRenderer.invoke('renderer:list-remote-branches-for-url', { url });
 };
 
-export const scanForBrunoFiles = (dir) => (dispatch, getState) => {
-  const { ipcRenderer } = window;
-  return new Promise((resolve, reject) => {
-    ipcRenderer
-      .invoke('renderer:scan-for-bruno-files', dir)
-      .then(resolve)
-      .catch((err) => {
-        reject();
-      });
+const UNREADABLE_FOLDER_STATUSES = ['not-found', 'no-access', 'not-a-folder', 'unreadable'];
+
+export const findCollectionsInClonedRepository = (dir) => async () => {
+  const result = await callIpc('renderer:collection-search:find-in-folders', {
+    requestId: uuid(),
+    paths: [dir],
+    wholeRepository: true
   });
+  const rootStatus = result.folders?.[0]?.status;
+  if (UNREADABLE_FOLDER_STATUSES.includes(rootStatus)) {
+    throw new Error(`Unable to read cloned repository (${rootStatus})`);
+  }
+  return {
+    items: result.collections
+      .map(({ path: pathname, name }) => ({ pathname, name }))
+      .sort((a, b) => a.pathname.localeCompare(b.pathname)),
+    skippedItems: [...result.brokenCollectionPaths].sort((a, b) => a.localeCompare(b))
+  };
 };
 
 export const revealItemInSidebar = ({ collectionUid, itemUid, expandTarget = false }) => (dispatch, getState) => {
@@ -3870,20 +4043,17 @@ export const revealTabInSidebar = (tabUid) => (dispatch, getState) => {
 };
 
 /**
- * If the current active tab belongs to another workspace, focus a tab in the current workspace.
+ * If the current active tab belongs to another workspace, focus this workspace's Overview, or show the start page.
  */
 export const ensureActiveTabInCurrentWorkspace = () => (dispatch, getState) => {
   const state = getState();
   const result = getTabToFocusForCurrentWorkspace(state);
   if (!result) {
-    return; // Already in workspace, no active workspace, or unfixable (no workspace tabs and no scratch).
+    return; // Already in workspace, or no active workspace.
   }
-  if (result.addOverviewFirst && result.scratchCollectionUid) {
-    dispatch(addTab({
-      uid: result.uid,
-      collectionUid: result.scratchCollectionUid,
-      type: 'workspaceOverview'
-    }));
+  if (!result.uid) {
+    dispatch(clearActiveTab());
+    return;
   }
   dispatch(focusTab({ uid: result.uid }));
 };
@@ -3895,7 +4065,7 @@ export const ensureActiveTabInCurrentWorkspace = () => (dispatch, getState) => {
  * openapi-sync tab that's about to close — collected BEFORE the close so we can
  * still read the closing tabs' collectionUids from state.
  */
-export const closeTabs = ({ tabUids }) => async (dispatch, getState) => {
+export const closeTabs = ({ tabUids, reopenable }) => async (dispatch, getState) => {
   const { ipcRenderer } = window;
   const state = getState();
   const collections = state.collections.collections;
@@ -3919,18 +4089,22 @@ export const closeTabs = ({ tabUids }) => async (dispatch, getState) => {
     }
   });
 
+  const closedCollection = getActiveCollectionBeforeClose(state, (t) => tabUids.includes(t.uid));
+
   const closingOpenApiSyncCollectionUids = (state.tabs?.tabs || [])
     .filter((t) => tabUids.includes(t.uid) && t.type === 'openapi-sync' && t.collectionUid)
     .map((t) => t.collectionUid);
 
   // Close the tabs first
-  await dispatch(_closeTabs({ tabUids }));
+  await dispatch(_closeTabs({ tabUids, reopenable }));
 
   // Clear persisted scope AFTER unmount — otherwise useTrackScroll's cleanup flush
   // would rewrite scroll position to localStorage right after we cleared it.
   each(tabUids, (tabUid) => clearPersistedScope(tabUid));
 
-  // After close, the reducer may have set active tab to one from another workspace. Ensure it belongs to this workspace: prefer any open in-workspace tab, then workspace overview if none.
+  dispatch(focusNeighbourOfClosedCollection(closedCollection));
+
+  // After close, the reducer may have set active tab to one from another workspace. Ensure it belongs to this workspace: its overview if open, else the start page.
   // Dispatch is synchronous; state is already updated by _closeTabs above.
   await dispatch(ensureActiveTabInCurrentWorkspace());
 
@@ -3960,7 +4134,7 @@ export const reopenClosedTab = ({ collectionUid } = {}) => async (dispatch) => {
   await dispatch(ensureActiveTabInCurrentWorkspace());
 };
 
-const waitForCollectionInStore = (getState, collectionUid, { timeoutMs = 15000, intervalMs = 50 } = {}) => {
+export const waitForCollectionInStore = (getState, collectionUid, { timeoutMs = 15000, intervalMs = 50 } = {}) => {
   return new Promise((resolve, reject) => {
     const startedAt = Date.now();
     const check = () => {
@@ -4010,9 +4184,11 @@ export const migrateCollectionToYml = (collectionUid) => async (dispatch, getSta
   };
 
   dispatch(migrationStarted());
+  const closedCollection = getActiveCollectionBeforeClose(getState(), (t) => t.collectionUid === collectionUid);
   dispatch(closeAllCollectionTabs({ collectionUid }));
   bumpCollectionInvalidationGen(collectionUid);
   invalidateInFlightCollectionMount(collectionUid);
+  dispatch(focusNeighbourOfClosedCollection(closedCollection));
   dispatch(ensureActiveTabInCurrentWorkspace());
   // Flush the snapshot while the collection is still in the store: its entry serializes
   // with the now-empty tab list, replacing any stale .bru tabs on disk for the active

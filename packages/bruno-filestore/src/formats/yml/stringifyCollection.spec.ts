@@ -1,5 +1,6 @@
 import stringifyCollection from './stringifyCollection';
 import parseCollection from './parseCollection';
+import yaml from 'js-yaml';
 
 // Typed collection-root vars serialize to OC's `{ type, data }` struct.
 // `dataType: 'string'` is the implicit default and stays a raw string.
@@ -262,5 +263,86 @@ describe('stringifyCollection — writing the collection version', () => {
       const yml = stringifyCollection(baseRoot, { name: 'c', version });
       expect(parseCollection(yml).brunoConfig.version).toBe(version);
     });
+  });
+});
+
+describe('stringifyCollection — HTTP version (collection-level)', () => {
+  const baseRoot = {};
+  const rootWithHeader = {
+    request: {
+      headers: [{ uid: 'h1', name: 'x-team', value: 'api', enabled: true }],
+      auth: { mode: 'none' },
+      script: { req: null, res: null },
+      tests: null,
+      vars: { req: [], res: [] }
+    }
+  } as any;
+
+  it('writes the http version to request.settings.http only', () => {
+    const doc: any = yaml.load(stringifyCollection(baseRoot, { name: 'c', requestSettings: { http: { httpVersion: 'http2' } } }));
+    expect(doc?.request?.settings).toEqual({ http: { httpVersion: 'http2' } });
+    expect(doc?.extensions?.bruno?.http).toBeUndefined();
+    expect(doc?.config?.http).toBeUndefined();
+  });
+
+  it('writes a separate graphql version to request.settings.graphql', () => {
+    const doc: any = yaml.load(stringifyCollection(baseRoot, { name: 'c', requestSettings: { http: { httpVersion: 'http2' }, graphql: { httpVersion: 'http1' } } }));
+    expect(doc.request.settings).toEqual({ http: { httpVersion: 'http2' }, graphql: { httpVersion: 'http1' } });
+  });
+
+  it('writes the graphql version even when the http version is inherited', () => {
+    const doc: any = yaml.load(stringifyCollection(baseRoot, { name: 'c', requestSettings: { graphql: { httpVersion: 'http1' } } }));
+    expect(doc.request.settings).toEqual({ graphql: { httpVersion: 'http1' } });
+  });
+
+  it('keeps the other request defaults next to the settings', () => {
+    const doc: any = yaml.load(stringifyCollection(rootWithHeader, { name: 'c', requestSettings: { http: { httpVersion: 'http1' } } }));
+    expect(doc.request.headers).toEqual([{ name: 'x-team', value: 'api' }]);
+    expect(doc.request.settings.http.httpVersion).toBe('http1');
+  });
+
+  it('writes no request block or settings when the collection has no version', () => {
+    const doc: any = yaml.load(stringifyCollection(baseRoot, { name: 'c' }));
+    expect(doc?.request).toBeUndefined();
+    const { brunoConfig } = parseCollection(yaml.dump(doc));
+    expect(brunoConfig.requestSettings).toBeUndefined();
+  });
+
+  it('round-trips every version value for http and graphql', () => {
+    ['auto', 'http1', 'http2'].forEach((version) => {
+      const { brunoConfig } = parseCollection(stringifyCollection(baseRoot, { name: 'c', requestSettings: { http: { httpVersion: version }, graphql: { httpVersion: version } } }));
+      expect(brunoConfig.requestSettings?.http?.httpVersion).toBe(version);
+      expect(brunoConfig.requestSettings?.graphql?.httpVersion).toBe(version);
+    });
+  });
+
+  it('reads the two slots independently', () => {
+    const yml = yaml.dump({
+      opencollection: '1.0.0',
+      info: { name: 'c' },
+      request: { settings: { http: { httpVersion: 'http2' }, graphql: { httpVersion: 'http1' } } }
+    });
+    const { brunoConfig } = parseCollection(yml);
+    expect(brunoConfig.requestSettings?.http?.httpVersion).toBe('http2');
+    expect(brunoConfig.requestSettings?.graphql?.httpVersion).toBe('http1');
+  });
+
+  it('treats an explicit inherit like a missing setting, and does not write it back', () => {
+    const yml = yaml.dump({
+      opencollection: '1.0.0',
+      info: { name: 'c' },
+      request: { settings: { http: { httpVersion: 'inherit' }, graphql: { httpVersion: 'inherit' } } }
+    });
+    const { brunoConfig, collectionRoot } = parseCollection(yml);
+    expect(brunoConfig.requestSettings).toBeUndefined();
+    const doc: any = yaml.load(stringifyCollection(collectionRoot, brunoConfig));
+    expect(doc?.request?.settings).toBeUndefined();
+  });
+
+  it('leaves graphql unset (Inherit) when only the http slot is present', () => {
+    const yml = yaml.dump({ opencollection: '1.0.0', info: { name: 'c' }, request: { settings: { http: { httpVersion: 'auto' } } } });
+    const { brunoConfig } = parseCollection(yml);
+    expect(brunoConfig.requestSettings?.http?.httpVersion).toBe('auto');
+    expect(brunoConfig.requestSettings?.graphql).toBeUndefined();
   });
 });
