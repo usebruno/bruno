@@ -116,9 +116,12 @@ describe('isPathIgnored', () => {
     expect(isPathIgnored('users/list-users.bru', ['users/get-user.bru'])).toBe(false);
   });
 
-  it('treats backslashes in the path and the entry as separators', () => {
-    expect(isPathIgnored('users\\legacy\\get-user.yml', ['users/legacy'])).toBe(true);
+  it('treats backslashes in an entry as separators', () => {
     expect(isPathIgnored('users/legacy/get-user.yml', ['users\\legacy'])).toBe(true);
+  });
+
+  it('treats backslashes in the path as part of the name', () => {
+    expect(isPathIgnored('users\\legacy', ['users/legacy'])).toBe(false);
   });
 
   it('skips empty and non-string entries', () => {

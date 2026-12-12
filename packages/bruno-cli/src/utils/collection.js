@@ -55,7 +55,8 @@ const createCollectionJsonFromPathname = (collectionPath) => {
 
     for (const file of fs.readdirSync(currentPath)) {
       const filePath = path.join(currentPath, file);
-      if (isPathIgnored(path.relative(collectionPath, filePath), brunoConfig.ignore)) continue;
+      const relativePosixPath = path.relative(collectionPath, filePath).split(path.sep).join('/');
+      if (isPathIgnored(relativePosixPath, brunoConfig.ignore)) continue;
       const stats = fs.lstatSync(filePath);
 
       if (stats.isDirectory()) {

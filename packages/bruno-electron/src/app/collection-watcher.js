@@ -924,7 +924,7 @@ class CollectionWatcher {
         }
 
         // node_modules / .git are already covered by the path-segment check above
-        return isPathIgnored(relativePath, getBrunoConfig(collectionUid)?.ignore);
+        return isPathIgnored(pathSegments.join('/'), getBrunoConfig(collectionUid)?.ignore);
       },
       persistent: true,
       ignorePermissionErrors: true,
