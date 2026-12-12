@@ -23,6 +23,100 @@ export const fillRequestHeaderValue = async (page: Page, row: Locator, value: st
 };
 
 /**
+ * The CodeMirror editor inside an EditableTable Value cell.
+ */
+export const requestHeaderValueEditor = (row: Locator): Locator =>
+  row.getByTestId('column-value').locator('.CodeMirror');
+
+export type HeaderValueLine = {
+  /** The editor buffer. */
+  value: string;
+  /** What CodeMirror actually paints for the line (its text nodes). */
+  paintedText: string;
+  /** Width of the painted text, so a collapsed trailing space is distinguishable. */
+  textWidth: number;
+  /** Caret x-offset, so a collapsed trailing space is distinguishable. */
+  cursorX: number;
+  whiteSpace: string;
+  overflow: string;
+  textOverflow: string;
+};
+
+/**
+ * Measure how an EditableTable Value cell renders its line.
+ *
+ * `textWidth` and `cursorX` come from the layout box, not from the buffer, so a
+ * trailing space that the CSS collapses reports the same numbers as no space at all.
+ */
+export const readRequestHeaderValueLine = (row: Locator): Promise<HeaderValueLine> =>
+  requestHeaderValueEditor(row).evaluate((el: any) => {
+    const cm = el.CodeMirror;
+    const line = el.querySelector('.CodeMirror-line');
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    const style = getComputedStyle(line);
+    return {
+      value: cm.getValue(),
+      paintedText: line.textContent,
+      textWidth: range.getBoundingClientRect().width,
+      cursorX: cm.cursorCoords(true, 'local').left,
+      whiteSpace: style.whiteSpace,
+      overflow: style.overflow,
+      textOverflow: style.textOverflow
+    };
+  });
+
+export type HeaderValueOverflow = {
+  /** Width of the painted glyphs, measured from the line's text range. */
+  textWidth: number;
+  /** Width of the table cell that holds the editor. */
+  cellWidth: number;
+  /** Width of the CodeMirror element itself. */
+  editorWidth: number;
+  /** Number of rendered `.CodeMirror-line` elements: must stay 1 for a single-line cell. */
+  lines: number;
+  lineHeight: number;
+  rowHeight: number;
+  whiteSpace: string;
+  overflow: string;
+  textOverflow: string;
+  /** Cell clipping, so a value that spills over its neighbours is detectable. */
+  cellOverflow: string;
+  cellScrollWidth: number;
+  cellClientWidth: number;
+};
+
+/**
+ * Measure how a Value cell lays out a value that is wider than the column.
+ *
+ * Pair with `readRequestHeaderValueLine`: that one answers "was the trailing space
+ * painted?", this one answers "does the long value stay on one clipped row?".
+ */
+export const readRequestHeaderValueOverflow = (row: Locator): Promise<HeaderValueOverflow> =>
+  requestHeaderValueEditor(row).evaluate((el: any) => {
+    const painted = el.querySelector('.CodeMirror-line');
+    const cell = el.closest('td');
+    const range = document.createRange();
+    range.selectNodeContents(painted);
+    const lineStyle = getComputedStyle(painted);
+    const cellStyle = getComputedStyle(cell);
+    return {
+      textWidth: range.getBoundingClientRect().width,
+      cellWidth: cell.clientWidth,
+      editorWidth: el.clientWidth,
+      lines: el.querySelectorAll('.CodeMirror-line').length,
+      lineHeight: painted.getBoundingClientRect().height,
+      rowHeight: cell.getBoundingClientRect().height,
+      whiteSpace: lineStyle.whiteSpace,
+      overflow: lineStyle.overflow,
+      textOverflow: lineStyle.textOverflow,
+      cellOverflow: cellStyle.overflow,
+      cellScrollWidth: cell.scrollWidth,
+      cellClientWidth: cell.clientWidth
+    };
+  });
+
+/**
  * Append lines to the request Headers bulk editor by typing, leaving the existing text in place.
  */
 export const appendRequestHeadersToBulkEditor = async (page: Page, lines: string[]) => {
