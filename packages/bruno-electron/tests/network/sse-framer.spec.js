@@ -192,8 +192,18 @@ describe('sse-framer: attachSseStreamListeners', () => {
     expect(sent[0].payload.data.data).toBeNull();
     expect(sent[0].payload.data.dataBuffer.toString('utf8')).toBe('data: {"tok":"completion"}\n\ndata: {"tok":"done"}\n\n');
     expect(sent[0].payload.events).toHaveLength(2);
-    expect(sent[0].payload.events[0]).toMatchObject({ seq: 1, data: 'data: {"tok":"completion"}\n\n' });
-    expect(sent[0].payload.events[1]).toMatchObject({ seq: 2, data: 'data: {"tok":"done"}\n\n' });
+    expect(sent[0].payload.events[0]).toMatchObject({
+      seq: 1,
+      data: 'data: {"tok":"completion"}\n\n',
+      byteOffset: 0,
+      byteLength: Buffer.byteLength('data: {"tok":"completion"}\n\n')
+    });
+    expect(sent[0].payload.events[1]).toMatchObject({
+      seq: 2,
+      data: 'data: {"tok":"done"}\n\n',
+      byteOffset: Buffer.byteLength('data: {"tok":"completion"}\n\n'),
+      byteLength: Buffer.byteLength('data: {"tok":"done"}\n\n')
+    });
 
     stream.emit('data', Buffer.from('data: trailing'));
     stream.emit('end');
@@ -289,7 +299,12 @@ describe('sse-framer: attachSseStreamListeners', () => {
     expect(sent[0].payload.data.data).toBeNull();
     expect(sent[0].payload.data.dataBuffer.toString('utf8')).toBe('\n\ndata: hello\n\n');
     expect(sent[0].payload.events).toHaveLength(1);
-    expect(sent[0].payload.events[0]).toMatchObject({ seq: 1, data: 'data: hello\n\n' });
+    expect(sent[0].payload.events[0]).toMatchObject({
+      seq: 1,
+      data: 'data: hello\n\n',
+      byteOffset: 2,
+      byteLength: Buffer.byteLength('data: hello\n\n')
+    });
     expect(sent[1].channel).toBe('main:http-stream-end');
     expect(sent[1].payload.seq).toBe(2);
   });

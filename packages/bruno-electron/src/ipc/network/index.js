@@ -1163,6 +1163,8 @@ const registerNetworkIpc = (mainWindow) => {
             deleteCancelToken(cancelTokenUid);
             response.data = await promisifyStream(response.data);
             completeOpenHop(response.config);
+          } else if (runInBackground) {
+            deleteCancelToken(cancelTokenUid);
           }
           responseTime = measureResponseTime(response.config.metadata);
         } else {

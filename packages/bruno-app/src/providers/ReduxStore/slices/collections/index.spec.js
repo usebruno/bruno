@@ -366,8 +366,11 @@ describe('streamDataReceived', () => {
     expect(response.data).toHaveLength(1);
   });
 
-  it('appends one timeline row per event and concatenates bytes once for batched payloads', () => {
-    const combinedBuf = Buffer.from('\n\ndata: first\n\ndata: 🚀\n\n', 'utf8');
+  it('appends one timeline row per event and preserves raw per-event hexdump bytes for batched payloads', () => {
+    const skippedBuf = Buffer.from('\n\n', 'utf8');
+    const latin1EventBuf = Buffer.from('data: caf\xe9\n\n', 'latin1'); // raw 0xe9 byte
+    const utf8EventBuf = Buffer.from('data: 🚀\n\n', 'utf8');
+    const combinedBuf = Buffer.concat([skippedBuf, latin1EventBuf, utf8EventBuf]);
     const next = reducer(
       makeStateWith(makeStreamItem()),
       streamDataReceived({
@@ -377,16 +380,31 @@ describe('streamDataReceived', () => {
         timestamp: 3000,
         data: { data: null, dataBuffer: JSON.parse(JSON.stringify(combinedBuf)) },
         events: [
-          { seq: 1, timestamp: 3000, data: 'data: first\n\n' },
-          { seq: 2, timestamp: 3000, data: 'data: 🚀\n\n' }
+          {
+            seq: 1,
+            timestamp: 3000,
+            data: 'data: café\n\n',
+            byteOffset: skippedBuf.length,
+            byteLength: latin1EventBuf.length
+          },
+          {
+            seq: 2,
+            timestamp: 3000,
+            data: 'data: 🚀\n\n',
+            byteOffset: skippedBuf.length + latin1EventBuf.length,
+            byteLength: utf8EventBuf.length
+          }
         ]
       })
     );
 
     const response = next.collections[0].items[0].response;
     expect(response.data).toHaveLength(2);
-    expect(response.data[0]).toMatchObject({ type: 'incoming', seq: 1, message: 'data: first\n\n' });
-    expect(response.data[1]).toMatchObject({ type: 'incoming', seq: 2, message: 'data: 🚀\n\n' });
+    expect(response.data[0]).toMatchObject({ type: 'incoming', seq: 1, timestamp: 3000, message: 'data: café\n\n' });
+    // Preserves original Latin-1 0xe9 byte (`66e9 0a0a`) rather than UTF-8 `c3 a9`
+    expect(response.data[0].messageHexdump).toContain('66e9 0a0a');
+    expect(response.data[0].messageHexdump).not.toContain('c3a9');
+    expect(response.data[1]).toMatchObject({ type: 'incoming', seq: 2, timestamp: 3000, message: 'data: 🚀\n\n' });
     expect(response.data[1].messageHexdump).toContain('f09f 9a80');
     expect(response.size).toBe(combinedBuf.length);
     expect(Buffer.from(response.dataBuffer).equals(combinedBuf)).toBe(true);

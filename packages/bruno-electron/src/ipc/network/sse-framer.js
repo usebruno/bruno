@@ -125,8 +125,10 @@ const attachSseStreamListeners = ({
     const timestamp = Date.now();
     const rawBuffers = [];
     const events = [];
+    let byteOffset = 0;
 
     for (const frame of frames) {
+      const byteLength = frame.buffer.length;
       rawBuffers.push(frame.buffer);
       if (frame.type === 'event') {
         seq += 1;
@@ -135,9 +137,11 @@ const attachSseStreamListeners = ({
           seq,
           timestamp,
           data: parsed.data,
-          ...(typeof parsed.data === 'string' ? {} : { dataBuffer: parsed.dataBuffer })
+          byteOffset,
+          byteLength
         });
       }
+      byteOffset += byteLength;
     }
 
     const combinedBuffer = rawBuffers.length === 1 ? rawBuffers[0] : Buffer.concat(rawBuffers);

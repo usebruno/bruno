@@ -4044,13 +4044,20 @@ export const collectionsSlice = createSlice({
           item.response.data ||= [];
           for (const event of events) {
             if (event?.data) {
-              const eventBuffer = event.dataBuffer ? Buffer.from(event.dataBuffer) : null;
+              const hasByteSlice = incomingBuffer
+                && Number.isInteger(event.byteOffset)
+                && Number.isInteger(event.byteLength);
+              const eventBuffer = hasByteSlice
+                ? incomingBuffer.subarray(event.byteOffset, event.byteOffset + event.byteLength)
+                : event.dataBuffer
+                  ? Buffer.from(event.dataBuffer)
+                  : null;
               item.response.data.push({
                 type: 'incoming',
                 seq: event.seq,
                 message: event.data,
                 messageHexdump: hexdump(eventBuffer ?? (typeof event.data === 'string' ? Buffer.from(event.data) : event.data)),
-                timestamp: event.timestamp || timestamp || Date.now()
+                timestamp: event.timestamp ?? timestamp
               });
             }
           }
@@ -4061,7 +4068,7 @@ export const collectionsSlice = createSlice({
             seq,
             message: data.data,
             messageHexdump: hexdump(incomingBuffer ?? data.data),
-            timestamp: timestamp || Date.now()
+            timestamp
           });
         }
         if (incomingBuffer) {

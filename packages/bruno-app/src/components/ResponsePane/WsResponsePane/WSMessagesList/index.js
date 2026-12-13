@@ -59,6 +59,8 @@ const TypeIcon = ({ type }) => {
   }[type];
 };
 
+const getMessageKey = (msg) => msg.seq ?? msg.timestamp;
+
 const WSMessageItem = memo(({ message, isOpen, onToggle, item, collection }) => {
   const [showHex, setShowHex] = useState(false);
   const preferences = useSelector((state) => state.app.preferences);
@@ -91,7 +93,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, item, collection }) => 
 
   const handleToggle = () => {
     if (!canOpenMessage) return;
-    onToggle?.(message.timestamp);
+    onToggle?.(getMessageKey(message));
   };
 
   return (
@@ -184,14 +186,14 @@ const WSMessagesList = ({ messages = [], item, collection }) => {
   const [openMessages, setOpenMessages] = useState(new Set());
   const userScrolledAwayRef = useRef(false);
 
-  // Toggle message open/closed state by timestamp
-  const handleMessageToggle = useCallback((timestamp) => {
+  // Toggle message open/closed state by message identity (seq, falling back to timestamp)
+  const handleMessageToggle = useCallback((messageKey) => {
     setOpenMessages((prev) => {
       const next = new Set(prev);
-      if (next.has(timestamp)) {
-        next.delete(timestamp);
+      if (next.has(messageKey)) {
+        next.delete(messageKey);
       } else {
-        next.add(timestamp);
+        next.add(messageKey);
       }
       return next;
     });
@@ -233,12 +235,12 @@ const WSMessagesList = ({ messages = [], item, collection }) => {
   }, [openMessages.size]);
 
   const renderItem = useCallback((_, msg) => {
-    const isOpen = openMessages.has(msg.timestamp);
+    const isOpen = openMessages.has(getMessageKey(msg));
     return <WSMessageItem message={msg} isOpen={isOpen} onToggle={handleMessageToggle} item={item} collection={collection} />;
   }, [openMessages, handleMessageToggle, item, collection]);
 
   const computeItemKey = useCallback((_, msg) => {
-    return msg.seq ?? msg.timestamp;
+    return getMessageKey(msg);
   }, []);
 
   if (!messages.length) {
