@@ -41,8 +41,8 @@ describe('sse-framer: createSseEventFramer', () => {
   it('produces identical events regardless of chunk boundaries (1-byte vs split vs coalesced)', () => {
     const payload = [
       'id: 1\nevent: message\ndata: {"part":"alpha"}\n\n',
-      'id: 2\nevent: message\ndata: {"part":"beta"}\ndata: {"more":"gamma"}\n\n',
-      'data: [DONE]\n\n'
+      'id: 2\r\nevent: message\r\ndata: {"part":"beta"}\r\ndata: {"more":"gamma"}\r\n\r\n',
+      'data: [DONE]\r\r'
     ].join('');
     const raw = Buffer.from(payload, 'utf8');
 
@@ -58,44 +58,72 @@ describe('sse-framer: createSseEventFramer', () => {
       raw.subarray(90)
     ];
 
-    const fromSingle = feedChunks([raw]).map((f) => f.buffer.toString('utf8'));
-    const fromOneByte = feedChunks(oneByteChunks).map((f) => f.buffer.toString('utf8'));
-    const fromArbitrary = feedChunks(arbitraryChunks).map((f) => f.buffer.toString('utf8'));
+    const fromSingle = feedChunks([raw]);
+    const fromOneByte = feedChunks(oneByteChunks);
+    const fromArbitrary = feedChunks(arbitraryChunks);
 
-    expect(fromSingle).toHaveLength(3);
-    expect(fromOneByte).toEqual(fromSingle);
-    expect(fromArbitrary).toEqual(fromSingle);
+    const eventsOf = (frames) => frames.filter((f) => f.type === 'event').map((f) => f.buffer.toString('utf8'));
+    expect(eventsOf(fromSingle)).toHaveLength(3);
+    expect(eventsOf(fromOneByte)).toEqual(eventsOf(fromSingle));
+    expect(eventsOf(fromArbitrary)).toEqual(eventsOf(fromSingle));
+    expect(Buffer.concat(fromSingle.map((f) => f.buffer)).equals(raw)).toBe(true);
+    expect(Buffer.concat(fromOneByte.map((f) => f.buffer)).equals(raw)).toBe(true);
+    expect(Buffer.concat(fromArbitrary.map((f) => f.buffer)).equals(raw)).toBe(true);
+  });
+
+  it('emits CR-delimited events immediately without waiting for another byte or stream end', () => {
+    const framer = createSseEventFramer();
+
+    const first = framer.push(Buffer.from('data: a\r\r'));
+    expect(first).toHaveLength(1);
+    expect(first[0].type).toBe('event');
+    expect(first[0].buffer.toString('utf8')).toBe('data: a\r\r');
+    expect(framer.flush()).toEqual([]);
+
+    const crlf = framer.push(Buffer.from('data: b\r\n\r'));
+    expect(crlf).toHaveLength(1);
+    expect(crlf[0].type).toBe('event');
+    expect(crlf[0].buffer.toString('utf8')).toBe('data: b\r\n\r');
+
+    // Optional following LF of a CRLF pair is preserved as skipped separator bytes
+    expect(framer.push(Buffer.from('\n'))).toEqual([]);
+    const trailing = framer.flush();
+    expect(trailing).toHaveLength(1);
+    expect(trailing[0].type).toBe('skipped');
+    expect(trailing[0].buffer.toString('utf8')).toBe('\n');
   });
 
   it('handles CRLF, CR, and mixed line-ending delimiters split across chunk boundaries', () => {
+    const crlfRaw = Buffer.from('data: first\r\n\r\ndata: second\r\n\r\n');
     const crlfSplit = feedChunks([
-      Buffer.from('data: first\r\n\r'),
-      Buffer.from('\ndata: second\r'),
-      Buffer.from('\n\r\n')
+      crlfRaw.subarray(0, 14),
+      crlfRaw.subarray(14, 28),
+      crlfRaw.subarray(28)
     ]);
-    expect(crlfSplit.map((f) => f.buffer.toString('utf8'))).toEqual([
-      'data: first\r\n\r\n',
-      'data: second\r\n\r\n'
+    expect(crlfSplit.filter((f) => f.type === 'event').map((f) => f.buffer.toString('utf8'))).toEqual([
+      'data: first\r\n\r',
+      'data: second\r\n\r'
     ]);
+    expect(Buffer.concat(crlfSplit.map((f) => f.buffer)).equals(crlfRaw)).toBe(true);
 
     const crSplit = feedChunks([
       Buffer.from('data: one\r'),
       Buffer.from('\r'),
       Buffer.from('data: two\r\r')
     ]);
-    expect(crSplit.map((f) => f.buffer.toString('utf8'))).toEqual([
-      'data: one\r\r',
-      'data: two\r\r'
+    expect(crSplit.map((f) => [f.type, f.buffer.toString('utf8')])).toEqual([
+      ['event', 'data: one\r\r'],
+      ['event', 'data: two\r\r']
     ]);
 
-    const mixed = feedChunks([
-      Buffer.from('data: a\r\n\ndata: b\n\r\ndata: c\r\r\n')
-    ]);
-    expect(mixed.map((f) => f.buffer.toString('utf8'))).toEqual([
+    const mixedRaw = Buffer.from('data: a\r\n\ndata: b\n\r\ndata: c\r\r\n');
+    const mixed = feedChunks([mixedRaw]);
+    expect(mixed.filter((f) => f.type === 'event').map((f) => f.buffer.toString('utf8'))).toEqual([
       'data: a\r\n\n',
-      'data: b\n\r\n',
-      'data: c\r\r\n'
+      'data: b\n\r',
+      'data: c\r\r'
     ]);
+    expect(Buffer.concat(mixed.map((f) => f.buffer)).equals(mixedRaw)).toBe(true);
   });
 
   it('preserves multi-byte UTF-8 characters split across transport chunks', () => {
@@ -137,7 +165,7 @@ describe('sse-framer: createSseEventFramer', () => {
 });
 
 describe('sse-framer: attachSseStreamListeners', () => {
-  it('emits one timeline IPC event per complete SSE event while preserving raw sseChunks', () => {
+  it('batches multiple SSE events from one chunk into a single IPC payload while preserving raw sseChunks', () => {
     const stream = new Readable({ read() {} });
     const response = { headers: { 'content-type': 'text/event-stream; charset=utf-8' }, sseChunks: [] };
     const sent = [];
@@ -157,23 +185,26 @@ describe('sse-framer: attachSseStreamListeners', () => {
     expect(sent).toHaveLength(0);
 
     stream.emit('data', Buffer.from('etion"}\n\ndata: {"tok":"done"}\n\n'));
-    expect(sent).toHaveLength(2);
+    // One IPC call for the transport chunk containing two complete framed events
+    expect(sent).toHaveLength(1);
     expect(sent[0].channel).toBe('main:http-stream-new-data');
-    expect(sent[0].payload.seq).toBe(1);
-    expect(sent[0].payload.data.data).toBe('data: {"tok":"completion"}\n\n');
-    expect(sent[1].payload.seq).toBe(2);
-    expect(sent[1].payload.data.data).toBe('data: {"tok":"done"}\n\n');
+    expect(sent[0].payload.seq).toBe(2);
+    expect(sent[0].payload.data.data).toBeNull();
+    expect(sent[0].payload.data.dataBuffer.toString('utf8')).toBe('data: {"tok":"completion"}\n\ndata: {"tok":"done"}\n\n');
+    expect(sent[0].payload.events).toHaveLength(2);
+    expect(sent[0].payload.events[0]).toMatchObject({ seq: 1, data: 'data: {"tok":"completion"}\n\n' });
+    expect(sent[0].payload.events[1]).toMatchObject({ seq: 2, data: 'data: {"tok":"done"}\n\n' });
 
     stream.emit('data', Buffer.from('data: trailing'));
     stream.emit('end');
     stream.emit('close');
 
-    expect(sent).toHaveLength(4);
-    expect(sent[2].channel).toBe('main:http-stream-new-data');
-    expect(sent[2].payload.seq).toBe(3);
-    expect(sent[2].payload.data.data).toBe('data: trailing');
-    expect(sent[3].channel).toBe('main:http-stream-end');
-    expect(sent[3].payload.seq).toBe(4);
+    expect(sent).toHaveLength(3);
+    expect(sent[1].channel).toBe('main:http-stream-new-data');
+    expect(sent[1].payload.seq).toBe(3);
+    expect(sent[1].payload.data.data).toBe('data: trailing');
+    expect(sent[2].channel).toBe('main:http-stream-end');
+    expect(sent[2].payload.seq).toBe(4);
     expect(onStreamEnd).toHaveBeenCalledTimes(1);
 
     const rebuilt = buildResponseBodyFromStreamChunks(response.sseChunks, response.headers);
@@ -234,7 +265,7 @@ describe('sse-framer: attachSseStreamListeners', () => {
     expect(onStreamEnd).not.toHaveBeenCalled();
   });
 
-  it('forwards skipped blank separator bytes for dataBuffer without incrementing seq', () => {
+  it('batches skipped blank separator bytes with following events in one payload without incrementing seq for skipped frames', () => {
     const stream = new Readable({ read() {} });
     const response = { headers: {}, sseChunks: [] };
     const sent = [];
@@ -252,12 +283,14 @@ describe('sse-framer: attachSseStreamListeners', () => {
     stream.emit('data', Buffer.from('\n\ndata: hello\n\n'));
     stream.emit('close');
 
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(2);
+    expect(sent[0].channel).toBe('main:http-stream-new-data');
+    expect(sent[0].payload.seq).toBe(1);
     expect(sent[0].payload.data.data).toBeNull();
-    expect(sent[0].payload.data.dataBuffer.toString('utf8')).toBe('\n\n');
-    expect(sent[1].payload.seq).toBe(1);
-    expect(sent[1].payload.data.data).toBe('data: hello\n\n');
-    expect(sent[2].channel).toBe('main:http-stream-end');
-    expect(sent[2].payload.seq).toBe(2);
+    expect(sent[0].payload.data.dataBuffer.toString('utf8')).toBe('\n\ndata: hello\n\n');
+    expect(sent[0].payload.events).toHaveLength(1);
+    expect(sent[0].payload.events[0]).toMatchObject({ seq: 1, data: 'data: hello\n\n' });
+    expect(sent[1].channel).toBe('main:http-stream-end');
+    expect(sent[1].payload.seq).toBe(2);
   });
 });

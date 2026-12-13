@@ -4031,7 +4031,7 @@ export const collectionsSlice = createSlice({
       }
     },
     streamDataReceived: (state, action) => {
-      const { itemUid, collectionUid, seq, timestamp, data } = action.payload;
+      const { itemUid, collectionUid, seq, timestamp, data, events } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
@@ -4040,7 +4040,21 @@ export const collectionsSlice = createSlice({
           return;
         }
         const incomingBuffer = data?.dataBuffer ? Buffer.from(data.dataBuffer) : null;
-        if (data?.data) {
+        if (Array.isArray(events) && events.length > 0) {
+          item.response.data ||= [];
+          for (const event of events) {
+            if (event?.data) {
+              const eventBuffer = event.dataBuffer ? Buffer.from(event.dataBuffer) : null;
+              item.response.data.push({
+                type: 'incoming',
+                seq: event.seq,
+                message: event.data,
+                messageHexdump: hexdump(eventBuffer ?? (typeof event.data === 'string' ? Buffer.from(event.data) : event.data)),
+                timestamp: event.timestamp || timestamp || Date.now()
+              });
+            }
+          }
+        } else if (data?.data) {
           item.response.data ||= [];
           item.response.data.push({
             type: 'incoming',
@@ -4056,9 +4070,11 @@ export const collectionsSlice = createSlice({
         }
         const incomingSize = incomingBuffer
           ? incomingBuffer.length
-          : typeof data?.data === 'string'
-            ? Buffer.byteLength(data.data)
-            : 0;
+          : Array.isArray(events) && events.length > 0
+            ? events.reduce((total, event) => total + (typeof event?.data === 'string' ? Buffer.byteLength(event.data) : 0), 0)
+            : typeof data?.data === 'string'
+              ? Buffer.byteLength(data.data)
+              : 0;
         item.response.size = incomingSize + (item.response.size || 0);
       }
     },

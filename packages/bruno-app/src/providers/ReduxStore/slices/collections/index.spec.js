@@ -366,6 +366,32 @@ describe('streamDataReceived', () => {
     expect(response.data).toHaveLength(1);
   });
 
+  it('appends one timeline row per event and concatenates bytes once for batched payloads', () => {
+    const combinedBuf = Buffer.from('\n\ndata: first\n\ndata: 🚀\n\n', 'utf8');
+    const next = reducer(
+      makeStateWith(makeStreamItem()),
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 2,
+        timestamp: 3000,
+        data: { data: null, dataBuffer: JSON.parse(JSON.stringify(combinedBuf)) },
+        events: [
+          { seq: 1, timestamp: 3000, data: 'data: first\n\n' },
+          { seq: 2, timestamp: 3000, data: 'data: 🚀\n\n' }
+        ]
+      })
+    );
+
+    const response = next.collections[0].items[0].response;
+    expect(response.data).toHaveLength(2);
+    expect(response.data[0]).toMatchObject({ type: 'incoming', seq: 1, message: 'data: first\n\n' });
+    expect(response.data[1]).toMatchObject({ type: 'incoming', seq: 2, message: 'data: 🚀\n\n' });
+    expect(response.data[1].messageHexdump).toContain('f09f 9a80');
+    expect(response.size).toBe(combinedBuf.length);
+    expect(Buffer.from(response.dataBuffer).equals(combinedBuf)).toBe(true);
+  });
+
   it('ignores streamDataReceived safely when item has no active response', () => {
     const item = { uid: 'item1', type: 'http-request', response: null };
     const next = reducer(

@@ -1144,10 +1144,9 @@ const registerNetworkIpc = (mainWindow) => {
         }
         responseTime = measureResponseTime(response.config.metadata);
       } catch (error) {
-        deleteCancelToken(cancelTokenUid);
-
         // if it's a cancel request, don't continue
         if (axios.isCancel(error)) {
+          deleteCancelToken(cancelTokenUid);
           // we are not rejecting the promise here and instead returning a response object with `error` which is handled in the `send-http-request` invocation
           // timeline prop won't be accessible in the usual way in the renderer process if we reject the promise
           return finishExchange({
@@ -1161,11 +1160,13 @@ const registerNetworkIpc = (mainWindow) => {
           response = error.response;
           isResponseStream = hasStreamHeaders(response.headers);
           if (!isResponseStream) {
+            deleteCancelToken(cancelTokenUid);
             response.data = await promisifyStream(response.data);
             completeOpenHop(response.config);
           }
           responseTime = measureResponseTime(response.config.metadata);
         } else {
+          deleteCancelToken(cancelTokenUid);
           await executeRequestOnFailHandler(request, error, (onFailScriptResult) => {
             sendVariableUpdates(onFailScriptResult, { collectionUid, requestUid, collection });
           });
