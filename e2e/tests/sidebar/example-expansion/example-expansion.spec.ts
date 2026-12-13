@@ -1,6 +1,6 @@
 import { test, expect, closeElectronApp } from '../../../playwright';
 import path from 'path';
-import { buildCommonLocators, collapseFolder, expandFolder } from '../../../pages';
+import { buildCommonLocators, collapseFolder, expandFolder, openSidebarSearch } from '../../../pages';
 import {
   waitForReadyPage,
   initBruCollection,
@@ -128,7 +128,17 @@ test.describe('Sidebar response-example expansion', () => {
       await locators.sidebar.collectionChevron(COLLECTION_NAME).click();
       await expect(locators.sidebar.item('req-plain')).toBeVisible({ timeout: 15000 });
 
-      expect(await nameLeft('req-plain')).toBe(await nameLeft('req-ex'));
+      await expect(locators.sidebar.requestExamplesToggle('req-ex')).toBeVisible();
+      await expect(locators.sidebar.requestExamplesToggle('req-plain')).toHaveCount(0);
+      const alignedLeft = await nameLeft('req-plain');
+      expect(alignedLeft).toBe(await nameLeft('req-ex'));
+
+      // Search results never show an example chevron, so they do not reserve a slot for it
+      await openSidebarSearch(page);
+      await locators.sidebar.searchInput().fill('req-');
+      await expect(locators.sidebar.searchMatchCount()).toHaveText('2 matches', { timeout: 30000 });
+      expect(await nameLeft('req-plain')).toBe(alignedLeft - 16);
+      expect(await nameLeft('req-ex')).toBe(alignedLeft - 16);
     } finally {
       await closeElectronApp(app);
     }

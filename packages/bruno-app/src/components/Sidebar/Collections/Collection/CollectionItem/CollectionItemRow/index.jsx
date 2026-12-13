@@ -846,7 +846,7 @@ const CollectionItemRow = ({
                   data-testid="request-item-chevron"
                 />
               </ActionIcon>
-            ) : (
+            ) : hasSearchText ? null : (
               <div style={{ width: 16, minWidth: 16 }} />
             )}
 
