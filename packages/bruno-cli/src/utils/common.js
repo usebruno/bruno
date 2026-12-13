@@ -1,3 +1,4 @@
+const { MIMEType } = require('node:util');
 const iconv = require('iconv-lite');
 
 const lpad = (str, width) => {
@@ -17,10 +18,17 @@ const rpad = (str, width) => {
 };
 
 const parseDataFromResponse = (response, disableParsingResponseJson = false) => {
-  // Parse the charset from content type: https://stackoverflow.com/a/33192813
-  const charsetMatch = /charset=([^()<>@,;:"/[\]?.=\s]*)/i.exec(response.headers['content-type'] || '');
-  // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/exec#using_exec_with_regexp_literals
-  const charsetValue = charsetMatch?.[1];
+  // Keep response decoding in sync with bruno-electron/src/utils/common.js.
+  const contentType = response.headers['content-type'];
+  let charsetValue;
+  if (contentType) {
+    try {
+      charsetValue = new MIMEType(contentType).params.get('charset');
+    } catch {
+      // Fall back to UTF-8 for a malformed Content-Type.
+    }
+  }
+
   const dataBuffer = Buffer.from(response.data);
   // Overwrite the original data for backwards compatibility
   let data;
