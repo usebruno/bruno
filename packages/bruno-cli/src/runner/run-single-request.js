@@ -685,7 +685,8 @@ const runSingleRequest = async function (
         ...interpolationOptions,
         collectionVariables: request.collectionVariables || {},
         folderVariables: request.folderVariables || {},
-        requestVariables: request.requestVariables || {}
+        requestVariables: request.requestVariables || {},
+        oauth2CredentialVariables: request.oauth2CredentialVariables || {}
       };
       const urlObj = new URL(request.url);
       urlObj.searchParams.set(
