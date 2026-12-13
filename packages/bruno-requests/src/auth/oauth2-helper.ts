@@ -15,6 +15,8 @@ export interface AdditionalParameter {
   sendIn: 'headers' | 'queryparams' | 'body';
 }
 
+export type TokenSource = 'access_token' | 'id_token';
+
 export interface OAuth2Config {
   grantType: 'client_credentials' | 'password';
   accessTokenUrl: string;
@@ -27,7 +29,7 @@ export interface OAuth2Config {
   credentialsId?: string;
   autoRefreshToken?: boolean;
   autoFetchToken?: boolean;
-  tokenSource?: 'access_token' | 'id_token';
+  tokenSource?: TokenSource;
   additionalParameters?: {
     token?: AdditionalParameter[];
   };
@@ -302,8 +304,8 @@ const fetchTokenPassword = async (oauth2Config: OAuth2Config, axiosInstance?: Ax
 /**
  * Check if a token is expired
  */
-const isTokenExpired = (credentials: any): boolean => {
-  if (!credentials?.access_token) {
+const isTokenExpired = (credentials: any, tokenSource: TokenSource): boolean => {
+  if (!credentials?.[tokenSource]) {
     return true;
   }
   if (!credentials?.expires_in || !credentials.created_at) {
@@ -346,9 +348,9 @@ export const getOAuth2Token = async (oauth2Config: OAuth2Config, tokenStore: Tok
 
   if (existingToken) {
     // Check if token is expired
-    if (!isTokenExpired(existingToken)) {
+    if (!isTokenExpired(existingToken, tokenSource)) {
       // Token is valid, use it
-      return tokenSource === 'id_token' ? existingToken.id_token : existingToken.access_token;
+      return existingToken[tokenSource];
     } else {
       // Token is expired
       if (autoFetchToken) {
@@ -356,7 +358,7 @@ export const getOAuth2Token = async (oauth2Config: OAuth2Config, tokenStore: Tok
         await tokenStore.deleteCredential({ url: accessTokenUrl, credentialsId });
       } else {
         // Return expired token if autoFetchToken is disabled
-        return tokenSource === 'id_token' ? existingToken.id_token : existingToken.access_token;
+        return existingToken[tokenSource];
       }
     }
   } else {
@@ -382,8 +384,8 @@ export const getOAuth2Token = async (oauth2Config: OAuth2Config, tokenStore: Tok
     throw new Error(JSON.stringify(tokenResponse));
   }
 
-  if (!tokenResponse || !tokenResponse.access_token) {
-    throw new Error('No access token received from server');
+  if (!tokenResponse || !tokenResponse[tokenSource]) {
+    throw new Error(`No ${tokenSource === 'id_token' ? 'ID token' : 'access token'} received from server`);
   }
 
   if (tokenResponse.expires_in && tokenResponse.created_at) {
@@ -395,5 +397,5 @@ export const getOAuth2Token = async (oauth2Config: OAuth2Config, tokenStore: Tok
     console.warn('OAuth2: Failed to save token to store, but proceeding with token');
   }
 
-  return tokenSource === 'id_token' ? tokenResponse.id_token : tokenResponse.access_token;
+  return tokenResponse[tokenSource];
 };

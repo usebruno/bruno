@@ -473,3 +473,68 @@ describe('OAuth2 Helper - Password Grant', () => {
     });
   });
 });
+
+/**
+ * OAuth2 Token Source Tests
+ *
+ * `tokenSource` selects which field of the token response is used as the token. A server that
+ * only issues an `id_token` must work when the source is `id_token`, and must be rejected
+ * when the source is `access_token`.
+ */
+describe('OAuth2 Helper - Token Source', () => {
+  let originalAdapter: any;
+
+  const config: OAuth2Config = {
+    grantType: 'password',
+    accessTokenUrl: 'https://auth.example.com/token',
+    clientId: 'my-client-id',
+    clientSecret: 'my-client-secret',
+    username: 'testuser',
+    password: 'testpass',
+    credentialsPlacement: 'basic_auth_header'
+  };
+
+  beforeEach(() => {
+    originalAdapter = axios.defaults.adapter;
+  });
+
+  afterEach(() => {
+    axios.defaults.adapter = originalAdapter;
+  });
+
+  test('should return and store the id_token when the response has no access_token', async () => {
+    const { adapter } = createMockAdapter({ id_token: 'test-id-token', expires_in: 3600 });
+    axios.defaults.adapter = adapter;
+
+    const tokenStore = createMockTokenStore();
+    const token = await getOAuth2Token({ ...config, tokenSource: 'id_token' }, tokenStore, '');
+
+    expect(token).toBe('test-id-token');
+    expect(tokenStore.credentials.get('https://auth.example.com/token:default').id_token).toBe('test-id-token');
+  });
+
+  test('should reuse a stored id_token without requesting a new token', async () => {
+    const { adapter, getCapturedConfig } = createMockAdapter();
+    axios.defaults.adapter = adapter;
+
+    const tokenStore = createMockTokenStore();
+    await tokenStore.saveCredential({
+      url: 'https://auth.example.com/token',
+      credentialsId: 'default',
+      credentials: { id_token: 'stored-id-token', expires_in: 3600, created_at: Date.now() }
+    });
+
+    const token = await getOAuth2Token({ ...config, tokenSource: 'id_token' }, tokenStore, '');
+
+    expect(token).toBe('stored-id-token');
+    expect(getCapturedConfig()).toBeNull();
+  });
+
+  test('should reject a response without the selected token', async () => {
+    const { adapter } = createMockAdapter({ id_token: 'test-id-token', expires_in: 3600 });
+    axios.defaults.adapter = adapter;
+
+    await expect(getOAuth2Token({ ...config, tokenSource: 'access_token' }, createMockTokenStore(), ''))
+      .rejects.toThrow('No access token received from server');
+  });
+});
