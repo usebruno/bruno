@@ -4036,20 +4036,30 @@ export const collectionsSlice = createSlice({
 
       if (collection) {
         const item = findItemInCollection(collection, itemUid);
-        if (data.data) {
+        if (!item?.response) {
+          return;
+        }
+        const incomingBuffer = data?.dataBuffer ? Buffer.from(data.dataBuffer) : null;
+        if (data?.data) {
           item.response.data ||= [];
           item.response.data.push({
             type: 'incoming',
             seq,
             message: data.data,
-            messageHexdump: hexdump(data.data),
+            messageHexdump: hexdump(incomingBuffer ?? data.data),
             timestamp: timestamp || Date.now()
           });
         }
-        if (data.dataBuffer) {
-          item.response.dataBuffer = Buffer.concat([Buffer.from(item.response.dataBuffer), Buffer.from(data.dataBuffer)]);
+        if (incomingBuffer) {
+          const existingBuffer = item.response.dataBuffer ? Buffer.from(item.response.dataBuffer) : Buffer.alloc(0);
+          item.response.dataBuffer = Buffer.concat([existingBuffer, incomingBuffer]);
         }
-        item.response.size = data.data?.length + (item.response.size || 0);
+        const incomingSize = incomingBuffer
+          ? incomingBuffer.length
+          : typeof data?.data === 'string'
+            ? Buffer.byteLength(data.data)
+            : 0;
+        item.response.size = incomingSize + (item.response.size || 0);
       }
     },
     addRequestTag: (state, action) => {

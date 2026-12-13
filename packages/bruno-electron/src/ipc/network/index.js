@@ -54,6 +54,7 @@ const { requestExchanges } = require('../../services/request-exchange');
 const { singleRequestEntries } = require('../../services/single-request-entries');
 const { transaction } = require('../../services/sqlite');
 const { notifyRequestExchangesChanged } = require('../sqlite');
+const { attachSseStreamListeners } = require('./sse-framer');
 
 const ERROR_OCCURRED_WHILE_EXECUTING_REQUEST = 'Error occurred while executing the request!';
 
@@ -1481,7 +1482,6 @@ const registerNetworkIpc = (mainWindow) => {
     if (typeof workspaceUid !== 'string' || !workspaceUid) {
       return { error: 'A request needs a workspace' };
     }
-    let seq = 0;
     const collectionUid = collection.uid;
     const envVars = getEnvVars(environment);
     const processEnvVars = getProcessEnvVars(collectionUid);
@@ -1498,33 +1498,18 @@ const registerNetworkIpc = (mainWindow) => {
       const stream = response.stream;
       response.stream = { running: response.status >= 200 && response.status < 300 };
 
-      stream.on('data', (newData) => {
-        // Collect the raw chunk so runRequest can rebuild the full body on stream close.
-        response.sseChunks?.push(newData);
-        seq += 1;
-
-        const parsed = parseDataFromResponse({ data: newData, headers: {} });
-
-        mainWindow.webContents.send('main:http-stream-new-data', {
-          collectionUid,
-          itemUid: item.uid,
-          seq,
-          timestamp: Date.now(),
-          data: parsed
-        });
-      });
-
-      stream.on('close', () => {
-        if (!cancelTokens[response.cancelTokenUid]) return;
-
-        mainWindow.webContents.send('main:http-stream-end', {
-          collectionUid,
-          itemUid: item.uid,
-          seq: seq + 1,
-          timestamp: Date.now()
-        });
-
-        deleteCancelToken(response.cancelTokenUid);
+      attachSseStreamListeners({
+        stream,
+        response,
+        collectionUid,
+        itemUid: item.uid,
+        sendEvent: (channel, payload) => {
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(channel, payload);
+          }
+        },
+        isStreamActive: () => Boolean(cancelTokens[response.cancelTokenUid]),
+        onStreamEnd: () => deleteCancelToken(response.cancelTokenUid)
       });
     }
     return response;

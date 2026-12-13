@@ -7,6 +7,7 @@ const {
   setCollectionVars,
   updateFile,
   wsResponseReceived,
+  streamDataReceived,
   toggleSidebarSelection,
   setSidebarSelection,
   clearSidebarSelection,
@@ -292,5 +293,92 @@ describe('updateVar — dataType is only changed when the caller says so', () =>
     const vars = reqVarsAfter({ uid: 'v1', name: 'count', value: 'true', enabled: true, dataType: 'boolean' });
 
     expect(vars[0]).toMatchObject({ value: 'true', dataType: 'boolean' });
+  });
+});
+
+describe('streamDataReceived', () => {
+  const makeStreamItem = () => ({
+    uid: 'item1',
+    type: 'http-request',
+    response: {
+      status: 200,
+      stream: { running: true },
+      data: '',
+      dataBuffer: '',
+      size: 0
+    }
+  });
+
+  it('tracks byte size accurately for multi-byte UTF-8 events and buffer-only updates', () => {
+    let state = makeStateWith(makeStreamItem());
+    const skippedBuf = Buffer.from('\n\n', 'utf8');
+    const eventText = 'data: 🚀\n\n';
+    const eventBuf = Buffer.from(eventText, 'utf8');
+
+    // Simulate JSON round-trip over Electron IPC (`Buffer` -> `{ type: 'Buffer', data: [...] }`)
+    state = reducer(
+      state,
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 0,
+        timestamp: 1000,
+        data: { data: null, dataBuffer: JSON.parse(JSON.stringify(skippedBuf)) }
+      })
+    );
+
+    expect(state.collections[0].items[0].response.data).toBe('');
+    expect(state.collections[0].items[0].response.size).toBe(skippedBuf.length);
+
+    state = reducer(
+      state,
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 1,
+        timestamp: 2000,
+        data: { data: eventText, dataBuffer: JSON.parse(JSON.stringify(eventBuf)) }
+      })
+    );
+
+    const response = state.collections[0].items[0].response;
+    expect(response.data).toHaveLength(1);
+    expect(response.data[0].message).toBe(eventText);
+    expect(response.size).toBe(skippedBuf.length + eventBuf.length);
+    expect(Buffer.from(response.dataBuffer).toString('utf8')).toBe('\n\ndata: 🚀\n\n');
+  });
+
+  it('computes byte size without NaN when data.data is a parsed JSON object', () => {
+    const jsonBuf = Buffer.from('{"ok":true}\n\n', 'utf8');
+    const next = reducer(
+      makeStateWith(makeStreamItem()),
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 1,
+        timestamp: 1000,
+        data: { data: { ok: true }, dataBuffer: jsonBuf }
+      })
+    );
+
+    const response = next.collections[0].items[0].response;
+    expect(response.size).toBe(jsonBuf.length);
+    expect(response.data).toHaveLength(1);
+  });
+
+  it('ignores streamDataReceived safely when item has no active response', () => {
+    const item = { uid: 'item1', type: 'http-request', response: null };
+    const next = reducer(
+      makeStateWith(item),
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 1,
+        timestamp: 1000,
+        data: { data: 'data: hi\n\n', dataBuffer: Buffer.from('data: hi\n\n') }
+      })
+    );
+
+    expect(next.collections[0].items[0].response).toBeNull();
   });
 });
