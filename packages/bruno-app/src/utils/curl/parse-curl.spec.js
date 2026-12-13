@@ -562,6 +562,61 @@ describe('parseCurlCommand', () => {
     });
   });
 
+  describe('URLs with Bruno variables', () => {
+    it('should keep a variable host as written', () => {
+      const result = parseCurlCommand(`
+        curl 'http://{{host}}/test'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'http://{{host}}/test',
+        urlWithoutQuery: 'http://{{host}}/test'
+      });
+    });
+
+    it('should keep variables in the path as written', () => {
+      const result = parseCurlCommand(`
+        curl 'https://api.example.com/users/{{userId}}'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'https://api.example.com/users/{{userId}}',
+        urlWithoutQuery: 'https://api.example.com/users/{{userId}}'
+      });
+    });
+
+    it('should keep a variable port and extract query parameters', () => {
+      const result = parseCurlCommand(`
+        curl 'https://localhost:{{port}}/users?page=1&limit={{limit}}'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [
+          { name: 'page', value: '1' },
+          { name: 'limit', value: '{{limit}}' }
+        ],
+        url: 'https://localhost:{{port}}/users?page=1&limit={{limit}}',
+        urlWithoutQuery: 'https://localhost:{{port}}/users'
+      });
+    });
+
+    it('should append -G data to a variable host as query parameters', () => {
+      const result = parseCurlCommand(`
+        curl -G 'http://{{host}}/search' -d 'q=bruno'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'q', value: 'bruno' }],
+        url: 'http://{{host}}/search?q=bruno',
+        urlWithoutQuery: 'http://{{host}}/search'
+      });
+    });
+  });
+
   describe('handling URLs without protocols', () => {
     it('should parse URL without protocol and default to https', () => {
       const result = parseCurlCommand(`
