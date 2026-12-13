@@ -109,4 +109,28 @@ test.describe('Sidebar response-example expansion', () => {
       await closeElectronApp(app);
     }
   });
+
+  test('request names align whether or not the request has examples', async ({ launchElectronApp, createTmpDir }) => {
+    const collectionDir = path.join(await createTmpDir('example-alignment'), COLLECTION_NAME);
+    initBruCollection(collectionDir, COLLECTION_NAME);
+    writeBruRequest(collectionDir, 'req-ex', { seq: 1, examples: ['ex-one'] });
+    writeBruRequest(collectionDir, 'req-plain', { seq: 2 });
+
+    const app = await launchElectronApp({
+      initUserDataPath: path.join(__dirname, 'init-user-data'),
+      templateVars: { collectionPath: collectionDir.split(path.sep).join('/') }
+    });
+    const page = await waitForReadyPage(app);
+    const locators = buildCommonLocators(page);
+    const nameLeft = (name: string) => locators.sidebar.itemByName(name).evaluate((element) => element.getBoundingClientRect().left);
+
+    try {
+      await locators.sidebar.collectionChevron(COLLECTION_NAME).click();
+      await expect(locators.sidebar.item('req-plain')).toBeVisible({ timeout: 15000 });
+
+      expect(await nameLeft('req-plain')).toBe(await nameLeft('req-ex'));
+    } finally {
+      await closeElectronApp(app);
+    }
+  });
 });
