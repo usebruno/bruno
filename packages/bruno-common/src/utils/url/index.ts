@@ -109,7 +109,9 @@ function parseQueryParams(query: string, { decode = false, stripFragment = true 
   try {
     const pairs: string[] = [];
     let start = 0;
-    for (const match of query.matchAll(/\{\{[^{}]+\}\}|[&#]/g)) {
+    const delimiters = /\{\{[^{}]+\}\}|[&#]/g;
+    let match: RegExpExecArray | null;
+    while ((match = delimiters.exec(query)) !== null) {
       if (match[0] === '#' && stripFragment) {
         query = query.slice(0, match.index);
         break;
