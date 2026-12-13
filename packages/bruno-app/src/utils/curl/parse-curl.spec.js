@@ -616,6 +616,20 @@ describe('parseCurlCommand', () => {
       });
     });
 
+    it('should keep prompt delimiters in paths and query values', () => {
+      const result = parseCurlCommand("curl 'https://example.com/{{?Ticket#}}/x?id={{?Value#}}#details'");
+
+      expect(result.urlWithoutQuery).toBe('https://example.com/{{?Ticket#}}/x');
+      expect(result.queries).toEqual([{ name: 'id', value: '{{?Value#}}' }]);
+    });
+
+    it('should append -G data after a prompt variable and before a fragment', () => {
+      const result = parseCurlCommand("curl -G 'https://example.com/{{?Ticket#}}/x#details' -d 'q=bruno'");
+
+      expect(result.url).toBe('https://example.com/{{?Ticket#}}/x?q=bruno#details');
+      expect(result.queries).toEqual([{ name: 'q', value: 'bruno' }]);
+    });
+
     it('should scan a URL with many unclosed variable braces in linear time', () => {
       const start = performance.now();
       const result = parseCurlCommand(`curl 'http://example.com/${'{'.repeat(65536)}'`);

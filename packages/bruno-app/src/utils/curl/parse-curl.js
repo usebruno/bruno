@@ -349,6 +349,21 @@ const isURLOrFragment = (arg) => {
 const BRUNO_VARIABLE_PATTERN = /\{\{[^{}]+\}\}/;
 const URL_WITH_PROTOCOL_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//;
 
+const findUrlDelimiters = (url) => {
+  let queryIndex = -1;
+  let fragmentIndex = url.length;
+  for (const match of url.matchAll(/\{\{[^{}]+\}\}|[?#]/g)) {
+    if (match[0] === '#') {
+      fragmentIndex = match.index;
+      break;
+    }
+    if (match[0] === '?' && queryIndex < 0) {
+      queryIndex = match.index;
+    }
+  }
+  return { queryIndex, fragmentIndex };
+};
+
 /**
  * Check if argument looks like a URL
  */
@@ -439,11 +454,11 @@ const getUrlString = (url) => {
 const parseUrl = (url) => {
   if (BRUNO_VARIABLE_PATTERN.test(url)) {
     // url.parse would percent-encode the variables, so keep the URL as written and resolve them when the request is sent
-    const queryIndex = url.indexOf('?');
+    const { queryIndex, fragmentIndex } = findUrlDelimiters(url);
     return {
       url,
       urlWithoutQuery: queryIndex < 0 ? url : url.slice(0, queryIndex),
-      queries: queryIndex < 0 ? [] : parseQueryParams(url.slice(queryIndex + 1), { decode: false })
+      queries: queryIndex < 0 ? [] : parseQueryParams(url.slice(queryIndex + 1, fragmentIndex), { stripFragment: false })
     };
   }
 
@@ -471,16 +486,10 @@ const parseUrl = (url) => {
  * Used when -G or --get flag is present to move data from body to URL
  */
 const convertDataToQueryString = (request) => {
-  let url = request.url;
-
-  if (url.indexOf('?') < 0) {
-    url += '?';
-  } else if (!url.endsWith('&')) {
-    url += '&';
-  }
-
-  // append data to url as query string
-  url += request.data;
+  const { queryIndex, fragmentIndex } = findUrlDelimiters(request.url);
+  const urlBeforeFragment = request.url.slice(0, fragmentIndex);
+  const separator = queryIndex < 0 ? '?' : urlBeforeFragment.endsWith('&') ? '' : '&';
+  const url = urlBeforeFragment + separator + request.data + request.url.slice(fragmentIndex);
 
   const { url: formattedUrl, queries } = parseUrl(url);
 
