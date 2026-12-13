@@ -111,4 +111,31 @@ describe('mount denylist', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test('walkAsync applies every kind of ignore pattern as walk does', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { walk, walkAsync } = require('./mount');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-deny-'));
+
+    try {
+      for (const dir of ['.dot/inner', 'a/skip', 'a/b', 'deep/er']) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      // `**/.DS_Store` does not reach into a dot folder, so .dot/.DS_Store is listed
+      for (const file of ['.DS_Store', 'a/.DS_Store', '.dot/.DS_Store', '.dot/inner/r.bru', 'a/Thumbs.db', 'a/thumbs.db',
+        'a/skip/r.bru', 'a/b/r.yml', 'a/b/r.bru', 'deep/er/r.bru', 'keep me.bru']) {
+        fs.writeFileSync(path.join(root, file), file);
+      }
+
+      for (const patterns of [[], ['skip'], ['a/skip/'], ['**/skip'], ['*.bru'], ['**/*.yml'], ['deep/**'], ['**/keep me.bru'], ['**/.dot']]) {
+        const denylist = resolveDenylist(patterns);
+        expect(await walkAsync(root, denylist)).toEqual(walk(root, denylist));
+      }
+      expect((await walkAsync(root, resolveDenylist([]))).map((f) => f.relativePath)).toContain(path.join('.dot', '.DS_Store'));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
