@@ -537,4 +537,34 @@ describe('OAuth2 Helper - Token Source', () => {
     await expect(getOAuth2Token({ ...config, tokenSource: 'access_token' }, createMockTokenStore(), ''))
       .rejects.toThrow('No access token received from server');
   });
+
+  test.each([
+    ['expired', Math.floor(Date.now() / 1000) - 60, true],
+    ['valid', Math.floor(Date.now() / 1000) + 3600, false],
+    ['missing exp', undefined, true]
+  ])('handles a stored ID token with %s expiry and no expires_in', async (_label, exp, refetch) => {
+    const stored = `header.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.signature`;
+    const { adapter, getCapturedConfig } = createMockAdapter({ id_token: 'new-id-token' });
+    axios.defaults.adapter = adapter;
+    const tokenStore = createMockTokenStore();
+    await tokenStore.saveCredential({
+      url: 'https://auth.example.com/token', credentialsId: 'default', credentials: { id_token: stored }
+    });
+
+    const token = await getOAuth2Token({ ...config, tokenSource: 'id_token' }, tokenStore, '');
+    expect(token).toBe(refetch ? 'new-id-token' : stored);
+    expect(Boolean(getCapturedConfig())).toBe(refetch);
+  });
+
+  test('refetches an expired ID token even when expires_in has not elapsed', async () => {
+    const stored = `header.${Buffer.from(JSON.stringify({ exp: 1 })).toString('base64url')}.signature`;
+    const { adapter } = createMockAdapter({ id_token: 'new-id-token' });
+    axios.defaults.adapter = adapter;
+    const tokenStore = createMockTokenStore();
+    await tokenStore.saveCredential({
+      url: 'https://auth.example.com/token', credentialsId: 'default',
+      credentials: { id_token: stored, expires_in: 3600, created_at: Date.now() }
+    });
+    expect(await getOAuth2Token({ ...config, tokenSource: 'id_token' }, tokenStore, '')).toBe('new-id-token');
+  });
 });

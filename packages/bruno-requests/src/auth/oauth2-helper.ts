@@ -308,11 +308,24 @@ const isTokenExpired = (credentials: any, tokenSource: TokenSource): boolean => 
   if (!credentials?.[tokenSource]) {
     return true;
   }
-  if (!credentials?.expires_in || !credentials.created_at) {
+  if (tokenSource === 'id_token') {
+    try {
+      const payload = JSON.parse(Buffer.from(credentials.id_token.split('.')[1], 'base64url').toString());
+      if (typeof payload.exp === 'number') {
+        if (Date.now() >= payload.exp * 1000) return true;
+        if (credentials.expires_in == null || !credentials.created_at) return false;
+      } else if (credentials.expires_in == null || !credentials.created_at) {
+        return true;
+      }
+    } catch {
+      if (credentials.expires_in == null || !credentials.created_at) return true;
+    }
+  }
+  if (credentials.expires_in == null || !credentials.created_at) {
     return false; // No expiration info, assume valid
   }
   const expiryTime = credentials.created_at + credentials.expires_in * 1000;
-  return Date.now() > expiryTime;
+  return Date.now() >= expiryTime;
 };
 
 /**
