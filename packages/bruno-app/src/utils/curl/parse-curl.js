@@ -349,7 +349,7 @@ const isURLOrFragment = (arg) => {
 const BRUNO_VARIABLE_PATTERN = /\{\{[^{}]+\}\}/;
 const URL_WITH_PROTOCOL_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//;
 
-const findUrlDelimiters = (url) => {
+export const findUrlDelimiters = (url) => {
   let queryIndex = -1;
   let fragmentIndex = url.length;
   for (const match of url.matchAll(/\{\{[^{}]+\}\}|[?#]/g)) {

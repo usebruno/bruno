@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import parseCurlCommand from './parse-curl';
+import parseCurlCommand, { findUrlDelimiters } from './parse-curl';
 import * as querystring from 'query-string';
 import * as jsesc from 'jsesc';
 import { buildQueryString } from '@usebruno/common/utils';
@@ -164,7 +164,9 @@ const curlToJson = (curlCommand) => {
   }
 
   if (request.queries) {
-    requestJson.url = requestJson.url + '?' + buildQueryString(request.queries, { encode: false });
+    const { queryIndex, fragmentIndex } = findUrlDelimiters(request.url);
+    const query = buildQueryString(request.queries, { encode: false });
+    requestJson.url = request.url.slice(0, queryIndex) + '?' + query + request.url.slice(fragmentIndex);
   }
 
   if (request.multipartUploads) {

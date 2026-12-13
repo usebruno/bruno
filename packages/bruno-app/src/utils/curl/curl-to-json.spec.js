@@ -3,6 +3,11 @@ const { describe, it, expect } = require('@jest/globals');
 import curlToJson from './curl-to-json';
 
 describe('curlToJson', () => {
+  it.each(['https://{{host}}', 'https://example.com'])('keeps the query before the fragment for %s', (origin) => {
+    const result = curlToJson(`curl -G '${origin}/x#details' -d 'q=bruno'`);
+    expect(result.url).toBe(`${origin}/x?q=bruno#details`);
+  });
+
   it('should return a parse a simple curl command', () => {
     const curlCommand = 'curl https://www.usebruno.com';
     const result = curlToJson(curlCommand);
