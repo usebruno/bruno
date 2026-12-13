@@ -202,8 +202,8 @@ const getOAuth2TokenUsingAuthorizationCode = async ({ request, collectionUid, fo
             if (refreshedCredentialsData.credentials?.[oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token']) {
               return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
             }
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (!autoFetchToken) return { collectionUid, url, credentials: storedCredentials, credentialsId };
+            clearOauth2Credentials({ collectionUid, url, credentialsId });
           } catch (error) {
             // Refresh failed
             clearOauth2Credentials({ collectionUid, url, credentialsId });
@@ -420,8 +420,8 @@ const getOAuth2TokenUsingClientCredentials = async ({ request, collectionUid, fo
             if (refreshedCredentialsData.credentials?.[oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token']) {
               return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
             }
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (!autoFetchToken) return { collectionUid, url, credentials: storedCredentials, credentialsId };
+            clearOauth2Credentials({ collectionUid, url, credentialsId });
           } catch (error) {
             clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (autoFetchToken) {
@@ -567,8 +567,8 @@ const getOAuth2TokenUsingPasswordCredentials = async ({ request, collectionUid, 
             if (refreshedCredentialsData.credentials?.[oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token']) {
               return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
             }
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (!autoFetchToken) return { collectionUid, url, credentials: storedCredentials, credentialsId };
+            clearOauth2Credentials({ collectionUid, url, credentialsId });
           } catch (error) {
             clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (autoFetchToken) {
@@ -689,9 +689,12 @@ const refreshOauth2Token = async ({ requestCopy, collectionUid, certsAndProxyCon
         clearOauth2Credentials({ collectionUid, url, credentialsId });
         return { collectionUid, url, credentials: null, credentialsId, debugInfo };
       }
-      if (credentials[oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token']) {
-        persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
+      const selectedToken = oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token';
+      if (!credentials[selectedToken]) {
+        return { collectionUid, url, credentials: null, credentialsId, debugInfo,
+          error: `The refresh response did not include the selected ${selectedToken === 'id_token' ? 'ID token' : 'access token'}.` };
       }
+      persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
       return { collectionUid, url, credentials, credentialsId, debugInfo };
     } catch (error) {
       clearOauth2Credentials({ collectionUid, url, credentialsId });
