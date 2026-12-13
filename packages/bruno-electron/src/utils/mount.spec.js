@@ -82,4 +82,33 @@ describe('mount denylist', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test('walkAsync returns what walk returns, in the same order', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { walk, walkAsync } = require('./mount');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-'));
+
+    try {
+      for (const dir of ['a/b/c', 'a/d', 'e', 'hidden/x', 'node_modules/pkg', 'environments']) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      for (const file of ['bruno.json', 'a/one.bru', 'a/b/two.bru', 'a/b/c/three.bru', 'a/d/four.yml', 'e/five.bru',
+        'hidden/x/six.bru', 'node_modules/pkg/seven.bru', 'environments/dev.bru', 'a/.DS_Store']) {
+        fs.writeFileSync(path.join(root, file), file);
+      }
+      try {
+        // a link back to an ancestor must not be walked twice
+        fs.symlinkSync(path.join(root, 'a'), path.join(root, 'a', 'b', 'loop'), 'junction');
+      } catch (_) {}
+
+      const denylist = resolveDenylist(['hidden']);
+      const expected = walk(root, denylist);
+      expect(expected.length).toBeGreaterThan(0);
+      expect(await walkAsync(root, denylist)).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

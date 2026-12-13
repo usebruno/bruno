@@ -91,6 +91,54 @@ const walk = (root, denylist) => {
   return out;
 };
 
+// Same result and order as walk, without blocking the main process: every directory is read
+// through fs.promises, and sibling directories are read at the same time instead of one after another.
+const walkAsync = async (root, denylist) => {
+  const visited = new Set();
+  const visit = async (absDir, relDir) => {
+    let canonicalDir;
+    try {
+      canonicalDir = await fs.promises.realpath(absDir);
+    } catch (err) {
+      return [];
+    }
+    if (visited.has(canonicalDir)) return [];
+    visited.add(canonicalDir);
+
+    const entries = await fs.promises.readdir(absDir, { withFileTypes: true });
+
+    const children = await Promise.all(entries.map(async (entry) => {
+      const childAbs = path.join(absDir, entry.name);
+      const childRel = relDir ? path.join(relDir, entry.name) : entry.name;
+
+      let isDir = entry.isDirectory();
+      let isFile = entry.isFile();
+
+      if (entry.isSymbolicLink()) {
+        try {
+          const stat = await fs.promises.stat(childAbs);
+          isDir = stat.isDirectory();
+          isFile = stat.isFile();
+        } catch (err) {
+          return [];
+        }
+      }
+
+      if (isDir) {
+        if (DENY_DIRS.has(entry.name)) return [];
+        if (matchesPlainPrefix(posixifyPath(childRel), denylist)) return [];
+        return visit(childAbs, childRel);
+      }
+      if (isFile && !isDenied(posixifyPath(childRel), denylist)) {
+        return [{ relativePath: childRel, absolutePath: childAbs }];
+      }
+      return [];
+    }));
+    return children.flat();
+  };
+  return visit(root, '');
+};
+
 const COLLECTION_ROOT_BASENAMES = new Set(['collection.bru', 'collection.yml', 'collection.yaml', 'opencollection.yml']);
 const FOLDER_ROOT_BASENAMES = new Set(['folder.bru', 'folder.yml', 'folder.yaml']);
 const BRUNO_CONFIG_BASENAME = 'bruno.json';
@@ -138,5 +186,6 @@ module.exports = {
   resolveDenylist,
   isDenied,
   walk,
+  walkAsync,
   defaultClassify
 };
