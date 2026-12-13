@@ -9,7 +9,7 @@ const {
   relativePathWithin,
   resolveDenylist,
   isDenied,
-  walk
+  walkAsync
 } = require('../../utils/mount');
 
 const isMissingDirectory = async (directoryPath) => {
@@ -41,7 +41,7 @@ class FileIndex {
     const removed = [];
     const seen = new Set();
 
-    const files = walk(root, denylist);
+    const files = await walkAsync(root, denylist);
     const results = await Promise.all(files.map(async ({ relativePath, absolutePath }) => {
       const stat = await fs.promises.stat(absolutePath, { bigint: true });
       const mtime = stat.mtimeNs;
