@@ -3,6 +3,15 @@ const { hasExecutableTestInScript } = require('../../src/utils/request');
 const { parseListOption, pluralizeWord, stripRequestItems, parseDataFromResponse } = require('../../src/utils/common');
 
 describe('parseDataFromResponse', () => {
+  it('parses JSON strings without decoding the text a second time', () => {
+    const response = {
+      headers: { 'content-type': 'application/json; charset="iso-8859-1"' },
+      data: '{"name":"café"}'
+    };
+
+    expect(parseDataFromResponse(response).data).toEqual({ name: 'café' });
+  });
+
   it.each([
     'text/plain; charset=iso-8859-1',
     'text/plain; charset="iso-8859-1"',

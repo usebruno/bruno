@@ -19,24 +19,21 @@ const rpad = (str, width) => {
 
 const parseDataFromResponse = (response, disableParsingResponseJson = false) => {
   // Keep response decoding in sync with bruno-electron/src/utils/common.js.
-  const contentType = response.headers['content-type'];
-  let charsetValue;
-  if (contentType) {
-    try {
-      charsetValue = new MIMEType(contentType).params.get('charset');
-    } catch {
-      // Fall back to UTF-8 for a malformed Content-Type.
+  const dataBuffer = Buffer.from(response.data);
+  let data = response.data;
+  if (typeof data !== 'string') {
+    const contentType = response.headers['content-type'];
+    let charset;
+    if (contentType) {
+      try {
+        charset = new MIMEType(contentType).params.get('charset');
+      } catch {
+        // Fall back to UTF-8 for a malformed Content-Type.
+      }
     }
+    data = iconv.decode(dataBuffer, iconv.encodingExists(charset) ? charset : 'utf-8');
   }
 
-  const dataBuffer = Buffer.from(response.data);
-  // Overwrite the original data for backwards compatibility
-  let data;
-  if (iconv.encodingExists(charsetValue)) {
-    data = iconv.decode(dataBuffer, charsetValue);
-  } else {
-    data = iconv.decode(dataBuffer, 'utf-8');
-  }
   // Try to parse response to JSON, this can quietly fail
   try {
     // Filter out ZWNBSP character

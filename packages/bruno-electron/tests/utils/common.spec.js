@@ -2,6 +2,15 @@ const { flattenDataForDotNotation, parseDataFromRequest, parseDataFromResponse }
 const FormData = require('form-data');
 
 describe('parseDataFromResponse', () => {
+  test('parses JSON strings without decoding the text a second time', () => {
+    const response = {
+      headers: { 'content-type': 'application/json; charset="iso-8859-1"' },
+      data: '{"name":"café"}'
+    };
+
+    expect(parseDataFromResponse(response).data).toEqual({ name: 'café' });
+  });
+
   test.each([
     'text/plain; charset=iso-8859-1',
     'text/plain; charset="iso-8859-1"',
@@ -108,6 +117,18 @@ describe('utils: flattenDataForDotNotation', () => {
 });
 
 describe('utils: parseDataFromRequest', () => {
+  test.each(['iso-8859-1', '"iso-8859-1"'])('preserves request text with charset=%s', (charset) => {
+    const request = {
+      headers: { 'content-type': `text/plain; charset=${charset}` },
+      data: 'café'
+    };
+
+    const { data, dataBuffer } = parseDataFromRequest(request);
+
+    expect(data).toBe(request.data);
+    expect(dataBuffer).toEqual(Buffer.from(request.data));
+  });
+
   test('should format multipart FormData', () => {
     const formData = new FormData();
     formData._boundary = 'boundary123';
