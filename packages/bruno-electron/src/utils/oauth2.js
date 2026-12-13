@@ -7,6 +7,7 @@ const { makeAxiosInstance } = require('../ipc/network/axios-instance');
 const { safeParseJSON, safeStringifyJSON } = require('./common');
 const { preferencesUtil } = require('../store/preferences');
 const qs = require('qs');
+const { isOAuth2TokenExpired } = require('@usebruno/requests');
 
 const BRUNO_OAUTH2_CALLBACK_URL = 'https://oauth.usebruno.com/callback';
 
@@ -36,17 +37,6 @@ const getStoredOauth2Credentials = ({ collectionUid, url, credentialsId }) => {
   } catch (error) {
     return null;
   }
-};
-
-const isTokenExpired = (credentials) => {
-  if (!credentials?.access_token) {
-    return true;
-  }
-  if (!credentials?.expires_in || !credentials.created_at) {
-    return false;
-  }
-  const expiryTime = credentials.created_at + credentials.expires_in * 1000;
-  return Date.now() > expiryTime;
 };
 
 const safeParseJSONBuffer = (data) => {
@@ -200,7 +190,7 @@ const getOAuth2TokenUsingAuthorizationCode = async ({ request, collectionUid, fo
 
     if (storedCredentials) {
       // Token exists
-      if (!isTokenExpired(storedCredentials)) {
+      if (!isOAuth2TokenExpired(storedCredentials, oAuth.tokenSource)) {
         // Token is valid, use it
         return { collectionUid, url, credentials: storedCredentials, credentialsId };
       } else {
@@ -414,7 +404,7 @@ const getOAuth2TokenUsingClientCredentials = async ({ request, collectionUid, fo
 
     if (storedCredentials) {
       // Token exists
-      if (!isTokenExpired(storedCredentials)) {
+      if (!isOAuth2TokenExpired(storedCredentials, oAuth.tokenSource)) {
         // Token is valid, use it
         return { collectionUid, url, credentials: storedCredentials, credentialsId };
       } else {
@@ -557,7 +547,7 @@ const getOAuth2TokenUsingPasswordCredentials = async ({ request, collectionUid, 
 
     if (storedCredentials) {
       // Token exists
-      if (!isTokenExpired(storedCredentials)) {
+      if (!isOAuth2TokenExpired(storedCredentials, oAuth.tokenSource)) {
         // Token is valid, use it
         return { collectionUid, url, credentials: storedCredentials, credentialsId };
       } else {
@@ -802,7 +792,7 @@ const getOAuth2TokenUsingImplicitGrant = async ({ request, collectionUid, forceF
 
       if (storedCredentials) {
         // Token exists
-        if (!isTokenExpired(storedCredentials)) {
+        if (!isOAuth2TokenExpired(storedCredentials, oauth2.tokenSource)) {
           // Token is valid, use it
           return {
             collectionUid,

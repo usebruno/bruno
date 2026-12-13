@@ -1,6 +1,7 @@
 export {
   addDigestInterceptor,
   getOAuth2Token,
+  isOAuth2TokenExpired,
   createOAuth1Authorizer,
   computeBodyHash,
   applyOAuth1ToRequest,

@@ -304,7 +304,7 @@ const fetchTokenPassword = async (oauth2Config: OAuth2Config, axiosInstance?: Ax
 /**
  * Check if a token is expired
  */
-const isTokenExpired = (credentials: any, tokenSource: TokenSource): boolean => {
+export const isOAuth2TokenExpired = (credentials: any, tokenSource: TokenSource = 'access_token'): boolean => {
   if (!credentials?.[tokenSource]) {
     return true;
   }
@@ -361,7 +361,7 @@ export const getOAuth2Token = async (oauth2Config: OAuth2Config, tokenStore: Tok
 
   if (existingToken) {
     // Check if token is expired
-    if (!isTokenExpired(existingToken, tokenSource)) {
+    if (!isOAuth2TokenExpired(existingToken, tokenSource)) {
       // Token is valid, use it
       return existingToken[tokenSource];
     } else {
