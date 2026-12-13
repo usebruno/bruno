@@ -199,7 +199,11 @@ const getOAuth2TokenUsingAuthorizationCode = async ({ request, collectionUid, fo
           // Try to refresh token
           try {
             const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            if (refreshedCredentialsData.credentials?.[oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token']) {
+              return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            }
+            clearOauth2Credentials({ collectionUid, url, credentialsId });
+            if (!autoFetchToken) return { collectionUid, url, credentials: storedCredentials, credentialsId };
           } catch (error) {
             // Refresh failed
             clearOauth2Credentials({ collectionUid, url, credentialsId });
@@ -413,7 +417,11 @@ const getOAuth2TokenUsingClientCredentials = async ({ request, collectionUid, fo
           // Try to refresh token
           try {
             const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            if (refreshedCredentialsData.credentials?.[oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token']) {
+              return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            }
+            clearOauth2Credentials({ collectionUid, url, credentialsId });
+            if (!autoFetchToken) return { collectionUid, url, credentials: storedCredentials, credentialsId };
           } catch (error) {
             clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (autoFetchToken) {
@@ -556,7 +564,11 @@ const getOAuth2TokenUsingPasswordCredentials = async ({ request, collectionUid, 
           // Try to refresh token
           try {
             const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            if (refreshedCredentialsData.credentials?.[oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token']) {
+              return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            }
+            clearOauth2Credentials({ collectionUid, url, credentialsId });
+            if (!autoFetchToken) return { collectionUid, url, credentials: storedCredentials, credentialsId };
           } catch (error) {
             clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (autoFetchToken) {
@@ -677,7 +689,9 @@ const refreshOauth2Token = async ({ requestCopy, collectionUid, certsAndProxyCon
         clearOauth2Credentials({ collectionUid, url, credentialsId });
         return { collectionUid, url, credentials: null, credentialsId, debugInfo };
       }
-      credentials && persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
+      if (credentials[oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token']) {
+        persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
+      }
       return { collectionUid, url, credentials, credentialsId, debugInfo };
     } catch (error) {
       clearOauth2Credentials({ collectionUid, url, credentialsId });
@@ -792,7 +806,7 @@ const getOAuth2TokenUsingImplicitGrant = async ({ request, collectionUid, forceF
 
       if (storedCredentials) {
         // Token exists
-        if (!isOAuth2TokenExpired(storedCredentials, oauth2.tokenSource)) {
+        if (!isOAuth2TokenExpired(storedCredentials, 'access_token')) {
           // Token is valid, use it
           return {
             collectionUid,

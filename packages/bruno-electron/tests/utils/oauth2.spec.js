@@ -1,6 +1,6 @@
 jest.mock('../../src/ipc/network/authorize-user-in-window', () => ({}));
 jest.mock('../../src/ipc/network/authorize-user-in-system-browser', () => ({}));
-jest.mock('../../src/store/preferences', () => ({}));
+jest.mock('../../src/store/preferences', () => ({ preferencesUtil: { shouldUseSystemBrowser: jest.fn(() => false) } }));
 jest.mock('../../src/ipc/network/axios-instance', () => ({
   makeAxiosInstance: jest.fn()
 }));
@@ -12,7 +12,16 @@ jest.mock('../../src/store/oauth2', () => jest.fn(function () {
 
 const { makeAxiosInstance } = require('../../src/ipc/network/axios-instance');
 const Oauth2Store = require('../../src/store/oauth2');
-const { getOAuth2TokenUsingPasswordCredentials } = require('../../src/utils/oauth2');
+const { getOAuth2TokenUsingPasswordCredentials, getOAuth2TokenUsingImplicitGrant } = require('../../src/utils/oauth2');
+
+test('does not reopen implicit authorization for an existing unsupported ID token selection', async () => {
+  const stored = { access_token: 'stored-access', expires_in: 3600, created_at: Date.now() };
+  Oauth2Store.mock.instances[0].getCredentialsForCollection.mockReturnValue(stored);
+  const result = await getOAuth2TokenUsingImplicitGrant({ collectionUid: 'collection', request: { oauth2: {
+    authorizationUrl: 'https://example.com/authorize', clientId: 'client', tokenSource: 'id_token', autoFetchToken: true
+  } } });
+  expect(result.credentials).toEqual(stored);
+});
 
 test.each([
   ['expired', -60, true],
@@ -46,4 +55,26 @@ test.each([
 
   expect(result.credentials.id_token).toBe(shouldRefetch ? 'new-id-token' : idToken);
   expect(fetchToken).toHaveBeenCalledTimes(shouldRefetch ? 1 : 0);
+});
+
+test.each([
+  ['missing', { access_token: 'refreshed-access' }, 2, 'new-id-token'],
+  ['present', { access_token: 'refreshed-access', id_token: 'refreshed-id' }, 1, 'refreshed-id']
+])('handles a refresh response with %s selected token', async (_case, refreshResponse, calls, expected) => {
+  const exp = Math.floor(Date.now() / 1000) - 60;
+  const idToken = `header.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.signature`;
+  Oauth2Store.mock.instances[0].getCredentialsForCollection.mockReturnValue({
+    access_token: 'stored-access', id_token: idToken, refresh_token: 'refresh'
+  });
+  const fetchToken = jest.fn()
+    .mockResolvedValueOnce({ data: refreshResponse })
+    .mockResolvedValueOnce({ data: { access_token: 'new-access', id_token: 'new-id-token' } });
+  makeAxiosInstance.mockReturnValue(fetchToken);
+  const result = await getOAuth2TokenUsingPasswordCredentials({
+    collectionUid: 'collection', certsAndProxyConfigForTokenUrl: {}, certsAndProxyConfigForRefreshUrl: {},
+    request: { oauth2: { accessTokenUrl: 'https://example.com/token', username: 'user', password: 'password',
+      clientId: 'client', tokenSource: 'id_token', autoFetchToken: true, autoRefreshToken: true } }
+  });
+  expect(result.credentials.id_token).toBe(expected);
+  expect(fetchToken).toHaveBeenCalledTimes(calls);
 });
