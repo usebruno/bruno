@@ -107,8 +107,19 @@ function parseQueryParams(query: string, { decode = false, stripFragment = true 
   }
 
   try {
-    const queryString = stripFragment ? query.split('#')[0] : query;
-    const pairs = queryString.split('&');
+    const pairs: string[] = [];
+    let start = 0;
+    for (const match of query.matchAll(/\{\{[^{}]+\}\}|[&#]/g)) {
+      if (match[0] === '#' && stripFragment) {
+        query = query.slice(0, match.index);
+        break;
+      }
+      if (match[0] === '&') {
+        pairs.push(query.slice(start, match.index));
+        start = match.index + 1;
+      }
+    }
+    pairs.push(query.slice(start));
 
     const params = pairs.map((pair) => {
       const [name, ...valueParts] = pair.split('=');

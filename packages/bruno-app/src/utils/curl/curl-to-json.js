@@ -164,10 +164,10 @@ const curlToJson = (curlCommand) => {
     requestJson.headers = headers;
   }
 
-  if (request.queries) {
-    const { queryIndex, fragmentIndex } = findUrlDelimiters(request.url);
-    const query = buildQueryString(request.queries, { encode: false });
-    requestJson.url = request.url.slice(0, queryIndex) + '?' + query + request.url.slice(fragmentIndex);
+  const { queryIndex, fragmentIndex } = findUrlDelimiters(request.url);
+  if (queryIndex >= 0) {
+    const query = request.queries ? buildQueryString(request.queries, { encode: false }) : '';
+    requestJson.url = request.url.slice(0, queryIndex) + (query ? '?' + query : '') + request.url.slice(fragmentIndex);
   }
 
   if (request.multipartUploads) {

@@ -55,7 +55,8 @@ export const parsePathParams = (url) => {
     uri = new URL(uri);
     paths = uri.pathname.split('/');
   } catch (e) {
-    paths = uri.split('/');
+    const { queryIndex, fragmentIndex } = findUrlDelimiters(uri);
+    paths = uri.slice(0, queryIndex < 0 ? fragmentIndex : queryIndex).split('/');
   }
 
   // Enhanced: also match :param inside parentheses and/or quotes
@@ -100,7 +101,7 @@ export const splitOnFirst = (str, char) => {
   }
 
   // Mask {{ }} template variables so their contents don't interfere with the search
-  const masked = str.replace(/\{\{.*?\}\}/g, (match) => '_'.repeat(match.length));
+  const masked = str.replace(/\{\{[^{}]+\}\}/g, (match) => '_'.repeat(match.length));
   const index = masked.indexOf(char);
 
   if (index === -1) {

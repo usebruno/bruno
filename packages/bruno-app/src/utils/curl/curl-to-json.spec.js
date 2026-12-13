@@ -3,6 +3,14 @@ const { describe, it, expect } = require('@jest/globals');
 import curlToJson from './curl-to-json';
 
 describe('curlToJson', () => {
+  it('preserves a fragment after an empty query', () => {
+    expect(curlToJson("curl 'https://{{host}}/x?#f'").url).toBe('https://{{host}}/x#f');
+  });
+
+  it('preserves query separators inside a prompt', () => {
+    expect(curlToJson("curl 'https://{{host}}/x?k={{?A&&B}}&x=1'").url).toBe('https://{{host}}/x?k={{?A&&B}}&x=1');
+  });
+
   it.each(['https://{{host}}', 'https://example.com'])('keeps the query before the fragment for %s', (origin) => {
     const result = curlToJson(`curl -G '${origin}/x#details' -d 'q=bruno'`);
     expect(result.url).toBe(`${origin}/x?q=bruno#details`);
