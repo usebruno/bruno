@@ -83,7 +83,7 @@ describe('mount denylist', () => {
     }
   });
 
-  test('walkAsync returns what walk returns, in the same order', async () => {
+  test('walkAsync returns the same files in the same order as walk', async () => {
     const fs = require('node:fs');
     const os = require('node:os');
     const path = require('node:path');
@@ -91,15 +91,33 @@ describe('mount denylist', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-'));
 
     try {
-      for (const dir of ['a/b/c', 'a/d', 'e', 'hidden/x', 'node_modules/pkg', 'environments']) {
-        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      const dirs = [
+        ['a', 'b', 'c'],
+        ['a', 'd'],
+        ['e'],
+        ['hidden', 'x'],
+        ['node_modules', 'pkg'],
+        ['environments']
+      ];
+      for (const segments of dirs) {
+        fs.mkdirSync(path.join(root, ...segments), { recursive: true });
       }
-      for (const file of ['bruno.json', 'a/one.bru', 'a/b/two.bru', 'a/b/c/three.bru', 'a/d/four.yml', 'e/five.bru',
-        'hidden/x/six.bru', 'node_modules/pkg/seven.bru', 'environments/dev.bru', 'a/.DS_Store']) {
-        fs.writeFileSync(path.join(root, file), file);
+      const files = [
+        ['bruno.json'],
+        ['a', 'one.bru'],
+        ['a', 'b', 'two.bru'],
+        ['a', 'b', 'c', 'three.bru'],
+        ['a', 'd', 'four.yml'],
+        ['e', 'five.bru'],
+        ['hidden', 'x', 'six.bru'],
+        ['node_modules', 'pkg', 'seven.bru'],
+        ['environments', 'dev.bru'],
+        ['a', '.DS_Store']
+      ];
+      for (const segments of files) {
+        fs.writeFileSync(path.join(root, ...segments), segments[segments.length - 1]);
       }
       try {
-        // a link back to an ancestor must not be walked twice
         fs.symlinkSync(path.join(root, 'a'), path.join(root, 'a', 'b', 'loop'), 'junction');
       } catch (_) {}
 
@@ -108,11 +126,11 @@ describe('mount denylist', () => {
       expect(expected.length).toBeGreaterThan(0);
       expect(await walkAsync(root, denylist)).toEqual(expected);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
   });
 
-  test('walkAsync applies every kind of ignore pattern as walk does', async () => {
+  test('walkAsync matches walk across denylist pattern types', async () => {
     const fs = require('node:fs');
     const os = require('node:os');
     const path = require('node:path');
@@ -120,22 +138,50 @@ describe('mount denylist', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-deny-'));
 
     try {
-      for (const dir of ['.dot/inner', 'a/skip', 'a/b', 'deep/er']) {
-        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      const dirs = [
+        ['.dot', 'inner'],
+        ['a', 'skip'],
+        ['a', 'b'],
+        ['deep', 'er']
+      ];
+      for (const segments of dirs) {
+        fs.mkdirSync(path.join(root, ...segments), { recursive: true });
       }
-      // `**/.DS_Store` does not reach into a dot folder, so .dot/.DS_Store is listed
-      for (const file of ['.DS_Store', 'a/.DS_Store', '.dot/.DS_Store', '.dot/inner/r.bru', 'a/Thumbs.db', 'a/thumbs.db',
-        'a/skip/r.bru', 'a/b/r.yml', 'a/b/r.bru', 'deep/er/r.bru', 'keep me.bru']) {
-        fs.writeFileSync(path.join(root, file), file);
+      const files = [
+        ['.DS_Store'],
+        ['a', '.DS_Store'],
+        ['.dot', '.DS_Store'],
+        ['.dot', 'inner', 'r.bru'],
+        ['a', 'Thumbs.db'],
+        ['a', 'thumbs.db'],
+        ['a', 'skip', 'r.bru'],
+        ['a', 'b', 'r.yml'],
+        ['a', 'b', 'r.bru'],
+        ['deep', 'er', 'r.bru'],
+        ['keep me.bru']
+      ];
+      for (const segments of files) {
+        fs.writeFileSync(path.join(root, ...segments), segments[segments.length - 1]);
       }
 
-      for (const patterns of [[], ['skip'], ['a/skip/'], ['**/skip'], ['*.bru'], ['**/*.yml'], ['deep/**'], ['**/keep me.bru'], ['**/.dot']]) {
+      const patternSets = [
+        [],
+        ['skip'],
+        ['a/skip/'],
+        ['**/skip'],
+        ['*.bru'],
+        ['**/*.yml'],
+        ['deep/**'],
+        ['**/keep me.bru'],
+        ['**/.dot']
+      ];
+      for (const patterns of patternSets) {
         const denylist = resolveDenylist(patterns);
         expect(await walkAsync(root, denylist)).toEqual(walk(root, denylist));
       }
       expect((await walkAsync(root, resolveDenylist([]))).map((f) => f.relativePath)).toContain(path.join('.dot', '.DS_Store'));
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
   });
 });

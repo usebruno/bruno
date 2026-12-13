@@ -91,11 +91,9 @@ const walk = (root, denylist) => {
   return out;
 };
 
-// `**/<name>` with a plain name: path.matchesGlob matches it when the last segment is exactly <name>
-// and no folder above it starts with a dot (`**` skips dot folders). Anything else stays a real glob.
+// Matches `**/<name>` literals; path.matchesGlob skips dot-prefixed folders for `**`.
 const LITERAL_BASENAME_GLOB = /^\*\*\/(?!\.+$)([\w.\- ]+)$/;
 
-// isDenied and matchesPlainPrefix, with the patterns parsed once per walk instead of once per path.
 const compileDenylist = (patterns) => {
   const folders = [];
   const basenames = new Set();
@@ -130,47 +128,44 @@ const compileDenylist = (patterns) => {
   return { deniesFolder, deniesFile };
 };
 
-// Same result and order as walk, without blocking the main process. Directories are read through
-// fs.promises, all of a folder's subfolders at once. As in Kitten's reader, only the root and symlinks
-// are resolved with realpath: a plain subfolder of a resolved folder is already its own real path.
+const joinChild = (dir, name) => {
+  if (dir === '.') return name;
+  return dir.endsWith(path.sep) ? `${dir}${name}` : `${dir}${path.sep}${name}`;
+};
+
+const followLink = async (linkPath) => {
+  let stat;
+  try {
+    stat = await fs.promises.stat(linkPath);
+  } catch (err) {
+    return null;
+  }
+  if (!stat.isDirectory()) return { isDirectory: false, isFile: stat.isFile() };
+  try {
+    return { isDirectory: true, canonicalDir: await fs.promises.realpath(linkPath) };
+  } catch (err) {
+    return { isDirectory: true, canonicalDir: null };
+  }
+};
+
+// Only root and symlinks need realpath; plain subdirectories inherit their parent's canonical path.
 const walkAsync = async (root, denylist) => {
   const deny = compileDenylist(denylist);
   const visited = new Set();
   const normalizedRoot = path.normalize(root);
-  // path.join(root, name), without normalizing every path
-  const childOf = (dir, name) => {
-    if (dir === '.') return name;
-    return dir.endsWith(path.sep) ? dir + name : dir + path.sep + name;
-  };
-
-  // what a symlink points at, and its real path when that is a folder; null when the link is broken
-  const followLink = async (linkPath) => {
-    let stat;
-    try {
-      stat = await fs.promises.stat(linkPath);
-    } catch (err) {
-      return null;
-    }
-    if (!stat.isDirectory()) return { isDirectory: false, isFile: stat.isFile() };
-    try {
-      return { isDirectory: true, canonicalDir: await fs.promises.realpath(linkPath) };
-    } catch (err) {
-      return { isDirectory: true, canonicalDir: null };
-    }
-  };
 
   const visit = async (absDir, canonicalDir, relDir, relDirPosix, underDotFolder) => {
     if (visited.has(canonicalDir)) return [];
     visited.add(canonicalDir);
 
     const entries = await fs.promises.readdir(absDir, { withFileTypes: true });
-
-    // files in place, subfolders as promises, so the flattened result keeps walk's order
+    // Keep file entries and subfolder promises in entry order for Promise.all().flat().
     const children = [];
+
     for (const entry of entries) {
       const { name } = entry;
-      const childAbs = childOf(absDir, name);
-      const childRel = relDir ? relDir + path.sep + name : name;
+      const childAbs = joinChild(absDir, name);
+      const childRel = relDir ? `${relDir}${path.sep}${name}` : name;
       const childRelPosix = relDirPosix ? `${relDirPosix}/${name}` : name;
 
       if (entry.isSymbolicLink()) {
@@ -189,12 +184,13 @@ const walkAsync = async (root, denylist) => {
       } else if (entry.isDirectory()) {
         if (DENY_DIRS.has(name) || deny.deniesFolder(childRelPosix)) continue;
         const underDot = underDotFolder || name.startsWith('.');
-        children.push(visit(childAbs, childOf(canonicalDir, name), childRel, childRelPosix, underDot));
+        children.push(visit(childAbs, joinChild(canonicalDir, name), childRel, childRelPosix, underDot));
       } else if (entry.isFile()) {
         if (deny.deniesFile(childRelPosix, name, underDotFolder)) continue;
         children.push({ relativePath: childRel, absolutePath: childAbs });
       }
     }
+
     return (await Promise.all(children)).flat();
   };
 
