@@ -615,6 +615,14 @@ describe('parseCurlCommand', () => {
         urlWithoutQuery: 'http://{{host}}/search'
       });
     });
+
+    it('should scan a URL with many unclosed variable braces in linear time', () => {
+      const start = performance.now();
+      const result = parseCurlCommand(`curl 'http://example.com/${'{'.repeat(65536)}'`);
+
+      expect(result.url.startsWith('http://example.com/')).toBe(true);
+      expect(performance.now() - start).toBeLessThan(1000);
+    });
   });
 
   describe('handling URLs without protocols', () => {

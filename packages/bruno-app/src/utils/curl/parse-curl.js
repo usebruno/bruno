@@ -346,7 +346,7 @@ const isURLOrFragment = (arg) => {
   return isURL(arg) || isURLFragment(arg);
 };
 
-const BRUNO_VARIABLE_PATTERN = /\{\{[^}]+\}\}/;
+const BRUNO_VARIABLE_PATTERN = /\{\{[^{}]+\}\}/;
 const URL_WITH_PROTOCOL_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//;
 
 /**
