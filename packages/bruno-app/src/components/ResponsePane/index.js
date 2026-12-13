@@ -25,6 +25,9 @@ import HeightBoundContainer from 'ui/HeightBoundContainer';
 import ResponseStopWatch from 'components/ResponsePane/ResponseStopWatch';
 import WSMessagesList from './WsResponsePane/WSMessagesList';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
+import ActionIcon from 'ui/ActionIcon/index';
+import { IconArrowsSort, IconSortAscendingLetters, IconSortDescendingLetters } from '@tabler/icons';
+import useLocalStorage from 'hooks/useLocalStorage';
 import { useSetAsVariable } from 'providers/SetAsVariable/context';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
 import useStoredEntries from 'hooks/useStoredEntries';
@@ -32,11 +35,19 @@ import useStoredEntries from 'hooks/useStoredEntries';
 // Width threshold for expanded right-side action buttons
 const RIGHT_CONTENT_EXPANDED_WIDTH = 135;
 
+// The icon shows the current order and the label describes what a click does next.
+const HEADER_SORT_CONTROLS = {
+  default: { Icon: IconArrowsSort, label: 'Sort headers A-Z', next: 'asc' },
+  asc: { Icon: IconSortAscendingLetters, label: 'Sort headers Z-A', next: 'desc' },
+  desc: { Icon: IconSortDescendingLetters, label: 'Clear header sort', next: 'default' }
+};
+
 const ResponsePane = ({ item, collection }) => {
   const dispatch = useDispatch();
   const tabs = useSelector((state) => state.tabs.tabs);
   const activeTabUid = useSelector((state) => state.tabs.activeTabUid);
   const isLoading = ['queued', 'sending'].includes(item.requestState);
+  const [headerSortMode, setHeaderSortMode] = useLocalStorage('bruno.responseHeadersSortMode', 'default');
   const rightContentRef = useRef(null);
   const setAsVariable = useSetAsVariable();
 
@@ -180,7 +191,7 @@ const ResponsePane = ({ item, collection }) => {
         );
       }
       case 'headers': {
-        return <ResponseHeaders headers={response.headers} />;
+        return <ResponseHeaders headers={response.headers} sortMode={headerSortMode} />;
       }
       case 'timeline': {
         return <Timeline collection={collection} item={item} activeTabUid={activeTabUid} storedRows={storedTimeline} />;
@@ -243,8 +254,15 @@ const ResponsePane = ({ item, collection }) => {
     <ResponseErrorsIcon count={responsePaneErrors.errors.length} onClick={responsePaneErrors.reopenCard} />
   ) : null;
 
+  const headerSortControl = HEADER_SORT_CONTROLS[headerSortMode];
+
   const rightContent = !isLoading ? (
     <div ref={rightContentRef} className="flex justify-end items-center right-side-container gap-3">
+      {focusedTab.responsePaneTab === 'headers' && item.response ? (
+        <ActionIcon label={headerSortControl.label} onClick={() => setHeaderSortMode(headerSortControl.next)} data-testid="response-headers-sort">
+          <headerSortControl.Icon size={16} strokeWidth={1.5} />
+        </ActionIcon>
+      ) : null}
       {errorsIcon}
       {isResponseTabActive && item?.response && !(item.response?.stream ?? false) ? (
         <>

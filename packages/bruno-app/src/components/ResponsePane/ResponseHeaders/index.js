@@ -3,8 +3,17 @@ import StyledWrapper from './StyledWrapper';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useTrackScroll } from 'hooks/useTrackScroll';
 
-const ResponseHeaders = ({ headers, item }) => {
-  const headersArray = typeof headers === 'object' ? Object.entries(headers) : [];
+export const sortResponseHeaders = (headers, sortMode = 'default') => {
+  const entries = Object.entries(headers);
+  if (sortMode === 'default') {
+    return entries;
+  }
+  const direction = sortMode === 'desc' ? -1 : 1;
+  return entries.sort(([firstName], [secondName]) => direction * firstName.localeCompare(secondName, undefined, { sensitivity: 'base' }));
+};
+
+const ResponseHeaders = ({ headers, item, sortMode }) => {
+  const headersArray = typeof headers === 'object' ? sortResponseHeaders(headers, sortMode) : [];
   const wrapperRef = useRef(null);
   const [scroll, setScroll] = usePersistedState({ key: `response-headers-scroll-${item?.uid}`, default: 0 });
   useTrackScroll({ ref: wrapperRef, selector: '.response-tab-content', onChange: setScroll, initialValue: scroll });
