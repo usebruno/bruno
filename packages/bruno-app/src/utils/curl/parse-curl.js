@@ -3,6 +3,7 @@ import URL from 'url';
 import { parse } from 'shell-quote';
 import { isEmpty } from 'lodash';
 import { parseQueryParams } from '@usebruno/common/utils';
+import { findUrlDelimiters } from 'utils/url';
 
 /**
  * Flag definitions - maps flag names to their states and actions
@@ -348,21 +349,6 @@ const isURLOrFragment = (arg) => {
 
 const BRUNO_VARIABLE_PATTERN = /\{\{[^{}]+\}\}/;
 const URL_WITH_PROTOCOL_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//;
-
-export const findUrlDelimiters = (url) => {
-  let queryIndex = -1;
-  let fragmentIndex = url.length;
-  for (const match of url.matchAll(/\{\{[^{}]+\}\}|[?#]/g)) {
-    if (match[0] === '#') {
-      fragmentIndex = match.index;
-      break;
-    }
-    if (match[0] === '?' && queryIndex < 0) {
-      queryIndex = match.index;
-    }
-  }
-  return { queryIndex, fragmentIndex };
-};
 
 /**
  * Check if argument looks like a URL

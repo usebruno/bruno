@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import parseCurlCommand, { findUrlDelimiters } from './parse-curl';
+import parseCurlCommand from './parse-curl';
+import { findUrlDelimiters } from 'utils/url';
 import * as querystring from 'query-string';
 import * as jsesc from 'jsesc';
 import { buildQueryString } from '@usebruno/common/utils';

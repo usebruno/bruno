@@ -1,5 +1,5 @@
 import { interpolate } from '@usebruno/common';
-import { DEFAULT_SCHEME, hasExplicitScheme } from '@usebruno/common/utils';
+import { DEFAULT_SCHEME, hasExplicitScheme, parseQueryParams } from '@usebruno/common/utils';
 import { version as appVersion } from '../../../package.json';
 
 /**
@@ -117,6 +117,26 @@ export const isValidUrl = (url) => {
   } catch (err) {
     return false;
   }
+};
+
+export const findUrlDelimiters = (url) => {
+  let queryIndex = -1;
+  let fragmentIndex = url.length;
+  for (const match of url.matchAll(/\{\{[^{}]+\}\}|[?#]/g)) {
+    if (match[0] === '#') {
+      fragmentIndex = match.index;
+      break;
+    }
+    if (match[0] === '?' && queryIndex < 0) {
+      queryIndex = match.index;
+    }
+  }
+  return { queryIndex, fragmentIndex };
+};
+
+export const parseRequestUrlQuery = (url) => {
+  const { queryIndex, fragmentIndex } = findUrlDelimiters(url);
+  return queryIndex < 0 ? [] : parseQueryParams(url.slice(queryIndex + 1, fragmentIndex), { stripFragment: false });
 };
 
 /**
