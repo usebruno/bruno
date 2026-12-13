@@ -679,6 +679,22 @@ const runSingleRequest = async function (
       delete request.oauth2;
     }
 
+    if (request.apiKeyAuthValueForQueryParams && request.apiKeyAuthValueForQueryParams.placement === 'queryparams') {
+      // The key and value can be variables, so they are applied only after the URL has been interpolated.
+      const apiKeyInterpolationOptions = {
+        ...interpolationOptions,
+        collectionVariables: request.collectionVariables || {},
+        folderVariables: request.folderVariables || {},
+        requestVariables: request.requestVariables || {}
+      };
+      const urlObj = new URL(request.url);
+      urlObj.searchParams.set(
+        interpolateString(request.apiKeyAuthValueForQueryParams.key, apiKeyInterpolationOptions),
+        interpolateString(request.apiKeyAuthValueForQueryParams.value, apiKeyInterpolationOptions)
+      );
+      request.url = urlObj.toString();
+    }
+
     let response, responseTime;
     try {
       // Set timeout from request settings, default to 0 (no timeout)
