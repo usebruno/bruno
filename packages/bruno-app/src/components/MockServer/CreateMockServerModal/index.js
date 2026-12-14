@@ -38,6 +38,7 @@ import {
   blockMockServerDelayKeys
 } from 'utils/mock-server/mock-server-instances';
 import SpecSourceField from './SpecSourceField';
+import EmptyExamplesNote from './EmptyExamplesNote';
 
 // A selected spec that is not loaded stays listed by filename: a just-browsed file before
 // its watcher event arrives, or a linked spec that is no longer in this workspace.
@@ -395,6 +396,14 @@ const CreateMockServerModal = ({
     || (linkedCollection.mountStatus !== 'mounted' && !attemptedMountUidsRef.current.has(linkedCollection.uid))
   );
 
+  // Only a fully mounted collection can be judged empty: a failed or in-flight mount has no items yet.
+  const isLinkedCollectionWithoutExamples = useMemo(() => (
+    Boolean(linkedCollection)
+    && linkedCollection.mountStatus === 'mounted'
+    && !areItemsLoading(linkedCollection)
+    && collectCollectionExamples(linkedCollection).length === 0
+  ), [linkedCollection]);
+
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.focus();
@@ -609,6 +618,7 @@ const CreateMockServerModal = ({
                     : 'Sync mock responses with collection examples'}
                 </span>
               </label>
+              {isLinkedCollectionWithoutExamples ? <EmptyExamplesNote /> : null}
             </div>
           ) : null}
 
