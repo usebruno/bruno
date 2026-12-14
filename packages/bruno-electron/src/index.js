@@ -47,6 +47,7 @@ const registerNetworkIpc = require('./ipc/network');
 const registerCollectionsIpc = require('./ipc/collection');
 const { registerCollectionSearchIpc } = require('./ipc/collection-search');
 const { registerCollectionScanIpc, stopCollectionScan } = require('./ipc/collection-scan');
+const { registerRecentCollectionsIpc } = require('./ipc/recent-collections');
 const { registerYmlMigrationIpc } = require('./ipc/yml-migration');
 const registerFilesystemIpc = require('./ipc/filesystem');
 const registerPreferencesIpc = require('./ipc/preferences');
@@ -591,6 +592,7 @@ app.on('ready', async () => {
   registerWsdlIpc();
   registerCollectionSearchIpc();
   setRecentCollectionsWindow(mainWindow);
+  registerRecentCollectionsIpc();
   registerCollectionScanIpc(mainWindow);
 
   // Internal delegator

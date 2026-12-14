@@ -32,7 +32,7 @@ test.describe('Start page', () => {
         await closeOverview();
       });
 
-      await test.step('"Open or import collection" → "Import collection" opens the Import page', async () => {
+      await test.step('"Open or Import collection" → "Import collection" opens the Import page', async () => {
         await startPage.link('open-or-import').click();
         await startPage.link('import').click();
         await expect(openCollectionModal.pageView('import')).toBeVisible();
@@ -40,7 +40,7 @@ test.describe('Start page', () => {
         await expect(openCollectionModal.root()).toBeHidden();
       });
 
-      await test.step('"Open or import collection" → "Open collection folder" opens Choose folder', async () => {
+      await test.step('"Open or Import collection" → "Open collection folder" opens Choose folder', async () => {
         await startPage.link('open-or-import').click();
         await startPage.link('open').click();
         await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();

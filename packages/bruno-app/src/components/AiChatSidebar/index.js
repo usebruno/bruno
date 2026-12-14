@@ -56,6 +56,7 @@ import DiffView from './DiffView';
 import AssistantCodeBlock from './AssistantCodeBlock';
 import { PROCESSING_STAGES, CONTENT_TYPE_LABELS, SUGGESTIONS_BY_TYPE, PLACEHOLDER_BY_TYPE } from './constants';
 import { renderMarkdown, parseMessageSegments } from './utils';
+import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 
 const SELECTED_MODEL_LS_KEY = 'bruno.ai.chat.selectedModel';
 const AUTO_MODEL_ID = '';
@@ -199,12 +200,12 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   const [availableModels, setAvailableModels] = useState([]);
   const [providersMap, setProvidersMap] = useState({});
   const [selectedModel, setSelectedModel] = useState(() => {
-    try { return localStorage.getItem(SELECTED_MODEL_LS_KEY) ?? AUTO_MODEL_ID; } catch { return AUTO_MODEL_ID; }
+    return getLocalStorageValue(SELECTED_MODEL_LS_KEY, AUTO_MODEL_ID);
   });
   const [historyOpen, setHistoryOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     try {
-      const stored = parseInt(localStorage.getItem(SIDEBAR_WIDTH_LS_KEY), 10);
+      const stored = parseInt(getLocalStorageValue(SIDEBAR_WIDTH_LS_KEY, null), 10);
       if (!Number.isNaN(stored)) return clampSidebarWidth(stored);
     } catch {}
     return DEFAULT_SIDEBAR_WIDTH;
@@ -283,7 +284,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     if (availableModels.length === 0) return;
     if (availableModels.some((m) => m.id === selectedModel)) return;
     setSelectedModel(AUTO_MODEL_ID);
-    try { localStorage.setItem(SELECTED_MODEL_LS_KEY, AUTO_MODEL_ID); } catch {}
+    setLocalStorageValue(SELECTED_MODEL_LS_KEY, AUTO_MODEL_ID);
   }, [availableModels, selectedModel]);
 
   const requestName = aiContext?.name || activeItem?.name || 'Untitled';
@@ -511,7 +512,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
       setResizing(false);
       dispatch(updateIsDragging({ isDragging: false }));
       setSidebarWidth((width) => {
-        try { localStorage.setItem(SIDEBAR_WIDTH_LS_KEY, String(width)); } catch {}
+        setLocalStorageValue(SIDEBAR_WIDTH_LS_KEY, String(width));
         return width;
       });
     };
@@ -669,7 +670,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
 
   const handleModelSelect = (modelId) => {
     setSelectedModel(modelId);
-    try { localStorage.setItem(SELECTED_MODEL_LS_KEY, modelId); } catch {}
+    setLocalStorageValue(SELECTED_MODEL_LS_KEY, modelId);
   };
 
   const selectedModelEntry = useMemo(() => {
@@ -749,7 +750,12 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     const timeline = buildMessageTimeline(content, activities);
 
     return (
-      <div key={index} className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}>
+      <div
+        key={index}
+        className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}
+        data-testid="ai-sidebar-message"
+        data-streaming={isStreaming ? 'true' : 'false'}
+      >
         <div className="message-content">
           {isUser ? content : (
             <>
@@ -889,7 +895,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
           <div className="drag-border" />
         </div>
       )}
-      <div className="ai-sidebar">
+      <div className="ai-sidebar" data-testid="ai-sidebar">
         <div className="ai-sidebar-header">
           <span className="header-title">AI Assistant</span>
           <button className="icon-btn close-btn" onClick={handleClose} title="Close">
@@ -981,6 +987,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
             <div className="input-container">
               <textarea
                 ref={textareaRef}
+                data-testid="ai-sidebar-prompt-input"
                 value={input}
                 onChange={handleTextareaChange}
                 onKeyDown={handleKeyDown}
@@ -1015,6 +1022,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
                 ) : (
                   <button
                     className="send-btn"
+                    data-testid="ai-sidebar-send"
                     onClick={handleSubmit}
                     title="Send (Enter)"
                     disabled={!input.trim()}
