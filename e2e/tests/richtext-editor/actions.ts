@@ -105,6 +105,29 @@ export const pasteIntoRichTextEditor = async (locators: DocsLocators, text: stri
   }, text);
 };
 
+// Extends the selection one character left per Shift+ArrowLeft. The browser moves the DOM selection
+// right away, but ProseMirror only adopts it on the later `selectionchange` event, and an editor
+// command (Bold, Link, ...) acts on ProseMirror's own selection. Waiting for that selection to read
+// `expectedText` keeps the next command from acting on a partial or empty one.
+export const selectTextBackward = async (locators: DocsLocators, expectedText: string) => {
+  const prosemirror = locators.docs.proseMirror();
+  const page = prosemirror.page();
+  await page.keyboard.down('Shift');
+  for (let i = 0; i < expectedText.length; i++) {
+    await page.keyboard.press('ArrowLeft');
+  }
+  await page.keyboard.up('Shift');
+
+  await expect
+    .poll(() =>
+      prosemirror.evaluate((el) => {
+        const { state } = (el as any).editor;
+        return state.doc.textBetween(state.selection.from, state.selection.to);
+      })
+    )
+    .toBe(expectedText);
+};
+
 export const clickDocsToolbarBtn = async (locators: DocsLocators, label: string) => {
   const btn = locators.docs.toolbarBtn(label);
   const overflowMenuTrigger = locators.docs.overflowMenuTrigger();
