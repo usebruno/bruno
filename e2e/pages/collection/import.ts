@@ -22,6 +22,7 @@ export const buildImportCollectionLocators = (page: Page) => ({
   checkForSpecUpdatesToggle: () => page.getByTestId('check-for-spec-updates-toggle'),
   advancedSectionToggle: () => page.getByTestId('import-advanced-section-toggle'),
   authPlacementToggle: () => page.getByTestId('auth-placement-toggle'),
+  authPlacementDescription: () => page.getByTestId('auth-placement-description'),
   requestNameSourceDropdown: () => page.getByTestId('request-name-source-dropdown'),
   requestNameSourceOption: (value: string) => page.getByTestId(`request-name-source-option-${value.toLowerCase()}`),
   bulkModal: () => page.getByTestId('bulk-import-collection-location-modal'),
@@ -149,8 +150,15 @@ export const importCollection = async (
       await expect(preserveScriptsToggle).toBeChecked();
     }
 
-    if (options.authPlacement === 'collection') {
-      await locators.import.authPlacementToggle().check();
+    if (options.authPlacement) {
+      const authPlacementToggle = locators.import.authPlacementToggle();
+      await expect(locators.import.authPlacementDescription()).toHaveText('Requests inherit auth from collection instead of getting their own copy.');
+      if (options.authPlacement === 'collection') {
+        await authPlacementToggle.click();
+        await expect(authPlacementToggle.getByRole('checkbox')).toBeChecked();
+      } else {
+        await expect(authPlacementToggle.getByRole('checkbox')).not.toBeChecked();
+      }
     }
 
     if (options.requestNameSource) {
