@@ -5,20 +5,40 @@ import { migrations } from '../../src/generated/node/migrations';
 
 const { DB } = require('../../src/node/db');
 
-const GH_TABLES = ['gh_account', 'gh_collections', 'gh_names', 'gh_queries', 'gh_query_items', 'gh_repos'];
-const GH_MIGRATION = 9;
-const EARLIER_MIGRATIONS = migrations.filter((migration) => migration.sequence < GH_MIGRATION);
-const UP_TO_GH_MIGRATION = migrations.filter((migration) => migration.sequence <= GH_MIGRATION);
+const LEGACY_TABLES = ['gh_account', 'gh_collections', 'gh_names', 'gh_queries', 'gh_query_items', 'gh_repos'];
+const GH_TABLES = ['gh_cache_account', 'gh_collections', 'gh_manifest_names', 'gh_repositories', 'gh_search_results', 'gh_searches'];
+const LEGACY_MIGRATION = 9;
+const REMOVE_LEGACY_MIGRATION = 10;
+const ADD_MIGRATION = 11;
+const migrationsUpTo = (sequence: number) => migrations.filter((migration) => migration.sequence <= sequence);
+const ghTables = (db: any): string[] => tableNames(db).filter((table) => table.startsWith('gh_'));
+
 const TOKEN_HASH = 'a'.repeat(64);
+const BLOB_SHA = 'b'.repeat(40);
+const SEARCH_KEY = 'c'.repeat(16);
 
-const queryPlan = (db: any, sql: string): string =>
-  db
-    .prepare(`EXPLAIN QUERY PLAN ${sql}`)
-    .all('Acme/API')
-    .map((row: { detail: string }) => row.detail)
-    .join(' ');
+const seed = (raw: any) => {
+  raw.prepare(`INSERT INTO gh_cache_account (id, api_host, gh_user_id, gh_username, token_hash) VALUES (1, 'api.github.com', 42, 'octocat', ?)`).run(TOKEN_HASH);
+  const searchId = raw
+    .prepare(`INSERT INTO gh_searches (account_id, search_key, search_type, page_result_count, has_more_pages, gh_incomplete) VALUES (1, ?, 'code', 2, ?, ?) RETURNING id`)
+    .get(SEARCH_KEY, true, false).id;
+  const repositoryId = raw
+    .prepare(`INSERT INTO gh_repositories (account_id, gh_repo_id, owner_username, repo_name, visibility, is_private) VALUES (1, 1001, 'Acme', 'API', 'public', ?) RETURNING id`)
+    .get(false).id;
+  const nameId = raw
+    .prepare(`INSERT INTO gh_manifest_names (account_id, manifest_blob_sha) VALUES (1, ?) RETURNING id`)
+    .get(BLOB_SHA).id;
+  const collectionId = raw
+    .prepare(`INSERT INTO gh_collections (repository_id, manifest_name_id, folder_path, manifest_path, manifest_format) VALUES (?, ?, 'api', 'api/bruno.json', 'bruno') RETURNING id`)
+    .get(repositoryId, nameId).id;
+  raw.prepare(`INSERT INTO gh_search_results (search_id, position, repository_id) VALUES (?, 0, ?)`).run(searchId, repositoryId);
+  raw.prepare(`INSERT INTO gh_search_results (search_id, position, collection_id) VALUES (?, 1, ?)`).run(searchId, collectionId);
+  return { searchId, repositoryId, nameId, collectionId };
+};
 
-describe('github discovery tables migration', () => {
+const count = (raw: any, table: string): number => raw.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count;
+
+describe('github discovery tables', () => {
   let database: TestDatabase;
   let db: any;
 
@@ -31,160 +51,148 @@ describe('github discovery tables migration', () => {
     database.cleanup();
   });
 
-  it('creates the gh_ tables empty', () => {
-    expect(tableNames(database.db)).toEqual(expect.arrayContaining(GH_TABLES));
-    GH_TABLES.forEach((table) => {
-      expect(db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count).toBe(0);
+  it('replaces the legacy gh_ tables with the new ones, all empty', () => {
+    expect(ghTables(database.db)).toEqual(GH_TABLES);
+    GH_TABLES.forEach((table) => expect(count(db, table)).toBe(0));
+    expect(appliedSequences(database.db)).toEqual(expect.arrayContaining([LEGACY_MIGRATION, REMOVE_LEGACY_MIGRATION, ADD_MIGRATION]));
+  });
+
+  it('opens with foreign keys enforced', () => {
+    expect(db.prepare('PRAGMA foreign_keys').get().foreign_keys).toBe(1);
+  });
+
+  describe('foreign keys', () => {
+    it('clears every gh_ table when the account row is deleted', () => {
+      seed(db);
+      db.prepare('DELETE FROM gh_cache_account').run();
+
+      GH_TABLES.forEach((table) => expect(count(db, table)).toBe(0));
+    });
+
+    it('removes a repository with its collections and search results, keeping the search and the name', () => {
+      const { repositoryId } = seed(db);
+      db.prepare('DELETE FROM gh_repositories WHERE id = ?').run(repositoryId);
+
+      expect(count(db, 'gh_collections')).toBe(0);
+      expect(count(db, 'gh_search_results')).toBe(0);
+      expect(count(db, 'gh_searches')).toBe(1);
+      expect(count(db, 'gh_manifest_names')).toBe(1);
+    });
+
+    it('removes a search with its results only', () => {
+      const { searchId } = seed(db);
+      db.prepare('DELETE FROM gh_searches WHERE id = ?').run(searchId);
+
+      expect(count(db, 'gh_search_results')).toBe(0);
+      expect(count(db, 'gh_repositories')).toBe(1);
+      expect(count(db, 'gh_collections')).toBe(1);
+    });
+
+    it('keeps a collection and clears its link when its manifest name is deleted', () => {
+      const { nameId, collectionId } = seed(db);
+      db.prepare('DELETE FROM gh_manifest_names WHERE id = ?').run(nameId);
+
+      expect(db.prepare('SELECT manifest_name_id FROM gh_collections WHERE id = ?').get(collectionId).manifest_name_id).toBeNull();
+    });
+
+    it('refuses a row that points at a missing parent', () => {
+      expect(() =>
+        db.prepare(`INSERT INTO gh_searches (account_id, search_key, search_type, page_result_count, has_more_pages, gh_incomplete) VALUES (1, ?, 'code', 0, 0, 0)`).run(SEARCH_KEY)
+      ).toThrow(/FOREIGN KEY constraint failed/);
     });
   });
 
-  it('applies 0000009 along with the earlier migrations', () => {
-    const applied = appliedSequences(database.db);
+  describe('checks', () => {
+    beforeEach(() => {
+      seed(db);
+    });
 
-    expect(applied).toContain(GH_MIGRATION);
-    EARLIER_MIGRATIONS.forEach((migration) => expect(applied).toContain(migration.sequence));
+    it.each([
+      ['a raw token instead of a sha256 hash', `UPDATE gh_cache_account SET token_hash = 'ghp_${'x'.repeat(60)}'`],
+      ['an uppercase hash', `UPDATE gh_cache_account SET token_hash = '${'A'.repeat(64)}'`],
+      ['a second account row', `INSERT INTO gh_cache_account (id, api_host, gh_user_id, gh_username, token_hash) VALUES (2, 'h', 1, 'u', '${TOKEN_HASH}')`],
+      ['a search key that is not 16 hex characters', `UPDATE gh_searches SET search_key = 'not-a-key'`],
+      ['an unknown search type', `UPDATE gh_searches SET search_type = 'users'`],
+      ['a boolean that is not 0 or 1', 'UPDATE gh_searches SET has_more_pages = 2'],
+      ['a negative result count', 'UPDATE gh_searches SET page_result_count = -1'],
+      ['an unknown visibility', `UPDATE gh_repositories SET visibility = 'secret'`],
+      ['a public repository marked private', `UPDATE gh_repositories SET is_private = 1`],
+      ['an unknown manifest format', `UPDATE gh_collections SET manifest_format = 'postman'`],
+      ['a blob sha that is not 40 hex characters', `UPDATE gh_manifest_names SET manifest_blob_sha = 'abc'`],
+      ['an unread name with a value', `UPDATE gh_manifest_names SET collection_name = 'Orders'`],
+      ['a result pointing at both a repository and a collection', 'UPDATE gh_search_results SET collection_id = (SELECT id FROM gh_collections) WHERE position = 0'],
+      ['a result pointing at neither', 'UPDATE gh_search_results SET repository_id = NULL WHERE position = 0'],
+      ['two results at one position', 'UPDATE gh_search_results SET position = 0 WHERE position = 1'],
+      ['two collections in one repository folder', `INSERT INTO gh_collections (repository_id, folder_path, manifest_path, manifest_format) SELECT repository_id, folder_path, 'x', 'bruno' FROM gh_collections`]
+    ])('refuses %s', (_label, sql) => {
+      expect(() => db.exec(sql)).toThrow(/constraint failed/);
+    });
+
+    it('allows a private repository whose visibility GitHub did not send', () => {
+      expect(() => db.exec(`UPDATE gh_repositories SET visibility = NULL, is_private = 1`)).not.toThrow();
+    });
+
+    it('stores booleans written as true and false as 1 and 0', () => {
+      const row = db.prepare('SELECT has_more_pages, gh_incomplete FROM gh_searches').get();
+      expect(row).toEqual({ has_more_pages: 1, gh_incomplete: 0 });
+    });
   });
 
-  describe('when a build without 0000009 opens the database', () => {
-    const openWithoutGhMigration = (seed: (raw: any) => void = () => {}) => {
-      const dbPath = join(database.directory, 'rollback.db');
-      const full = new DB(dbPath, UP_TO_GH_MIGRATION);
-      seed(full._db);
-      const otherTables = tableNames(full).filter((table) => !GH_TABLES.includes(table));
-      full.close();
+  it('builds full_name from the owner and repo name and finds it in any case through its index', () => {
+    seed(db);
+    const sql = `SELECT id FROM gh_repositories WHERE full_name = ? COLLATE NOCASE`;
 
-      return { dbPath, otherTables, older: new DB(dbPath, EARLIER_MIGRATIONS) };
+    expect(db.prepare('SELECT full_name FROM gh_repositories').get().full_name).toBe('Acme/API');
+    expect(db.prepare(sql).get('acme/api')).toBeDefined();
+    expect(
+      db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('acme/api').map((row: { detail: string }) => row.detail).join(' ')
+    ).toContain('idx_gh_repositories_full_name');
+  });
+
+  it('stamps created_at and updated_at in epoch milliseconds', () => {
+    const before = Date.now();
+    seed(db);
+    const { created_at: createdAt, updated_at: updatedAt } = db.prepare('SELECT created_at, updated_at FROM gh_repositories').get();
+
+    expect(createdAt).toBeGreaterThanOrEqual(before - 1000);
+    expect(createdAt).toBeLessThanOrEqual(Date.now() + 1000);
+    expect(updatedAt).toBe(createdAt);
+  });
+
+  describe('when an older build opens the database', () => {
+    const reopenWith = (sequence: number, before: (raw: any) => void = () => {}) => {
+      const dbPath = join(database.directory, 'rollback.db');
+      const full = new DB(dbPath, migrations);
+      before(full._db);
+      full.close();
+      return { dbPath, older: new DB(dbPath, migrationsUpTo(sequence)) };
     };
 
-    it('drops only the gh_ tables', () => {
-      const { otherTables, older } = openWithoutGhMigration();
+    it('restores the legacy tables for a build that only has 0000009', () => {
+      const { older } = reopenWith(LEGACY_MIGRATION);
 
-      expect(tableNames(older)).toEqual(otherTables);
-      expect(appliedSequences(older)).toEqual(EARLIER_MIGRATIONS.map((migration) => migration.sequence).sort((a, b) => a - b));
+      expect(ghTables(older)).toEqual(LEGACY_TABLES);
+      expect(appliedSequences(older)).not.toContain(REMOVE_LEGACY_MIGRATION);
+      expect(appliedSequences(older)).not.toContain(ADD_MIGRATION);
       older.close();
     });
 
-    it('leaves no dropped repo names readable in the file', () => {
-      const { dbPath, older } = openWithoutGhMigration((raw) => {
-        const insert = raw.prepare(
-          `INSERT INTO gh_repos (repo_id, full_name, owner, name, is_private, last_seen) VALUES (?, ?, 'acme', 'secret', 1, 1)`
-        );
-        for (let i = 0; i < 200; i++) insert.run(i, `acme/secret-repo-${i}`);
+    it('leaves no gh_ tables for a build that only has 0000010', () => {
+      const { older } = reopenWith(REMOVE_LEGACY_MIGRATION);
+
+      expect(ghTables(older)).toEqual([]);
+      older.close();
+    });
+
+    it('leaves no dropped repository names readable in the file', () => {
+      const { dbPath, older } = reopenWith(LEGACY_MIGRATION, (raw) => {
+        raw.prepare(`INSERT INTO gh_cache_account (id, api_host, gh_user_id, gh_username, token_hash) VALUES (1, 'h', 1, 'u', ?)`).run(TOKEN_HASH);
+        const insert = raw.prepare(`INSERT INTO gh_repositories (account_id, gh_repo_id, owner_username, repo_name, is_private) VALUES (1, ?, 'acme', ?, 1)`);
+        for (let i = 0; i < 200; i++) insert.run(i, `secret-repo-${i}`);
       });
       older.close();
 
-      expect(readFileSync(dbPath).toString('latin1')).not.toContain('acme/secret-repo-');
+      expect(readFileSync(dbPath).toString('latin1')).not.toContain('secret-repo-');
     });
-  });
-
-  it('stores gh_queries, gh_query_items and gh_names without a rowid', () => {
-    const withoutRowid = db
-      .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'gh\\_%' ESCAPE '\\' AND sql LIKE '%WITHOUT ROWID%' ORDER BY name`)
-      .all()
-      .map((row: { name: string }) => row.name);
-
-    expect(withoutRowid).toEqual(['gh_names', 'gh_queries', 'gh_query_items']);
-  });
-
-  it('allows an unknown repo visibility, a repo without a description and a manifest without a name', () => {
-    const notNull = (table: string, column: string): number =>
-      db.prepare(`SELECT "notnull" FROM pragma_table_info(?) WHERE name = ?`).get(table, column).notnull;
-
-    expect(notNull('gh_repos', 'visibility')).toBe(0);
-    expect(notNull('gh_repos', 'description')).toBe(0);
-    expect(notNull('gh_names', 'name')).toBe(0);
-  });
-
-  it('requires a 0 or 1 private flag on every repo', () => {
-    const insert = db.prepare(
-      `INSERT INTO gh_repos (repo_id, full_name, owner, name, is_private, last_seen) VALUES (?, 'acme/api', 'acme', 'api', ?, 1)`
-    );
-
-    insert.run(1, 0);
-    insert.run(2, 1);
-    expect(() => insert.run(3, null)).toThrow(/NOT NULL constraint failed/);
-    expect(() => insert.run(4, 2)).toThrow(/CHECK constraint failed/);
-  });
-
-  it('never reuses the id of a deleted gh_collections row', () => {
-    const insert = db.prepare(
-      `INSERT INTO gh_collections (repo_id, folder_path, manifest_path, kind, last_seen) VALUES (1, ?, 'bruno.json', 'bruno', 1)`
-    );
-
-    insert.run('a');
-    const { lastInsertRowid: deletedId } = insert.run('b');
-    db.prepare('DELETE FROM gh_collections WHERE id = ?').run(deletedId);
-    const { lastInsertRowid: nextId } = insert.run('c');
-
-    expect(Number(nextId)).toBeGreaterThan(Number(deletedId));
-  });
-
-  it('allows one gh_collections row per repo and folder', () => {
-    const insert = db.prepare(
-      `INSERT INTO gh_collections (repo_id, folder_path, manifest_path, kind, last_seen) VALUES (?, ?, 'bruno.json', 'bruno', 1)`
-    );
-
-    insert.run(1, 'api');
-    insert.run(1, 'web');
-    insert.run(2, 'api');
-    expect(() => insert.run(1, 'api')).toThrow(/UNIQUE constraint failed/);
-  });
-
-  it('finds gh_repos.full_name in any case through its index', () => {
-    db.prepare(
-      `INSERT INTO gh_repos (repo_id, full_name, owner, name, is_private, last_seen) VALUES (1, 'acme/api', 'acme', 'api', 0, 1)`
-    ).run();
-
-    expect(db.prepare('SELECT repo_id AS repoId FROM gh_repos WHERE full_name = ?').get('Acme/API')).toEqual({ repoId: 1 });
-    [
-      'SELECT repo_id FROM gh_repos WHERE full_name = ?',
-      'SELECT repo_id FROM gh_repos WHERE full_name = ? COLLATE NOCASE'
-    ].forEach((sql) => {
-      expect(queryPlan(db, sql)).toMatch(/SEARCH .*idx_gh_repos_full_name \(full_name=\?\)/);
-    });
-  });
-
-  it('indexes last_seen on gh_queries, gh_repos and gh_collections', () => {
-    const index = (name: string) => ({
-      table: db.prepare('SELECT tbl_name FROM sqlite_master WHERE type = ? AND name = ?').get('index', name)?.tbl_name,
-      columns: db
-        .prepare('SELECT name FROM pragma_index_info(?)')
-        .all(name)
-        .map((row: { name: string }) => row.name)
-    });
-
-    expect(index('idx_gh_queries_last_seen')).toEqual({ table: 'gh_queries', columns: ['last_seen'] });
-    expect(index('idx_gh_repos_last_seen')).toEqual({ table: 'gh_repos', columns: ['last_seen'] });
-    expect(index('idx_gh_collections_last_seen')).toEqual({ table: 'gh_collections', columns: ['last_seen'] });
-  });
-
-  it('allows only one gh_account row', () => {
-    const insert = db.prepare(
-      `INSERT INTO gh_account (id, host, user_id, login, token_hash, updated_at) VALUES (?, 'github.com', 1, 'ada', ?, 1)`
-    );
-
-    insert.run(1, TOKEN_HASH);
-    expect(() => insert.run(2, TOKEN_HASH)).toThrow(/CHECK constraint failed/);
-  });
-
-  it('accepts a sha256 hex token hash and refuses a raw GitHub token', () => {
-    const insert = db.prepare(
-      `INSERT OR REPLACE INTO gh_account (id, host, user_id, login, token_hash, updated_at) VALUES (1, 'github.com', 1, 'ada', ?, 1)`
-    );
-
-    insert.run(TOKEN_HASH);
-    expect(() => insert.run(`ghp_${'x'.repeat(36)}`)).toThrow(/CHECK constraint failed/);
-    expect(() => insert.run(`github_pat_${'x'.repeat(82)}`)).toThrow(/CHECK constraint failed/);
-  });
-
-  it('requires each gh_query_items row to point at exactly one of a repo or a collection', () => {
-    const insert = db.prepare(
-      `INSERT INTO gh_query_items (query_key, position, repo_id, collection_id) VALUES ('q', ?, ?, ?)`
-    );
-
-    insert.run(0, 1, null);
-    insert.run(1, null, 1);
-    expect(() => insert.run(2, 1, 1)).toThrow(/CHECK constraint failed/);
-    expect(() => insert.run(3, null, null)).toThrow(/CHECK constraint failed/);
   });
 });

@@ -45,7 +45,8 @@ export class DB {
     }
 
     try {
-      for (const [key, value] of Object.entries(pragmas)) {
+      // Set before migrations: SQLite ignores foreign_keys inside a transaction.
+      for (const [key, value] of Object.entries({ foreign_keys: 'ON', ...pragmas })) {
         this._db.exec(`PRAGMA ${key} = ${value};`);
       }
     } catch (err) {
