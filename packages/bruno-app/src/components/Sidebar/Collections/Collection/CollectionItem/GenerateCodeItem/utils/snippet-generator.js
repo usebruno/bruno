@@ -104,6 +104,12 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const snippet = new HTTPSnippet({ ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) });
     let result = snippet.convert(language.target, language.client);
 
+    // PowerShell assignments suppress pipeline output. Keep the variable available for reuse.
+    if (language.target === 'powershell' && /^\$response\s*=\s*Invoke-(RestMethod|WebRequest)\b/m.test(result)
+      && !/^\$response\s*$/m.test(result)) {
+      result = result.trimEnd() + '\n$response';
+    }
+
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {
       result = addCurlAuthFlags(result, effectiveAuth);
