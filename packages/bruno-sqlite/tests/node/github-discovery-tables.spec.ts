@@ -20,13 +20,13 @@ const SEARCH_KEY = 'c'.repeat(16);
 const seed = (raw: any) => {
   raw.prepare(`INSERT INTO gh_cache_account (id, api_host, gh_user_id, gh_username, token_hash) VALUES (1, 'api.github.com', 42, 'octocat', ?)`).run(TOKEN_HASH);
   const searchId = raw
-    .prepare(`INSERT INTO gh_searches (account_id, search_key, search_type, page_result_count, has_more_pages, gh_incomplete) VALUES (1, ?, 'code', 2, ?, ?) RETURNING id`)
+    .prepare(`INSERT INTO gh_searches (cache_account_id, search_key, search_type, page_result_count, has_more_pages, gh_incomplete) VALUES (1, ?, 'code', 2, ?, ?) RETURNING id`)
     .get(SEARCH_KEY, true, false).id;
   const repositoryId = raw
-    .prepare(`INSERT INTO gh_repositories (account_id, gh_repo_id, owner_username, repo_name, visibility, is_private) VALUES (1, 1001, 'Acme', 'API', 'public', ?) RETURNING id`)
+    .prepare(`INSERT INTO gh_repositories (cache_account_id, gh_repo_id, owner_username, repo_name, visibility, is_private) VALUES (1, 1001, 'Acme', 'API', 'public', ?) RETURNING id`)
     .get(false).id;
   const nameId = raw
-    .prepare(`INSERT INTO gh_manifest_names (account_id, manifest_blob_sha) VALUES (1, ?) RETURNING id`)
+    .prepare(`INSERT INTO gh_manifest_names (cache_account_id, manifest_blob_sha) VALUES (1, ?) RETURNING id`)
     .get(BLOB_SHA).id;
   const collectionId = raw
     .prepare(`INSERT INTO gh_collections (repository_id, manifest_name_id, folder_path, manifest_path, manifest_format) VALUES (?, ?, 'api', 'api/bruno.json', 'bruno') RETURNING id`)
@@ -93,7 +93,7 @@ describe('github discovery tables', () => {
 
     it('refuses a row that points at a missing parent', () => {
       expect(() =>
-        db.prepare(`INSERT INTO gh_searches (account_id, search_key, search_type, page_result_count, has_more_pages, gh_incomplete) VALUES (1, ?, 'code', 0, 0, 0)`).run(SEARCH_KEY)
+        db.prepare(`INSERT INTO gh_searches (cache_account_id, search_key, search_type, page_result_count, has_more_pages, gh_incomplete) VALUES (1, ?, 'code', 0, 0, 0)`).run(SEARCH_KEY)
       ).toThrow(/FOREIGN KEY constraint failed/);
     });
   });
@@ -183,7 +183,7 @@ describe('github discovery tables', () => {
     it('leaves no dropped repository names readable in the file', () => {
       const { dbPath, older } = reopenWith(LEGACY_MIGRATION, (raw) => {
         raw.prepare(`INSERT INTO gh_cache_account (id, api_host, gh_user_id, gh_username, token_hash) VALUES (1, 'h', 1, 'u', ?)`).run(TOKEN_HASH);
-        const insert = raw.prepare(`INSERT INTO gh_repositories (account_id, gh_repo_id, owner_username, repo_name, is_private) VALUES (1, ?, 'acme', ?, 1)`);
+        const insert = raw.prepare(`INSERT INTO gh_repositories (cache_account_id, gh_repo_id, owner_username, repo_name, is_private) VALUES (1, ?, 'acme', ?, 1)`);
         for (let i = 0; i < 200; i++) insert.run(i, `secret-repo-${i}`);
       });
       older.close();

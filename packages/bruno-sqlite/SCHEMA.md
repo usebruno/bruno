@@ -50,7 +50,7 @@ erDiagram
   }
   gh_manifest_names {
     INTEGER id PK
-    INTEGER account_id FK "NOT NULL"
+    INTEGER cache_account_id FK "NOT NULL"
     TEXT manifest_blob_sha "NOT NULL"
     TEXT collection_name
     TEXT name_source "NOT NULL"
@@ -59,7 +59,7 @@ erDiagram
   }
   gh_repositories {
     INTEGER id PK
-    INTEGER account_id FK "NOT NULL"
+    INTEGER cache_account_id FK "NOT NULL"
     INTEGER gh_repo_id "NOT NULL"
     TEXT owner_username "NOT NULL"
     TEXT repo_name "NOT NULL"
@@ -85,7 +85,7 @@ erDiagram
   }
   gh_searches {
     INTEGER id PK
-    INTEGER account_id FK "NOT NULL"
+    INTEGER cache_account_id FK "NOT NULL"
     TEXT search_key "NOT NULL"
     TEXT search_type "NOT NULL"
     INTEGER page_result_count "NOT NULL"
@@ -156,12 +156,12 @@ erDiagram
   }
   gh_manifest_names ||--o{ gh_collections : "gh_collections.manifest_name_id -> gh_manifest_names.id"
   gh_repositories ||--o{ gh_collections : "gh_collections.repository_id -> gh_repositories.id"
-  gh_cache_account ||--o{ gh_manifest_names : "gh_manifest_names.account_id -> gh_cache_account.id"
-  gh_cache_account ||--o{ gh_repositories : "gh_repositories.account_id -> gh_cache_account.id"
+  gh_cache_account ||--o{ gh_manifest_names : "gh_manifest_names.cache_account_id -> gh_cache_account.id"
+  gh_cache_account ||--o{ gh_repositories : "gh_repositories.cache_account_id -> gh_cache_account.id"
   gh_collections ||--o{ gh_search_results : "gh_search_results.collection_id -> gh_collections.id"
   gh_repositories ||--o{ gh_search_results : "gh_search_results.repository_id -> gh_repositories.id"
   gh_searches ||--o{ gh_search_results : "gh_search_results.search_id -> gh_searches.id"
-  gh_cache_account ||--o{ gh_searches : "gh_searches.account_id -> gh_cache_account.id"
+  gh_cache_account ||--o{ gh_searches : "gh_searches.cache_account_id -> gh_cache_account.id"
   files ||--o{ request_exchanges : "request_exchanges.response_body_file_id -> files.id"
   files ||--o{ request_exchanges : "request_exchanges.response_file_id -> files.id"
   files ||--o{ request_exchanges : "request_exchanges.request_file_id -> files.id"
@@ -246,7 +246,7 @@ erDiagram
 | Column | Type | Not null | Default | Key |
 |---|---|---|---|---|
 | `id` | INTEGER |  |  | PK |
-| `account_id` | INTEGER | yes |  |  |
+| `cache_account_id` | INTEGER | yes |  |  |
 | `manifest_blob_sha` | TEXT | yes |  |  |
 | `collection_name` | TEXT |  |  |  |
 | `name_source` | TEXT | yes | `'unread'` |  |
@@ -255,11 +255,11 @@ erDiagram
 
 **Foreign keys**
 
-- `account_id` → `gh_cache_account.id`
+- `cache_account_id` → `gh_cache_account.id`
 
 **Indexes**
 
-- `idx_gh_manifest_names_account_id` on (`account_id`)
+- `idx_gh_manifest_names_cache_account_id` on (`cache_account_id`)
 - `idx_gh_manifest_names_updated_at` on (`updated_at`)
 
 ## `gh_repositories`
@@ -267,7 +267,7 @@ erDiagram
 | Column | Type | Not null | Default | Key |
 |---|---|---|---|---|
 | `id` | INTEGER |  |  | PK |
-| `account_id` | INTEGER | yes |  |  |
+| `cache_account_id` | INTEGER | yes |  |  |
 | `gh_repo_id` | INTEGER | yes |  |  |
 | `owner_username` | TEXT | yes |  |  |
 | `repo_name` | TEXT | yes |  |  |
@@ -284,11 +284,11 @@ erDiagram
 
 **Foreign keys**
 
-- `account_id` → `gh_cache_account.id`
+- `cache_account_id` → `gh_cache_account.id`
 
 **Indexes**
 
-- `idx_gh_repositories_account_id` on (`account_id`)
+- `idx_gh_repositories_cache_account_id` on (`cache_account_id`)
 - `idx_gh_repositories_full_name` on (`full_name`)
 - `idx_gh_repositories_updated_at` on (`updated_at`)
 
@@ -320,7 +320,7 @@ erDiagram
 | Column | Type | Not null | Default | Key |
 |---|---|---|---|---|
 | `id` | INTEGER |  |  | PK |
-| `account_id` | INTEGER | yes |  |  |
+| `cache_account_id` | INTEGER | yes |  |  |
 | `search_key` | TEXT | yes |  |  |
 | `search_type` | TEXT | yes |  |  |
 | `page_result_count` | INTEGER | yes |  |  |
@@ -332,11 +332,11 @@ erDiagram
 
 **Foreign keys**
 
-- `account_id` → `gh_cache_account.id`
+- `cache_account_id` → `gh_cache_account.id`
 
 **Indexes**
 
-- `idx_gh_searches_account_id` on (`account_id`)
+- `idx_gh_searches_cache_account_id` on (`cache_account_id`)
 - `idx_gh_searches_updated_at` on (`updated_at`)
 
 ## `recent_collections`

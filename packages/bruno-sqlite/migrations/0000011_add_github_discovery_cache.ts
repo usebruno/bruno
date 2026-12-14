@@ -13,7 +13,7 @@ export const up = (): string => {
 
     CREATE TABLE gh_searches (
       id INTEGER PRIMARY KEY,
-      account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
+      cache_account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
       search_key TEXT NOT NULL UNIQUE CHECK (length(search_key) = 16 AND search_key NOT GLOB '*[^0-9a-f]*'),
       search_type TEXT NOT NULL CHECK (search_type IN ('code', 'code-public', 'repo', 'repo-count')),
       page_result_count INTEGER NOT NULL CHECK (page_result_count >= 0),
@@ -24,12 +24,12 @@ export const up = (): string => {
       updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
     );
 
-    CREATE INDEX idx_gh_searches_account_id ON gh_searches(account_id);
+    CREATE INDEX idx_gh_searches_cache_account_id ON gh_searches(cache_account_id);
     CREATE INDEX idx_gh_searches_updated_at ON gh_searches(updated_at);
 
     CREATE TABLE gh_repositories (
       id INTEGER PRIMARY KEY,
-      account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
+      cache_account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
       gh_repo_id INTEGER NOT NULL UNIQUE,
       owner_username TEXT NOT NULL,
       repo_name TEXT NOT NULL,
@@ -47,13 +47,13 @@ export const up = (): string => {
       CHECK (visibility IS NOT 'public' OR is_private = 0)
     );
 
-    CREATE INDEX idx_gh_repositories_account_id ON gh_repositories(account_id);
+    CREATE INDEX idx_gh_repositories_cache_account_id ON gh_repositories(cache_account_id);
     CREATE INDEX idx_gh_repositories_full_name ON gh_repositories(full_name COLLATE NOCASE);
     CREATE INDEX idx_gh_repositories_updated_at ON gh_repositories(updated_at);
 
     CREATE TABLE gh_manifest_names (
       id INTEGER PRIMARY KEY,
-      account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
+      cache_account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
       manifest_blob_sha TEXT NOT NULL UNIQUE CHECK (length(manifest_blob_sha) = 40 AND manifest_blob_sha NOT GLOB '*[^0-9a-f]*'),
       collection_name TEXT,
       name_source TEXT NOT NULL DEFAULT 'unread' CHECK (name_source IN ('unread', 'snippet', 'file')),
@@ -62,7 +62,7 @@ export const up = (): string => {
       CHECK (name_source <> 'unread' OR collection_name IS NULL)
     );
 
-    CREATE INDEX idx_gh_manifest_names_account_id ON gh_manifest_names(account_id);
+    CREATE INDEX idx_gh_manifest_names_cache_account_id ON gh_manifest_names(cache_account_id);
     CREATE INDEX idx_gh_manifest_names_updated_at ON gh_manifest_names(updated_at);
 
     CREATE TABLE gh_collections (
