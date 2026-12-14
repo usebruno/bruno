@@ -6,6 +6,9 @@ import { execFileSync } from 'child_process';
 // `spawn ETXTBSY` on Linux. Installing it here, once and before any worker starts, removes the race.
 // The installer exits straight away when the matching binary is already present.
 const globalSetup = () => {
+  // Electron launches the binary at this path without downloading, so there is nothing to install.
+  if (process.env.ELECTRON_OVERRIDE_DIST_PATH) return;
+
   execFileSync(process.execPath, [require.resolve('electron/install.js')], { stdio: 'inherit' });
 };
 
