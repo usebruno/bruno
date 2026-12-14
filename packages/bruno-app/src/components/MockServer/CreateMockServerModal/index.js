@@ -618,7 +618,7 @@ const CreateMockServerModal = ({
                     : 'Sync mock responses with collection examples'}
                 </span>
               </label>
-              {isLinkedCollectionWithoutExamples ? <EmptyExamplesNote /> : null}
+              <EmptyExamplesNote isVisible={isLinkedCollectionWithoutExamples} />
             </div>
           ) : null}
 

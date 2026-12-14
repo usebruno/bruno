@@ -20,10 +20,10 @@ jest.mock('react-hot-toast', () => ({
 
 jest.mock('components/Portal', () => ({ children }) => <div>{children}</div>);
 
-jest.mock('components/Modal', () => ({ children, handleConfirm, handleCancel, confirmText }) => (
+jest.mock('components/Modal', () => ({ children, handleConfirm, handleCancel, confirmText, confirmDisabled }) => (
   <div>
     {children}
-    <button type="button" data-testid="modal-submit-btn" onClick={handleConfirm}>
+    <button type="button" data-testid="modal-submit-btn" onClick={handleConfirm} disabled={confirmDisabled}>
       {confirmText || 'Create'}
     </button>
     <button type="button" onClick={handleCancel}>Cancel</button>
@@ -398,6 +398,9 @@ describe('CreateMockServerModal empty collection note', () => {
 
     expect(screen.getByTestId('mock-server-collection-loading')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-server-no-examples-note')).not.toBeInTheDocument();
+    expect(screen.getByTestId('modal-submit-btn')).toBeDisabled();
+    const statusRegion = screen.getByRole('status');
+    expect(statusRegion).toBeEmptyDOMElement();
 
     const loadedState = stateWithCollection({ items: [{ ...requestWithExamples, examples: [], loading: false }] });
     useSelector.mockImplementation((selector) => selector(loadedState));
@@ -408,7 +411,9 @@ describe('CreateMockServerModal empty collection note', () => {
     );
 
     expect(screen.queryByTestId('mock-server-collection-loading')).not.toBeInTheDocument();
-    expect(screen.getByTestId('mock-server-no-examples-note')).toBeInTheDocument();
+    expect(screen.getByTestId('modal-submit-btn')).not.toBeDisabled();
+    expect(screen.getByRole('status')).toBe(statusRegion);
+    expect(statusRegion).toHaveTextContent('This collection has no saved examples yet, so the mock server will start empty.');
   });
 
   it('shows no note before a collection is chosen or for an API spec source', () => {
