@@ -90,17 +90,25 @@ test('keeps stored credentials when a refresh omits the selected token and auto-
 test('reports an incomplete refresh without publishing credentials to the manual caller', async () => {
   const store = Oauth2Store.mock.instances[0];
   store.updateCredentialsForCollection.mockClear();
-  store.getCredentialsForCollection.mockReturnValue({ refresh_token: 'stored-refresh' });
-  makeAxiosInstance.mockReturnValue(jest.fn().mockResolvedValue({
-    data: { access_token: 'new-access', refresh_token: 'new-refresh' }
-  }));
-  const result = await refreshOauth2Token({
+  const stored = { refresh_token: 'stored-refresh', id_token: 'old-id', created_at: 123, expires_in: 60 };
+  store.getCredentialsForCollection.mockReturnValue(stored);
+  const fetchToken = jest.fn()
+    .mockResolvedValueOnce({ data: { access_token: 'new-access', refresh_token: 'new-refresh' } })
+    .mockResolvedValueOnce({ data: { id_token: 'new-id' } });
+  makeAxiosInstance.mockReturnValue(fetchToken);
+  const options = {
     collectionUid: 'collection', certsAndProxyConfig: {},
     requestCopy: { oauth2: { accessTokenUrl: 'https://example.com/token', clientId: 'client', tokenSource: 'id_token' } }
-  });
+  };
+  const result = await refreshOauth2Token(options);
   expect(result.credentials).toBeNull();
   expect(result.error).toMatch(/selected ID token/);
-  expect(store.updateCredentialsForCollection).not.toHaveBeenCalled();
+  expect(store.updateCredentialsForCollection).toHaveBeenCalledTimes(1);
+  const cached = store.updateCredentialsForCollection.mock.calls[0][0].credentials;
+  expect(cached).toEqual({ ...stored, refresh_token: 'new-refresh' });
+  store.getCredentialsForCollection.mockReturnValue(cached);
+  await refreshOauth2Token(options);
+  expect(fetchToken.mock.calls[1][0].data).toContain('refresh_token=new-refresh');
 });
 
 test.each([

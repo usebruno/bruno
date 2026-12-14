@@ -490,14 +490,14 @@ const refreshOauth2Token = async ({ requestCopy, collectionUid, certsAndProxyCon
   const { clientId, clientSecret, credentialsId, credentialsPlacement, additionalParameters } = oAuth;
   const url = oAuth.refreshTokenUrl ? oAuth.refreshTokenUrl : oAuth.accessTokenUrl;
 
-  const credentials = getStoredOauth2Credentials({ collectionUid, url, credentialsId });
-  if (!credentials?.refresh_token) {
+  const stored = getStoredOauth2Credentials({ collectionUid, url, credentialsId });
+  if (!stored?.refresh_token) {
     // Proceed without token
     return { collectionUid, url, credentials: null, credentialsId };
   } else {
     const data = {
       grant_type: 'refresh_token',
-      refresh_token: credentials.refresh_token
+      refresh_token: stored.refresh_token
     };
     if (credentialsPlacement !== 'basic_auth_header') {
       data.client_id = clientId;
@@ -530,6 +530,13 @@ const refreshOauth2Token = async ({ requestCopy, collectionUid, certsAndProxyCon
       }
       const selectedToken = oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token';
       if (!credentials[selectedToken]) {
+        // Keep the rotation without resetting the cached token's creation time.
+        if (credentials.refresh_token && credentials.refresh_token !== stored.refresh_token) {
+          oauth2Store.updateCredentialsForCollection({
+            collectionUid, url, credentialsId,
+            credentials: { ...stored, refresh_token: credentials.refresh_token }
+          });
+        }
         return { collectionUid, url, credentials: null, credentialsId, debugInfo,
           error: `The refresh response did not include the selected ${selectedToken === 'id_token' ? 'ID token' : 'access token'}.` };
       }
