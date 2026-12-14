@@ -20,6 +20,11 @@ const LEVEL14_PATH = LEVEL_PATHS[LEVEL_PATHS.length - 1];
 const DEEP_QUERY = `query DeepTree { deepTree { id depth name ${LEVELS.map((level) => `${level} { id depth name`).join(' ')} ${'} '.repeat(LEVELS.length)}} }`;
 
 test.describe('GraphQL Query Builder - deep nesting', () => {
+  // Both tests share the app set up in beforeAll. Under fullyParallel, two tests landing on one
+  // worker each get their own beforeAll/afterAll, and afterAll removes the collection the next
+  // beforeAll needs from the reused app. Serial mode runs them as one group: set up once, torn down once.
+  test.describe.configure({ mode: 'serial' });
+
   test.beforeAll(async ({ pageWithUserData: page, reuseOrLaunchElectronApp }, testInfo) => {
     const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
     await openRequest(page, 'graphql-query-builder', 'deep-nesting-echo');
