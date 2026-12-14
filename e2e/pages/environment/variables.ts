@@ -8,6 +8,7 @@ import { buildEnvironmentLocators } from './environment';
 import { type EnvironmentType } from './selector';
 import { openEnvironmentInSettings, saveEnvironment } from './settings';
 import { buildDataTypeSelectorLocators } from '../shared-ui/data-type-selector';
+import { dragTableColumnDivider } from '../shared-ui/table';
 
 const buildLocators = (page: Page) => ({
   environment: buildEnvironmentLocators(page),
@@ -318,18 +319,6 @@ export const getEnvironmentColumnWidths = async (page: Page) => {
  */
 export const dragEnvironmentColumnDivider = async (page: Page, column: 'name' | 'value', deltaX: number) => {
   await test.step(`Drag the ${column} column divider by ${deltaX}px`, async () => {
-    const handle = buildLocators(page).environment.columnResizeHandle(column);
-    await handle.hover();
-
-    const box = await handle.boundingBox();
-    if (!box) throw new Error(`Resize handle for the ${column} column is not rendered`);
-
-    // Grab near the top so the pointer stays within the header row
-    const startX = box.x + box.width / 2;
-    const startY = box.y + 10;
-    await page.mouse.move(startX, startY);
-    await page.mouse.down();
-    await page.mouse.move(startX + deltaX, startY, { steps: 10 });
-    await page.mouse.up();
+    await dragTableColumnDivider(page, buildLocators(page).environment.columnResizeHandle(column), deltaX);
   });
 };

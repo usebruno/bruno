@@ -61,7 +61,6 @@ const {
   getPaths,
   generateUniqueName,
   isValidDotEnvFilename,
-  scanForBrunoFiles,
   withFileLock,
   removeGitMetadata,
   posixifyPath
@@ -90,7 +89,7 @@ const { cancelOAuth2AuthorizationRequest, isOauth2AuthorizationRequestInProgress
 const { findUniqueFolderName } = require('../utils/collection-import');
 const { renameEnvironmentExtendsReferences } = require('../utils/environments');
 const { saveSpecAndUpdateMetadata, cleanupSpecFilesForCollection } = require('./openapi-sync');
-const { recordRecentCollections, recordRecentCollectionClose, forgetMissingRecentCollections, moveRecentCollection, renameRecentCollection } = require('../app/recent-collections');
+const { recordRecentCollections, recordRecentCollectionClose, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
 const {
   validateWorkspacePath,
   normalizeCollectionEntry,
@@ -262,7 +261,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         mainWindow.webContents.send('main:collection-opened', dirPath, uid, persistedConfig);
         ipcMain.emit('main:collection-opened', mainWindow, dirPath, uid, persistedConfig);
-        recordRecentCollections([{ path: dirPath, name: persistedConfig.name }], 'opened');
+        recordRecentCollections([{ path: dirPath, name: persistedConfig.name }]);
       } catch (error) {
         return Promise.reject(error);
       }
@@ -335,7 +334,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
       mainWindow.webContents.send('main:collection-opened', dirPath, uid, brunoConfig);
       ipcMain.emit('main:collection-opened', mainWindow, dirPath, uid, brunoConfig);
-      recordRecentCollections([{ path: dirPath, name: brunoConfig.name }], 'opened');
+      recordRecentCollections([{ path: dirPath, name: brunoConfig.name }]);
 
       return { pathname: dirPath, name: path.basename(dirPath) };
     }
@@ -455,7 +454,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         console.error('Error updating last opened collections after move:', error);
       }
 
-      moveRecentCollection(collectionPath, newPath);
+      updateRecentCollectionPath(collectionPath, newPath);
 
       // process env cleanup for the old uid
       try {
@@ -505,7 +504,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         collectionPathname,
         newName
       });
-      renameRecentCollection(collectionPathname, newName);
+      updateRecentCollectionName(collectionPathname, newName);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -1371,8 +1370,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     if (watcher && mainWindow) {
       const { openedCollections, ...result } = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
       if (options.recordRecent === true) {
-        recordRecentCollections(openedCollections, 'opened');
-        forgetMissingRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
+        recordRecentCollections(openedCollections);
+        removeGoneRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
       }
       if (options.workspacePath) {
         const { setCollectionWorkspace } = require('../store/process-env');
@@ -1613,7 +1612,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       }
     }
 
-    recordRecentCollections(openedCollections, 'opened');
+    recordRecentCollections(openedCollections);
 
     // Send final status when all collections have been processed (either succeeded or failed)
     if ((completedImports + failedImports) === collections.length) {
@@ -2153,13 +2152,6 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           });
         }
 
-        const handleOAuth2Response = (response) => {
-          if (response.error && !response.debugInfo) {
-            throw new Error(response.error);
-          }
-          return response;
-        };
-
         switch (grantType) {
           case 'authorization_code':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2169,7 +2161,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'client_credentials':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2179,7 +2171,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'password':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2189,7 +2181,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'implicit':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2197,7 +2189,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               request: requestCopy,
               collectionUid,
               forceFetch: true
-            }).then(handleOAuth2Response);
+            });
 
           default:
             return {
@@ -2210,7 +2202,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
       }
     } catch (error) {
-      return Promise.reject(error);
+      return { error: error.message, debugInfo: error.debugInfo };
     }
   });
 
@@ -2413,7 +2405,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname }) => {
+  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname }) => {
     let tempDirectoryPath = null;
     try {
       // Ensure the transient base directory exists
@@ -2440,7 +2432,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         || (filesCount > MAX_COLLECTION_FILES_COUNT)
         || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
 
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null });
+    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
 
     // Add watcher for transient directory
     watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
@@ -2832,7 +2824,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         mainWindow.webContents.send('main:collection-opened', finalCollectionPath, uid, brunoConfig);
         ipcMain.emit('main:collection-opened', mainWindow, finalCollectionPath, uid, brunoConfig);
-        recordRecentCollections([{ path: finalCollectionPath, name: brunoConfig.name }], 'opened');
+        recordRecentCollections([{ path: finalCollectionPath, name: brunoConfig.name }]);
 
         return finalCollectionPath;
       } catch (error) {
@@ -2862,35 +2854,6 @@ const registerMainEventHandlers = (mainWindow) => {
 
   ipcMain.on('main:collection-opened', async (win, pathname, uid, brunoConfig) => {
     app.addRecentDocument(pathname);
-  });
-
-  ipcMain.handle('renderer:scan-for-bruno-files', async (event, dir) => {
-    try {
-      const collectionPaths = await scanForBrunoFiles(dir);
-
-      const scanResults = await Promise.all(
-        collectionPaths.map(async (pathname) => {
-          try {
-            const brunoConfig = await getCollectionConfigFile(pathname);
-
-            return {
-              pathname,
-              name: brunoConfig.name
-            };
-          } catch (error) {
-            console.warn(`Skipping invalid Bruno collection at ${pathname}: ${error.message}`);
-            return { pathname, skipped: true };
-          }
-        })
-      );
-
-      return {
-        items: scanResults.filter((result) => !result.skipped),
-        skippedItems: scanResults.filter((result) => result.skipped).map(({ pathname }) => pathname)
-      };
-    } catch (error) {
-      throw new Error(error.message);
-    }
   });
 
   // The app listen for this event and allows the user to save unsaved requests before closing the app

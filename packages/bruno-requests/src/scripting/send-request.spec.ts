@@ -8,6 +8,12 @@ jest.mock('../utils/http-https-agents', () => ({
   getHttpHttpsAgents: jest.fn()
 }));
 
+const mockApplyHttp2Transport = jest.fn();
+jest.mock('../utils/http2', () => ({
+  canUseHttp2: (mode: string) => mode === 'http2' || mode === 'auto',
+  applyHttp2Transport: (...a: unknown[]) => mockApplyHttp2Transport(...a)
+}));
+
 import { makeAxiosInstance } from '../network';
 import { getHttpHttpsAgents } from '../utils/http-https-agents';
 
@@ -198,5 +204,45 @@ describe('createSendRequest', () => {
         httpsAgent: mockHttpsAgent
       })
     );
+  });
+});
+
+describe('HTTP/2 setup errors (e.g. Auto version check timed out)', () => {
+  let mockAxios: jest.Mock;
+  const timeout = Object.assign(new Error('timeout of 2000ms exceeded'), { code: 'ECONNABORTED' });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAxios = jest.fn();
+    mockMakeAxiosInstance.mockReturnValue(mockAxios);
+    mockGetHttpHttpsAgents.mockResolvedValue({ httpAgent: null, httpsAgent: null });
+    mockApplyHttp2Transport.mockRejectedValue(timeout);
+  });
+
+  test('callback style: the callback receives the error and the call is recorded', async () => {
+    const onComplete = jest.fn();
+    const callback = jest.fn();
+    const send = createSendRequest({ httpVersion: 'auto' } as any, { onComplete });
+
+    await send({ url: 'https://stalled.test' }, callback);
+
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({ code: 'ECONNABORTED' }), null);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(mockAxios).not.toHaveBeenCalled(); // no HTTP/1.1 attempt after the timeout
+  });
+
+  test('promise style: rejects and the call is recorded', async () => {
+    const onComplete = jest.fn();
+    const send = createSendRequest({ httpVersion: 'auto' } as any, { onComplete });
+
+    await expect(send({ url: 'https://stalled.test' })).rejects.toMatchObject({ code: 'ECONNABORTED' });
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  test('http1 mode does not run HTTP/2 setup', async () => {
+    mockAxios.mockResolvedValue({ status: 200 });
+    const send = createSendRequest({ httpVersion: 'http1' } as any);
+    await send({ url: 'https://example.com' });
+    expect(mockApplyHttp2Transport).not.toHaveBeenCalled();
   });
 });

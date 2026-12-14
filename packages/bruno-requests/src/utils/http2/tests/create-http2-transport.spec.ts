@@ -139,3 +139,70 @@ describe('createHttp2Transport', () => {
     expect(h2[':path']).toBe('/');
   });
 });
+
+describe('errors from a session that failed to connect (BRU-5219)', () => {
+  // Node cancels a queued stream with ERR_HTTP2_STREAM_CANCEL and keeps the real error in `cause`.
+  const cancelled = (cause: { code?: string; message: string }) =>
+    Object.assign(new Error(`The pending stream has been canceled (caused by: ${cause.message})`), {
+      code: 'ERR_HTTP2_STREAM_CANCEL',
+      cause: Object.assign(new Error(cause.message), { code: cause.code })
+    });
+
+  // What Axios sees: it adds its error listener after the transport returns the stream.
+  const errorSeenByAxios = (err: Error) => {
+    const t = createHttp2Transport({});
+    const s = t.request(OPTS, () => {});
+    let seen: any;
+    s.on('error', (e: any) => { seen = e; });
+    s.emit('error', err);
+    return seen;
+  };
+
+  it('reports connection refused as itself', () => {
+    const seen = errorSeenByAxios(cancelled({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED 127.0.0.1:8999' }));
+    expect(seen.code).toBe('ECONNREFUSED');
+    expect(seen.message).toBe('connect ECONNREFUSED 127.0.0.1:8999');
+    expect(seen.cause.code).toBe('ECONNREFUSED');
+  });
+
+  it('reports a certificate error as itself', () => {
+    const seen = errorSeenByAxios(cancelled({ code: 'DEPTH_ZERO_SELF_SIGNED_CERT', message: 'self-signed certificate' }));
+    expect(seen.code).toBe('DEPTH_ZERO_SELF_SIGNED_CERT');
+    expect(seen.message).toBe('self-signed certificate');
+  });
+
+  it('explains a server without HTTP/2 (Node / OpenSSL wording)', () => {
+    const seen = errorSeenByAxios(cancelled({
+      code: 'ERR_SSL_TLSV1_ALERT_NO_APPLICATION_PROTOCOL',
+      message: 'error:0A000460:SSL routines:ssl3_read_bytes:tlsv1 alert no application protocol'
+    }));
+    expect(seen.code).toBe('ERR_HTTP2_NOT_SUPPORTED');
+    expect(seen.message).toBe('The server does not support HTTP/2 (it refused h2 during the TLS handshake). Use Auto or HTTP/1.1.');
+    expect(seen.message).not.toMatch(/pending stream/i);
+  });
+
+  it('explains a server without HTTP/2 (Electron / BoringSSL wording, no code)', () => {
+    const seen = errorSeenByAxios(cancelled({
+      message: 'error:10000460:SSL routines:OPENSSL_internal:TLSV1_ALERT_NO_APPLICATION_PROTOCOL:SSL alert number 120'
+    }));
+    expect(seen.code).toBe('ERR_HTTP2_NOT_SUPPORTED');
+  });
+
+  it('keeps the cancel error for a request the user aborted', () => {
+    const aborted = Object.assign(new Error('The pending stream has been canceled (caused by: The operation was aborted)'), {
+      code: 'ERR_HTTP2_STREAM_CANCEL',
+      cause: Object.assign(new Error('The operation was aborted'), { name: 'AbortError', code: 'ABORT_ERR' })
+    });
+    expect(errorSeenByAxios(aborted).code).toBe('ERR_HTTP2_STREAM_CANCEL');
+  });
+
+  it('leaves a cancel without a cause, and other errors, unchanged', () => {
+    const bare = Object.assign(new Error('The pending stream has been canceled'), { code: 'ERR_HTTP2_STREAM_CANCEL' });
+    expect(errorSeenByAxios(bare).message).toBe('The pending stream has been canceled');
+
+    const other = Object.assign(new Error('Stream closed with error code NGHTTP2_INTERNAL_ERROR'), { code: 'ERR_HTTP2_STREAM_ERROR' });
+    const seen = errorSeenByAxios(other);
+    expect(seen.code).toBe('ERR_HTTP2_STREAM_ERROR');
+    expect(seen.message).toBe('Stream closed with error code NGHTTP2_INTERNAL_ERROR');
+  });
+});

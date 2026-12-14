@@ -12,14 +12,22 @@ jest.mock('utils/common', () => {
 import {
   buildDemoRequestFromRules,
   cloneMockResponseRecord,
+  buildMockRouteTable,
+  copyExampleToMockResponse,
+  countMockRoutes,
   getMockResponseDescriptionError,
+  getUnsupportedMockResponseLabel,
   getMockResponseNameError,
   getMockResponseNameInputError,
+  getMockRoutePathParamNames,
   isMockResponseNameTaken,
+  isUnsupportedMockResponse,
   MOCK_RESPONSE_DESCRIPTION_MAX_LENGTH,
   MOCK_RESPONSE_NAME_MAX_LENGTH,
   resolveMockResponseCollection,
-  resolveMockResponseEditorCollection
+  resolveMockResponseEditorCollection,
+  syncMockResponsesFromExamples,
+  syncMockResponsesFromSpec
 } from './mock-responses';
 
 describe('mock-responses', () => {
@@ -389,5 +397,145 @@ describe('buildDemoRequestFromRules', () => {
 
     expect(demo.url).toBe('/todos/:id/items/:itemId');
     expect(demo.pathParams).toEqual([{ name: 'other', value: '9' }]);
+  });
+});
+
+describe('getMockRoutePathParamNames', () => {
+  it('lists the path params the mock server extracts from a route URL', () => {
+    expect(getMockRoutePathParamNames('{{baseUrl}}/users/:userId/posts/{{postId}}?draft=true')).toEqual(['userId', 'postId']);
+    expect(getMockRoutePathParamNames('http://localhost:4000/orgs/:id/members/:id')).toEqual(['id']);
+  });
+
+  it('returns no params for static or empty URLs', () => {
+    expect(getMockRoutePathParamNames('/users/me')).toEqual([]);
+    expect(getMockRoutePathParamNames('')).toEqual([]);
+    expect(getMockRoutePathParamNames(undefined)).toEqual([]);
+  });
+});
+
+describe('copyExampleToMockResponse', () => {
+  const parentRequest = {
+    pathname: '/collections/pets/get-pet.yml',
+    request: { url: '{{baseUrl}}/pets/:id', method: 'get' }
+  };
+  const example = {
+    name: 'Success',
+    request: { url: '{{baseUrl}}/pets/:id', method: 'GET' },
+    response: { status: 200, body: { type: 'json', content: '{"id": 1}' } }
+  };
+
+  it('records the request and example it was copied from as an opencollection origin', () => {
+    expect(copyExampleToMockResponse(example, parentRequest).origin).toEqual({
+      type: 'opencollection',
+      request: '/collections/pets/get-pet.yml',
+      example: 'Success'
+    });
+  });
+
+  it('leaves the origin out when the parent request has no file', () => {
+    expect(copyExampleToMockResponse(example, { ...parentRequest, pathname: undefined }).origin).toBeUndefined();
+  });
+
+  it('never replaces routes of a type it does not model when syncing', () => {
+    const graphqlRoute = { uid: 'raw-1', name: 'Cart query', raw: { info: { name: 'Cart query', type: 'graphql' } } };
+    const grpcRoute = { uid: 'raw-2', name: 'Get user', raw: { info: { name: 'Get user', type: 'grpc' } } };
+    const rootExample = { ...example, name: 'Root', request: { url: '{{baseUrl}}/', method: 'GET' } };
+
+    const synced = syncMockResponsesFromExamples(
+      [graphqlRoute, grpcRoute],
+      [{ item: { ...parentRequest, pathname: undefined }, example: rootExample }]
+    );
+
+    expect(synced.slice(0, 2)).toEqual([graphqlRoute, grpcRoute]);
+    expect(synced).toHaveLength(3);
+    expect(synced[2].request.url).toBe('/');
+  });
+
+  it('updates the response copied from the same example on re-sync instead of adding another', () => {
+    const [first] = syncMockResponsesFromExamples([], [{ item: parentRequest, example }]);
+    const existing = { ...first, uid: 'response-1', rules: { operator: 'OR', conditions: [{ target: 'query', key: 'a', operator: 'eq', value: '1' }] } };
+
+    const changedExample = {
+      ...example,
+      request: { url: '{{baseUrl}}/pets/:petId', method: 'GET' },
+      response: { status: 200, body: { type: 'json', content: '{"id": 2}' } }
+    };
+    const synced = syncMockResponsesFromExamples([existing], [{ item: parentRequest, example: changedExample }]);
+
+    expect(synced).toHaveLength(1);
+    expect(synced[0].uid).toBe('response-1');
+    expect(synced[0].request.url).toBe('/pets/:petId');
+    expect(synced[0].response.body.content).toBe('{"id": 2}');
+    expect(synced[0].rules).toEqual(existing.rules);
+  });
+
+  it('keeps saved docs and other fields the example does not carry when a re-sync updates the body', () => {
+    const [first] = syncMockResponsesFromExamples([], [{ item: parentRequest, example }]);
+    const existing = { ...first, uid: 'response-1', docs: '# Pet lookup\nReturns one pet.' };
+
+    const changedExample = { ...example, response: { status: 200, body: { type: 'json', content: '{"id": 2}' } } };
+    const [synced] = syncMockResponsesFromExamples([existing], [{ item: parentRequest, example: changedExample }]);
+
+    expect(synced.response.body.content).toBe('{"id": 2}');
+    expect(synced.docs).toBe('# Pet lookup\nReturns one pet.');
+    expect(synced.uid).toBe('response-1');
+    expect(synced.origin).toEqual(first.origin);
+  });
+
+  it('keeps saved docs when a spec re-sync replaces the response', () => {
+    const request = { method: 'GET', url: '/pets/:id' };
+    const existing = { uid: 'response-1', name: 'Get pet', request, response: { status: 200, body: { type: 'json', content: '{"id": 1}' } }, docs: 'Hand-written notes' };
+    const specResponse = { name: 'Get pet', request, response: { status: 200, body: { type: 'json', content: '{"id": 3}' } } };
+
+    const [synced] = syncMockResponsesFromSpec([existing], [specResponse]);
+
+    expect(synced.response.body.content).toBe('{"id": 3}');
+    expect(synced.docs).toBe('Hand-written notes');
+  });
+
+  it('does not duplicate a migrated route whose origin has only a request path when its unnamed example re-syncs', () => {
+    const unnamedExample = { ...example, name: '' };
+    // What a v1 `copiedFrom: { requestPath }` (no example name) migrates to.
+    const migrated = {
+      ...copyExampleToMockResponse(unnamedExample, parentRequest),
+      uid: 'migrated-1',
+      name: 'Pet lookup',
+      origin: { type: 'opencollection', request: parentRequest.pathname }
+    };
+
+    const synced = syncMockResponsesFromExamples([migrated], [{ item: parentRequest, example: unnamedExample }]);
+
+    expect(synced).toHaveLength(1);
+    expect(synced[0].uid).toBe('migrated-1');
+  });
+});
+
+describe('buildMockRouteTable', () => {
+  it('leaves out routes of a type the server does not serve', () => {
+    const responses = [
+      { uid: 'raw-1', name: 'Cart query', raw: { info: { type: 'graphql' } } },
+      { uid: 'raw-2', name: 'Broken entry', raw: null },
+      { uid: 'http-1', name: 'List pets', request: { method: 'GET', url: '/pets' }, response: { status: 200 }, rules: { conditions: [] } }
+    ];
+
+    expect(buildMockRouteTable(responses).map((route) => `${route.method} ${route.path}`)).toEqual(['GET /pets']);
+    expect(countMockRoutes(responses)).toBe(1);
+  });
+});
+
+describe('unsupported mock responses', () => {
+  it('flags routes carried as raw, including null entries', () => {
+    expect(isUnsupportedMockResponse({ raw: { info: { type: 'graphql' } } })).toBe(true);
+    expect(isUnsupportedMockResponse({ raw: null })).toBe(true);
+    expect(isUnsupportedMockResponse({ request: { method: 'GET', url: '/' } })).toBe(false);
+  });
+
+  it('labels them by their route type', () => {
+    expect(getUnsupportedMockResponseLabel({ raw: { info: { type: 'grpc' } } })).toBe('grpc route · not supported in this version');
+    expect(getUnsupportedMockResponseLabel({ raw: 'stray entry' })).toBe('Unknown route · not supported in this version');
+  });
+
+  it('labels a malformed http route as invalid, not as unsupported', () => {
+    expect(getUnsupportedMockResponseLabel({ raw: { info: { type: 'http' }, http: 'broken' } })).toBe('Invalid http route · fix the file to edit it');
   });
 });

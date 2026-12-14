@@ -95,3 +95,21 @@ describe('negotiateHttpVersion — auto over TLS (ALPN probe)', () => {
     expect(r.reason).toContain('ECONNREFUSED');
   });
 });
+
+describe('version check timeout', () => {
+  it('uses the given timeout for the probe, 10 s by default', async () => {
+    mockEstablish.mockResolvedValue(h2Probe);
+    await negotiateHttpVersion({ url: 'https://a.test/', mode: 'auto', timeoutMs: 2000 });
+    expect(mockEstablish).toHaveBeenLastCalledWith(expect.objectContaining({ timeoutMs: 2000 }));
+    await negotiateHttpVersion({ url: 'https://b.test/', mode: 'auto' });
+    expect(mockEstablish).toHaveBeenLastCalledWith(expect.objectContaining({ timeoutMs: 10000 }));
+  });
+
+  it('marks a probe that timed out, and not one that failed otherwise', async () => {
+    mockEstablish.mockRejectedValue(new Error('establishTlsConnection: TLS connect timed out after 2000 ms'));
+    expect(await negotiateHttpVersion({ url: 'https://stalled.test/', mode: 'auto', timeoutMs: 2000 })).toMatchObject({ httpVersion: 1, timedOut: true });
+
+    mockEstablish.mockRejectedValue(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+    expect(await negotiateHttpVersion({ url: 'https://down.test/', mode: 'auto' })).toMatchObject({ httpVersion: 1, timedOut: false });
+  });
+});
