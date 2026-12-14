@@ -1,6 +1,6 @@
 {
   "maximized": false,
-  "lastOpenedCollections": ["{{collectionPath}}"],
+  "lastOpenedCollections": ["{{projectRoot}}/e2e/tests/ssl/basic-ssl/collections/self-signed-badssl"],
   "preferences": {
     "onboarding": {
       "hasLaunchedBefore": true,

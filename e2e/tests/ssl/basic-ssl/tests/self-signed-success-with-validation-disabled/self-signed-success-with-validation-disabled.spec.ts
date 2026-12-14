@@ -1,20 +1,40 @@
-import { runCollection, setSandboxMode } from '../../../../../pages';
-import { COLLECTION_NAME } from '../../fixture';
-import { assertUnverifiedTlsResults } from '../../helpers/runner';
-import { test } from '../../playwright-fixture';
+import { test } from '../../../../../playwright';
+import { setSandboxMode, runCollection, validateRunnerResults } from '../../../../../pages';
 
-test.describe.serial('server certificate verification disabled', () => {
-  test.describe.configure({ timeout: 120_000 });
+test.describe.serial('self signed success with validation disabled', () => {
+  test('developer mode', async ({ pageWithUserData: page }) => {
+    test.setTimeout(2 * 60 * 1000);
 
-  test('developer mode', async ({ pageWithUserData: page, tlsFixture }) => {
-    await setSandboxMode(page, COLLECTION_NAME, 'developer');
-    await runCollection(page, COLLECTION_NAME);
-    await assertUnverifiedTlsResults(page, tlsFixture);
+    // Set up developer mode
+    await setSandboxMode(page, 'self-signed-badssl', 'developer');
+
+    // Run the collection
+    await runCollection(page, 'self-signed-badssl');
+
+    // Validate test results
+    await validateRunnerResults(page, {
+      totalRequests: 1,
+      passed: 1,
+      failed: 0,
+      skipped: 0
+    });
   });
 
-  test('safe mode', async ({ pageWithUserData: page, tlsFixture }) => {
-    await setSandboxMode(page, COLLECTION_NAME, 'safe');
-    await runCollection(page, COLLECTION_NAME);
-    await assertUnverifiedTlsResults(page, tlsFixture);
+  test('safe mode', async ({ pageWithUserData: page }) => {
+    test.setTimeout(2 * 60 * 1000);
+
+    // Set up safe mode
+    await setSandboxMode(page, 'self-signed-badssl', 'safe');
+
+    // Run the collection
+    await runCollection(page, 'self-signed-badssl');
+
+    // Validate test results
+    await validateRunnerResults(page, {
+      totalRequests: 1,
+      passed: 1,
+      failed: 0,
+      skipped: 0
+    });
   });
 });
