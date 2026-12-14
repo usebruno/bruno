@@ -104,7 +104,6 @@ export const authEditorByTestId = (page: Page, testId: string) =>
 /** Reads the current text of an auth field, found by its test id. */
 export const readAuthEditor = async (page: Page, testId: string): Promise<string> => {
   const editor = authEditorByTestId(page, testId);
-  await editor.waitFor({ state: 'visible' });
   return editor.evaluate((el: any) => el.CodeMirror?.getValue() ?? '');
 };
 
