@@ -130,13 +130,13 @@ class Oauth2Store {
   updateCredentialsForCollection({ collectionUid, url, credentialsId, credentials = {} }) {
     try {
       const encryptionResult = encryptStringSafe(safeStringifyJSON(credentials));
-      const encryptedCredentialsData = encryptionResult.value;
+      if (!encryptionResult.success) return;
       let oauth2DataForCollection = this.getOauth2DataOfCollection({ collectionUid, url });
       let filteredCredentials = oauth2DataForCollection?.credentials?.filter((c) => (c?.url !== url) || (c?.credentialsId !== credentialsId));
       if (!filteredCredentials) filteredCredentials = [];
       filteredCredentials.push({
         url,
-        data: encryptedCredentialsData,
+        data: encryptionResult.value,
         credentialsId
       });
       let newOauth2DataForCollection = {

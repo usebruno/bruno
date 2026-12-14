@@ -12,7 +12,52 @@ jest.mock('../../src/store/oauth2', () => jest.fn(function () {
 
 const { makeAxiosInstance } = require('../../src/ipc/network/axios-instance');
 const Oauth2Store = require('../../src/store/oauth2');
-const { getOAuth2TokenUsingPasswordCredentials, getOAuth2TokenUsingImplicitGrant, refreshOauth2Token } = require('../../src/utils/oauth2');
+const {
+  getOAuth2TokenUsingAuthorizationCode,
+  getOAuth2TokenUsingClientCredentials,
+  getOAuth2TokenUsingPasswordCredentials,
+  getOAuth2TokenUsingImplicitGrant,
+  refreshOauth2Token
+} = require('../../src/utils/oauth2');
+
+test.each([
+  ['authorization code', getOAuth2TokenUsingAuthorizationCode],
+  ['client credentials', getOAuth2TokenUsingClientCredentials],
+  ['password', getOAuth2TokenUsingPasswordCredentials]
+])('retains cached credentials after a connection failure and retries the %s refresh', async (_grant, getToken) => {
+  const store = Oauth2Store.mock.instances[0];
+  store.clearCredentialsForCollection.mockClear();
+  store.updateCredentialsForCollection.mockClear();
+  const stored = { access_token: 'stored-access', refresh_token: 'stored-refresh' };
+  const replacement = { access_token: 'new-access', id_token: 'new-id', refresh_token: 'new-refresh' };
+  store.getCredentialsForCollection.mockReturnValue(stored);
+  const fetchToken = jest.fn()
+    .mockRejectedValueOnce(Object.assign(new Error('Connection reset'), { code: 'ECONNRESET' }))
+    .mockResolvedValueOnce({ data: replacement });
+  makeAxiosInstance.mockReturnValue(fetchToken);
+  const options = {
+    collectionUid: 'collection',
+    certsAndProxyConfigForTokenUrl: {},
+    certsAndProxyConfigForRefreshUrl: {},
+    request: { oauth2: {
+      authorizationUrl: 'https://example.invalid/authorize', accessTokenUrl: 'https://example.invalid/token',
+      clientId: 'client', username: 'user', password: 'password', tokenSource: 'id_token',
+      autoRefreshToken: true, autoFetchToken: false
+    } }
+  };
+
+  expect((await getToken(options)).credentials).toEqual(stored);
+  expect(store.clearCredentialsForCollection).not.toHaveBeenCalled();
+  expect(store.updateCredentialsForCollection).not.toHaveBeenCalled();
+
+  expect((await getToken(options)).credentials).toEqual(replacement);
+  expect(fetchToken).toHaveBeenCalledTimes(2);
+  expect(fetchToken.mock.calls[1][0].data).toContain('refresh_token=stored-refresh');
+  expect(store.updateCredentialsForCollection).toHaveBeenCalledTimes(1);
+  expect(store.updateCredentialsForCollection).toHaveBeenCalledWith(expect.objectContaining({
+    credentials: expect.objectContaining(replacement)
+  }));
+});
 
 test('does not reopen implicit authorization for an existing unsupported ID token selection', async () => {
   const stored = { access_token: 'stored-access', expires_in: 3600, created_at: Date.now() };
