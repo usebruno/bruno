@@ -8,7 +8,11 @@ const CollectionItemIcon = ({ item }) => {
   }
 
   if (item?.loading) {
-    return <IconLoader2 className="animate-spin w-fit mr-2" size={18} strokeWidth={1.5} />;
+    return (
+      <span className="animate-spin inline-flex w-fit mr-2">
+        <IconLoader2 size={18} strokeWidth={1.5} />
+      </span>
+    );
   }
 
   if (item?.partial) {
