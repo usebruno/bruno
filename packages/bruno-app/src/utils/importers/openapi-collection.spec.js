@@ -1,4 +1,14 @@
-import { isOpenApiSpec } from './openapi-collection';
+import { openApiToBruno } from '@usebruno/converters';
+import { convertOpenapiInWorker } from './openapi-worker';
+import { convertOpenapiToBruno, isOpenApiSpec } from './openapi-collection';
+
+jest.mock('@usebruno/converters', () => ({
+  openApiToBruno: jest.fn(() => ({ name: 'In thread' }))
+}));
+
+jest.mock('./openapi-worker', () => ({
+  convertOpenapiInWorker: jest.fn(async () => ({ name: 'In worker' }))
+}));
 
 describe('isOpenApiSpec', () => {
   it.each([
@@ -19,5 +29,36 @@ describe('isOpenApiSpec', () => {
     ['a string', 'openapi: 3.0.0']
   ])('rejects %s', (_, doc) => {
     expect(isOpenApiSpec(doc)).toBe(false);
+  });
+});
+
+describe('convertOpenapiToBruno', () => {
+  const spec = { openapi: '3.0.3', info: { title: 'A' } };
+  const options = { groupBy: 'tags' };
+
+  afterEach(() => {
+    delete global.Worker;
+  });
+
+  it('converts in a worker when workers are available', async () => {
+    global.Worker = class {};
+
+    await expect(convertOpenapiToBruno(spec, options)).resolves.toEqual({ name: 'In worker' });
+    expect(convertOpenapiInWorker).toHaveBeenCalledWith(spec, options);
+    expect(openApiToBruno).not.toHaveBeenCalled();
+  });
+
+  it('converts in the calling thread when workers are unavailable', async () => {
+    await expect(convertOpenapiToBruno(spec, options)).resolves.toEqual({ name: 'In thread' });
+    expect(openApiToBruno).toHaveBeenCalledWith(spec, options);
+    expect(convertOpenapiInWorker).not.toHaveBeenCalled();
+  });
+
+  it('reports a worker failure as an import error', async () => {
+    global.Worker = class {};
+    convertOpenapiInWorker.mockRejectedValueOnce(new Error('bad spec'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(convertOpenapiToBruno(spec, options)).rejects.toThrow('Import collection failed: bad spec');
   });
 });

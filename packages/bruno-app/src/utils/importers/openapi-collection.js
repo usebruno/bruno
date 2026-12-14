@@ -1,9 +1,13 @@
 import { BrunoError } from 'utils/common/error';
 import { openApiToBruno } from '@usebruno/converters';
 
-export const convertOpenapiToBruno = (data, options = {}) => {
+export const convertOpenapiToBruno = async (data, options = {}) => {
   try {
-    return openApiToBruno(data, options);
+    if (typeof Worker === 'undefined') {
+      return openApiToBruno(data, options);
+    }
+    const { convertOpenapiInWorker } = await import('./openapi-worker');
+    return await convertOpenapiInWorker(data, options);
   } catch (err) {
     console.error('Error converting OpenAPI to Bruno:', err);
     throw new BrunoError('Import collection failed: ' + err.message);
