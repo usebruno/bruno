@@ -109,7 +109,6 @@ jobs:
         uses: ./.github/actions/common/setup-node-deps
         with:
           shell: pwsh
-          prepare-electron: 'true'
 
       - name: Run E2E Tests
         uses: ./.github/actions/tests/run-e2e-tests
@@ -172,7 +171,6 @@ jobs:
         uses: ./.github/actions/common/setup-node-deps
         with:
           shell: pwsh
-          prepare-electron: 'true'
 
       - name: Setup CA Certificates
         uses: ./.github/actions/ssl/windows/setup-ca-certs
@@ -205,8 +203,6 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
-        with:
-          prepare-electron: 'true'
 
       - name: Run Auth E2E Tests
         uses: ./.github/actions/auth/oauth1/windows/run-auth-e2e-tests
@@ -228,8 +224,6 @@ jobs:
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
-        with:
-          prepare-electron: 'true'
 
       - name: Setup Keycloak
         uses: ./.github/actions/auth/oauth2/setup-keycloak
