@@ -59,7 +59,10 @@ const TypeIcon = ({ type }) => {
   }[type];
 };
 
-const getMessageKey = (msg) => msg.seq ?? msg.timestamp;
+const getMessageKey = (msg) =>
+  msg.seq != null && msg.timestamp != null
+    ? `${msg.timestamp}-${msg.seq}`
+    : msg.seq ?? msg.timestamp;
 
 const WSMessageItem = memo(({ message, isOpen, onToggle, item, collection }) => {
   const [showHex, setShowHex] = useState(false);
@@ -186,7 +189,14 @@ const WSMessagesList = ({ messages = [], item, collection }) => {
   const [openMessages, setOpenMessages] = useState(new Set());
   const userScrolledAwayRef = useRef(false);
 
-  // Toggle message open/closed state by message identity (seq, falling back to timestamp)
+  // Reset open state whenever the message list is cleared
+  useEffect(() => {
+    if (!messages.length) {
+      setOpenMessages((prev) => (prev.size > 0 ? new Set() : prev));
+    }
+  }, [messages.length]);
+
+  // Toggle message open/closed state by message identity (timestamp + seq)
   const handleMessageToggle = useCallback((messageKey) => {
     setOpenMessages((prev) => {
       const next = new Set(prev);
