@@ -20,7 +20,8 @@ const {
   addEdgeGridInterceptor,
   applySentHeadersToRequest,
   measureResponseTime,
-  resolveRequestHttpVersion
+  resolveRequestHttpVersion,
+  getCollectionHttpVersion
 } = require('@usebruno/requests');
 const prepareGqlIntrospectionRequest = require('./prepare-gql-introspection-request');
 const { prepareRequest } = require('./prepare-request');
@@ -171,12 +172,13 @@ const configureRequest = async (
   const { promptVariables = {} } = collection;
   let { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
 
-  // Resolve the HTTP version. collection setting (bruno.json http.version) overrides the app preference.
+  // Resolve the HTTP version. The collection setting overrides the app preference; graphql requests
+  // use the collection's GraphQL setting (requestSettings.graphql.httpVersion), others the HTTP setting.
   // NTLM always uses HTTP/1.1.
   const brunoConfig = getBrunoConfig(collectionUid, collection);
   const httpVersionMode = resolveRequestHttpVersion({
     usesNtlm: Boolean(request.ntlmConfig),
-    collectionHttpVersion: get(brunoConfig, 'http.version'),
+    collectionHttpVersion: getCollectionHttpVersion(brunoConfig, request.mode),
     fallback: preferencesUtil.getHttpVersion()
   });
 

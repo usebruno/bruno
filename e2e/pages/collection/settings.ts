@@ -30,6 +30,15 @@ export const buildCollectionHttpLocators = (page: Page) => ({
 });
 
 /**
+ * Locators for the GraphQL section in collection settings (Settings > GraphQL).
+ */
+export const buildCollectionGraphqlLocators = (page: Page) => ({
+  versionTrigger: () => page.getByTestId('collection-graphql-http-version'),
+  versionOption: (label: string) => page.locator('.dropdown-item').getByText(label, { exact: true }),
+  saveBtn: () => page.getByTestId('collection-graphql-save-btn')
+});
+
+/**
  * Locators for content shown inside the collection settings pane panels.
  */
 export const buildCollectionSettingsPanelLocators = (page: Page) => {
@@ -61,7 +70,7 @@ const buildLocators = (page: Page) => ({
   tabs: buildRequestTabsLocators(page)
 });
 
-const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientcert', 'http'];
+const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientcert', 'http', 'graphql'];
 
 /**
  * Open a collection's settings tab by clicking on it in the sidebar
@@ -95,7 +104,7 @@ export const selectCollectionPaneTab = async (page: Page, tabName: string) => {
     const locators = buildLocators(page);
     const key = tabName.toLowerCase() === 'clientcert' ? 'clientCert' : tabName.toLowerCase();
     if (COLLECTION_SETTINGS_SECTIONS.includes(tabName.toLowerCase())) {
-      // Presets, Proxy and Client certificates live in the Settings tab's sidebar
+      // Presets, Proxy, Client certificates, HTTP and GraphQL live in the Settings tab's sidebar
       const settingsTab = locators.paneTabs.collectionSettingsTab('settings');
       await settingsTab.click();
       await expect(settingsTab).toContainClass('active');
