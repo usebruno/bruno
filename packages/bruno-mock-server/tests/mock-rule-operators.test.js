@@ -59,7 +59,7 @@ const STRING_CASES = [
 
   ['neq', 'plan', 'free', true],
   ['neq', 'plan', 'premium', false],
-  ['neq', 'missing', 'premium', true],
+  ['neq', 'missing', 'premium', false],
 
   ['gt', 'count', '2', true],
   ['gt', 'count', '10', false],
@@ -80,14 +80,14 @@ const STRING_CASES = [
   ['in', 'missing', 'premium', false],
   ['notIn', 'plan', 'free, basic', true],
   ['notIn', 'plan', 'free, premium', false],
-  ['notIn', 'missing', 'premium', true],
+  ['notIn', 'missing', 'premium', false],
 
   ['contains', 'plan', 'emi', true],
   ['contains', 'plan', 'xyz', false],
   ['contains', 'missing', 'pre', false],
   ['notContains', 'plan', 'xyz', true],
   ['notContains', 'plan', 'emi', false],
-  ['notContains', 'missing', 'pre', true],
+  ['notContains', 'missing', 'pre', false],
 
   ['length', 'plan', '7', true],
   ['length', 'count', '2', true],
@@ -102,7 +102,7 @@ const STRING_CASES = [
   ['notMatches', 'plan', '^free', true],
   ['notMatches', 'plan', '^pre', false],
   ['notMatches', 'plan', '(', false],
-  ['notMatches', 'missing', '^pre', true],
+  ['notMatches', 'missing', '^pre', false],
 
   ['startsWith', 'plan', 'pre', true],
   ['startsWith', 'plan', 'ium', false],
@@ -166,7 +166,7 @@ const STRING_CASES = [
 
   ['equals', 'plan', 'premium', true],
   ['equals', 'plan', 'free', false],
-  ['equals', 'missing', '', true],
+  ['equals', 'missing', '', false],
   ['not_equals', 'plan', 'free', true],
   ['not_equals', 'plan', 'premium', false],
   ['regex', 'plan', '^pre', true],
@@ -286,7 +286,16 @@ const BODY_CASES = [
   ['not_equals', 'count', '11', true],
   ['not_equals', 'count', '10', false],
   ['regex', 'plan', '^pre', true],
-  ['regex', 'plan', '^free', false]
+  ['regex', 'plan', '^free', false],
+
+  ['neq', 'missing', 'premium', false],
+  ['not_equals', 'missing', 'premium', false],
+  ['notEquals', 'missing', 'premium', false],
+  ['notIn', 'missing', 'red, blue', false],
+  ['notIn', 'nil', 'red, blue', true],
+  ['notContains', 'missing', 'pre', false],
+  ['notMatches', 'missing', '^pre', false],
+  ['equals', 'missing', '', false]
 ];
 
 describe('mock rule operators', () => {
