@@ -1,5 +1,4 @@
 // Shared by OSS and EE GitHub discovery: keep this file byte-identical in usebruno/bruno and bruno-ee.
-// Removes the 0000009 tables; add_github_discovery_cache creates their replacements.
 export const up = (): string => {
   return `
     PRAGMA secure_delete = ON;

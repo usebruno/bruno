@@ -1,5 +1,4 @@
 // Shared by OSS and EE GitHub discovery: keep this file byte-identical in usebruno/bruno and bruno-ee.
-// Times are epoch milliseconds. Deleting the gh_cache_account row clears every table through ON DELETE CASCADE.
 export const up = (): string => {
   return `
     CREATE TABLE gh_cache_account (

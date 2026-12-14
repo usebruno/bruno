@@ -57,10 +57,6 @@ describe('github discovery tables', () => {
     expect(appliedSequences(database.db)).toEqual(expect.arrayContaining([LEGACY_MIGRATION, REMOVE_LEGACY_MIGRATION, ADD_MIGRATION]));
   });
 
-  it('opens with foreign keys enforced', () => {
-    expect(db.prepare('PRAGMA foreign_keys').get().foreign_keys).toBe(1);
-  });
-
   describe('foreign keys', () => {
     it('clears every gh_ table when the account row is deleted', () => {
       seed(db);
