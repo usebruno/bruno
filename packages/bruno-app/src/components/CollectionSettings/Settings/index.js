@@ -5,7 +5,7 @@ import StatusDot from 'components/StatusDot';
 import Presets from '../Presets';
 import ProxySettings from '../ProxySettings';
 import ClientCertSettings from '../ClientCertSettings';
-import Protobuf from '../Protobuf';
+import ProtobufSettings from '../Protobuf';
 import HttpSettings from '../HttpSettings';
 import GraphqlSettings from '../GraphqlSettings';
 import StyledWrapper from './StyledWrapper';
@@ -44,7 +44,7 @@ const renderSection = (section, collection) => {
     case 'clientCert':
       return <ClientCertSettings collection={collection} />;
     case 'protobuf':
-      return <Protobuf collection={collection} />;
+      return <ProtobufSettings collection={collection} />;
     case 'http':
       return <HttpSettings collection={collection} />;
     case 'graphql':

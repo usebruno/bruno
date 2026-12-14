@@ -37,6 +37,10 @@ test.describe('manage protofile', () => {
     const file = page.getByRole('cell', { name: 'product.proto', exact: true });
     await expect(file).toBeVisible();
 
+    const { paneTabs } = buildGrpcCommonLocators(page);
+    await expect(paneTabs.collectionSettingsTab('protobuf').getByTestId('status-dot')).toBeVisible();
+    await expect(paneTabs.collectionSettingsTab('settings').getByTestId('status-dot')).toBeVisible();
+
     const filePath = page.getByRole('cell', { name: './protos/services/product.proto' });
     await expect(filePath).toBeVisible();
 
@@ -191,7 +195,7 @@ test.describe('manage protofile', () => {
     const { method, protoFile, request, paneTabs, tabs } = buildGrpcCommonLocators(page);
     const settings = buildCollectionSettingsPanelLocators(page);
 
-    await test.step('Move collection settings off Settings → Protobuf', async () => {
+    await test.step('Navigate collection settings to Overview, with the Settings tab left on Presets', async () => {
       await openCollectionSettings(page, 'Grpcbin');
       await selectCollectionPaneTab(page, 'presets');
       await selectCollectionPaneTab(page, 'overview');

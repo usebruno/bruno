@@ -110,7 +110,7 @@ const ProtobufSettings = ({ collection }) => {
         onChange={handleFileInputChange}
       />
 
-      <SettingsHeader title="Protobuf" description="Manage the proto files and import paths gRPC requests in this collection can use." />
+      <SettingsHeader title="Protobuf" description="Manage the proto files and import paths available to requests in this collection." />
 
       {/* Proto Files Section */}
       <div className="mt-5 mb-6" data-testid="protobuf-proto-files-section">
@@ -339,7 +339,7 @@ const ProtobufSettings = ({ collection }) => {
       </div>
 
       <div className="mt-6">
-        <Button type="button" size="sm" onClick={handleSave}>
+        <Button type="button" size="base" onClick={handleSave}>
           Save
         </Button>
       </div>
