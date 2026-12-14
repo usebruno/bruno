@@ -1,12 +1,13 @@
 import React, { forwardRef, useRef } from 'react';
 import styled from 'styled-components';
-import { IconDots, IconDownload, IconEraser, IconBookmark, IconCopy, IconLayoutColumns, IconLayoutRows } from '@tabler/icons';
+import { IconDots, IconDownload, IconEraser, IconBookmark, IconCopy, IconCamera, IconLayoutColumns, IconLayoutRows } from '@tabler/icons';
 import MenuDropdown from 'ui/MenuDropdown';
 import ResponseDownload from '../ResponseDownload';
 import ResponseBookmark from '../ResponseBookmark';
 import ResponseClear from '../ResponseClear';
 import ResponseLayoutToggle, { useResponseLayoutToggle } from '../ResponseLayoutToggle';
 import ResponseCopy from '../ResponseCopy/index';
+import RequestSnapshotExport from '../RequestSnapshotExport';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import StyledWrapper from './StyledWrapper';
 
@@ -47,6 +48,7 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
   const downloadButtonRef = useRef(null);
   const clearButtonRef = useRef(null);
   const copyButtonRef = useRef(null);
+  const snapshotButtonRef = useRef(null);
   const layoutToggleButtonRef = useRef(null);
 
   /**
@@ -62,6 +64,16 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
         return copyButtonRef.current?.isDisabled ?? false;
       },
       onClick: () => copyButtonRef.current?.click()
+    },
+    {
+      id: 'export-request-snapshot',
+      label: 'Export request snapshot',
+      shortcut: getKeybindingDisplayText('exportRequestSnapshot'),
+      leftSection: IconCamera,
+      get disabled() {
+        return snapshotButtonRef.current?.isDisabled ?? false;
+      },
+      onClick: () => snapshotButtonRef.current?.click()
     },
     {
       id: 'download-response',
@@ -102,6 +114,16 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
         return copyButtonRef.current?.isDisabled ?? false;
       },
       onClick: () => copyButtonRef.current?.click()
+    },
+    {
+      id: 'export-request-snapshot',
+      label: 'Export request snapshot',
+      shortcut: getKeybindingDisplayText('exportRequestSnapshot'),
+      leftSection: IconCamera,
+      get disabled() {
+        return snapshotButtonRef.current?.isDisabled ?? false;
+      },
+      onClick: () => snapshotButtonRef.current?.click()
     },
     {
       id: 'save-response',
@@ -167,6 +189,7 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
           data={data}
           dataBuffer={dataBuffer}
         />
+        <RequestSnapshotExport ref={snapshotButtonRef} item={item} />
         {item.type !== 'graphql-request' && <ResponseBookmark ref={bookmarkButtonRef} item={item} collection={collection} responseSize={responseSize} />}
         <ResponseDownload ref={downloadButtonRef} item={item} />
         <ResponseClear ref={clearButtonRef} item={item} collection={collection} />

@@ -1,5 +1,6 @@
 import { test, expect } from '../../playwright';
 import {
+  buildCommonLocators,
   clickResponseAction,
   closeAllCollections,
   createCollection,
@@ -60,6 +61,32 @@ test.describe('Response Pane Actions', () => {
       const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
       // "pong" in Base64 is "cG9uZw=="
       expect(clipboardText).toBe('cG9uZw==');
+    });
+  });
+
+  test('should export request snapshot after sending', async ({ page, createTmpDir }) => {
+    const { response, toast } = buildCommonLocators(page);
+    const collectionName = 'response-snapshot-test';
+
+    await test.step('Create collection and request', async () => {
+      await createCollection(page, collectionName, await createTmpDir(collectionName));
+      await createRequest(page, 'snapshot-test', collectionName, { url: 'https://testbench-sanity.usebruno.com/ping' });
+    });
+
+    await test.step('Snapshot button is hidden before sending', async () => {
+      await expect(response.snapshotButton()).toBeHidden();
+    });
+
+    await test.step('Send request and wait for response', async () => {
+      await sendRequest(page, 200);
+    });
+
+    await test.step('Export snapshot and verify toast', async () => {
+      // The button may overflow into the actions menu on narrow panes;
+      // clickResponseAction handles both the button and the menu item.
+      await expect(response.snapshotButton()).toBeAttached();
+      await clickResponseAction(page, 'response-snapshot-btn');
+      await expect(toast.byMessage('Request snapshot')).toBeVisible({ timeout: 30000 });
     });
   });
 });

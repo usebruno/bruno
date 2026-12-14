@@ -17,6 +17,7 @@ import ResponseAlertsSection from './ResponseAlertsSection';
 import ResponseErrorsIcon from './ResponseErrorsIcon';
 import StyledWrapper from './StyledWrapper';
 import ResponsePaneActions from './ResponsePaneActions';
+import RequestSnapshotExport from './RequestSnapshotExport';
 import QueryResultTypeSelector from './QueryResult/QueryResultTypeSelector/index';
 import { useInitialResponseFormat, useResponsePreviewFormatOptions } from './QueryResult/index';
 import SkippedRequest from './SkippedRequest';
@@ -287,6 +288,8 @@ const ResponsePane = ({ item, collection }) => {
             data={response.data}
             dataBuffer={response.dataBuffer}
           />
+        ) : item?.response?.error ? (
+          <RequestSnapshotExport item={item} />
         ) : null}
       </div>
     </div>

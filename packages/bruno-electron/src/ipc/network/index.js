@@ -32,7 +32,7 @@ const { refreshExplicitHeaderNames } = require('@usebruno/common');
 const { resolveInheritedSettings } = require('../../utils/collection');
 const { cancelTokens, saveCancelToken, deleteCancelToken } = require('../../utils/cancel-token');
 const { uuid, safeStringifyJSON, safeParseJSON, parseDataFromResponse, parseDataFromRequest, isBinaryRequestBody } = require('../../utils/common');
-const { chooseFileToSave, writeFile, getCollectionFormat, hasRequestExtension } = require('../../utils/filesystem');
+const { chooseFileToSave, writeFile, writeFileUnique, getCollectionFormat, hasRequestExtension } = require('../../utils/filesystem');
 const { addCookieToJar, getDomainsWithCookies, getCookieStringForUrl } = require('../../utils/cookies');
 const { createFormData } = require('../../utils/form-data');
 const { findItemInCollectionByPathname, sortFolder, getAllRequestsInFolderRecursively, getEnvVars, getTreePathFromCollectionToItem, getEffectiveTagsByUid, mergeVars, sortByNameThenSequence } = require('../../utils/collection');
@@ -2416,6 +2416,30 @@ const registerNetworkIpc = (mainWindow) => {
         return { success: true, filePath };
       }
       return { success: false, cancelled: true };
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  });
+
+  // save request snapshot image to Downloads (no dialog)
+  ipcMain.handle('renderer:save-request-snapshot', async (event, { filename, data } = {}) => {
+    try {
+      if (!data) {
+        throw new Error('No snapshot data received');
+      }
+      const buffer = Buffer.from(data, 'base64');
+      if (!buffer.length) {
+        throw new Error('Snapshot data is empty');
+      }
+
+      const safeBase = path
+        .basename(String(filename || 'bruno-snapshot.png'))
+        .replace(/\.[^.]*$/, '')
+        .replace(/[\\/:*?"<>|]/g, '-')
+        .trim() || 'bruno-snapshot';
+
+      const { pathname, filename: fileName } = await writeFileUnique(app.getPath('downloads'), safeBase, 'png', buffer);
+      return { success: true, filePath: pathname, fileName };
     } catch (error) {
       return Promise.reject(error);
     }
