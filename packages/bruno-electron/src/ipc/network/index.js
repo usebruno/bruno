@@ -648,7 +648,7 @@ const registerNetworkIpc = (mainWindow) => {
 
     const requestScript = get(request, 'script.req');
     if (requestScript?.length) {
-      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime });
+      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime, appVersion: app.getVersion() });
       scriptResult = await scriptRuntime.runRequestScript(
         requestScript,
         request,
@@ -777,7 +777,7 @@ const registerNetworkIpc = (mainWindow) => {
     let scriptResult;
     const collectionName = collection?.name;
     if (responseScript?.length) {
-      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime });
+      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime, appVersion: app.getVersion() });
       scriptResult = await scriptRuntime.runResponseScript(
         responseScript,
         request,
@@ -1280,7 +1280,7 @@ const registerNetworkIpc = (mainWindow) => {
         const testFile = get(request, 'tests');
         const collectionName = collection?.name;
         if (typeof testFile === 'string') {
-          const testRuntime = new TestRuntime({ runtime: scriptingConfig?.runtime });
+          const testRuntime = new TestRuntime({ runtime: scriptingConfig?.runtime, appVersion: app.getVersion() });
           let testResults = null;
           let testError = null;
 
@@ -2200,7 +2200,7 @@ const registerNetworkIpc = (mainWindow) => {
               let testError = null;
 
               try {
-                const testRuntime = new TestRuntime({ runtime: scriptingConfig?.runtime });
+                const testRuntime = new TestRuntime({ runtime: scriptingConfig?.runtime, appVersion: app.getVersion() });
                 testResults = await testRuntime.runTests(
                   testFile,
                   request,

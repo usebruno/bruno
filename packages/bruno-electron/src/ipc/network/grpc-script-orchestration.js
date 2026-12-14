@@ -1,4 +1,5 @@
 const { get } = require('lodash');
+const { app } = require('electron');
 const { safeParseJSON } = require('../../utils/common');
 const { GrpcScriptRuntime, formatErrorWithContextV2 } = require('@usebruno/js');
 const { SCRIPT_TYPES } = require('@usebruno/common');
@@ -221,7 +222,7 @@ const createGrpcScriptOrchestration = ({ sendEvent }) => {
     if (!hookScript?.trim().length) return;
 
     const collectionUid = collection.uid;
-    const scriptRuntime = new GrpcScriptRuntime({ runtime: scriptingConfig?.runtime });
+    const scriptRuntime = new GrpcScriptRuntime({ runtime: scriptingConfig?.runtime, appVersion: app.getVersion() });
 
     let scriptResult = null;
     let scriptError = null;
@@ -283,7 +284,7 @@ const createGrpcScriptOrchestration = ({ sendEvent }) => {
 
     if (!request.script?.afterCallEnd?.trim().length) return;
 
-    const scriptRuntime = new GrpcScriptRuntime({ runtime: session.scriptingConfig?.runtime });
+    const scriptRuntime = new GrpcScriptRuntime({ runtime: session.scriptingConfig?.runtime, appVersion: app.getVersion() });
 
     let scriptResult = null;
     let scriptError = null;
@@ -342,7 +343,7 @@ const createGrpcScriptOrchestration = ({ sendEvent }) => {
     return enqueueHook(session, async () => {
       const { request, collection, collectionUid } = session;
       const messageIndex = session.sentCount++;
-      const scriptRuntime = new GrpcScriptRuntime({ runtime: session.scriptingConfig?.runtime });
+      const scriptRuntime = new GrpcScriptRuntime({ runtime: session.scriptingConfig?.runtime, appVersion: app.getVersion() });
 
       let scriptResult = null;
       let scriptError = null;
@@ -399,7 +400,7 @@ const createGrpcScriptOrchestration = ({ sendEvent }) => {
   // `grpc:script-error` and the call carries on with the remaining messages.
   const runAfterMessageReceive = (session, { messageIndex, message, response, sentMessages }) => {
     const { request, collection, collectionUid } = session;
-    const scriptRuntime = new GrpcScriptRuntime({ runtime: session.scriptingConfig?.runtime });
+    const scriptRuntime = new GrpcScriptRuntime({ runtime: session.scriptingConfig?.runtime, appVersion: app.getVersion() });
 
     return (async () => {
       let scriptResult = null;

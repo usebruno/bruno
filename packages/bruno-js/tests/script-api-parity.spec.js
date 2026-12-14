@@ -34,6 +34,7 @@ const INTERNAL_MEMBERS = {
     'oauth2CredentialVariables',
     'collectionPath',
     'collectionName',
+    'appVersion',
     'scriptedRequestEntries',
     'runtime',
     'requestUrl',

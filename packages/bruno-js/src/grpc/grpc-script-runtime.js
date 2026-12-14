@@ -23,6 +23,7 @@ const { createScopeSetter } = require('../runtime/scripted-entries');
 class GrpcScriptRuntime {
   constructor(props) {
     this.runtime = props?.runtime || 'quickjs';
+    this.appVersion = props?.appVersion;
   }
 
   /**
@@ -69,7 +70,8 @@ class GrpcScriptRuntime {
       collectionName,
       promptVariables,
       certsAndProxyConfig,
-      requestUrl: request?.url
+      requestUrl: request?.url,
+      appVersion: this.appVersion
     });
 
     bru.grpc = buildGrpc();
