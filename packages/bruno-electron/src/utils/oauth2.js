@@ -1,4 +1,4 @@
-const { get, cloneDeep, filter } = require('lodash');
+const { get, cloneDeep, filter, isEqual } = require('lodash');
 const crypto = require('crypto');
 const { authorizeUserInWindow } = require('../ipc/network/authorize-user-in-window');
 const { authorizeUserInSystemBrowser } = require('../ipc/network/authorize-user-in-system-browser');
@@ -531,7 +531,10 @@ const refreshOauth2Token = async ({ requestCopy, collectionUid, certsAndProxyCon
       const selectedToken = oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token';
       if (!credentials[selectedToken]) {
         // Keep the rotation without resetting the cached token's creation time.
-        if (credentials.refresh_token && credentials.refresh_token !== stored.refresh_token) {
+        if (
+          credentials.refresh_token && credentials.refresh_token !== stored.refresh_token
+          && isEqual(getStoredOauth2Credentials({ collectionUid, url, credentialsId }), stored)
+        ) {
           oauth2Store.updateCredentialsForCollection({
             collectionUid, url, credentialsId,
             credentials: { ...stored, refresh_token: credentials.refresh_token }

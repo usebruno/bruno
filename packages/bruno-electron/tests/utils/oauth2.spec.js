@@ -112,6 +112,25 @@ test('reports an incomplete refresh without publishing credentials to the manual
 });
 
 test.each([
+  ['replaced', { access_token: 'new-access', id_token: 'new-id', refresh_token: 'same-refresh' }],
+  ['cleared', null]
+])('ignores a late rotation when the cache was %s during refresh', async (_case, current) => {
+  const store = Oauth2Store.mock.instances[0];
+  store.updateCredentialsForCollection.mockClear();
+  store.getCredentialsForCollection.mockReturnValue({ access_token: 'old-access', refresh_token: 'same-refresh' });
+  makeAxiosInstance.mockReturnValue(jest.fn(async () => {
+    store.getCredentialsForCollection.mockReturnValue(current);
+    return { data: { refresh_token: 'late-refresh' } };
+  }));
+  const result = await refreshOauth2Token({
+    collectionUid: 'collection', certsAndProxyConfig: {},
+    requestCopy: { oauth2: { accessTokenUrl: 'https://example.com/token', clientId: 'client', tokenSource: 'id_token' } }
+  });
+  expect(result.error).toMatch(/selected ID token/);
+  expect(store.updateCredentialsForCollection).not.toHaveBeenCalled();
+});
+
+test.each([
   ['expired', -60, true],
   ['valid', 3600, false]
 ])('uses the selected ID token to decide whether to refetch a %s stored token', async (_status, seconds, shouldRefetch) => {
