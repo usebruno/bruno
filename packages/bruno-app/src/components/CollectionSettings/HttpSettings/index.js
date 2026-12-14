@@ -23,8 +23,8 @@ const HttpSettings = ({ collection }) => {
   const dispatch = useDispatch();
 
   const currentHttpVersion = collection.draft?.brunoConfig
-    ? get(collection, 'draft.brunoConfig.http.version', 'inherit')
-    : get(collection, 'brunoConfig.http.version', 'inherit');
+    ? get(collection, 'draft.brunoConfig.requestSettings.http.httpVersion', 'inherit')
+    : get(collection, 'brunoConfig.requestSettings.http.httpVersion', 'inherit');
 
   // A collection set to inherit resolves to the app preference.
   const appHttpVersion = useSelector((state) => get(state.app.preferences, 'request.httpVersion', 'http1'));
@@ -59,7 +59,7 @@ const HttpSettings = ({ collection }) => {
             </span>
           )}
           labelId="collection-http-version-label"
-          description="Choose the HTTP version for this collection. Select Inherit to use the app default."
+          description="Choose the HTTP version for HTTP requests in this collection. Select Inherit to use the app default."
           descriptionId="collection-http-version-description"
         >
           <div className="http-version-dropdown">
