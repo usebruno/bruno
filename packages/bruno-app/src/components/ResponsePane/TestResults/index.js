@@ -26,7 +26,7 @@ const ErrorMessage = ({ error }) => error && (
   <>
     <br />
     <span className="error-message pl-8" role="alert">
-      {error}
+      {typeof error === 'object' ? String(error.message ?? error) : error}
     </span>
   </>
 );
