@@ -75,7 +75,7 @@ const CollectionSettings = ({ collection }) => {
   const brunoConfigPath = collection.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
   const hasHttpVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.http.httpVersion`));
   const hasGraphqlVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.graphql.httpVersion`));
-  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, http: hasHttpVersion, graphql: hasGraphqlVersion };
+  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, http: hasHttpVersion, graphql: hasGraphqlVersion, protobuf: hasProtoFiles };
   const isSettingsTab = tab === 'settings';
 
   const getTabPanel = (tab) => {
