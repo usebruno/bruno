@@ -1,9 +1,11 @@
 import { callIpc } from 'utils/common/ipc';
 import { fetchAndValidateApiSpecFromUrl } from './common';
 import { readImportableFiles, readImportFiles, readImportText } from './import-sources';
+import { parseSpecInWorker } from './openapi-worker';
 
 jest.mock('utils/common/ipc', () => ({ callIpc: jest.fn() }));
 jest.mock('./common', () => ({ ...jest.requireActual('./common'), fetchAndValidateApiSpecFromUrl: jest.fn() }));
+jest.mock('./openapi-worker', () => ({ parseSpecInWorker: jest.fn() }));
 
 const openApi = { openapi: '3.0.0', info: { title: 'Orders', version: '1' }, paths: {} };
 const swagger = { swagger: '2.0', info: { title: 'Orders', version: '1' }, paths: {} };
@@ -367,6 +369,49 @@ describe('import sources', () => {
         { path: '/work/a.json', name: 'a.json' },
         { path: '/work/b.json', name: 'b.json' }
       ])).rejects.toThrow('No valid collections found');
+    });
+  });
+
+  describe('large spec files', () => {
+    const largeText = `${openApiYaml}${' '.repeat(1024 * 1024)}`;
+
+    beforeEach(() => {
+      global.Worker = class {};
+    });
+
+    afterEach(() => {
+      delete global.Worker;
+    });
+
+    it('parses an OpenAPI spec in a worker and keeps only a summary of it', async () => {
+      const summary = { openapi: '3.0.0', info: { title: 'Orders' } };
+      parseSpecInWorker.mockResolvedValue({ summary });
+
+      await expect(readImportFiles([file('openapi.yaml', largeText)])).resolves.toEqual({
+        rawData: summary,
+        type: 'openapi',
+        filePath: '/files/openapi.yaml',
+        rawContent: largeText
+      });
+      expect(parseSpecInWorker).toHaveBeenCalledWith(largeText, false);
+    });
+
+    it('detects other formats from what the worker parsed', async () => {
+      parseSpecInWorker.mockResolvedValue({ data: postman });
+
+      await expect(readImportFiles([file('orders.json', largeText)])).resolves.toEqual({ rawData: postman, type: 'postman' });
+      expect(parseSpecInWorker).toHaveBeenCalledWith(largeText, true);
+    });
+
+    it('reports a file the worker cannot parse', async () => {
+      parseSpecInWorker.mockRejectedValue(new Error('bad indentation'));
+
+      await expect(readImportFiles([file('openapi.yaml', largeText)])).rejects.toThrow('Failed to parse the file – ensure it is valid JSON or YAML');
+    });
+
+    it('parses small files without a worker', async () => {
+      await expect(readImportFiles([file('openapi.yaml', openApiYaml)])).resolves.toMatchObject({ rawData: openApi, type: 'openapi' });
+      expect(parseSpecInWorker).not.toHaveBeenCalled();
     });
   });
 });

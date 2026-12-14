@@ -299,6 +299,24 @@ describe('IPC collection handlers', () => {
       expect(readSyncConfig('Postman Collection')).toBeUndefined();
     });
 
+    it('writes the items of a collection sent as a JSON string', async () => {
+      const { items, ...orders } = { uid: 'orders', name: 'Orders API', environments: [], items: [{ uid: 'f1', name: 'Invoices', type: 'folder', items: [] }] };
+
+      await importCollectionHandler({}, { ...orders, itemsJson: JSON.stringify(items) }, collectionLocation, { format: 'bru' });
+
+      expect(fs.existsSync(path.join(collectionLocation, 'Orders API', 'Invoices'))).toBe(true);
+    });
+
+    it('reports a collection whose items cannot be read and imports the rest', async () => {
+      const result = await importCollectionHandler({}, [
+        { uid: 'broken', name: 'Broken API', environments: [], itemsJson: '{' },
+        { uid: 'users', name: 'Users API', environments: [], items: [] }
+      ], collectionLocation, { format: 'bru' });
+
+      expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:collection-import-failed', 'broken', expect.anything());
+      expect(result.success.items).toEqual([{ path: path.join(collectionLocation, 'Users API'), name: 'Users API' }]);
+    });
+
     it('saves a spec passed as an object as JSON', async () => {
       const specContent = JSON.stringify({ openapi: '3.0.0' }, null, 2);
 

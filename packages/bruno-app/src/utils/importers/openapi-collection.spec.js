@@ -44,8 +44,15 @@ describe('convertOpenapiToBruno', () => {
     global.Worker = class {};
 
     await expect(convertOpenapiToBruno(spec, options)).resolves.toEqual({ name: 'In worker' });
-    expect(convertOpenapiInWorker).toHaveBeenCalledWith(spec, options);
+    expect(convertOpenapiInWorker).toHaveBeenCalledWith({ spec }, options);
     expect(openApiToBruno).not.toHaveBeenCalled();
+  });
+
+  it('hands the worker the spec text instead of the parsed spec when it has it', async () => {
+    global.Worker = class {};
+
+    await convertOpenapiToBruno(spec, { ...options, specText: 'openapi: 3.0.3' });
+    expect(convertOpenapiInWorker).toHaveBeenCalledWith({ text: 'openapi: 3.0.3' }, options);
   });
 
   it('converts in the calling thread when workers are unavailable', async () => {

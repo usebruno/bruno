@@ -1,40 +1,23 @@
 import { BrunoError } from 'utils/common/error';
 import { openApiToBruno } from '@usebruno/converters';
 
-export const convertOpenapiToBruno = async (data, options = {}) => {
+export { isOpenApiSpec, isSwagger2Spec } from './openapi-spec';
+
+// `specText` is the spec's source text: when given, the worker parses it (or reuses the copy it parsed on file
+// selection) instead of receiving the parsed spec. Large specs come back with `itemsJson` in place of `items`,
+// a JSON string the main process parses, so the renderer never copies the requests.
+export const convertOpenapiToBruno = async (data, { specText, ...options } = {}) => {
   try {
     if (typeof Worker === 'undefined') {
       return openApiToBruno(data, options);
     }
     const { convertOpenapiInWorker } = await import('./openapi-worker');
-    return await convertOpenapiInWorker(data, options);
+    return await convertOpenapiInWorker(typeof specText === 'string' ? { text: specText } : { spec: data }, options);
   } catch (err) {
     console.error('Error converting OpenAPI to Bruno:', err);
     throw new BrunoError('Import collection failed: ' + err.message);
   }
 };
-
-export const isOpenApiSpec = (data) => {
-  if (!data || typeof data !== 'object') {
-    return false;
-  }
-
-  if (typeof data.info !== 'object' || data.info === null) {
-    return false;
-  }
-
-  if (typeof data.openapi === 'string' && data.openapi.trim().length) {
-    return true;
-  }
-
-  if (typeof data.swagger === 'string' && data.swagger.trim().length) {
-    return true;
-  }
-
-  return false;
-};
-
-export const isSwagger2Spec = (spec) => Boolean(spec?.swagger) && String(spec.swagger).startsWith('2');
 
 export const buildOpenApiSyncBrunoConfig = (collection, { sourceUrl, groupBy, authPlacement, requestNameSource }) => ({
   version: collection.version || '1',
@@ -44,3 +27,9 @@ export const buildOpenApiSyncBrunoConfig = (collection, { sourceUrl, groupBy, au
   ...collection.brunoConfig,
   openapi: [{ sourceUrl, groupBy, authPlacement, requestNameSource, autoCheck: true, autoCheckInterval: 5 }]
 });
+
+export const releaseOpenapiWorker = async () => {
+  if (typeof Worker !== 'undefined') {
+    (await import('./openapi-worker')).releaseOpenapiWorker();
+  }
+};
