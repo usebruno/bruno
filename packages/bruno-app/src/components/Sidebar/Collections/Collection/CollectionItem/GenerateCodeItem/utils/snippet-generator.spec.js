@@ -2056,3 +2056,70 @@ describe('generateSnippet – URL with a query but no path (real httpsnippet tar
     expect(result).toContain('GET /api?x=1&y=2 HTTP/1.1');
   });
 });
+
+describe('generateSnippet - PowerShell response output', () => {
+  const baseCollection = {
+    root: { request: { auth: { mode: 'none' }, headers: [] } },
+    globalEnvironmentVariables: {},
+    runtimeVariables: {},
+    processEnvVariables: {}
+  };
+
+  const makeItem = () => ({
+    uid: 'powershell-snippet',
+    request: {
+      method: 'GET',
+      url: 'https://api.example.com/users',
+      headers: [],
+      body: { mode: 'none' },
+      auth: { mode: 'none' },
+      params: []
+    }
+  });
+
+  let mockedHTTPSnippet;
+
+  beforeAll(() => {
+    mockedHTTPSnippet = require('httpsnippet').HTTPSnippet;
+    require('httpsnippet').HTTPSnippet = jest.requireActual('httpsnippet').HTTPSnippet;
+  });
+
+  afterAll(() => {
+    require('httpsnippet').HTTPSnippet = mockedHTTPSnippet;
+  });
+
+  it('prints the response in the Invoke-RestMethod snippet', async () => {
+    const result = await generateSnippet({
+      language: { target: 'powershell', client: 'restmethod' },
+      item: makeItem(),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toContain('$response = Invoke-RestMethod');
+    expect(result.trimEnd().endsWith('\n\n$response')).toBe(true);
+  });
+
+  it('prints the response in the Invoke-WebRequest snippet', async () => {
+    const result = await generateSnippet({
+      language: { target: 'powershell', client: 'webrequest' },
+      item: makeItem(),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toContain('$response = Invoke-WebRequest');
+    expect(result.trimEnd().endsWith('\n\n$response')).toBe(true);
+  });
+
+  it('does not append $response to non-PowerShell snippets', async () => {
+    const result = await generateSnippet({
+      language: { target: 'shell', client: 'curl' },
+      item: makeItem(),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).not.toContain('$response');
+  });
+});
