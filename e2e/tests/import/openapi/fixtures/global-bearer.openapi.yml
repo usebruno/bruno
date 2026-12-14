@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Global Bearer API
+  version: 1.0.0
+servers:
+  - url: https://api.example.com
+security:
+  - BearerAuth: []
+tags:
+  - name: Pets
+paths:
+  /pets:
+    get:
+      tags: [Pets]
+      summary: List pets
+      operationId: listPets
+      responses:
+        "200":
+          description: OK
+  /pets/{id}:
+    get:
+      tags: [Pets]
+      summary: Get pet
+      operationId: getPet
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
