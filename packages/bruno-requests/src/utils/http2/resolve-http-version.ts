@@ -19,6 +19,19 @@ export const resolveHttpVersion = (
   return HttpVersionMode.Http1;
 };
 
+type CollectionHttpConfig = {
+  requestSettings?: {
+    http?: { httpVersion?: string | null } | null;
+    graphql?: { httpVersion?: string | null } | null;
+  } | null;
+} | null | undefined;
+
+export const getCollectionHttpVersion = (brunoConfig: CollectionHttpConfig, requestMode?: string | null): string | undefined => {
+  const settings = brunoConfig?.requestSettings;
+  const version = requestMode === 'graphql' ? settings?.graphql?.httpVersion : settings?.http?.httpVersion;
+  return version ?? undefined;
+};
+
 export type ResolveRequestHttpVersionParams = {
   /** The request uses NTLM auth (its own or inherited). */
   usesNtlm?: boolean;
