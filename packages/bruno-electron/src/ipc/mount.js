@@ -18,7 +18,7 @@ const registerMountIpc = () => {
           win.webContents.send(channel, payload);
         };
         const emit = {
-          tree: (tree) => send('main:collection-tree-loaded', { collectionUid, tree }),
+          tree: (tree) => send('main:collection-tree-loaded', { collectionUid, tree: JSON.stringify(tree) }),
           loading: (isLoading) => send('main:collection-loading-state-updated-v2', { collectionUid, isLoading }),
           config: (brunoConfig) => send('main:bruno-config-update-v2', { collectionUid, brunoConfig })
         };
