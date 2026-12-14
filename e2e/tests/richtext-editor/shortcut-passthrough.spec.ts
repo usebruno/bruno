@@ -132,7 +132,7 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
       await selectWordInLine(page, 'shortcut check', 'shortcut');
       await pressShortcut(page, modifier, 'KeyB');
 
-      await expect(prosemirror.locator('strong')).toHaveText('shortcut');
+      await expect(locators.docs.boldText()).toHaveText('shortcut');
     });
 
     await test.step('Cmd/Ctrl+Enter adds a line break and does not send the request', async () => {
@@ -141,7 +141,7 @@ test.describe('Rich Text Editor - Keyboard Shortcut Interop with Global Hotkeys'
       await expect.poll(() => editorSelectedText(page)).toBe('');
       await pressShortcut(page, modifier, 'Enter');
 
-      await expect(prosemirror.locator('p br:not(.ProseMirror-trailingBreak)')).toHaveCount(1);
+      await expect(locators.docs.hardBreak()).toHaveCount(1);
       await expect(locators.request.sendButton()).not.toHaveAttribute('data-action', 'cancel');
       await expect(locators.response.statusCode()).toHaveCount(0);
     });
@@ -178,7 +178,7 @@ test.describe('Rich Text Editor - Keyboard Shortcut with Global Hotkeys (remappe
 
     await test.step('Cmd/Ctrl+B only bolds the selection. it does not open Preferences', async () => {
       await pressShortcut(page, modifier, 'KeyB');
-      await expect(prosemirror.locator('strong')).toHaveText('World');
+      await expect(locators.docs.boldText()).toHaveText('World');
       await expect(locators.tabs.requestTab('Preferences')).not.toBeVisible();
     });
   });

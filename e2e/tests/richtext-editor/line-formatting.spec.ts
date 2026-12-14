@@ -96,21 +96,21 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
       await selectWordInLine(page, lineText, 'bold');
       await clickDocsToolbarBtn(locators, 'Bold');
 
-      await expect(prosemirror.locator('strong')).toHaveText('bold');
+      await expect(locators.docs.boldText()).toHaveText('bold');
     });
 
     await test.step('Choose Italic toolbar option to make the pre-selected word italic', async () => {
       await selectWordInLine(page, lineText, 'italic');
       await clickDocsToolbarBtn(locators, 'Italic');
 
-      await expect(prosemirror.locator('em')).toHaveText('italic');
+      await expect(locators.docs.italicText()).toHaveText('italic');
     });
 
     await test.step('Choose Strikethrough toolbar option to strike through the pre-selected word', async () => {
       await selectWordInLine(page, lineText, 'strike');
       await clickDocsToolbarBtn(locators, 'Strikethrough');
 
-      await expect(prosemirror.locator('s')).toHaveText('strike');
+      await expect(locators.docs.strikethroughText()).toHaveText('strike');
     });
 
     await test.step('Markdown shows the bold, italic and strike markers', async () => {
