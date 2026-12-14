@@ -532,6 +532,9 @@ app.on('ready', async () => {
       let ogSend = mainWindow.webContents.send;
       mainWindow.webContents.send = function (channel, ...args) {
         return ogSend.apply(this, [channel, ...args.map((_) => {
+          if (typeof _ === 'string') {
+            return _;
+          }
           // todo: replace this with @msgpack/msgpack encode/decode
           return safeParseJSON(safeStringifyJSON(_));
         })]);
