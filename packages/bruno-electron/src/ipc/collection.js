@@ -1438,6 +1438,15 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
+  // Large OpenAPI imports send their requests as a JSON string, which is much cheaper to pass through IPC.
+  const withParsedItems = (coll) => {
+    if (typeof coll.itemsJson !== 'string') {
+      return coll;
+    }
+    const { itemsJson, ...rest } = coll;
+    return { ...rest, items: JSON.parse(itemsJson) };
+  };
+
   ipcMain.handle('renderer:import-collection', async (_, collection, collectionLocation, options = {}) => {
     const format = options.format || DEFAULT_COLLECTION_FORMAT;
     const collections = Array.isArray(collection) ? collection : [collection];
@@ -1446,8 +1455,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     const successfulImports = [];
     const openedCollections = [];
 
-    for (const coll of collections) {
+    for (const entry of collections) {
+      let coll = entry;
       try {
+        coll = withParsedItems(entry);
         // Sending a "started" and "ended" event to renderer to start and stop the spinner.
         mainWindow.webContents.send('main:collection-import-started', coll.uid);
 
