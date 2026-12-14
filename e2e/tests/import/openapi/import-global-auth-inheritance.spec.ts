@@ -54,7 +54,6 @@ const expectCollectionAuth = async (page: Page, locators: Locators, collectionNa
 };
 
 const expectFolderInheritsAuth = async (page: Page, locators: Locators, collectionName: string, auth: AuthCheck) => {
-  // "Pets" is a substring of "List pets", so match the folder row by its exact name.
   await locators.sidebar.itemRowIn(collectionName, FOLDER_NAME).click();
   await selectfolderPaneTab(page, 'auth');
   await expectInheritedAuth(page, locators, auth);
@@ -77,7 +76,7 @@ test.describe('Import OpenAPI global auth', () => {
   test('TC-8575: Verify the folder and requests inherit the collection bearer token when Inherit authentication from collection folder is off', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const locators = buildCommonLocators(page);
     const collectionName = 'Global Bearer API';
-    const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'global-bearer.openapi.yml');
+    const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-bearer.yml');
 
     await importCollection(page, globalBearerOpenApiFile, await createTmpDir('global-bearer-import-off'), {
       expectedCollectionName: collectionName,
@@ -92,7 +91,7 @@ test.describe('Import OpenAPI global auth', () => {
   test('TC-8576: Verify the folder and requests inherit the collection bearer token when Inherit authentication from collection folder is on', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const locators = buildCommonLocators(page);
     const collectionName = 'Global Bearer API';
-    const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'global-bearer.openapi.yml');
+    const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-bearer.yml');
 
     await importCollection(page, globalBearerOpenApiFile, await createTmpDir('global-bearer-import-on'), {
       expectedCollectionName: collectionName,
@@ -107,7 +106,7 @@ test.describe('Import OpenAPI global auth', () => {
   test('TC-8577: Verify requests inherit the global API Key when Inherit authentication from collection folder is on', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const locators = buildCommonLocators(page);
     const collectionName = 'Global API Key API';
-    const globalApiKeyOpenApiFile = path.resolve(__dirname, 'fixtures', 'global-apikey.openapi.yml');
+    const globalApiKeyOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-apikey.yml');
 
     await importCollection(page, globalApiKeyOpenApiFile, await createTmpDir('global-apikey-import-on'), {
       expectedCollectionName: collectionName,
