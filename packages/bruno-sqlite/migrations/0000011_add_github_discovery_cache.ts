@@ -1,4 +1,3 @@
-// Shared by OSS and EE GitHub discovery: keep this file byte-identical in usebruno/bruno and bruno-ee.
 export const up = (): string => {
   return `
     CREATE TABLE gh_cache_account (

@@ -1,4 +1,3 @@
-// Shared by OSS and EE GitHub discovery: keep this file byte-identical in usebruno/bruno and bruno-ee.
 export const up = (): string => {
   return `
     PRAGMA secure_delete = ON;
