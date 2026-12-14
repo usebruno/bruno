@@ -10,6 +10,11 @@ Deep navigation .. double dots
 ```js
 get(data, '..items.amount')
 ```
+Deep navigation returns an array even for one match. For a response like
+`{"auth":{"token":"abc"}}`, use `res("auth.token")` in post-response Vars
+to get the string for a header. If the nesting varies and you want the first
+match, use `res("..token[0]")`. Using `res("..token")` returns `["abc"]`.
+
 Array indexing
 ```js
 get(data, '..items[0].amount')

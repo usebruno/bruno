@@ -2,6 +2,13 @@ import { describe, expect, it } from '@jest/globals';
 
 import { get } from '../src/index';
 
+it('selects a scalar token for a header without changing deep query results', () => {
+  const body = { auth: { token: 'abc' } };
+  expect(get(body, '..token')).toEqual(['abc']);
+  expect(get(body, 'auth.token')).toBe('abc');
+  expect(get(body, '..token[0]')).toBe('abc');
+});
+
 const data = {
   customer: {
     address: {
