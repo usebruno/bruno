@@ -434,8 +434,9 @@ const useIpcEvents = () => {
     });
     dispatch(syncRunningMockServers());
 
-    const removeCollectionTreeLoadedListener = ipcRenderer.on('main:collection-tree-loaded', ({ collectionUid, tree }) => {
-      dispatch(collectionLoadedFromTree({ collectionUid, tree: JSON.parse(tree) }));
+    const removeCollectionTreeLoadedListener = ipcRenderer.on('main:collection-tree-loaded', (payload) => {
+      const { collectionUid, tree } = JSON.parse(payload);
+      dispatch(collectionLoadedFromTree({ collectionUid, tree }));
     });
 
     const removeCollectionLoadingStateV2Listener = ipcRenderer.on('main:collection-loading-state-updated-v2', (val) => {
