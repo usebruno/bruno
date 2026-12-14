@@ -752,7 +752,7 @@ const registerNetworkIpc = (mainWindow) => {
     // run post-response vars
     const postResponseVars = get(request, 'vars.res', []);
     if (postResponseVars?.length) {
-      const varsRuntime = new VarsRuntime({ runtime: scriptingConfig?.runtime });
+      const varsRuntime = new VarsRuntime({ runtime: scriptingConfig?.runtime, appVersion: app.getVersion() });
       const result = varsRuntime.runPostResponseVars(
         postResponseVars,
         request,
@@ -1260,7 +1260,7 @@ const registerNetworkIpc = (mainWindow) => {
         // run assertions
         const assertions = get(request, 'assertions');
         if (assertions) {
-          const assertRuntime = new AssertRuntime({ runtime: scriptingConfig?.runtime });
+          const assertRuntime = new AssertRuntime({ runtime: scriptingConfig?.runtime, appVersion: app.getVersion() });
           const results = assertRuntime.runAssertions(assertions,
             request,
             response,
@@ -2175,7 +2175,7 @@ const registerNetworkIpc = (mainWindow) => {
             // run assertions
             const assertions = get(item, 'request.assertions');
             if (assertions) {
-              const assertRuntime = new AssertRuntime({ runtime: scriptingConfig?.runtime });
+              const assertRuntime = new AssertRuntime({ runtime: scriptingConfig?.runtime, appVersion: app.getVersion() });
               const results = assertRuntime.runAssertions(
                 assertions,
                 request,

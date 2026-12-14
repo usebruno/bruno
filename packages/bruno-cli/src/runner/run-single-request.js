@@ -837,7 +837,7 @@ const runSingleRequest = async function (
     // run post-response vars
     const postResponseVars = get(item, 'request.vars.res');
     if (postResponseVars?.length) {
-      const varsRuntime = new VarsRuntime({ runtime: scriptingConfig?.runtime });
+      const varsRuntime = new VarsRuntime({ runtime: scriptingConfig?.runtime, appVersion: CLI_VERSION });
       const result = varsRuntime.runPostResponseVars(
         postResponseVars,
         request,
@@ -919,7 +919,7 @@ const runSingleRequest = async function (
     let assertionResults = [];
     const assertions = get(item, 'request.assertions');
     if (assertions) {
-      const assertRuntime = new AssertRuntime({ runtime: scriptingConfig?.runtime });
+      const assertRuntime = new AssertRuntime({ runtime: scriptingConfig?.runtime, appVersion: CLI_VERSION });
       assertionResults = assertRuntime.runAssertions(
         assertions,
         request,
