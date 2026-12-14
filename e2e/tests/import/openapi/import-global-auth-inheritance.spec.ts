@@ -103,7 +103,7 @@ test.describe('Import OpenAPI global auth', () => {
     await expectRequestsInheritAuth(page, locators, collectionName, BEARER_AUTH);
   });
 
-  test('TC-8577: Verify requests inherit the global API Key when Inherit authentication from collection folder is on', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
+  test('TC-8577: Verify the folder and requests inherit the collection API Key when Inherit authentication from collection folder is on', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const locators = buildCommonLocators(page);
     const collectionName = 'Global API Key API';
     const globalApiKeyOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-apikey.yml');
