@@ -170,13 +170,13 @@ jobs:
         include:
           - platform: macos
             os: macos-latest
-            dist_cmd: npm run dist:mac --workspace=packages/bruno-electron -- -c.mac.identity=null
+            dist_cmd: npm run dist:mac --workspace=packages/bruno-electron -- -c.mac.identity=null -p never
           - platform: windows
             os: windows-latest
-            dist_cmd: npm run dist:win --workspace=packages/bruno-electron
+            dist_cmd: npm run dist:win --workspace=packages/bruno-electron -- -p never
           - platform: linux
             os: ubuntu-latest
-            dist_cmd: npm run dist:linux --workspace=packages/bruno-electron
+            dist_cmd: npm run dist:linux --workspace=packages/bruno-electron -- -p never
     steps:
       - uses: actions/checkout@v6
 
