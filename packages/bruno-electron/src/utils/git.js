@@ -691,11 +691,14 @@ async function getChangedFilesInCollectionGit(_gitRootPath, _collectionPath) {
   });
 }
 
+// either column can hold a rename: the worktree one appears for intent-to-add files (`git add -N`)
+const isRenameOrCopy = (xy) => /[RC]/.test(xy);
+
 // Porcelain v1 XY codes, see https://git-scm.com/docs/git-status#_short_format
 const toSidebarGitStatus = (xy) => {
   if (xy.includes('U') || xy === 'AA' || xy === 'DD') return 'conflicted';
   if (xy.includes('D')) return 'removed';
-  if (xy === '??' || xy[0] === 'A' || xy[0] === 'R' || xy[0] === 'C') return 'added';
+  if (xy === '??' || xy[0] === 'A' || isRenameOrCopy(xy)) return 'added';
   return 'modified';
 };
 
@@ -708,7 +711,7 @@ const parseGitStatusPorcelainZ = (output) => {
     const xy = entry.slice(0, 2);
     files.push({ path: entry.slice(3), status: toSidebarGitStatus(xy) });
     // a rename or copy entry is followed by its source path
-    if (xy[0] === 'R' || xy[0] === 'C') i++;
+    if (isRenameOrCopy(xy)) i++;
   }
   return files;
 };

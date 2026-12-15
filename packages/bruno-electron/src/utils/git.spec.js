@@ -172,6 +172,12 @@ describe('parseGitStatusPorcelainZ', () => {
     ]);
   });
 
+  it('skips the source path of a worktree rename', () => {
+    expect(parseGitStatusPorcelainZ(' R api/new.bru\0api/users.bru\0')).toEqual([
+      { path: 'api/new.bru', status: 'added' }
+    ]);
+  });
+
   it('keeps paths with spaces and quotes as-is', () => {
     expect(parseGitStatusPorcelainZ(' M my "quoted" request.bru\0')).toEqual([
       { path: 'my "quoted" request.bru', status: 'modified' }
