@@ -27,7 +27,7 @@ describe('QueryResult large response warning', () => {
   beforeEach(() => LargeResponseWarning.mockClear());
 
   it('hands the warning the item\'s response', () => {
-    const response = { size: 2 * MB, isBodyHeldBack: true, storedIn: 'runner', storedRequestUid: 'run-1' };
+    const response = { size: 2 * MB, isBodyHeldBack: true, storedRequestUid: 'run-1' };
     renderResult({ item: { uid: 'item-1', response }, data: null, dataBuffer: '' });
 
     expect(warningProps().item.response).toBe(response);

@@ -32,7 +32,7 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-const renderNetworkTab = (requests = []) => {
+const renderNetworkTab = (requests = [], props = {}) => {
   const store = configureStore({
     reducer: {
       logs: (state = {
@@ -45,7 +45,7 @@ const renderNetworkTab = (requests = []) => {
   return render(
     <Provider store={store}>
       <ThemeProvider>
-        <NetworkTab requests={requests} />
+        <NetworkTab requests={requests} {...props} />
       </ThemeProvider>
     </Provider>
   );
@@ -195,5 +195,75 @@ describe('sort results', () => {
     fireEvent.click(screen.getByTestId('network-header-method'));
     fireEvent.click(screen.getByTestId('network-header-method'));
     expect(getRowMethods()).toEqual(['POST', 'GET', 'DELETE']);
+  });
+});
+
+describe('loading older requests', () => {
+  let observers;
+
+  beforeEach(() => {
+    observers = [];
+    window.IntersectionObserver = jest.fn((callback) => {
+      const observer = { callback, observe: jest.fn(), disconnect: jest.fn() };
+      observers.push(observer);
+      return observer;
+    });
+  });
+
+  afterEach(() => {
+    delete window.IntersectionObserver;
+  });
+
+  const newer = [makeRequest({ itemUid: 'b', timestamp: 2000 }), makeRequest({ itemUid: 'c', timestamp: 3000 })];
+  const scrollTo = (list, { scrollHeight, scrollTop }) => {
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: scrollHeight });
+    list.scrollTop = scrollTop;
+  };
+
+  it('loads older requests when the top of the list comes into view', () => {
+    const onLoadOlderRequests = jest.fn();
+    renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
+
+    expect(screen.getByTestId('network-load-older')).toBeInTheDocument();
+    observers.at(-1).callback([{ isIntersecting: true }]);
+
+    expect(onLoadOlderRequests).toHaveBeenCalledTimes(1);
+  });
+
+  it('has nothing to load when every request is listed', () => {
+    renderNetworkTab(newer, { hasOlderRequests: false, onLoadOlderRequests: jest.fn() });
+
+    expect(screen.queryByTestId('network-load-older')).not.toBeInTheDocument();
+  });
+
+  it('does not load older requests while a column sort is active', () => {
+    renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests: jest.fn() });
+
+    fireEvent.click(screen.getByTestId('network-header-method'));
+
+    expect(screen.queryByTestId('network-load-older')).not.toBeInTheDocument();
+  });
+
+  it('keeps the rows in view where they were when older requests are added above them', () => {
+    const onLoadOlderRequests = jest.fn();
+    const { container, rerender } = renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
+    const list = container.querySelector('.requests-list');
+    scrollTo(list, { scrollHeight: 400, scrollTop: 0 });
+
+    observers.at(-1).callback([{ isIntersecting: true }]);
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 1000 });
+    rerender(
+      <Provider store={configureStore({ reducer: { logs: (state = { networkFilters: ALL_FILTERS, selectedRequest: null }) => state } })}>
+        <ThemeProvider>
+          <NetworkTab
+            requests={[makeRequest({ itemUid: 'a', timestamp: 1000 }), ...newer]}
+            hasOlderRequests
+            onLoadOlderRequests={onLoadOlderRequests}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    expect(list.scrollTop).toBe(600);
   });
 });
