@@ -752,7 +752,7 @@ const CreateMockServerModal = ({
                     onChange={(event) => formik.setFieldValue('globalDelay', toMockServerDelayInputValue(event.target.value))}
                     onKeyDown={blockMockServerDelayKeys}
                     onBlur={formik.handleBlur}
-                    aria-invalid={Boolean(formik.errors.globalDelay)}
+                    aria-invalid={Boolean(formik.touched.globalDelay && formik.errors.globalDelay)}
                     aria-describedby="mock-server-settings-delay-message"
                     data-testid="mock-server-settings-delay-input"
                   />
