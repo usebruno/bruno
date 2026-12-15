@@ -149,6 +149,14 @@ describe('getSidebarSections', () => {
     const noItem = getSidebarSections({ collection, item: null, globalEnvironments, activeGlobalEnvironmentUid: null });
     expect(noItem.map((entry) => entry.key)).toEqual(['runtime', 'environment', 'collection', 'process.env']);
   });
+
+  it('lists the folder and its parent folders, without a request scope, for a folder item', () => {
+    const folderSections = getSidebarSections({ collection, item: storeFolder, globalEnvironments, activeGlobalEnvironmentUid: null });
+    expect(folderSections.map((entry) => entry.key)).toEqual([
+      'runtime', 'folder:folder-store', 'folder:folder-pet', 'environment', 'collection', 'process.env'
+    ]);
+    expect(names(sectionByKey(folderSections, 'folder:folder-store'))).toEqual(['store_base_url']);
+  });
 });
 
 describe('getRequestReferences', () => {
