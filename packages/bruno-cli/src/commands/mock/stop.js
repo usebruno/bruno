@@ -28,7 +28,7 @@ const builder = (yargs) => {
     .option('all', {
       type: 'boolean',
       default: false,
-      description: 'Stop every mock server started with bru mock run'
+      description: 'Stop every mock server started with bru mock run in this workspace, or every one when run outside a workspace'
     })
     .option('timeout', {
       type: 'number',
@@ -45,7 +45,7 @@ const builder = (yargs) => {
       description: 'Print the result as JSON'
     })
     .example('$0 mock stop orders-api', 'Stop the orders-api mock server')
-    .example('$0 mock stop --all', 'Stop every mock server started with bru mock run');
+    .example('$0 mock stop --all', 'Stop every mock server started with bru mock run in this workspace');
 };
 
 const waitForExit = async (pid, timeoutMs) => {
@@ -106,6 +106,12 @@ const describeResult = (result) => {
   return chalk.green(`Stopped mock server "${result.name}" (pid ${result.pid}, port ${result.port})${how}`);
 };
 
+const describeNoneRunning = (runningElsewhere) => (
+  runningElsewhere
+    ? `No mock servers are running in this workspace (${runningElsewhere} running in other workspaces; use --workspace-path, or run it outside a workspace)`
+    : 'No mock servers are running'
+);
+
 const getWorkspaceKey = (workspacePathOption) => {
   const workspacePath = workspacePathOption ? resolveWorkspacePath(workspacePathOption) : findWorkspacePath(process.cwd());
   return workspacePath ? toCanonicalPath(workspacePath) : null;
@@ -148,9 +154,10 @@ const getTargets = async (argv) => {
     throw createMockCommandError('Name a mock server or pass --all, not both.', EXIT_STATUS.ERROR_GENERIC);
   }
   if (argv.all) {
-    const workspaceKey = argv.workspacePath ? getWorkspaceKey(argv.workspacePath) : null;
+    const workspaceKey = getWorkspaceKey(argv.workspacePath);
     const states = await listRunStates();
-    return { states: workspaceKey ? states.filter((state) => state.workspaceKey === workspaceKey) : states };
+    const inWorkspace = states.filter((state) => !workspaceKey || state.workspaceKey === workspaceKey);
+    return { states: inWorkspace, runningElsewhere: states.length - inWorkspace.length };
   }
   if (!argv.mock) {
     throw createMockCommandError('Name a mock server to stop, or pass --all.', EXIT_STATUS.ERROR_GENERIC);
@@ -174,14 +181,14 @@ const handler = async (argv) => {
       throw createMockCommandError('Invalid timeout. Use a number of seconds greater than 0.', EXIT_STATUS.ERROR_GENERIC);
     }
 
-    const { states, notRunning } = await getTargets(argv);
+    const { states, notRunning, runningElsewhere } = await getTargets(argv);
     const stopped = await Promise.all(states.map((state) => stopRunState(state, argv.timeout * 1000)));
     const results = notRunning ? [notRunning] : stopped;
 
     if (argv.json) {
       console.log(JSON.stringify(argv.all ? results : results[0], null, 2));
     } else if (!results.length) {
-      console.log(chalk.dim('No mock servers are running'));
+      console.log(chalk.dim(describeNoneRunning(runningElsewhere)));
     } else {
       results.forEach((result) => console.log(describeResult(result)));
     }

@@ -144,7 +144,7 @@ describe('bru mock status and bru mock stop', () => {
     }
   }, TEST_TIMEOUT);
 
-  it('stops every mock in one workspace with --all --workspace-path and leaves other workspaces running', async () => {
+  it('stops only the current workspace\'s mocks with --all, or the given one with --workspace-path', async () => {
     const otherWorkspaceDir = copyFixtureToTmpDir(FIXTURE_DIR, 'mock-process-other');
     let other = null;
 
@@ -157,11 +157,22 @@ describe('bru mock status and bru mock stop', () => {
       expect((await fetch(`${mine.baseUrl}/orders`)).status).toBe(200);
       expect((await fetch(`${other.baseUrl}/orders`)).status).toBe(200);
 
-      const stopped = await cliJson(['mock', 'stop', '--all', '--workspace-path', workspaceDir]);
+      const stopped = await cliJson(['mock', 'stop', '--all']);
       expect(stopped.code).toBe(0);
       expect(stopped.body).toEqual([expect.objectContaining({ pid: mine.child.pid, stopped: true })]);
       await mine.exited;
       expect((await fetch(`${other.baseUrl}/orders`)).status).toBe(200);
+
+      const noneHere = await cli(['mock', 'stop', '--all']);
+      expect(noneHere.code).toBe(0);
+      expect(stripAnsi(noneHere.stdout)).toContain('No mock servers are running in this workspace (1 running in other workspaces');
+      expect((await cliJson(['mock', 'stop', '--all'])).body).toEqual([]);
+
+      const stoppedOther = await cliJson(['mock', 'stop', '--all', '--workspace-path', otherWorkspaceDir]);
+      expect(stoppedOther.code).toBe(0);
+      expect(stoppedOther.body).toEqual([expect.objectContaining({ pid: other.child.pid, stopped: true })]);
+      await other.exited;
+      other = null;
     } finally {
       if (other) {
         other.child.kill('SIGKILL');

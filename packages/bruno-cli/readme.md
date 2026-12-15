@@ -112,7 +112,7 @@ bru mock stop orders-api
 
 `bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, with sensitive fields such as `Authorization`, tokens and API keys shown as `[redacted]`; a body that is not JSON, or is larger than 64 KB, is shown only by its size.
 
-`bru mock status` lists the mock servers running on this machine, whether started with `bru mock run` or in the Bruno app. `bru mock stop` stops one started with `bru mock run` from any shell (or all of them with `--all`); a mock running in the Bruno app is left for the app to stop. Running the same mock twice is refused with a message saying where it already runs. Running mocks are recorded in `~/.bruno/mock-servers/`.
+`bru mock status` lists the mock servers running on this machine, whether started with `bru mock run` or in the Bruno app. `bru mock stop` stops one started with `bru mock run` from any shell (or all of them with `--all`: those in the current workspace, or every one when run outside a workspace); a mock running in the Bruno app is left for the app to stop. Running the same mock twice is refused with a message saying where it already runs. Running mocks are recorded in `~/.bruno/mock-servers/`.
 
 Port rules for `bru mock run`:
 
@@ -128,7 +128,7 @@ Mock Server Commands:
 | bru mock get &lt;mock&gt;                 | Show a mock server's settings and routes                                    |
 | bru mock run &lt;mock&gt;                 | Start a mock server and log its requests                                    |
 | bru mock status                           | List the mock servers running on this machine                               |
-| bru mock stop &lt;mock&gt;                | Stop a mock server started with `bru mock run`; `--all` stops every one     |
+| bru mock stop &lt;mock&gt;                | Stop a mock server started with `bru mock run`; `--all` stops every one in the workspace |
 
 Mock Server Options:
 
@@ -139,7 +139,7 @@ Mock Server Options:
 | --host [string]                   | `bru mock run`: address to listen on (default `127.0.0.1`; `0.0.0.0` for containers) |
 | --watch                           | `bru mock run`: reload the routes when the mock file changes                |
 | --verbose                         | `bru mock run`: log request headers, query and body, with sensitive fields redacted |
-| --all                             | `bru mock stop`: stop every mock server started with `bru mock run`         |
+| --all                             | `bru mock stop`: stop every mock server in the workspace, or every one outside a workspace |
 | --timeout [number]                | `bru mock stop`: seconds to wait for a clean stop before forcing it (default 10) |
 | --workspace-path [string]         | Path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
 | --json                            | Every command except `bru mock run`: print JSON                             |
