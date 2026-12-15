@@ -1,6 +1,6 @@
 import { OpenCollection } from "@opencollection/types";
 import { normalizeOpenApiSyncConfigs } from "@usebruno/common";
-import { BrunoCollection, BrunoCollectionRoot, BrunoConfig, BrunoPresets, PemCertificate, Pkcs12Certificate } from "./types";
+import { BrunoCollection, BrunoCollectionRoot, BrunoConfig, BrunoPresets, HttpVersionSetting, PemCertificate, Pkcs12Certificate } from "./types";
 import { fromOpenCollectionActions, fromOpenCollectionAuth, fromOpenCollectionHeaders, fromOpenCollectionScripts, fromOpenCollectionVariables } from "./common";
 import { uuid } from "../common";
 import { fromOpenCollectionItems } from "./items";
@@ -53,6 +53,22 @@ const fromOpenCollectionConfig = (oc: OpenCollection): BrunoConfig => {
     brunoConfig.openapi = openApiEntries;
   }
 
+  // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
+  const requestSettings = oc.request?.settings;
+  const isHttpVersionOverride = (version: unknown): version is HttpVersionSetting => typeof version === 'string' && version !== '' && version !== 'inherit';
+  const brunoRequestSettings: NonNullable<BrunoConfig['requestSettings']> = {};
+  const httpVersion = requestSettings?.http?.httpVersion;
+  if (isHttpVersionOverride(httpVersion)) {
+    brunoRequestSettings.http = { httpVersion };
+  }
+  const graphqlHttpVersion = requestSettings?.graphql?.httpVersion;
+  if (isHttpVersionOverride(graphqlHttpVersion)) {
+    brunoRequestSettings.graphql = { httpVersion: graphqlHttpVersion };
+  }
+  if (Object.keys(brunoRequestSettings).length) {
+    brunoConfig.requestSettings = brunoRequestSettings;
+  }
+
   const config = oc.config;
   if (!config) {
     return brunoConfig;
@@ -86,7 +102,7 @@ const fromOpenCollectionConfig = (oc: OpenCollection): BrunoConfig => {
           const pemCert = cert as PemCertificate;
           return {
             domain: pemCert.domain || '',
-            type: 'pem' as const,
+            type: 'cert' as const,
             certFilePath: pemCert.certificateFilePath || '',
             keyFilePath: pemCert.privateKeyFilePath || '',
             passphrase: pemCert.passphrase || '',
@@ -96,7 +112,7 @@ const fromOpenCollectionConfig = (oc: OpenCollection): BrunoConfig => {
           const pkcs12Cert = cert as Pkcs12Certificate;
           return {
             domain: pkcs12Cert.domain || '',
-            type: 'pkcs12' as const,
+            type: 'pfx' as const,
             pfxFilePath: pkcs12Cert.pkcs12FilePath || '',
             passphrase: pkcs12Cert.passphrase || '',
             ...(disabled && { disabled: true })

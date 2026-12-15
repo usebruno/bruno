@@ -79,7 +79,7 @@ const pinEnvironmentTabState = (dispatch, tabUid, environmentUid, scopeInfo) => 
 // Navigate to the definition of a variable based on its scope and name.
 // for Environment also send the tab state to select the right sub-tab (Variables or Secrets).
 export const goToVariableDefinition = (scopeInfo, collection, item, variableName) => {
-  if (!scopeInfo || !collection || !variableName) {
+  if (!scopeInfo || !collection) {
     return;
   }
 
@@ -122,7 +122,7 @@ export const goToVariableDefinition = (scopeInfo, collection, item, variableName
 
     case VARIABLE_ADD_SCOPES.ENVIRONMENT: {
       const environmentTabUid = `${collection.uid}-environment-settings`;
-      const environmentUid = scopeInfo.data?.environment?.uid;
+      const environmentUid = scopeInfo.inheritedFrom?.uid || scopeInfo.data?.environment?.uid;
       dispatch(addTab({ uid: environmentTabUid, collectionUid: collection.uid, type: 'environment-settings' }));
 
       pinEnvironmentTabState(dispatch, environmentTabUid, environmentUid, scopeInfo);
@@ -141,7 +141,7 @@ export const goToVariableDefinition = (scopeInfo, collection, item, variableName
 
       const fallbackCollectionUid = collection.uid || activeTab?.collectionUid;
       const globalEnvironmentTabUid = existingGlobalTab?.uid || `${fallbackCollectionUid}-global-environment-settings`;
-      const environmentUid = state.globalEnvironments?.activeGlobalEnvironmentUid;
+      const environmentUid = scopeInfo.inheritedFrom?.uid || state.globalEnvironments?.activeGlobalEnvironmentUid;
 
       dispatch(addTab({
         uid: globalEnvironmentTabUid,
@@ -157,5 +157,7 @@ export const goToVariableDefinition = (scopeInfo, collection, item, variableName
       return;
   }
 
-  scrollDefinitionIntoView(scopeInfo.type, variableName);
+  if (variableName) {
+    scrollDefinitionIntoView(scopeInfo.type, variableName);
+  }
 };

@@ -1,0 +1,26 @@
+info:
+  name: Absolute redirect chain (3 hops)
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{dual}}/absolute-redirect/3"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("landed on /echo", function () { expect(res.getBody().path).to.equal("/echo"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

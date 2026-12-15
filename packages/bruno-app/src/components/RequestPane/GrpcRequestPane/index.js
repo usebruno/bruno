@@ -6,7 +6,6 @@ import RequestHeaders from 'components/RequestPane/RequestHeaders';
 import GrpcBody from 'components/RequestPane/GrpcBody';
 import GrpcScript from 'components/RequestPane/GrpcScript';
 import GrpcAuth from './GrpcAuth/index';
-import GrpcAuthMode from './GrpcAuth/GrpcAuthMode/index';
 import StatusDot from 'components/StatusDot/index';
 import HeightBoundContainer from 'ui/HeightBoundContainer';
 import find from 'lodash/find';
@@ -18,7 +17,6 @@ import StyledWrapper from './StyledWrapper';
 import TabBarAiAssist from '../TabBarAiAssist';
 import { hasEffectiveAuth } from 'utils/auth';
 import { AUTH_MODES_GRPC } from 'utils/common/constants';
-import StatusBadge from 'ui/StatusBadge';
 
 const hasGrpcScriptError = (item) =>
   Boolean(
@@ -116,12 +114,7 @@ const GrpcRequestPane = ({ item, collection, handleRun }) => {
       },
       {
         key: 'script',
-        label: (
-          <span className="flex items-center gap-2">
-            Script
-            <StatusBadge status="info" size="xs">Beta</StatusBadge>
-          </span>
-        ),
+        label: 'Script',
         indicator: hasScript ? <StatusDot type={hasScriptError ? 'error' : 'default'} dataTestId="script" /> : null
       },
       {
@@ -151,13 +144,6 @@ const GrpcRequestPane = ({ item, collection, handleRun }) => {
 
   let rightContent = null;
   switch (requestPaneTab) {
-    case 'auth':
-      rightContent = (
-        <div ref={rightContentRef} className="flex flex-grow justify-start items-center">
-          <GrpcAuthMode item={item} collection={collection} />
-        </div>
-      );
-      break;
     case 'docs':
       rightContent = (
         <div ref={rightContentRef} className="flex items-center gap-2">

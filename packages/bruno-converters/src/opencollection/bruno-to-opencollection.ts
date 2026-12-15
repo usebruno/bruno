@@ -3,7 +3,7 @@ import { toOpenCollectionActions, toOpenCollectionAuth, toOpenCollectionHeaders,
 import { toOpenCollectionEnvironments } from "./environment";
 import { toOpenCollectionFolder } from "./folder";
 import { toOpenCollectionItems } from "./items";
-import { BrunoCollection, BrunoCollectionRoot, BrunoConfig, BrunoPresets, ClientCertificate, CollectionConfig, OpenCollection, PemCertificate, Pkcs12Certificate, Protobuf } from "./types";
+import { BrunoCollection, BrunoCollectionRoot, BrunoConfig, BrunoPresets, ClientCertificate, CollectionConfig, OpenCollection, PemCertificate, Pkcs12Certificate, Protobuf, RequestSettings } from "./types";
 import { HTTP_SCRIPT_KEYS } from '@usebruno/common';
 
 const toOpenCollectionConfig = (brunoConfig: BrunoConfig | undefined): CollectionConfig | undefined => {
@@ -45,7 +45,7 @@ const toOpenCollectionConfig = (brunoConfig: BrunoConfig | undefined): Collectio
   if (brunoConfig.clientCertificates?.certs?.length) {
     config.clientCertificates = brunoConfig.clientCertificates.certs
       .map((cert): ClientCertificate | null => {
-        if (cert.type === 'pem') {
+        if (cert.type === 'cert') {
           const pemCert: PemCertificate = {
             domain: cert.domain || '',
             type: 'pem',
@@ -59,7 +59,7 @@ const toOpenCollectionConfig = (brunoConfig: BrunoConfig | undefined): Collectio
             pemCert.disabled = true;
           }
           return pemCert;
-        } else if (cert.type === 'pkcs12') {
+        } else if (cert.type === 'pfx') {
           const pkcs12Cert: Pkcs12Certificate = {
             domain: cert.domain || '',
             type: 'pkcs12',
@@ -126,7 +126,9 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     openCollection.items = items as OpenCollection['items'];
   }
 
-  if (hasRequestDefaults(collection.root as BrunoCollectionRoot)) {
+  const httpVersion = brunoConfig?.requestSettings?.http?.httpVersion;
+  const graphqlHttpVersion = brunoConfig?.requestSettings?.graphql?.httpVersion;
+  if (hasRequestDefaults(collection.root as BrunoCollectionRoot) || httpVersion || graphqlHttpVersion) {
     const request = (collection.root as BrunoCollectionRoot)?.request;
     openCollection.request = {};
 
@@ -153,6 +155,18 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     const scripts = toOpenCollectionScripts(request as any, HTTP_SCRIPT_KEYS);
     if (scripts) {
       openCollection.request.scripts = scripts;
+    }
+
+    // http version per request type. a missing slot means Inherit (the app preference)
+    const settings: RequestSettings = {};
+    if (httpVersion) {
+      settings.http = { httpVersion };
+    }
+    if (graphqlHttpVersion) {
+      settings.graphql = { httpVersion: graphqlHttpVersion };
+    }
+    if (Object.keys(settings).length) {
+      openCollection.request.settings = settings;
     }
   }
 

@@ -1,27 +1,42 @@
 import React, { useEffect, useMemo, useRef } from 'react';
+import { IconExternalLink, IconFilter, IconPlus } from '@tabler/icons';
 import EditableTable from 'components/EditableTable';
+import Button from 'ui/Button';
+import AssertionOperator from 'components/RequestPane/Assertions/AssertionOperator';
+import { isUnaryAssertionOperator } from 'utils/assertions';
 import { uuid } from 'utils/common';
 import StyledWrapper from './StyledWrapper';
 
 const TARGET_OPTIONS = [
   { value: 'header', label: 'Header' },
   { value: 'query', label: 'Query' },
-  { value: 'body', label: 'Body' }
+  { value: 'body', label: 'Body' },
+  { value: 'path', label: 'Path' }
 ];
 
-const OPERATOR_OPTIONS = [
-  { value: 'equals', label: 'equals' },
-  { value: 'not_equals', label: 'not equals' },
-  { value: 'contains', label: 'contains' },
-  { value: 'matches', label: 'matches' }
-];
+const toAssertionOperator = (value) => {
+  if (!value || value === 'equals') {
+    return 'eq';
+  }
+  if (value === 'not_equals' || value === 'notEquals') {
+    return 'neq';
+  }
+  if (value === 'regex') {
+    return 'matches';
+  }
+  return value;
+};
+
+const MOCK_ONLY_OPERATORS = ['isNotNull'];
 
 const DEFAULT_CONDITION = {
   target: 'header',
   key: '',
-  operator: 'equals',
+  operator: 'eq',
   value: ''
 };
+
+const RULES_DOCS_URL = 'https://docs.usebruno.com/mock-servers/run-mock-server#rules';
 
 const KEY_PLACEHOLDERS = {
   body: '$.user.type',
@@ -29,7 +44,37 @@ const KEY_PLACEHOLDERS = {
   header: 'x-api-key'
 };
 
-const MockResponseRules = ({ rules, editMode, onChange, onAddRule }) => {
+const getPathRuleKeyError = (row, pathParamNames) => {
+  if (row.target !== 'path' || !row.key || pathParamNames.includes(row.key)) {
+    return null;
+  }
+
+  return `The URL has no :${row.key} path param, so this rule always sees it as undefined.`;
+};
+
+const PathParamKeySelect = ({ value, pathParamNames, disabled, onChange }) => {
+  const isMissingFromUrl = Boolean(value) && !pathParamNames.includes(value);
+
+  return (
+    <select
+      value={value || ''}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value)}
+      aria-label="Path param"
+      data-testid="mock-response-rule-path-param-select"
+    >
+      <option value="" disabled>
+        {pathParamNames.length ? 'Select path param' : 'No path params in URL'}
+      </option>
+      {pathParamNames.map((name) => (
+        <option key={name} value={name}>{name}</option>
+      ))}
+      {isMissingFromUrl ? <option value={value}>{value}</option> : null}
+    </select>
+  );
+};
+
+const MockResponseRules = ({ rules, pathParamNames, editMode, onChange, onAddRule }) => {
   const conditions = rules?.conditions || [];
   const operator = rules?.operator === 'OR' ? 'OR' : 'AND';
   const rowUidsRef = useRef([]);
@@ -113,16 +158,25 @@ const MockResponseRules = ({ rules, editMode, onChange, onAddRule }) => {
       readOnly: !editMode,
       placeholder: KEY_PLACEHOLDERS.header,
       render: ({ row, value, onChange: onCellChange }) => (
-        <input
-          type="text"
-          autoComplete="off"
-          spellCheck="false"
-          className="mousetrap"
-          value={value || ''}
-          readOnly={!editMode}
-          placeholder={KEY_PLACEHOLDERS[row.target] || KEY_PLACEHOLDERS.header}
-          onChange={(event) => onCellChange(event.target.value)}
-        />
+        row.target === 'path' ? (
+          <PathParamKeySelect
+            value={value}
+            pathParamNames={pathParamNames}
+            disabled={!editMode}
+            onChange={onCellChange}
+          />
+        ) : (
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck="false"
+            className="mousetrap"
+            value={value || ''}
+            readOnly={!editMode}
+            placeholder={KEY_PLACEHOLDERS[row.target] || KEY_PLACEHOLDERS.header}
+            onChange={(event) => onCellChange(event.target.value)}
+          />
+        )
       )
     },
     {
@@ -130,16 +184,13 @@ const MockResponseRules = ({ rules, editMode, onChange, onAddRule }) => {
       name: 'Operator',
       width: '22%',
       render: ({ value, onChange: onCellChange }) => (
-        <select
-          value={value === 'regex' ? 'matches' : (value || DEFAULT_CONDITION.operator)}
+        <AssertionOperator
+          operator={toAssertionOperator(value)}
           disabled={!editMode}
-          onChange={(event) => onCellChange(event.target.value)}
-          aria-label="Rule operator"
-        >
-          {OPERATOR_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
+          onChange={onCellChange}
+          extraOperators={MOCK_ONLY_OPERATORS}
+          ariaLabel="Rule operator"
+        />
       )
     },
     {
@@ -147,9 +198,62 @@ const MockResponseRules = ({ rules, editMode, onChange, onAddRule }) => {
       name: 'Value',
       width: '31%',
       readOnly: !editMode,
-      placeholder: 'Value'
+      placeholder: 'Value',
+      render: ({ row, value, onChange: onCellChange }) => {
+        const ignoresValue = isUnaryAssertionOperator(row.operator) || MOCK_ONLY_OPERATORS.includes(row.operator);
+
+        return (
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck="false"
+            className="mousetrap"
+            value={ignoresValue ? '' : (value || '')}
+            readOnly={!editMode}
+            disabled={ignoresValue}
+            placeholder={ignoresValue ? '' : 'Value'}
+            onChange={(event) => onCellChange(event.target.value)}
+          />
+        );
+      }
     }
   ];
+
+  if (rows.length === 0 && !editMode) {
+    return (
+      <StyledWrapper ref={wrapperRef}>
+        <div className="rules-empty-state" data-testid="mock-response-rules-empty">
+          <IconFilter size={28} strokeWidth={1.25} />
+          <div className="rules-empty-title">No rules yet</div>
+          <div className="rules-empty-hint">
+            Every request to this route gets this response. Add rules to return it only when the
+            request's headers, query params, path params or body match.
+          </div>
+          <div className="flex items-center gap-2 mt-2">
+            <Button
+              size="sm"
+              icon={<IconPlus size={14} strokeWidth={1.75} />}
+              onClick={handleAddRule}
+              data-testid="mock-response-add-rule-btn"
+            >
+              Add Rule
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              color="secondary"
+              icon={<IconExternalLink size={14} strokeWidth={1.75} />}
+              iconPosition="right"
+              onClick={() => window.ipcRenderer.openExternal(RULES_DOCS_URL)}
+              data-testid="mock-response-rules-learn-more"
+            >
+              Learn more
+            </Button>
+          </div>
+        </div>
+      </StyledWrapper>
+    );
+  }
 
   return (
     <StyledWrapper ref={wrapperRef}>
@@ -168,34 +272,32 @@ const MockResponseRules = ({ rules, editMode, onChange, onAddRule }) => {
           </select>
         </div>
         {!editMode ? (
-          <button
-            type="button"
-            className="add-rule-link"
+          <Button
+            size="sm"
+            color="secondary"
+            icon={<IconPlus size={14} strokeWidth={1.75} />}
             onClick={handleAddRule}
             data-testid="mock-response-add-rule-btn"
           >
-            + Add Rule
-          </button>
+            Add Rule
+          </Button>
         ) : null}
       </div>
 
-      {rows.length === 0 && !editMode ? (
-        <div className="text-xs opacity-70">
-          No rules - every request on this route gets this response.
-        </div>
-      ) : (
-        <EditableTable
-          tableId="mock-response-rules"
-          columns={columns}
-          rows={rows}
-          onChange={handleRowsChange}
-          defaultRow={DEFAULT_CONDITION}
-          showCheckbox={false}
-          showAddRow={editMode}
-          showDelete={editMode}
-          testId="mock-response-rules-table"
-        />
-      )}
+      <EditableTable
+        tableId="mock-response-rules"
+        columns={columns}
+        rows={rows}
+        onChange={handleRowsChange}
+        defaultRow={DEFAULT_CONDITION}
+        showCheckbox={false}
+        showAddRow={editMode}
+        showDelete={editMode}
+        getRowError={(row, _rowIndex, columnKey) => (
+          columnKey === 'key' ? getPathRuleKeyError(row, pathParamNames) : null
+        )}
+        testId="mock-response-rules-table"
+      />
     </StyledWrapper>
   );
 };

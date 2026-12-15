@@ -7,6 +7,7 @@ export type BrunoDefaultHeader = {
   /** False for required defaults such as Host. */
   omittable: boolean;
   source: BrunoDefaultHeaderSource;
+  note?: string;
 };
 
 /** Headers Bruno, Axios, or Node add automatically on HTTP sends. */
@@ -30,12 +31,6 @@ export const BRUNO_DEFAULT_HEADERS: BrunoDefaultHeader[] = [
     source: 'axios'
   },
   {
-    name: 'request-start-time',
-    previewValue: 'set at runtime',
-    omittable: true,
-    source: 'bruno'
-  },
-  {
     name: 'Connection',
     previewValue: 'keep-alive',
     omittable: true,
@@ -43,11 +38,43 @@ export const BRUNO_DEFAULT_HEADERS: BrunoDefaultHeader[] = [
   },
   {
     name: 'Host',
-    previewValue: 'derived from URL',
+    previewValue: '<derived from request URL>',
     omittable: false,
     source: 'node'
   }
 ];
+
+export type BrunoHttpVersion = '1.1' | '2';
+
+export type BrunoHttpVersionPreview = BrunoHttpVersion | 'auto';
+
+const getHttp2Headers = (headers: BrunoDefaultHeader[]): BrunoDefaultHeader[] =>
+  headers
+    .filter((header) => header.name !== 'Connection')
+    .map((header) => (header.name === 'Host' ? { ...header, name: ':authority' } : header));
+
+/** Returns protocol-specific default headers. Auto mode annotates headers that depend on negotiation. */
+export const getBrunoDefaultHeaders = (
+  { httpVersion = '1.1' }: { httpVersion?: BrunoHttpVersionPreview } = {}
+): BrunoDefaultHeader[] => {
+  if (httpVersion === '2') {
+    return getHttp2Headers(BRUNO_DEFAULT_HEADERS);
+  }
+
+  if (httpVersion === 'auto') {
+    return BRUNO_DEFAULT_HEADERS.map((header) => {
+      if (header.name === 'Connection') {
+        return { ...header, note: 'Not sent if HTTP/2 is negotiated (forbidden in HTTP/2)' };
+      }
+      if (header.name === 'Host') {
+        return { ...header, note: 'Sent as :authority if HTTP/2 is negotiated' };
+      }
+      return header;
+    });
+  }
+
+  return BRUNO_DEFAULT_HEADERS;
+};
 
 export const getBrunoDefaultHeaderNames = (): string[] =>
   BRUNO_DEFAULT_HEADERS.map((header) => header.name);

@@ -1,4 +1,5 @@
 // OpenCollection types - main module
+import type { HttpRequestSettings } from '@opencollection/types/requests/http';
 export type { OpenCollection, Extensions } from '@opencollection/types';
 
 // OpenCollection collection/item types
@@ -174,6 +175,9 @@ export interface BrunoPresets {
   defaultEnvironment?: string;
 }
 
+// an explicit http version; bruno.json leaves the slot out for Inherit
+export type HttpVersionSetting = Exclude<HttpRequestSettings['httpVersion'], 'inherit' | undefined>;
+
 export interface BrunoConfig {
   version?: string;
   // present only for OpenCollection (yml) collections; its presence marks the format.
@@ -182,6 +186,11 @@ export interface BrunoConfig {
   type?: string;
   ignore?: string[];
   presets?: BrunoPresets;
+  // collection-level HTTP version per request type; same shape as OpenCollection request.settings
+  requestSettings?: {
+    http?: { httpVersion?: HttpVersionSetting };
+    graphql?: { httpVersion?: HttpVersionSetting };
+  };
   protobuf?: {
     protoFiles?: { path: string }[];
     importPaths?: { path: string; enabled?: boolean }[];
@@ -204,7 +213,7 @@ export interface BrunoConfig {
   clientCertificates?: {
     certs?: Array<{
       domain?: string;
-      type?: 'pem' | 'pkcs12';
+      type?: 'cert' | 'pfx';
       certFilePath?: string;
       keyFilePath?: string;
       pfxFilePath?: string;
@@ -219,6 +228,8 @@ export interface BrunoConfig {
   openapi?: Array<{
     sourceUrl: string;
     groupBy?: 'tags' | 'path';
+    authPlacement?: 'request' | 'collection';
+    requestNameSource?: 'summary' | 'operationId' | 'description' | 'path';
     lastSyncDate?: string;
     specHash?: string;
     autoCheck?: boolean;

@@ -15,6 +15,14 @@ export const getFilteredRequestResults = (results: T_RunnerRequestExecutionResul
   );
 };
 
+export const formatTotalRunDuration = (runStartTime = '', runCompletionTime = '') => {
+  const durationMs = new Date(runCompletionTime).getTime() - new Date(runStartTime).getTime();
+  if (!Number.isFinite(durationMs) || durationMs < 0) {
+    return '-';
+  }
+  return durationMs / 1000 + 's';
+};
+
 export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -327,7 +335,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
             :bordered="false"
           >
             <template #header>
-              {{result.path}} - {{resultSummary}} {{hasError && result.status !== 'skipped' ? " - (request failed)" : "" }}
+              {{result.path}} - {{resultSummary}} {{hasError && result.response.status !== 'skipped' ? " - (request failed)" : "" }}
             </template>
           </n-alert>
         </template>
@@ -363,7 +371,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
                   <n-list-item>
                     <n-thing
                       title="Response Code"
-                      :description="'' + result.response.status"
+                      :description="responseCode"
                     />
                   </n-list-item>
                   <n-list-item>
@@ -382,7 +390,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
               </n-card>
             </n-gi>
           </n-grid>
-          <n-alert v-if="hasError || (result.status === 'skipped' && result.error)" title="Error" type="error">
+          <n-alert v-if="hasError || (result.response.status === 'skipped' && result.error)" title="Error" type="error">
             {{result.error}}
           </n-alert>
           <n-card title="REQUEST HEADERS">
@@ -441,6 +449,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
       const { createApp, ref, computed, onMounted } = Vue;
 
       const getFilteredRequestResults = ${getFilteredRequestResults.toString()};
+      const formatTotalRunDuration = ${formatTotalRunDuration.toString()};
 
       function mergeTests(runnerResults) {
         if (!Array.isArray(runnerResults)) return runnerResults; 
@@ -468,12 +477,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
 
       const App = {
         setup() {
-          function decodeBase64(base64) {
-            const binary = atob(base64);
-            const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
-            return new TextDecoder().decode(bytes);
-          }
-          const rawResults = JSON.parse(decodeBase64('${resutsJsonString}'));
+          const rawResults = ${resutsJsonString.replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')};
 
           const res = computed(() => {
             return mergeTests(rawResults.results);
@@ -511,12 +515,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
             return darkMode.value ? naive.darkTheme : null;
           });
 
-          const totalDuration = computed(() => {
-            const total = res.value.reduce((totalTime, iteration) => {
-              return totalTime + iteration.results.reduce((sum, result) => sum + (result.runDuration || 0), 0);
-            }, 0);
-            return total > 0 ? Math.round(total * 1000) / 1000 + 's' : '-';
-          });
+          const totalDuration = computed(() => formatTotalRunDuration(rawResults.runStartTime, rawResults.runCompletionTime));
 
           const totalDataReceived = computed(() => {
             const bytes = res.value.reduce((total, iteration) => {
@@ -642,7 +641,6 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
           );
           const summarySkippedRequests = computed(() => props?.res?.summary?.skippedRequests || 0);
           const summaryErrors = computed(() => props?.res?.results?.filter((r) => r.error || r.status === 'error').length) || 0;
-          const totalRunDuration = computed(() => props.res?.results?.reduce((total, result) => result.runDuration + total, 0));
           const iterationIndex = Number(props.res.iterationIndex) + 1;
           return {
             summaryColumns,
@@ -652,7 +650,6 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
             summaryFailedControls,
             summarySkippedRequests,
             summaryErrors,
-            totalRunDuration,
             iterationTitle: 'Iteration ' + iterationIndex
           };
         }
@@ -768,18 +765,24 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
             return (props?.result?.testResults?.length || 0) + (props?.result?.assertionResults?.length || 0);
           });
 
-          const hasError = computed(() => !!props?.result?.error || props?.result?.status === 'error' || (props?.result?.status === 'skipped' && props?.result?.error));
+          const hasError = computed(() => !!props?.result?.error || props?.result?.status === 'error' || (props?.result?.response?.status === 'skipped' && props?.result?.error));
           const hasFailure = computed(() => total.value !== totalPassed.value);
           const testDuration = computed(() => Math.round(props?.result?.runDuration * 1000) + ' ms');
           const resultTitle = computed(() => props?.result?.path + ' ' + props?.result?.response?.status + ' ' + props?.result?.response?.statusText + ' ' + props?.index);
+          const responseCode = computed(() => {
+            if (props.result.response.status === 'skipped') {
+              return '-';
+            }
+            return '' + props.result.response.status;
+          });
           const resultSummary = computed(() => {
-            if (props.result.status === 'skipped') {
+            if (props.result.response.status === 'skipped') {
               return props.result.skipReason === 'bail' ? 'Request skipped due to bail' : 'Request Skipped';
             }
             return totalPassed.value + '/' + total.value + ' Passed';
           });
           const getAlertType = computed(() => {
-            if (props.result.status === 'skipped') {
+            if (props.result.response.status === 'skipped') {
               return 'warning';
             }
             return hasError.value || hasFailure.value ? 'error' : 'success';
@@ -798,6 +801,7 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
             testsColumns,
             result: props.result,
             testDuration,
+            responseCode,
             resultTitle,
             resultSummary,
             getAlertType,

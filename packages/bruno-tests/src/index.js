@@ -14,6 +14,7 @@ const sseRouter = require('./sse');
 const fileBinaryRouter = require('./file-binary');
 const waitForRouter = require('./wait-for');
 const largePayloadRouter = require('./large-payload');
+const contentLengthWithTransferEncodingRouter = require('./content-length-with-transfer-encoding');
 const grpcServer = require('./grpc');
 
 const app = new express();
@@ -31,9 +32,13 @@ const saveRawBody = (req, res, buf) => {
   req.rawBody = buf.toString();
 };
 
-app.use(bodyParser.json({ verify: saveRawBody }));
-app.use(bodyParser.urlencoded({ extended: true, verify: saveRawBody }));
-app.use(bodyParser.text({ verify: saveRawBody }));
+/*
+ * body-parser defaults to a 100kb limit on these three parsers, which is too small for
+ * tests that echo back multi-megabyte bodies.
+ */
+app.use(bodyParser.json({ limit: '10mb', verify: saveRawBody }));
+app.use(bodyParser.urlencoded({ extended: true, limit: '10mb', verify: saveRawBody }));
+app.use(bodyParser.text({ limit: '10mb', verify: saveRawBody }));
 app.use(xmlParser());
 // Only parse raw body for content types not already handled by other parsers
 app.use(express.raw({
@@ -62,6 +67,7 @@ app.use('/api/mix', mixRouter);
 app.use('/api/sse', sseRouter);
 app.use('/api/wait-for', waitForRouter);
 app.use('/api/large-payload', largePayloadRouter);
+app.use('/api/content-length-with-transfer-encoding', contentLengthWithTransferEncodingRouter);
 
 app.get('/ping', function (req, res) {
   return res.send('pong');

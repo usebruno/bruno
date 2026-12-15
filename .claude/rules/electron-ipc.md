@@ -172,7 +172,7 @@ runs.
 - `PLAYWRIGHT` — signals the app is running under Playwright (read in `preload.js`, stores, etc.).
 - `DISABLE_SINGLE_INSTANCE` — allow multiple app instances.
 
-(All four are set to `'true'` for e2e in `playwright/index.ts`.)
+(All four are set to `'true'` for e2e in `e2e/playwright/index.ts`.)
 
 ## Before adding or changing an IPC handler — checklist
 

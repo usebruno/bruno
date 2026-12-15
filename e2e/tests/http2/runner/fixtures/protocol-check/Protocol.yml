@@ -1,0 +1,8 @@
+info:
+  name: Protocol
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: https://localhost:8443/

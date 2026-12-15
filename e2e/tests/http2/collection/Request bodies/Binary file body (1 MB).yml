@@ -1,0 +1,35 @@
+info:
+  name: Binary file body (1 MB)
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{dual}}/upload"
+  body:
+    type: file
+    data:
+      - filePath: fixtures/random-1mb.bin
+        contentType: application/octet-stream
+        selected: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("1 MiB received byte-exact", function () {
+          expect(res.getBody().body.size).to.equal(1048576);
+          expect(res.getBody().body.sha256).to.equal("06b7bbfb7824aa03382051691630eb26de85102d1b08a81e907ec0744cd8a286");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
