@@ -106,7 +106,7 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
 
     // PowerShell assignments suppress pipeline output. Keep the variable available for reuse.
     if (language.target === 'powershell' && /^\$response\s*=\s*Invoke-(RestMethod|WebRequest)\b/m.test(result)
-      && !/^\$response\s*$/m.test(result)) {
+      && !result.trimEnd().endsWith('\n$response')) {
       result = result.trimEnd() + '\n$response';
     }
 
