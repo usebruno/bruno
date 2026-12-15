@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { toDisplayString } from '@usebruno/common/utils';
+import TestErrorMessage from '../TestErrorMessage';
 import StyledWrapper from './StyledWrapper';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useTrackScroll } from 'hooks/useTrackScroll';
@@ -23,15 +23,6 @@ const ResultIcon = ({ status }) => (
   </span>
 );
 
-const ErrorMessage = ({ error }) => error && (
-  <>
-    <br />
-    <span className="error-message pl-8" role="alert">
-      {toDisplayString(error.message ?? error, 'Unknown error')}
-    </span>
-  </>
-);
-
 const ResultItem = ({ result, type }) => (
   <div className="test-result-item" data-testid="test-result-item">
     <ResultIcon status={result.status} />
@@ -40,7 +31,7 @@ const ResultItem = ({ result, type }) => (
         ? `${result.lhsExpr}: ${result.rhsExpr}`
         : result.description}
     </span>
-    <ErrorMessage error={result.error} />
+    <TestErrorMessage error={result.error} />
   </div>
 );
 

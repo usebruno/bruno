@@ -70,4 +70,17 @@ describe('GrpcTestResults', () => {
 
     expect(screen.getByText('No tests found')).toBeInTheDocument();
   });
+
+  it.each([
+    ['plain failure', 'plain failure'],
+    [{ message: 'nested failure' }, 'nested failure'],
+    [{ message: { toString: 0, detail: 'failure' } }, 'failure'],
+    [{ message: ['diagnostic', BigInt(1)] }, 'diagnostic,1'],
+    [{ message: { toString: 0, value: BigInt(1) } }, 'Unknown error']
+  ])('renders error case %# as text', (error, expected) => {
+    const result = { uid: 'r1', description: 'check', status: 'fail', error };
+    renderResults({ uid: 'item-1', afterCallEndTestResults: [result] });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(expected);
+  });
 });
