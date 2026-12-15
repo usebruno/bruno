@@ -255,12 +255,27 @@ const coerceScalarValue = (value, namedType) => {
 // Editing the list supplies a new array through updateArgValue.
 const parsedLists = new WeakMap();
 
+export const isNestedList = (type) => {
+  const list = isNonNullType(type) ? type.ofType : type;
+  return isListType(list) && containsListType(list.ofType);
+};
+
+export const parseListRow = (text) => {
+  if (text === null) return null;
+  const value = parseVariables(text);
+  if (value !== null && !Array.isArray(value)) throw new TypeError('Expected a list or null');
+  return value;
+};
+
 const buildVariableValue = (argKey, argType, argValues) => {
   const named = getNamedType(argType);
   const raw = argValues.get(argKey);
   if (Array.isArray(raw)) {
     if (parsedLists.has(raw)) return parsedLists.get(raw);
-    const items = raw.filter((v) => v !== undefined && v !== '').map((v) => coerceScalarValue(v, named));
+    if (isNestedList(argType)) return raw.map(parseListRow);
+    const items = raw
+      .filter((v) => v !== undefined && (v !== '' || named.name === 'String'))
+      .map((v) => v === '' ? '' : coerceScalarValue(v, named));
     return items.length > 0 ? items : null;
   }
   return coerceScalarValue(raw, named);

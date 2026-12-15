@@ -47,6 +47,21 @@ describe('query builder variables', () => {
     expect(result.variables.ids).toEqual(expected);
   });
 
+  it.each([
+    ['[String]', '{"ids":["","a",]}', 'b', ['', 'b']],
+    ['[[Int]]', '{"ids":[[1,2],[3],null,]}', '[4]', [[1, 2], [4], null]]
+  ])('retains sibling rows when editing a %s list', (type, text, replacement, expected) => {
+    const schema = buildSchema(`type Query { search(ids: ${type}): String }`);
+    const query = `query Q($ids: ${type}) { search(ids: $ids) }`;
+    const { selections, argValues, enabledArgs } = parseQueryToState(query, schema, text);
+    const key = 'Query.search.ids';
+    const rows = [...argValues.get(key)];
+    rows[1] = replacement;
+    argValues.set(key, rows);
+    const result = generateQueryString(selections, argValues, schema, 'Query', enabledArgs);
+    expect(result.variables.ids).toEqual(expected);
+  });
+
   it('rejects repeated commas', () => {
     expect(() => parseVariables('{"ids":[1,,]}')).toThrow();
   });
