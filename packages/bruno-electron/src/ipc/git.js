@@ -2,6 +2,7 @@ const { ipcMain } = require('electron');
 const {
   cloneGitRepository,
   getCollectionGitRepoUrl,
+  getCollectionGitStatus,
   listBranchesForRemoteUrl,
   listSshPrivateKeys
 } = require('../utils/git');
@@ -53,6 +54,10 @@ const registerGitIpc = (mainWindow) => {
 
   ipcMain.handle('renderer:get-collection-git-remote-url', (event, collectionPath) =>
     getCollectionGitRemoteUrl(collectionPath)
+  );
+
+  ipcMain.handle('renderer:get-collection-git-status', (event, collectionPath) =>
+    getCollectionGitStatus(collectionPath)
   );
 
   ipcMain.handle('renderer:list-remote-branches-for-url', handleListRemoteBranches);

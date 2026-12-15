@@ -103,6 +103,17 @@ const Wrapper = styled.div`
       text-overflow: ellipsis;
       overflow: hidden;
 
+      &.git-status-modified {
+        color: ${(props) => props.theme.status.info.text};
+      }
+      &.git-status-added {
+        color: ${(props) => props.theme.status.success.text};
+      }
+      &.git-status-removed,
+      &.git-status-conflicted {
+        color: ${(props) => props.theme.status.danger.text};
+      }
+
       .search-match {
         color: ${(props) => props.theme.primary.solid};
       }

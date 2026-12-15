@@ -16,7 +16,8 @@ jest.mock('simple-git', () => jest.fn(() => {
 const fs = require('fs');
 const os = require('os');
 const simpleGit = require('simple-git');
-const { parseRemoteBranches, cloneGitRepository, listBranchesForRemoteUrl, listSshPrivateKeys } = require('./git');
+const path = require('path');
+const { parseRemoteBranches, cloneGitRepository, listBranchesForRemoteUrl, listSshPrivateKeys, parseGitStatusPorcelainZ, getCollectionGitStatus } = require('./git');
 
 const sshDirectoryFile = (name, isFile = true) => ({ name, isFile: () => isFile });
 
@@ -143,5 +144,67 @@ describe('listBranchesForRemoteUrl', () => {
 
     expect(await listBranchesForRemoteUrl({ url: 'https://github.com/org/repo.git' })).toEqual({ branches: ['main'], defaultBranch: 'main' });
     expect(mockGitEnv).toHaveBeenCalledWith(expect.objectContaining({ GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }));
+  });
+});
+
+describe('parseGitStatusPorcelainZ', () => {
+  it('maps porcelain codes to sidebar statuses and skips rename sources', () => {
+    const output = [
+      ' M api/users.bru',
+      'M  api/staged.bru',
+      '?? api/new.bru',
+      'A  api/added.bru',
+      ' D api/gone.bru',
+      'R  api/renamed.bru',
+      'api/old-name.bru',
+      'UU api/conflict.bru',
+      ''
+    ].join('\0');
+
+    expect(parseGitStatusPorcelainZ(output)).toEqual([
+      { path: 'api/users.bru', status: 'modified' },
+      { path: 'api/staged.bru', status: 'modified' },
+      { path: 'api/new.bru', status: 'added' },
+      { path: 'api/added.bru', status: 'added' },
+      { path: 'api/gone.bru', status: 'removed' },
+      { path: 'api/renamed.bru', status: 'added' },
+      { path: 'api/conflict.bru', status: 'conflicted' }
+    ]);
+  });
+
+  it('keeps paths with spaces and quotes as-is', () => {
+    expect(parseGitStatusPorcelainZ(' M my "quoted" request.bru\0')).toEqual([
+      { path: 'my "quoted" request.bru', status: 'modified' }
+    ]);
+  });
+});
+
+describe('getCollectionGitStatus', () => {
+  const mockGitWith = (git) => simpleGit.mockImplementationOnce(() => git);
+
+  it('returns absolute paths resolved from the collection, not the repo root', async () => {
+    const collectionPath = path.join(os.tmpdir(), 'repo', 'collections', 'api');
+    mockGitWith({
+      revparse: jest.fn().mockResolvedValue('collections/api/\n'),
+      raw: jest.fn().mockResolvedValue(' M collections/api/users.bru\0?? collections/api/auth/login.bru\0')
+    });
+
+    expect(await getCollectionGitStatus(collectionPath)).toEqual({
+      [path.join(collectionPath, 'users.bru')]: 'modified',
+      [path.join(collectionPath, 'auth', 'login.bru')]: 'added'
+    });
+  });
+
+  it('returns null outside a git repo', async () => {
+    mockGitWith({
+      revparse: jest.fn().mockRejectedValue(new Error('fatal: not a git repository')),
+      raw: jest.fn()
+    });
+
+    expect(await getCollectionGitStatus(path.join(os.tmpdir(), 'not-a-repo'))).toBeNull();
+  });
+
+  it('rejects a relative path without running git', async () => {
+    expect(await getCollectionGitStatus('relative/path')).toBeNull();
   });
 });
