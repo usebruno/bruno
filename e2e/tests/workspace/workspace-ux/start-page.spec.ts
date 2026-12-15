@@ -32,18 +32,18 @@ test.describe('Start page', () => {
         await closeOverview();
       });
 
-      await test.step('"Open or Import collection" → "Import collection" opens the Import page', async () => {
+      await test.step('"Open or Import collection" opens the modal on Choose folder the first time', async () => {
         await startPage.link('open-or-import').click();
-        await startPage.link('import').click();
+        await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+        await openCollectionModal.menuItem('import').click();
         await expect(openCollectionModal.pageView('import')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(openCollectionModal.root()).toBeHidden();
       });
 
-      await test.step('"Open or Import collection" → "Open collection folder" opens Choose folder', async () => {
+      await test.step('"Open or Import collection" reopens the page the modal was last on', async () => {
         await startPage.link('open-or-import').click();
-        await startPage.link('open').click();
-        await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+        await expect(openCollectionModal.pageView('import')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(openCollectionModal.root()).toBeHidden();
       });
