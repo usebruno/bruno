@@ -17,6 +17,7 @@ export const buildResponseLocators = (page: Page) => ({
   // Rendered by every response pane (http, grpc, ws) only while a response exists, so its
   // absence doubles as the "response is cleared" signal.
   clearButton: () => page.getByTestId('response-clear-btn'),
+  snapshotButton: () => page.getByTestId('response-snapshot-btn'),
   cancelRequestButton: () => page.getByRole('button', { name: 'Cancel Request' }),
   pane: () => page.locator('.response-pane'),
   errorMessage: () => page.getByTestId('response-pane').locator('.error'),
@@ -268,6 +269,7 @@ const buttonToMenuItemMap: Record<string, string> = {
   'response-copy-btn': 'copy-response',
   'response-bookmark-btn': 'save-response',
   'response-download-btn': 'download-response',
+  'response-snapshot-btn': 'export-request-snapshot',
   'response-clear-btn': 'clear-response',
   'response-layout-toggle-btn': 'change-layout'
 };
