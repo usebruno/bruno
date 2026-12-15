@@ -1,6 +1,6 @@
 import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
-import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual } from 'lodash';
+import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual, isEmpty } from 'lodash';
 import { createSlice, current } from '@reduxjs/toolkit';
 import { hexy as hexdump } from 'hexy';
 import {
@@ -260,6 +260,22 @@ const applyDataType = (variable, dataType) => {
   return variable;
 };
 
+const addOauth2TimelineEntry = (collection, { folderUid, itemUid, requestUid, timestamp, data }) => {
+  if (!collection.timeline) {
+    collection.timeline = [];
+  }
+
+  collection.timeline.push({
+    type: 'oauth2',
+    collectionUid: collection.uid,
+    folderUid,
+    itemUid,
+    requestUid,
+    timestamp,
+    data
+  });
+};
+
 const acknowledgeSavedDraft = (item, savedDraft) => {
   if (!item || !item.draft || !savedDraft) {
     return;
@@ -426,11 +442,16 @@ export const collectionsSlice = createSlice({
         if (!collection.draft.brunoConfig) {
           collection.draft.brunoConfig = cloneDeep(collection.brunoConfig);
         }
-        // 'inherit' means no collection override, drop the key so it isn't persisted as a value.
+        // requestType 'graphql' edits requestSettings.graphql.httpVersion, anything else requestSettings.http.httpVersion.
+        // 'inherit' means no override (the app preference applies), so the slot is dropped, not persisted.
+        const slot = action.payload.requestType === 'graphql' ? 'graphql' : 'http';
         if (action.payload.httpVersion === 'inherit') {
-          unset(collection, 'draft.brunoConfig.http');
+          unset(collection, `draft.brunoConfig.requestSettings.${slot}`);
+          if (isEmpty(get(collection, 'draft.brunoConfig.requestSettings'))) {
+            unset(collection, 'draft.brunoConfig.requestSettings');
+          }
         } else {
-          set(collection, 'draft.brunoConfig.http.version', action.payload.httpVersion);
+          set(collection, `draft.brunoConfig.requestSettings.${slot}.httpVersion`, action.payload.httpVersion);
         }
       }
     },
@@ -3295,6 +3316,12 @@ export const collectionsSlice = createSlice({
         });
       }
     },
+    collectionAddBatchEvent: (state, action) => {
+      for (const { type, payload } of action.payload.events) {
+        if (type === 'addDir') collectionsSlice.caseReducers.collectionAddDirectoryEvent(state, { payload: { dir: payload } });
+        else if (type === 'addFile') collectionsSlice.caseReducers.collectionAddFileEvent(state, { payload: { file: payload } });
+      }
+    },
     collectionChangeFileEvent: (state, action) => {
       const { file } = action.payload;
       const isCollectionRoot = file.meta.collectionRoot ? true : false;
@@ -3928,14 +3955,8 @@ export const collectionsSlice = createSlice({
       // skip the shared timeline push so it doesn't leak into the standalone view.
       if (executionMode === 'runner') return;
 
-      if (!collection.timeline) {
-        collection.timeline = [];
-      }
-
       if (debugInfo) {
-        collection.timeline.push({
-          type: 'oauth2',
-          collectionUid,
+        addOauth2TimelineEntry(collection, {
           folderUid,
           itemUid,
           requestUid,
@@ -3951,6 +3972,14 @@ export const collectionsSlice = createSlice({
           }
         });
       }
+    },
+
+    collectionAddOauth2TimelineEntry: (state, action) => {
+      const { collectionUid, folderUid, itemUid, timestamp, debugInfo } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection || !debugInfo) return;
+
+      addOauth2TimelineEntry(collection, { folderUid, itemUid, timestamp, data: { debugInfo: debugInfo.data } });
     },
 
     // Clears a specific credential matching url + collectionUid + credentialsId (used by UI "Clear OAuth2 Cache")
@@ -4513,6 +4542,7 @@ export const {
   updateCollectionProtobuf,
   collectionAddFileEvent,
   collectionAddDirectoryEvent,
+  collectionAddBatchEvent,
   collectionChangeFileEvent,
   collectionUnlinkFileEvent,
   collectionUnlinkDirectoryEvent,
@@ -4536,6 +4566,7 @@ export const {
   moveCollection,
   streamDataReceived,
   collectionAddOauth2CredentialsByUrl,
+  collectionAddOauth2TimelineEntry,
   collectionClearOauth2CredentialsByUrlAndCredentialsId,
   collectionClearOauth2CredentialsByCredentialsId,
   updateFolderAuth,

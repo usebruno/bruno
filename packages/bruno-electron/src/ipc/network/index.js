@@ -20,7 +20,8 @@ const {
   addEdgeGridInterceptor,
   applySentHeadersToRequest,
   measureResponseTime,
-  resolveHttpVersion
+  resolveRequestHttpVersion,
+  getCollectionHttpVersion
 } = require('@usebruno/requests');
 const prepareGqlIntrospectionRequest = require('./prepare-gql-introspection-request');
 const { prepareRequest } = require('./prepare-request');
@@ -171,12 +172,15 @@ const configureRequest = async (
   const { promptVariables = {} } = collection;
   let { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
 
-  // Resolve the HTTP version. collection setting (bruno.json http.version) overrides the app preference.
+  // Resolve the HTTP version. The collection setting overrides the app preference; graphql requests
+  // use the collection's GraphQL setting (requestSettings.graphql.httpVersion), others the HTTP setting.
+  // NTLM always uses HTTP/1.1.
   const brunoConfig = getBrunoConfig(collectionUid, collection);
-  const httpVersionMode = resolveHttpVersion(
-    get(brunoConfig, 'http.version'),
-    preferencesUtil.getHttpVersion()
-  );
+  const httpVersionMode = resolveRequestHttpVersion({
+    usesNtlm: Boolean(request.ntlmConfig),
+    collectionHttpVersion: getCollectionHttpVersion(brunoConfig, request.mode),
+    fallback: preferencesUtil.getHttpVersion()
+  });
 
   const axiosInstance = makeAxiosInstance({
     proxyMode,
@@ -1395,6 +1399,25 @@ const registerNetworkIpc = (mainWindow) => {
       return isResponseStream ? result : finishExchange(result);
     } catch (error) {
       deleteCancelToken(cancelTokenUid);
+      // A failed authorization has no credentials for `main:credentials-update`, but the hops it made
+      // before failing explain the failure, so they still reach the timeline.
+      if (request.oauth2 && error?.debugInfo) {
+        if (parentRunnerEventData) {
+          mainWindow.webContents.send('main:run-folder-event', {
+            type: 'oauth2-debug',
+            ...parentRunnerEventData,
+            debugInfo: error.debugInfo
+          });
+        } else {
+          mainWindow.webContents.send('main:oauth2-authorization-failed', {
+            collectionUid,
+            folderUid: request.oauth2Credentials?.folderUid,
+            itemUid: item.uid,
+            timestamp: Date.now(),
+            debugInfo: error.debugInfo
+          });
+        }
+      }
 
       // we are not rejecting the promise here and instead returning a response object with `error` which is handled in the `send-http-request` invocation
       // timeline prop won't be accessible in the usual way in the renderer process if we reject the promise
@@ -2242,6 +2265,15 @@ const registerNetworkIpc = (mainWindow) => {
               mainWindow.webContents.send('main:cookies-update', safeParseJSON(safeStringifyJSON(domainsWithCookiesTest)));
             }
           } catch (error) {
+            // The hops made before a failed authorization explain the failure.
+            if (request.oauth2 && error?.debugInfo) {
+              mainWindow.webContents.send('main:run-folder-event', {
+                type: 'oauth2-debug',
+                ...eventData,
+                debugInfo: error.debugInfo
+              });
+            }
+
             mainWindow.webContents.send('main:run-folder-event', {
               type: 'error',
               error: error ? error.message : 'An error occurred while running the request',

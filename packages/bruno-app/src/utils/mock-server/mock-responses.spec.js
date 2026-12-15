@@ -19,6 +19,7 @@ import {
   getUnsupportedMockResponseLabel,
   getMockResponseNameError,
   getMockResponseNameInputError,
+  getMockRoutePathParamNames,
   isMockResponseNameTaken,
   isUnsupportedMockResponse,
   MOCK_RESPONSE_DESCRIPTION_MAX_LENGTH,
@@ -396,6 +397,19 @@ describe('buildDemoRequestFromRules', () => {
 
     expect(demo.url).toBe('/todos/:id/items/:itemId');
     expect(demo.pathParams).toEqual([{ name: 'other', value: '9' }]);
+  });
+});
+
+describe('getMockRoutePathParamNames', () => {
+  it('lists the path params the mock server extracts from a route URL', () => {
+    expect(getMockRoutePathParamNames('{{baseUrl}}/users/:userId/posts/{{postId}}?draft=true')).toEqual(['userId', 'postId']);
+    expect(getMockRoutePathParamNames('http://localhost:4000/orgs/:id/members/:id')).toEqual(['id']);
+  });
+
+  it('returns no params for static or empty URLs', () => {
+    expect(getMockRoutePathParamNames('/users/me')).toEqual([]);
+    expect(getMockRoutePathParamNames('')).toEqual([]);
+    expect(getMockRoutePathParamNames(undefined)).toEqual([]);
   });
 });
 

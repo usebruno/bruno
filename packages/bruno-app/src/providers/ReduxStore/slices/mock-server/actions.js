@@ -51,3 +51,12 @@ export const restoreCollectionTabs = (payload) => (dispatch, getState) => {
   const tabs = payload.tabs.filter((tab) => !isDisabledMockServerTab(getState(), tab));
   dispatch(restoreTabs({ ...payload, tabs }));
 };
+
+export const browseMockServerSpec = () => async () => {
+  const result = await window.ipcRenderer.invoke('renderer:mock-server-browse-spec');
+  if (!result.success) {
+    throw new Error(result.error);
+  }
+
+  return result.specPath;
+};

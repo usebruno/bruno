@@ -295,6 +295,13 @@ const fillPathParams = (url, pathCondition) => url.split('/').map((segment) => {
   return condition ? encodeURIComponent(demoValueForCondition(condition)) : segment;
 }).join('/');
 
+export const getMockRoutePathParamNames = (url) => [...new Set(
+  extractMockRoutePath(url)
+    .split('/')
+    .filter((segment) => segment.length > 1 && segment.startsWith(':'))
+    .map((segment) => segment.slice(1))
+)];
+
 export const buildDemoRequestFromRules = (request, rules) => {
   const conditions = (rules?.conditions || []).filter((condition) => condition?.key);
 

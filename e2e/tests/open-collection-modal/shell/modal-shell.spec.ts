@@ -23,7 +23,7 @@ const MENU_PAGES: MenuPage[] = [
     id: 'recents',
     label: 'Recents',
     title: 'Recents',
-    description: 'Collections you recently closed or opened'
+    description: 'Collections you recently added to or removed from a workspace'
   },
   {
     id: 'choose-folder',
@@ -41,6 +41,12 @@ const MENU_PAGES: MenuPage[] = [
     id: 'my-computer',
     label: 'My computer',
     title: 'My computer'
+  },
+  {
+    id: 'git',
+    label: 'Git',
+    title: 'Clone from Git',
+    description: 'Collections hosted in your GitHub repos or any remote repos'
   }
 ];
 
@@ -83,8 +89,8 @@ test.describe('Open collection modal shell', () => {
       await expect(openCollectionModal.menuItems()).toHaveText(MENU_PAGES.map(({ label }) => label));
     });
 
-    await test.step('Verify My computer sits in the Sources group', async () => {
-      await expect(openCollectionModal.menuSourceItems()).toHaveText(['My computer']);
+    await test.step('Verify My computer and Git sit in the Sources group', async () => {
+      await expect(openCollectionModal.menuSourceItems()).toHaveText(['My computer', 'Git']);
     });
   });
 
@@ -224,8 +230,8 @@ test.describe('Open collection modal shell', () => {
       await page.keyboard.press('ArrowUp');
     });
 
-    await test.step('Verify focus wrapped to My computer', async () => {
-      await expect(openCollectionModal.menuItem('my-computer')).toBeFocused();
+    await test.step('Verify focus wrapped to Git', async () => {
+      await expect(openCollectionModal.menuItem('git')).toBeFocused();
     });
 
     await test.step('Press ArrowDown', async () => {

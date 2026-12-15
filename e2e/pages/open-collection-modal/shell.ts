@@ -1,7 +1,7 @@
 import { test, Page } from '../../playwright';
 import { buildSidebarLocators } from '../sidebar/collection-tree';
 
-export type OpenCollectionPageId = 'choose-folder' | 'import' | 'recents' | 'my-computer';
+export type OpenCollectionPageId = 'choose-folder' | 'import' | 'recents' | 'my-computer' | 'git';
 
 export const buildOpenCollectionModalLocators = (page: Page) => {
   const root = () => page.getByTestId('open-collection-modal');
@@ -19,6 +19,7 @@ export const buildOpenCollectionModalLocators = (page: Page) => {
     menuItems: () => page.getByTestId(/^open-collection-menu-item-/),
     menuSourceItems: () => menu().getByRole('group', { name: 'Sources', exact: true }).getByTestId(/^open-collection-menu-item-/),
     menuItem: (pageId: OpenCollectionPageId) => page.getByTestId(`open-collection-menu-item-${pageId}`),
+    menuItemSpinner: (pageId: OpenCollectionPageId) => page.getByTestId(`open-collection-menu-item-${pageId}-spinner`),
     note: () => page.getByTestId('open-collection-note'),
     noteActionButton: () => page.getByTestId('open-collection-note-action'),
     noteDismissButton: () => page.getByTestId('open-collection-note-dismiss'),
