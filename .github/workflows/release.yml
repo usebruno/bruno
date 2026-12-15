@@ -170,7 +170,10 @@ jobs:
         include:
           - platform: macos
             os: macos-latest
-            dist_cmd: npm run dist:mac --workspace=packages/bruno-electron -- -c.mac.identity=null -p never
+            # Build macOS arches sequentially: electron-builder's PkgTarget builds
+            # x64+arm64 pkg targets in parallel sharing one intermediate file
+            # (out/com.usebruno.poodle.pkg), which races to ENOENT on unlink.
+            dist_cmd: npm run dist:mac --workspace=packages/bruno-electron -- -c.mac.identity=null -p never --arm64 && npm run dist:mac --workspace=packages/bruno-electron -- -c.mac.identity=null -p never --x64
           - platform: windows
             os: windows-latest
             dist_cmd: npm run dist:win --workspace=packages/bruno-electron -- -p never
