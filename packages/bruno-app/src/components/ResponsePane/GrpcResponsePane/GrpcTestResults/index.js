@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { toDisplayString } from '@usebruno/common/utils';
 import StyledWrapper from './StyledWrapper';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useTrackScroll } from 'hooks/useTrackScroll';
@@ -48,7 +49,7 @@ const ErrorMessage = ({ error }) => error && (
   <>
     <br />
     <span className="error-message pl-8" role="alert">
-      {error}
+      {toDisplayString(error.message ?? error, 'Unknown error')}
     </span>
   </>
 );
