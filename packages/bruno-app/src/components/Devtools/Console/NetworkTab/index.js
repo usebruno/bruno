@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -10,6 +10,7 @@ import {
   setSelectedRequest
 } from 'providers/ReduxStore/slices/logs';
 import { useResizableColumns } from 'hooks/useResizableColumns';
+import useOnVisible from 'hooks/useOnVisible';
 import { formatDuration } from 'utils/common';
 import StyledWrapper from './StyledWrapper';
 import { sortRequests } from './utils';
@@ -127,7 +128,9 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
   );
 };
 
-const NetworkTab = ({ requests: allRequests }) => {
+const requestKey = (request) => request && `${request.collectionUid}-${request.itemUid}-${request.timestamp}`;
+
+const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOlderRequests }) => {
   const dispatch = useDispatch();
   const [sortConfig, setSortConfig] = usePersistedState({ key: 'devtools-network-sort', default: { key: null, direction: null } });
   const [savedColWidths, setSavedColWidths] = usePersistedState({ key: 'devtools-network-col-widths', default: null });
@@ -169,6 +172,33 @@ const NetworkTab = ({ requests: allRequests }) => {
     [filteredRequests, sortConfig]
   );
 
+  const listRef = useRef(null);
+  const loadOlderRef = useRef(null);
+  const pendingLoad = useRef(null);
+  const setListRef = useCallback((node) => {
+    containerRef(node);
+    listRef.current = node;
+  }, [containerRef]);
+
+  const isSorted = Boolean(sortConfig.key && sortConfig.direction);
+
+  const loadOlderRequests = useCallback(() => {
+    if (listRef.current) {
+      pendingLoad.current = { scrollHeight: listRef.current.scrollHeight, firstRequestKey: requestKey(sortedRequests[0]) };
+    }
+    onLoadOlderRequests();
+  }, [onLoadOlderRequests, sortedRequests]);
+
+  useOnVisible(loadOlderRef, loadOlderRequests, hasOlderRequests && !isSorted);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const pending = pendingLoad.current;
+    if (!list || !pending || requestKey(sortedRequests[0]) === pending.firstRequestKey) return;
+    list.scrollTop += list.scrollHeight - pending.scrollHeight;
+    pendingLoad.current = null;
+  }, [sortedRequests]);
+
   return (
     <StyledWrapper>
       <div className="network-content">
@@ -198,7 +228,8 @@ const NetworkTab = ({ requests: allRequests }) => {
               ))}
             </div>
 
-            <div ref={containerRef} className="requests-list">
+            <div ref={setListRef} className="requests-list">
+              {hasOlderRequests && !isSorted ? <div ref={loadOlderRef} data-testid="network-load-older" /> : null}
               {sortedRequests.map((request, index) => (
                 <RequestRow
                   key={`${request.collectionUid}-${request.itemUid}-${request.timestamp}-${index}`}

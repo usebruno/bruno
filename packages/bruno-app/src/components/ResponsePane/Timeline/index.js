@@ -6,6 +6,7 @@ import TimelineItem from './TimelineItem/index';
 import GrpcTimelineItem from './GrpcTimelineItem/index';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useTrackScroll } from 'hooks/useTrackScroll';
+import useOnVisible from 'hooks/useOnVisible';
 import { storedExchangeToTimelineEntry } from 'utils/timeline';
 import { buildTimelineEntries, getEntryKind, countByKind } from './buildEntries';
 import { FILTER_CHIPS } from './entryMeta';
@@ -50,8 +51,10 @@ const getEffectiveAuthSource = (collection, item) => {
 
 const NO_ROWS = [];
 
-const Timeline = ({ collection, item, storedRows = NO_ROWS }) => {
+const Timeline = ({ collection, item, storedRows = NO_ROWS, hasMoreStoredRows = false, loadMoreStoredRows }) => {
   const wrapperRef = useRef(null);
+  const loadMoreRef = useRef(null);
+  useOnVisible(loadMoreRef, loadMoreStoredRows, hasMoreStoredRows);
   const [scroll, setScroll] = usePersistedState({ key: `response-timeline-scroll-${item.uid}`, default: 0 });
   useTrackScroll({ ref: wrapperRef, selector: null, onChange: setScroll, initialValue: scroll });
   const [activeFilter, setActiveFilter] = useState('all');
@@ -183,6 +186,7 @@ const Timeline = ({ collection, item, storedRows = NO_ROWS }) => {
 
           return null;
         })}
+        {hasMoreStoredRows ? <div ref={loadMoreRef} data-testid="timeline-load-more" /> : null}
       </div>
     </StyledWrapper>
   );
