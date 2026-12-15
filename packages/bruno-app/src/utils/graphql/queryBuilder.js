@@ -549,6 +549,10 @@ export const parseQueryToState = (queryString, schema, variablesString) => {
   return { selections, expandedPaths, argValues, enabledArgs };
 };
 
+const toArgumentValue = (value) => Array.isArray(value)
+  ? value.map((item) => item === null ? null : String(item))
+  : String(value);
+
 const walkInputObjectValue = (valueNode, inputType, parentKey, argValues, enabledArgs, variablesJson) => {
   const objNode = valueNode.kind === Kind.LIST && valueNode.values.length > 0
     ? valueNode.values[0]
@@ -573,7 +577,7 @@ const walkInputObjectValue = (valueNode, inputType, parentKey, argValues, enable
       const varName = astField.value.name.value;
       const varValue = variablesJson[varName];
       if (varValue !== undefined && varValue !== null) {
-        argValues.set(fieldKey, String(varValue));
+        argValues.set(fieldKey, toArgumentValue(varValue));
       }
     } else {
       const value = astValueToString(astField.value);
@@ -602,7 +606,7 @@ const walkVariableInputObject = (value, inputType, parentKey, argValues, enabled
     if (isInputObjectType(fieldNamed)) {
       walkVariableInputObject(fieldValue, fieldNamed, fieldKey, argValues, enabledArgs);
     } else if (fieldValue !== null && fieldValue !== undefined) {
-      argValues.set(fieldKey, String(fieldValue));
+      argValues.set(fieldKey, toArgumentValue(fieldValue));
     }
   }
 };
@@ -635,10 +639,8 @@ const walkSelectionSet = (selectionSet, parentType, parentPath, selections, expa
             const varValue = variablesJson[varName];
             if (argNamed && isInputObjectType(argNamed) && typeof varValue === 'object' && varValue !== null) {
               walkVariableInputObject(varValue, argNamed, argKey, argValues, enabledArgs);
-            } else if (Array.isArray(varValue)) {
-              argValues.set(argKey, varValue.map((value) => value === null ? null : String(value)));
             } else if (varValue !== undefined && varValue !== null) {
-              argValues.set(argKey, String(varValue));
+              argValues.set(argKey, toArgumentValue(varValue));
             }
           } else if (argNamed && isInputObjectType(argNamed) && (argNode.value.kind === Kind.OBJECT || argNode.value.kind === Kind.LIST)) {
             walkInputObjectValue(argNode.value, argNamed, argKey, argValues, enabledArgs, variablesJson);

@@ -20,7 +20,15 @@ export const mergeVariables = (text, previousNames, variables) => {
   for (const name of new Set([...previousNames, ...Object.keys(variables)])) {
     const value = Object.hasOwn(merged, name) ? merged[name] : undefined;
     if (JSON.stringify(existing[name]) === JSON.stringify(value)) continue;
+    if (value === undefined) {
+      // jsonc-parser can leave a dangling comma when removing the only property.
+      // Both helpers preserve offsets, so comments stay in the original text.
+      const masked = stripJsonComments(updated);
+      const normalized = stripTrailingJsonCommas(masked);
+      updated = updated.replace(/,/g, (comma, offset) => masked[offset] !== normalized[offset] ? ' ' : comma);
+    }
     updated = applyEdits(updated, modify(updated, [name], value, {}));
   }
+  parseVariables(updated);
   return updated;
 };
