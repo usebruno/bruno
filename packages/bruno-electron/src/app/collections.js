@@ -46,7 +46,7 @@ const configExists = async (pathname) => {
     await fs.access(pathname);
     return true;
   } catch (error) {
-    if (error.code === 'ENOENT') return false;
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
     throw error;
   }
 };
