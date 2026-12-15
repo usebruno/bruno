@@ -1,8 +1,9 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'providers/Theme';
+import logs, { toggleAllNetworkFilters, updateNetworkFilter } from 'providers/ReduxStore/slices/logs';
 import NetworkTab from './index';
 
 const makeRequest = (overrides = {}) => ({
@@ -26,33 +27,48 @@ const makeRequest = (overrides = {}) => ({
   }
 });
 
-const ALL_FILTERS = { GET: true, POST: true, PUT: true, DELETE: true, PATCH: true, HEAD: true, OPTIONS: true };
-
-beforeEach(() => {
-  localStorage.clear();
-});
-
 const renderNetworkTab = (requests = []) => {
-  const store = configureStore({
-    reducer: {
-      logs: (state = {
-        networkFilters: ALL_FILTERS,
-        selectedRequest: null
-      }) => state
-    }
-  });
+  const store = configureStore({ reducer: { logs } });
 
-  return render(
+  const view = render(
     <Provider store={store}>
       <ThemeProvider>
         <NetworkTab requests={requests} />
       </ThemeProvider>
     </Provider>
   );
+
+  return { ...view, store };
 };
 
 beforeEach(() => {
   localStorage.clear();
+});
+
+it('groups custom methods without hiding their names or changing the GET filter', () => {
+  const { store } = renderNetworkTab([
+    makeRequest({ itemUid: 'a', method: 'get' }),
+    makeRequest({ itemUid: 'b', method: 'QUERY' }),
+    makeRequest({ itemUid: 'c', method: 'propfind' })
+  ]);
+
+  expect(screen.getByText('QUERY')).toBeInTheDocument();
+  expect(screen.getByText('PROPFIND')).toBeInTheDocument();
+
+  act(() => {
+    store.dispatch(updateNetworkFilter({ method: 'Custom', enabled: false }));
+  });
+  expect(screen.getByText('GET')).toBeInTheDocument();
+  expect(screen.queryByText('QUERY')).not.toBeInTheDocument();
+  expect(screen.queryByText('PROPFIND')).not.toBeInTheDocument();
+
+  act(() => {
+    store.dispatch(toggleAllNetworkFilters(true));
+    store.dispatch(updateNetworkFilter({ method: 'GET', enabled: false }));
+  });
+  expect(screen.queryByText('GET')).not.toBeInTheDocument();
+  expect(screen.getByText('QUERY')).toBeInTheDocument();
+  expect(screen.getByText('PROPFIND')).toBeInTheDocument();
 });
 
 describe('sort state cycle', () => {

@@ -1,3 +1,8 @@
+export const getMethodFilterKey = (request, networkFilters) => {
+  const method = request.data?.request?.method?.toUpperCase() || 'GET';
+  return Object.hasOwn(networkFilters, method) ? method : 'Custom';
+};
+
 export const getSortValue = (request, key) => {
   const { request: req, response: res, timestamp } = request.data;
   switch (key) {

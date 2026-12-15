@@ -31,6 +31,7 @@ import { selectActiveWorkspace } from 'src/selectors/collections';
 import { getWorkspaceCollections } from 'utils/collections';
 import { storedExchangeToTimelineEntry } from 'utils/timeline';
 import NetworkTab from './NetworkTab';
+import { getMethodFilterKey } from './NetworkTab/utils';
 import TerminalTab from './TerminalTab';
 import RequestDetailsPanel from './RequestDetailsPanel';
 // import DebugTab from './DebugTab';
@@ -301,14 +302,10 @@ const Console = () => {
   }, {});
 
   const filteredLogs = logs.filter((log) => filters[log.type]);
-  const filteredRequests = allRequests.filter((request) => {
-    const method = request.data?.request?.method?.toUpperCase() || 'GET';
-    return networkFilters[method];
-  });
 
   const requestCounts = allRequests.reduce((counts, request) => {
-    const method = request.data?.request?.method?.toUpperCase() || 'GET';
-    counts[method] = (counts[method] || 0) + 1;
+    const key = getMethodFilterKey(request, networkFilters);
+    counts[key] = (counts[key] || 0) + 1;
     return counts;
   }, {});
 
