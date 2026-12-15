@@ -2,6 +2,17 @@ require('dotenv').config({ path: process.env.DOTENV_PATH });
 
 const isBenchmark = process.env.BRUNO_BENCHMARK === 'true';
 
+// BRUNO_MAC_ARCH (comma-separated, e.g. "arm64") restricts macOS builds to the
+// listed architectures. The release workflow builds one arch per invocation:
+// electron-builder builds per-arch pkg targets in parallel, and they share one
+// intermediate file (out/com.usebruno.poodle.pkg), which races to ENOENT on unlink.
+const ALL_MAC_ARCHES = ['x64', 'arm64'];
+const requestedMacArches = (process.env.BRUNO_MAC_ARCH || '')
+  .split(',')
+  .map((arch) => arch.trim())
+  .filter((arch) => ALL_MAC_ARCHES.includes(arch));
+const macArches = requestedMacArches.length ? requestedMacArches : ALL_MAC_ARCHES;
+
 const config = {
   // Distinct appId so this local "Poodle" build can sit beside official Bruno.
   appId: 'com.usebruno.poodle',
@@ -33,15 +44,15 @@ const config = {
     target: [
       {
         target: 'pkg',
-        arch: ['x64', 'arm64']
+        arch: macArches
       },
       {
         target: 'dmg',
-        arch: ['x64', 'arm64']
+        arch: macArches
       },
       {
         target: 'zip',
-        arch: ['x64', 'arm64']
+        arch: macArches
       }
     ],
     icon: 'resources/icons/mac/icon.icns',
