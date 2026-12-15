@@ -548,6 +548,16 @@ describe('buildHar — body / postData', () => {
     );
   });
 
+  it('graphql → trailing commas do not turn interpolated variables into a string', async () => {
+    const graphql = { query: 'query Q { me { id } }', variables: '{"ids": [{{id}},], "label": ",}",}' };
+    const { har } = await buildHar({
+      request: baseRequest({ body: { mode: 'graphql', graphql } }),
+      variables: { id: 42 },
+      shouldInterpolate: true
+    });
+    expect(JSON.parse(har.postData.text).variables).toEqual({ ids: [42], label: ',}' });
+  });
+
   it('graphql → invalid JSON variables falls back to the raw string instead of throwing', async () => {
     const graphql = { query: 'query Q { me { id } }', variables: 'not valid json' };
     const { har } = await buildHar({

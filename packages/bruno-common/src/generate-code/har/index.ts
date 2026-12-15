@@ -29,7 +29,7 @@
 
 import { cloneDeep, find, get } from 'lodash';
 import interpolate, { interpolateObject } from '../../interpolate';
-import { DEFAULT_SCHEME, encodeUrl, getExplicitScheme, hasExplicitScheme, parseQueryParams, patternHasher } from '../../utils';
+import { DEFAULT_SCHEME, encodeUrl, getExplicitScheme, hasExplicitScheme, parseQueryParams, patternHasher, stripTrailingJsonCommas } from '../../utils';
 import { signEdgeGridRequest } from './edgegrid';
 
 // ---------------------------------------------------------------------------
@@ -587,7 +587,7 @@ const buildPostData = (body: BrunoBody | undefined): any => {
       let variables = graphql.variables;
       if (typeof variables === 'string') {
         try {
-          variables = variables.trim() ? JSON.parse(variables) : undefined;
+          variables = variables.trim() ? JSON.parse(stripTrailingJsonCommas(variables)) : undefined;
         } catch {
           // Leave as the raw string; an invalid-JSON snippet is still more useful than a thrown error.
         }

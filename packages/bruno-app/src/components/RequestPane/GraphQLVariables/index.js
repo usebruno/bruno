@@ -35,6 +35,7 @@ const GraphQLVariables = ({ variables, item, collection }) => {
       fontSize={get(preferences, 'font.codeFontSize')}
       onEdit={onEdit}
       mode="application/json"
+      allowTrailingCommas
       onRun={onRun}
       onSave={onSave}
       enableVariableHighlighting={true}

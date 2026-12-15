@@ -23,7 +23,7 @@ const { addDigestInterceptor, addEdgeGridInterceptor, getHttpHttpsAgents, makeAx
 const { getCACertificates, transformProxyConfig, applySentHeadersToRequest, measureResponseTime, resolveHttpVersion, resolveRequestHttpVersion, getCollectionHttpVersion, getHttp2RequestDetails } = require('@usebruno/requests');
 const { getOAuth2Token, getFormattedOauth2Credentials } = require('../utils/oauth2');
 const tokenStore = require('../store/tokenStore');
-const { encodeUrl, buildFormUrlEncodedPayload, extractPromptVariables, isFormData, getMediaType, extractBoundaryFromContentType, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
+const { encodeUrl, buildFormUrlEncodedPayload, extractPromptVariables, isFormData, getMediaType, extractBoundaryFromContentType, hasExplicitScheme, DEFAULT_MAX_REDIRECTS, stripTrailingJsonCommas } = require('@usebruno/common').utils;
 
 const onConsoleLog = (type, args) => {
   console[type](...args);
@@ -384,7 +384,7 @@ const runSingleRequest = async function (
     // https://github.com/usebruno/bruno/issues/884
     if (request.mode === 'graphql' && typeof request.data?.variables === 'string') {
       try {
-        request.data.variables = JSON.parse(request.data.variables);
+        request.data.variables = JSON.parse(stripTrailingJsonCommas(request.data.variables));
       } catch (err) {
         throw new Error(`Failed to parse GraphQL variables: ${err.message}`);
       }
