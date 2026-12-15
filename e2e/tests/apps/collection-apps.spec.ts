@@ -12,7 +12,8 @@ import {
   activeAppPreviewSlot,
   appEmptyState,
   selectRequestBodyMode,
-  saveRequest
+  saveRequest,
+  buildCommonLocators
 } from '../../pages';
 
 /*
@@ -77,6 +78,9 @@ const setCollectionAppCode = async (page: Page, code: string) => {
     const cm = (el as any).CodeMirror;
     if (cm) cm.setValue(val);
   }, code);
+  // The edit reaches the tab on its next render, and the save shortcut acts on what the tab
+  // last rendered. Pressing it before that render saves nothing, so wait for the edit to show.
+  await expect(buildCommonLocators(page).tabs.activeTabDirty()).toBeVisible();
 };
 
 // A minimal app that exposes helpers the test can drive from the host side.
