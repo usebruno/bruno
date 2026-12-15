@@ -535,18 +535,28 @@ test.describe('Environment Variables / Secrets tab separation', () => {
     });
   });
 
-  test('still allows duplicate names on the Variables tab', async ({ page, createTmpDir }) => {
+  test('warns about duplicate enabled names on the Variables tab without blocking save', async ({ page, createTmpDir }) => {
     await importCollection(page, collectionFile, await createTmpDir('variable-duplicate-name'), {
       expectedCollectionName: 'test_collection'
     });
 
     await createEnvironment(page, 'Duplicate Variable Env', 'collection');
 
+    const duplicateWarnings = envLocators(page).varDuplicateWarnings();
     await test.step('Add two variables with the same name on the Variables tab', async () => {
       await expect(variablesTab(page)).toHaveClass(/active/);
       await addRowToActiveTab(page, 'host', 'first-value');
       await fillNewRowName(page, 'host');
       await expect(varRow(page, 'host')).toHaveCount(2);
+      await expect(duplicateWarnings).toHaveCount(2);
+    });
+
+    await test.step('Only warn while both variables are enabled', async () => {
+      const secondCheckbox = envLocators(page).varRowEnabledCheckbox('host').last();
+      await secondCheckbox.uncheck();
+      await expect(duplicateWarnings).toHaveCount(0);
+      await secondCheckbox.check();
+      await expect(duplicateWarnings).toHaveCount(2);
     });
 
     await test.step('No duplicate-name error is shown and the save succeeds', async () => {
@@ -1008,7 +1018,7 @@ test.describe('Global Environment Variables / Secrets tab separation', () => {
     });
   });
 
-  test('still allows duplicate names on the Variables tab', async ({ page, createTmpDir }) => {
+  test('warns about duplicate enabled names on the Variables tab without blocking save', async ({ page, createTmpDir }) => {
     await importCollection(page, collectionFile, await createTmpDir('global-variable-duplicate-name'), {
       expectedCollectionName: 'test_collection'
     });
@@ -1020,6 +1030,7 @@ test.describe('Global Environment Variables / Secrets tab separation', () => {
       await addRowToActiveTab(page, 'host', 'first-value');
       await fillNewRowName(page, 'host');
       await expect(varRow(page, 'host')).toHaveCount(2);
+      await expect(envLocators(page).varDuplicateWarnings()).toHaveCount(2);
     });
 
     await test.step('No duplicate-name error is shown and the save succeeds', async () => {

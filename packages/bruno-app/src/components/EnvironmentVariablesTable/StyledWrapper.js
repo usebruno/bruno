@@ -130,6 +130,13 @@ const Wrapper = styled.div`
     max-width: 200px !important;
   }
 
+  .duplicate-variable-warning {
+    display: flex;
+    flex-shrink: 0;
+    color: ${(props) => props.theme.colors.text.warning};
+    cursor: help;
+  }
+
   .name-cell-wrapper {
     position: relative;
     width: 100%;

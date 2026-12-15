@@ -148,6 +148,7 @@ export const buildEnvironmentLocators = (page: Page) => ({
     page.getByTestId(`env-var-row-${name}`).getByTestId(/^test-multiline-editor-\d+\.value$/).locator('.CodeMirror-line').first(),
   // Inline name-validation error icon(s) — within a named row, or across the whole editor.
   varRowError: (name: string) => page.getByTestId(`env-var-row-${name}`).getByTestId('env-var-name-error'),
+  varDuplicateWarnings: () => page.getByTestId('env-var-duplicate-warning'),
   varErrors: () => page.getByTestId('env-var-name-error'),
   // The trailing empty "add new variable" row's name input.
   addRowNameInput: () => page.getByTestId('env-var-name-input').last(),
