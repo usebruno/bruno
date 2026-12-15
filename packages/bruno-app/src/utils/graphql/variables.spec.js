@@ -34,6 +34,19 @@ describe('query builder variables', () => {
     expect(Object.values(result.variables)).toEqual([[1, null]]);
   });
 
+  it.each([
+    ['[String]', '{"ids":["","a",]}', ['', 'a']],
+    ['[[Int]]', '{"ids":[[1,2],[3],null,]}', [[1, 2], [3], null]],
+    ['[Int]', '{"ids":[]}', []]
+  ])('keeps parsed %s lists intact when toggling an unrelated field', (type, text, expected) => {
+    const schema = buildSchema(`type Query { search(ids: ${type}): String other: String }`);
+    const query = `query Q($ids: ${type}) { search(ids: $ids) }`;
+    const { selections, argValues, enabledArgs } = parseQueryToState(query, schema, text);
+    selections.add('Query.other');
+    const result = generateQueryString(selections, argValues, schema, 'Query', enabledArgs);
+    expect(result.variables.ids).toEqual(expected);
+  });
+
   it('rejects repeated commas', () => {
     expect(() => parseVariables('{"ids":[1,,]}')).toThrow();
   });

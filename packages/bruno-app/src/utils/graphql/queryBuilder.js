@@ -250,10 +250,16 @@ const coerceScalarValue = (value, namedType) => {
   return String(value);
 };
 
+// The editor represents list elements as text. Keep the parsed value while
+// that editor array is unchanged, so unrelated edits never coerce its data.
+// Editing the list supplies a new array through updateArgValue.
+const parsedLists = new WeakMap();
+
 const buildVariableValue = (argKey, argType, argValues) => {
   const named = getNamedType(argType);
   const raw = argValues.get(argKey);
   if (Array.isArray(raw)) {
+    if (parsedLists.has(raw)) return parsedLists.get(raw);
     const items = raw.filter((v) => v !== undefined && v !== '').map((v) => coerceScalarValue(v, named));
     return items.length > 0 ? items : null;
   }
@@ -549,9 +555,15 @@ export const parseQueryToState = (queryString, schema, variablesString) => {
   return { selections, expandedPaths, argValues, enabledArgs };
 };
 
-const toArgumentValue = (value) => Array.isArray(value)
-  ? value.map((item) => item === null ? null : String(item))
-  : String(value);
+const toArgumentValue = (value) => {
+  if (!Array.isArray(value)) return String(value);
+  const items = value.map((item) => {
+    if (item === null) return null;
+    return typeof item === 'object' ? JSON.stringify(item) : String(item);
+  });
+  parsedLists.set(items, value);
+  return items;
+};
 
 const walkInputObjectValue = (valueNode, inputType, parentKey, argValues, enabledArgs, variablesJson) => {
   const objNode = valueNode.kind === Kind.LIST && valueNode.values.length > 0
