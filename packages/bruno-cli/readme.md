@@ -114,7 +114,7 @@ Import Options:
 | --reporter-junit [string]    | Path to generate a JUnit report                                               |
 | --reporter-html [string]     | Path to generate an HTML report                                               |
 | --insecure                   | Allow insecure server connections                                             |
-| --http-version [string]      | HTTP version: http1 (default), http2 (forced) or auto (HTTP/2 if supported)   |
+| --http-version [string]      | http1, http2 or auto (HTTP/2 if supported). Default: collection's, else http1 |
 | --http2                      | Shorthand for --http-version http2                                            |
 | --tests-only                 | Only run requests that have tests                                             |
 | --bail                       | Stop execution after a failure of a request, test, or assertion               |
@@ -123,25 +123,6 @@ Import Options:
 | --reporter-skip-headers      | Skip specific headers in the report                                           |
 | --client-cert-config         | Client certificate configuration by passing a JSON file                       |
 | --delay [number]             | Add delay to each request                                                     |
-
-## HTTP version
-
-By default the CLI sends requests over HTTP/1.1. To use HTTP/2, pass `--http-version`:
-
-```bash
-# HTTP/2 when the server supports it, otherwise HTTP/1.1
-bru run --env Local --http-version auto
-
-# Always HTTP/2
-bru run requests/ping.bru --http2
-```
-
-- `auto` checks during the TLS handshake (ALPN) whether the server supports HTTP/2, and uses HTTP/1.1 if not.
-- Without the flag, the collection's setting is used: `requestSettings.http.httpVersion` in `bruno.json`, or `request.settings.http.httpVersion` in `opencollection.yml`. With neither, HTTP/1.1 is used. The CLI does not read the app's Preferences.
-- GraphQL requests use the collection's GraphQL setting (`requestSettings.graphql.httpVersion`), which can differ from the HTTP one.
-- Requests with NTLM auth always use HTTP/1.1, even with `--http2`.
-- For `http://` URLs, `auto` uses HTTP/1.1. Only `http2` sends unencrypted HTTP/2 (h2c), and h2c does not work through a proxy.
-- In `auto`, if a server refuses HTTP/2 with `HTTP_1_1_REQUIRED`, the request is retried once over HTTP/1.1, and that server stays on HTTP/1.1 for 10 minutes.
 
 ## Scripting
 
