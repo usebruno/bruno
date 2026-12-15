@@ -1,6 +1,7 @@
 const { describe, it, expect } = require('@jest/globals');
 const xmlbuilder = require('xmlbuilder');
 const fs = require('fs');
+const path = require('path');
 
 const makeJUnitOutput = require('../../src/reporters/junit');
 
@@ -101,6 +102,32 @@ describe('makeJUnitOutput', () => {
     expect(failcase['@name']).toBe('res.status neq 200');
     expect(failcase.failure).toBeDefined;
     expect(failcase.failure[0]['@type']).toBe('failure');
+  });
+
+  it('distinguishes same-named requests by folder only when requested', async () => {
+    const results = ['domestic', path.join('international', 'air'), ''].map((folder) => {
+      const filename = path.join(folder, 'availability.bru');
+      return {
+        name: 'Check availability',
+        path: filename,
+        test: { filename },
+        testResults: [{ description: 'Returns a booking', status: 'pass' }],
+        runDuration: 1
+      };
+    });
+
+    await makeJUnitOutput(results, 'default.xml');
+    await makeJUnitOutput(results, 'folders.xml', { includeFolders: true });
+
+    const [defaults, withFolders] = xmlbuilder.create.mock.calls.map(([report]) => report.testsuites.testsuite);
+    expect(defaults.map((suite) => suite['@name'])).toEqual(Array(3).fill('Check availability'));
+    expect(withFolders.map((suite) => suite['@name'])).toEqual([
+      'domestic/Check availability',
+      'international/air/Check availability',
+      'Check availability'
+    ]);
+    expect(withFolders[1]['@file']).toBe(results[1].path);
+    expect(withFolders[1].testcase[0]['@classname']).toBe(path.join('international', 'air', 'availability'));
   });
 
   it('should use the request path as the testcase classname instead of the request url', () => {

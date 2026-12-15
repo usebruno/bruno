@@ -188,6 +188,11 @@ const builder = async (yargs) => {
       describe: 'Path to write junit file results to',
       type: 'string'
     })
+    .option('reporter-junit-include-folders', {
+      type: 'boolean',
+      description: 'Prefix JUnit suite names with collection-relative folders',
+      default: false
+    })
     .option('reporter-html', {
       describe: 'Path to write html file results to',
       type: 'string'
@@ -1025,7 +1030,7 @@ const handler = async function (argv) {
 
       const reporters = {
         json: (path) => fs.writeFileSync(path, JSON.stringify(outputJson, null, 2)),
-        junit: (path) => makeJUnitOutput(results, path),
+        junit: (path) => makeJUnitOutput(results, path, { includeFolders: argv.reporterJunitIncludeFolders }),
         html: (path) => makeHtmlOutput(outputJson, path, { runStartTime, runCompletionTime, environment: environmentName })
       };
 
