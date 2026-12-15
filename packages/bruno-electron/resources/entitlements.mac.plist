@@ -6,5 +6,9 @@
     <true/>
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
     <true/>
+    <!-- Required for ad-hoc signed builds: Electron's prebuilt frameworks
+         carry Apple's team ID, so library validation would reject them. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
   </dict>
 </plist>
