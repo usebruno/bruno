@@ -1,4 +1,4 @@
-import { stripTrailingJsonCommas } from '@usebruno/common/utils';
+import { parseVariables } from './variables';
 import {
   isScalarType,
   isEnumType,
@@ -254,7 +254,7 @@ const buildVariableValue = (argKey, argType, argValues) => {
   const named = getNamedType(argType);
   const raw = argValues.get(argKey);
   if (Array.isArray(raw)) {
-    const items = raw.map((v) => coerceScalarValue(v, named)).filter((v) => v !== null);
+    const items = raw.filter((v) => v !== undefined && v !== '').map((v) => coerceScalarValue(v, named));
     return items.length > 0 ? items : null;
   }
   return coerceScalarValue(raw, named);
@@ -529,7 +529,7 @@ export const parseQueryToState = (queryString, schema, variablesString) => {
   let variablesJson = {};
   if (variablesString) {
     try {
-      variablesJson = JSON.parse(stripTrailingJsonCommas(variablesString));
+      variablesJson = parseVariables(variablesString);
     } catch { /* ignore */ }
   }
 
@@ -636,7 +636,7 @@ const walkSelectionSet = (selectionSet, parentType, parentPath, selections, expa
             if (argNamed && isInputObjectType(argNamed) && typeof varValue === 'object' && varValue !== null) {
               walkVariableInputObject(varValue, argNamed, argKey, argValues, enabledArgs);
             } else if (Array.isArray(varValue)) {
-              argValues.set(argKey, varValue.map(String));
+              argValues.set(argKey, varValue.map((value) => value === null ? null : String(value)));
             } else if (varValue !== undefined && varValue !== null) {
               argValues.set(argKey, String(varValue));
             }
