@@ -46,6 +46,17 @@ If you need to collect the results of your API tests, you can specify the `--out
 bru run folder --output results.json
 ```
 
+If you want to use a response in a shell script, add `--print-response`. The response body is written to stdout exactly as the server sent it, and everything else the CLI prints (test results, the summary) goes to stderr, so you can pipe it straight into tools like `jq` or redirect a binary response to a file:
+
+```bash
+bru run request.bru --env Local --print-response | jq .id
+bru run download-logo.bru --print-response > logo.png
+```
+
+Use `--print-response-mode headers` to print the status line and headers instead (like `curl -I`), or `--print-response-mode full` for both (like `curl -i`). `--print-response-mode` turns printing on by itself.
+
+When more than one response is printed (several requests were selected, or `bru.setNextRequest()` ran a request again), each response is preceded by a `### <path>` line with the request's path relative to the collection, for example `### users/get-user.bru`. A request that was skipped or failed before a response arrived still gets its line, marked `[skipped]` or `[error: <message>]`, with nothing under it. Only the responses of the requests the runner runs are printed, not those of nested `bru.runRequest()` calls.
+
 If you need to run a set of requests that connect to peers with both publicly and privately signed certificates respectively, you can add private CA certificates via the `--cacert` option. By default, these certificates will be used in addition to the default truststore:
 
 ```bash
@@ -121,6 +132,8 @@ Import Options:
 | --reporter-skip-headers      | Skip specific headers in the report                                           |
 | --client-cert-config         | Client certificate configuration by passing a JSON file                       |
 | --delay [number]             | Add delay to each request                                                     |
+| --print-response             | Print each response body to stdout; all other output goes to stderr           |
+| --print-response-mode        | What to print: "body" (default), "headers" or "full"                          |
 
 ## Scripting
 

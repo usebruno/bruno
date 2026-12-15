@@ -1025,7 +1025,9 @@ const runSingleRequest = async function (
       preRequestTestResults,
       postResponseTestResults,
       nextRequestName: nextRequestName,
-      shouldStopRunnerExecution
+      shouldStopRunnerExecution,
+      // Raw body bytes for --print-response. The runner takes this off before the result reaches reporters.
+      rawResponseBody: response.dataBuffer
     };
   } catch (err) {
     console.log(chalk.red(stripExtension(relativeItemPathname)) + chalk.dim(` (${err.message})`));
