@@ -145,6 +145,10 @@ const isEmptyValue = (actual) => {
 };
 
 const compareValues = (operator, actual, expected) => {
+  if (actual === undefined) {
+    return operator === 'isUndefined';
+  }
+
   const actualText = text(actual);
   const expectedText = text(expected);
   const found = () => (
