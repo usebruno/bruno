@@ -7,7 +7,7 @@ import { loadMigrations } from './lib/sources';
 const OUTPUT_FILE = path.join(process.cwd(), 'SCHEMA.md');
 
 type TableRow = { name: string; wr: number };
-type ColumnRow = { name: string; type: string; notnull: number; dflt_value: string | null; pk: number };
+type ColumnRow = { name: string; type: string; notnull: number; dflt_value: string | null; pk: number; hidden: number };
 type ForeignKeyRow = { table: string; from: string; to: string | null };
 type IndexRow = { name: string; unique: number; origin: string };
 type IndexColumnRow = { name: string };
@@ -48,7 +48,8 @@ const readTables = (db: DatabaseSync): Table[] => {
     return {
       name,
       withoutRowid: wr === 1,
-      columns: db.prepare(`PRAGMA table_info(${quote(name)})`).all() as ColumnRow[],
+      // table_xinfo also lists generated columns (hidden 2 or 3); 1 marks a virtual table's hidden column.
+      columns: (db.prepare(`PRAGMA table_xinfo(${quote(name)})`).all() as ColumnRow[]).filter((column) => column.hidden !== 1),
       foreignKeys: db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).all() as ForeignKeyRow[],
       indexes
     };
@@ -81,7 +82,7 @@ const renderTable = (table: Table): string[] => {
   if (table.withoutRowid) lines.push('`WITHOUT ROWID`', '');
   lines.push('| Column | Type | Not null | Default | Key |', '|---|---|---|---|---|');
   for (const column of table.columns) {
-    const key = column.pk > 0 ? `PK${table.columns.filter((c) => c.pk > 0).length > 1 ? ` (${column.pk})` : ''}` : '';
+    const key = column.pk > 0 ? `PK${table.columns.filter((c) => c.pk > 0).length > 1 ? ` (${column.pk})` : ''}` : column.hidden > 1 ? 'generated' : '';
     lines.push(
       `| \`${column.name}\` | ${cell(column.type) || '—'} | ${isNotNull(table, column) ? 'yes' : ''} | ${
         column.dflt_value === null ? '' : `\`${cell(column.dflt_value)}\``

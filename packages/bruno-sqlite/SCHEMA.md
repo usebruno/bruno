@@ -63,6 +63,7 @@ erDiagram
     INTEGER gh_repo_id "NOT NULL"
     TEXT owner_username "NOT NULL"
     TEXT repo_name "NOT NULL"
+    TEXT full_name
     TEXT description
     TEXT owner_avatar_url
     TEXT visibility
@@ -271,6 +272,7 @@ erDiagram
 | `gh_repo_id` | INTEGER | yes |  |  |
 | `owner_username` | TEXT | yes |  |  |
 | `repo_name` | TEXT | yes |  |  |
+| `full_name` | TEXT |  |  | generated |
 | `description` | TEXT |  |  |  |
 | `owner_avatar_url` | TEXT |  |  |  |
 | `visibility` | TEXT |  |  |  |
