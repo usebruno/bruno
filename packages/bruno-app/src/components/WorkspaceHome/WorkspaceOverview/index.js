@@ -19,7 +19,7 @@ const WorkspaceOverview = ({ workspace }) => {
   const { createCollection: handleCreateCollection, isCreatingCollection } = useCreateCollectionInWorkspace(workspace);
 
   const handleOpenCollection = () => {
-    dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+    dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
   };
 
   const handleImportCollection = () => {

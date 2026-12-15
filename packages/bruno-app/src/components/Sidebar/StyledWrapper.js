@@ -180,13 +180,26 @@ const Wrapper = styled.div`
   }
 
   .sidebar-handle-tooltip {
-    .shortcut {
-      opacity: 0.6;
-    }
-
     .hint {
       margin-top: 2px;
-      opacity: 0.7;
+      color: ${(props) => props.theme.colors.text.muted};
+    }
+
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 2px;
+      border-radius: 3px;
+      border: 1px solid ${(props) => props.theme.input.border};
+      background: ${(props) => props.theme.background.base};
+      color: ${(props) => props.theme.table.input.color};
+      font-size: 10px;
+      font-weight: 500;
+      font-family: inherit;
+      line-height: 1;
     }
   }
 `;

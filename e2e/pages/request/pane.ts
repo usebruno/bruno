@@ -28,6 +28,7 @@ export const buildRequestLocators = (page: Page) => ({
   newRequestUrl: () => page.getByTestId('new-request-url').locator('.CodeMirror'),
   requestNameInput: () => buildNewRequestModalLocators(page).requestNameInput(),
   requestTestId: () => page.getByTestId('request-name'),
+  tabPanelLoading: () => page.getByTestId('request-tab-panel-loading'),
   generateCodeButton: () => page.getByTestId('generate-code-button'),
   bodyModeSelector: () => page.getByTestId('request-body-mode-selector'),
   bodyModeLabel: () => page.getByTestId('request-body-mode-label'),

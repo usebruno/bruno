@@ -164,13 +164,14 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
     [collection, isHttpRequest, item, requestHeaderNames]
   );
 
-  const appHttpVersion = useSelector((state) => get(state, 'app.preferences.request.httpVersion', 'auto'));
-  const collectionHttpVersion = collection?.draft?.brunoConfig
-    ? get(collection, 'draft.brunoConfig.http.version', 'inherit')
-    : get(collection, 'brunoConfig.http.version', 'inherit');
+  const appHttpVersion = useSelector((state) => get(state, 'app.preferences.request.httpVersion', 'http1'));
+  // graphql requests use the collection's GraphQL setting, others the HTTP setting; Inherit → app preference
+  const brunoConfigPath = collection?.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
+  const settingPath = item.type === 'graphql-request' ? 'requestSettings.graphql.httpVersion' : 'requestSettings.http.httpVersion';
+  const collectionHttpVersion = get(collection, `${brunoConfigPath}.${settingPath}`, 'inherit');
   const isExplicitVersion = (version) => Boolean(version) && version !== 'inherit';
   const effectiveHttpVersion
-    = [collectionHttpVersion, appHttpVersion].find(isExplicitVersion) || 'auto';
+    = [collectionHttpVersion, appHttpVersion].find(isExplicitVersion) || 'http1';
 
   const HTTP_VERSION_PREVIEW = { http1: '1.1', http2: '2', auto: 'auto' };
   const httpVersion = HTTP_VERSION_PREVIEW[effectiveHttpVersion] || '1.1';

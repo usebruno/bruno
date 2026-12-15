@@ -108,6 +108,34 @@ IP.3 = ::ffff:127.0.0.1`;
   validateCertificateChain(certsDir);
 }
 
+// A certificate for localhost that signs itself, so no truststore vouches for it: clients reject it
+// unless SSL verification is turned off. The SAN matches localhost so the only failure is the issuer.
+function generateSelfSignedCertificate(certsDir) {
+  const configContent = [
+    '[req]',
+    'distinguished_name = req_distinguished_name',
+    'x509_extensions = v3_req',
+    'prompt = no',
+    '',
+    '[req_distinguished_name]',
+    'CN = localhost',
+    '',
+    '[v3_req]',
+    'basicConstraints = critical, CA:FALSE',
+    'keyUsage = critical, keyEncipherment, digitalSignature',
+    'extendedKeyUsage = serverAuth',
+    'subjectAltName = DNS:localhost, IP:127.0.0.1, IP:::1'
+  ].join('\n');
+
+  fs.writeFileSync(path.join(certsDir, 'self-signed.conf'), configContent);
+  execCommand(
+    'openssl req -x509 -newkey rsa:2048 -nodes -days 730 -config self-signed.conf'
+    + ' -keyout self-signed-key.pem -out self-signed-cert.pem',
+    certsDir
+  );
+  fs.unlinkSync(path.join(certsDir, 'self-signed.conf'));
+}
+
 function validateCertificateChain(certsDir) {
   try {
     // Verify CA certificate is valid and has proper CA extensions
@@ -219,6 +247,7 @@ function verifyCertificates(certsDir) {
 module.exports = {
   createCertsDir,
   generateCertificates,
+  generateSelfSignedCertificate,
   addCAToTruststore,
   verifyCertificates
 };
