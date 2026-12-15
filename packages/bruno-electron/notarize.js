@@ -7,6 +7,17 @@ const notarizeApp = async function (params) {
     return;
   }
 
+  // Local builds are unsigned and have no notarization credentials.
+  // Skip the hook so electron-builder doesn't try to notarize an adhoc-signed app.
+  if (
+    process.env.CSC_IDENTITY_AUTO_DISCOVERY === 'false'
+    || !process.env.APPLE_ID
+    || !process.env.APPLE_ID_PASSWORD
+  ) {
+    console.log('Skipping notarization: unsigned local build');
+    return;
+  }
+
   let appId = 'com.usebruno.app';
 
   let appPath = path.join(params.appOutDir, `${params.packager.appInfo.productFilename}.app`);
