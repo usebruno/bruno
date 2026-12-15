@@ -1,3 +1,4 @@
+import { stripTrailingJsonCommas } from '@usebruno/common/utils';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { format } from 'prettier/standalone';
 import prettierPluginGraphql from 'prettier/parser-graphql';
@@ -9,7 +10,7 @@ const SYNC_DEBOUNCE_MS = 400;
 const isValidJson = (str) => {
   if (!str || !str.trim()) return true;
   try {
-    JSON.parse(str);
+    JSON.parse(stripTrailingJsonCommas(str));
     return true;
   } catch {
     return false;
@@ -101,7 +102,7 @@ export default function useQueryBuilder(schema, onQueryChange, editorValue, onVa
     let existing = {};
     const currentVarsValue = variablesValueRef.current;
     if (currentVarsValue) {
-      try { existing = JSON.parse(currentVarsValue); } catch { return; }
+      try { existing = JSON.parse(stripTrailingJsonCommas(currentVarsValue)); } catch { return; }
     }
 
     for (const name of lastGeneratedVarNames.current) {

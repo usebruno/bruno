@@ -1,3 +1,4 @@
+import { stripTrailingJsonCommas } from '@usebruno/common/utils';
 import {
   isScalarType,
   isEnumType,
@@ -528,7 +529,7 @@ export const parseQueryToState = (queryString, schema, variablesString) => {
   let variablesJson = {};
   if (variablesString) {
     try {
-      variablesJson = JSON.parse(variablesString);
+      variablesJson = JSON.parse(stripTrailingJsonCommas(variablesString));
     } catch { /* ignore */ }
   }
 
