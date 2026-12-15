@@ -201,7 +201,7 @@ describe('MyComputer', () => {
       fireEvent.click(screen.getByTestId('my-computer-no-match-choose-folder'));
     });
     expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-    expect(browseDirectories).toHaveBeenCalledTimes(1);
+    expect(browseDirectories).not.toHaveBeenCalled();
   });
 
   it('explains a search that found nothing and offers the other ways to open a collection', async () => {
@@ -219,7 +219,7 @@ describe('MyComputer', () => {
       fireEvent.click(screen.getByTestId('my-computer-open-folder-hint'));
     });
     expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-    expect(browseDirectories).toHaveBeenCalledTimes(1);
+    expect(browseDirectories).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage search locations' }));
     expect(modalState(store).page).toBe(OPEN_COLLECTION_SUB_PAGE.LOCATIONS);

@@ -21,10 +21,10 @@ const Recents = () => {
   const { status, items, error } = useSelector((state) => state.openCollectionModal.recents);
   const homePath = useSelector(selectHomePath);
 
-  const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
+  const showChooseFolder = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
 
   const openFolderButton = (
-    <Button color="primary" onClick={chooseFolders} data-testid="recents-open-folder" aria-describedby="recents-open-folder-hint-text">
+    <Button color="primary" onClick={showChooseFolder} data-testid="recents-open-folder" aria-describedby="recents-open-folder-hint-text">
       Open a collection folder…
       <ChooseFolderHint id="recents-open-folder-hint" />
     </Button>
@@ -66,7 +66,7 @@ const Recents = () => {
         icon={IconHistory}
         title="No Recent collections here.."
         actions={(
-          <Button size="sm" variant="outline" color="secondary" onClick={chooseFolders} data-testid="recents-open-folder">
+          <Button size="sm" variant="outline" color="secondary" onClick={showChooseFolder} data-testid="recents-open-folder">
             Choose folder
           </Button>
         )}
@@ -85,7 +85,7 @@ const Recents = () => {
       noMatchText="Recents only lists collections you have opened before. If it lives somewhere else, choose its folder."
       testIdPrefix="recents"
       showChooseFolderNextToSearch={false}
-      onChooseFolder={chooseFolders}
+      onChooseFolder={showChooseFolder}
       onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
       onCancel={() => dispatch(closeOpenCollectionModal())}
     />

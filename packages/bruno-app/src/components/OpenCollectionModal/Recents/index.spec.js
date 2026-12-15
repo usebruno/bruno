@@ -202,7 +202,7 @@ describe('Recents', () => {
       fireEvent.click(screen.getByTestId('recents-no-match-choose-folder'));
     });
     expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-    expect(browseDirectories).toHaveBeenCalledTimes(1);
+    expect(browseDirectories).not.toHaveBeenCalled();
   });
 
   it('shows an empty Recents with a way to browse for a collection folder', async () => {
@@ -218,7 +218,7 @@ describe('Recents', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
     });
     expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-    expect(browseDirectories).toHaveBeenCalledTimes(1);
+    expect(browseDirectories).not.toHaveBeenCalled();
   });
 
   it('says why Recents is not available and lists the collections after trying again', async () => {
