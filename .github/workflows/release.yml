@@ -199,7 +199,7 @@ jobs:
       - name: Build Electron distribution (${{ matrix.platform }})
         shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY=false
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: ${{ matrix.dist_cmd }}
 
       - name: Upload binaries to draft release
