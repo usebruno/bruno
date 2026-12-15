@@ -8,7 +8,7 @@ const { preferencesUtil } = require('../store/preferences');
 const path = require('path');
 const { DEFAULT_COLLECTION_FORMAT } = require('@usebruno/filestore');
 const { parseValueByDataType } = require('@usebruno/common/utils');
-const { GRPC_SCRIPT_KEYS, getEffectiveTags, getFolderTags, getOwnTags, normalizeLineEndings } = require('@usebruno/common');
+const { GRPC_SCRIPT_KEYS, getEffectiveTags, getFolderTags, getOwnTags, normalizeLineEndings, resolveFolderVariable } = require('@usebruno/common');
 
 /**
  * Returns the variable's runtime value with datatype-driven coercion applied.
@@ -96,11 +96,12 @@ const mergeVars = (collection, request, requestTreePath = []) => {
     if (i.type === 'folder') {
       const folderRoot = i?.draft || i?.root;
       let vars = get(folderRoot, 'request.vars.req', []);
+      const parentVariables = { ...collectionVariables, ...folderVariables };
       vars.forEach((_var) => {
         if (_var.enabled) {
-          const typed = resolveTypedValue(_var);
-          reqVars.set(_var.name, typed);
-          folderVariables[_var.name] = typed;
+          const value = resolveFolderVariable(_var.name, resolveTypedValue(_var), parentVariables);
+          reqVars.set(_var.name, value);
+          folderVariables[_var.name] = value;
         }
       });
     } else {

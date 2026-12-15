@@ -1,7 +1,7 @@
 const { get, each, find } = require('lodash');
 const fs = require('fs');
 const path = require('path');
-const { getEffectiveTags, getFolderTags, getOwnTags, normalizeLineEndings } = require('@usebruno/common');
+const { getEffectiveTags, getFolderTags, getOwnTags, normalizeLineEndings, resolveFolderVariable } = require('@usebruno/common');
 const { parseRequest, parseCollection, parseFolder } = require('@usebruno/filestore');
 const { sortByNameThenSequence } = require('@usebruno/common');
 const constants = require('../constants');
@@ -154,10 +154,12 @@ const mergeVars = (collection, request, requestTreePath) => {
     if (i.type === 'folder') {
       const folderRoot = i?.draft || i?.root;
       let vars = get(folderRoot, 'request.vars.req', []);
+      const parentVariables = { ...collectionVariables, ...folderVariables };
       vars.forEach((_var) => {
         if (_var.enabled) {
-          reqVars.set(_var.name, _var.value);
-          folderVariables[_var.name] = _var.value;
+          const value = resolveFolderVariable(_var.name, _var.value, parentVariables);
+          reqVars.set(_var.name, value);
+          folderVariables[_var.name] = value;
         }
       });
     } else {
