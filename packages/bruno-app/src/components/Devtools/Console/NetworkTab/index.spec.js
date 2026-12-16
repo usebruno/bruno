@@ -199,115 +199,54 @@ describe('sort results', () => {
 });
 
 describe('loading older requests', () => {
-  let observers;
-
-  beforeEach(() => {
-    observers = [];
-    window.IntersectionObserver = jest.fn((callback) => {
-      const observer = { callback, observe: jest.fn(), disconnect: jest.fn() };
-      observers.push(observer);
-      return observer;
-    });
-  });
-
-  afterEach(() => {
-    delete window.IntersectionObserver;
-  });
-
   const newer = [makeRequest({ itemUid: 'b', timestamp: 2000 }), makeRequest({ itemUid: 'c', timestamp: 3000 })];
-  const scrollTo = (list, { scrollHeight, scrollTop }) => {
-    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: scrollHeight });
+
+  const scrollTo = (list, scrollTop) => {
     list.scrollTop = scrollTop;
+    fireEvent.scroll(list);
   };
 
-  it('loads older requests when the top of the list comes into view', () => {
+  it('loads older requests when the list is scrolled near the top', () => {
     const onLoadOlderRequests = jest.fn();
-    renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
+    const { container } = renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
+    const list = container.querySelector('.requests-list');
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 400 });
+    onLoadOlderRequests.mockClear();
 
-    expect(screen.getByTestId('network-load-older')).toBeInTheDocument();
-    observers.at(-1).callback([{ isIntersecting: true }]);
+    scrollTo(list, 900);
+    expect(onLoadOlderRequests).not.toHaveBeenCalled();
 
+    scrollTo(list, 150);
     expect(onLoadOlderRequests).toHaveBeenCalledTimes(1);
   });
 
-  it('has nothing to load when every request is listed', () => {
-    renderNetworkTab(newer, { hasOlderRequests: false, onLoadOlderRequests: jest.fn() });
+  it('steps off the very top before loading, so the rows in view stay in place', () => {
+    const onLoadOlderRequests = jest.fn();
+    const { container } = renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
+    const list = container.querySelector('.requests-list');
 
-    expect(screen.queryByTestId('network-load-older')).not.toBeInTheDocument();
+    expect(onLoadOlderRequests).toHaveBeenCalled();
+    expect(list.scrollTop).toBe(1);
+  });
+
+  it('has nothing to load when every request is listed', () => {
+    const onLoadOlderRequests = jest.fn();
+    const { container } = renderNetworkTab(newer, { hasOlderRequests: false, onLoadOlderRequests });
+
+    scrollTo(container.querySelector('.requests-list'), 0);
+
+    expect(onLoadOlderRequests).not.toHaveBeenCalled();
   });
 
   it('does not load older requests while a column sort is active', () => {
-    renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests: jest.fn() });
-
+    const onLoadOlderRequests = jest.fn();
+    const { container } = renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
     fireEvent.click(screen.getByTestId('network-header-method'));
+    onLoadOlderRequests.mockClear();
 
-    expect(screen.queryByTestId('network-load-older')).not.toBeInTheDocument();
-  });
+    scrollTo(container.querySelector('.requests-list'), 0);
 
-  it('keeps the rows in view where they were when older requests are added above them', () => {
-    const onLoadOlderRequests = jest.fn();
-    const { container, rerender } = renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
-    const list = container.querySelector('.requests-list');
-    scrollTo(list, { scrollHeight: 400, scrollTop: 0 });
-
-    observers.at(-1).callback([{ isIntersecting: true }]);
-    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 1000 });
-    rerender(
-      <Provider store={configureStore({ reducer: { logs: (state = { networkFilters: ALL_FILTERS, selectedRequest: null }) => state } })}>
-        <ThemeProvider>
-          <NetworkTab
-            requests={[makeRequest({ itemUid: 'a', timestamp: 1000 }), ...newer]}
-            hasOlderRequests
-            onLoadOlderRequests={onLoadOlderRequests}
-          />
-        </ThemeProvider>
-      </Provider>
-    );
-
-    expect(list.scrollTop).toBe(600);
-  });
-
-  it('does not move the rows when a filter change hides the first row while older requests are loading', () => {
-    const renderWith = (networkFilters) => (
-      <Provider store={configureStore({ reducer: { logs: (state = { networkFilters, selectedRequest: null }) => state } })}>
-        <ThemeProvider>
-          <NetworkTab
-            requests={[makeRequest({ itemUid: 'b', method: 'POST', timestamp: 2000 }), makeRequest({ itemUid: 'c', timestamp: 3000 })]}
-            hasOlderRequests
-            onLoadOlderRequests={jest.fn()}
-          />
-        </ThemeProvider>
-      </Provider>
-    );
-    const { container, rerender } = render(renderWith(ALL_FILTERS));
-    const list = container.querySelector('.requests-list');
-    scrollTo(list, { scrollHeight: 400, scrollTop: 0 });
-
-    observers.at(-1).callback([{ isIntersecting: true }]);
-    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 1000 });
-    rerender(renderWith({ ...ALL_FILTERS, POST: false }));
-
-    expect(list.scrollTop).toBe(0);
-  });
-
-  it('does not move the rows when the list changes for another reason after a load added nothing', () => {
-    const onLoadOlderRequests = jest.fn();
-    const renderWith = (requests, networkFilters) => (
-      <Provider store={configureStore({ reducer: { logs: (state = { networkFilters, selectedRequest: null }) => state } })}>
-        <ThemeProvider>
-          <NetworkTab requests={requests} hasOlderRequests onLoadOlderRequests={onLoadOlderRequests} />
-        </ThemeProvider>
-      </Provider>
-    );
-    const { container, rerender } = render(renderWith(newer, ALL_FILTERS));
-    const list = container.querySelector('.requests-list');
-    scrollTo(list, { scrollHeight: 400, scrollTop: 0 });
-
-    observers.at(-1).callback([{ isIntersecting: true }]);
-    rerender(renderWith(newer, { ...ALL_FILTERS, POST: false }));
-    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 1000 });
-    rerender(renderWith([makeRequest({ itemUid: 'a', timestamp: 1000 }), ...newer], { ...ALL_FILTERS, POST: false }));
-
-    expect(list.scrollTop).toBe(0);
+    expect(onLoadOlderRequests).not.toHaveBeenCalled();
   });
 });

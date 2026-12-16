@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -10,7 +10,7 @@ import {
   setSelectedRequest
 } from 'providers/ReduxStore/slices/logs';
 import { useResizableColumns } from 'hooks/useResizableColumns';
-import useOnVisible from 'hooks/useOnVisible';
+import useScrollEdges from 'hooks/useScrollEdges';
 import { formatDuration } from 'utils/common';
 import StyledWrapper from './StyledWrapper';
 import { sortRequests } from './utils';
@@ -128,6 +128,8 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
   );
 };
 
+const SCROLL_EDGE_MARGIN = 200;
+
 const requestKey = (request) => request && `${request.collectionUid}-${request.itemUid}-${request.timestamp}`;
 
 const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOlderRequests }) => {
@@ -173,8 +175,6 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
   );
 
   const listRef = useRef(null);
-  const loadOlderRef = useRef(null);
-  const pendingLoad = useRef(null);
   const setListRef = useCallback((node) => {
     containerRef(node);
     listRef.current = node;
@@ -183,29 +183,11 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
   const isSorted = Boolean(sortConfig.key && sortConfig.direction);
 
   const loadOlderRequests = useCallback(() => {
-    if (listRef.current) {
-      pendingLoad.current = { scrollHeight: listRef.current.scrollHeight, firstRequestKey: requestKey(sortedRequests[0]) };
-    }
+    if (listRef.current?.scrollTop === 0) listRef.current.scrollTop = 1;
     onLoadOlderRequests();
-  }, [onLoadOlderRequests, sortedRequests]);
+  }, [onLoadOlderRequests]);
 
-  useOnVisible(loadOlderRef, loadOlderRequests, hasOlderRequests && !isSorted);
-
-  useLayoutEffect(() => {
-    pendingLoad.current = null;
-  }, [networkFilters, isSorted]);
-
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    const pending = pendingLoad.current;
-    if (!list || !pending || requestKey(sortedRequests[0]) === pending.firstRequestKey) return;
-    list.scrollTop += list.scrollHeight - pending.scrollHeight;
-    pendingLoad.current = null;
-  }, [sortedRequests]);
-
-  useLayoutEffect(() => {
-    pendingLoad.current = null;
-  }, [hasOlderRequests]);
+  useScrollEdges(listRef, { margin: SCROLL_EDGE_MARGIN, onReachTop: loadOlderRequests, enabled: hasOlderRequests && !isSorted });
 
   return (
     <StyledWrapper>
@@ -237,7 +219,6 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
             </div>
 
             <div ref={setListRef} className="requests-list">
-              {hasOlderRequests && !isSorted ? <div ref={loadOlderRef} data-testid="network-load-older" /> : null}
               {sortedRequests.map((request, index) => (
                 <RequestRow
                   key={`${requestKey(request)}-${index}`}
