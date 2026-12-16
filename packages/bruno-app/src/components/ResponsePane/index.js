@@ -27,7 +27,8 @@ import WSMessagesList from './WsResponsePane/WSMessagesList';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import { useSetAsVariable } from 'providers/SetAsVariable/context';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
-import useStoredEntries from 'hooks/useStoredEntries';
+import useTimelineEntries from 'hooks/useTimelineEntries';
+import { REQUEST_LOGS_PAGE_LENGTH } from 'utils/request-logs';
 
 // Width threshold for expanded right-side action buttons
 const RIGHT_CONTENT_EXPANDED_WIDTH = 135;
@@ -88,7 +89,12 @@ const ResponsePane = ({ item, collection }) => {
   const requestTimeline = ([...(collection.timeline || [])]).filter((obj) => {
     if (obj.itemUid === item.uid) return true;
   });
-  const { rows: storedTimeline } = useStoredEntries({ view: 'timeline', collectionUid: collection.uid, itemUid: item.uid, live: true });
+  const { rows: storedTimeline } = useTimelineEntries({
+    collectionUid: collection.uid,
+    itemUid: item.uid,
+    pageLength: REQUEST_LOGS_PAGE_LENGTH,
+    live: true
+  });
   const hasTimeline = requestTimeline.length > 0 || storedTimeline?.length > 0;
 
   const selectTab = (tab) => {
