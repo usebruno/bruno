@@ -267,6 +267,29 @@ describe('loading older requests', () => {
     expect(list.scrollTop).toBe(600);
   });
 
+  it('does not move the rows when a filter change hides the first row while older requests are loading', () => {
+    const renderWith = (networkFilters) => (
+      <Provider store={configureStore({ reducer: { logs: (state = { networkFilters, selectedRequest: null }) => state } })}>
+        <ThemeProvider>
+          <NetworkTab
+            requests={[makeRequest({ itemUid: 'b', method: 'POST', timestamp: 2000 }), makeRequest({ itemUid: 'c', timestamp: 3000 })]}
+            hasOlderRequests
+            onLoadOlderRequests={jest.fn()}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+    const { container, rerender } = render(renderWith(ALL_FILTERS));
+    const list = container.querySelector('.requests-list');
+    scrollTo(list, { scrollHeight: 400, scrollTop: 0 });
+
+    observers.at(-1).callback([{ isIntersecting: true }]);
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 1000 });
+    rerender(renderWith({ ...ALL_FILTERS, POST: false }));
+
+    expect(list.scrollTop).toBe(0);
+  });
+
   it('does not move the rows when the list changes for another reason after a load added nothing', () => {
     const onLoadOlderRequests = jest.fn();
     const renderWith = (requests, networkFilters) => (

@@ -192,6 +192,10 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
   useOnVisible(loadOlderRef, loadOlderRequests, hasOlderRequests && !isSorted);
 
   useLayoutEffect(() => {
+    pendingLoad.current = null;
+  }, [networkFilters, isSorted]);
+
+  useLayoutEffect(() => {
     const list = listRef.current;
     const pending = pendingLoad.current;
     if (!list || !pending || requestKey(sortedRequests[0]) === pending.firstRequestKey) return;
@@ -201,7 +205,7 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
 
   useLayoutEffect(() => {
     pendingLoad.current = null;
-  }, [networkFilters, isSorted, hasOlderRequests]);
+  }, [hasOlderRequests]);
 
   return (
     <StyledWrapper>
