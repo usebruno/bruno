@@ -18,6 +18,8 @@ export const buildApiSpecPanelLocators = (page: Page) => ({
   sidebarItems: () => page.locator('.api-spec-item'),
   sidebarItem: (name: string) => page.locator('.api-spec-item').filter({ hasText: name }),
   specEditor: () => page.locator('.api-spec-left-pane .CodeMirror'),
+  specEditorFirstLine: () => page.locator('.api-spec-left-pane .CodeMirror .CodeMirror-line').first(),
+  specTabContent: () => page.getByTestId('api-spec-tab'),
   specTab: (tabLabel: string) => page.locator('.request-tab').filter({ hasText: tabLabel }),
   tabUnsavedMarker: (tabLabel: string) =>
     page.locator('.request-tab').filter({ hasText: tabLabel }).locator('.close-gradient'),
@@ -218,6 +220,12 @@ export const typeIntoApiSpecEditor = async (page: Page, text: string): Promise<v
     });
     await page.keyboard.type(text);
   });
+};
+
+export const getApiSpecEditorValue = async (page: Page): Promise<string> => {
+  const editor = buildApiSpecPanelLocators(page).specEditor();
+  await editor.waitFor();
+  return editor.evaluate((node: any) => node.CodeMirror.getValue() as string);
 };
 
 export const closeOtherTabsFrom = async (page: Page, tabLabel: string): Promise<void> => {
