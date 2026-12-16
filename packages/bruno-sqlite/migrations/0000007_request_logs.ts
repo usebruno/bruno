@@ -87,7 +87,7 @@ export const up = (): string => {
     );
 
     CREATE INDEX runner_entries_collection_idx
-      ON runner_entries (collection_uid, iteration_index);
+      ON runner_entries (collection_uid, iteration_index, created_at);
   `;
 };
 

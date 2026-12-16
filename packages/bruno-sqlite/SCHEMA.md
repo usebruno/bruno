@@ -413,7 +413,7 @@ erDiagram
 
 **Indexes**
 
-- `runner_entries_collection_idx` on (`collection_uid`, `iteration_index`)
+- `runner_entries_collection_idx` on (`collection_uid`, `iteration_index`, `created_at`)
 
 ## `search_index`
 
