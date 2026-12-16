@@ -78,7 +78,8 @@ export const down = (): string => {
 ```
 
 Migrations run at open time, in sequence order, each in its own transaction, and are recorded in a
-`_migrations` table with a sha256 of both `up` and `down`.
+`_migrations` table with a sha256 of both `up` and `down`. They run with `PRAGMA secure_delete` on, so
+whatever a migration or rollback drops is overwritten rather than left in free pages.
 
 - **A merged migration is immutable.** Editing one changes its hash; the next open throws
   `does not match the migration already applied`, and `createDatabase` responds by **deleting the
@@ -135,11 +136,13 @@ INSERT INTO users (name, email) VALUES (@name, @email);
 ## Main process
 
 `packages/bruno-electron/src/services/sqlite/index.js` owns the single database instance:
-`openDatabase()` calls `createDatabase` on `bruno.db` and starts a background `files.collect()`; the
-service exposes `getStatements()`, `getFiles()` (the SDK's file store — see the package README),
-`transaction(callback)`, `reclaimDiskSpace()` and `shutdown()`. It never hands out the `DB` itself,
-and it knows nothing about IPC. `index.js`'s ready block opens it (`sqliteService.openDatabase()`),
-and `before-quit` reclaims disk space and shuts it down.
+`openDatabase()` calls `createDatabase` on `bruno.db`. The service exposes `getStatements()`,
+`getFiles()` (the SDK's file store — see the package README), `transaction(callback)`,
+`withSecureDelete(callback)` (runs `callback` with `PRAGMA secure_delete` on, so deleted rows and
+files are overwritten), `collectOrphanedFiles()` (removes, under secure delete, the files no row
+references), `reclaimDiskSpace()` and `shutdown()`. It never hands out the `DB` itself, and it knows
+nothing about IPC. `index.js`'s ready block opens it (`sqliteService.openDatabase()`) and collects
+orphaned files; `before-quit` reclaims disk space and shuts it down.
 
 ```js
 const { getStatements, transaction } = require('../../services/sqlite');
