@@ -1,0 +1,72 @@
+info:
+  name: collection-ctx-probe
+  type: app
+  seq: 2
+
+code: |-
+  <button id="setVar">Set runtime var</button>
+  <pre id="out">waiting...</pre>
+  <script>
+    var notes = [];
+    var base = [];
+
+    function paint() {
+      document.getElementById('out').textContent = base.concat(notes).join('\n');
+    }
+
+    function note(line) {
+      notes.push(line);
+      paint();
+    }
+
+    bru.ctx.onInit = async () => {
+      var lines = [];
+      lines.push('collection: ' + JSON.stringify(bru.ctx.collection));
+      lines.push('onCollectionChange type: ' + typeof bru.ctx.onCollectionChange);
+      lines.push('listRequests type: ' + typeof bru.ctx.listRequests);
+      lines.push('runRequest type: ' + typeof bru.ctx.runRequest);
+
+      try {
+        var requests = await bru.ctx.listRequests();
+        lines.push('listRequests() count: ' + requests.length);
+        if (requests[0]) {
+          lines.push('first: ' + requests[0].method + ' ' + requests[0].name);
+          lines.push('pathname: ' + requests[0].pathname);
+        }
+      } catch (e) {
+        lines.push('listRequests() error: ' + e);
+      }
+
+      var theme = bru.ctx.theme;
+      var resolved = bru.ctx.variables && bru.ctx.variables.resolved;
+      bru.ctx.log('shared-api-check: onInit');
+      bru.ctx.onCollectionChange = function (collection) {
+        note('onCollectionChange fired: ' + JSON.stringify(collection));
+      };
+      bru.ctx.onThemeChange = function (nextTheme) {
+        note('onThemeChange: ' + (nextTheme && nextTheme.mode));
+      };
+      bru.ctx.onVariablesChange = function (variables) {
+        note('onVariablesChange keys: ' + Object.keys(variables || {}).slice(0, 8).join(', '));
+      };
+
+      lines.push('onInit ran: yes');
+      lines.push('theme: ' + typeof theme);
+      lines.push('theme.mode: ' + (theme && theme.mode));
+      lines.push('theme.config: ' + typeof (theme && theme.config));
+      lines.push('variables.resolved: ' + typeof resolved);
+      lines.push('resolved keys: ' + (resolved ? Object.keys(resolved).slice(0, 8).join(', ') : 'n/a'));
+      lines.push('runtime.set: ' + typeof (bru.ctx.variables && bru.ctx.variables.runtime && bru.ctx.variables.runtime.set));
+      lines.push('log: ' + typeof bru.ctx.log);
+      lines.push('onThemeChange: ' + typeof bru.ctx.onThemeChange);
+      lines.push('onVariablesChange: ' + typeof bru.ctx.onVariablesChange);
+      base = lines;
+      paint();
+    };
+
+    document.getElementById('setVar').onclick = function () {
+      bru.ctx.variables.runtime.set('appSharedCheck', 'ok-' + Date.now());
+      bru.ctx.log('set appSharedCheck');
+      note('runtime.set called');
+    };
+  </script>
