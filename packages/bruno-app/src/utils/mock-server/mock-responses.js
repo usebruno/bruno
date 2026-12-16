@@ -124,14 +124,14 @@ const toPathSegments = (jsonPath) => String(jsonPath || '')
     return index === undefined ? { key: segment, isIndex: false } : { key: index, isIndex: true };
   });
 
-const isArrayIndex = (segment) => segment.isIndex && /^(0|[1-9]\d*)$/.test(segment.key);
+const isCanonicalIndex = (key) => /^(0|[1-9]\d*)$/.test(key);
 
-const fitsInArray = (array, segment, budget) => {
-  if (!isArrayIndex(segment)) {
+const fitsInArray = (array, key, budget) => {
+  if (!isCanonicalIndex(key)) {
     return false;
   }
 
-  const growth = Number(segment.key) + 1 - array.length;
+  const growth = Number(key) + 1 - array.length;
   if (growth > budget.arraySlots) {
     return false;
   }
@@ -148,7 +148,7 @@ const setJsonPathValue = (target, jsonPath, value, budget) => {
   let current = target;
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index];
-    if (Array.isArray(current) && !fitsInArray(current, segment, budget)) {
+    if (Array.isArray(current) && !fitsInArray(current, segment.key, budget)) {
       return;
     }
 
@@ -159,7 +159,11 @@ const setJsonPathValue = (target, jsonPath, value, budget) => {
 
     if (typeof current[segment.key] !== 'object' || current[segment.key] === null) {
       const next = segments[index + 1];
-      current[segment.key] = isArrayIndex(next) && Number(next.key) < budget.arraySlots ? [] : {};
+      const opensArray = next.isIndex && isCanonicalIndex(next.key);
+      if (opensArray && Number(next.key) >= budget.arraySlots) {
+        return;
+      }
+      current[segment.key] = opensArray ? [] : {};
     }
     current = current[segment.key];
   }
