@@ -1,4 +1,11 @@
+const { safeParseJSON } = require('../../utils/common');
 const { getStatements } = require('../sqlite');
+
+const withParsedResults = (row) => row && {
+  ...row,
+  tests: row.tests ? safeParseJSON(row.tests) : null,
+  assertions: row.assertions ? safeParseJSON(row.assertions) : null
+};
 
 const deleteEntries = (statement, params) => getStatements().execute(statement, params).map((row) => row.requestLogId);
 
@@ -72,6 +79,21 @@ class RunnerEntries extends Entries {
     super.add(entry, { iteration_index: iterationIndex });
   }
 
+  list({ workspaceUid, collectionUid, iterationIndex, limit, offset }) {
+    return getStatements()
+      .execute('list_runner_entries', { workspace_uid: workspaceUid, collection_uid: collectionUid, iteration_index: iterationIndex, limit, offset })
+      .map(withParsedResults);
+  }
+
+  get({ workspaceUid, collectionUid, iterationIndex, requestUid }) {
+    return withParsedResults(getStatements().execute('get_runner_entry', {
+      workspace_uid: workspaceUid,
+      collection_uid: collectionUid,
+      iteration_index: iterationIndex,
+      request_uid: requestUid
+    })) ?? null;
+  }
+
   clear(collectionUid) {
     return this.clearWith(() => deleteEntries('delete_collection_runner_entries', { collection_uid: collectionUid }));
   }
@@ -81,4 +103,4 @@ class RunnerEntries extends Entries {
   }
 }
 
-module.exports = { TimelineEntries, NetworkEntries, RunnerEntries };
+module.exports = { TimelineEntries, NetworkEntries, RunnerEntries, withParsedResults };

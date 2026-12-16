@@ -1,6 +1,7 @@
 jest.mock('../../services/request-logs', () => ({
   requestLogs: { open: jest.fn(), storeRequest: jest.fn(), storeResponse: jest.fn() }
 }));
+jest.mock('../sqlite', () => ({ notifyIfStored: jest.fn() }));
 
 const EVENT_DATA = { collectionUid: 'col-1', itemUid: 'item-1' };
 
@@ -132,5 +133,18 @@ describe('runner-log', () => {
       error: 'socket hang up',
       responseReceived: { status: 200, statusText: 'OK' }
     });
+  });
+
+  it('notifies the renderer of each part it stores, naming the request', async () => {
+    const { notifyIfStored } = require('../sqlite');
+    requestLogs.storeResponse.mockResolvedValue(false);
+
+    await sendRequest();
+    await sendResponse();
+
+    expect(notifyIfStored.mock.calls).toEqual([
+      [mainWindow, true, { requestUid: 'run-1', part: 'request' }],
+      [mainWindow, false, { requestUid: 'run-1', part: 'response' }]
+    ]);
   });
 });

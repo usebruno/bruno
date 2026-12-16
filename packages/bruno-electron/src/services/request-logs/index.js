@@ -1,8 +1,8 @@
-const { safeParseJSON } = require('../../utils/common');
+const { safeParseJSON, safeStringifyJSON } = require('../../utils/common');
 const { getPreferences } = require('../../store/preferences');
 const { getStatements, transaction, withSecureDelete } = require('../sqlite');
 const parts = require('./parts');
-const { TimelineEntries, NetworkEntries, RunnerEntries } = require('./entries');
+const { TimelineEntries, NetworkEntries, RunnerEntries, withParsedResults } = require('./entries');
 
 const PROTOCOLS = {
   'http-request': 'http',
@@ -66,19 +66,36 @@ class RequestLogs {
     ]);
   }
 
+  storeResults(requestUid, { tests, assertions }) {
+    try {
+      return this.#update(requestUid, {
+        tests: tests ? safeStringifyJSON(tests) : null,
+        assertions: assertions ? safeStringifyJSON(assertions) : null
+      });
+    } catch (error) {
+      console.error('[request-logs] failed to store the results of a request log', requestUid, error);
+      return false;
+    }
+  }
+
   async read(requestUid, { maxPreviewSizeMB = getPreferences().response.maxPreviewSizeMB } = {}) {
     const row = getStatements().execute('get_request_log', { request_uid: requestUid });
     if (!row) return null;
 
     const { request, response } = await parts.read(row, { requestUid, maxPreviewSizeMB });
+    const { tests, assertions } = withParsedResults(row);
     return {
       request,
       response,
-      tests: row.tests ? safeParseJSON(row.tests) : null,
-      assertions: row.assertions ? safeParseJSON(row.assertions) : null,
+      tests,
+      assertions,
       collectionEnvironment: row.collectionEnvironment ? safeParseJSON(row.collectionEnvironment) : null,
       globalEnvironment: row.globalEnvironment ? safeParseJSON(row.globalEnvironment) : null
     };
+  }
+
+  readSummary(requestUid) {
+    return withParsedResults(getStatements().execute('get_request_log_summary', { request_uid: requestUid })) ?? null;
   }
 
   saveResponseBody(requestUid, filePath) {

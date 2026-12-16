@@ -214,8 +214,11 @@ ipcMain.handle('datastore:timeline_entries:list_timeline_entries', (_event, para
 - List channels are paged and the handler caps the page (`MAX_PAGE_LENGTH` in `ipc/sqlite.js`). The
   renderer's paged hooks take the page length from their caller, which passes
   `REQUEST_LOGS_PAGE_LENGTH` from `utils/request-logs`; keep the two in step.
-- After storing or clearing, main sends `main:request-logs-changed` (`notifyIfStored` /
-  `notifyRequestLogsChanged` in `ipc/sqlite.js`); live renderer reads re-run on it.
+- After storing, main calls `notifyIfStored(mainWindow, stored, { requestUid, part })`, which sends
+  `main:request-logs-changed` naming the request log and the part written (`request`, `response`
+  or `results`); a clear sends it with no payload. Live renderer reads re-run on it — a hook that
+  shows one log or patches rows reads only what the notification names, and re-reads in full when
+  it names nothing.
 
 ## Commands
 
