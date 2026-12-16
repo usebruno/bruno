@@ -25,6 +25,8 @@ export const buildOpenApiSyncLocators = (page: Page) => {
     specUpdatesTab: () => page.getByTestId('responsive-tab-spec-updates'),
     overviewBanner: () => page.getByTestId('openapi-sync-overview-banner'),
     specDetail: (name: 'request-naming' | 'auth-placement') => page.getByTestId(`openapi-sync-detail-${name}`),
+    requestNamingLabelHelp: () => page.getByTestId('openapi-sync-detail-request-naming-label-help'),
+    requestNamingTooltip: () => page.getByTestId('openapi-sync-detail-request-naming-label-help-tooltip'),
     specStatusBanner: () => page.getByTestId('openapi-sync-spec-status'),
     endpointRow,
     endpointRowToggle: (endpointId: string) => endpointRow(endpointId).getByTestId('openapi-sync-endpoint-toggle'),
