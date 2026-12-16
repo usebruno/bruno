@@ -147,6 +147,7 @@ class Bru {
    * @property {object} [options.certsAndProxyConfig.collectionLevelProxy] - Collection-level proxy settings
    * @property {object} [options.certsAndProxyConfig.systemProxyConfig] - System proxy configuration
    * @property {string} [options.requestUrl] - The URL of the current request (used for cookie access)
+   * @property {Function} [options.onConsoleLog] - Sends script diagnostics to the runner.
    * @property {function(string): void} [options.onUnresolved] - Called with each variable a script reads or interpolates that is not defined
    */
   constructor({
@@ -165,6 +166,7 @@ class Bru {
     promptVariables,
     certsAndProxyConfig,
     requestUrl,
+    onConsoleLog,
     onUnresolved
   }) {
     /** @internal */
@@ -197,6 +199,23 @@ class Bru {
     this._currentScope = null;
     /** @internal */
     this.scriptedRequestEntries = [];
+
+    // Callback errors can contain sensitive request data. Keep the diagnostic generic
+    // and leave the original error on the promise, even when the script catches it.
+    /** @internal */
+    this._reportSendRequestFailure = async () => {
+      const message = 'bru.sendRequest with a callback failed.';
+      try {
+        if (typeof onConsoleLog === 'function') {
+          await onConsoleLog('error', [message]);
+          return;
+        }
+      } catch {
+        // A failed script logger must not cause another unhandled rejection.
+      }
+      console.error(message);
+    };
+
     /**
      * Send an HTTP request from the script and wait for the response.
      *
@@ -215,13 +234,19 @@ class Bru {
      * bru.setVar('token', response.data.access_token);
      * @category Requests
      */
-    this.sendRequest = (...args) => {
+    this.sendRequest = (options, callback) => {
       const scopeSnapshot = this._currentScope ? { ...this._currentScope } : null;
       const send = createSendRequest(certsAndProxyConfig, {
         onComplete: (entry) =>
           this._recordScriptedRequest({ source: 'sendRequest', scope: scopeSnapshot, ...entry })
       });
-      return send(...args);
+      const pending = send(options, callback);
+      if (typeof callback === 'function') {
+        // Callback-style scripts may ignore the promise. Observe its rejection so Node
+        // doesn't terminate the run, but return the original promise for callers that await it.
+        pending.catch(this._reportSendRequestFailure);
+      }
+      return pending;
     };
     /** @internal */
     this.runtime = runtime;

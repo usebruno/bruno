@@ -338,6 +338,11 @@ const addBruShimToContext = (vm, bru) => {
   });
   sendRequestHandle.consume((handle) => vm.setProp(bruObject, '_sendRequest', handle));
 
+  const reportFailure = vm.newFunction('_reportSendRequestFailure', () => {
+    void bru._reportSendRequestFailure();
+  });
+  reportFailure.consume((handle) => vm.setProp(bruObject, '_reportSendRequestFailure', handle));
+
   // On vm.global, not bru, to stay off user-facing autocomplete.
   let setScopeHandle = vm.newFunction('__bruSetScope', (scopeArg) => {
     bru._currentScope = vm.dump(scopeArg) || null;
@@ -518,28 +523,23 @@ const addBruShimToContext = (vm, bru) => {
     // sendRequest with callback: normalize error.status (axios uses error.response.status) so
     // tests like expect(error.status).to.eql(404) pass in safe sandbox; return response after
     // success callback for consistent promise resolution.
-    globalThis.bru.sendRequest = async (requestConfig, callback) => {
-      if (!callback) return await globalThis.bru._sendRequest(requestConfig);
-      try {
-        const response = await globalThis.bru._sendRequest(requestConfig);
-        try {
+    globalThis.bru.sendRequest = (requestConfig, callback) => {
+      const request = globalThis.bru._sendRequest(requestConfig);
+      if (!callback) return request;
+      const pending = request.then(
+        async (response) => {
           await callback(null, response);
           return response;
-        }
-        catch(error) {
-          return Promise.reject(error);
-        }
-      }
-      catch(error) {
-        const errObj = JSON.parse(JSON.stringify(error));
-        if (errObj && errObj.response && typeof errObj.response.status === 'number') errObj.status = errObj.response.status;
-        try {
+        },
+        async (error) => {
+          const errObj = JSON.parse(JSON.stringify(error));
+          if (errObj && errObj.response && typeof errObj.response.status === 'number') errObj.status = errObj.response.status;
           await callback(errObj, null);
         }
-        catch(err) {
-          return Promise.reject(err);
-        }
-      }
+      );
+      // The callback runs inside QuickJS, so the host only sees the HTTP request.
+      pending.catch(globalThis.bru._reportSendRequestFailure);
+      return pending;
     };
 
     {
