@@ -577,6 +577,7 @@ app.on('ready', async () => {
   registerMountIpc();
   registerSearchIpc();
   sqliteService.openDatabase();
+  sqliteService.collectOrphanedFiles().catch((err) => console.warn('failed to collect orphaned files: ', err));
   runnerExchanges.clearAll().catch((err) => console.warn('[runner] failed to clear stored responses', err));
   pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
   forgetMissingCollections().catch((err) => console.warn('[openapi-sync] failed to prune approvals of missing collections', err));
