@@ -93,10 +93,12 @@ const transformInsomniaRequestItem = (request, index, allRequests) => {
     });
   });
 
+  const encodeUrl = request.settings?.encodeUrl !== false && request.settingEncodeUrl !== false;
   const query = buildQueryString(brunoRequestItem.request.params.filter((param) => param.enabled));
   if (query) {
     const url = brunoRequestItem.request.url;
-    const fragmentIndex = url.indexOf('#');
+    // Bruno encodes a literal hash as URL data when URL encoding is enabled.
+    const fragmentIndex = encodeUrl ? -1 : url.indexOf('#');
     const baseUrl = fragmentIndex === -1 ? url : url.slice(0, fragmentIndex);
     const fragment = fragmentIndex === -1 ? '' : url.slice(fragmentIndex);
     const separator = baseUrl.includes('?') ? (/[?&]$/.test(baseUrl) ? '' : '&') : '?';
@@ -171,7 +173,7 @@ const transformInsomniaRequestItem = (request, index, allRequests) => {
   }
 
   const settings = {
-    encodeUrl: request.settings?.encodeUrl !== false && request.settingEncodeUrl !== false, // handles v4 and v5 import
+    encodeUrl,
     forwardAuthorizationHeader: false
   };
 
