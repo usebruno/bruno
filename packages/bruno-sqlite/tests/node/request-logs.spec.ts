@@ -121,6 +121,21 @@ describe('request logs', () => {
     new Set(referrers).forEach((table) => expect(plan).not.toContain(`SCAN ${table}`));
   });
 
+  it.each([
+    ['one collection\'s history, newest first', 'SELECT id FROM history_entries WHERE workspace_uid = ? AND collection_uid = ? ORDER BY created_at DESC LIMIT 10', ['ws-1', 'col-1']],
+    ['a workspace\'s history', 'DELETE FROM history_entries WHERE workspace_uid = ?', ['ws-1']]
+  ])('reads %s through the history index', (_, sql, params) => {
+    const plan = (database.db as any)._db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all(...params)
+      .map((row: { detail: string }) => row.detail)
+      .join(' | ');
+
+    expect(plan).toMatch(/USING (COVERING )?INDEX history_entries_collection_idx/);
+    expect(plan).not.toContain('SCAN history_entries');
+    expect(plan).not.toContain('TEMP B-TREE');
+  });
+
   it('lists the network requests of the enabled methods, newest first, counting a missing method as GET', () => {
     openLog('get-1');
     openLog('post-1', 'http', { request_method: 'post' });
