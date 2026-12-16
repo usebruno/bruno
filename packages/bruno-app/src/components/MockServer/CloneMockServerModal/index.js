@@ -10,6 +10,7 @@ import {
   cloneMockServerInstancePayload,
   checkMockServerPortAvailable,
   DEFAULT_MOCK_SERVER_PORT,
+  getAvailableMockServerCloneName,
   getMockServerInstances,
   getMockServerNameError,
   getMockServerPortError,
@@ -35,7 +36,7 @@ const CloneMockServerModal = ({
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: {
-      name: `${instance.name} copy`,
+      name: getAvailableMockServerCloneName(existingInstances, instance.name),
       port: DEFAULT_MOCK_SERVER_PORT
     },
     validationSchema: Yup.object({

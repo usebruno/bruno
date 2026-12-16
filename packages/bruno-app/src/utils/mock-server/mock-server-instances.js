@@ -408,6 +408,16 @@ export const isMockServerNameTaken = (instances, name, excludeUid = null) => {
   ));
 };
 
+export const getAvailableMockServerCloneName = (instances, name) => {
+  const baseName = `${name} copy`;
+  let candidate = baseName;
+  for (let suffix = 2; isMockServerNameTaken(instances, candidate); suffix += 1) {
+    candidate = `${baseName} ${suffix}`;
+  }
+
+  return candidate;
+};
+
 // Mock server names follow collection-name rules: any characters are allowed.
 // The on-disk filename is sanitized separately by the main process and can
 // differ from the name stored in the file's info block.

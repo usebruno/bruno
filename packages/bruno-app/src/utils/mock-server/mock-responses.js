@@ -112,19 +112,19 @@ export const syncMockResponsesFromSpec = (existingResponses = [], specResponses 
   })
 );
 
-// Mirrors the main process rule matcher's path semantics: `$.a.b` walks
-// dot-separated object keys.
+// Mirrors the main process rule matcher's path semantics: `$.a[0].b` walks
+// dot-separated object keys and [n] array indexes.
 const setJsonPathValue = (target, jsonPath, value) => {
-  const segments = String(jsonPath || '').replace(/^\$\.?/, '').split('.').filter(Boolean);
+  const segments = String(jsonPath || '').replace(/^\$\.?/, '').replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
 
   if (!segments.length) {
     return;
   }
 
   let current = target;
-  segments.slice(0, -1).forEach((segment) => {
+  segments.slice(0, -1).forEach((segment, index) => {
     if (typeof current[segment] !== 'object' || current[segment] === null) {
-      current[segment] = {};
+      current[segment] = /^\d+$/.test(segments[index + 1]) ? [] : {};
     }
     current = current[segment];
   });
