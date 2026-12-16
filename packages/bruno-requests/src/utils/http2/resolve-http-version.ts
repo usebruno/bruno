@@ -1,4 +1,4 @@
-import { HttpVersionMode, isHttpVersionMode } from '@usebruno/common';
+import { HttpVersionMode, normalizeHttpVersion } from '@usebruno/common';
 
 /**
  * Resolve the HTTP version in order: collection, then app preference.
@@ -8,15 +8,7 @@ export const resolveHttpVersion = (
   collectionHttpVersion?: string | null,
   fallback?: string | null
 ): HttpVersionMode => {
-  if (isHttpVersionMode(collectionHttpVersion)) {
-    return collectionHttpVersion;
-  }
-
-  if (isHttpVersionMode(fallback)) {
-    return fallback;
-  }
-
-  return HttpVersionMode.Http1;
+  return normalizeHttpVersion(collectionHttpVersion) ?? normalizeHttpVersion(fallback) ?? HttpVersionMode.Http1;
 };
 
 type CollectionHttpConfig = {

@@ -1,5 +1,5 @@
 // OpenCollection types - main module
-import type { HttpRequestSettings } from '@opencollection/types/requests/http';
+import type { HttpVersionMode } from '@usebruno/common';
 export type { OpenCollection, Extensions } from '@opencollection/types';
 
 // OpenCollection collection/item types
@@ -176,7 +176,8 @@ export interface BrunoPresets {
 }
 
 // an explicit http version; bruno.json leaves the slot out for Inherit
-export type HttpVersionSetting = Exclude<HttpRequestSettings['httpVersion'], 'inherit' | undefined>;
+// TODO: derive from HttpRequestSettings['httpVersion'] again once @opencollection/types 0.17.0 ("1.1" / "2") is in
+export type HttpVersionSetting = HttpVersionMode;
 
 export interface BrunoConfig {
   version?: string;

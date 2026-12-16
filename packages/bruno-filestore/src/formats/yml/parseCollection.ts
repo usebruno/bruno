@@ -1,6 +1,6 @@
 import type { OpenCollection } from '@opencollection/types';
 import type { FolderRoot } from '@usebruno/schema-types/collection/folder';
-import { normalizeOpenApiSyncConfigs } from '@usebruno/common';
+import { normalizeOpenApiSyncConfigs, normalizeHttpVersion } from '@usebruno/common';
 import { parseYml } from './utils';
 import { toBrunoAuth } from './common/auth';
 import { toBrunoHttpHeaders } from './common/headers';
@@ -141,14 +141,17 @@ const parseCollection = (ymlString: string): ParsedCollection => {
 
     // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
     const requestSettings = oc.request?.settings;
-    const isHttpVersionOverride = (version: unknown): version is string => typeof version === 'string' && version !== '' && version !== 'inherit';
+    // An unquoted 1.1 or 2 reads as a number; normalizeHttpVersion turns it back into "1.1" / "2".
+    // An unknown string is kept as written (e.g. from a newer version); requests fall back to the app setting.
+    const readHttpVersion = (version: unknown): string | undefined =>
+      normalizeHttpVersion(version) ?? (typeof version === 'string' && version !== '' && version !== 'inherit' ? version : undefined);
     const brunoRequestSettings: Record<string, { httpVersion: string }> = {};
-    const httpVersion = requestSettings?.http?.httpVersion;
-    if (isHttpVersionOverride(httpVersion)) {
+    const httpVersion = readHttpVersion(requestSettings?.http?.httpVersion);
+    if (httpVersion) {
       brunoRequestSettings.http = { httpVersion };
     }
-    const graphqlHttpVersion = requestSettings?.graphql?.httpVersion;
-    if (isHttpVersionOverride(graphqlHttpVersion)) {
+    const graphqlHttpVersion = readHttpVersion(requestSettings?.graphql?.httpVersion);
+    if (graphqlHttpVersion) {
       brunoRequestSettings.graphql = { httpVersion: graphqlHttpVersion };
     }
     if (Object.keys(brunoRequestSettings).length) {

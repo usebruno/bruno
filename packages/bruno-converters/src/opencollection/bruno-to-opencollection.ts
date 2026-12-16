@@ -158,12 +158,13 @@ export const brunoToOpenCollection = (collection: BrunoCollection): OpenCollecti
     }
 
     // http version per request type. a missing slot means Inherit (the app preference)
+    // TODO: drop the casts once @opencollection/types 0.17.0 ("1.1" / "2") is in
     const settings: RequestSettings = {};
     if (httpVersion) {
-      settings.http = { httpVersion };
+      settings.http = { httpVersion } as RequestSettings['http'];
     }
     if (graphqlHttpVersion) {
-      settings.graphql = { httpVersion: graphqlHttpVersion };
+      settings.graphql = { httpVersion: graphqlHttpVersion } as RequestSettings['graphql'];
     }
     if (Object.keys(settings).length) {
       openCollection.request.settings = settings;
