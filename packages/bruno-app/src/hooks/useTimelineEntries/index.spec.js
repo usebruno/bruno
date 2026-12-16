@@ -35,6 +35,18 @@ describe('useTimelineEntries', () => {
     });
   });
 
+  it('loads the next page and skips rows it already has', async () => {
+    invoke.mockResolvedValueOnce(rows(200)).mockResolvedValueOnce([{ requestUid: 'req-199' }, { requestUid: 'more-0' }]);
+    const { result } = renderHook(() => useTimelineEntries({ collectionUid: 'col-1', itemUid: 'item-1', pageLength: 200 }));
+    await waitFor(() => expect(result.current.rows).toHaveLength(200));
+
+    await act(async () => result.current.loadMore());
+
+    await waitFor(() => expect(result.current.rows).toHaveLength(201));
+    expect(result.current.rows.at(-1)).toEqual({ requestUid: 'more-0' });
+    expect(invoke).toHaveBeenLastCalledWith('datastore:timeline_entries:list_timeline_entries', expect.objectContaining({ offset: 200 }));
+  });
+
   it('lists pages of the length the caller asks for', async () => {
     renderHook(() => useTimelineEntries({ collectionUid: 'col-1', itemUid: 'item-1', pageLength: 50 }));
 
@@ -48,13 +60,46 @@ describe('useTimelineEntries', () => {
     expect(result.current.rows).toBeUndefined();
   });
 
-  it('lists the first page again when a stored request changes, while live', async () => {
-    invoke.mockResolvedValueOnce(rows(1)).mockResolvedValueOnce(rows(2));
-    const { result } = renderHook(() => useTimelineEntries({ collectionUid: 'col-1', itemUid: 'item-1', pageLength: 200, live: true }));
-    await waitFor(() => expect(result.current.rows).toEqual(rows(1)));
+  describe('while live', () => {
+    const live = { collectionUid: 'col-1', itemUid: 'item-1', pageLength: 200, live: true };
 
-    act(() => notify({ requestUid: 'req-1' }));
+    const loadTwoPages = async () => {
+      invoke.mockResolvedValueOnce(rows(200)).mockResolvedValueOnce(rows(5, 'older'));
+      const hook = renderHook(() => useTimelineEntries(live));
+      await waitFor(() => expect(hook.result.current.rows).toHaveLength(200));
+      await act(async () => hook.result.current.loadMore());
+      await waitFor(() => expect(hook.result.current.rows).toHaveLength(205));
+      return hook;
+    };
 
-    await waitFor(() => expect(result.current.rows).toEqual(rows(2)));
+    it('says whether there is another page', async () => {
+      invoke.mockResolvedValueOnce(rows(200)).mockResolvedValueOnce(rows(5, 'older'));
+      const { result } = renderHook(() => useTimelineEntries(live));
+      await waitFor(() => expect(result.current.hasMore).toBe(true));
+
+      await act(async () => result.current.loadMore());
+
+      await waitFor(() => expect(result.current.hasMore).toBe(false));
+    });
+
+    it('keeps the loaded pages when one request changes, and puts new requests first', async () => {
+      const { result } = await loadTwoPages();
+      invoke.mockResolvedValueOnce([{ requestUid: 'new-0' }, ...rows(199)]);
+
+      act(() => notify({ requestUid: 'new-0' }));
+
+      await waitFor(() => expect(result.current.rows[0]).toEqual({ requestUid: 'new-0' }));
+      expect(result.current.rows).toHaveLength(206);
+      expect(result.current.rows.at(-1)).toEqual({ requestUid: 'older-4' });
+    });
+
+    it('lists only the first page again after a clear', async () => {
+      const { result } = await loadTwoPages();
+      invoke.mockResolvedValueOnce([]);
+
+      act(() => notify());
+
+      await waitFor(() => expect(result.current.rows).toEqual([]));
+    });
   });
 });
