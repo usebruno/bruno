@@ -89,6 +89,24 @@ const collectGetRequests = (items = []) =>
     return item.type === 'http-request' && String(request.method || '').toUpperCase() === 'GET' ? [item] : [];
   });
 
+const appendExampleToCollection = (collection, itemUid, example) => ({
+  ...collection,
+  items: (collection.items || []).map((item) => {
+    if (item.uid === itemUid) {
+      return { ...item, examples: [...(item.examples || []), example] };
+    }
+
+    if (Array.isArray(item.items)) {
+      return {
+        ...item,
+        items: appendExampleToCollection({ items: item.items }, itemUid, example).items
+      };
+    }
+
+    return item;
+  })
+});
+
 const SourceRadio = ({ value, label, checked, disabled, onChange, onBlur, dataTestId }) => (
   <div className="flex items-center gap-2">
     <input
@@ -166,7 +184,7 @@ const CreateMockServerModal = ({
   const { globalEnvironments, activeGlobalEnvironmentUid } = useSelector((state) => state.globalEnvironments || {});
   const [generateExamplesOnCreate, setGenerateExamplesOnCreate] = useState(false);
   const [selectedRequestUids, setSelectedRequestUids] = useState([]);
-  const [selectedEnvironmentUid, setSelectedEnvironmentUid] = useState('');
+  const [selectedEnvironmentUid, setSelectedEnvironmentUid] = useState(null);
   const { workspaces, activeWorkspaceUid } = useSelector((state) => ({
     workspaces: state.workspaces.workspaces,
     activeWorkspaceUid: state.workspaces.activeWorkspaceUid
@@ -376,20 +394,21 @@ const CreateMockServerModal = ({
 
         let generatedCount = 0;
         let generationError = null;
+        let collectionForSync = selectedCollection;
 
         if (!isEditing && generateExamplesOnCreate && selectedCollection) {
-          const requestsToRun = collectGetRequests(selectedCollection).filter((requestItem) =>
+          const requestsToRun = collectGetRequests(selectedCollection.items || []).filter((requestItem) =>
             selectedRequestUids.includes(requestItem.uid)
           );
 
           if (requestsToRun.length) {
             try {
               const environments = selectedCollection.environments || [];
+              const environmentUid = selectedEnvironmentUid === null
+                ? (selectedCollection.activeEnvironmentUid || '')
+                : selectedEnvironmentUid;
               const targetEnvironment
-                = environments.find(
-                  (environment) =>
-                    environment.uid === (selectedEnvironmentUid || selectedCollection.activeEnvironmentUid)
-                ) || null;
+                = environments.find((environment) => environment.uid === environmentUid) || null;
 
               const environment = resolveEnvironmentInheritance({
                 environments,
@@ -414,13 +433,27 @@ const CreateMockServerModal = ({
                     activeWorkspaceUid
                   );
 
-                  if (
-                    !response
-                    || response.error
-                    || response.isError
-                    || response.stream
-                    || Number(response.size) >= 5 * 1024 * 1024
-                  ) {
+                  if (!response || response.error || response.isError) {
+                    generationError = generationError || new Error(
+                      response?.error?.message || response?.error || 'Request failed'
+                    );
+                    continue;
+                  }
+
+                  const status = Number(response.status);
+                  if (!Number.isFinite(status) || status < 200 || status >= 300) {
+                    generationError = generationError || new Error(
+                      `Request returned HTTP ${response.status || 'an invalid status'}`
+                    );
+                    continue;
+                  }
+
+                  if (response.stream || Number(response.size) >= 5 * 1024 * 1024) {
+                    generationError = generationError || new Error(
+                      response.stream
+                        ? 'Streaming responses cannot be saved as examples'
+                        : 'Response exceeds the 5 MB limit'
+                    );
                     continue;
                   }
 
@@ -436,6 +469,12 @@ const CreateMockServerModal = ({
                       collectionUid: selectedCollection.uid,
                       example
                     })
+                  );
+
+                  collectionForSync = appendExampleToCollection(
+                    collectionForSync,
+                    requestItem.uid,
+                    example
                   );
 
                   await dispatch(saveRequest(requestItem.uid, selectedCollection.uid, true));
@@ -460,7 +499,7 @@ const CreateMockServerModal = ({
               instance: savedInstance,
               workspaces,
               activeWorkspace,
-              collection: selectedCollection,
+              collection: collectionForSync,
               specPath
             });
           } catch (err) {
@@ -726,7 +765,11 @@ const CreateMockServerModal = ({
                   <select
                     id="mock-server-example-environment"
                     className="textbox w-full mt-1"
-                    value={selectedEnvironmentUid || linkedCollection.activeEnvironmentUid || ''}
+                    value={
+                      selectedEnvironmentUid === null
+                        ? (linkedCollection.activeEnvironmentUid || '')
+                        : selectedEnvironmentUid
+                    }
                     onChange={(event) => setSelectedEnvironmentUid(event.target.value)}
                   >
                     <option value="">No environment</option>
