@@ -9,6 +9,7 @@ const { exists, stripExtension, isSafeFileName } = require('../utils/filesystem'
 const { runSingleRequest } = require('../runner/run-single-request');
 const { isRequestTagsIncluded, HttpVersionMode, HTTP_VERSION_MODES } = require('@usebruno/common');
 const makeJUnitOutput = require('../reporters/junit');
+const { filterFailedResults } = require('../reporters/failures-only');
 const makeHtmlOutput = require('../reporters/html');
 const { getOptions } = require('../utils/bru');
 const { parseDotEnv } = require('@usebruno/filestore');
@@ -184,6 +185,11 @@ const builder = async (yargs) => {
       describe: 'Path to write json file results to',
       type: 'string'
     })
+    .option('reporter-json-failures-only', {
+      type: 'boolean',
+      default: false,
+      description: 'Include only failures in JSON report details; keep full run summary'
+    })
     .option('reporter-junit', {
       describe: 'Path to write junit file results to',
       type: 'string'
@@ -208,6 +214,11 @@ const builder = async (yargs) => {
     .option('tests-only', {
       type: 'boolean',
       description: 'Only run requests that have a test or active assertion'
+    })
+    .option('failures-only', {
+      type: 'boolean',
+      default: false,
+      description: 'Hide passing assertion and test details in terminal output; keep full reports and summary'
     })
     .option('bail', {
       type: 'boolean',
@@ -354,12 +365,14 @@ const handler = async function (argv) {
       output: outputPath,
       format,
       reporterJson,
+      reporterJsonFailuresOnly,
       reporterJunit,
       reporterHtml,
       sandbox,
       cacheModules: cacheModulesFlag,
       experimentalCacheModules,
       testsOnly,
+      failuresOnly,
       bail,
       reporterSkipAllHeaders,
       reporterSkipHeaders,
@@ -637,6 +650,7 @@ const handler = async function (argv) {
     }
 
     const options = getOptions();
+    options['failuresOnly'] = failuresOnly === true;
     if (bail) {
       options['bail'] = true;
     }
@@ -1024,7 +1038,9 @@ const handler = async function (argv) {
       };
 
       const reporters = {
-        json: (path) => fs.writeFileSync(path, JSON.stringify(outputJson, null, 2)),
+        json: (path) => fs.writeFileSync(path, JSON.stringify(reporterJsonFailuresOnly
+          ? { ...outputJson, results: filterFailedResults(results) }
+          : outputJson, null, 2)),
         junit: (path) => makeJUnitOutput(results, path),
         html: (path) => makeHtmlOutput(outputJson, path, { runStartTime, runCompletionTime, environment: environmentName })
       };
