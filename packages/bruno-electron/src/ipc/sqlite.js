@@ -7,11 +7,11 @@ const { requestLogs } = require('../services/request-logs');
 // Mirrored in bruno-app's utils/request-logs, whose live reads run again on it.
 const REQUEST_LOGS_CHANGED = 'main:request-logs-changed';
 
-const notifyRequestLogsChanged = (mainWindow) => mainWindow.webContents.send(REQUEST_LOGS_CHANGED);
+const notifyRequestLogsChanged = (mainWindow, change) => mainWindow.webContents.send(REQUEST_LOGS_CHANGED, change);
 
-const notifyIfStored = (mainWindow, stored) => {
+const notifyIfStored = (mainWindow, stored, change) => {
   if (stored && !mainWindow.isDestroyed()) {
-    notifyRequestLogsChanged(mainWindow);
+    notifyRequestLogsChanged(mainWindow, change);
   }
 };
 
@@ -46,6 +46,12 @@ const requireIndex = (value, name) => {
 
 const requirePage = (params) => ({ offset: requireIndex(params?.offset, 'offset'), limit: requireLimit(params?.limit) });
 
+const requireRun = (params) => ({
+  workspaceUid: requireUid(params?.workspace_uid, 'workspace_uid'),
+  collectionUid: requireUid(params?.collection_uid, 'collection_uid'),
+  iterationIndex: requireIndex(params?.iteration_index, 'iteration_index')
+});
+
 const clearCollectionRunnerEntries = (params) => {
   const collectionUid = requireUid(params?.collection_uid, 'collection_uid');
   return requestLogs.runner.clear(collectionUid);
@@ -55,6 +61,12 @@ const readRequestLog = (params) => {
   const requestUid = requireUid(params?.request_uid, 'request_uid');
   return requestLogs.read(requestUid, { maxPreviewSizeMB: resolveMaxPreviewSizeMB(params.max_preview_size_mb) });
 };
+
+const readRequestLogSummary = (params) => requestLogs.readSummary(requireUid(params?.request_uid, 'request_uid'));
+
+const listRunnerEntries = (params) => requestLogs.runner.list({ ...requireRun(params), ...requirePage(params) });
+
+const readRunnerEntry = (params) => requestLogs.runner.get({ ...requireRun(params), requestUid: requireUid(params?.request_uid, 'request_uid') });
 
 const listTimelineEntries = (params) => {
   const collectionUid = requireUid(params?.collection_uid, 'collection_uid');
@@ -88,6 +100,9 @@ const registerSqliteIpc = (mainWindow) => {
 
   ipcMain.handle('datastore:runner_entries:delete_collection_runner_entries', (_event, params) => clearCollectionRunnerEntries(params));
   ipcMain.handle('datastore:request_logs:get_request_log', (_event, params) => readRequestLog(params));
+  ipcMain.handle('datastore:request_logs:get_request_log_summary', (_event, params) => readRequestLogSummary(params));
+  ipcMain.handle('datastore:runner_entries:list_runner_entries', (_event, params) => listRunnerEntries(params));
+  ipcMain.handle('datastore:runner_entries:get_runner_entry', (_event, params) => readRunnerEntry(params));
   ipcMain.handle('datastore:timeline_entries:list_timeline_entries', (_event, params) => listTimelineEntries(params));
   ipcMain.handle('datastore:network_entries:list_network_entries', (_event, params) => listNetworkEntries(params));
   ipcMain.handle('datastore:timeline_entries:delete_item_timeline_entries', (_event, params) => clearItemTimelineEntries(mainWindow, params));
@@ -100,6 +115,9 @@ module.exports = {
   notifyIfStored,
   clearCollectionRunnerEntries,
   readRequestLog,
+  readRequestLogSummary,
+  listRunnerEntries,
+  readRunnerEntry,
   listTimelineEntries,
   listNetworkEntries,
   clearItemTimelineEntries,

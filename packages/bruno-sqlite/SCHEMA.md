@@ -28,59 +28,73 @@ erDiagram
     INTEGER created_at "NOT NULL"
     INTEGER updated_at "NOT NULL"
   }
-  gh_account {
+  gh_cache_accounts {
     INTEGER id PK
-    TEXT host "NOT NULL"
-    INTEGER user_id "NOT NULL"
-    TEXT login "NOT NULL"
+    TEXT api_host "NOT NULL"
+    INTEGER github_user_id "NOT NULL"
+    TEXT username "NOT NULL"
     TEXT token_hash "NOT NULL"
+    INTEGER created_at "NOT NULL"
     INTEGER updated_at "NOT NULL"
   }
   gh_collections {
     INTEGER id PK
-    INTEGER repo_id "NOT NULL"
+    INTEGER gh_repository_id FK "NOT NULL"
+    INTEGER gh_manifest_name_id FK
     TEXT folder_path "NOT NULL"
     TEXT manifest_path "NOT NULL"
-    TEXT kind "NOT NULL"
-    TEXT blob_oid
+    TEXT manifest_format "NOT NULL"
     INTEGER request_count
-    INTEGER last_seen "NOT NULL"
+    INTEGER created_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
   }
-  gh_names {
-    TEXT blob_oid PK
-    TEXT name
-    INTEGER last_seen "NOT NULL"
+  gh_manifest_names {
+    INTEGER id PK
+    INTEGER gh_cache_account_id FK "NOT NULL"
+    TEXT manifest_blob_sha "NOT NULL"
+    TEXT collection_name
+    TEXT name_source "NOT NULL"
+    INTEGER created_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
   }
-  gh_queries {
-    TEXT query_key PK
-    TEXT kind "NOT NULL"
-    INTEGER result_count "NOT NULL"
-    INTEGER total
-    INTEGER has_next "NOT NULL"
-    INTEGER incomplete "NOT NULL"
-    INTEGER searched_at "NOT NULL"
-    INTEGER last_seen "NOT NULL"
-  }
-  gh_query_items {
-    TEXT query_key PK
-    INTEGER position PK
-    INTEGER repo_id
-    INTEGER collection_id
-  }
-  gh_repos {
-    INTEGER repo_id PK
-    TEXT full_name "NOT NULL"
-    TEXT owner "NOT NULL"
-    TEXT name "NOT NULL"
+  gh_repositories {
+    INTEGER id PK
+    INTEGER gh_cache_account_id FK "NOT NULL"
+    INTEGER github_id "NOT NULL"
+    TEXT owner_username "NOT NULL"
+    TEXT repo_name "NOT NULL"
+    TEXT full_name
     TEXT description
-    TEXT avatar_url
+    TEXT owner_avatar_url
     TEXT visibility
-    INTEGER is_private "NOT NULL"
-    INTEGER is_archived "NOT NULL"
+    BOOLEAN is_private "NOT NULL"
+    BOOLEAN is_archived "NOT NULL"
     TEXT default_branch
-    TEXT tree_etag
-    INTEGER tree_checked_at
-    INTEGER last_seen "NOT NULL"
+    TEXT file_tree_etag
+    INTEGER file_tree_checked_at
+    INTEGER created_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
+  }
+  gh_search_results {
+    INTEGER id PK
+    INTEGER gh_search_id FK "NOT NULL"
+    INTEGER position "NOT NULL"
+    INTEGER gh_repository_id FK
+    INTEGER gh_collection_id FK
+    INTEGER created_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
+  }
+  gh_searches {
+    INTEGER id PK
+    INTEGER gh_cache_account_id FK "NOT NULL"
+    TEXT search_key "NOT NULL"
+    TEXT search_type "NOT NULL"
+    INTEGER page_result_count "NOT NULL"
+    INTEGER total_count
+    BOOLEAN has_more_pages "NOT NULL"
+    BOOLEAN is_incomplete "NOT NULL"
+    INTEGER created_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
   }
   history_entries {
     INTEGER id PK
@@ -168,6 +182,14 @@ erDiagram
     INTEGER created_at "NOT NULL"
     INTEGER updated_at "NOT NULL"
   }
+  gh_manifest_names ||--o{ gh_collections : "gh_collections.gh_manifest_name_id -> gh_manifest_names.id"
+  gh_repositories ||--o{ gh_collections : "gh_collections.gh_repository_id -> gh_repositories.id"
+  gh_cache_accounts ||--o{ gh_manifest_names : "gh_manifest_names.gh_cache_account_id -> gh_cache_accounts.id"
+  gh_cache_accounts ||--o{ gh_repositories : "gh_repositories.gh_cache_account_id -> gh_cache_accounts.id"
+  gh_collections ||--o{ gh_search_results : "gh_search_results.gh_collection_id -> gh_collections.id"
+  gh_repositories ||--o{ gh_search_results : "gh_search_results.gh_repository_id -> gh_repositories.id"
+  gh_searches ||--o{ gh_search_results : "gh_search_results.gh_search_id -> gh_searches.id"
+  gh_cache_accounts ||--o{ gh_searches : "gh_searches.gh_cache_account_id -> gh_cache_accounts.id"
   request_logs ||--o{ history_entries : "history_entries.request_log_id -> request_logs.id"
   request_logs ||--o{ network_entries : "network_entries.request_log_id -> request_logs.id"
   files ||--o{ request_logs : "request_logs.response_body_file_id -> files.id"
@@ -183,19 +205,19 @@ erDiagram
 
 `WITHOUT ROWID`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `collection_path` | TEXT | yes |  | PK (1) |
-| `relative_path` | TEXT | yes |  | PK (2) |
-| `id` | TEXT | yes |  |  |
-| `mtime` | INTEGER | yes |  |  |
-| `hash` | TEXT | yes |  |  |
-| `data` | TEXT | yes |  |  |
-| `raw` | TEXT |  |  |  |
-| `content_bytes` | INTEGER |  |  |  |
-| `application_version` | TEXT |  |  |  |
-| `created_at` | INTEGER |  |  |  |
-| `updated_at` | INTEGER |  |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `collection_path` | TEXT | yes |  | PK (1) |  |
+| `relative_path` | TEXT | yes |  | PK (2) |  |
+| `id` | TEXT | yes |  |  |  |
+| `mtime` | INTEGER | yes |  |  |  |
+| `hash` | TEXT | yes |  |  |  |
+| `data` | TEXT | yes |  |  |  |
+| `raw` | TEXT |  |  |  |  |
+| `content_bytes` | INTEGER |  |  |  |  |
+| `application_version` | TEXT |  |  |  |  |
+| `created_at` | INTEGER |  |  |  |  |
+| `updated_at` | INTEGER |  |  |  |  |
 
 **Indexes**
 
@@ -203,118 +225,159 @@ erDiagram
 
 ## `files`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `content_type` | TEXT |  |  |  |
-| `size` | INTEGER | yes | `0` |  |
-| `file_name` | TEXT |  |  |  |
-| `data` | BLOB |  |  |  |
-| `created_at` | INTEGER | yes | `unixepoch()` |  |
-| `updated_at` | INTEGER | yes | `unixepoch()` |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `content_type` | TEXT |  |  |  |  |
+| `size` | INTEGER | yes | `0` |  |  |
+| `file_name` | TEXT |  |  |  |  |
+| `data` | BLOB |  |  |  |  |
+| `created_at` | INTEGER | yes | `unixepoch()` |  |  |
+| `updated_at` | INTEGER | yes | `unixepoch()` |  |  |
 
-## `gh_account`
+## `gh_cache_accounts`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `host` | TEXT | yes |  |  |
-| `user_id` | INTEGER | yes |  |  |
-| `login` | TEXT | yes |  |  |
-| `token_hash` | TEXT | yes |  |  |
-| `updated_at` | INTEGER | yes |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `api_host` | TEXT | yes |  |  |  |
+| `github_user_id` | INTEGER | yes |  |  |  |
+| `username` | TEXT | yes |  |  |  |
+| `token_hash` | TEXT | yes |  |  |  |
+| `created_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+| `updated_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
 
 ## `gh_collections`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `repo_id` | INTEGER | yes |  |  |
-| `folder_path` | TEXT | yes |  |  |
-| `manifest_path` | TEXT | yes |  |  |
-| `kind` | TEXT | yes |  |  |
-| `blob_oid` | TEXT |  |  |  |
-| `request_count` | INTEGER |  |  |  |
-| `last_seen` | INTEGER | yes |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `gh_repository_id` | INTEGER | yes |  |  |  |
+| `gh_manifest_name_id` | INTEGER |  |  |  |  |
+| `folder_path` | TEXT | yes |  |  | computed: folder of manifest_path |
+| `manifest_path` | TEXT | yes |  |  |  |
+| `manifest_format` | TEXT | yes |  |  | computed: from the file name |
+| `request_count` | INTEGER |  |  |  | computed: counted from the file tree |
+| `created_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+| `updated_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+
+**Foreign keys**
+
+- `gh_manifest_name_id` → `gh_manifest_names.id`
+- `gh_repository_id` → `gh_repositories.id`
 
 **Indexes**
 
-- `idx_gh_collections_last_seen` on (`last_seen`)
+- `idx_gh_collections_gh_manifest_name_id` on (`gh_manifest_name_id`)
+- `idx_gh_collections_updated_at` on (`updated_at`)
 
-## `gh_names`
+## `gh_manifest_names`
 
-`WITHOUT ROWID`
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `gh_cache_account_id` | INTEGER | yes |  |  |  |
+| `manifest_blob_sha` | TEXT | yes |  |  |  |
+| `collection_name` | TEXT |  |  |  | computed: parsed from the manifest file |
+| `name_source` | TEXT | yes | `'unread'` |  |  |
+| `created_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+| `updated_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `blob_oid` | TEXT | yes |  | PK |
-| `name` | TEXT |  |  |  |
-| `last_seen` | INTEGER | yes |  |  |
+**Foreign keys**
 
-## `gh_queries`
-
-`WITHOUT ROWID`
-
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `query_key` | TEXT | yes |  | PK |
-| `kind` | TEXT | yes |  |  |
-| `result_count` | INTEGER | yes |  |  |
-| `total` | INTEGER |  |  |  |
-| `has_next` | INTEGER | yes |  |  |
-| `incomplete` | INTEGER | yes |  |  |
-| `searched_at` | INTEGER | yes |  |  |
-| `last_seen` | INTEGER | yes |  |  |
+- `gh_cache_account_id` → `gh_cache_accounts.id`
 
 **Indexes**
 
-- `idx_gh_queries_last_seen` on (`last_seen`)
+- `idx_gh_manifest_names_updated_at` on (`updated_at`)
 
-## `gh_query_items`
+## `gh_repositories`
 
-`WITHOUT ROWID`
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `gh_cache_account_id` | INTEGER | yes |  |  |  |
+| `github_id` | INTEGER | yes |  |  |  |
+| `owner_username` | TEXT | yes |  |  |  |
+| `repo_name` | TEXT | yes |  |  |  |
+| `full_name` | TEXT |  |  | generated | computed: owner_username/repo_name |
+| `description` | TEXT |  |  |  |  |
+| `owner_avatar_url` | TEXT |  |  |  |  |
+| `visibility` | TEXT |  |  |  |  |
+| `is_private` | BOOLEAN | yes |  |  |  |
+| `is_archived` | BOOLEAN | yes | `0` |  |  |
+| `default_branch` | TEXT |  |  |  |  |
+| `file_tree_etag` | TEXT |  |  |  |  |
+| `file_tree_checked_at` | INTEGER |  |  |  |  |
+| `created_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+| `updated_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `query_key` | TEXT | yes |  | PK (1) |
-| `position` | INTEGER | yes |  | PK (2) |
-| `repo_id` | INTEGER |  |  |  |
-| `collection_id` | INTEGER |  |  |  |
+**Foreign keys**
 
-## `gh_repos`
-
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `repo_id` | INTEGER |  |  | PK |
-| `full_name` | TEXT | yes |  |  |
-| `owner` | TEXT | yes |  |  |
-| `name` | TEXT | yes |  |  |
-| `description` | TEXT |  |  |  |
-| `avatar_url` | TEXT |  |  |  |
-| `visibility` | TEXT |  |  |  |
-| `is_private` | INTEGER | yes |  |  |
-| `is_archived` | INTEGER | yes | `0` |  |
-| `default_branch` | TEXT |  |  |  |
-| `tree_etag` | TEXT |  |  |  |
-| `tree_checked_at` | INTEGER |  |  |  |
-| `last_seen` | INTEGER | yes |  |  |
+- `gh_cache_account_id` → `gh_cache_accounts.id`
 
 **Indexes**
 
-- `idx_gh_repos_full_name` on (`full_name`)
-- `idx_gh_repos_last_seen` on (`last_seen`)
+- `idx_gh_repositories_full_name` on (`full_name`)
+- `idx_gh_repositories_updated_at` on (`updated_at`)
+
+## `gh_search_results`
+
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `gh_search_id` | INTEGER | yes |  |  |  |
+| `position` | INTEGER | yes |  |  | computed: the row's place in GitHub's answer |
+| `gh_repository_id` | INTEGER |  |  |  |  |
+| `gh_collection_id` | INTEGER |  |  |  |  |
+| `created_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+| `updated_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+
+**Foreign keys**
+
+- `gh_collection_id` → `gh_collections.id`
+- `gh_repository_id` → `gh_repositories.id`
+- `gh_search_id` → `gh_searches.id`
+
+**Indexes**
+
+- `idx_gh_search_results_gh_collection_id` on (`gh_collection_id`)
+- `idx_gh_search_results_gh_repository_id` on (`gh_repository_id`)
+
+## `gh_searches`
+
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `gh_cache_account_id` | INTEGER | yes |  |  |  |
+| `search_key` | TEXT | yes |  |  |  |
+| `search_type` | TEXT | yes |  |  |  |
+| `page_result_count` | INTEGER | yes |  |  | computed: rows kept from the page |
+| `total_count` | INTEGER |  |  |  |  |
+| `has_more_pages` | BOOLEAN | yes |  |  | computed: from the Link header and the page size |
+| `is_incomplete` | BOOLEAN | yes |  |  |  |
+| `created_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+| `updated_at` | INTEGER | yes | `CAST(unixepoch('subsec') * 1000 AS INTEGER)` |  |  |
+
+**Foreign keys**
+
+- `gh_cache_account_id` → `gh_cache_accounts.id`
+
+**Indexes**
+
+- `idx_gh_searches_updated_at` on (`updated_at`)
 
 ## `history_entries`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `request_log_id` | INTEGER | yes |  |  |
-| `workspace_uid` | TEXT | yes |  |  |
-| `collection_uid` | TEXT | yes |  |  |
-| `item_uid` | TEXT | yes |  |  |
-| `created_at` | INTEGER | yes |  |  |
-| `updated_at` | INTEGER | yes |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `request_log_id` | INTEGER | yes |  |  |  |
+| `workspace_uid` | TEXT | yes |  |  |  |
+| `collection_uid` | TEXT | yes |  |  |  |
+| `item_uid` | TEXT | yes |  |  |  |
+| `created_at` | INTEGER | yes |  |  |  |
+| `updated_at` | INTEGER | yes |  |  |  |
 
 **Foreign keys**
 
@@ -326,15 +389,15 @@ erDiagram
 
 ## `network_entries`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `request_log_id` | INTEGER | yes |  |  |
-| `workspace_uid` | TEXT | yes |  |  |
-| `collection_uid` | TEXT | yes |  |  |
-| `item_uid` | TEXT | yes |  |  |
-| `created_at` | INTEGER | yes |  |  |
-| `updated_at` | INTEGER | yes |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `request_log_id` | INTEGER | yes |  |  |  |
+| `workspace_uid` | TEXT | yes |  |  |  |
+| `collection_uid` | TEXT | yes |  |  |  |
+| `item_uid` | TEXT | yes |  |  |  |
+| `created_at` | INTEGER | yes |  |  |  |
+| `updated_at` | INTEGER | yes |  |  |  |
 
 **Foreign keys**
 
@@ -346,16 +409,16 @@ erDiagram
 
 ## `recent_collections`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `path_normalized` | TEXT | yes |  |  |
-| `path` | TEXT | yes |  |  |
-| `name` | TEXT | yes |  |  |
-| `opened_at` | INTEGER |  |  |  |
-| `removed_at` | INTEGER |  |  |  |
-| `created_at` | INTEGER | yes |  |  |
-| `updated_at` | INTEGER | yes |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `path_normalized` | TEXT | yes |  |  |  |
+| `path` | TEXT | yes |  |  |  |
+| `name` | TEXT | yes |  |  |  |
+| `opened_at` | INTEGER |  |  |  |  |
+| `removed_at` | INTEGER |  |  |  |  |
+| `created_at` | INTEGER | yes |  |  |  |
+| `updated_at` | INTEGER | yes |  |  |  |
 
 **Indexes**
 
@@ -363,28 +426,28 @@ erDiagram
 
 ## `request_logs`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `request_uid` | TEXT | yes |  |  |
-| `protocol` | TEXT | yes |  |  |
-| `request_method` | TEXT |  |  |  |
-| `request_url` | TEXT |  |  |  |
-| `response_status` | INTEGER |  |  |  |
-| `response_status_text` | TEXT |  |  |  |
-| `response_size` | INTEGER |  |  |  |
-| `round_trip_ms` | INTEGER |  |  |  |
-| `tests` | TEXT |  |  |  |
-| `assertions` | TEXT |  |  |  |
-| `collection_environment` | TEXT |  |  |  |
-| `global_environment` | TEXT |  |  |  |
-| `request_headers_file_id` | INTEGER |  |  |  |
-| `request_body_file_id` | INTEGER |  |  |  |
-| `response_metadata_file_id` | INTEGER |  |  |  |
-| `response_headers_file_id` | INTEGER |  |  |  |
-| `response_body_file_id` | INTEGER |  |  |  |
-| `created_at` | INTEGER | yes |  |  |
-| `updated_at` | INTEGER | yes |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `request_uid` | TEXT | yes |  |  |  |
+| `protocol` | TEXT | yes |  |  |  |
+| `request_method` | TEXT |  |  |  |  |
+| `request_url` | TEXT |  |  |  |  |
+| `response_status` | INTEGER |  |  |  |  |
+| `response_status_text` | TEXT |  |  |  |  |
+| `response_size` | INTEGER |  |  |  |  |
+| `round_trip_ms` | INTEGER |  |  |  |  |
+| `tests` | TEXT |  |  |  |  |
+| `assertions` | TEXT |  |  |  |  |
+| `collection_environment` | TEXT |  |  |  |  |
+| `global_environment` | TEXT |  |  |  |  |
+| `request_headers_file_id` | INTEGER |  |  |  |  |
+| `request_body_file_id` | INTEGER |  |  |  |  |
+| `response_metadata_file_id` | INTEGER |  |  |  |  |
+| `response_headers_file_id` | INTEGER |  |  |  |  |
+| `response_body_file_id` | INTEGER |  |  |  |  |
+| `created_at` | INTEGER | yes |  |  |  |
+| `updated_at` | INTEGER | yes |  |  |  |
 
 **Foreign keys**
 
@@ -404,16 +467,16 @@ erDiagram
 
 ## `runner_entries`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `request_log_id` | INTEGER | yes |  |  |
-| `workspace_uid` | TEXT | yes |  |  |
-| `collection_uid` | TEXT | yes |  |  |
-| `item_uid` | TEXT | yes |  |  |
-| `iteration_index` | INTEGER | yes | `0` |  |
-| `created_at` | INTEGER | yes |  |  |
-| `updated_at` | INTEGER | yes |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `request_log_id` | INTEGER | yes |  |  |  |
+| `workspace_uid` | TEXT | yes |  |  |  |
+| `collection_uid` | TEXT | yes |  |  |  |
+| `item_uid` | TEXT | yes |  |  |  |
+| `iteration_index` | INTEGER | yes | `0` |  |  |
+| `created_at` | INTEGER | yes |  |  |  |
+| `updated_at` | INTEGER | yes |  |  |  |
 
 **Foreign keys**
 
@@ -421,29 +484,29 @@ erDiagram
 
 **Indexes**
 
-- `runner_entries_collection_idx` on (`collection_uid`, `iteration_index`)
+- `runner_entries_collection_idx` on (`collection_uid`, `iteration_index`, `created_at`)
 
 ## `search_index`
 
 `WITHOUT ROWID`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `collection_path` | TEXT | yes |  | PK (1) |
-| `path` | TEXT | yes |  | PK (2) |
-| `entity` | TEXT | yes |  |  |
-| `name` | TEXT | yes |  |  |
-| `collection_name` | TEXT | yes |  |  |
-| `folder_path` | TEXT |  |  |  |
-| `folder_name` | TEXT |  |  |  |
-| `method` | TEXT |  |  |  |
-| `url` | TEXT |  |  |  |
-| `protocol` | TEXT |  |  |  |
-| `seq` | INTEGER |  |  |  |
-| `error` | TEXT |  |  |  |
-| `source_path` | TEXT |  |  |  |
-| `mtime` | INTEGER |  |  |  |
-| `hash` | TEXT |  |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `collection_path` | TEXT | yes |  | PK (1) |  |
+| `path` | TEXT | yes |  | PK (2) |  |
+| `entity` | TEXT | yes |  |  |  |
+| `name` | TEXT | yes |  |  |  |
+| `collection_name` | TEXT | yes |  |  |  |
+| `folder_path` | TEXT |  |  |  |  |
+| `folder_name` | TEXT |  |  |  |  |
+| `method` | TEXT |  |  |  |  |
+| `url` | TEXT |  |  |  |  |
+| `protocol` | TEXT |  |  |  |  |
+| `seq` | INTEGER |  |  |  |  |
+| `error` | TEXT |  |  |  |  |
+| `source_path` | TEXT |  |  |  |  |
+| `mtime` | INTEGER |  |  |  |  |
+| `hash` | TEXT |  |  |  |  |
 
 **Indexes**
 
@@ -453,15 +516,15 @@ erDiagram
 
 ## `timeline_entries`
 
-| Column | Type | Not null | Default | Key |
-|---|---|---|---|---|
-| `id` | INTEGER |  |  | PK |
-| `request_log_id` | INTEGER | yes |  |  |
-| `workspace_uid` | TEXT | yes |  |  |
-| `collection_uid` | TEXT | yes |  |  |
-| `item_uid` | TEXT | yes |  |  |
-| `created_at` | INTEGER | yes |  |  |
-| `updated_at` | INTEGER | yes |  |  |
+| Column | Type | Not null | Default | Key | Source |
+|---|---|---|---|---|---|
+| `id` | INTEGER |  |  | PK |  |
+| `request_log_id` | INTEGER | yes |  |  |  |
+| `workspace_uid` | TEXT | yes |  |  |  |
+| `collection_uid` | TEXT | yes |  |  |  |
+| `item_uid` | TEXT | yes |  |  |  |
+| `created_at` | INTEGER | yes |  |  |  |
+| `updated_at` | INTEGER | yes |  |  |  |
 
 **Foreign keys**
 

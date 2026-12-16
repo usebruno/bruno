@@ -121,6 +121,56 @@ describe('request logs', () => {
     new Set(referrers).forEach((table) => expect(plan).not.toContain(`SCAN ${table}`));
   });
 
+  describe('runner entries', () => {
+    const RUN = { workspace_uid: 'ws-1', collection_uid: 'col-1', iteration_index: 0 };
+    const addRunnerEntry = (requestUid: string, entry: Record<string, unknown> = {}) =>
+      execute('insert_runner_entry', {
+        request_log_id: logId(requestUid),
+        item_uid: `item-${requestUid}`,
+        created_at: 1,
+        ...RUN,
+        ...entry
+      });
+
+    it('lists the requests of one run, oldest first, with their results', () => {
+      ['run-2', 'run-1', 'other-iteration', 'other-workspace', 'other-collection'].forEach((uid) => openLog(uid));
+      addRunnerEntry('run-2', { created_at: 2 });
+      addRunnerEntry('run-1', { created_at: 1 });
+      addRunnerEntry('other-iteration', { iteration_index: 1 });
+      addRunnerEntry('other-workspace', { workspace_uid: 'ws-2' });
+      addRunnerEntry('other-collection', { collection_uid: 'col-2' });
+      execute('update_request_log', { request_uid: 'run-1', assertions: '[{"status":"fail"}]', updated_at: 2 });
+
+      const rows = execute('list_runner_entries', { ...RUN, limit: 10, offset: 0 });
+
+      expect(rows.map((row: any) => row.requestUid)).toEqual(['run-1', 'run-2']);
+      expect(rows[0]).toEqual({ requestUid: 'run-1', tests: null, assertions: '[{"status":"fail"}]' });
+    });
+
+    it('reads one request of the run, and nothing for a request outside it', () => {
+      openLog('run-1');
+      openLog('single-1');
+      addRunnerEntry('run-1');
+      addEntry('timeline', 'single-1');
+
+      expect(execute('get_runner_entry', { ...RUN, request_uid: 'run-1' })).toEqual({ requestUid: 'run-1', tests: null, assertions: null });
+      expect(execute('get_runner_entry', { ...RUN, request_uid: 'single-1' })).toBeUndefined();
+      expect(execute('get_runner_entry', { ...RUN, collection_uid: 'col-2', request_uid: 'run-1' })).toBeUndefined();
+    });
+
+    it('lists a run through the collection index instead of scanning runner_entries', () => {
+      const { sql } = statements.find((statement) => statement.name === 'list_runner_entries')!;
+      const plan = (database.db as any)._db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all({ ...RUN, limit: 10, offset: 0 })
+        .map((row: { detail: string }) => row.detail)
+        .join(' ');
+
+      expect(plan).toContain('runner_entries_collection_idx');
+      expect(plan).not.toContain('SCAN runner_entries');
+    });
+  });
+
   it('lists timeline entries for an item, newest first', () => {
     openLog('req-1');
     openLog('req-2');

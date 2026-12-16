@@ -519,11 +519,15 @@ const registerNetworkIpc = (mainWindow) => {
       console.error('[request] failed to open the request log', requestUid, error);
       return;
     }
-    notifyIfStored(mainWindow, await requestLogs.storeRequest(requestUid, request));
+    notifyIfStored(mainWindow, await requestLogs.storeRequest(requestUid, request), { requestUid });
   };
 
   const logResponseReceived = async ({ requestUid, response, disableParsingResponseJson }) => {
-    notifyIfStored(mainWindow, await requestLogs.storeResponse(requestUid, response, { disableParsingResponseJson }));
+    notifyIfStored(mainWindow, await requestLogs.storeResponse(requestUid, response, { disableParsingResponseJson }), { requestUid });
+  };
+
+  const logResults = (requestUid, results) => {
+    notifyIfStored(mainWindow, requestLogs.storeResults(requestUid, results), { requestUid });
   };
 
   const notifyScriptExecution = ({
@@ -1278,6 +1282,7 @@ const registerNetworkIpc = (mainWindow) => {
             runtimeVariables,
             processEnvVars);
 
+          !runInBackground && logResults(requestLogUid, { assertions: results });
           !runInBackground && mainWindow.webContents.send('main:run-request-event', {
             type: 'assertion-results',
             results: results,
@@ -1327,6 +1332,7 @@ const registerNetworkIpc = (mainWindow) => {
 
           testResults = appendScriptErrorResult('test', testResults, testError);
 
+          !runInBackground && logResults(requestLogUid, { tests: testResults.results });
           !runInBackground && mainWindow.webContents.send('main:run-request-event', {
             type: 'test-results',
             results: testResults.results,
@@ -2212,6 +2218,7 @@ const registerNetworkIpc = (mainWindow) => {
                 processEnvVars
               );
 
+              logResults(requestUid, { assertions: results });
               mainWindow.webContents.send('main:run-folder-event', {
                 type: 'assertion-results',
                 assertionResults: results,
@@ -2269,6 +2276,7 @@ const registerNetworkIpc = (mainWindow) => {
                 stopRunnerExecution = true;
               }
 
+              logResults(requestUid, { tests: testResults.results });
               mainWindow.webContents.send('main:run-folder-event', {
                 type: 'test-results',
                 testResults: testResults.results,

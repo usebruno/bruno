@@ -12,7 +12,7 @@ const useRequestLog = ({ requestUid, maxPreviewSizeMB, live = false, enabled = t
     const subscription = subscribeToStore(
       () => getRequestLog(requestUid, { maxPreviewSizeMB }),
       (log) => setStored({ requestUid, log: log || NO_LOG }),
-      { live }
+      { live, shouldRead: (change) => !change || change.requestUid === requestUid }
     );
     return subscription.stop;
   }, [requestUid, maxPreviewSizeMB, live, isEnabled]);

@@ -54,3 +54,11 @@ RETURNING
   response_metadata_file_id AS responseMetadataFileId,
   response_headers_file_id AS responseHeadersFileId,
   response_body_file_id AS responseBodyFileId;
+
+-- name: get_request_log_summary :one
+SELECT
+  request_uid AS requestUid,
+  tests,
+  assertions
+FROM request_logs
+WHERE request_uid = @request_uid;
