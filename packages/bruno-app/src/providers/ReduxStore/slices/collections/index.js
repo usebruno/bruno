@@ -4031,25 +4031,58 @@ export const collectionsSlice = createSlice({
       }
     },
     streamDataReceived: (state, action) => {
-      const { itemUid, collectionUid, seq, timestamp, data } = action.payload;
+      const { itemUid, collectionUid, seq, timestamp, data, events } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
         const item = findItemInCollection(collection, itemUid);
-        if (data.data) {
+        if (!item?.response) {
+          return;
+        }
+        const incomingBuffer = data?.dataBuffer ? Buffer.from(data.dataBuffer) : null;
+        if (Array.isArray(events) && events.length > 0) {
+          item.response.data ||= [];
+          for (const event of events) {
+            if (event?.data) {
+              const hasByteSlice = incomingBuffer
+                && Number.isInteger(event.byteOffset)
+                && Number.isInteger(event.byteLength);
+              const eventBuffer = hasByteSlice
+                ? incomingBuffer.subarray(event.byteOffset, event.byteOffset + event.byteLength)
+                : event.dataBuffer
+                  ? Buffer.from(event.dataBuffer)
+                  : null;
+              item.response.data.push({
+                type: 'incoming',
+                seq: event.seq,
+                message: event.data,
+                messageHexdump: hexdump(eventBuffer ?? (typeof event.data === 'string' ? Buffer.from(event.data) : event.data)),
+                timestamp: event.timestamp ?? timestamp
+              });
+            }
+          }
+        } else if (data?.data) {
           item.response.data ||= [];
           item.response.data.push({
             type: 'incoming',
             seq,
             message: data.data,
-            messageHexdump: hexdump(data.data),
-            timestamp: timestamp || Date.now()
+            messageHexdump: hexdump(incomingBuffer ?? data.data),
+            timestamp
           });
         }
-        if (data.dataBuffer) {
-          item.response.dataBuffer = Buffer.concat([Buffer.from(item.response.dataBuffer), Buffer.from(data.dataBuffer)]);
+        if (incomingBuffer) {
+          const existingBuffer = item.response.dataBuffer ? Buffer.from(item.response.dataBuffer) : Buffer.alloc(0);
+          item.response.dataBuffer = Buffer.concat([existingBuffer, incomingBuffer]);
         }
-        item.response.size = data.data?.length + (item.response.size || 0);
+        const incomingSize = incomingBuffer
+          ? incomingBuffer.length
+          : Array.isArray(events) && events.length > 0
+            ? events.reduce((total, event) => total + (typeof event?.data === 'string' ? Buffer.byteLength(event.data) : 0), 0)
+            : typeof data?.data === 'string'
+              ? Buffer.byteLength(data.data)
+              : 0;
+        item.response.size = incomingSize + (item.response.size || 0);
       }
     },
     addRequestTag: (state, action) => {

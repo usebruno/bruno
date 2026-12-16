@@ -7,6 +7,7 @@ const {
   setCollectionVars,
   updateFile,
   wsResponseReceived,
+  streamDataReceived,
   toggleSidebarSelection,
   setSidebarSelection,
   clearSidebarSelection,
@@ -292,5 +293,136 @@ describe('updateVar — dataType is only changed when the caller says so', () =>
     const vars = reqVarsAfter({ uid: 'v1', name: 'count', value: 'true', enabled: true, dataType: 'boolean' });
 
     expect(vars[0]).toMatchObject({ value: 'true', dataType: 'boolean' });
+  });
+});
+
+describe('streamDataReceived', () => {
+  const makeStreamItem = () => ({
+    uid: 'item1',
+    type: 'http-request',
+    response: {
+      status: 200,
+      stream: { running: true },
+      data: '',
+      dataBuffer: '',
+      size: 0
+    }
+  });
+
+  it('tracks byte size accurately for multi-byte UTF-8 events and buffer-only updates', () => {
+    let state = makeStateWith(makeStreamItem());
+    const skippedBuf = Buffer.from('\n\n', 'utf8');
+    const eventText = 'data: 🚀\n\n';
+    const eventBuf = Buffer.from(eventText, 'utf8');
+
+    // Simulate JSON round-trip over Electron IPC (`Buffer` -> `{ type: 'Buffer', data: [...] }`)
+    state = reducer(
+      state,
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 0,
+        timestamp: 1000,
+        data: { data: null, dataBuffer: JSON.parse(JSON.stringify(skippedBuf)) }
+      })
+    );
+
+    expect(state.collections[0].items[0].response.data).toBe('');
+    expect(state.collections[0].items[0].response.size).toBe(skippedBuf.length);
+
+    state = reducer(
+      state,
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 1,
+        timestamp: 2000,
+        data: { data: eventText, dataBuffer: JSON.parse(JSON.stringify(eventBuf)) }
+      })
+    );
+
+    const response = state.collections[0].items[0].response;
+    expect(response.data).toHaveLength(1);
+    expect(response.data[0].message).toBe(eventText);
+    expect(response.size).toBe(skippedBuf.length + eventBuf.length);
+    expect(Buffer.from(response.dataBuffer).toString('utf8')).toBe('\n\ndata: 🚀\n\n');
+  });
+
+  it('computes byte size without NaN when data.data is a parsed JSON object', () => {
+    const jsonBuf = Buffer.from('{"ok":true}\n\n', 'utf8');
+    const next = reducer(
+      makeStateWith(makeStreamItem()),
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 1,
+        timestamp: 1000,
+        data: { data: { ok: true }, dataBuffer: jsonBuf }
+      })
+    );
+
+    const response = next.collections[0].items[0].response;
+    expect(response.size).toBe(jsonBuf.length);
+    expect(response.data).toHaveLength(1);
+  });
+
+  it('appends one timeline row per event and preserves raw per-event hexdump bytes for batched payloads', () => {
+    const skippedBuf = Buffer.from('\n\n', 'utf8');
+    const latin1EventBuf = Buffer.from('data: caf\xe9\n\n', 'latin1'); // raw 0xe9 byte
+    const utf8EventBuf = Buffer.from('data: 🚀\n\n', 'utf8');
+    const combinedBuf = Buffer.concat([skippedBuf, latin1EventBuf, utf8EventBuf]);
+    const next = reducer(
+      makeStateWith(makeStreamItem()),
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 2,
+        timestamp: 3000,
+        data: { data: null, dataBuffer: JSON.parse(JSON.stringify(combinedBuf)) },
+        events: [
+          {
+            seq: 1,
+            timestamp: 3000,
+            data: 'data: café\n\n',
+            byteOffset: skippedBuf.length,
+            byteLength: latin1EventBuf.length
+          },
+          {
+            seq: 2,
+            timestamp: 3000,
+            data: 'data: 🚀\n\n',
+            byteOffset: skippedBuf.length + latin1EventBuf.length,
+            byteLength: utf8EventBuf.length
+          }
+        ]
+      })
+    );
+
+    const response = next.collections[0].items[0].response;
+    expect(response.data).toHaveLength(2);
+    expect(response.data[0]).toMatchObject({ type: 'incoming', seq: 1, timestamp: 3000, message: 'data: café\n\n' });
+    // Preserves original Latin-1 0xe9 byte (`66e9 0a0a`) rather than UTF-8 `c3 a9`
+    expect(response.data[0].messageHexdump).toContain('66e9 0a0a');
+    expect(response.data[0].messageHexdump).not.toContain('c3a9');
+    expect(response.data[1]).toMatchObject({ type: 'incoming', seq: 2, timestamp: 3000, message: 'data: 🚀\n\n' });
+    expect(response.data[1].messageHexdump).toContain('f09f 9a80');
+    expect(response.size).toBe(combinedBuf.length);
+    expect(Buffer.from(response.dataBuffer).equals(combinedBuf)).toBe(true);
+  });
+
+  it('ignores streamDataReceived safely when item has no active response', () => {
+    const item = { uid: 'item1', type: 'http-request', response: null };
+    const next = reducer(
+      makeStateWith(item),
+      streamDataReceived({
+        collectionUid: 'col1',
+        itemUid: 'item1',
+        seq: 1,
+        timestamp: 1000,
+        data: { data: 'data: hi\n\n', dataBuffer: Buffer.from('data: hi\n\n') }
+      })
+    );
+
+    expect(next.collections[0].items[0].response).toBeNull();
   });
 });
