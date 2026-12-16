@@ -1,3 +1,4 @@
+import { MAX_INLINE_RESPONSE_SIZE_BYTES, MAX_RESPONSE_PREVIEW_CHARACTERS } from '../responseLimits';
 import React, { useMemo, useState, useRef } from 'react';
 import CodeEditor from 'components/CodeEditor/index';
 import { get } from 'lodash';
@@ -16,12 +17,76 @@ import HtmlPreview from './HtmlPreview';
 import VideoPreview from './VideoPreview';
 import JsonPreview from './JsonPreview';
 import { resolveLinkClickHandler } from 'utils/codemirror/linkClickHandler';
+import { formatHexView } from 'utils/common';
+
+const getCompleteUtf8ByteLength = (buffer) => {
+  let sequenceStart = buffer.length - 1;
+
+  while (sequenceStart >= 0 && (buffer[sequenceStart] & 0xc0) === 0x80) {
+    sequenceStart -= 1;
+  }
+
+  if (sequenceStart < 0) {
+    return buffer.length;
+  }
+
+  const leadingByte = buffer[sequenceStart];
+  let sequenceLength = 1;
+
+  if (leadingByte >= 0xc2 && leadingByte <= 0xdf) {
+    sequenceLength = 2;
+  } else if (leadingByte >= 0xe0 && leadingByte <= 0xef) {
+    sequenceLength = 3;
+  } else if (leadingByte >= 0xf0 && leadingByte <= 0xf4) {
+    sequenceLength = 4;
+  }
+
+  if (sequenceLength > 1 && buffer.length - sequenceStart < sequenceLength) {
+    return sequenceStart;
+  }
+
+  return buffer.length;
+};
+
+const decodeBase64Prefix = (dataBuffer, maxCharacters) => {
+  if (typeof dataBuffer !== 'string' || !dataBuffer) {
+    return '';
+  }
+
+  const maxBytes = maxCharacters;
+  const base64Prefix = dataBuffer.slice(0, Math.ceil(maxBytes / 3) * 4);
+  const decodedBuffer = Buffer.from(base64Prefix, 'base64').subarray(0, maxBytes);
+  const completeByteLength = getCompleteUtf8ByteLength(decodedBuffer);
+
+  return decodedBuffer.subarray(0, completeByteLength).toString('utf8').slice(0, maxCharacters);
+};
+
+const getBoundedBinaryEditorData = (selectedFormat, dataBuffer) => {
+  if (typeof dataBuffer !== 'string' || !dataBuffer) {
+    return '';
+  }
+
+  if (selectedFormat === 'base64') {
+    return dataBuffer.slice(0, MAX_RESPONSE_PREVIEW_CHARACTERS);
+  }
+
+  if (selectedFormat === 'hex') {
+    const maxBytes = Math.floor(MAX_RESPONSE_PREVIEW_CHARACTERS / 76) * 16;
+    const base64Prefix = dataBuffer.slice(0, Math.ceil(maxBytes / 3) * 4);
+    const buffer = Buffer.from(base64Prefix, 'base64').subarray(0, maxBytes);
+
+    return formatHexView(buffer);
+  }
+
+  return '';
+};
 
 const QueryResultPreview = ({
   selectedTab,
   data,
   dataBuffer,
   formattedData,
+  selectedFormat,
   item,
   contentType,
   collection,
@@ -29,7 +94,8 @@ const QueryResultPreview = ({
   previewMode,
   disableRunEventListener,
   displayedTheme,
-  docKey
+  docKey,
+  responseSize
 }) => {
   const preferences = useSelector((state) => state.app.preferences);
   const dispatch = useDispatch();
@@ -57,8 +123,36 @@ const QueryResultPreview = ({
     [item, collection]
   );
 
-  if (selectedTab === 'editor') {
+  const isBinaryPreview = ['preview-image', 'preview-pdf', 'preview-audio', 'preview-video'].includes(previewMode);
+
+  if (responseSize > MAX_INLINE_RESPONSE_SIZE_BYTES && !isBinaryPreview) {
+    const previewData = selectedFormat === 'raw'
+      ? decodeBase64Prefix(dataBuffer, MAX_RESPONSE_PREVIEW_CHARACTERS)
+      : data;
+
     return (
+      <div className="h-full flex flex-col">
+        <div className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300" role="status">
+          Inline rendering is limited for responses larger than 1 MB to keep Bruno responsive.
+        </div>
+        <div className="flex-1 min-h-0">
+          <TextPreview
+            data={previewData}
+            maxCharacters={MAX_RESPONSE_PREVIEW_CHARACTERS}
+            forceTruncated={responseSize > MAX_RESPONSE_PREVIEW_CHARACTERS}
+            onLinkClick={handleResponseLinkClick}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (selectedTab === 'editor') {
+    const isBoundedBinaryEditor = responseSize > MAX_INLINE_RESPONSE_SIZE_BYTES && isBinaryPreview;
+    const editorData = isBoundedBinaryEditor
+      ? getBoundedBinaryEditorData(selectedFormat, dataBuffer)
+      : formattedData;
+
+    const codeEditor = (
       <CodeEditor
         ref={editorRef}
         collection={collection}
@@ -68,7 +162,7 @@ const QueryResultPreview = ({
         theme={displayedTheme}
         onRun={onRun}
         onSave={onSave}
-        value={formattedData}
+        value={editorData}
         mode={codeMirrorMode}
         initialScroll={responseScroll}
         onScroll={setResponseScroll}
@@ -76,12 +170,27 @@ const QueryResultPreview = ({
         readOnly
       />
     );
+
+    if (!isBoundedBinaryEditor) {
+      return codeEditor;
+    }
+
+    return (
+      <div className="h-full flex flex-col">
+        <div className="flex-1 min-h-0">
+          {codeEditor}
+        </div>
+        <div className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300" role="status">
+          Editor content is limited to the first {MAX_RESPONSE_PREVIEW_CHARACTERS.toLocaleString()} characters to keep Bruno responsive. The original response is unchanged.
+        </div>
+      </div>
+    );
   }
 
   switch (previewMode) {
     case 'preview-web': {
       const baseUrl = item.requestSent?.url || '';
-      return <HtmlPreview data={data} baseUrl={baseUrl} />;
+      return <HtmlPreview data={data} baseUrl={baseUrl} responseSize={responseSize} />;
     }
     case 'preview-image': {
       return <img src={`data:${contentType.replace(/\;(.*)/, '')};base64,${dataBuffer}`} />;
