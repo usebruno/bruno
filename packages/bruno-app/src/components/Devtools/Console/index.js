@@ -239,7 +239,9 @@ const Console = () => {
   const dispatch = useDispatch();
   const { logs, filters, activeTab, selectedRequest, selectedError, networkFilters, debugErrors, networkRequestsClearedAt } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
+  const enabledMethods = useMemo(() => Object.keys(networkFilters).filter((method) => networkFilters[method]), [networkFilters]);
   const { rows: storedRequests, hasMore: hasOlderStoredRequests, loadMore: loadOlderStoredRequests, clear: clearStoredRequests } = useNetworkEntries({
+    methods: enabledMethods,
     pageLength: REQUEST_LOGS_PAGE_LENGTH,
     live: true,
     enabled: activeTab === 'network'

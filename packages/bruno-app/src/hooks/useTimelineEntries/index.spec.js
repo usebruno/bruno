@@ -93,6 +93,36 @@ describe('useTimelineEntries', () => {
       expect(result.current.rows.at(-1)).toEqual({ requestUid: 'older-4' });
     });
 
+    it('drops a read that started before a clear', async () => {
+      let resolveStale;
+      invoke.mockResolvedValueOnce(rows(3));
+      const { result } = renderHook(() => useTimelineEntries(live));
+      await waitFor(() => expect(result.current.rows).toHaveLength(3));
+      invoke.mockReturnValueOnce(new Promise((resolve) => (resolveStale = resolve))).mockResolvedValueOnce([]);
+
+      act(() => notify({ requestUid: 'req-3' }));
+      act(() => notify());
+      await act(async () => resolveStale(rows(4)));
+
+      await waitFor(() => expect(result.current.rows).toEqual([]));
+      expect(result.current.hasMore).toBe(false);
+    });
+
+    it('drops an older page that started loading before a clear', async () => {
+      let resolveOlder;
+      invoke.mockResolvedValueOnce(rows(200));
+      const { result } = renderHook(() => useTimelineEntries(live));
+      await waitFor(() => expect(result.current.rows).toHaveLength(200));
+      invoke.mockReturnValueOnce(new Promise((resolve) => (resolveOlder = resolve))).mockResolvedValueOnce([]);
+
+      act(() => result.current.loadMore());
+      act(() => notify());
+      await waitFor(() => expect(result.current.rows).toEqual([]));
+      await act(async () => resolveOlder(rows(5, 'older')));
+
+      expect(result.current.rows).toEqual([]);
+    });
+
     it('lists only the first page again after a clear', async () => {
       const { result } = await loadTwoPages();
       invoke.mockResolvedValueOnce([]);

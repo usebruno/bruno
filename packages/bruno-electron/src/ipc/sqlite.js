@@ -44,6 +44,15 @@ const requireIndex = (value, name) => {
   return value;
 };
 
+const MAX_METHODS = 32;
+
+const requireMethods = (value) => {
+  if (!Array.isArray(value) || value.length > MAX_METHODS || !value.every((method) => typeof method === 'string' && method !== '')) {
+    throw new Error(`methods must be a list of at most ${MAX_METHODS} method names`);
+  }
+  return value;
+};
+
 const requirePage = (params) => ({ offset: requireIndex(params?.offset, 'offset'), limit: requireLimit(params?.limit) });
 
 const requireRun = (params) => ({
@@ -74,7 +83,7 @@ const listTimelineEntries = (params) => {
   return requestLogs.timeline.list({ collectionUid, itemUid, ...requirePage(params) });
 };
 
-const listNetworkEntries = (params) => requestLogs.network.list(requirePage(params));
+const listNetworkEntries = (params) => requestLogs.network.list({ methods: requireMethods(params?.methods), ...requirePage(params) });
 
 const clearAndNotify = async (mainWindow, clearEntries) => {
   await clearEntries();

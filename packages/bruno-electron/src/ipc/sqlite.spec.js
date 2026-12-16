@@ -192,7 +192,7 @@ describe('registerSqliteIpc', () => {
 
   describe.each([
     ['timeline', 'datastore:timeline_entries:list_timeline_entries', { collection_uid: 'col-1', item_uid: 'item-1' }, { collectionUid: 'col-1', itemUid: 'item-1' }],
-    ['network', 'datastore:network_entries:list_network_entries', {}, {}]
+    ['network', 'datastore:network_entries:list_network_entries', { methods: ['GET'] }, { methods: ['GET'] }]
   ])('listing %s entries', (view, channel, scope, uids) => {
     let list;
 
@@ -228,6 +228,20 @@ describe('registerSqliteIpc', () => {
     ['datastore:timeline_entries:list_timeline_entries', { collection_uid: 'col-1', item_uid: '' }, 'item_uid']
   ])('rejects a page of %s without a valid scope %p', (channel, scope, name) => {
     expect(() => invoke(channel, { ...scope, offset: 0, limit: 20 })).toThrow(`${name} must be a non-empty string`);
+  });
+
+  it('lists network entries with no method enabled', () => {
+    requestLogs.network.list.mockReset().mockReturnValue([]);
+
+    expect(invoke('datastore:network_entries:list_network_entries', { methods: [], offset: 0, limit: 20 })).toEqual([]);
+    expect(requestLogs.network.list).toHaveBeenCalledWith({ methods: [], offset: 0, limit: 20 });
+  });
+
+  it.each([undefined, 'GET', [''], [1], Array(33).fill('GET')])('rejects a page of network entries with the methods %p', (methods) => {
+    requestLogs.network.list.mockReset();
+
+    expect(() => invoke('datastore:network_entries:list_network_entries', { methods, offset: 0, limit: 20 })).toThrow('methods must be a list of at most 32 method names');
+    expect(requestLogs.network.list).not.toHaveBeenCalled();
   });
 
   describe.each([

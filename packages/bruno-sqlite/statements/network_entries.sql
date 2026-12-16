@@ -17,6 +17,7 @@ SELECT
   network_entries.created_at AS createdAt
 FROM network_entries
 JOIN request_logs ON request_logs.id = network_entries.request_log_id
+WHERE COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') IN (SELECT value FROM json_each(@methods))
 ORDER BY network_entries.created_at DESC, network_entries.id DESC
 LIMIT @limit OFFSET @offset;
 

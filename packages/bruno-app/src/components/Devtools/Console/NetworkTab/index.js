@@ -199,6 +199,10 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
     pendingLoad.current = null;
   }, [sortedRequests]);
 
+  useLayoutEffect(() => {
+    pendingLoad.current = null;
+  }, [networkFilters, isSorted, hasOlderRequests]);
+
   return (
     <StyledWrapper>
       <div className="network-content">
@@ -232,7 +236,7 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
               {hasOlderRequests && !isSorted ? <div ref={loadOlderRef} data-testid="network-load-older" /> : null}
               {sortedRequests.map((request, index) => (
                 <RequestRow
-                  key={`${request.collectionUid}-${request.itemUid}-${request.timestamp}-${index}`}
+                  key={`${requestKey(request)}-${index}`}
                   request={request}
                   isSelected={
                     selectedRequest?.timestamp === request.timestamp

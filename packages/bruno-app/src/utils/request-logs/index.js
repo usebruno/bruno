@@ -8,8 +8,8 @@ export const clearTimelineEntries = ({ collectionUid, itemUid }) => {
   return window.ipcRenderer.invoke('datastore:timeline_entries:delete_item_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid });
 };
 
-export const listNetworkEntries = ({ offset, limit }) => {
-  return window.ipcRenderer.invoke('datastore:network_entries:list_network_entries', { offset, limit });
+export const listNetworkEntries = ({ methods, offset, limit }) => {
+  return window.ipcRenderer.invoke('datastore:network_entries:list_network_entries', { methods, offset, limit });
 };
 
 export const clearNetworkEntries = () => {

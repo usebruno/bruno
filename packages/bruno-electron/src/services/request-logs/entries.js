@@ -61,8 +61,8 @@ class NetworkEntries extends Entries {
     super(remove, { insert: 'insert_network_entry', deleteForWorkspace: 'delete_workspace_network_entries', deleteAll: 'delete_all_network_entries' });
   }
 
-  list({ limit, offset }) {
-    return getStatements().execute('list_network_entries', { limit, offset });
+  list({ methods, limit, offset }) {
+    return getStatements().execute('list_network_entries', { methods: JSON.stringify(methods), limit, offset });
   }
 
   clear() {

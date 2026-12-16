@@ -121,6 +121,21 @@ describe('request logs', () => {
     new Set(referrers).forEach((table) => expect(plan).not.toContain(`SCAN ${table}`));
   });
 
+  it('lists the network requests of the enabled methods, newest first, counting a missing method as GET', () => {
+    openLog('get-1');
+    openLog('post-1', 'http', { request_method: 'post' });
+    openLog('blank-1', 'http', { request_method: '' });
+    openLog('none-1', 'http', { request_method: null });
+    ['get-1', 'post-1', 'blank-1', 'none-1'].forEach((requestUid, index) => addEntry('network', requestUid, index + 1));
+    const list = (methods: string[], limit = 10, offset = 0) =>
+      execute('list_network_entries', { methods: JSON.stringify(methods), limit, offset }).map((row: any) => row.requestUid);
+
+    expect(list(['GET'])).toEqual(['none-1', 'blank-1', 'get-1']);
+    expect(list(['POST'])).toEqual(['post-1']);
+    expect(list(['GET'], 1, 1)).toEqual(['blank-1']);
+    expect(list([])).toEqual([]);
+  });
+
   describe('runner entries', () => {
     const RUN = { workspace_uid: 'ws-1', collection_uid: 'col-1', iteration_index: 0 };
     const addRunnerEntry = (requestUid: string, entry: Record<string, unknown> = {}) =>

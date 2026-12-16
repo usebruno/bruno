@@ -14,27 +14,29 @@ const mergeFirstPage = (rows, page) => {
 };
 
 const usePagedEntries = ({ list, live, enabled, pageLength }) => {
-  const [listed, setListed] = useState({ list: null, rows: undefined, hasMore: false });
+  const [listed, setListed] = useState({ list: null, generation: 0, rows: undefined, hasMore: false });
+  const generation = useRef(0);
   const isLoadingMore = useRef(false);
 
   const readPage = useCallback((offset) => list({ offset, limit: pageLength }), [list, pageLength]);
 
   useEffect(() => {
     if (!enabled) return;
-    let replaceRows = true;
     const firstPage = subscribeToStore(
-      () => readPage(0),
-      (page) => {
-        const replace = replaceRows;
-        replaceRows = false;
-        setListed((current) => (replace || current.list !== list || !current.rows
-          ? { list, rows: page, hasMore: page.length === pageLength }
-          : { list, rows: mergeFirstPage(current.rows, page), hasMore: current.hasMore }));
+      () => {
+        const startedIn = generation.current;
+        return readPage(0).then((page) => ({ page, startedIn }));
+      },
+      ({ page, startedIn }) => {
+        if (startedIn !== generation.current) return;
+        setListed((latest) => (latest.list === list && latest.generation === startedIn && latest.rows
+          ? { ...latest, rows: mergeFirstPage(latest.rows, page) }
+          : { list, generation: startedIn, rows: page, hasMore: page.length === pageLength }));
       },
       {
         live,
         shouldRead: (change) => {
-          if (!change) replaceRows = true;
+          if (!change) generation.current += 1;
           return true;
         }
       }
@@ -47,9 +49,10 @@ const usePagedEntries = ({ list, live, enabled, pageLength }) => {
   const loadMore = useCallback(() => {
     if (!current.hasMore || isLoadingMore.current) return;
     isLoadingMore.current = true;
+    const startedIn = generation.current;
     readPage(current.rows.length)
-      .then((page) => setListed((latest) => (latest.list === list
-        ? { list, rows: appendPage(latest.rows, page), hasMore: page.length === pageLength }
+      .then((page) => setListed((latest) => (latest.list === list && latest.generation === startedIn && startedIn === generation.current
+        ? { ...latest, rows: appendPage(latest.rows, page), hasMore: page.length === pageLength }
         : latest)))
       .catch((error) => console.error('Failed to read stored entries', error))
       .finally(() => (isLoadingMore.current = false));
