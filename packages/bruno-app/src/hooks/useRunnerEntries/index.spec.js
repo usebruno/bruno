@@ -97,6 +97,20 @@ describe('useRunnerEntries', () => {
     expect(result.current.rows['run-1'].tests).toEqual([{ status: 'fail' }]);
   });
 
+  it('keeps a listed row when a read of it that started during the list fails', async () => {
+    const slowList = deferred();
+    invoke.mockImplementation((channel) => {
+      if (channel === 'datastore:runner_entries:list_runner_entries') return slowList.promise;
+      return Promise.reject(new Error('The database is unavailable'));
+    });
+    const { result } = renderHook(() => useRunnerEntries(RUN));
+
+    await act(async () => notify({ requestUid: 'run-1' }));
+    await act(async () => slowList.resolve(Object.values(stored)));
+
+    expect(result.current.rows['run-1']).toEqual(stored['run-1']);
+  });
+
   it('clears the stored runner requests of the collection and empties the rows', async () => {
     const { result } = renderHook(() => useRunnerEntries(RUN));
     await waitFor(() => expect(result.current.rows['run-1']).toBeDefined());

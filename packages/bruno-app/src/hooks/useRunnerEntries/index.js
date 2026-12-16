@@ -35,10 +35,10 @@ const useRunnerEntries = ({ workspaceUid, collectionUid, iterationIndex, pageLen
 
     const readOne = async (requestUid) => {
       const readId = ++readCount;
-      latestRead.set(requestUid, readId);
       try {
         const row = await getRunnerEntry(run, requestUid);
-        if (!active || !row || latestRead.get(requestUid) !== readId) return;
+        if (!active || !row || latestRead.get(requestUid) > readId) return;
+        latestRead.set(requestUid, readId);
         setListed((current) => ({ key, rows: { ...current.rows, [requestUid]: row } }));
       } catch (error) {
         console.error('Failed to read a stored runner request', error);
