@@ -10,6 +10,7 @@ import { validateSchema, transformItemsInCollection, hydrateSeqInCollection, uui
 import { registerComponentNames, registerReferencePlaceholder } from './schema-composition';
 import {
   ensureUrl,
+  getBaseUrlVariable,
   resetExampleGenerationState,
   BODY_TYPE_HANDLERS,
   getExampleFromSchema,
@@ -602,6 +603,7 @@ export const parseSwagger2Collection = (data, options = {}) => {
   };
 
   try {
+    const baseUrlVariable = getBaseUrlVariable(options.baseUrlVariable);
     resetExampleGenerationState();
     const collectionData = resolveRefs(data, data);
     if (!collectionData) {
@@ -614,12 +616,15 @@ export const parseSwagger2Collection = (data, options = {}) => {
     // Build server URLs from host/basePath/schemes (one environment per scheme)
     const serverUrls = buildServerUrls(collectionData);
     serverUrls.forEach((serverUrl, idx) => {
+      if (baseUrlVariable !== 'baseUrl' && serverUrl.includes(`{{${baseUrlVariable}}}`)) {
+        throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with a server variable`);
+      }
       brunoCollection.environments.push({
         uid: uuid(),
         name: serverUrls.length > 1 ? `Environment ${idx + 1}` : 'Environment',
         variables: [{
           uid: uuid(),
-          name: 'baseUrl',
+          name: baseUrlVariable,
           value: serverUrl,
           type: 'text',
           enabled: true,
@@ -651,7 +656,7 @@ export const parseSwagger2Collection = (data, options = {}) => {
               originalPath: path,
               operationObject: { ...operationObject, parameters: mergedParams },
               global: {
-                server: '{{baseUrl}}',
+                server: `{{${baseUrlVariable}}}`,
                 security: securityConfig,
                 consumes: collectionData.consumes,
                 produces: collectionData.produces

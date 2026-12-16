@@ -39,6 +39,13 @@ export const normalizeItemName = (name) => {
     .replace(/[.\s]+$/, '');
 };
 
+export const getBaseUrlVariable = (name = 'baseUrl') => {
+  if (typeof name !== 'string' || !/^[a-zA-Z_][\w.-]*$/.test(name) || /^(process(\.|$)|__proto__$)/.test(name)) {
+    throw new Error('Invalid base URL variable name. Use a variable name such as ordersUrl without braces.');
+  }
+  return name;
+};
+
 export const ensureUrl = (url) => {
   // removing multiple slashes after the protocol if it exists, or after the beginning of the string otherwise
   return url.replace(/([^:])\/{2,}/g, '$1/');
