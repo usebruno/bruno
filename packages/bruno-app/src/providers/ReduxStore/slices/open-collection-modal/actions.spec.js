@@ -27,6 +27,7 @@ import {
   loadImportText,
   loadRecentCollections,
   openCollectionModal,
+  openGitPageOnTab,
   openCollectionModalOnLastPage,
   openCollectionsFromModal,
   openDroppedItems,
@@ -199,6 +200,16 @@ describe('open collection modal actions', () => {
     waitForCollectionInStore.mockImplementation((getState, collectionUid) => {
       const collection = getState().collections.collections.find((item) => item.uid === collectionUid);
       return collection ? Promise.resolve(collection) : Promise.reject(new Error('Collection did not reopen after migration'));
+    });
+  });
+
+  describe('openGitPageOnTab', () => {
+    it('opens the modal on the Git page with the requested tab', () => {
+      const { store } = createStore();
+
+      store.dispatch(openGitPageOnTab('git-url'));
+
+      expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.GIT, gitTab: 'git-url' });
     });
   });
 

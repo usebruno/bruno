@@ -25,6 +25,7 @@ import {
   importLoadStarted,
   importLoadEnded,
   importRequested,
+  gitTabRequested,
   collectionsOpeningStarted,
   collectionsOpeningEnded,
   recentsLoadStarted,
@@ -440,4 +441,9 @@ export const recentCollectionsChangedEvent = () => (dispatch, getState) => {
   if (getState().openCollectionModal.isOpen) {
     dispatch(loadRecentCollections());
   }
+};
+
+export const openGitPageOnTab = (tabId) => (dispatch) => {
+  dispatch(gitTabRequested(tabId));
+  dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT));
 };
