@@ -333,3 +333,12 @@ export const dragEnvironmentColumnDivider = async (page: Page, column: 'name' | 
     await page.mouse.up();
   });
 };
+
+export const expectSecretRowValue = async (page: Page, name: string, value: string) => {
+  await test.step(`Verify in the environment, a secret variable "${name}" has value "${value}"`, async () => {
+    const { environment } = buildLocators(page);
+    await environment.secretsTab().click();
+    await environment.varRowEyeToggle(name).click();
+    await expect(environment.varRowValueLine(name)).toHaveText(value);
+  });
+};

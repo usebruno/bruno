@@ -1,2 +1,4 @@
 name: dev
-variables: []
+variables:
+  - name: token
+    secret: true
