@@ -96,13 +96,11 @@ export const up = (): string => {
 
 export const down = (): string => {
   return `
-    PRAGMA secure_delete = ON;
     DROP TABLE IF EXISTS gh_search_results;
     DROP TABLE IF EXISTS gh_collections;
     DROP TABLE IF EXISTS gh_manifest_names;
     DROP TABLE IF EXISTS gh_repositories;
     DROP TABLE IF EXISTS gh_searches;
     DROP TABLE IF EXISTS gh_cache_accounts;
-    PRAGMA secure_delete = OFF;
   `;
 };
