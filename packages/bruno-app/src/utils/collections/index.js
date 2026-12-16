@@ -1271,6 +1271,12 @@ export const getGlobalEnvironmentName = ({ globalEnvironments, activeGlobalEnvir
   return findActiveGlobalEnvironment({ globalEnvironments, activeGlobalEnvironmentUid })?.name;
 };
 
+export const getGlobalEnvironmentIdentity = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
+  const environment = findActiveGlobalEnvironment({ globalEnvironments, activeGlobalEnvironmentUid });
+  if (!environment) return null;
+  return { uid: environment.uid, name: environment.name, color: environment.color ?? null };
+};
+
 export const getGlobalEnvironmentVariablesMasked = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
   const environment = resolveEnvironmentInheritance({
     environments: globalEnvironments,
