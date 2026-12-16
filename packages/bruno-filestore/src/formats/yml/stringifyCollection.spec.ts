@@ -327,11 +327,9 @@ describe('stringifyCollection — HTTP version (collection-level)', () => {
     expect(brunoConfig.requestSettings?.graphql?.httpVersion).toBe('1.1');
   });
 
-  it('reads unquoted numbers and the older http1 / http2 values', () => {
+  it('reads unquoted numbers', () => {
     const yml = 'opencollection: 1.0.0\ninfo:\n  name: c\nrequest:\n  settings:\n    http:\n      httpVersion: 2\n    graphql:\n      httpVersion: 1.1\n';
     expect(parseCollection(yml).brunoConfig.requestSettings).toEqual({ http: { httpVersion: '2' }, graphql: { httpVersion: '1.1' } });
-    const legacy = yaml.dump({ opencollection: '1.0.0', info: { name: 'c' }, request: { settings: { http: { httpVersion: 'http2' }, graphql: { httpVersion: 'http1' } } } });
-    expect(parseCollection(legacy).brunoConfig.requestSettings).toEqual({ http: { httpVersion: '2' }, graphql: { httpVersion: '1.1' } });
   });
 
   it('writes "1.1" and "2" quoted so they stay strings', () => {

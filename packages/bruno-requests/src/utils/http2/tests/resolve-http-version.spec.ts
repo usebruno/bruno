@@ -23,11 +23,6 @@ describe('resolveHttpVersion (collection > app precedence)', () => {
     expect(resolveHttpVersion('http3', '2')).toBe('2');
     expect(resolveHttpVersion('h2', 'bogus')).toBe('1.1');
   });
-
-  it('reads the older http1 / http2 values', () => {
-    expect(resolveHttpVersion('http2', 'auto')).toBe('2');
-    expect(resolveHttpVersion(undefined, 'http1')).toBe('1.1');
-  });
 });
 
 describe('getCollectionHttpVersion (graphql and http settings are independent)', () => {

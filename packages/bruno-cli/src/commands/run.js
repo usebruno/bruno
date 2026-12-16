@@ -7,7 +7,7 @@ const { forOwn, cloneDeep } = require('lodash');
 const { getRunnerSummary } = require('@usebruno/common/runner');
 const { exists, stripExtension, isSafeFileName } = require('../utils/filesystem');
 const { runSingleRequest } = require('../runner/run-single-request');
-const { isRequestTagsIncluded, HttpVersionMode, HTTP_VERSION_MODES, normalizeHttpVersion } = require('@usebruno/common');
+const { isRequestTagsIncluded, HttpVersionMode, HTTP_VERSION_MODES } = require('@usebruno/common');
 const makeJUnitOutput = require('../reporters/junit');
 const makeHtmlOutput = require('../reporters/html');
 const { getOptions } = require('../utils/bru');
@@ -199,8 +199,6 @@ const builder = async (yargs) => {
     .option('http-version', {
       type: 'string',
       choices: HTTP_VERSION_MODES,
-      // also accept 2.0 and the older http1 / http2
-      coerce: (value) => normalizeHttpVersion(value) ?? value,
       description: 'HTTP version for requests: 1.1 (default), 2 (forced), or auto (negotiate via ALPN, fall back to 1.1)'
     })
     .option('http2', {

@@ -141,8 +141,6 @@ const parseCollection = (ymlString: string): ParsedCollection => {
 
     // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
     const requestSettings = oc.request?.settings;
-    // An unquoted 1.1 or 2 reads as a number; normalizeHttpVersion turns it back into "1.1" / "2".
-    // An unknown string is kept as written (e.g. from a newer version); requests fall back to the app setting.
     const readHttpVersion = (version: unknown): string | undefined =>
       normalizeHttpVersion(version) ?? (typeof version === 'string' && version !== '' && version !== 'inherit' ? version : undefined);
     const brunoRequestSettings: Record<string, { httpVersion: string }> = {};

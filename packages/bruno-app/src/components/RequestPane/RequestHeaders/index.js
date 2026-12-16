@@ -168,10 +168,8 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
   // graphql requests use the collection's GraphQL setting, others the HTTP setting; Inherit → app preference
   const brunoConfigPath = collection?.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
   const settingPath = item.type === 'graphql-request' ? 'requestSettings.graphql.httpVersion' : 'requestSettings.http.httpVersion';
-  const collectionHttpVersion = get(collection, `${brunoConfigPath}.${settingPath}`, 'inherit');
-  const isExplicitVersion = (version) => Boolean(version) && version !== 'inherit';
-  const effectiveHttpVersion = [collectionHttpVersion, appHttpVersion].find(isExplicitVersion);
-  const httpVersion = isHttpVersionMode(effectiveHttpVersion) ? effectiveHttpVersion : HttpVersionMode.Http1;
+  const collectionHttpVersion = get(collection, `${brunoConfigPath}.${settingPath}`);
+  const httpVersion = [collectionHttpVersion, appHttpVersion].find(isHttpVersionMode) ?? HttpVersionMode.Http1;
 
   const defaultHeaders = useMemo(() => filterUnclaimedHeaders(getBrunoDefaultHeaders({ httpVersion }), [
     ...requestHeaderNames,

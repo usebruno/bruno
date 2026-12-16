@@ -137,8 +137,8 @@ export const setRequestTimeoutPreference = async (page: Page, value: string) => 
   });
 };
 
-const HTTP_VERSION_LABELS = { auto: 'Auto', 1.1: 'HTTP/1.1', 2: 'HTTP/2' } as const;
-export type HttpVersionPreference = keyof typeof HTTP_VERSION_LABELS;
+export type HttpVersionPreference = 'auto' | '1.1' | '2';
+const HTTP_VERSION_LABELS: Record<HttpVersionPreference, string> = { auto: 'Auto', 1.1: 'HTTP/1.1', 2: 'HTTP/2' };
 
 /* Set the global "HTTP Version" preference (General tab). Closing the Preferences
  * tab unmounts the form, which flushes its debounced save.

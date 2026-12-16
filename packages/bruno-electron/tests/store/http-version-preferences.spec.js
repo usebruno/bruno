@@ -50,13 +50,6 @@ describe('HTTP version preference', () => {
     expect(preferencesUtil.getHttpVersion()).toBe('1.1');
   });
 
-  it('reads the older http1 / http2 values', () => {
-    mockStoreData['preferences'] = { request: { httpVersion: 'http2' } };
-    expect(preferencesUtil.getHttpVersion()).toBe('2');
-    mockStoreData['preferences'] = { request: { httpVersion: 'http1' } };
-    expect(preferencesUtil.getHttpVersion()).toBe('1.1');
-  });
-
   it('keeps a saved Auto choice', () => {
     mockStoreData['preferences'] = { request: { httpVersion: 'auto' } };
     expect(preferencesUtil.getHttpVersion()).toBe('auto');

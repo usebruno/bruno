@@ -15,16 +15,13 @@ describe('normalizeHttpVersion', () => {
     expect(normalizeHttpVersion('2')).toBe(HttpVersionMode.Http2);
   });
 
-  it('reads unquoted YAML numbers, "2.0" and the old names', () => {
+  it('reads unquoted YAML numbers', () => {
     expect(normalizeHttpVersion(1.1)).toBe('1.1');
     expect(normalizeHttpVersion(2)).toBe('2');
-    expect(normalizeHttpVersion('2.0')).toBe('2');
-    expect(normalizeHttpVersion('http1')).toBe('1.1');
-    expect(normalizeHttpVersion('http2')).toBe('2');
   });
 
   it('returns undefined for anything that is not a version', () => {
-    for (const value of ['inherit', '', 'http3', '1', 3, null, undefined, {}]) {
+    for (const value of ['inherit', '', 'http1', 'http2', '2.0', '1', 'constructor', 'toString', 3, 2.0001, null, undefined, {}]) {
       expect(normalizeHttpVersion(value)).toBeUndefined();
     }
   });
