@@ -8,8 +8,8 @@ jest.mock('../services/request-logs', () => ({
   requestLogs: {
     read: jest.fn(),
     readSummary: jest.fn(),
-    timeline: { list: jest.fn(), clear: jest.fn() },
-    network: { list: jest.fn(), clear: jest.fn() },
+    timeline: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
+    network: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
     runner: { clear: jest.fn(), list: jest.fn(), get: jest.fn() }
   }
 }));
@@ -44,7 +44,9 @@ describe('registerSqliteIpc', () => {
       'datastore:runner_entries:list_runner_entries',
       'datastore:runner_entries:get_runner_entry',
       'datastore:timeline_entries:list_timeline_entries',
+      'datastore:timeline_entries:get_timeline_entry',
       'datastore:network_entries:list_network_entries',
+      'datastore:network_entries:get_network_entry',
       'datastore:timeline_entries:delete_item_timeline_entries',
       'datastore:network_entries:delete_all_network_entries'
     ]);
@@ -228,6 +230,41 @@ describe('registerSqliteIpc', () => {
     ['datastore:timeline_entries:list_timeline_entries', { collection_uid: 'col-1', item_uid: '' }, 'item_uid']
   ])('rejects a page of %s without a valid scope %p', (channel, scope, name) => {
     expect(() => invoke(channel, { ...scope, offset: 0, limit: 20 })).toThrow(`${name} must be a non-empty string`);
+  });
+
+  it('reads one entry of the item timeline', () => {
+    requestLogs.timeline.get.mockReset().mockReturnValue('row');
+
+    expect(invoke('datastore:timeline_entries:get_timeline_entry', { collection_uid: 'col-1', item_uid: 'item-1', request_uid: 'req-1' })).toBe('row');
+    expect(requestLogs.timeline.get).toHaveBeenCalledWith({ collectionUid: 'col-1', itemUid: 'item-1', requestUid: 'req-1' });
+  });
+
+  it.each([
+    [{ item_uid: 'item-1', request_uid: 'req-1' }, 'collection_uid'],
+    [{ collection_uid: 'col-1', request_uid: 'req-1' }, 'item_uid'],
+    [{ collection_uid: 'col-1', item_uid: 'item-1', request_uid: '' }, 'request_uid']
+  ])('rejects a timeline entry read of %p', (params, name) => {
+    requestLogs.timeline.get.mockReset();
+
+    expect(() => invoke('datastore:timeline_entries:get_timeline_entry', params)).toThrow(`${name} must be a non-empty string`);
+    expect(requestLogs.timeline.get).not.toHaveBeenCalled();
+  });
+
+  it('reads one network entry of the enabled methods', () => {
+    requestLogs.network.get.mockReset().mockReturnValue('row');
+
+    expect(invoke('datastore:network_entries:get_network_entry', { methods: ['GET'], request_uid: 'req-1' })).toBe('row');
+    expect(requestLogs.network.get).toHaveBeenCalledWith({ methods: ['GET'], requestUid: 'req-1' });
+  });
+
+  it.each([
+    [{ request_uid: 'req-1' }, 'methods must be a list of at most 32 method names'],
+    [{ methods: ['GET'] }, 'request_uid must be a non-empty string']
+  ])('rejects a network entry read of %p', (params, message) => {
+    requestLogs.network.get.mockReset();
+
+    expect(() => invoke('datastore:network_entries:get_network_entry', params)).toThrow(message);
+    expect(requestLogs.network.get).not.toHaveBeenCalled();
   });
 
   it('lists network entries with no method enabled', () => {

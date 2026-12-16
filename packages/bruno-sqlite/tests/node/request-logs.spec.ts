@@ -136,6 +136,23 @@ describe('request logs', () => {
     expect(list([])).toEqual([]);
   });
 
+  it('reads one timeline entry of the item, and nothing for another item', () => {
+    openLog('req-1');
+    addEntry('timeline', 'req-1', 5);
+
+    expect(execute('get_timeline_entry', { collection_uid: 'col-1', item_uid: 'item-1', request_uid: 'req-1' })).toMatchObject({ requestUid: 'req-1', createdAt: 5 });
+    expect(execute('get_timeline_entry', { collection_uid: 'col-1', item_uid: 'item-2', request_uid: 'req-1' })).toBeUndefined();
+  });
+
+  it('reads one network entry only when its method is enabled', () => {
+    openLog('post-1', 'http', { request_method: 'post' });
+    addEntry('network', 'post-1', 5);
+    const get = (methods: string[]) => execute('get_network_entry', { methods: JSON.stringify(methods), request_uid: 'post-1' });
+
+    expect(get(['POST'])).toMatchObject({ requestUid: 'post-1', createdAt: 5 });
+    expect(get(['GET'])).toBeUndefined();
+  });
+
   describe('runner entries', () => {
     const RUN = { workspace_uid: 'ws-1', collection_uid: 'col-1', iteration_index: 0 };
     const addRunnerEntry = (requestUid: string, entry: Record<string, unknown> = {}) =>

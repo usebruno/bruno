@@ -1,64 +1,87 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { subscribeToStore } from 'utils/request-logs';
-
-const NOT_LISTED = { rows: undefined, hasMore: false };
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { REQUEST_LOGS_CHANGED } from 'utils/request-logs';
 
 const appendPage = (rows, page) => {
   const loaded = new Set(rows.map((row) => row.requestUid));
   return [...rows, ...page.filter((row) => !loaded.has(row.requestUid))];
 };
 
-const mergeFirstPage = (rows, page) => {
-  const refreshed = new Set(page.map((row) => row.requestUid));
-  return [...page, ...rows.filter((row) => !refreshed.has(row.requestUid))];
+const placeRow = (rows, row, hasMore) => {
+  const index = rows.findIndex((current) => current.requestUid === row.requestUid);
+  if (index !== -1) return rows.map((current, position) => (position === index ? row : current));
+  const olderIndex = rows.findIndex((current) => current.createdAt < row.createdAt);
+  if (olderIndex === -1) return hasMore ? rows : [...rows, row];
+  return [...rows.slice(0, olderIndex), row, ...rows.slice(olderIndex)];
 };
 
-const usePagedEntries = ({ list, live, enabled, pageLength }) => {
-  const [listed, setListed] = useState({ list: null, generation: 0, rows: undefined, hasMore: false });
-  const generation = useRef(0);
-  const isLoadingMore = useRef(false);
+const isSameTask = (task, other) => task.type === other.type && task.requestUid === other.requestUid && task.source === other.source;
 
-  const readPage = useCallback((offset) => list({ offset, limit: pageLength }), [list, pageLength]);
+const createTaskQueue = (run) => {
+  const waiting = [];
+  let isRunning = false;
+
+  const drain = async () => {
+    isRunning = true;
+    while (waiting.length > 0) {
+      const task = waiting.shift();
+      await run(task).catch((error) => console.error('Failed to read stored entries', error));
+    }
+    isRunning = false;
+  };
+
+  return (task) => {
+    if (waiting.some((other) => isSameTask(other, task))) return;
+    waiting.push(task);
+    if (!isRunning) drain();
+  };
+};
+
+const usePagedEntries = ({ list, get, enabled, pageLength }) => {
+  const [page, setPage] = useState({ rows: undefined, hasMore: false });
+  const shown = useRef(page);
+
+  const [addTask] = useState(() => {
+    const show = (next) => {
+      shown.current = next;
+      setPage(next);
+    };
+
+    return createTaskQueue(async ({ type, source, requestUid }) => {
+      const current = shown.current;
+      switch (type) {
+        case 'list': {
+          const rows = await source.list({ offset: 0, limit: source.pageLength });
+          show({ rows, hasMore: rows.length === source.pageLength });
+          break;
+        }
+        case 'get': {
+          const row = await source.get(requestUid);
+          if (row && shown.current.rows) show({ ...shown.current, rows: placeRow(shown.current.rows, row, shown.current.hasMore) });
+          break;
+        }
+        case 'more': {
+          if (!current.hasMore) break;
+          const rows = await source.list({ offset: current.rows.length, limit: source.pageLength });
+          show({ rows: appendPage(shown.current.rows, rows), hasMore: rows.length === source.pageLength });
+          break;
+        }
+      }
+    });
+  });
+
+  const source = useMemo(() => ({ list, get, pageLength }), [list, get, pageLength]);
 
   useEffect(() => {
     if (!enabled) return;
-    const firstPage = subscribeToStore(
-      () => {
-        const startedIn = generation.current;
-        return readPage(0).then((page) => ({ page, startedIn }));
-      },
-      ({ page, startedIn }) => {
-        if (startedIn !== generation.current) return;
-        setListed((latest) => (latest.list === list && latest.generation === startedIn && latest.rows
-          ? { ...latest, rows: mergeFirstPage(latest.rows, page) }
-          : { list, generation: startedIn, rows: page, hasMore: page.length === pageLength }));
-      },
-      {
-        live,
-        shouldRead: (change) => {
-          if (!change) generation.current += 1;
-          return true;
-        }
-      }
-    );
-    return firstPage.stop;
-  }, [readPage, list, live, enabled, pageLength]);
+    addTask({ type: 'list', source });
+    return window.ipcRenderer.on(REQUEST_LOGS_CHANGED, (change) => {
+      addTask(change?.requestUid ? { type: 'get', source, requestUid: change.requestUid } : { type: 'list', source });
+    });
+  }, [enabled, source, addTask]);
 
-  const current = listed.list === list ? listed : NOT_LISTED;
+  const loadMore = useCallback(() => addTask({ type: 'more', source }), [addTask, source]);
 
-  const loadMore = useCallback(() => {
-    if (!current.hasMore || isLoadingMore.current) return;
-    isLoadingMore.current = true;
-    const startedIn = generation.current;
-    readPage(current.rows.length)
-      .then((page) => setListed((latest) => (latest.list === list && latest.generation === startedIn && startedIn === generation.current
-        ? { ...latest, rows: appendPage(latest.rows, page), hasMore: page.length === pageLength }
-        : latest)))
-      .catch((error) => console.error('Failed to read stored entries', error))
-      .finally(() => (isLoadingMore.current = false));
-  }, [current, readPage, list, pageLength]);
-
-  return { rows: current.rows, hasMore: current.hasMore, loadMore };
+  return { rows: enabled ? page.rows : undefined, hasMore: page.hasMore, loadMore };
 };
 
 export default usePagedEntries;

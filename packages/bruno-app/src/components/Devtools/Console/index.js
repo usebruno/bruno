@@ -243,7 +243,6 @@ const Console = () => {
   const { rows: storedRequests, hasMore: hasOlderStoredRequests, loadMore: loadOlderStoredRequests, clear: clearStoredRequests } = useNetworkEntries({
     methods: enabledMethods,
     pageLength: REQUEST_LOGS_PAGE_LENGTH,
-    live: true,
     enabled: activeTab === 'network'
   });
 

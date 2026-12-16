@@ -77,13 +77,18 @@ const listRunnerEntries = (params) => requestLogs.runner.list({ ...requireRun(pa
 
 const readRunnerEntry = (params) => requestLogs.runner.get({ ...requireRun(params), requestUid: requireUid(params?.request_uid, 'request_uid') });
 
-const listTimelineEntries = (params) => {
-  const collectionUid = requireUid(params?.collection_uid, 'collection_uid');
-  const itemUid = requireUid(params?.item_uid, 'item_uid');
-  return requestLogs.timeline.list({ collectionUid, itemUid, ...requirePage(params) });
-};
+const requireItem = (params) => ({
+  collectionUid: requireUid(params?.collection_uid, 'collection_uid'),
+  itemUid: requireUid(params?.item_uid, 'item_uid')
+});
+
+const listTimelineEntries = (params) => requestLogs.timeline.list({ ...requireItem(params), ...requirePage(params) });
+
+const readTimelineEntry = (params) => requestLogs.timeline.get({ ...requireItem(params), requestUid: requireUid(params?.request_uid, 'request_uid') });
 
 const listNetworkEntries = (params) => requestLogs.network.list({ methods: requireMethods(params?.methods), ...requirePage(params) });
+
+const readNetworkEntry = (params) => requestLogs.network.get({ methods: requireMethods(params?.methods), requestUid: requireUid(params?.request_uid, 'request_uid') });
 
 const clearAndNotify = async (mainWindow, clearEntries) => {
   await clearEntries();
@@ -91,8 +96,7 @@ const clearAndNotify = async (mainWindow, clearEntries) => {
 };
 
 const clearItemTimelineEntries = (mainWindow, params) => {
-  const collectionUid = requireUid(params?.collection_uid, 'collection_uid');
-  const itemUid = requireUid(params?.item_uid, 'item_uid');
+  const { collectionUid, itemUid } = requireItem(params);
   return clearAndNotify(mainWindow, () => requestLogs.timeline.clear(collectionUid, itemUid));
 };
 
@@ -113,7 +117,9 @@ const registerSqliteIpc = (mainWindow) => {
   ipcMain.handle('datastore:runner_entries:list_runner_entries', (_event, params) => listRunnerEntries(params));
   ipcMain.handle('datastore:runner_entries:get_runner_entry', (_event, params) => readRunnerEntry(params));
   ipcMain.handle('datastore:timeline_entries:list_timeline_entries', (_event, params) => listTimelineEntries(params));
+  ipcMain.handle('datastore:timeline_entries:get_timeline_entry', (_event, params) => readTimelineEntry(params));
   ipcMain.handle('datastore:network_entries:list_network_entries', (_event, params) => listNetworkEntries(params));
+  ipcMain.handle('datastore:network_entries:get_network_entry', (_event, params) => readNetworkEntry(params));
   ipcMain.handle('datastore:timeline_entries:delete_item_timeline_entries', (_event, params) => clearItemTimelineEntries(mainWindow, params));
   ipcMain.handle('datastore:network_entries:delete_all_network_entries', () => clearNetworkEntries(mainWindow));
 };
@@ -128,7 +134,9 @@ module.exports = {
   listRunnerEntries,
   readRunnerEntry,
   listTimelineEntries,
+  readTimelineEntry,
   listNetworkEntries,
+  readNetworkEntry,
   clearItemTimelineEntries,
   clearNetworkEntries
 };

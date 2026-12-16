@@ -4,12 +4,20 @@ export const listTimelineEntries = ({ collectionUid, itemUid }, { offset, limit 
   return window.ipcRenderer.invoke('datastore:timeline_entries:list_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid, offset, limit });
 };
 
+export const getTimelineEntry = ({ collectionUid, itemUid }, requestUid) => {
+  return window.ipcRenderer.invoke('datastore:timeline_entries:get_timeline_entry', { collection_uid: collectionUid, item_uid: itemUid, request_uid: requestUid });
+};
+
 export const clearTimelineEntries = ({ collectionUid, itemUid }) => {
   return window.ipcRenderer.invoke('datastore:timeline_entries:delete_item_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid });
 };
 
 export const listNetworkEntries = ({ methods, offset, limit }) => {
   return window.ipcRenderer.invoke('datastore:network_entries:list_network_entries', { methods, offset, limit });
+};
+
+export const getNetworkEntry = ({ methods }, requestUid) => {
+  return window.ipcRenderer.invoke('datastore:network_entries:get_network_entry', { methods, request_uid: requestUid });
 };
 
 export const clearNetworkEntries = () => {

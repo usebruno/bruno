@@ -95,8 +95,7 @@ const ResponsePane = ({ item, collection }) => {
   const { rows: storedTimeline, hasMore: hasMoreStoredTimeline, loadMore: loadMoreStoredTimeline } = useTimelineEntries({
     collectionUid: collection.uid,
     itemUid: item.uid,
-    pageLength: REQUEST_LOGS_PAGE_LENGTH,
-    live: true
+    pageLength: REQUEST_LOGS_PAGE_LENGTH
   });
   const hasTimeline = requestTimeline.length > 0 || storedTimeline?.length > 0;
 

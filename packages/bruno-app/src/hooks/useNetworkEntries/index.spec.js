@@ -8,7 +8,7 @@ describe('useNetworkEntries', () => {
 
   beforeEach(() => {
     invoke = jest.fn().mockResolvedValue([]);
-    window.ipcRenderer = { invoke };
+    window.ipcRenderer = { invoke, on: jest.fn(() => () => {}) };
   });
 
   afterEach(() => {
@@ -31,6 +31,21 @@ describe('useNetworkEntries', () => {
     rerender({ methods: ['POST'] });
 
     await waitFor(() => expect(invoke).toHaveBeenLastCalledWith('datastore:network_entries:list_network_entries', { methods: ['POST'], offset: 0, limit: 200 }));
+  });
+
+  it('reads a changed network request with the enabled methods', async () => {
+    let notify;
+    window.ipcRenderer.on = jest.fn((_channel, handler) => {
+      notify = handler;
+      return () => (notify = null);
+    });
+    const methods = ['POST'];
+    renderHook(() => useNetworkEntries({ methods, pageLength: 200 }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+
+    notify({ requestUid: 'req-1' });
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('datastore:network_entries:get_network_entry', { methods: ['POST'], request_uid: 'req-1' }));
   });
 
   it('lists nothing with no method enabled', () => {
