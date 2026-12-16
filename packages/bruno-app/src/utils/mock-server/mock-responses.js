@@ -112,26 +112,57 @@ export const syncMockResponsesFromSpec = (existingResponses = [], specResponses 
   })
 );
 
-const MAX_DEMO_ARRAY_INDEX = 1000;
+const MAX_DEMO_ARRAY_SLOTS = 1000;
+
+const toPathSegments = (jsonPath) => String(jsonPath || '')
+  .replace(/^\$\.?/, '')
+  .replace(/\[(\d+)\]/g, '.[$1]')
+  .split('.')
+  .filter(Boolean)
+  .map((segment) => {
+    const [, index] = /^\[(\d+)\]$/.exec(segment) || [];
+    return index === undefined ? { key: segment, isIndex: false } : { key: index, isIndex: true };
+  });
+
+const isArrayIndex = (segment) => segment.isIndex && /^(0|[1-9]\d*)$/.test(segment.key);
+
+const fitsInArray = (array, segment, budget) => {
+  if (!isArrayIndex(segment)) {
+    return false;
+  }
+
+  const growth = Number(segment.key) + 1 - array.length;
+  if (growth > budget.arraySlots) {
+    return false;
+  }
+
+  budget.arraySlots -= Math.max(growth, 0);
+  return true;
+};
 
 // Mirrors the main process rule matcher's path semantics: `$.a[0].b` walks
 // dot-separated object keys and [n] array indexes.
-const setJsonPathValue = (target, jsonPath, value) => {
-  const segments = String(jsonPath || '').replace(/^\$\.?/, '').replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
-
-  if (!segments.length || segments.some((segment) => /^\d+$/.test(segment) && Number(segment) > MAX_DEMO_ARRAY_INDEX)) {
-    return;
-  }
+const setJsonPathValue = (target, jsonPath, value, budget) => {
+  const segments = toPathSegments(jsonPath);
 
   let current = target;
-  segments.slice(0, -1).forEach((segment, index) => {
-    if (typeof current[segment] !== 'object' || current[segment] === null) {
-      current[segment] = /^\d+$/.test(segments[index + 1]) ? [] : {};
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (Array.isArray(current) && !fitsInArray(current, segment, budget)) {
+      return;
     }
-    current = current[segment];
-  });
 
-  current[segments[segments.length - 1]] = value;
+    if (index === segments.length - 1) {
+      current[segment.key] = value;
+      return;
+    }
+
+    if (typeof current[segment.key] !== 'object' || current[segment.key] === null) {
+      const next = segments[index + 1];
+      current[segment.key] = isArrayIndex(next) && Number(next.key) < budget.arraySlots ? [] : {};
+    }
+    current = current[segment.key];
+  }
 };
 
 // Expand common tokens into a literal the matcher will accept.
@@ -320,7 +351,8 @@ export const buildDemoRequestFromRules = (request, rules) => {
   let body = null;
   if (bodyConditions.length) {
     const bodyObject = {};
-    bodyConditions.forEach((condition) => setJsonPathValue(bodyObject, condition.key, demoBodyValue(condition)));
+    const budget = { arraySlots: MAX_DEMO_ARRAY_SLOTS };
+    bodyConditions.forEach((condition) => setJsonPathValue(bodyObject, condition.key, demoBodyValue(condition), budget));
     body = { mode: 'json', content: JSON.stringify(bodyObject, null, 2) };
     if (body?.mode === 'json' && body?.content) {
       body.json = JSON.parse(body.content);
