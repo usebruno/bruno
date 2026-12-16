@@ -5,7 +5,8 @@ const mockResponseRoutes = require('./mock-response-routes');
 const mockSpecRoutes = require('./mock-spec-routes');
 const mockExampleGenerator = require('./mock-example-generator');
 const { getRunState, isProcessAlive, listRunStates, removeRunState, toCanonicalPath } = require('./mock-run-state');
-const { ALL_INTERFACES_HOSTS, DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, REDACTED_VALUE } = require('./constants');
+const { ALL_INTERFACES_HOSTS, DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4 } = require('./constants');
+const { REDACTED_VALUE, isSensitiveName } = require('./utils');
 
 module.exports = {
   mockServer,
@@ -22,5 +23,6 @@ module.exports = {
   ALL_INTERFACES_HOSTS,
   DEFAULT_MOCK_SERVER_PORT,
   LOCALHOST_IPV4,
-  REDACTED_VALUE
+  REDACTED_VALUE,
+  isSensitiveName
 };

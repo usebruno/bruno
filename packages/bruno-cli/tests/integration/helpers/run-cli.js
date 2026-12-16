@@ -5,15 +5,30 @@ const CLI_BIN = path.resolve(__dirname, '..', '..', '..', 'bin', 'bru.js');
 
 // spawnSync blocks jest's event loop, starving any in-process HTTP server → ECONNREFUSED.
 // Use async spawn so the server stays responsive.
-const runCli = (args, cwd, env = {}) =>
+const runCli = (args, cwd, env = {}, { timeoutMs } = {}) =>
   new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [CLI_BIN, ...args], { cwd, env: { ...process.env, ...env } });
     let stdout = '';
     let stderr = '';
+    let timedOut = false;
+    const timer = timeoutMs ? setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, timeoutMs) : null;
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
-    child.on('error', reject);
-    child.on('close', (code) => resolve({ code, stdout, stderr }));
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (timedOut) {
+        reject(new Error(`bru ${args.join(' ')} did not exit within ${timeoutMs} ms and was stopped:\n${stdout}${stderr}`));
+        return;
+      }
+      resolve({ code, stdout, stderr });
+    });
   });
 
 /**

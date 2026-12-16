@@ -500,6 +500,7 @@ module.exports = {
   getMockServerUid,
   invalidateMockServerFile,
   listMockResponses,
+  listMockServerFilePaths,
   listMockServers,
   removeMockServerFileFromCache,
   resolveMockServerPathname,

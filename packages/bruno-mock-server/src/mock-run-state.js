@@ -4,6 +4,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { PORT_PROBE, isValidPort, probePort } = require('./port-probe');
 
+const MAX_CLAIM_ATTEMPTS = 3;
+
 const getHomeDir = () => (process.platform === 'linux' && process.env.SNAP_REAL_HOME) || os.homedir();
 
 const getRunStateDir = () => path.join(getHomeDir(), '.bruno', 'mock-servers');
@@ -62,28 +64,26 @@ const removeRunStateFile = (filePath) => {
   }
 };
 
-const isRunStateLive = async (state) => (
-  Number.isInteger(state.pid)
+const isValidRunState = (state) => (
+  Boolean(state)
+  && typeof state === 'object'
+  && Number.isInteger(state.pid)
   && state.pid > 0
   && isValidPort(state.port)
+  && typeof state.host === 'string'
+  && typeof state.name === 'string'
+  && typeof state.mockFile === 'string'
+  && typeof state.mockFileKey === 'string'
+  && typeof state.startedBy === 'string'
+  && typeof state.startedAt === 'string'
+  && (state.workspaceKey === null || typeof state.workspaceKey === 'string')
+);
+
+const isRunStateLive = async (state) => (
+  isValidRunState(state)
   && isProcessAlive(state.pid)
   && (await probePort(state.host, state.port)) !== PORT_PROBE.CLOSED
 );
-
-const writeRunState = ({ mockFile, workspacePath, ...fields }) => {
-  const filePath = getRunStatePath(mockFile);
-  const tempPath = `${filePath}.${process.pid}.tmp`;
-
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(tempPath, JSON.stringify({
-    mockFile: path.resolve(mockFile),
-    mockFileKey: toCanonicalPath(mockFile),
-    workspaceKey: workspacePath ? toCanonicalPath(workspacePath) : null,
-    ...fields,
-    startedAt: new Date().toISOString()
-  }, null, 2));
-  fs.renameSync(tempPath, filePath);
-};
 
 const removeRunState = (mockFile, pid = process.pid) => {
   const filePath = getRunStatePath(mockFile);
@@ -107,6 +107,44 @@ const readLiveRunState = async (filePath) => {
 
   removeStaleRunStateFile(filePath, state);
   return null;
+};
+
+const claimRunState = async ({ mockFile, workspacePath, ...fields }) => {
+  const filePath = getRunStatePath(mockFile);
+  const tempPath = `${filePath}.${process.pid}.tmp`;
+
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(tempPath, JSON.stringify({
+    mockFile: path.resolve(mockFile),
+    mockFileKey: toCanonicalPath(mockFile),
+    workspaceKey: workspacePath ? toCanonicalPath(workspacePath) : null,
+    ...fields,
+    startedAt: new Date().toISOString()
+  }, null, 2));
+
+  try {
+    for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
+      try {
+        fs.linkSync(tempPath, filePath);
+        return null;
+      } catch (error) {
+        if (error.code !== 'EEXIST') {
+          throw error;
+        }
+      }
+
+      const holder = await readLiveRunState(filePath);
+      if (holder && holder.pid !== process.pid) {
+        return holder;
+      }
+      if (holder) {
+        removeRunStateFile(filePath);
+      }
+    }
+    throw new Error(`another process kept replacing ${filePath}`);
+  } finally {
+    fs.rmSync(tempPath, { force: true });
+  }
 };
 
 const getRunState = async (mockFile) => {
@@ -135,11 +173,11 @@ const listRunStates = async () => {
 };
 
 module.exports = {
+  claimRunState,
   describeRunLocation,
   getRunState,
   isProcessAlive,
   listRunStates,
   removeRunState,
-  toCanonicalPath,
-  writeRunState
+  toCanonicalPath
 };

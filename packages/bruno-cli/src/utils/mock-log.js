@@ -1,5 +1,4 @@
-const { isSensitiveName } = require('@usebruno/common').utils;
-const { REDACTED_VALUE } = require('@usebruno/mock-server');
+const { REDACTED_VALUE, isSensitiveName } = require('@usebruno/mock-server');
 const chalk = require('chalk');
 const { formatMethod, formatStatusCode } = require('./mock');
 

@@ -8,8 +8,8 @@ const { DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, MAX_LOGGED_BODY_BYTES } = requ
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
 const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
-const { PORT_PROBE, probePort } = require('./port-probe');
-const { describeRunLocation, getRunState, listRunStates, removeRunState, writeRunState } = require('./mock-run-state');
+const { PORT_PROBE, isValidPort, probePort } = require('./port-probe');
+const { claimRunState, describeRunLocation, listRunStates, removeRunState } = require('./mock-run-state');
 
 const MAX_LOG_ENTRIES = 500;
 const LOG_FLUSH_MS = 300;
@@ -97,7 +97,7 @@ const findMockServerUidOnPort = (port, mockServerUid = null) => {
 // process already holds *:port (e.g. OrbStack), so a bind check falsely reports free.
 const isPortAvailable = async (port, host) => {
   const result = await probePort(host, port);
-  return result === PORT_PROBE.CLOSED || result === PORT_PROBE.FAILED;
+  return result !== PORT_PROBE.LISTENING;
 };
 
 const describeOtherProgramConflict = (port) => `Port ${port} is already in use by another program.`;
@@ -132,7 +132,7 @@ const describeSystemPortConflict = async (port, mockServerUid) => {
 const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPorts = [], host = LOCALHOST_IPV4 } = {}) => {
   const normalizedPort = Number(port);
 
-  if (!normalizedPort || normalizedPort < 1 || normalizedPort > 65535) {
+  if (!isValidPort(normalizedPort)) {
     return { available: false, reason: 'invalid', message: 'Port must be between 1 and 65535.' };
   }
 
@@ -174,10 +174,6 @@ const assertIsolatedPortAvailable = async (requestedPort, mockServerUid, host) =
 
   return port;
 };
-
-const resolveIsolatedPort = async (requestedPort, mockServerUid, host) => (
-  assertIsolatedPortAvailable(requestedPort, mockServerUid, host)
-);
 
 const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUsedPorts = [], host = LOCALHOST_IPV4 } = {}) => {
   const used = getUsedPorts();
@@ -645,13 +641,19 @@ const findMockFile = (workspacePath, mockServerUid) => {
   }
 };
 
-const assertNotRunningElsewhere = async (mockFile, serverName) => {
-  const running = await getRunState(mockFile);
-  if (running && running.pid !== process.pid) {
-    const error = new Error(describeAlreadyRunning({ ...running, name: running.name || serverName }));
-    error.code = 'ALREADY_RUNNING';
-    throw error;
+const claimRunningMockServer = async (fields) => {
+  try {
+    return await claimRunState(fields);
+  } catch (error) {
+    console.warn(`[MockServer] Could not record the running mock server: ${error.message}`);
+    return null;
   }
+};
+
+const createAlreadyRunningError = (holder) => {
+  const error = new Error(describeAlreadyRunning(holder));
+  error.code = 'ALREADY_RUNNING';
+  return error;
 };
 
 const start = async ({
@@ -683,9 +685,6 @@ const start = async ({
   }
 
   const runStateFile = startedBy ? findMockFile(workspacePath, mockServerUid) : null;
-  if (runStateFile) {
-    await assertNotRunningElsewhere(runStateFile, serverName || collectionName);
-  }
 
   const routeMap = buildRouteMapFromMockResponses({
     mockServerUid,
@@ -695,7 +694,7 @@ const start = async ({
   });
 
   let resolvedPort = Number(port) || DEFAULT_MOCK_SERVER_PORT;
-  resolvedPort = await resolveIsolatedPort(resolvedPort, mockServerUid, host);
+  resolvedPort = await assertIsolatedPortAvailable(resolvedPort, mockServerUid, host);
 
   const app = express();
   applyMockMiddleware(app);
@@ -706,6 +705,23 @@ const start = async ({
     await closeHttpServer(httpServer);
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
   }
+
+  if (runStateFile) {
+    const holder = await claimRunningMockServer({
+      mockFile: runStateFile,
+      workspacePath,
+      name: serverName || collectionName,
+      pid: process.pid,
+      port: resolvedPort,
+      host,
+      startedBy
+    });
+    if (holder) {
+      await closeHttpServer(httpServer);
+      throw createAlreadyRunningError(holder);
+    }
+  }
+
   isolatedServers.set(mockServerUid, { httpServer, port: resolvedPort });
 
   const baseUrl = `http://localhost:${resolvedPort}`;
@@ -729,22 +745,6 @@ const start = async ({
   };
   setCollectionRouteMap(collectionState, routeMap);
   collections.set(mockServerUid, collectionState);
-
-  if (runStateFile) {
-    try {
-      writeRunState({
-        mockFile: runStateFile,
-        workspacePath,
-        name: serverName || collectionName,
-        pid: process.pid,
-        port: resolvedPort,
-        host,
-        startedBy
-      });
-    } catch (error) {
-      console.warn(`[MockServer] Could not record the running mock server: ${error.message}`);
-    }
-  }
 
   const routeCount = routeMap.size;
   const exampleCount = countRouteResponses(routeMap);

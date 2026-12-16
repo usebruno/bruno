@@ -154,7 +154,7 @@ Mock Server Exit Codes:
 | ---- | ----------------------------------------------- |
 | 0    | Success, or stopped with Ctrl+C or SIGTERM      |
 | 5    | A mock file path was not found                  |
-| 10   | The mock file could not be parsed               |
+| 10   | The mock file could not be parsed, or is not in a workspace's mocks folder |
 | 11   | No workspace found                              |
 | 17   | The configured port is in use, or the mock is already running |
 | 18   | No mock server with that name                   |

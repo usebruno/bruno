@@ -16,6 +16,7 @@ const {
   formatRouteTable,
   getRouteTable,
   parseDelayOption,
+  parseHostOption,
   parsePortOption,
   resolveMock
 } = require('../../utils/mock');
@@ -27,6 +28,7 @@ const desc = 'Start a mock server and log the requests it receives';
 const REQUEST_LOG_CHANNEL = 'main:mock-server-request-log-batch';
 const WATCH_DEBOUNCE_MS = 150;
 const STDOUT_FLUSH_TIMEOUT_MS = 2000;
+const MAX_PENDING_OUTPUT_BYTES = 1024 * 1024;
 
 const builder = (yargs) => {
   return yargs
@@ -36,7 +38,7 @@ const builder = (yargs) => {
     })
     .option('port', {
       type: 'string',
-      description: 'Port to listen on, or "auto" for the first free port (defaults to the port in the mock file)'
+      description: 'Port to listen on, or "auto" for the first free port (defaults to the port in the mock file, else 4000 or the next free port)'
     })
     .option('delay', {
       type: 'number',
@@ -70,20 +72,33 @@ const builder = (yargs) => {
     .example('$0 mock run orders-api --verbose', 'Also log request headers, query and body');
 };
 
+const MAX_AUTOMATIC_PORT_ATTEMPTS = 20;
+
 const resolvePort = async (portOption, configuredPort, host) => {
   if (portOption === 'auto') {
-    return mockServer.suggestPort(configuredPort || DEFAULT_MOCK_SERVER_PORT, { host });
+    return { port: await mockServer.suggestPort(configuredPort || DEFAULT_MOCK_SERVER_PORT, { host }), automatic: true };
   }
 
   if (portOption || configuredPort) {
-    return portOption || configuredPort;
+    return { port: portOption || configuredPort, automatic: false };
   }
 
-  const port = await mockServer.suggestPort(DEFAULT_MOCK_SERVER_PORT, { host });
-  if (port !== DEFAULT_MOCK_SERVER_PORT) {
-    console.warn(chalk.yellow(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));
+  return { port: await mockServer.suggestPort(DEFAULT_MOCK_SERVER_PORT, { host }), automatic: true };
+};
+
+const startOnPort = async (options, { port, automatic }) => {
+  let candidate = port;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await mockServer.start({ ...options, port: candidate });
+      return candidate;
+    } catch (error) {
+      if (!automatic || error.code !== 'PORT_IN_USE' || attempt >= MAX_AUTOMATIC_PORT_ATTEMPTS) {
+        throw error;
+      }
+      candidate = await mockServer.suggestPort(candidate + 1, { host: options.host });
+    }
   }
-  return port;
 };
 
 const printRouteTable = (routes) => {
@@ -142,6 +157,21 @@ const flushStdout = () => new Promise((resolve) => {
   process.stdout.write('', () => resolve());
 });
 
+const createLogWriter = () => {
+  let droppedLines = 0;
+
+  return (lines) => {
+    if (process.stdout.writableLength > MAX_PENDING_OUTPUT_BYTES) {
+      droppedLines += lines.length;
+      return;
+    }
+
+    const dropped = droppedLines ? [chalk.yellow(`${droppedLines} request log lines were dropped because the output was not being read`)] : [];
+    droppedLines = 0;
+    process.stdout.write(`${[...dropped, ...lines].join('\n')}\n`);
+  };
+};
+
 const stopOnSignal = (mockServerUid, watcher) => {
   let stopping = false;
 
@@ -164,14 +194,18 @@ const stopOnSignal = (mockServerUid, watcher) => {
 
 const handler = async (argv) => {
   let mock;
-  let port;
+  let host;
+  let portChoice;
+  let usesDefaultPort;
   let globalDelay;
 
   try {
     const portOption = parsePortOption(argv.port);
     const delayOption = parseDelayOption(argv.delay);
+    host = parseHostOption(argv.host);
     mock = resolveMock(argv.mock, argv.workspacePath);
-    port = await resolvePort(portOption, mock.configuredPort, argv.host);
+    portChoice = await resolvePort(portOption, mock.configuredPort, host);
+    usesDefaultPort = !portOption && !mock.configuredPort;
     globalDelay = delayOption ?? mock.instance.globalDelay;
   } catch (error) {
     exitWithError(error);
@@ -179,10 +213,10 @@ const handler = async (argv) => {
 
   const { instance, workspacePath } = mock;
 
+  const writeLog = createLogWriter();
   mockServer.setEmitter((channel, data) => {
     if (channel === REQUEST_LOG_CHANNEL) {
-      const lines = data.entries.map((entry) => formatLogEntry(entry, { verbose: argv.verbose }));
-      process.stdout.write(`${lines.join('\n')}\n`);
+      writeLog(data.entries.map((entry) => formatLogEntry(entry, { verbose: argv.verbose })));
     }
   });
 
@@ -192,21 +226,21 @@ const handler = async (argv) => {
     }
   });
 
+  let port;
   try {
-    await mockServer.start({
+    port = await startOnPort({
       mockServerUid: instance.uid,
       serverName: instance.name,
       sourceType: instance.sourceType,
       collectionPath: instance.collectionPathname,
       specPath: instance.specPath,
       workspacePath,
-      port,
-      host: argv.host,
+      host,
       globalDelay,
       logRequestDetails: argv.verbose,
       retainLog: false,
       startedBy: 'cli'
-    });
+    }, portChoice);
   } catch (error) {
     const isInUse = error.code === 'PORT_IN_USE' || error.code === 'ALREADY_RUNNING';
     const exitCode = isInUse ? EXIT_STATUS.ERROR_PORT_IN_USE : EXIT_STATUS.ERROR_GENERIC;
@@ -216,9 +250,12 @@ const handler = async (argv) => {
   const watcher = argv.watch ? watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath }) : null;
   stopOnSignal(instance.uid, watcher);
 
-  console.log(`${chalk.green(`Mock server "${instance.name}" running at`)} ${chalk.cyan(formatMockUrl(argv.host, port))}`);
-  if (ALL_INTERFACES_HOSTS.includes(argv.host)) {
-    console.log(chalk.dim(`Listening on all interfaces (${argv.host})`));
+  if (usesDefaultPort && port !== DEFAULT_MOCK_SERVER_PORT) {
+    console.warn(chalk.yellow(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));
+  }
+  console.log(`${chalk.green(`Mock server "${instance.name}" running at`)} ${chalk.cyan(formatMockUrl(host, port))}`);
+  if (ALL_INTERFACES_HOSTS.includes(host)) {
+    console.log(chalk.dim(`Listening on all interfaces (${host})`));
   }
   if (globalDelay) {
     console.log(chalk.dim(`Responses delayed by ${globalDelay} ms`));

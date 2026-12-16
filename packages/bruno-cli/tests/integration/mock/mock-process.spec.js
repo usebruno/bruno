@@ -3,10 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
-const { runCli } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
-const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, holdPort, homeEnv, releasePort, startMock, waitFor } = require('./mock-helpers');
+const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, holdPort, homeEnv, releasePort, runMockCli, startMock, waitFor } = require('./mock-helpers');
 
 describe('bru mock status and bru mock stop', () => {
   let workspaceDir;
@@ -14,7 +13,7 @@ describe('bru mock status and bru mock stop', () => {
   let env;
   let runningMocks;
 
-  const cli = (args, cwd = workspaceDir) => runCli(args, cwd, env);
+  const cli = (args, cwd = workspaceDir) => runMockCli(args, cwd, env);
   const cliJson = async (args, cwd = workspaceDir) => {
     const result = await cli([...args, '--json'], cwd);
     return { code: result.code, body: JSON.parse(result.stdout), stderr: result.stderr };
@@ -123,7 +122,9 @@ describe('bru mock status and bru mock stop', () => {
   it('does not stop a mock running in the Bruno app, including with --all', async () => {
     const appPort = await getFreePort();
     const appListener = await holdPort(appPort);
-    writeRunRecord('no-port', { pid: process.pid, port: appPort, startedBy: 'app' });
+    const appProcess = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+    const appExited = new Promise((resolve) => appProcess.on('close', resolve));
+    writeRunRecord('no-port', { pid: appProcess.pid, port: appPort, startedBy: 'app' });
 
     try {
       const single = await cli(['mock', 'stop', 'no-port']);
@@ -140,7 +141,10 @@ describe('bru mock status and bru mock stop', () => {
       await cliMock.exited;
 
       expect((await cliJson(['mock', 'status'])).body).toEqual([expect.objectContaining({ name: 'no-port', startedBy: 'app' })]);
+      expect(appProcess.exitCode).toBeNull();
     } finally {
+      appProcess.kill('SIGKILL');
+      await appExited;
       await releasePort(appListener);
     }
   }, TEST_TIMEOUT);
@@ -196,7 +200,7 @@ describe('bru mock status and bru mock stop', () => {
         started.push(await startMock(['orders-api', '--port', String(await getFreePort())], dir, homeOnlyEnv));
       }
 
-      const status = await runCli(['mock', 'status'], baseDir, homeOnlyEnv);
+      const status = await runMockCli(['mock', 'status'], baseDir, homeOnlyEnv);
       const output = stripAnsi(status.stdout);
       expect(output).toContain(path.join('~', 'workspace', 'mocks', 'orders-api.yml'));
       expect(output).toContain(path.join(siblingOfHome, 'mocks', 'orders-api.yml'));
@@ -239,6 +243,43 @@ describe('bru mock status and bru mock stop', () => {
     const result = await cli(['mock', 'stop', 'orders-api', '--timeout', timeout]);
     expect(result.code).toBe(255);
     expect(stripAnsi(result.stderr)).toContain('Invalid timeout. Use a number of seconds greater than 0.');
+  }, TEST_TIMEOUT);
+
+  it.each([
+    ['host', 5],
+    ['name', 5],
+    ['mockFile', null],
+    ['startedBy', 1]
+  ])('skips a record whose %s is %p instead of failing every command', async (field, value) => {
+    const port = await getFreePort();
+    const listener = await holdPort(port);
+    writeRunRecord('orders-api', { pid: process.pid, port, startedBy: 'cli', [field]: value });
+
+    try {
+      const status = await cliJson(['mock', 'status']);
+      expect(status.code).toBe(0);
+      expect(status.body).toEqual([]);
+      expect((await cliJson(['mock', 'stop', '--all'])).code).toBe(0);
+      expect(fs.readdirSync(runStateDir())).toHaveLength(0);
+    } finally {
+      await releasePort(listener);
+    }
+  }, TEST_TIMEOUT);
+
+  it('runs only one of two starts of the same mock made at the same moment', async () => {
+    const results = await Promise.allSettled([
+      start(['orders-api', '--port', String(await getFreePort())]),
+      start(['orders-api', '--port', String(await getFreePort())])
+    ]);
+
+    const started = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+    const refused = results.filter((result) => result.status === 'rejected').map((result) => result.reason.message);
+    expect(started).toHaveLength(1);
+    expect(refused).toEqual([expect.stringContaining('exited with 17')]);
+    expect(refused[0]).toContain('Mock server "orders-api" is already running');
+
+    const status = await cliJson(['mock', 'status']);
+    expect(status.body).toEqual([expect.objectContaining({ name: 'orders-api', pid: started[0].child.pid })]);
   }, TEST_TIMEOUT);
 
   it.each([undefined, null, 70000, 'abc', 3.5])('discards a record whose port is %p', async (port) => {

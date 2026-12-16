@@ -3,7 +3,7 @@ const os = require('os');
 const net = require('net');
 const path = require('path');
 const { EventEmitter } = require('events');
-const { listRunStates, writeRunState } = require('../src/mock-run-state');
+const { claimRunState, listRunStates } = require('../src/mock-run-state');
 
 const refusedSocket = () => {
   const socket = new EventEmitter();
@@ -21,12 +21,23 @@ describe('stale run record cleanup', () => {
   const recordPath = () => path.join(recordsDir(), fs.readdirSync(recordsDir())[0]);
   const readRecord = () => JSON.parse(fs.readFileSync(recordPath(), 'utf8'));
 
-  beforeEach(() => {
+  const record = (fields = {}) => ({
+    mockFile: path.join(homeDir, 'mocks', 'orders.yml'),
+    workspacePath: homeDir,
+    name: 'orders',
+    pid: process.pid,
+    port: 1,
+    host: '127.0.0.1',
+    startedBy: 'cli',
+    ...fields
+  });
+
+  beforeEach(async () => {
     homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-run-state-'));
     savedSnapRealHome = process.env.SNAP_REAL_HOME;
     delete process.env.SNAP_REAL_HOME;
     jest.spyOn(os, 'homedir').mockReturnValue(homeDir);
-    writeRunState({ mockFile: path.join(homeDir, 'mocks', 'orders.yml'), workspacePath: homeDir, name: 'orders', pid: process.pid, port: 1, host: '127.0.0.1', startedBy: 'cli' });
+    expect(await claimRunState(record())).toBeNull();
   });
 
   afterEach(() => {
@@ -58,5 +69,28 @@ describe('stale run record cleanup', () => {
     await listRunStates();
 
     expect(readRecord()).toEqual(replacement);
+  });
+
+  it('refuses a claim while another live process holds the record, and leaves that record in place', async () => {
+    const listener = net.createServer();
+    await new Promise((resolve) => listener.listen(0, '127.0.0.1', resolve));
+    const { port } = listener.address();
+    fs.writeFileSync(recordPath(), JSON.stringify({ ...readRecord(), pid: process.ppid, port }));
+
+    try {
+      const holder = await claimRunState(record({ port: 2 }));
+      expect(holder).toEqual(expect.objectContaining({ pid: process.ppid, port }));
+      expect(readRecord()).toEqual(expect.objectContaining({ pid: process.ppid, port }));
+      expect(fs.readdirSync(recordsDir())).toHaveLength(1);
+    } finally {
+      await new Promise((resolve) => listener.close(resolve));
+    }
+  });
+
+  it('takes over a stale record', async () => {
+    jest.spyOn(net, 'connect').mockImplementation(refusedSocket);
+
+    expect(await claimRunState(record({ port: 2 }))).toBeNull();
+    expect(readRecord()).toEqual(expect.objectContaining({ port: 2 }));
   });
 });

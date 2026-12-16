@@ -2,6 +2,7 @@ const net = require('net');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const { EventEmitter } = require('events');
 const {
   checkPortAvailable,
   suggestPort,
@@ -18,6 +19,15 @@ const listen = (host) => new Promise((resolve, reject) => {
 describe('mock-server port availability', () => {
   let server;
   let workspacePath;
+  let homeDir;
+  let savedSnapRealHome;
+
+  beforeEach(() => {
+    homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-mock-port-home-'));
+    savedSnapRealHome = process.env.SNAP_REAL_HOME;
+    delete process.env.SNAP_REAL_HOME;
+    jest.spyOn(os, 'homedir').mockReturnValue(homeDir);
+  });
 
   afterEach(async () => {
     if (server) {
@@ -33,6 +43,11 @@ describe('mock-server port availability', () => {
       fs.rmSync(workspacePath, { recursive: true, force: true });
       workspacePath = null;
     }
+    jest.restoreAllMocks();
+    if (savedSnapRealHome !== undefined) {
+      process.env.SNAP_REAL_HOME = savedSnapRealHome;
+    }
+    fs.rmSync(homeDir, { recursive: true, force: true });
   });
 
   it('treats a wildcard listener as unavailable', async () => {
@@ -45,6 +60,33 @@ describe('mock-server port availability', () => {
       available: false,
       reason: 'system',
       message: `Port ${port} is already in use by another program.`
+    });
+  });
+
+  it('treats a port whose probe times out as available, so the real listen error is reported', async () => {
+    jest.spyOn(net, 'connect').mockImplementation(() => {
+      const socket = new EventEmitter();
+      socket.destroy = () => {};
+      socket.setTimeout = () => setImmediate(() => socket.emit('timeout'));
+      return socket;
+    });
+
+    expect(await checkPortAvailable(4321, { host: '10.255.255.1' })).toEqual({ available: true, reason: null });
+  });
+
+  it.each([0, 70000, 4000.5, 'abc'])('rejects port %p as invalid', async (port) => {
+    expect(await checkPortAvailable(port)).toEqual({
+      available: false,
+      reason: 'invalid',
+      message: 'Port must be between 1 and 65535.'
+    });
+  });
+
+  it('reports a port another mock file is set to use', async () => {
+    expect(await checkPortAvailable(4321, { additionalUsedPorts: [4321] })).toEqual({
+      available: false,
+      reason: 'bruno-config',
+      message: 'Port 4321 is already used by another mock server.'
     });
   });
 

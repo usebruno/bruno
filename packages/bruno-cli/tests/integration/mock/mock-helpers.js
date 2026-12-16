@@ -7,6 +7,7 @@ const { stripAnsi } = require('../helpers/strip-ansi');
 
 const TEST_TIMEOUT = 60000;
 const STARTUP_TIMEOUT = 20000;
+const CLI_EXIT_TIMEOUT = 20000;
 const FIXTURE_DIR = path.join(__dirname, 'fixtures', 'workspace');
 const RUNNING_AT_PATTERN = /running at (http:\/\/\S+:(\d+))/;
 const STARTUP_DONE_LINE = 'Press Ctrl+C to stop';
@@ -20,9 +21,9 @@ const getFreePort = () => new Promise((resolve, reject) => {
   });
 });
 
-const holdPort = (port) => new Promise((resolve) => {
+const holdPort = (port) => new Promise((resolve, reject) => {
   const server = net.createServer();
-  server.once('error', () => resolve(null));
+  server.once('error', (error) => (error.code === 'EADDRINUSE' ? resolve(null) : reject(error)));
   server.listen(port, '127.0.0.1', () => resolve(server));
 });
 
@@ -39,9 +40,9 @@ const waitFor = async (predicate, timeoutMs = STARTUP_TIMEOUT) => {
   throw new Error('Timed out waiting for condition');
 };
 
-const homeEnv = (homeDir) => ({ HOME: homeDir, USERPROFILE: homeDir });
+const homeEnv = (homeDir) => ({ HOME: homeDir, USERPROFILE: homeDir, SNAP_REAL_HOME: homeDir });
 
-const runMockCli = (args, cwd) => runCli(args, cwd, homeEnv(path.join(cwd, '.home')));
+const runMockCli = (args, cwd, env = homeEnv(path.join(cwd, '.home'))) => runCli(args, cwd, env, { timeoutMs: CLI_EXIT_TIMEOUT });
 
 const startMock = (args, cwd, env = homeEnv(path.join(cwd, '.home'))) => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, [CLI_BIN, 'mock', 'run', ...args], { cwd, env: { ...process.env, ...env } });

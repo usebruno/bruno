@@ -268,7 +268,6 @@ export const setMockServerPort = async (page: Page, serverName: string, port: nu
   });
 };
 
-// Type a port into the open create-mock-server modal and leave the field, which runs the port check.
 export const enterCreateModalPort = async (page: Page, port: number) => {
   await test.step(`Enter port ${port} in the create mock server modal`, async () => {
     const ms = buildMockServerLocators(page);

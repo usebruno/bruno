@@ -1,5 +1,6 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
+const net = require('net');
 const path = require('path');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
@@ -84,6 +85,33 @@ describe('bru mock', () => {
       } finally {
         await releasePort(blocker);
       }
+    }, TEST_TIMEOUT);
+
+    it('moves to the next port with --port auto when the bind fails although the port looked free', async () => {
+      const ipv6Holder = net.createServer();
+      const held = await new Promise((resolve) => {
+        ipv6Holder.once('error', () => resolve(false));
+        ipv6Holder.listen({ port: 0, host: '::', ipv6Only: true }, () => resolve(true));
+      });
+      if (!held) {
+        return;
+      }
+      const { port } = ipv6Holder.address();
+      setMockFilePort(workspaceDir, port);
+
+      try {
+        runningMock = await startMock(['orders-api', '--port', 'auto', '--host', '::'], workspaceDir);
+        expect(runningMock.port).toBeGreaterThan(port);
+        expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
+      } finally {
+        await new Promise((resolve) => ipv6Holder.close(resolve));
+      }
+    }, TEST_TIMEOUT);
+
+    it.each(['', '   '])('rejects --host %p instead of listening on every interface', async (host) => {
+      const result = await runMockCli(['mock', 'run', 'orders-api', '--host', host], workspaceDir);
+      expect(result.code).toBe(255);
+      expect(stripAnsi(result.stderr)).toContain('Invalid host.');
     }, TEST_TIMEOUT);
 
     it('picks the next free port with --port auto when the configured port is busy', async () => {
@@ -182,6 +210,20 @@ describe('bru mock', () => {
       const byPath = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api-copy.yml'), '--json'], workspaceDir);
       expect(byPath.code).toBe(0);
       expect(JSON.parse(byPath.stdout)).toMatchObject({ name: 'orders-api', file: expect.stringContaining('orders-api-copy.yml') });
+    }, TEST_TIMEOUT);
+
+    it('finds a mock whose name contains a slash by its name, and still reports a missing file path', async () => {
+      const mocksDir = path.join(workspaceDir, 'mocks');
+      const content = fs.readFileSync(path.join(mocksDir, 'orders-api.yml'), 'utf8').replace('name: orders-api', 'name: v1/orders');
+      fs.writeFileSync(path.join(mocksDir, 'v1-orders.yml'), content);
+
+      const byName = await runMockCli(['mock', 'get', 'v1/orders', '--json'], workspaceDir);
+      expect(byName.code).toBe(0);
+      expect(JSON.parse(byName.stdout)).toMatchObject({ name: 'v1/orders', file: expect.stringContaining('v1-orders.yml') });
+
+      const missingFile = await runMockCli(['mock', 'get', path.join('mocks', 'missing.yml')], workspaceDir);
+      expect(missingFile.code).toBe(5);
+      expect(stripAnsi(missingFile.stderr)).toContain('Mock file not found');
     }, TEST_TIMEOUT);
 
     it('prints a JSON error and exits 18 for an unknown mock server', async () => {

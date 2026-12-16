@@ -12,8 +12,6 @@ export {
   isSameOrigin
 } from './url';
 
-export { isSensitiveName } from './sensitive-names';
-
 export {
   buildFormUrlEncodedPayload,
   isFormData,

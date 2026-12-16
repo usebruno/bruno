@@ -7,6 +7,7 @@ const {
   buildRouteMapFromMockResponses,
   getMockServerFromFile,
   getMocksDirPath,
+  listMockServerFilePaths,
   routeMapToRouteTable
 } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../constants');
@@ -64,17 +65,7 @@ const readMockFile = (pathname) => {
   }
 };
 
-const loadWorkspaceMocks = (workspacePath) => {
-  const mocksDir = getMocksDirPath(workspacePath);
-  if (!fs.existsSync(mocksDir)) {
-    return [];
-  }
-
-  return fs.readdirSync(mocksDir)
-    .filter((filename) => filename.toLowerCase().endsWith(MOCK_FILE_EXTENSION))
-    .sort()
-    .map((filename) => readMockFile(path.join(mocksDir, filename)));
-};
+const loadWorkspaceMocks = (workspacePath) => listMockServerFilePaths(workspacePath).sort().map(readMockFile);
 
 const toMockFileError = (mock) => {
   if (mock.error.code === 'INVALID_MOCK_FILE') {
@@ -88,12 +79,7 @@ const isMockFilePathReference = (reference) => (
 );
 
 const resolveMockByPath = (reference, workspacePathOption) => {
-  const resolvedPath = path.resolve(reference);
-  if (!fs.existsSync(resolvedPath)) {
-    throw createMockCommandError(`Mock file not found: ${resolvedPath}`, EXIT_STATUS.ERROR_FILE_NOT_FOUND);
-  }
-
-  const pathname = fs.realpathSync.native(resolvedPath);
+  const pathname = fs.realpathSync.native(path.resolve(reference));
 
   const workspacePath = path.dirname(path.dirname(pathname));
   const isInMocksDir = isWorkspacePath(workspacePath) && getMocksDirPath(workspacePath) === path.dirname(pathname);
@@ -155,11 +141,22 @@ const resolveMockByName = (name, workspacePathOption) => {
   return { workspacePath, ...mock };
 };
 
-const resolveMock = (reference, workspacePathOption) => (
-  isMockFilePathReference(reference)
-    ? resolveMockByPath(reference, workspacePathOption)
-    : resolveMockByName(reference, workspacePathOption)
-);
+const NOT_FOUND_BY_NAME_EXIT_CODES = [EXIT_STATUS.ERROR_MOCK_NOT_FOUND, EXIT_STATUS.ERROR_WORKSPACE_NOT_FOUND];
+
+const resolveMock = (reference, workspacePathOption) => {
+  if (isMockFilePathReference(reference) && fs.existsSync(path.resolve(reference))) {
+    return resolveMockByPath(reference, workspacePathOption);
+  }
+
+  try {
+    return resolveMockByName(reference, workspacePathOption);
+  } catch (error) {
+    if (isMockFilePathReference(reference) && NOT_FOUND_BY_NAME_EXIT_CODES.includes(error.exitCode)) {
+      throw createMockCommandError(`Mock file not found: ${path.resolve(reference)}`, EXIT_STATUS.ERROR_FILE_NOT_FOUND);
+    }
+    throw error;
+  }
+};
 
 const getRouteTable = (mockServerUid, workspacePath) => (
   routeMapToRouteTable(buildRouteMapFromMockResponses({ mockServerUid, workspacePath }))
@@ -223,6 +220,14 @@ const parsePortOption = (value) => {
   return port;
 };
 
+const parseHostOption = (value) => {
+  const host = String(value ?? '').trim();
+  if (!host) {
+    throw createMockCommandError('Invalid host. Use an address such as 127.0.0.1, or 0.0.0.0 for all interfaces.', EXIT_STATUS.ERROR_GENERIC);
+  }
+  return host;
+};
+
 const parseDelayOption = (value) => {
   if (value === undefined) {
     return undefined;
@@ -269,6 +274,7 @@ module.exports = {
   isMockFilePathReference,
   loadWorkspaceMocks,
   parseDelayOption,
+  parseHostOption,
   parsePortOption,
   resolveMock,
   resolveWorkspacePath

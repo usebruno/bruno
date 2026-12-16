@@ -3,14 +3,15 @@ const path = require('path');
 
 const findWorkspacePath = (startPath) => {
   let currentPath = startPath;
-  while (currentPath !== path.dirname(currentPath)) {
-    const workspaceYmlPath = path.join(currentPath, 'workspace.yml');
-    if (fs.existsSync(workspaceYmlPath)) {
+  for (;;) {
+    if (fs.existsSync(path.join(currentPath, 'workspace.yml'))) {
       return currentPath;
+    }
+    if (currentPath === path.dirname(currentPath)) {
+      return null;
     }
     currentPath = path.dirname(currentPath);
   }
-  return null;
 };
 
 module.exports = { findWorkspacePath };

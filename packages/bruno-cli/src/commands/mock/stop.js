@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { getRunState, isProcessAlive, listRunStates, removeRunState, toCanonicalPath } = require('@usebruno/mock-server');
@@ -167,7 +168,9 @@ const getTargets = async (argv) => {
 
   if (isMockFilePathReference(argv.mock)) {
     const state = await findStateByPath(argv.mock, argv.workspacePath);
-    return { states: state ? [state] : [], notRunning: state ? null : { name: path.parse(argv.mock).name, wasRunning: false } };
+    if (state || fs.existsSync(path.resolve(argv.mock))) {
+      return { states: state ? [state] : [], notRunning: state ? null : { name: path.parse(argv.mock).name, wasRunning: false } };
+    }
   }
 
   const { matches, runningElsewhere } = await findStatesByName(argv.mock, getWorkspaceKey(argv.workspacePath));
