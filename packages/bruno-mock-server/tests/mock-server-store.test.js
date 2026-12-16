@@ -119,6 +119,13 @@ describe('mock-server-store', () => {
       }
     });
 
+    it('stores the workspace directory itself as the current directory', () => {
+      const instance = createServer({ sourceType: 'collection', collectionPathname: workspacePath });
+
+      expect(fs.readFileSync(instance.pathname, 'utf8')).toContain('path: .');
+      expect(listMockServers(workspacePath, 'workspace-1')[0].collectionPathname).toBe(path.resolve(workspacePath));
+    });
+
     it('updates settings in place on save without renaming the file', () => {
       const instance = createServer();
       const renamed = saveMockServer(workspacePath, {

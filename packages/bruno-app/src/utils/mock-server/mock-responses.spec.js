@@ -337,6 +337,18 @@ describe('buildDemoRequestFromRules', () => {
     expect(demo.body.content).toContain('"items": [');
   });
 
+  it('leaves out body keys with an array index too large to build', () => {
+    const demo = buildDemoRequestFromRules(request, {
+      operator: 'AND',
+      conditions: [
+        { target: 'body', key: '$.items[100000000].id', operator: 'eq', value: '7' },
+        { target: 'body', key: '$.name', operator: 'eq', value: 'a' }
+      ]
+    });
+
+    expect(demo.body.json).toEqual({ name: 'a' });
+  });
+
   it('uses a non-empty sample for a saved isNotNull rule', () => {
     const demo = buildDemoRequestFromRules(request, {
       operator: 'AND',
