@@ -349,6 +349,39 @@ describe('buildDemoRequestFromRules', () => {
     expect(demo.body.json).toEqual({ name: 'a' });
   });
 
+  it('caps the array slots of nested indexes across the whole body', () => {
+    const demo = buildDemoRequestFromRules(request, {
+      operator: 'AND',
+      conditions: [{ target: 'body', key: `$${'.a[999]'.repeat(100)}.id`, operator: 'eq', value: '7' }]
+    });
+
+    expect(demo.body.content.length).toBeLessThan(100000);
+  });
+
+  it('keeps dot numeric and noncanonical index keys as object keys', () => {
+    const demo = buildDemoRequestFromRules(request, {
+      operator: 'AND',
+      conditions: [
+        { target: 'body', key: '$.2026.name', operator: 'eq', value: 'x' },
+        { target: 'body', key: '$.items[01].id', operator: 'eq', value: '7' }
+      ]
+    });
+
+    expect(demo.body.json).toEqual({ 2026: { name: 'x' }, items: { '01': { id: '7' } } });
+  });
+
+  it('writes numeric dot keys into an existing array', () => {
+    const demo = buildDemoRequestFromRules(request, {
+      operator: 'AND',
+      conditions: [
+        { target: 'body', key: '$.items', operator: 'isArray', value: '' },
+        { target: 'body', key: '$.items.1.name', operator: 'eq', value: 'y' }
+      ]
+    });
+
+    expect(demo.body.json).toEqual({ items: ['value', { name: 'y' }] });
+  });
+
   it('uses a non-empty sample for a saved isNotNull rule', () => {
     const demo = buildDemoRequestFromRules(request, {
       operator: 'AND',

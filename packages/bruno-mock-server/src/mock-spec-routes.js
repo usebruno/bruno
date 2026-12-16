@@ -91,7 +91,7 @@ const serializeExample = (example, mediaType) => {
 
   return {
     type: 'json',
-    content: JSON.stringify(example ?? {}, null, 2)
+    content: JSON.stringify(example === undefined ? {} : example, null, 2)
   };
 };
 
