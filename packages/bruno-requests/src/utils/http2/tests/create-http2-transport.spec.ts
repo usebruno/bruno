@@ -95,6 +95,32 @@ describe('createHttp2Transport', () => {
     expect(err.message).toContain('truncated');
   });
 
+  it('errors when the session is destroyed mid-body (Node ends the closed stream)', () => {
+    // Node ends the readable when it destroys the stream, so 'end' fires without END_STREAM.
+    const t = createHttp2Transport({});
+    t.request(OPTS, () => {});
+    stream.emit('response', { ':status': 200 });
+    const onError = jest.fn();
+    stream.on('error', onError);
+    Object.assign(stream, { closed: true, rstCode: 8 }); // CANCEL
+    stream.emit('end');
+    stream.emit('close');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0].code).toBe('ERR_HTTP2_RESPONSE_TRUNCATED');
+  });
+
+  it('treats a full response followed by RST_STREAM NO_ERROR as complete', () => {
+    const t = createHttp2Transport({});
+    t.request(OPTS, () => {});
+    stream.emit('response', { ':status': 200 });
+    const onError = jest.fn();
+    stream.on('error', onError);
+    Object.assign(stream, { closed: true, rstCode: 0 });
+    stream.emit('end');
+    stream.emit('close');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('does not double-emit when a real error fires before close', () => {
     const t = createHttp2Transport({});
     t.request(OPTS, () => {});

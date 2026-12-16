@@ -7,9 +7,10 @@ jest.mock('../store/preferences', () => ({ getPreferences: () => ({ response: { 
 jest.mock('../services/request-logs', () => ({
   requestLogs: {
     read: jest.fn(),
+    readSummary: jest.fn(),
     timeline: { list: jest.fn(), clear: jest.fn() },
     network: { list: jest.fn(), clear: jest.fn() },
-    runner: { clear: jest.fn() }
+    runner: { clear: jest.fn(), list: jest.fn(), get: jest.fn() }
   }
 }));
 
@@ -39,6 +40,9 @@ describe('registerSqliteIpc', () => {
       'datastore:file-index:file_index_clear',
       'datastore:runner_entries:delete_collection_runner_entries',
       'datastore:request_logs:get_request_log',
+      'datastore:request_logs:get_request_log_summary',
+      'datastore:runner_entries:list_runner_entries',
+      'datastore:runner_entries:get_runner_entry',
       'datastore:timeline_entries:list_timeline_entries',
       'datastore:network_entries:list_network_entries',
       'datastore:timeline_entries:delete_item_timeline_entries',
@@ -100,6 +104,57 @@ describe('registerSqliteIpc', () => {
         expect(requestLogs.runner.clear).not.toHaveBeenCalled();
       }
     );
+  });
+
+  describe('get_request_log_summary', () => {
+    const channel = 'datastore:request_logs:get_request_log_summary';
+
+    beforeEach(() => {
+      requestLogs.readSummary.mockReset().mockReturnValue('summary');
+    });
+
+    it('reads the summary of one log', () => {
+      expect(invoke(channel, { request_uid: 'req-1', extra: 'ignored' })).toBe('summary');
+      expect(requestLogs.readSummary).toHaveBeenCalledWith('req-1');
+    });
+
+    it.each([undefined, {}, { request_uid: '' }, { request_uid: 42 }])('rejects %p without touching the database', (params) => {
+      expect(() => invoke(channel, params)).toThrow('request_uid must be a non-empty string');
+      expect(requestLogs.readSummary).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('runner entries', () => {
+    const RUN = { workspace_uid: 'ws-1', collection_uid: 'col-1', iteration_index: 0 };
+    const RUN_ARGS = { workspaceUid: 'ws-1', collectionUid: 'col-1', iterationIndex: 0 };
+
+    beforeEach(() => {
+      requestLogs.runner.list.mockReset().mockReturnValue('rows');
+      requestLogs.runner.get.mockReset().mockReturnValue('row');
+    });
+
+    it('lists a page of one run', () => {
+      expect(invoke('datastore:runner_entries:list_runner_entries', { ...RUN, offset: 0, limit: 200, extra: 'ignored' })).toBe('rows');
+      expect(requestLogs.runner.list).toHaveBeenCalledWith({ ...RUN_ARGS, offset: 0, limit: 200 });
+    });
+
+    it('reads one request of a run', () => {
+      expect(invoke('datastore:runner_entries:get_runner_entry', { ...RUN, request_uid: 'run-1' })).toBe('row');
+      expect(requestLogs.runner.get).toHaveBeenCalledWith({ ...RUN_ARGS, requestUid: 'run-1' });
+    });
+
+    it.each([
+      [{ ...RUN, workspace_uid: '' }, 'workspace_uid'],
+      [{ ...RUN, collection_uid: undefined }, 'collection_uid'],
+      [{ ...RUN, iteration_index: undefined }, 'iteration_index'],
+      [{ ...RUN, iteration_index: -1 }, 'iteration_index'],
+      [{ ...RUN, iteration_index: 1.5 }, 'iteration_index']
+    ])('rejects a run of %p without touching the database', (params, name) => {
+      expect(() => invoke('datastore:runner_entries:list_runner_entries', { ...params, offset: 0, limit: 10 })).toThrow(name);
+      expect(() => invoke('datastore:runner_entries:get_runner_entry', { ...params, request_uid: 'run-1' })).toThrow(name);
+      expect(requestLogs.runner.list).not.toHaveBeenCalled();
+      expect(requestLogs.runner.get).not.toHaveBeenCalled();
+    });
   });
 
   describe('get_request_log', () => {
@@ -187,11 +242,11 @@ describe('registerSqliteIpc', () => {
       mainWindow.webContents.send.mockReset();
     });
 
-    it('clears the view by its scope only and then notifies the renderer', async () => {
+    it('clears the view by its scope only and then notifies the renderer without naming a request', async () => {
       await invoke(channel, { ...scope, extra: 'ignored' });
 
       expect(clear).toHaveBeenCalledWith(...args);
-      expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:request-logs-changed');
+      expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:request-logs-changed', undefined);
     });
 
     it('does not notify the renderer when the clear fails', async () => {
@@ -216,12 +271,12 @@ describe('registerSqliteIpc', () => {
 describe('notifyIfStored', () => {
   const windowWith = (isDestroyed) => ({ isDestroyed: () => isDestroyed, webContents: { send: jest.fn() } });
 
-  it('tells the renderer once something was stored', () => {
+  it('tells the renderer which request log changed once something was stored', () => {
     const mainWindow = windowWith(false);
 
-    notifyIfStored(mainWindow, true);
+    notifyIfStored(mainWindow, true, { requestUid: 'req-1' });
 
-    expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:request-logs-changed');
+    expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:request-logs-changed', { requestUid: 'req-1' });
   });
 
   it.each([
@@ -230,7 +285,7 @@ describe('notifyIfStored', () => {
   ])('stays quiet when %s', (_, stored, isDestroyed) => {
     const mainWindow = windowWith(isDestroyed);
 
-    notifyIfStored(mainWindow, stored);
+    notifyIfStored(mainWindow, stored, { requestUid: 'req-1' });
 
     expect(mainWindow.webContents.send).not.toHaveBeenCalled();
   });
