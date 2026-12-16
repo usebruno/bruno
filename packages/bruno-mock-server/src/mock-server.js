@@ -4,7 +4,6 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 const { v4: uuidv4 } = require('uuid');
-const { getMockServerDelayError } = require('@usebruno/common').utils;
 const { isMockServerEnabled } = require('./is-enabled');
 const { DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, MAX_LOGGED_BODY_BYTES } = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
@@ -691,11 +690,6 @@ const start = async ({
 
   if (!mockServerUid) {
     throw new Error('Mock server id is required.');
-  }
-
-  const delayError = getMockServerDelayError(globalDelay);
-  if (delayError) {
-    throw new Error(delayError);
   }
 
   if (collections.has(mockServerUid)) {

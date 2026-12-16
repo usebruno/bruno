@@ -125,27 +125,23 @@ describe('bru mock run --watch, --verbose and --delay', () => {
     }, TEST_TIMEOUT);
   });
 
-  describe('--delay limit', () => {
+  describe('--delay', () => {
     const setFileDelay = (delay) => {
       const mockFile = path.join(workspaceDir, 'mocks', 'orders-api.yml');
       fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace(/(config:\n  port: \d+\n)/, `$1  delay: ${delay}\n`));
     };
 
-    it('rejects a --delay above 20000 ms', async () => {
-      const result = await runMockCli(['mock', 'run', 'orders-api', '--delay', '20001'], workspaceDir);
+    it.each(['-1', '1.5', 'abc'])('rejects --delay %s', async (delay) => {
+      const result = await runMockCli(['mock', 'run', 'orders-api', '--delay', delay], workspaceDir);
       expect(result.code).toBe(255);
-      expect(stripAnsi(result.stderr)).toContain('Delay must be 20000 ms or less');
+      expect(stripAnsi(result.stderr)).toContain('Use a whole number of milliseconds, 0 or more.');
     }, TEST_TIMEOUT);
 
-    it('refuses a mock file whose delay is above 20000 ms, unless --delay overrides it', async () => {
+    it('starts with any delay the mock file sets, as the Bruno app does', async () => {
       setFileDelay(30000);
 
-      const refused = await runMockCli(['mock', 'run', 'orders-api'], workspaceDir);
-      expect(refused.code).toBe(255);
-      expect(stripAnsi(refused.stderr)).toContain(`Delay must be 20000 ms or less. ${path.join('mocks', 'orders-api.yml')} sets 30000 ms`);
-
-      runningMock = await startMock(['orders-api', '--port', String(await getFreePort()), '--delay', '100'], workspaceDir);
-      expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
+      runningMock = await startMock(['orders-api', '--port', String(await getFreePort())], workspaceDir);
+      expect(runningMock.getOutput()).toContain('Responses delayed by 30000 ms');
     }, TEST_TIMEOUT);
   });
 });

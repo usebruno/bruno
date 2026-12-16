@@ -135,7 +135,7 @@ Mock Server Options:
 | Option                            | Details                                                                     |
 | --------------------------------- | --------------------------------------------------------------------------- |
 | --port [number\|auto]             | `bru mock run`: port to listen on, or `auto` for the first free port        |
-| --delay [number]                  | `bru mock run`: delay every response by this many milliseconds, 0 to 20000  |
+| --delay [number]                  | `bru mock run`: delay every response by this many milliseconds              |
 | --host [string]                   | `bru mock run`: address to listen on (default `127.0.0.1`; `0.0.0.0` for containers) |
 | --watch                           | `bru mock run`: reload the routes when the mock file changes                |
 | --verbose                         | `bru mock run`: log request headers, query and body, with sensitive fields redacted |
