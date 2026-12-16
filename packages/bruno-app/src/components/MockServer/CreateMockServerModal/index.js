@@ -15,7 +15,10 @@ import {
 } from 'utils/collections';
 import useWorkspaceApiSpecs from 'hooks/useWorkspaceApiSpecs';
 import { findApiSpecByPathname, getSpecLabel } from 'utils/api-specs';
-import { mountCollection, saveRequest } from 'providers/ReduxStore/slices/collections/actions';
+import {
+  mountCollection,
+  saveRequest
+} from 'providers/ReduxStore/slices/collections/actions';
 import {
   generateMockResponsesFromSpec,
   loadMockResponses,
@@ -47,14 +50,25 @@ import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { addResponseExample } from 'providers/ReduxStore/slices/collections';
 import { sendNetworkRequest } from 'utils/network/index';
 import { createResponseExample } from 'utils/responseExample';
+import { uuid } from 'utils/common';
+import statusCodePhraseMap from 'components/ResponsePane/StatusCode/get-status-code-phrase';
 
 // A selected spec that is not loaded stays listed by filename: a just-browsed file before
 // its watcher event arrives, or a linked spec that is no longer in this workspace.
 const buildSpecSelectOptions = (workspaceSpecs, selectedSpecPath) => {
-  const options = workspaceSpecs.map((spec) => ({ name: getSpecLabel(spec), pathname: spec.pathname }));
+  const options = workspaceSpecs.map((spec) => ({
+    name: getSpecLabel(spec),
+    pathname: spec.pathname
+  }));
 
-  if (selectedSpecPath && !findApiSpecByPathname(workspaceSpecs, selectedSpecPath)) {
-    options.push({ name: selectedSpecPath.split(/[\\/]/).pop(), pathname: selectedSpecPath });
+  if (
+    selectedSpecPath
+    && !findApiSpecByPathname(workspaceSpecs, selectedSpecPath)
+  ) {
+    options.push({
+      name: selectedSpecPath.split(/[\\/]/).pop(),
+      pathname: selectedSpecPath
+    });
   }
 
   return options.sort((a, b) => a.name.localeCompare(b.name));
@@ -65,41 +79,100 @@ const buildSpecSelectOptions = (workspaceSpecs, selectedSpecPath) => {
 const resolveSpecPath = (specPath, workspaceSpecs) =>
   findApiSpecByPathname(workspaceSpecs, specPath)?.pathname || specPath || '';
 
-const buildCollectionSelectOptions = (workspaceCollections, collections, editingInstance = null) => {
-  const optionsByUid = new Map(workspaceCollections.map((collection) => [collection.uid, collection]));
+const buildCollectionSelectOptions = (
+  workspaceCollections,
+  collections,
+  editingInstance = null
+) => {
+  const optionsByUid = new Map(
+    workspaceCollections.map((collection) => [collection.uid, collection])
+  );
 
   const selectedCollectionUid = editingInstance?.collectionUid;
   if (selectedCollectionUid && !optionsByUid.has(selectedCollectionUid)) {
-    const loadedCollection = collections.find((collection) => collection.uid === selectedCollectionUid);
+    const loadedCollection = collections.find(
+      (collection) => collection.uid === selectedCollectionUid
+    );
     if (loadedCollection) {
       optionsByUid.set(selectedCollectionUid, loadedCollection);
     }
   }
 
-  return Array.from(optionsByUid.values()).sort((a, b) => a.name.localeCompare(b.name));
+  return Array.from(optionsByUid.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
 };
 
-const collectGetRequests = (items = []) =>
+const collectEligibleRequests = (items = []) =>
   items.flatMap((item) => {
     if (Array.isArray(item.items)) {
-      return collectGetRequests(item.items);
+      return collectEligibleRequests(item.items);
     }
 
-    const request = item.draft?.request || item.request || {};
-    return item.type === 'http-request' && String(request.method || '').toUpperCase() === 'GET' ? [item] : [];
+    const examples = item.draft?.examples ?? item.examples ?? [];
+
+    return item.type === 'http-request' && examples.length === 0 ? [item] : [];
   });
 
 const appendExampleToCollection = (collection, itemUid, example) => ({
   ...collection,
   items: (collection.items || []).map((item) => {
     if (item.uid === itemUid) {
-      return { ...item, examples: [...(item.examples || []), example] };
+      const request = item.draft?.request || item.request || {};
+      const requestBody = { ...(request.body || {}) };
+
+      if (!requestBody.mode) {
+        requestBody.mode = 'none';
+      }
+
+      const normalizedExample = {
+        uid: example.uid || uuid(),
+        itemUid: item.uid,
+        name: example.name,
+        description: example.description,
+        type: item.draft?.type || item.type,
+        request: {
+          url: request.url,
+          method: request.method,
+          headers: request.headers,
+          params: request.params,
+          body: requestBody
+        },
+        response: {
+          status: example.status ? Number(example.status) : null,
+          statusText: String(
+            example.statusText
+            ?? (example.status
+              ? statusCodePhraseMap[Number(example.status)] ?? ''
+              : '')
+          ),
+          headers: (example.headers || []).map((header) => ({
+            uid: uuid(),
+            name: String(header.name),
+            value: String(header.value),
+            description: String(header.description || ''),
+            enabled: header.enabled
+          })),
+          body: example.body
+        }
+      };
+
+      const existingExamples = item.draft?.examples ?? item.examples ?? [];
+
+      return {
+        ...item,
+        examples: [...existingExamples, normalizedExample]
+      };
     }
 
     if (Array.isArray(item.items)) {
       return {
         ...item,
-        items: appendExampleToCollection({ items: item.items }, itemUid, example).items
+        items: appendExampleToCollection(
+          { items: item.items },
+          itemUid,
+          example
+        ).items
       };
     }
 
@@ -107,7 +180,15 @@ const appendExampleToCollection = (collection, itemUid, example) => ({
   })
 });
 
-const SourceRadio = ({ value, label, checked, disabled, onChange, onBlur, dataTestId }) => (
+const SourceRadio = ({
+  value,
+  label,
+  checked,
+  disabled,
+  onChange,
+  onBlur,
+  dataTestId
+}) => (
   <div className="flex items-center gap-2">
     <input
       id={dataTestId}
@@ -134,7 +215,11 @@ const syncResponsesForNewInstance = async ({
   collection,
   specPath
 }) => {
-  const location = resolveMockResponseLocation(instance, workspaces, activeWorkspace);
+  const location = resolveMockResponseLocation(
+    instance,
+    workspaces,
+    activeWorkspace
+  );
 
   if (instance.sourceType === 'collection') {
     const exampleEntries = collectCollectionExamples(collection);
@@ -176,13 +261,20 @@ const CreateMockServerModal = ({
 }) => {
   const dispatch = useDispatch();
   const inputRef = useRef();
-  const [showAdvancedPort, setShowAdvancedPort] = useState(Boolean(editingInstance));
+  const [showAdvancedPort, setShowAdvancedPort] = useState(
+    Boolean(editingInstance)
+  );
   // Kept in state so enableReinitialize cannot wipe a suggested free port back to 4000
   // when collections/specs finish loading after the modal opens.
-  const [suggestedPort, setSuggestedPort] = useState(editingInstance?.port || DEFAULT_MOCK_SERVER_PORT);
+  const [suggestedPort, setSuggestedPort] = useState(
+    editingInstance?.port || DEFAULT_MOCK_SERVER_PORT
+  );
   const collections = useSelector((state) => state.collections.collections);
-  const { globalEnvironments, activeGlobalEnvironmentUid } = useSelector((state) => state.globalEnvironments || {});
-  const [generateExamplesOnCreate, setGenerateExamplesOnCreate] = useState(false);
+  const { globalEnvironments, activeGlobalEnvironmentUid } = useSelector(
+    (state) => state.globalEnvironments || {}
+  );
+  const [generateExamplesOnCreate, setGenerateExamplesOnCreate]
+    = useState(false);
   const [selectedRequestUids, setSelectedRequestUids] = useState([]);
   const [selectedEnvironmentUid, setSelectedEnvironmentUid] = useState(null);
   const { workspaces, activeWorkspaceUid } = useSelector((state) => ({
@@ -190,7 +282,9 @@ const CreateMockServerModal = ({
     activeWorkspaceUid: state.workspaces.activeWorkspaceUid
   }));
 
-  const activeWorkspace = workspaces.find((workspace) => workspace.uid === activeWorkspaceUid);
+  const activeWorkspace = workspaces.find(
+    (workspace) => workspace.uid === activeWorkspaceUid
+  );
   const isEditing = Boolean(editingInstance);
 
   const workspaceCollections = useMemo(
@@ -201,21 +295,36 @@ const CreateMockServerModal = ({
   const workspaceApiSpecs = useWorkspaceApiSpecs();
 
   const collectionSelectOptions = useMemo(
-    () => buildCollectionSelectOptions(workspaceCollections, collections, editingInstance),
+    () =>
+      buildCollectionSelectOptions(
+        workspaceCollections,
+        collections,
+        editingInstance
+      ),
     [workspaceCollections, collections, editingInstance]
   );
 
   const defaultCollection = defaultCollectionUid
-    ? workspaceCollections.find((collection) => collection.uid === defaultCollectionUid) || null
+    ? workspaceCollections.find(
+      (collection) => collection.uid === defaultCollectionUid
+    ) || null
     : null;
 
-  const existingInstances = useSelector((state) => getMockServerInstances(state, activeWorkspaceUid));
+  const existingInstances = useSelector((state) =>
+    getMockServerInstances(state, activeWorkspaceUid)
+  );
 
-  const configuredInstances = useSelector((state) => getMockServerInstances(state), shallowEqual);
+  const configuredInstances = useSelector(
+    (state) => getMockServerInstances(state),
+    shallowEqual
+  );
   const hasCollectionOptions = collectionSelectOptions.length > 0;
   const hasSpecOptions = workspaceApiSpecs.length > 0;
-  const defaultSpecPath = workspaceApiSpecs.find((spec) => spec.uid === defaultApiSpecUid)?.pathname || '';
-  const initialCollectionUid = editingInstance?.collectionUid || defaultCollection?.uid || '';
+  const defaultSpecPath
+    = workspaceApiSpecs.find((spec) => spec.uid === defaultApiSpecUid)
+      ?.pathname || '';
+  const initialCollectionUid
+    = editingInstance?.collectionUid || defaultCollection?.uid || '';
   const initialSpecPath = editingInstance
     ? resolveSpecPath(editingInstance.specPath, workspaceApiSpecs)
     : defaultSpecPath;
@@ -255,12 +364,18 @@ const CreateMockServerModal = ({
             return error ? this.createError({ message: error }) : true;
           })
           .required('Name is required')
-          .test('duplicate-name', 'A mock server with this name already exists', (value) => {
-            const normalized = value?.trim().toLowerCase();
-            return !existingInstances.some(
-              (instance) => instance.name.trim().toLowerCase() === normalized && instance.uid !== editingInstance?.uid
-            );
-          }),
+          .test(
+            'duplicate-name',
+            'A mock server with this name already exists',
+            (value) => {
+              const normalized = value?.trim().toLowerCase();
+              return !existingInstances.some(
+                (instance) =>
+                  instance.name.trim().toLowerCase() === normalized
+                  && instance.uid !== editingInstance?.uid
+              );
+            }
+          ),
         sourceType: Yup.string().oneOf(['collection', 'spec', 'manual']),
         collectionUid: Yup.string().when('sourceType', {
           is: 'collection',
@@ -269,7 +384,8 @@ const CreateMockServerModal = ({
         }),
         specPath: Yup.string().when('sourceType', {
           is: 'spec',
-          then: (schema) => schema.required('Select an API spec or browse for one'),
+          then: (schema) =>
+            schema.required('Select an API spec or browse for one'),
           otherwise: (schema) => schema.notRequired()
         }),
         port: Yup.mixed().test('port-range', function (value) {
@@ -310,21 +426,32 @@ const CreateMockServerModal = ({
       }
 
       let resolvedPort = Number(values.port);
-      const portUnchanged = isEditing && Number(editingInstance.port) === resolvedPort;
+      const portUnchanged
+        = isEditing && Number(editingInstance.port) === resolvedPort;
 
       // Advanced closed: pick a free port at create time (matches the helper copy).
       // Advanced open / edit: validate unless this mock is keeping its current port
       // (a running instance would otherwise look like a system conflict).
       if (!isEditing && !showAdvancedPort) {
-        resolvedPort = await suggestAvailableMockServerPort(configuredInstances, {
-          excludeUid: editingInstance?.uid
-        });
+        resolvedPort = await suggestAvailableMockServerPort(
+          configuredInstances,
+          {
+            excludeUid: editingInstance?.uid
+          }
+        );
       } else if (!portUnchanged) {
         try {
-          const portCheck = await checkMockServerPortAvailable(resolvedPort, configuredInstances, {
-            excludeUid: editingInstance?.uid
-          });
-          const availabilityError = getMockServerPortError(portCheck, resolvedPort);
+          const portCheck = await checkMockServerPortAvailable(
+            resolvedPort,
+            configuredInstances,
+            {
+              excludeUid: editingInstance?.uid
+            }
+          );
+          const availabilityError = getMockServerPortError(
+            portCheck,
+            resolvedPort
+          );
           if (availabilityError) {
             setFieldError('port', availabilityError);
             return;
@@ -338,7 +465,9 @@ const CreateMockServerModal = ({
       const resolvedSourceType = values.sourceType;
       const selectedCollection
         = resolvedSourceType === 'collection'
-          ? collections.find((collection) => collection.uid === values.collectionUid) || null
+          ? collections.find(
+            (collection) => collection.uid === values.collectionUid
+          ) || null
           : null;
 
       if (resolvedSourceType === 'collection' && !selectedCollection) {
@@ -347,7 +476,10 @@ const CreateMockServerModal = ({
         return;
       }
 
-      const specPath = resolvedSourceType === 'spec' ? resolveSpecPath(values.specPath, workspaceApiSpecs) : null;
+      const specPath
+        = resolvedSourceType === 'spec'
+          ? resolveSpecPath(values.specPath, workspaceApiSpecs)
+          : null;
       const collectionPathname = selectedCollection?.pathname || null;
 
       const instance = editingInstance
@@ -356,7 +488,8 @@ const CreateMockServerModal = ({
             workspaceUid: editingInstance.workspaceUid,
             name: values.name.trim(),
             sourceType: resolvedSourceType,
-            collectionUid: resolvedSourceType === 'collection' ? values.collectionUid : null,
+            collectionUid:
+              resolvedSourceType === 'collection' ? values.collectionUid : null,
             collectionPathname,
             specPath: resolvedSourceType === 'spec' ? specPath : null,
             port: resolvedPort,
@@ -377,14 +510,21 @@ const CreateMockServerModal = ({
         try {
           await dispatch(
             loadMockResponsesFromSpec({
-              ...resolveMockResponseLocation(instance, workspaces, activeWorkspace),
+              ...resolveMockResponseLocation(
+                instance,
+                workspaces,
+                activeWorkspace
+              ),
               specPath,
               generateFromSchema: false
             })
           ).unwrap();
         } catch (err) {
           setFieldTouched('specPath', true, false);
-          setFieldError('specPath', err.message || 'The selected API spec is not valid');
+          setFieldError(
+            'specPath',
+            err.message || 'The selected API spec is not valid'
+          );
           return;
         }
       }
@@ -397,18 +537,23 @@ const CreateMockServerModal = ({
         let collectionForSync = selectedCollection;
 
         if (!isEditing && generateExamplesOnCreate && selectedCollection) {
-          const requestsToRun = collectGetRequests(selectedCollection.items || []).filter((requestItem) =>
+          const requestsToRun = collectEligibleRequests(
+            selectedCollection.items || []
+          ).filter((requestItem) =>
             selectedRequestUids.includes(requestItem.uid)
           );
 
           if (requestsToRun.length) {
             try {
               const environments = selectedCollection.environments || [];
-              const environmentUid = selectedEnvironmentUid === null
-                ? (selectedCollection.activeEnvironmentUid || '')
-                : selectedEnvironmentUid;
+              const environmentUid
+                = selectedEnvironmentUid === null
+                  ? selectedCollection.activeEnvironmentUid || ''
+                  : selectedEnvironmentUid;
               const targetEnvironment
-                = environments.find((environment) => environment.uid === environmentUid) || null;
+                = environments.find(
+                  (environment) => environment.uid === environmentUid
+                ) || null;
 
               const environment = resolveEnvironmentInheritance({
                 environments,
@@ -434,33 +579,50 @@ const CreateMockServerModal = ({
                   );
 
                   if (!response || response.error || response.isError) {
-                    generationError = generationError || new Error(
-                      response?.error?.message || response?.error || 'Request failed'
-                    );
+                    generationError
+                      = generationError
+                        || new Error(
+                          response?.error?.message
+                          || response?.error
+                          || 'Request failed'
+                        );
                     continue;
                   }
 
                   const status = Number(response.status);
-                  if (!Number.isFinite(status) || status < 200 || status >= 300) {
-                    generationError = generationError || new Error(
-                      `Request returned HTTP ${response.status || 'an invalid status'}`
-                    );
+                  if (
+                    !Number.isFinite(status)
+                    || status < 200
+                    || status >= 300
+                  ) {
+                    generationError
+                      = generationError
+                        || new Error(
+                          `Request returned HTTP ${
+                            response.status || 'an invalid status'
+                          }`
+                        );
                     continue;
                   }
 
-                  if (response.stream || Number(response.size) >= 5 * 1024 * 1024) {
-                    generationError = generationError || new Error(
-                      response.stream
-                        ? 'Streaming responses cannot be saved as examples'
-                        : 'Response exceeds the 5 MB limit'
-                    );
+                  if (
+                    response.stream
+                    || Number(response.size) >= 5 * 1024 * 1024
+                  ) {
+                    generationError
+                      = generationError
+                        || new Error(
+                          response.stream
+                            ? 'Streaming responses cannot be saved as examples'
+                            : 'Response exceeds the 5 MB limit'
+                        );
                     continue;
                   }
 
                   const example = createResponseExample(
                     response,
                     getInitialExampleName(requestItem),
-                    'Automatically generated from a selected GET request'
+                    'Automatically generated from a selected request'
                   );
 
                   dispatch(
@@ -477,7 +639,9 @@ const CreateMockServerModal = ({
                     example
                   );
 
-                  await dispatch(saveRequest(requestItem.uid, selectedCollection.uid, true));
+                  await dispatch(
+                    saveRequest(requestItem.uid, selectedCollection.uid, true)
+                  );
                   generatedCount += 1;
                 } catch (error) {
                   generationError = generationError || error;
@@ -489,7 +653,8 @@ const CreateMockServerModal = ({
           }
         }
 
-        const shouldSyncOnCreate = !isEditing && values.syncOnCreate && resolvedSourceType !== 'manual';
+        const shouldSyncOnCreate
+          = !isEditing && values.syncOnCreate && resolvedSourceType !== 'manual';
         let syncError = null;
 
         if (shouldSyncOnCreate) {
@@ -514,7 +679,10 @@ const CreateMockServerModal = ({
         }
 
         if (syncError) {
-          toast.error(syncError.message || 'Mock server created, but syncing responses failed');
+          toast.error(
+            syncError.message
+            || 'Mock server created, but syncing responses failed'
+          );
         } else if (generationError) {
           toast.error(
             `Mock server created, but some examples could not be generated: ${
@@ -522,9 +690,13 @@ const CreateMockServerModal = ({
             }`
           );
         } else if (generatedCount > 0) {
-          toast.success(`Mock server created and ${generatedCount} example(s) generated`);
+          toast.success(
+            `Mock server created and ${generatedCount} example(s) generated`
+          );
         } else {
-          toast.success(isEditing ? 'Mock server settings saved' : 'Mock server created');
+          toast.success(
+            isEditing ? 'Mock server settings saved' : 'Mock server created'
+          );
         }
         onClose();
       } catch {
@@ -533,13 +705,17 @@ const CreateMockServerModal = ({
     }
   });
 
+  const { setFieldValue } = formik;
+
   const linkedCollection
     = formik.values.sourceType === 'collection' && formik.values.collectionUid
-      ? collections.find((collection) => collection.uid === formik.values.collectionUid) || null
+      ? collections.find(
+        (collection) => collection.uid === formik.values.collectionUid
+      ) || null
       : null;
 
-  const availableGetRequests = useMemo(
-    () => collectGetRequests(linkedCollection?.items || []),
+  const availableRequests = useMemo(
+    () => collectEligibleRequests(linkedCollection?.items || []),
     [linkedCollection?.items]
   );
 
@@ -553,7 +729,8 @@ const CreateMockServerModal = ({
     = Boolean(linkedCollection)
       && (linkedCollection.mountStatus === 'mounting'
         || areItemsLoading(linkedCollection)
-        || (linkedCollection.mountStatus !== 'mounted' && !attemptedMountUidsRef.current.has(linkedCollection.uid)));
+        || (linkedCollection.mountStatus !== 'mounted'
+          && !attemptedMountUidsRef.current.has(linkedCollection.uid)));
 
   useEffect(() => {
     if (inputRef.current) {
@@ -563,7 +740,11 @@ const CreateMockServerModal = ({
 
   useEffect(() => {
     if (!linkedCollection) return;
-    if (linkedCollection.mountStatus === 'mounted' || linkedCollection.mountStatus === 'mounting') return;
+    if (
+      linkedCollection.mountStatus === 'mounted'
+      || linkedCollection.mountStatus === 'mounting'
+    )
+      return;
     if (attemptedMountUidsRef.current.has(linkedCollection.uid)) return;
 
     attemptedMountUidsRef.current.add(linkedCollection.uid);
@@ -575,6 +756,32 @@ const CreateMockServerModal = ({
       })
     ).catch(() => {});
   }, [dispatch, linkedCollection]);
+
+  const initializedRequestSelectionUidRef = useRef(null);
+
+  useEffect(() => {
+    if (!linkedCollection) {
+      initializedRequestSelectionUidRef.current = null;
+      setSelectedRequestUids([]);
+      setSelectedEnvironmentUid(null);
+      return;
+    }
+
+    if (isLinkedCollectionLoading) return;
+    if (initializedRequestSelectionUidRef.current === linkedCollection.uid)
+      return;
+
+    setSelectedRequestUids(
+      availableRequests
+        .filter((item) => {
+          const request = item.draft?.request || item.request || {};
+          return String(request.method || '').toUpperCase() === 'GET';
+        })
+        .map((item) => item.uid)
+    );
+    setSelectedEnvironmentUid(null);
+    initializedRequestSelectionUidRef.current = linkedCollection.uid;
+  }, [linkedCollection, isLinkedCollectionLoading, availableRequests]);
 
   useEffect(() => {
     if (isEditing) {
@@ -589,7 +796,7 @@ const CreateMockServerModal = ({
       .then((port) => {
         if (!cancelled) {
           setSuggestedPort(port);
-          formik.setFieldValue('port', port);
+          setFieldValue('port', port);
         }
       })
       .catch(() => {});
@@ -597,7 +804,7 @@ const CreateMockServerModal = ({
     return () => {
       cancelled = true;
     };
-  }, [isEditing, configuredInstances, editingInstance?.uid]);
+  }, [isEditing, configuredInstances, editingInstance?.uid, setFieldValue]);
 
   const handleConfirm = async () => {
     const errors = await formik.validateForm();
@@ -652,7 +859,10 @@ const CreateMockServerModal = ({
           ) : null
         }
       >
-        <form className="bruno-form w-[500px] max-w-full" onSubmit={(e) => e.preventDefault()}>
+        <form
+          className="bruno-form w-[500px] max-w-full"
+          onSubmit={(e) => e.preventDefault()}
+        >
           <div>
             <label htmlFor="mock-server-name" className="block font-medium">
               Name
@@ -669,7 +879,11 @@ const CreateMockServerModal = ({
               spellCheck="false"
               value={formik.values.name}
               onChange={(event) => {
-                formik.setFieldValue('name', event.target.value, Boolean(formik.errors.name));
+                formik.setFieldValue(
+                  'name',
+                  event.target.value,
+                  Boolean(formik.errors.name)
+                );
               }}
               data-testid="mock-server-name-input"
             />
@@ -711,7 +925,10 @@ const CreateMockServerModal = ({
 
           {formik.values.sourceType === 'collection' ? (
             <div className="mt-4">
-              <label htmlFor="mock-server-collection" className="block font-medium">
+              <label
+                htmlFor="mock-server-collection"
+                className="block font-medium"
+              >
                 Collection
               </label>
               {hasCollectionOptions ? (
@@ -721,7 +938,14 @@ const CreateMockServerModal = ({
                   className="textbox w-full mt-2"
                   value={formik.values.collectionUid}
                   onChange={(event) => {
-                    formik.setFieldValue('collectionUid', event.target.value, Boolean(formik.errors.collectionUid));
+                    formik.setFieldValue(
+                      'collectionUid',
+                      event.target.value,
+                      Boolean(formik.errors.collectionUid)
+                    );
+                    setSelectedRequestUids([]);
+                    setSelectedEnvironmentUid(null);
+                    initializedRequestSelectionUidRef.current = null;
                   }}
                   data-testid="mock-server-collection-select"
                 >
@@ -733,98 +957,151 @@ const CreateMockServerModal = ({
                   ))}
                 </select>
               ) : (
-                <div className="text-xs mt-2 opacity-70">Open a collection in this workspace to link it here.</div>
+                <div className="text-xs mt-2 opacity-70">
+                  Open a collection in this workspace to link it here.
+                </div>
               )}
               {formik.touched.collectionUid && formik.errors.collectionUid ? (
-                <div className="text-red-500 mt-1">{formik.errors.collectionUid}</div>
+                <div className="text-red-500 mt-1">
+                  {formik.errors.collectionUid}
+                </div>
               ) : null}
               {isLinkedCollectionLoading ? (
-                <div className="text-xs mt-2 opacity-70" data-testid="mock-server-collection-loading">
+                <div
+                  className="text-xs mt-2 opacity-70"
+                  data-testid="mock-server-collection-loading"
+                >
                   Loading collection…
                 </div>
               ) : null}
             </div>
           ) : null}
 
-          {!isEditing && formik.values.sourceType === 'collection' && linkedCollection ? (
-            <div className="mt-4 rounded border p-3">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={generateExamplesOnCreate}
-                  onChange={(event) => setGenerateExamplesOnCreate(event.target.checked)}
-                />
-                <span className="font-medium">Generate examples from selected GET requests</span>
-              </label>
-
-              {generateExamplesOnCreate ? (
-                <div className="mt-3">
-                  <label className="block text-sm font-medium" htmlFor="mock-server-example-environment">
-                    Environment
+          {!isEditing
+            && formik.values.sourceType === 'collection'
+            && linkedCollection ? (
+                <div className="mt-4 rounded border p-3">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={generateExamplesOnCreate}
+                      onChange={(event) =>
+                        setGenerateExamplesOnCreate(event.target.checked)}
+                    />
+                    <span className="font-medium">
+                      Generate examples from selected requests
+                    </span>
                   </label>
-                  <select
-                    id="mock-server-example-environment"
-                    className="textbox w-full mt-1"
-                    value={
-                      selectedEnvironmentUid === null
-                        ? (linkedCollection.activeEnvironmentUid || '')
-                        : selectedEnvironmentUid
-                    }
-                    onChange={(event) => setSelectedEnvironmentUid(event.target.value)}
-                  >
-                    <option value="">No environment</option>
-                    {(linkedCollection.environments || []).map((environment) => (
-                      <option key={environment.uid} value={environment.uid}>
-                        {environment.name}
-                      </option>
-                    ))}
-                  </select>
 
-                  <div className="mt-3 text-sm font-medium">Choose requests</div>
-                  {availableGetRequests.length ? (
-                    availableGetRequests.map((requestItem) => (
-                      <label key={requestItem.uid} className="mt-2 flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={selectedRequestUids.includes(requestItem.uid)}
-                          onChange={(event) => {
-                            setSelectedRequestUids((current) =>
-                              event.target.checked
-                                ? [...current, requestItem.uid]
-                                : current.filter((uid) => uid !== requestItem.uid)
-                            );
-                          }}
-                        />
-                        <span>{requestItem.name || requestItem.uid}</span>
+                  {generateExamplesOnCreate ? (
+                    <div className="mt-3">
+                      <label
+                        className="block text-sm font-medium"
+                        htmlFor="mock-server-example-environment"
+                      >
+                        Environment
                       </label>
-                    ))
-                  ) : (
-                    <div className="mt-2 text-xs opacity-70">No HTTP GET requests found in this collection.</div>
-                  )}
+                      <select
+                        id="mock-server-example-environment"
+                        className="textbox w-full mt-1"
+                        value={
+                          selectedEnvironmentUid === null
+                            ? linkedCollection.activeEnvironmentUid || ''
+                            : selectedEnvironmentUid
+                        }
+                        onChange={(event) =>
+                          setSelectedEnvironmentUid(event.target.value)}
+                      >
+                        <option value="">No environment</option>
+                        {(linkedCollection.environments || []).map(
+                          (environment) => (
+                            <option key={environment.uid} value={environment.uid}>
+                              {environment.name}
+                            </option>
+                          )
+                        )}
+                      </select>
 
-                  <p className="mt-3 text-xs opacity-70">
-                    Only selected GET requests will run. Choose trusted endpoints; GET requests and their scripts can
-                    still have side effects. Requests requiring interactive prompt variables may fail.
-                  </p>
+                      <div className="mt-3 text-sm font-medium">
+                        Choose requests
+                      </div>
+                      {availableRequests.length ? (
+                        availableRequests.map((requestItem) => (
+                          <label
+                            key={requestItem.uid}
+                            className="mt-2 flex items-center gap-2 text-sm"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedRequestUids.includes(
+                                requestItem.uid
+                              )}
+                              onChange={(event) => {
+                                setSelectedRequestUids((current) =>
+                                  event.target.checked
+                                    ? [...current, requestItem.uid]
+                                    : current.filter(
+                                        (uid) => uid !== requestItem.uid
+                                      )
+                                );
+                              }}
+                            />
+                            <span>{requestItem.name || requestItem.uid}</span>
+                          </label>
+                        ))
+                      ) : (
+                        <div className="mt-2 text-xs opacity-70">
+                          No eligible HTTP requests without existing examples found
+                          in this collection.
+                        </div>
+                      )}
+
+                      {availableRequests.some((requestItem) => {
+                        const request
+                          = requestItem.draft?.request || requestItem.request || {};
+                        return (
+                          selectedRequestUids.includes(requestItem.uid)
+                          && String(request.method || '').toUpperCase() !== 'GET'
+                        );
+                      }) ? (
+                            <p className="mt-2 text-xs text-amber-700">
+                              A selected non-GET request may modify data or trigger
+                              other side effects.
+                            </p>
+                          ) : null}
+
+                      <p className="mt-3 text-xs opacity-70">
+                        Only selected requests will run. Non-GET requests may modify
+                        data or trigger other side effects. Choose trusted requests.
+                        Requests requiring interactive prompt variables may fail.
+                      </p>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
-            </div>
-          ) : null}
 
           {formik.values.sourceType === 'spec' ? (
             <SpecSourceField
               value={resolveSpecPath(formik.values.specPath, workspaceApiSpecs)}
-              options={buildSpecSelectOptions(workspaceApiSpecs, formik.values.specPath)}
+              options={buildSpecSelectOptions(
+                workspaceApiSpecs,
+                formik.values.specPath
+              )}
               error={formik.touched.specPath ? formik.errors.specPath : null}
               onChange={(specPath) => {
-                formik.setFieldValue('specPath', specPath, Boolean(formik.errors.specPath));
+                formik.setFieldValue(
+                  'specPath',
+                  specPath,
+                  Boolean(formik.errors.specPath)
+                );
               }}
             />
           ) : null}
 
           {formik.values.sourceType === 'manual' ? (
             <div className="mt-4 text-xs opacity-70">
-              A standalone mock server has no source. Add responses manually from the dashboard.
+              A standalone mock server has no source. Add responses manually
+              from the dashboard.
             </div>
           ) : null}
 
@@ -835,7 +1112,8 @@ const CreateMockServerModal = ({
                   type="checkbox"
                   className="cursor-pointer"
                   checked={formik.values.syncOnCreate}
-                  onChange={(event) => formik.setFieldValue('syncOnCreate', event.target.checked)}
+                  onChange={(event) =>
+                    formik.setFieldValue('syncOnCreate', event.target.checked)}
                   data-testid="mock-server-sync-on-create-checkbox"
                 />
                 <span className="font-medium">
@@ -855,12 +1133,19 @@ const CreateMockServerModal = ({
               data-testid="mock-server-advanced-settings-toggle"
             >
               Advanced settings
-              <IconCaretDown className={`ml-1 ${showAdvancedPort ? 'rotate-180' : ''}`} size={14} strokeWidth={2} />
+              <IconCaretDown
+                className={`ml-1 ${showAdvancedPort ? 'rotate-180' : ''}`}
+                size={14}
+                strokeWidth={2}
+              />
             </button>
             {showAdvancedPort ? (
               <>
                 <div className="mt-4">
-                  <label htmlFor="mock-server-port" className="block font-medium">
+                  <label
+                    htmlFor="mock-server-port"
+                    className="block font-medium"
+                  >
                     Port
                   </label>
                   <input
@@ -872,45 +1157,69 @@ const CreateMockServerModal = ({
                     max={65535}
                     value={formik.values.port || ''}
                     onChange={(event) => {
-                      formik.setFieldValue('port', event.target.value ? Number(event.target.value) : '');
+                      formik.setFieldValue(
+                        'port',
+                        event.target.value ? Number(event.target.value) : ''
+                      );
                       if (formik.errors.port) {
                         formik.setFieldError('port', undefined);
                       }
                     }}
                     onBlur={async (event) => {
                       formik.handleBlur(event);
-                      const rangeError = getMockServerPortRangeError(event.target.value);
+                      const rangeError = getMockServerPortRangeError(
+                        event.target.value
+                      );
                       if (rangeError) {
                         formik.setFieldError('port', rangeError);
                         return;
                       }
 
-                      if (editingInstance && Number(editingInstance.port) === Number(event.target.value)) {
+                      if (
+                        editingInstance
+                        && Number(editingInstance.port)
+                        === Number(event.target.value)
+                      ) {
                         formik.setFieldError('port', undefined);
                         return;
                       }
 
                       try {
-                        const portCheck = await checkMockServerPortAvailable(event.target.value, configuredInstances, {
-                          excludeUid: editingInstance?.uid
-                        });
+                        const portCheck = await checkMockServerPortAvailable(
+                          event.target.value,
+                          configuredInstances,
+                          {
+                            excludeUid: editingInstance?.uid
+                          }
+                        );
                         formik.setFieldError(
                           'port',
-                          getMockServerPortError(portCheck, event.target.value) || undefined
+                          getMockServerPortError(
+                            portCheck,
+                            event.target.value
+                          ) || undefined
                         );
                       } catch (err) {
-                        formik.setFieldError('port', err.message || 'Failed to validate port');
+                        formik.setFieldError(
+                          'port',
+                          err.message || 'Failed to validate port'
+                        );
                       }
                     }}
                     data-testid="mock-server-port-input"
                   />
                   {formik.touched.port && formik.errors.port ? (
-                    <div className="text-red-500 mt-1">{formik.errors.port}</div>
+                    <div className="text-red-500 mt-1">
+                      {formik.errors.port}
+                    </div>
                   ) : null}
                 </div>
 
                 <div className="mt-4">
-                  <label htmlFor="mock-server-delay" className="block font-medium">
+                  <label
+                    htmlFor="mock-server-delay"
+                    className="block font-medium"
+                  >
                     Response delay (ms)
                   </label>
                   <input
@@ -922,18 +1231,25 @@ const CreateMockServerModal = ({
                     step={100}
                     value={formik.values.globalDelay}
                     onChange={(event) =>
-                      formik.setFieldValue('globalDelay', toMockServerDelayInputValue(event.target.value))}
+                      formik.setFieldValue(
+                        'globalDelay',
+                        toMockServerDelayInputValue(event.target.value)
+                      )}
                     onKeyDown={blockMockServerDelayKeys}
                     onBlur={formik.handleBlur}
                     data-testid="mock-server-settings-delay-input"
                   />
                   {formik.touched.globalDelay && formik.errors.globalDelay ? (
-                    <div className="text-red-500 mt-1">{formik.errors.globalDelay}</div>
+                    <div className="text-red-500 mt-1">
+                      {formik.errors.globalDelay}
+                    </div>
                   ) : null}
                 </div>
               </>
             ) : (
-              <div className="text-xs mt-2 opacity-70">Bruno will pick the next available port automatically.</div>
+              <div className="text-xs mt-2 opacity-70">
+                Bruno will pick the next available port automatically.
+              </div>
             )}
           </div>
         </form>
