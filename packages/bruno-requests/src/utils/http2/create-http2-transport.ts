@@ -68,9 +68,17 @@ const RST_CODE_NAMES: Record<number, string> = {
 };
 
 const ALPN_REFUSED = /NO_APPLICATION_PROTOCOL|no application protocol/i;
-const HTTP2_NOT_SUPPORTED_MESSAGE = 'The server does not support HTTP/2 (it refused h2 during the TLS handshake). Use Auto or HTTP/1.1.';
+const HTTP2_NOT_SUPPORTED_MESSAGE = 'The server does not support HTTP/2. Use Auto or HTTP/1.1.';
+const HTTP2_PROTOCOL_ERROR_MESSAGE = 'HTTP/2 protocol error before any response. The server probably does not support HTTP/2. Use Auto or HTTP/1.1.';
 
-export const clarifyHttp2Error = (err: any): void => {
+const isProtocolError = (err: any): boolean => err?.code === 'ERR_HTTP2_ERROR' && err.message === 'Protocol error';
+
+export const clarifyHttp2Error = (err: any, beforeResponse = false): void => {
+  if (beforeResponse && isProtocolError(err)) {
+    err.code = 'ERR_HTTP2_PROTOCOL_ERROR';
+    err.message = HTTP2_PROTOCOL_ERROR_MESSAGE;
+    return;
+  }
   if (!err || err.code !== 'ERR_HTTP2_STREAM_CANCEL' || !err.cause) return;
 
   const cause = err.cause;
@@ -78,6 +86,11 @@ export const clarifyHttp2Error = (err: any): void => {
   if (ALPN_REFUSED.test(`${cause.code ?? ''} ${cause.message ?? ''}`)) {
     err.code = 'ERR_HTTP2_NOT_SUPPORTED';
     err.message = HTTP2_NOT_SUPPORTED_MESSAGE;
+    return;
+  }
+  if (isProtocolError(cause)) {
+    err.code = 'ERR_HTTP2_PROTOCOL_ERROR';
+    err.message = HTTP2_PROTOCOL_ERROR_MESSAGE;
     return;
   }
 
@@ -131,9 +144,9 @@ const handleStreamEvents = (
   let errored = false; // an error was already emitted, so close must not emit another
 
   stream.once('error', (err: any) => {
+    clarifyHttp2Error(err, !settled);
     settled = true;
     errored = true;
-    clarifyHttp2Error(err);
     if (err && err.rstCode == null && stream.rstCode != null) {
       err.rstCode = stream.rstCode;
     }

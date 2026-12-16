@@ -203,7 +203,7 @@ describe('errors from a session that failed to connect (BRU-5219)', () => {
       message: 'error:0A000460:SSL routines:ssl3_read_bytes:tlsv1 alert no application protocol'
     }));
     expect(seen.code).toBe('ERR_HTTP2_NOT_SUPPORTED');
-    expect(seen.message).toBe('The server does not support HTTP/2 (it refused h2 during the TLS handshake). Use Auto or HTTP/1.1.');
+    expect(seen.message).toBe('The server does not support HTTP/2. Use Auto or HTTP/1.1.');
     expect(seen.message).not.toMatch(/pending stream/i);
   });
 
@@ -212,6 +212,14 @@ describe('errors from a session that failed to connect (BRU-5219)', () => {
       message: 'error:10000460:SSL routines:OPENSSL_internal:TLSV1_ALERT_NO_APPLICATION_PROTOCOL:SSL alert number 120'
     }));
     expect(seen.code).toBe('ERR_HTTP2_NOT_SUPPORTED');
+  });
+
+  it('explains a protocol error before any response', () => {
+    const message = 'HTTP/2 protocol error before any response. The server probably does not support HTTP/2. Use Auto or HTTP/1.1.';
+    const pending = errorSeenByAxios(cancelled({ code: 'ERR_HTTP2_ERROR', message: 'Protocol error' }));
+    expect(pending).toMatchObject({ code: 'ERR_HTTP2_PROTOCOL_ERROR', message });
+    const sent = errorSeenByAxios(Object.assign(new Error('Protocol error'), { code: 'ERR_HTTP2_ERROR' }));
+    expect(sent).toMatchObject({ code: 'ERR_HTTP2_PROTOCOL_ERROR', message });
   });
 
   it('keeps the cancel error for a request the user aborted', () => {

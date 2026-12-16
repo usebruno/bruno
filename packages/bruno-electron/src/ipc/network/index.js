@@ -1187,6 +1187,7 @@ const registerNetworkIpc = (mainWindow) => {
           const failedResponse = {
             statusText: error.statusText,
             error: error.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST,
+            errorCode: error.code,
             timeline: error.timeline
           };
           logRequestFinished(failedResponse);
@@ -1443,6 +1444,7 @@ const registerNetworkIpc = (mainWindow) => {
       const errorResponse = {
         status: error?.status,
         error: error?.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST,
+        errorCode: error?.code,
         timeline: error?.timeline,
         requestSent
       };
