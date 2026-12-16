@@ -48,11 +48,12 @@ test.describe('Start page', () => {
         await expect(openCollectionModal.root()).toBeHidden();
       });
 
-      await test.step('"Clone a collection from Git" opens the clone dialog', async () => {
+      await test.step('"Clone a collection from Git" opens the Git page', async () => {
         await startPage.link('clone').click();
-        await expect(modal.byTitle('Clone Git Repository')).toBeVisible();
-        await modal.closeButton().click();
+        await expect(openCollectionModal.pageView('git')).toBeVisible();
         await expect(modal.byTitle('Clone Git Repository')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(openCollectionModal.root()).toBeHidden();
       });
 
       await test.step('"New collection" shows the collection name input in the sidebar', async () => {

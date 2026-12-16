@@ -22,7 +22,6 @@ import {
 import Bruno from 'components/Bruno';
 import ToolHint from 'components/ToolHint';
 import CreateTransientRequest from 'components/CreateTransientRequest';
-import CloneGitRepository from 'components/Sidebar/CloneGitRespository';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import CreateGlobalEnvironment from 'components/WorkspaceHome/WorkspaceEnvironments/CreateEnvironment';
 import CreateApiSpec from 'components/Sidebar/ApiSpecs/CreateApiSpec';
@@ -70,11 +69,9 @@ const StartPage = ({ workspace }) => {
   const { scratchCollectionUid } = workspace;
   const isMockServerEnabled = useIsMockServerEnabled();
   const { collection: scratchCollection, createRequest } = useCreateTransientRequest(scratchCollectionUid);
-  const [showCloneGitModal, setShowCloneGitModal] = useState(false);
   const [showCreateEnvironmentModal, setShowCreateEnvironmentModal] = useState(false);
   const [showCreateApiSpecModal, setShowCreateApiSpecModal] = useState(false);
   const [showCreateMockServerModal, setShowCreateMockServerModal] = useState(false);
-  const closeCloneGitModal = () => setShowCloneGitModal(false);
 
   const { createWorkspace, isCreateWorkspaceModalOpen, closeCreateWorkspaceModal } = useCreateWorkspace();
   const { createCollection } = useCreateCollectionInWorkspace(workspace);
@@ -108,7 +105,7 @@ const StartPage = ({ workspace }) => {
       onClick: () => dispatch(addTab(getWorkspaceTab(scratchCollectionUid, 'workspaceOverview')))
     },
     { id: 'open-or-import', icon: IconFolder, label: 'Open or Import collection', onClick: () => dispatch(openCollectionModalOnLastPage()) },
-    { id: 'clone', icon: IconGitBranch, label: 'Clone a collection from Git', onClick: () => setShowCloneGitModal(true) }
+    { id: 'clone', icon: IconGitBranch, label: 'Clone a collection from Git', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT)) }
   ].filter(Boolean);
 
   const renderCreateButton = ({ id, icon: Icon, label, onClick }) => (
@@ -121,7 +118,6 @@ const StartPage = ({ workspace }) => {
 
   return (
     <StyledWrapper className="h-full flex flex-col" data-testid="start-page">
-      {showCloneGitModal && <CloneGitRepository onClose={closeCloneGitModal} onFinish={closeCloneGitModal} />}
       {isCreateWorkspaceModalOpen && <CreateWorkspace onClose={closeCreateWorkspaceModal} />}
       {showCreateEnvironmentModal && (
         <CreateGlobalEnvironment
