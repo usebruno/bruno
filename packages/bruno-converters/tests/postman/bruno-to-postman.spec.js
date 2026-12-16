@@ -80,6 +80,41 @@ describe('sanitizeUrl', () => {
   });
 });
 
+describe('brunoToPostman query parameters', () => {
+  it('should keep an unchecked query parameter disabled in the exported request and saved example', () => {
+    const request = {
+      method: 'GET',
+      url: 'https://example.com/reports?page=2&sort=date',
+      params: [
+        { name: 'page', value: '2', type: 'query', enabled: true },
+        { name: 'status', value: 'archived', type: 'query', enabled: false },
+        { name: 'sort', value: 'date', type: 'query' }
+      ]
+    };
+    const collection = {
+      name: 'Reports',
+      items: [
+        {
+          name: 'Get reports',
+          type: 'http-request',
+          request,
+          examples: [{ name: 'Reports example', request }]
+        }
+      ]
+    };
+
+    const { item: [item] } = brunoToPostman(collection);
+    const expectedQuery = [
+      { key: 'page', value: '2' },
+      { key: 'status', value: 'archived', disabled: true },
+      { key: 'sort', value: 'date' }
+    ];
+
+    expect(item.request.url.query).toEqual(expectedQuery);
+    expect(item.response[0].originalRequest.url.query).toEqual(expectedQuery);
+  });
+});
+
 describe('brunoToPostman null checks and fallbacks', () => {
   it('should handle null or undefined headers', () => {
     const simpleCollection = {
