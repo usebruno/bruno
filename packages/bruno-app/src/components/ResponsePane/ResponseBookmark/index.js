@@ -4,11 +4,9 @@ import { IconBookmark } from '@tabler/icons';
 import { addResponseExample } from 'providers/ReduxStore/slices/collections';
 import { saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { insertTaskIntoQueue } from 'providers/ReduxStore/slices/app';
-import { uuid, formatResponse } from 'utils/common';
 import toast from 'react-hot-toast';
 import CreateExampleModal from 'components/ResponseExample/CreateExampleModal';
-import { getExampleBodyType } from 'utils/responseBodyProcessor';
-import { detectContentTypeFromBase64 } from 'utils/response';
+import { createResponseExample } from 'utils/responseExample';
 import { getInitialExampleName } from 'utils/collections/index';
 import classnames from 'classnames';
 import StyledWrapper from './StyledWrapper';
@@ -32,14 +30,18 @@ const ResponseBookmark = forwardRef(({ item, collection, responseSize, children 
   const response = item.response || {};
   const elementRef = useRef(null);
 
-  const isResponseTooLarge = responseSize >= 5 * 1024 * 1024; // 5 MB
+  const isResponseTooLarge = responseSize >= 5 * 1024 * 1024;
   const isStreamingResponse = response.stream;
-  const isDisabled = isResponseTooLarge || isStreamingResponse ? true : false;
+  const isDisabled = isResponseTooLarge || isStreamingResponse;
 
-  useImperativeHandle(ref, () => ({
-    click: () => elementRef.current?.click(),
-    isDisabled
-  }), [isDisabled]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      click: () => elementRef.current?.click(),
+      isDisabled
+    }),
+    [isDisabled]
+  );
 
   // Only show for HTTP requests
   if (item.type !== 'http-request') {
@@ -71,61 +73,31 @@ const ResponseBookmark = forwardRef(({ item, collection, responseSize, children 
   };
 
   const saveAsExample = async (name, description = '') => {
-    // Convert headers object to array format expected by schema
-    const headersArray = response.headers && typeof response.headers === 'object'
-      ? Object.entries(response.headers).map(([name, value]) => ({
-          name,
-          value,
-          enabled: true
-        }))
-      : [];
+    const exampleData = createResponseExample(response, name, description);
 
-    const contentTypeHeader = headersArray.find((h) => h.name?.toLowerCase() === 'content-type');
-    const contentType = contentTypeHeader?.value?.toLowerCase() || '';
-    const sniffedMime = detectContentTypeFromBase64(response.dataBuffer);
-    const bodyType = getExampleBodyType(contentType, sniffedMime);
-
-    const content = bodyType === 'binary'
-      ? response.dataBuffer
-      : formatResponse(response.data, response.dataBuffer, bodyType);
-
-    const exampleData = {
-      name: name,
-      status: response.status || 200,
-      headers: headersArray,
-      body: {
-        type: bodyType,
-        content: content
-      },
-      description: description
-    };
-
-    // Calculate the index where the example will be saved
-    // This will be the length of the examples array after adding the new one
     const existingExamples = item.draft?.examples || item.examples || [];
     const exampleIndex = existingExamples.length;
-    const exampleUid = uuid();
+    const exampleUid = exampleData.uid;
 
-    dispatch(addResponseExample({
-      itemUid: item.uid,
-      collectionUid: collection.uid,
-      example: {
-        ...exampleData,
-        uid: exampleUid
-      }
-    }));
+    dispatch(
+      addResponseExample({
+        itemUid: item.uid,
+        collectionUid: collection.uid,
+        example: exampleData
+      })
+    );
 
-    // Save the request
     await dispatch(saveRequest(item.uid, collection.uid, true));
 
-    // Task middleware will track this and open the example in a new tab once the file is reloaded
-    dispatch(insertTaskIntoQueue({
-      uid: exampleUid,
-      type: 'OPEN_EXAMPLE',
-      collectionUid: collection.uid,
-      itemUid: item.uid,
-      exampleIndex: exampleIndex
-    }));
+    dispatch(
+      insertTaskIntoQueue({
+        uid: exampleUid,
+        type: 'OPEN_EXAMPLE',
+        collectionUid: collection.uid,
+        itemUid: item.uid,
+        exampleIndex
+      })
+    );
 
     setShowSaveResponseExampleModal(false);
     toast.success(`Example "${name}" created successfully`);
@@ -141,9 +113,7 @@ const ResponseBookmark = forwardRef(({ item, collection, responseSize, children 
       <div
         ref={elementRef}
         onClick={handleSaveClick}
-        title={
-          !children ? disabledMessage : (isDisabled ? disabledMessage : null)
-        }
+        title={!children ? disabledMessage : isDisabled ? disabledMessage : null}
         className={classnames({
           'opacity-50 cursor-not-allowed': isDisabled && !children
         })}
