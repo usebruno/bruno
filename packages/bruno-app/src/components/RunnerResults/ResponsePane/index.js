@@ -15,16 +15,18 @@ import RunnerTimeline from 'components/ResponsePane/RunnerTimeline';
 import ResponseAlertsSection from 'components/ResponsePane/ResponseAlertsSection';
 import ResponseErrorsIcon from 'components/ResponsePane/ResponseErrorsIcon';
 import useRequestLog from 'hooks/useRequestLog';
+import { withStoredResults } from 'utils/request-logs';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
 
 const ResponsePane = ({ rightPaneWidth, item, collection }) => {
   const [selectedTab, setSelectedTab] = useState('response');
 
-  const { testResults, assertionResults, preRequestTestResults, postResponseTestResults, error } = item;
+  const { preRequestTestResults, postResponseTestResults, error } = item;
 
   const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
   const hasSettled = item.status === 'completed' || item.status === 'error';
   const stored = useRequestLog({ requestUid: item.requestUid, maxPreviewSizeMB, enabled: hasSettled });
+  const { testResults, assertionResults } = withStoredResults(item, stored);
   const requestSent = stored.request ?? item.requestSent;
   const responseReceived = stored.response ?? item.responseReceived ?? {};
 

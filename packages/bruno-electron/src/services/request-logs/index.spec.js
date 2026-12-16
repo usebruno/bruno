@@ -137,11 +137,15 @@ describe('request-logs service', () => {
     it('stores each leg and reads the log back', async () => {
       await send();
       await requestLogs.storeResponse('req-1', responseWithBody('{"token":"abc"}'));
+      await requestLogs.storeResults('req-1', { tests: [{ status: 'pass' }] });
+      await requestLogs.storeResults('req-1', { assertions: [{ status: 'fail' }] });
 
       const log = await requestLogs.read('req-1');
 
       expect(log.request).toEqual({ ...REQUEST, timestamp: ENTRY.createdAt });
       expect(log.response).toMatchObject({ status: 200, statusText: 'OK', headers: { 'content-type': 'application/json' }, data: { token: 'abc' } });
+      expect(log.tests).toEqual([{ status: 'pass' }]);
+      expect(log.assertions).toEqual([{ status: 'fail' }]);
     });
 
     it('reads no request for a log whose request was not stored, and still reads its response', async () => {
@@ -249,6 +253,46 @@ describe('request-logs service', () => {
         isBodyHeldBack: true,
         storedRequestUid: 'req-1'
       });
+    });
+
+    it('keeps the stored tests when only assertions arrive, and the reverse', async () => {
+      await send();
+
+      requestLogs.storeResults('req-1', { assertions: [{ status: 'pass' }] });
+      requestLogs.storeResults('req-1', { tests: [{ status: 'fail' }] });
+
+      const log = await requestLogs.read('req-1');
+      expect(log.tests).toEqual([{ status: 'fail' }]);
+      expect(log.assertions).toEqual([{ status: 'pass' }]);
+    });
+
+    it('stores no results for a log that was never opened', () => {
+      expect(requestLogs.storeResults('missing', { tests: [{ status: 'pass' }] })).toBe(false);
+    });
+
+    it('reports results it cannot store instead of throwing', async () => {
+      await send();
+      jest.spyOn(database.statements, 'execute').mockImplementation(() => {
+        throw new Error('database is locked');
+      });
+
+      expect(requestLogs.storeResults('req-1', { tests: [] })).toBe(false);
+      expect(console.error).toHaveBeenCalled();
+    });
+
+    it('reads the parsed tests and assertions of a log, without reading its files', async () => {
+      await send();
+      await requestLogs.storeResponse('req-1', responseWithBody('{}'));
+      requestLogs.storeResults('req-1', { tests: [{ status: 'pass' }] });
+      const findMany = jest.spyOn(database.files, 'findMany');
+
+      expect(requestLogs.readSummary('req-1')).toEqual({
+        requestUid: 'req-1',
+        tests: [{ status: 'pass' }],
+        assertions: null
+      });
+      expect(requestLogs.readSummary('missing')).toBeNull();
+      expect(findMany).not.toHaveBeenCalled();
     });
 
     it('returns null for a log that does not exist', async () => {

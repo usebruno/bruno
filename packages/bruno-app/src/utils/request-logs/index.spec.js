@@ -1,4 +1,4 @@
-import { subscribeToStore, REQUEST_LOGS_CHANGED } from './index';
+import { subscribeToStore, listRunnerEntries, withStoredResults, REQUEST_LOGS_CHANGED } from './index';
 
 const deferred = () => {
   let resolve;
@@ -71,5 +71,39 @@ describe('subscribeToStore', () => {
 
     expect(onResult).not.toHaveBeenCalled();
     expect(listeners.has(REQUEST_LOGS_CHANGED)).toBe(false);
+  });
+});
+
+describe('listRunnerEntries', () => {
+  afterEach(() => {
+    delete window.ipcRenderer;
+  });
+
+  it('reads every page of the run', async () => {
+    const run = { workspaceUid: 'ws-1', collectionUid: 'col-1', iterationIndex: 0 };
+    const rows = Array.from({ length: 450 }, (_, i) => ({ requestUid: `run-${i}` }));
+    const invoke = jest.fn((_channel, { offset, limit }) => Promise.resolve(rows.slice(offset, offset + limit)));
+    window.ipcRenderer = { invoke };
+
+    expect(await listRunnerEntries(run, 200)).toEqual(rows);
+    expect(invoke.mock.calls.map(([, params]) => params)).toEqual([0, 200, 400].map((offset) => ({
+      workspace_uid: 'ws-1', collection_uid: 'col-1', iteration_index: 0, offset, limit: 200
+    })));
+  });
+});
+
+describe('withStoredResults', () => {
+  const item = { uid: 'item-1', testResults: [{ status: 'fail' }], assertionResults: [{ status: 'fail' }] };
+
+  it('prefers the stored tests and assertions', () => {
+    expect(withStoredResults(item, { tests: [{ status: 'pass' }], assertions: [] })).toMatchObject({
+      testResults: [{ status: 'pass' }],
+      assertionResults: []
+    });
+  });
+
+  it('keeps the results the item carries when none were stored', () => {
+    expect(withStoredResults(item, undefined)).toEqual(item);
+    expect(withStoredResults(item, { tests: null, assertions: null })).toEqual(item);
   });
 });

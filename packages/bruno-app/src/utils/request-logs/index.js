@@ -27,6 +27,35 @@ export const getRequestLog = (requestUid, { maxPreviewSizeMB } = {}) => {
 // The longest page bruno-electron's ipc/sqlite.js (MAX_PAGE_LENGTH) accepts.
 export const REQUEST_LOGS_PAGE_LENGTH = 200;
 
+const toRunParams = ({ workspaceUid, collectionUid, iterationIndex }) => ({
+  workspace_uid: workspaceUid,
+  collection_uid: collectionUid,
+  iteration_index: iterationIndex
+});
+
+export const listRunnerEntries = async (run, pageLength) => {
+  const rows = [];
+  for (let offset = 0; ; offset += pageLength) {
+    const page = await window.ipcRenderer.invoke('datastore:runner_entries:list_runner_entries', { ...toRunParams(run), offset, limit: pageLength });
+    rows.push(...page);
+    if (page.length < pageLength) return rows;
+  }
+};
+
+export const getRunnerEntry = (run, requestUid) => {
+  return window.ipcRenderer.invoke('datastore:runner_entries:get_runner_entry', { ...toRunParams(run), request_uid: requestUid });
+};
+
+export const getRequestLogSummary = (requestUid) => {
+  return window.ipcRenderer.invoke('datastore:request_logs:get_request_log_summary', { request_uid: requestUid });
+};
+
+export const withStoredResults = (item, stored) => ({
+  ...item,
+  testResults: stored?.tests ?? item.testResults,
+  assertionResults: stored?.assertions ?? item.assertionResults
+});
+
 export const createCoalescedReader = (read, onResult) => {
   let active = true;
   let isReading = false;
@@ -52,10 +81,11 @@ export const createCoalescedReader = (read, onResult) => {
   return { run, stop: () => (active = false) };
 };
 
-export const subscribeToStore = (read, onResult, { live }) => {
+export const subscribeToStore = (read, onResult, { live, shouldRead }) => {
   const reader = createCoalescedReader(read, onResult);
   reader.run();
-  const stopListening = live ? window.ipcRenderer.on(REQUEST_LOGS_CHANGED, reader.run) : null;
+  const onChange = (change) => (!shouldRead || shouldRead(change)) && reader.run();
+  const stopListening = live ? window.ipcRenderer.on(REQUEST_LOGS_CHANGED, onChange) : null;
   return {
     reload: reader.run,
     stop: () => {

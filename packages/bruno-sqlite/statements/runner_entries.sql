@@ -14,3 +14,28 @@ RETURNING request_log_id AS requestLogId;
 -- name: delete_all_runner_entries :many
 DELETE FROM runner_entries
 RETURNING request_log_id AS requestLogId;
+
+-- name: list_runner_entries :many
+SELECT
+  request_logs.request_uid AS requestUid,
+  request_logs.tests,
+  request_logs.assertions
+FROM runner_entries
+JOIN request_logs ON request_logs.id = runner_entries.request_log_id
+WHERE runner_entries.collection_uid = @collection_uid
+  AND runner_entries.iteration_index = @iteration_index
+  AND runner_entries.workspace_uid = @workspace_uid
+ORDER BY runner_entries.created_at, runner_entries.id
+LIMIT @limit OFFSET @offset;
+
+-- name: get_runner_entry :one
+SELECT
+  request_logs.request_uid AS requestUid,
+  request_logs.tests,
+  request_logs.assertions
+FROM request_logs
+JOIN runner_entries ON runner_entries.request_log_id = request_logs.id
+WHERE request_logs.request_uid = @request_uid
+  AND runner_entries.collection_uid = @collection_uid
+  AND runner_entries.iteration_index = @iteration_index
+  AND runner_entries.workspace_uid = @workspace_uid;

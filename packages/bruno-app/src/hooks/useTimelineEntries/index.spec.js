@@ -53,7 +53,7 @@ describe('useTimelineEntries', () => {
     const { result } = renderHook(() => useTimelineEntries({ collectionUid: 'col-1', itemUid: 'item-1', pageLength: 200, live: true }));
     await waitFor(() => expect(result.current.rows).toEqual(rows(1)));
 
-    act(() => notify({ requestUid: 'req-1', part: 'response' }));
+    act(() => notify({ requestUid: 'req-1' }));
 
     await waitFor(() => expect(result.current.rows).toEqual(rows(2)));
   });

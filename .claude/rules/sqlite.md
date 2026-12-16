@@ -147,8 +147,8 @@ reclaims disk space and shuts it down.
 
 Feature code goes through a domain service rather than calling statements from IPC handlers or
 `ipc/network` directly. `services/request-logs` is the one for stored requests: it opens a log with
-its view entries in one transaction, stores the request and response by `request_uid`, and deletes a
-log and its files only once no view lists it.
+its view entries in one transaction, stores the request, response and results by `request_uid`, and
+deletes a log and its files only once no view lists it.
 
 ```js
 const { getStatements, transaction } = require('../../services/sqlite');
@@ -214,8 +214,10 @@ ipcMain.handle('datastore:timeline_entries:list_timeline_entries', (_event, para
 - List channels are paged and the handler caps the page (`MAX_PAGE_LENGTH` in `ipc/sqlite.js`). The
   renderer's paged hooks take the page length from their caller, which passes
   `REQUEST_LOGS_PAGE_LENGTH` from `utils/request-logs`; keep the two in step.
-- After storing or clearing, main sends `main:request-logs-changed` (`notifyIfStored` /
-  `notifyRequestLogsChanged` in `ipc/sqlite.js`); live renderer reads re-run on it.
+- After storing, main calls `notifyIfStored(mainWindow, stored, { requestUid })`, which sends
+  `main:request-logs-changed` naming the request log that changed; a clear sends it with no payload.
+  Live renderer reads re-run on it — a hook that shows one log or patches rows reads only the log
+  the notification names, and re-reads in full when it names nothing.
 
 ## Commands
 
