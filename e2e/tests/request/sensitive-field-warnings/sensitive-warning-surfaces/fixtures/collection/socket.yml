@@ -1,0 +1,7 @@
+info:
+  name: socket
+  type: websocket
+  seq: 2
+
+websocket:
+  url: ws://localhost:8081/ws/echo
