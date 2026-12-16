@@ -11,6 +11,7 @@ import { registerComponentNames, registerReferencePlaceholder } from './schema-c
 import {
   ensureUrl,
   getBaseUrlVariable,
+  checkBaseUrlAuthConflict,
   resetExampleGenerationState,
   BODY_TYPE_HANDLERS,
   getExampleFromSchema,
@@ -284,6 +285,7 @@ const transformSwaggerRequestItem = (request, usedNames = new Set(), options = {
 
   if (securityDef) {
     applyAuth(brunoRequestItem, securityDef, op.security[0][schemeName]);
+    checkBaseUrlAuthConflict(options.baseUrlVariable, brunoRequestItem.request.auth);
   }
 
   // Handle response examples from Swagger 2.0 responses
@@ -704,6 +706,7 @@ export const parseSwagger2Collection = (data, options = {}) => {
 
     // Collection-level auth
     const collectionAuth = buildCollectionAuth(collectionAuthScheme ? collectionAuthScheme.scheme : securityConfig.supported[0]);
+    checkBaseUrlAuthConflict(baseUrlVariable, collectionAuth);
     brunoCollection.root = {
       request: { auth: collectionAuth },
       meta: { name: brunoCollection.name },

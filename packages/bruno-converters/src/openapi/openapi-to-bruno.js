@@ -10,6 +10,7 @@ import { allowedDefault, resolveSchemaComposition, registerComponentNames, regis
 import {
   ensureUrl,
   getBaseUrlVariable,
+  checkBaseUrlAuthConflict,
   BODY_TYPE_HANDLERS,
   getExampleFromSchema,
   getExpandableObjectSchema,
@@ -527,6 +528,7 @@ const transformOpenapiRequestItem = (request, usedNames = new Set(), options = {
         autoRefreshToken: true
       };
     }
+    checkBaseUrlAuthConflict(options.baseUrlVariable, brunoRequestItem.request.auth);
   }
 
   if (_operationObject.requestBody) {
@@ -1294,6 +1296,7 @@ export const parseOpenApiCollection = (data, options = {}) => {
 
     // Determine collection-level authentication based on global security requirements
     const collectionAuth = buildCollectionAuth(collectionAuthScheme ? collectionAuthScheme.scheme : securityConfig.supported[0]);
+    checkBaseUrlAuthConflict(baseUrlVariable, collectionAuth);
 
     brunoCollection.root = {
       request: {

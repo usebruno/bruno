@@ -46,6 +46,15 @@ export const getBaseUrlVariable = (name = 'baseUrl') => {
   return name;
 };
 
+// Check the auth fields actually emitted, so unused schemes don't reserve variable names.
+export const checkBaseUrlAuthConflict = (baseUrlVariable, auth) => {
+  if (!baseUrlVariable || baseUrlVariable === 'baseUrl') return;
+  const fields = auth[auth.mode];
+  if (fields && Object.values(fields).includes(`{{${baseUrlVariable}}}`)) {
+    throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with an auth variable. Choose a different base URL variable.`);
+  }
+};
+
 export const ensureUrl = (url) => {
   // removing multiple slashes after the protocol if it exists, or after the beginning of the string otherwise
   return url.replace(/([^:])\/{2,}/g, '$1/');
