@@ -5,7 +5,7 @@ import { migrations } from '../../src/generated/node/migrations';
 
 const { DB } = require('../../src/node/db');
 
-const GH_TABLES = ['gh_cache_account', 'gh_collections', 'gh_manifest_names', 'gh_repositories', 'gh_search_results', 'gh_searches'];
+const GH_TABLES = ['gh_cache_accounts', 'gh_collections', 'gh_manifest_names', 'gh_repositories', 'gh_search_results', 'gh_searches'];
 const GITHUB_DISCOVERY_MIGRATION = 9;
 const migrationsUpTo = (sequence: number) => migrations.filter((migration) => migration.sequence <= sequence);
 const ghTables = (db: any): string[] => tableNames(db).filter((table) => table.startsWith('gh_'));
@@ -15,7 +15,7 @@ const BLOB_SHA = 'b'.repeat(40);
 const SEARCH_KEY = 'c'.repeat(16);
 
 const seed = (raw: any) => {
-  raw.prepare(`INSERT INTO gh_cache_account (id, api_host, github_user_id, username, token_hash) VALUES (1, 'api.github.com', 42, 'octocat', ?)`).run(TOKEN_HASH);
+  raw.prepare(`INSERT INTO gh_cache_accounts (id, api_host, github_user_id, username, token_hash) VALUES (1, 'api.github.com', 42, 'octocat', ?)`).run(TOKEN_HASH);
   const searchId = raw
     .prepare(`INSERT INTO gh_searches (gh_cache_account_id, search_key, search_type, page_result_count, has_more_pages, is_incomplete) VALUES (1, ?, 'code', 2, ?, ?) RETURNING id`)
     .get(SEARCH_KEY, true, false).id;
@@ -57,7 +57,7 @@ describe('github discovery tables', () => {
   describe('foreign keys', () => {
     it('clears every gh_ table when the account row is deleted', () => {
       seed(db);
-      db.prepare('DELETE FROM gh_cache_account').run();
+      db.prepare('DELETE FROM gh_cache_accounts').run();
 
       GH_TABLES.forEach((table) => expect(count(db, table)).toBe(0));
     });
@@ -89,9 +89,9 @@ describe('github discovery tables', () => {
     });
 
     it.each([
-      ['gh_searches', 'gh_cache_account_id', 'gh_cache_account'],
-      ['gh_repositories', 'gh_cache_account_id', 'gh_cache_account'],
-      ['gh_manifest_names', 'gh_cache_account_id', 'gh_cache_account'],
+      ['gh_searches', 'gh_cache_account_id', 'gh_cache_accounts'],
+      ['gh_repositories', 'gh_cache_account_id', 'gh_cache_accounts'],
+      ['gh_manifest_names', 'gh_cache_account_id', 'gh_cache_accounts'],
       ['gh_collections', 'gh_repository_id', 'gh_repositories'],
       ['gh_collections', 'gh_manifest_name_id', 'gh_manifest_names'],
       ['gh_search_results', 'gh_search_id', 'gh_searches'],
@@ -116,9 +116,9 @@ describe('github discovery tables', () => {
     });
 
     it.each([
-      ['a raw token instead of a sha256 hash', `UPDATE gh_cache_account SET token_hash = 'ghp_${'x'.repeat(60)}'`],
-      ['an uppercase hash', `UPDATE gh_cache_account SET token_hash = '${'A'.repeat(64)}'`],
-      ['a second account row', `INSERT INTO gh_cache_account (id, api_host, github_user_id, username, token_hash) VALUES (2, 'h', 1, 'u', '${TOKEN_HASH}')`],
+      ['a raw token instead of a sha256 hash', `UPDATE gh_cache_accounts SET token_hash = 'ghp_${'x'.repeat(60)}'`],
+      ['an uppercase hash', `UPDATE gh_cache_accounts SET token_hash = '${'A'.repeat(64)}'`],
+      ['a second account row', `INSERT INTO gh_cache_accounts (id, api_host, github_user_id, username, token_hash) VALUES (2, 'h', 1, 'u', '${TOKEN_HASH}')`],
       ['a search key that is not 16 hex characters', `UPDATE gh_searches SET search_key = 'not-a-key'`],
       ['an unknown search type', `UPDATE gh_searches SET search_type = 'users'`],
       ['a boolean that is not 0 or 1', 'UPDATE gh_searches SET has_more_pages = 2'],
@@ -201,7 +201,7 @@ describe('github discovery tables', () => {
 
     it('leaves no dropped repository names readable in the file', () => {
       const { dbPath, older } = reopenWith(GITHUB_DISCOVERY_MIGRATION - 1, (raw) => {
-        raw.prepare(`INSERT INTO gh_cache_account (id, api_host, github_user_id, username, token_hash) VALUES (1, 'h', 1, 'u', ?)`).run(TOKEN_HASH);
+        raw.prepare(`INSERT INTO gh_cache_accounts (id, api_host, github_user_id, username, token_hash) VALUES (1, 'h', 1, 'u', ?)`).run(TOKEN_HASH);
         const insert = raw.prepare(`INSERT INTO gh_repositories (gh_cache_account_id, github_id, owner_username, repo_name, is_private) VALUES (1, ?, 'acme', ?, 1)`);
         for (let i = 0; i < 200; i++) insert.run(i, `secret-repo-${i}`);
       });

@@ -1,6 +1,6 @@
 export const up = (): string => {
   return `
-    CREATE TABLE gh_cache_account (
+    CREATE TABLE gh_cache_accounts (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       api_host TEXT NOT NULL,
       github_user_id INTEGER NOT NULL,
@@ -12,7 +12,7 @@ export const up = (): string => {
 
     CREATE TABLE gh_searches (
       id INTEGER PRIMARY KEY,
-      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
+      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_accounts(id) ON DELETE CASCADE,
       search_key TEXT NOT NULL UNIQUE CHECK (length(search_key) = 16 AND search_key NOT GLOB '*[^0-9a-f]*'),
       search_type TEXT NOT NULL CHECK (search_type IN ('code', 'code-public', 'repo', 'repo-count')),
       page_result_count INTEGER NOT NULL CHECK (page_result_count >= 0), -- computed: rows kept from the page
@@ -27,7 +27,7 @@ export const up = (): string => {
 
     CREATE TABLE gh_repositories (
       id INTEGER PRIMARY KEY,
-      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
+      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_accounts(id) ON DELETE CASCADE,
       github_id INTEGER NOT NULL UNIQUE,
       owner_username TEXT NOT NULL,
       repo_name TEXT NOT NULL,
@@ -50,7 +50,7 @@ export const up = (): string => {
 
     CREATE TABLE gh_manifest_names (
       id INTEGER PRIMARY KEY,
-      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_account(id) ON DELETE CASCADE,
+      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_accounts(id) ON DELETE CASCADE,
       manifest_blob_sha TEXT NOT NULL UNIQUE CHECK (length(manifest_blob_sha) = 40 AND manifest_blob_sha NOT GLOB '*[^0-9a-f]*'),
       collection_name TEXT, -- computed: parsed from the manifest file
       name_source TEXT NOT NULL DEFAULT 'unread' CHECK (name_source IN ('unread', 'snippet', 'file')),
@@ -102,7 +102,7 @@ export const down = (): string => {
     DROP TABLE IF EXISTS gh_manifest_names;
     DROP TABLE IF EXISTS gh_repositories;
     DROP TABLE IF EXISTS gh_searches;
-    DROP TABLE IF EXISTS gh_cache_account;
+    DROP TABLE IF EXISTS gh_cache_accounts;
     PRAGMA secure_delete = OFF;
   `;
 };

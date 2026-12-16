@@ -28,7 +28,7 @@ erDiagram
     INTEGER created_at "NOT NULL"
     INTEGER updated_at "NOT NULL"
   }
-  gh_cache_account {
+  gh_cache_accounts {
     INTEGER id PK
     TEXT api_host "NOT NULL"
     INTEGER github_user_id "NOT NULL"
@@ -157,12 +157,12 @@ erDiagram
   }
   gh_manifest_names ||--o{ gh_collections : "gh_collections.gh_manifest_name_id -> gh_manifest_names.id"
   gh_repositories ||--o{ gh_collections : "gh_collections.gh_repository_id -> gh_repositories.id"
-  gh_cache_account ||--o{ gh_manifest_names : "gh_manifest_names.gh_cache_account_id -> gh_cache_account.id"
-  gh_cache_account ||--o{ gh_repositories : "gh_repositories.gh_cache_account_id -> gh_cache_account.id"
+  gh_cache_accounts ||--o{ gh_manifest_names : "gh_manifest_names.gh_cache_account_id -> gh_cache_accounts.id"
+  gh_cache_accounts ||--o{ gh_repositories : "gh_repositories.gh_cache_account_id -> gh_cache_accounts.id"
   gh_collections ||--o{ gh_search_results : "gh_search_results.gh_collection_id -> gh_collections.id"
   gh_repositories ||--o{ gh_search_results : "gh_search_results.gh_repository_id -> gh_repositories.id"
   gh_searches ||--o{ gh_search_results : "gh_search_results.gh_search_id -> gh_searches.id"
-  gh_cache_account ||--o{ gh_searches : "gh_searches.gh_cache_account_id -> gh_cache_account.id"
+  gh_cache_accounts ||--o{ gh_searches : "gh_searches.gh_cache_account_id -> gh_cache_accounts.id"
   files ||--o{ request_exchanges : "request_exchanges.response_body_file_id -> files.id"
   files ||--o{ request_exchanges : "request_exchanges.response_file_id -> files.id"
   files ||--o{ request_exchanges : "request_exchanges.request_file_id -> files.id"
@@ -206,7 +206,7 @@ erDiagram
 | `created_at` | INTEGER | yes | `unixepoch()` |  |  |
 | `updated_at` | INTEGER | yes | `unixepoch()` |  |  |
 
-## `gh_cache_account`
+## `gh_cache_accounts`
 
 | Column | Type | Not null | Default | Key | Source |
 |---|---|---|---|---|---|
@@ -256,7 +256,7 @@ erDiagram
 
 **Foreign keys**
 
-- `gh_cache_account_id` → `gh_cache_account.id`
+- `gh_cache_account_id` → `gh_cache_accounts.id`
 
 **Indexes**
 
@@ -285,7 +285,7 @@ erDiagram
 
 **Foreign keys**
 
-- `gh_cache_account_id` → `gh_cache_account.id`
+- `gh_cache_account_id` → `gh_cache_accounts.id`
 
 **Indexes**
 
@@ -332,7 +332,7 @@ erDiagram
 
 **Foreign keys**
 
-- `gh_cache_account_id` → `gh_cache_account.id`
+- `gh_cache_account_id` → `gh_cache_accounts.id`
 
 **Indexes**
 
