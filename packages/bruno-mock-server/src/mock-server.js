@@ -515,6 +515,36 @@ const handleRequest = (mockServerUid, req, res) => {
   }
 };
 
+const REQUEST_ERROR_MESSAGES = {
+  'entity.parse.failed': 'Request body is not valid JSON',
+  'entity.too.large': 'Request body is too large',
+  'encoding.unsupported': 'Request body encoding is not supported',
+  'charset.unsupported': 'Request body charset is not supported'
+};
+
+const handleRequestError = (mockServerUid, err, req, res, next) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+
+  const statusCode = err.status >= 400 && err.status < 500 ? err.status : 500;
+  const message = REQUEST_ERROR_MESSAGES[err.type] || (statusCode === 500 ? 'Mock server error' : 'Request could not be read');
+  const collection = collections.get(mockServerUid);
+
+  if (collection) {
+    logRequest(collection, mockServerUid, {
+      method: req.method,
+      path: normalizePath(req.path),
+      matched: false,
+      statusCode,
+      error: message
+    });
+  }
+
+  res.status(statusCode).json({ error: message });
+};
+
 const applyMockMiddleware = (app) => {
   app.use(cors((req, callback) => callback(null, {
     origin: '*',
@@ -637,6 +667,7 @@ const start = async ({
   const app = express();
   applyMockMiddleware(app);
   app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
+  app.use((err, req, res, next) => handleRequestError(mockServerUid, err, req, res, next));
 
   const httpServer = await listenOnPort(app, resolvedPort);
   if (!isMockServerEnabled()) {
