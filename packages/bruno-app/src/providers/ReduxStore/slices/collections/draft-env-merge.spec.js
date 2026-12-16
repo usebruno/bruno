@@ -53,13 +53,16 @@ const makeInitialState = (envVars = [], opts = {}) => ({
   activeWorkspaceUid: null
 });
 
-const scriptEvent = (envVariables) =>
+const scriptEvent = (envVariables, environmentUid = null) =>
   scriptEnvironmentUpdateEvent({
     collectionUid: COLLECTION_UID,
-    envVariables
+    envVariables,
+    ...(environmentUid ? { environmentUid } : {})
   });
 
 const getEnv = (state) => state.collections[0].environments[0];
+const getEnvByUid = (state, uid) =>
+  state.collections[0].environments.find((environment) => environment.uid === uid);
 const getCollection = (state) => state.collections[0];
 
 describe('scriptEnvironmentUpdateEvent — draft-aware merge', () => {
@@ -105,6 +108,27 @@ describe('scriptEnvironmentUpdateEvent — draft-aware merge', () => {
 
       expect(getEnv(state).variables).toHaveLength(2);
       expect(getEnv(state).variables[1].name).toBe('DISABLED_VAR');
+    });
+  });
+
+  describe('selected environment', () => {
+    test('updates the selected environment without changing the active environment', () => {
+      let state = makeInitialState([makeVar('HOST', 'https://active.com')]);
+
+      state.collections[0].environments.push({
+        uid: 'env-2',
+        name: 'Selected',
+        variables: [makeVar('HOST', 'https://selected.com')]
+      });
+
+      state = reducer(
+        state,
+        scriptEvent({ HOST: 'https://updated.com', __name__: 'Selected' }, 'env-2')
+      );
+
+      expect(getEnvByUid(state, ENV_UID).variables[0].value).toBe('https://active.com');
+      expect(getEnvByUid(state, 'env-2').variables[0].value).toBe('https://updated.com');
+      expect(getCollection(state).activeEnvironmentUid).toBe(ENV_UID);
     });
   });
 

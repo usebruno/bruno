@@ -616,11 +616,12 @@ export const collectionsSlice = createSlice({
       }
     },
     scriptEnvironmentUpdateEvent: (state, action) => {
-      const { collectionUid, envVariables, requestUid } = action.payload;
+      const { collectionUid, envVariables, environmentUid } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        const activeEnvironment = findEnvironmentInCollection(collection, collection.activeEnvironmentUid);
+        const targetEnvironmentUid = environmentUid || collection.activeEnvironmentUid;
+        const activeEnvironment = findEnvironmentInCollection(collection, targetEnvironmentUid);
 
         if (activeEnvironment) {
           const { inheritedVariables } = resolveEnvironmentInheritance({

@@ -575,7 +575,10 @@ const registerNetworkIpc = (mainWindow) => {
     };
   };
 
-  const sendVariableUpdates = (result, { collectionUid, requestUid, collection }) => {
+  const sendVariableUpdates = (
+    result,
+    { collectionUid, requestUid, collection, environmentUid }
+  ) => {
     if (result.runtimeVariables) {
       mainWindow.webContents.send('main:runtime-variables-update', {
         runtimeVariables: result.runtimeVariables,
@@ -588,7 +591,8 @@ const registerNetworkIpc = (mainWindow) => {
       mainWindow.webContents.send('main:script-environment-update', {
         envVariables: result.envVariables,
         requestUid,
-        collectionUid
+        collectionUid,
+        environmentUid
       });
     }
 
@@ -640,7 +644,8 @@ const registerNetworkIpc = (mainWindow) => {
     runtimeVariables,
     processEnvVars,
     scriptingConfig,
-    runRequestByItemPathname
+    runRequestByItemPathname,
+    environmentUid = null
   ) => {
     // run pre-request script
     let scriptResult;
@@ -662,7 +667,7 @@ const registerNetworkIpc = (mainWindow) => {
         collectionName
       );
 
-      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection });
+      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection, environmentUid });
       resetOauth2Credentials({ oauth2CredentialsToReset: scriptResult.oauth2CredentialsToReset, request, collectionUid });
 
       const domainsWithCookies = await getDomainsWithCookies();
@@ -746,7 +751,8 @@ const registerNetworkIpc = (mainWindow) => {
     runtimeVariables,
     processEnvVars,
     scriptingConfig,
-    runRequestByItemPathname
+    runRequestByItemPathname,
+    environmentUid = null
   ) => {
     applySentHeadersToRequest(request, response);
     // run post-response vars
@@ -764,7 +770,7 @@ const registerNetworkIpc = (mainWindow) => {
       );
 
       if (result) {
-        sendVariableUpdates(result, { collectionUid, requestUid, collection });
+        sendVariableUpdates(result, { collectionUid, requestUid, collection, environmentUid });
       }
 
       if (result?.error) {
@@ -792,7 +798,7 @@ const registerNetworkIpc = (mainWindow) => {
         collectionName
       );
 
-      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection });
+      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection, environmentUid });
       resetOauth2Credentials({ oauth2CredentialsToReset: scriptResult.oauth2CredentialsToReset, request, collectionUid });
 
       const domainsWithCookiesPost = await getDomainsWithCookies();
@@ -801,7 +807,7 @@ const registerNetworkIpc = (mainWindow) => {
     return scriptResult;
   };
 
-  const runRequest = async ({ item, collection, workspaceUid, envVars, processEnvVars, runtimeVariables, runInBackground = false, callerBru = null, parentExecutionMode = null, parentRunnerEventData = null, parentRequestUid = null, parentUnresolvedVariables = null }) => {
+  const runRequest = async ({ item, collection, workspaceUid, envVars, processEnvVars, runtimeVariables, runInBackground = false, callerBru = null, parentExecutionMode = null, parentRunnerEventData = null, parentRequestUid = null, parentUnresolvedVariables = null, environmentUid = null }) => {
     const collectionUid = collection.uid;
     const itemUid = item?.uid;
     const collectionPath = collection.pathname;
@@ -816,7 +822,11 @@ const registerNetworkIpc = (mainWindow) => {
     const finishExchange = (response) => {
       const { method, url } = (item.draft || item).request || {};
       itemHistoryLogger({ request: { method, url, headers: {} }, createdAt: Date.now() });
-      itemHistoryLogger({ response: omit(response, ['requestSent', 'cancelTokenUid', 'stream', 'sseChunks']), disableParsingResponseJson: Boolean(request?.__brunoDisableParsingResponseJson) });
+      response = {
+        ...response,
+        runtimeVariables
+      };
+      itemHistoryLogger({ response: omit(response, ['requestSent', 'cancelTokenUid', 'stream', 'sseChunks', 'runtimeVariables']), disableParsingResponseJson: Boolean(request?.__brunoDisableParsingResponseJson) });
       return response;
     };
     const runRequestByItemPathname = async (relativeItemPathname, callerBru) => {
@@ -868,7 +878,7 @@ const registerNetworkIpc = (mainWindow) => {
           const startedAt = Date.now();
           let res, err;
           try {
-            res = await runRequest({ item: _item, collection, workspaceUid, envVars, processEnvVars, runtimeVariables, runInBackground: true, callerBru, parentExecutionMode, parentRunnerEventData, parentRequestUid: requestUid, parentUnresolvedVariables: unresolvedVariables });
+            res = await runRequest({ item: _item, collection, workspaceUid, envVars, processEnvVars, runtimeVariables, runInBackground: true, callerBru, parentExecutionMode, parentRunnerEventData, parentRequestUid: requestUid, parentUnresolvedVariables: unresolvedVariables, environmentUid });
           } catch (e) {
             err = e;
           }
@@ -1016,7 +1026,8 @@ const registerNetworkIpc = (mainWindow) => {
           runtimeVariables,
           processEnvVars,
           scriptingConfig,
-          runRequestByItemPathname
+          runRequestByItemPathname,
+          environmentUid
         );
       } catch (error) {
         preRequestError = error;
@@ -1026,12 +1037,13 @@ const registerNetworkIpc = (mainWindow) => {
         preRequestScriptResult = preRequestError.partialResults;
         // Forward any variable mutations the script made before throwing so the UI
         // and disk stay in sync with the partial test results we're about to render.
-        sendVariableUpdates(preRequestScriptResult, { collectionUid, requestUid, collection });
+        sendVariableUpdates(preRequestScriptResult, { collectionUid, requestUid, collection, environmentUid });
       }
 
       emitScriptedRequestEvents('pre-request', preRequestScriptResult);
 
       preRequestScriptResult = appendScriptErrorResult('pre-request', preRequestScriptResult, preRequestError);
+      runtimeVariables = preRequestScriptResult?.runtimeVariables || runtimeVariables;
 
       if (preRequestScriptResult?.results) {
         mainWindow.webContents.send('main:run-request-event', {
@@ -1166,7 +1178,8 @@ const registerNetworkIpc = (mainWindow) => {
           responseTime = measureResponseTime(response.config.metadata);
         } else {
           await executeRequestOnFailHandler(request, error, (onFailScriptResult) => {
-            sendVariableUpdates(onFailScriptResult, { collectionUid, requestUid, collection });
+            runtimeVariables = onFailScriptResult?.runtimeVariables || runtimeVariables;
+            sendVariableUpdates(onFailScriptResult, { collectionUid, requestUid, collection, environmentUid });
           });
 
           // if it's not a network error, don't continue
@@ -1218,7 +1231,8 @@ const registerNetworkIpc = (mainWindow) => {
             runtimeVariables,
             processEnvVars,
             scriptingConfig,
-            runRequestByItemPathname);
+            runRequestByItemPathname,
+            environmentUid);
         } catch (error) {
           console.error('Post-response script error:', error);
           postResponseError = error;
@@ -1230,12 +1244,13 @@ const registerNetworkIpc = (mainWindow) => {
         if (postResponseError?.partialResults) {
           postResponseScriptResult = postResponseError.partialResults;
           // Forward any variable mutations the script made before throwing.
-          sendVariableUpdates(postResponseScriptResult, { collectionUid, requestUid, collection });
+          sendVariableUpdates(postResponseScriptResult, { collectionUid, requestUid, collection, environmentUid });
         }
 
         emitScriptedRequestEvents('post-response', postResponseScriptResult);
 
         postResponseScriptResult = appendScriptErrorResult('post-response', postResponseScriptResult, postResponseError);
+        runtimeVariables = postResponseScriptResult?.runtimeVariables || runtimeVariables;
 
         if (postResponseScriptResult?.results) {
           mainWindow.webContents.send('main:run-request-event', {
@@ -1316,6 +1331,7 @@ const registerNetworkIpc = (mainWindow) => {
           emitScriptedRequestEvents('tests', testResults);
 
           testResults = appendScriptErrorResult('test', testResults, testError);
+          runtimeVariables = testResults?.runtimeVariables || runtimeVariables;
 
           !runInBackground && mainWindow.webContents.send('main:run-request-event', {
             type: 'test-results',
@@ -1325,7 +1341,7 @@ const registerNetworkIpc = (mainWindow) => {
             collectionUid
           });
 
-          sendVariableUpdates(testResults, { collectionUid, requestUid, collection });
+          sendVariableUpdates(testResults, { collectionUid, requestUid, collection, environmentUid });
           resetOauth2Credentials({ oauth2CredentialsToReset: testResults.oauth2CredentialsToReset, request, collectionUid });
 
           !runInBackground && notifyScriptExecution({
@@ -1393,7 +1409,8 @@ const registerNetworkIpc = (mainWindow) => {
         duration: responseTime ?? 0,
         url: response.request ? response.request.protocol + '//' + response.request.host + response.request.path : null,
         timeline: response.timeline,
-        requestSent
+        requestSent,
+        runtimeVariables
       };
       // A stream's response is stored once it closes and its body is rebuilt.
       return isResponseStream ? result : finishExchange(result);
@@ -1477,7 +1494,7 @@ const registerNetworkIpc = (mainWindow) => {
   };
 
   // handler for sending http request
-  ipcMain.handle('send-http-request', async (event, item, collection, environment, runtimeVariables, workspaceUid) => {
+  ipcMain.handle('send-http-request', async (event, item, collection, environment, runtimeVariables, workspaceUid, environmentUid = null) => {
     if (typeof workspaceUid !== 'string' || !workspaceUid) {
       return { error: 'A request needs a workspace' };
     }
@@ -1492,7 +1509,8 @@ const registerNetworkIpc = (mainWindow) => {
       envVars,
       processEnvVars,
       runtimeVariables,
-      runInBackground: false
+      runInBackground: false,
+      environmentUid
     });
     if (response.stream) {
       const stream = response.stream;

@@ -2771,12 +2771,12 @@ export const clearScriptVariableBaselines = (collectionUid) => (dispatch) => {
   dispatch(_clearScriptGlobalEnvBaseline());
 };
 
-export const persistActiveEnvironment = (collectionUid) => (dispatch, getState) => {
+export const persistActiveEnvironment = (collectionUid, environmentUid = null) => (dispatch, getState) => {
   const state = getState();
   const collection = findCollectionByUid(state.collections.collections, collectionUid);
   if (!collection) return;
 
-  const environment = findEnvironmentInCollection(collection, collection.activeEnvironmentUid);
+  const environment = findEnvironmentInCollection(collection, environmentUid || collection.activeEnvironmentUid);
   if (!environment) return;
 
   if (collection._scriptEnvBaseline) {

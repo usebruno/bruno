@@ -1,11 +1,14 @@
-export const sendNetworkRequest = async (item, collection, environment, runtimeVariables, workspaceUid) => {
+export const sendNetworkRequest = async (item, collection, environment, runtimeVariables, workspaceUid, environmentUid = null) => {
   return new Promise((resolve, reject) => {
     if (['http-request', 'graphql-request'].includes(item.type)) {
-      sendHttpRequest(item, collection, environment, runtimeVariables, workspaceUid)
+      sendHttpRequest(item, collection, environment, runtimeVariables, workspaceUid, environmentUid)
         .then((response) => {
           // if there is an error, we return the response object as is
           if (response?.error) {
-            resolve(response);
+            return resolve({
+              ...response,
+              runtimeVariables: response.runtimeVariables ?? runtimeVariables
+            });
           }
 
           resolve({
@@ -20,7 +23,8 @@ export const sendNetworkRequest = async (item, collection, environment, runtimeV
             httpVersion: response.httpVersion,
             duration: response.duration,
             timeline: response.timeline,
-            stream: response.stream
+            stream: response.stream,
+            runtimeVariables: response.runtimeVariables ?? runtimeVariables
           });
         })
         .catch((err) => reject(err));
@@ -43,12 +47,12 @@ export const sendGrpcRequest = async (item, collection, environment, runtimeVari
   });
 };
 
-const sendHttpRequest = async (item, collection, environment, runtimeVariables, workspaceUid) => {
+const sendHttpRequest = async (item, collection, environment, runtimeVariables, workspaceUid, environmentUid = null) => {
   return new Promise((resolve, reject) => {
     const { ipcRenderer } = window;
 
     ipcRenderer
-      .invoke('send-http-request', item, collection, environment, runtimeVariables, workspaceUid)
+      .invoke('send-http-request', item, collection, environment, runtimeVariables, workspaceUid, environmentUid)
       .then(resolve)
       .catch(reject);
   });

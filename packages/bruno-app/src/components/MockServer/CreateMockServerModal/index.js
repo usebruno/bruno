@@ -16,6 +16,7 @@ import {
 import useWorkspaceApiSpecs from 'hooks/useWorkspaceApiSpecs';
 import { findApiSpecByPathname, getSpecLabel } from 'utils/api-specs';
 import {
+  clearScriptVariableBaselines,
   mountCollection,
   saveRequest
 } from 'providers/ReduxStore/slices/collections/actions';
@@ -533,6 +534,7 @@ const CreateMockServerModal = ({
         const savedInstance = await dispatch(saveMockServerInstance(instance));
 
         let generatedCount = 0;
+        const generationErrors = [];
         let generationError = null;
         let collectionForSync = selectedCollection;
 
@@ -568,24 +570,35 @@ const CreateMockServerModal = ({
                 })
               };
 
+              let runtimeVariables = selectedCollection.runtimeVariables;
+
               for (const requestItem of requestsToRun) {
+                const requestLabel
+                  = getInitialExampleName(requestItem)
+                    || requestItem.pathname
+                    || requestItem.uid;
+                const recordFailure = (reason) => {
+                  generationErrors.push(`${requestLabel}: ${reason}`);
+                };
+
                 try {
+                  dispatch(clearScriptVariableBaselines(selectedCollection.uid));
                   const response = await sendNetworkRequest(
                     requestItem,
                     collectionForRequest,
                     environment,
-                    selectedCollection.runtimeVariables,
-                    activeWorkspaceUid
+                    runtimeVariables,
+                    activeWorkspaceUid,
+                    environmentUid
                   );
+                  runtimeVariables = response?.runtimeVariables ?? runtimeVariables;
 
                   if (!response || response.error || response.isError) {
-                    generationError
-                      = generationError
-                        || new Error(
-                          response?.error?.message
-                          || response?.error
-                          || 'Request failed'
-                        );
+                    recordFailure(
+                      response?.error?.message
+                      || response?.error
+                      || 'Request failed'
+                    );
                     continue;
                   }
 
@@ -595,13 +608,9 @@ const CreateMockServerModal = ({
                     || status < 200
                     || status >= 300
                   ) {
-                    generationError
-                      = generationError
-                        || new Error(
-                          `Request returned HTTP ${
-                            response.status || 'an invalid status'
-                          }`
-                        );
+                    recordFailure(
+                      `Request returned HTTP ${response.status || 'an invalid status'}`
+                    );
                     continue;
                   }
 
@@ -609,13 +618,11 @@ const CreateMockServerModal = ({
                     response.stream
                     || Number(response.size) >= 5 * 1024 * 1024
                   ) {
-                    generationError
-                      = generationError
-                        || new Error(
-                          response.stream
-                            ? 'Streaming responses cannot be saved as examples'
-                            : 'Response exceeds the 5 MB limit'
-                        );
+                    recordFailure(
+                      response.stream
+                        ? 'Streaming responses cannot be saved as examples'
+                        : 'Response exceeds the 5 MB limit'
+                    );
                     continue;
                   }
 
@@ -644,8 +651,11 @@ const CreateMockServerModal = ({
                   );
                   generatedCount += 1;
                 } catch (error) {
-                  generationError = generationError || error;
+                  recordFailure(error?.message || 'Request failed');
                 }
+              }
+              if (generationErrors.length) {
+                generationError = new Error(generationErrors.join('; '));
               }
             } catch (error) {
               generationError = error;
