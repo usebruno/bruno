@@ -5,6 +5,8 @@ import {
   Page,
   ElectronApplication
 } from '../playwright';
+import * as fs from 'fs';
+import * as path from 'path';
 import { stubOpenDirectoryDialog } from '../utils/stubs';
 
 const apiSpecsSection = (page: Page) =>
@@ -99,6 +101,29 @@ export const openApiSpecFromDialog = async (
     await addMenuButton().click();
     await openApiSpecMenuItem().click();
   });
+};
+
+export const openCopiedApiSpecInEditor = async (
+  page: Page,
+  electronApp: ElectronApplication,
+  {
+    sourcePath,
+    destDir,
+    fileName,
+    sidebarName
+  }: {
+    sourcePath: string;
+    destDir: string;
+    fileName: string;
+    sidebarName: string;
+  }
+): Promise<string> => {
+  const specPath = path.join(destDir, fileName);
+  fs.copyFileSync(sourcePath, specPath);
+  await openApiSpecFromDialog(page, electronApp, specPath);
+  await openApiSpecSidebarItem(page, sidebarName);
+  await buildApiSpecPanelLocators(page).specEditor().waitFor();
+  return specPath;
 };
 
 export const createApiSpec = async (

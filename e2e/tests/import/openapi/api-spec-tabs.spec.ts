@@ -17,6 +17,7 @@ import {
 import {
   openApiSpecFromDialog,
   openApiSpecSidebarItem,
+  openCopiedApiSpecInEditor,
   createApiSpec,
   createApiSpecFromWorkspaceCollection,
   buildApiSpecPanelLocators,
@@ -155,34 +156,50 @@ test.describe('API specs open as workspace tabs', () => {
     const { openApi: { render }, tabs } = buildCommonLocators(page);
     const shortcutMarker = '# saved via shortcut\n';
     const iconMarker = '# saved via icon\n';
+    const otherDraft = '# other spec draft\n';
 
     const tmpDir = await createTmpDir('api-spec-save-shortcut-and-icon');
-    const specPath = path.join(tmpDir, EDITABLE_SPEC.file);
-    fs.copyFileSync(fixture(EDITABLE_SPEC.file), specPath);
+    const focusedPath = await openCopiedApiSpecInEditor(page, electronApp, {
+      sourcePath: fixture(EDITABLE_SPEC.file),
+      destDir: tmpDir,
+      fileName: EDITABLE_SPEC.file,
+      sidebarName: EDITABLE_SPEC.name
+    });
+    const otherPath = await openCopiedApiSpecInEditor(page, electronApp, {
+      sourcePath: fixture(FIRST_SPEC.file),
+      destDir: tmpDir,
+      fileName: FIRST_SPEC.file,
+      sidebarName: FIRST_SPEC.name
+    });
+    const otherOriginal = fs.readFileSync(otherPath, 'utf8');
 
-    await openApiSpecFromDialog(page, electronApp, specPath);
+    await typeIntoApiSpecEditor(page, otherDraft);
+    await tabs.activeTabDirty().waitFor();
+
     await openApiSpecSidebarItem(page, EDITABLE_SPEC.name);
-    await render.specEditor().waitFor();
-
     await typeIntoApiSpecEditor(page, shortcutMarker);
-    await render.tabUnsavedMarker(EDITABLE_SPEC.file).and(page.locator('.has-changes')).waitFor();
+    await tabs.activeTabDirty().waitFor();
 
     await pressSaveShortcut(page);
 
-    await test.step('Verify that the shortcut updates the file and clears the draft indicator', async () => {
+    await test.step('Verify that the shortcut saves only the focused spec', async () => {
       await expect(render.tabUnsavedMarker(EDITABLE_SPEC.file)).not.toHaveClass(/has-changes/);
-      await expect.poll(() => fs.readFileSync(specPath, 'utf8').startsWith(shortcutMarker)).toBe(true);
+      await expect(render.tabUnsavedMarker(FIRST_SPEC.file)).toHaveClass(/has-changes/);
+      await expect.poll(() => fs.readFileSync(focusedPath, 'utf8').startsWith(shortcutMarker)).toBe(true);
+      await expect.poll(() => fs.readFileSync(otherPath, 'utf8')).toBe(otherOriginal);
       await expect(tabs.activeRequestTab()).toContainText(EDITABLE_SPEC.file);
     });
 
     await typeIntoApiSpecEditor(page, iconMarker);
-    await render.tabUnsavedMarker(EDITABLE_SPEC.file).and(page.locator('.has-changes')).waitFor();
+    await tabs.activeTabDirty().waitFor();
 
     await clickApiSpecSaveIcon(page);
 
-    await test.step('Verify that the save icon updates the file the same way', async () => {
+    await test.step('Verify that the save icon saves only the focused spec', async () => {
       await expect(render.tabUnsavedMarker(EDITABLE_SPEC.file)).not.toHaveClass(/has-changes/);
-      await expect.poll(() => fs.readFileSync(specPath, 'utf8').startsWith(iconMarker)).toBe(true);
+      await expect(render.tabUnsavedMarker(FIRST_SPEC.file)).toHaveClass(/has-changes/);
+      await expect.poll(() => fs.readFileSync(focusedPath, 'utf8').startsWith(iconMarker)).toBe(true);
+      await expect.poll(() => fs.readFileSync(otherPath, 'utf8')).toBe(otherOriginal);
     });
   });
 
@@ -194,12 +211,12 @@ test.describe('API specs open as workspace tabs', () => {
     const { openApi: { render }, tabs } = buildCommonLocators(page);
 
     const tmpDir = await createTmpDir('api-spec-draft-indicator');
-    const specPath = path.join(tmpDir, EDITABLE_SPEC.file);
-    fs.copyFileSync(fixture(EDITABLE_SPEC.file), specPath);
-
-    await openApiSpecFromDialog(page, electronApp, specPath);
-    await openApiSpecSidebarItem(page, EDITABLE_SPEC.name);
-    await render.specEditor().waitFor();
+    await openCopiedApiSpecInEditor(page, electronApp, {
+      sourcePath: fixture(EDITABLE_SPEC.file),
+      destDir: tmpDir,
+      fileName: EDITABLE_SPEC.file,
+      sidebarName: EDITABLE_SPEC.name
+    });
 
     await createTransientRequest(page);
     await fillRequestUrl(page, 'https://example.com/draft-check');
@@ -229,13 +246,13 @@ test.describe('API specs open as workspace tabs', () => {
     const { openApi: { render }, tabs, unsavedChangesModal } = buildCommonLocators(page);
 
     const tmpDir = await createTmpDir('api-spec-close-confirm');
-    const specPath = path.join(tmpDir, EDITABLE_SPEC.file);
-    fs.copyFileSync(fixture(EDITABLE_SPEC.file), specPath);
+    const specPath = await openCopiedApiSpecInEditor(page, electronApp, {
+      sourcePath: fixture(EDITABLE_SPEC.file),
+      destDir: tmpDir,
+      fileName: EDITABLE_SPEC.file,
+      sidebarName: EDITABLE_SPEC.name
+    });
     const originalContents = fs.readFileSync(specPath, 'utf8');
-
-    await openApiSpecFromDialog(page, electronApp, specPath);
-    await openApiSpecSidebarItem(page, EDITABLE_SPEC.name);
-    await render.specEditor().waitFor();
 
     await createTransientRequest(page);
     await fillRequestUrl(page, 'https://example.com/close-check');
@@ -243,7 +260,7 @@ test.describe('API specs open as workspace tabs', () => {
 
     await openApiSpecSidebarItem(page, EDITABLE_SPEC.name);
     await typeIntoApiSpecEditor(page, EDIT_MARKER);
-    await render.tabUnsavedMarker(EDITABLE_SPEC.file).and(page.locator('.has-changes')).waitFor();
+    await tabs.activeTabDirty().waitFor();
 
     await tabs.requestTab('Untitled').hover();
     await tabs.closeTab('Untitled').click();
@@ -282,7 +299,7 @@ test.describe('API specs open as workspace tabs', () => {
 
     await test.step('Verify that discarding closes the tab without writing the file', async () => {
       await expect(tabs.requestTab(EDITABLE_SPEC.file)).toHaveCount(0);
-      await expect.poll(() => fs.readFileSync(specPath, 'utf8')).toBe(originalContents);
+      expect(fs.readFileSync(specPath, 'utf8')).toBe(originalContents);
     });
   });
 
