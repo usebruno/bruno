@@ -1,0 +1,65 @@
+openapi: 3.0.3
+info:
+  title: Name cleanup
+  version: 1.0.0
+servers:
+  - url: https://api.example.com
+paths:
+  /markdown-summary:
+    get:
+      summary: "**Bold** list of _users_"
+      operationId: markdownSummary
+      description: Short description.
+      responses:
+        "200":
+          description: OK
+  /long-summary:
+    get:
+      summary: List every active user in the account together with profile status role last login billing plan payment method invoice history and shipping address so the imported request name has to be shortened to a single line that still fits in a file name
+      operationId: longSummary
+      description: Short description.
+      responses:
+        "200":
+          description: OK
+  /first-sentence:
+    get:
+      summary: Sentence summary
+      operationId: firstSentence
+      description: First sentence is the name. Second sentence stays out of the name.
+      responses:
+        "200":
+          description: OK
+  /first-line:
+    get:
+      summary: Line summary
+      operationId: firstLine
+      description: |
+        First line of the description
+        Second line stays out.
+      responses:
+        "200":
+          description: OK
+  /blank-summary:
+    get:
+      summary: "   "
+      operationId: blankSummary
+      description: Blank summary falls back.
+      responses:
+        "200":
+          description: OK
+  /same-a:
+    get:
+      summary: Same name
+      operationId: sameNameA
+      description: First copy.
+      responses:
+        "200":
+          description: OK
+  /same-b:
+    post:
+      summary: Same name
+      operationId: sameNameB
+      description: Second copy.
+      responses:
+        "201":
+          description: Created
