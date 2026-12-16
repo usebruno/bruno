@@ -112,12 +112,14 @@ export const syncMockResponsesFromSpec = (existingResponses = [], specResponses 
   })
 );
 
+const MAX_DEMO_ARRAY_INDEX = 1000;
+
 // Mirrors the main process rule matcher's path semantics: `$.a[0].b` walks
 // dot-separated object keys and [n] array indexes.
 const setJsonPathValue = (target, jsonPath, value) => {
   const segments = String(jsonPath || '').replace(/^\$\.?/, '').replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
 
-  if (!segments.length) {
+  if (!segments.length || segments.some((segment) => /^\d+$/.test(segment) && Number(segment) > MAX_DEMO_ARRAY_INDEX)) {
     return;
   }
 

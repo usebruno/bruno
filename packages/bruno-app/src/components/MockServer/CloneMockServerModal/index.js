@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector, shallowEqual } from 'react-redux';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
@@ -32,11 +32,12 @@ const CloneMockServerModal = ({
   const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
   const configuredInstances = useSelector((state) => getMockServerInstances(state), shallowEqual);
   const existingInstances = useSelector((state) => getMockServerInstances(state, activeWorkspaceUid));
+  const [initialName] = useState(() => getAvailableMockServerCloneName(existingInstances, instance.name));
 
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: {
-      name: getAvailableMockServerCloneName(existingInstances, instance.name),
+      name: initialName,
       port: DEFAULT_MOCK_SERVER_PORT
     },
     validationSchema: Yup.object({
