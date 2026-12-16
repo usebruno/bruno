@@ -30,10 +30,13 @@ const brunoEnvironment = postmanToBrunoEnvironment(postmanEnvironment);
 
 ### Convert Insomnia collection to Bruno collection
 
+Pass the Insomnia v4 JSON or v5 YAML export as text, or pass a parsed export object. Enabled query parameters are included in the converted request URL. Disabled parameters remain in the request's parameter list.
+
 ```javascript
 const { insomniaToBruno } = require('@usebruno/converters');
+const fs = require('fs');
 
-const brunoCollection = insomniaToBruno(insomniaCollection);
+const brunoCollection = insomniaToBruno(fs.readFileSync('insomnia-export.yaml', 'utf8'));
 ```
 
 ### Convert OpenAPI specification to Bruno collection

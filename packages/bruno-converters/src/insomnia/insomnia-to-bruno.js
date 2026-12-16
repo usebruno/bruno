@@ -1,6 +1,7 @@
 import each from 'lodash/each';
 import get from 'lodash/get';
 import jsyaml from 'js-yaml';
+import { buildQueryString } from '@usebruno/common/utils';
 import { validateSchema, transformItemsInCollection, hydrateSeqInCollection, uuid } from '../common';
 import { buildV5Environments, buildV4Environments } from './env-utils';
 
@@ -91,6 +92,16 @@ const transformInsomniaRequestItem = (request, index, allRequests) => {
       enabled: !param.disabled
     });
   });
+
+  const query = buildQueryString(brunoRequestItem.request.params.filter((param) => param.enabled));
+  if (query) {
+    const url = brunoRequestItem.request.url;
+    const fragmentIndex = url.indexOf('#');
+    const baseUrl = fragmentIndex === -1 ? url : url.slice(0, fragmentIndex);
+    const fragment = fragmentIndex === -1 ? '' : url.slice(fragmentIndex);
+    const separator = baseUrl.includes('?') ? (/[?&]$/.test(baseUrl) ? '' : '&') : '?';
+    brunoRequestItem.request.url = baseUrl + separator + query + fragment;
+  }
 
   each(request.pathParameters, (param) => {
     brunoRequestItem.request.params.push({

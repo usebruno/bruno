@@ -41,16 +41,6 @@ test.describe('TC-3177: Import Insomnia collection with unquoted query params', 
     });
 
     await test.step('Verify that sending the request uses the imported query param values', async () => {
-      /*
-       * Workaround (unreported bug): Insomnia import stores query params in the Params table but
-       * leaves request.url without the query string until a param change rebuilds the URL.
-       * Toggle one param so Send and the URL bar reflect the imported values.
-       */
-      await test.step('Toggle the date param off and on so the URL is rebuilt from the imported query params', async () => {
-        const dateCheckbox = request.queryParams.checkboxByName('date');
-        await dateCheckbox.uncheck();
-        await dateCheckbox.check();
-      });
       await expect(request.urlLine()).toContainText('date=2024-01-01');
       await expect(request.urlLine()).toContainText('count=42');
       await expect(request.urlLine()).toContainText('enabled=true');
