@@ -324,6 +324,19 @@ describe('buildDemoRequestFromRules', () => {
     expect(demo.body.json).toEqual({ count: 1, note: null });
   });
 
+  it('builds arrays for indexed body keys', () => {
+    const demo = buildDemoRequestFromRules(request, {
+      operator: 'AND',
+      conditions: [
+        { target: 'body', key: '$.items[0].id', operator: 'eq', value: '7' },
+        { target: 'body', key: '$.items[0].tags[1]', operator: 'eq', value: 'b' }
+      ]
+    });
+
+    expect(demo.body.json).toEqual({ items: [{ id: '7', tags: [null, 'b'] }] });
+    expect(demo.body.content).toContain('"items": [');
+  });
+
   it('uses a non-empty sample for a saved isNotNull rule', () => {
     const demo = buildDemoRequestFromRules(request, {
       operator: 'AND',

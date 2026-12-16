@@ -1,5 +1,6 @@
 import {
   DEFAULT_MOCK_SERVER_PORT,
+  getAvailableMockServerCloneName,
   getMockServerNameError,
   getMockServerPortError,
   getMockServerPortRangeError,
@@ -65,6 +66,13 @@ describe('mock server instance validation helpers', () => {
     expect(isMockServerNameTaken(instances, 'shop mock')).toBe(true);
     expect(isMockServerNameTaken(instances, 'Shop Mock', 'a')).toBe(false);
     expect(isMockServerNameTaken(instances, 'Checkout Mock')).toBe(false);
+  });
+
+  it('suggests a clone name that is not taken yet', () => {
+    expect(getAvailableMockServerCloneName(instances, 'Shop Mock')).toBe('Shop Mock copy');
+
+    const withCopies = [...instances, { uid: 'c', name: 'Shop Mock copy' }, { uid: 'd', name: 'shop mock copy 2' }];
+    expect(getAvailableMockServerCloneName(withCopies, 'Shop Mock')).toBe('Shop Mock copy 3');
   });
 
   it('detects duplicate mock server ports', () => {
