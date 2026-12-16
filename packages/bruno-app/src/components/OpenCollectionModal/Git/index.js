@@ -8,7 +8,8 @@ import { GIT_PAGE_TABS } from './tabs';
 const Git = () => {
   const dispatch = useDispatch();
   const isBusy = useSelector((state) => state.openCollectionModal.pageBusy);
-  const [activeId, setActiveId] = useState(GIT_PAGE_TABS[0].id);
+  const askedTab = useSelector((state) => state.openCollectionModal.gitTab);
+  const [activeId, setActiveId] = useState(() => (GIT_PAGE_TABS.some((tab) => tab.id === askedTab) ? askedTab : GIT_PAGE_TABS[0].id));
   const [openedWith, setOpenedWith] = useState({});
 
   const closeModal = () => dispatch(closeOpenCollectionModal());
