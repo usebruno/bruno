@@ -20,11 +20,11 @@ describe('HTTP version preference', () => {
 
   it('saves a known HTTP version', async () => {
     const preferences = getPreferences();
-    preferences.request.httpVersion = 'http2';
+    preferences.request.httpVersion = '2';
 
     await savePreferences(preferences);
 
-    expect(getPreferences().request.httpVersion).toBe('http2');
+    expect(getPreferences().request.httpVersion).toBe('2');
   });
 
   // A mode added in a later version must not block every save after a downgrade.
@@ -42,12 +42,12 @@ describe('HTTP version preference', () => {
   // The Preferences UI shows an unknown value as HTTP/1.1, so requests must use HTTP/1.1 too.
   it('uses HTTP/1.1 for requests when the stored HTTP version is unknown', () => {
     mockStoreData['preferences'] = { request: { httpVersion: 'http3' } };
-    expect(preferencesUtil.getHttpVersion()).toBe('http1');
+    expect(preferencesUtil.getHttpVersion()).toBe('1.1');
   });
 
   it('uses HTTP/1.1 when no HTTP version is saved', () => {
     mockStoreData['preferences'] = { request: {} };
-    expect(preferencesUtil.getHttpVersion()).toBe('http1');
+    expect(preferencesUtil.getHttpVersion()).toBe('1.1');
   });
 
   it('keeps a saved Auto choice', () => {
@@ -56,7 +56,7 @@ describe('HTTP version preference', () => {
   });
 
   it('uses the stored HTTP version when it is known', () => {
-    mockStoreData['preferences'] = { request: { httpVersion: 'http1' } };
-    expect(preferencesUtil.getHttpVersion()).toBe('http1');
+    mockStoreData['preferences'] = { request: { httpVersion: '1.1' } };
+    expect(preferencesUtil.getHttpVersion()).toBe('1.1');
   });
 });

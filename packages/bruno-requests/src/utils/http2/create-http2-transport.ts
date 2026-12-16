@@ -145,9 +145,21 @@ const handleStreamEvents = (
     onResponse(prepareHttp2Response(stream, headers, options));
   });
 
-  // 'end' fires only when END_STREAM is received, i.e. the response body is complete.
+  const emitTruncated = () => {
+    const resetCode = stream.rstCode ?? 0;
+    const suffix = resetCode ? `, RST_STREAM ${RST_CODE_NAMES[resetCode] ?? String(resetCode)}` : '';
+    stream.emit('error', Object.assign(
+      new Error(`HTTP/2 response truncated (stream closed before END_STREAM${suffix})`),
+      { code: 'ERR_HTTP2_RESPONSE_TRUNCATED', rstCode: resetCode }
+    ));
+  };
+
+  // Node can emit 'end' even when a stream is closed before the full response is received.
+  // Emit an error before Axios handles 'end' to prevent returning a partial response as successful.
+  // Treat streams closed with NO_ERROR as complete.
   stream.once('end', () => {
-    endedCleanly = true;
+    endedCleanly = !(stream.closed && stream.rstCode);
+    if (!endedCleanly && responseReceived && !errored) emitTruncated();
   });
 
   stream.once('close', () => {
@@ -172,20 +184,7 @@ const handleStreamEvents = (
     // Emit an error so Axios rejects the truncated response instead of treating it as successful.
     if (errored) return;
 
-    if (responseReceived && !endedCleanly) {
-      const resetCode = stream.rstCode ?? 0;
-      const suffix = resetCode ? `, RST_STREAM ${RST_CODE_NAMES[resetCode] ?? String(resetCode)}` : '';
-
-      const error = Object.assign(
-        new Error(`HTTP/2 response truncated (stream closed before END_STREAM${suffix})`),
-        {
-          code: 'ERR_HTTP2_RESPONSE_TRUNCATED',
-          rstCode: resetCode
-        }
-      );
-
-      stream.emit('error', error);
-    }
+    if (responseReceived && !endedCleanly) emitTruncated();
   });
 };
 
