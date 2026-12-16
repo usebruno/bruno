@@ -147,8 +147,8 @@ reclaims disk space and shuts it down.
 
 Feature code goes through a domain service rather than calling statements from IPC handlers or
 `ipc/network` directly. `services/request-logs` is the one for stored requests: it opens a log with
-its view entries in one transaction, stores the request and response by `request_uid`, and deletes a
-log and its files only once no view lists it.
+its view entries in one transaction, stores the request, response and results by `request_uid`, and
+deletes a log and its files only once no view lists it.
 
 ```js
 const { getStatements, transaction } = require('../../services/sqlite');
