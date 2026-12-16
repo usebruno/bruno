@@ -27,7 +27,9 @@ import WSMessagesList from './WsResponsePane/WSMessagesList';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import { useSetAsVariable } from 'providers/SetAsVariable/context';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
-import useStoredEntries from 'hooks/useStoredEntries';
+import useTimelineEntries from 'hooks/useTimelineEntries';
+import useRequestLogSummary from 'hooks/useRequestLogSummary';
+import { REQUEST_LOGS_PAGE_LENGTH, withStoredResults } from 'utils/request-logs';
 
 // Width threshold for expanded right-side action buttons
 const RIGHT_CONTENT_EXPANDED_WIDTH = 135;
@@ -41,6 +43,8 @@ const ResponsePane = ({ item, collection }) => {
   const setAsVariable = useSetAsVariable();
 
   const response = item.response || {};
+  const storedSummary = useRequestLogSummary(item.response ? item.requestUid : null);
+  const { testResults, assertionResults } = withStoredResults(item, storedSummary);
 
   // Get the focused tab for reading persisted format/view state
   const focusedTab = find(tabs, (t) => t.uid === activeTabUid);
@@ -88,7 +92,12 @@ const ResponsePane = ({ item, collection }) => {
   const requestTimeline = ([...(collection.timeline || [])]).filter((obj) => {
     if (obj.itemUid === item.uid) return true;
   });
-  const { rows: storedTimeline } = useStoredEntries({ view: 'timeline', collectionUid: collection.uid, itemUid: item.uid, live: true });
+  const { rows: storedTimeline } = useTimelineEntries({
+    collectionUid: collection.uid,
+    itemUid: item.uid,
+    pageLength: REQUEST_LOGS_PAGE_LENGTH,
+    live: true
+  });
   const hasTimeline = requestTimeline.length > 0 || storedTimeline?.length > 0;
 
   const selectTab = (tab) => {
@@ -143,8 +152,8 @@ const ResponsePane = ({ item, collection }) => {
         key: 'tests',
         label: (
           <TestResultsLabel
-            results={item.testResults}
-            assertionResults={item.assertionResults}
+            results={testResults}
+            assertionResults={assertionResults}
             preRequestTestResults={item.preRequestTestResults}
             postResponseTestResults={item.postResponseTestResults}
           />
@@ -152,7 +161,7 @@ const ResponsePane = ({ item, collection }) => {
         indicator: null
       }
     ];
-  }, [responseHeadersCount, item.testResults, item.assertionResults, item.preRequestTestResults, item.postResponseTestResults]);
+  }, [responseHeadersCount, testResults, assertionResults, item.preRequestTestResults, item.postResponseTestResults]);
 
   const getTabPanel = (tab) => {
     switch (tab) {
@@ -189,8 +198,8 @@ const ResponsePane = ({ item, collection }) => {
         return (
           <TestResults
             item={item}
-            results={item.testResults}
-            assertionResults={item.assertionResults}
+            results={testResults}
+            assertionResults={assertionResults}
             preRequestTestResults={item.preRequestTestResults}
             postResponseTestResults={item.postResponseTestResults}
           />
