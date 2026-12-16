@@ -23,7 +23,8 @@ export const formatTotalRunDuration = (runStartTime = '', runCompletionTime = ''
   return durationMs / 1000 + 's';
 };
 
-export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
+export function* htmlTemplateChunks(results: Iterable<string>) {
+  yield `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -477,7 +478,11 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
 
       const App = {
         setup() {
-          const rawResults = ${resutsJsonString.replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')};
+          const rawResults = `;
+  for (const chunk of results) {
+    yield chunk.replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  }
+  yield `;
 
           const res = computed(() => {
             return mergeTests(rawResults.results);
@@ -816,5 +821,4 @@ export const htmlTemplateString = (resutsJsonString: string) => `<!DOCTYPE html>
   </body>
 </html>
 `;
-
-export default htmlTemplateString;
+}

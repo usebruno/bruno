@@ -1,4 +1,4 @@
-import { generateHtmlReport } from './reports/html/generate-report';
+import { generateHtmlReport, generateHtmlReportChunks } from './reports/html/generate-report';
 import { getRunnerSummary } from './runner-summary';
 
-export { generateHtmlReport, getRunnerSummary };
+export { generateHtmlReport, generateHtmlReportChunks, getRunnerSummary };

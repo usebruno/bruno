@@ -1,5 +1,5 @@
 import { generateHtmlReport } from './generate-report';
-import htmlTemplateString, { formatTotalRunDuration, getFilteredRequestResults } from './template';
+import { formatTotalRunDuration, getFilteredRequestResults } from './template';
 import vm from 'vm';
 
 const readEmbeddedReport = (html: string) => {
@@ -68,16 +68,50 @@ describe('formatTotalRunDuration', () => {
   });
 });
 
-describe('htmlTemplateString', () => {
+describe('generateHtmlReport', () => {
   it('renders skipped requests off the request status, naming bail as the reason', () => {
-    const template = htmlTemplateString('');
+    const template = generateHtmlReport({ runnerResults: [] });
 
     expect(template).toContain('result.response.status === \'skipped\'');
     expect(template).toContain('result.skipReason === \'bail\' ? \'Request skipped due to bail\'');
   });
-});
 
-describe('generateHtmlReport', () => {
+  it('preserves multiple iterations, image redaction and script-safe JSON across chunks', () => {
+    const text = '雪</script>\u2028line\u2029end';
+    const html = generateHtmlReport({
+      runnerResults: [
+        { iterationIndex: 0, results: [], summary: { totalRequests: 0 } },
+        {
+          iterationIndex: 1,
+          results: [
+            { request: { data: text }, response: { headers: { 'Content-Type': 'text/html' }, data: text } },
+            { response: { headers: { 'content-type': 'image/png' }, data: 'image bytes' } }
+          ],
+          summary: { totalRequests: 2 }
+        }
+      ] as any,
+      environment: text
+    });
+
+    expect(html).not.toContain('雪</script>');
+    expect(html).not.toContain('\u2028');
+    expect(html).not.toContain('\u2029');
+    expect(readEmbeddedReport(html)).toMatchObject({
+      environment: text,
+      results: [
+        { iterationIndex: 0, results: [], summary: { totalRequests: 0 } },
+        {
+          iterationIndex: 1,
+          results: [
+            { request: { data: text }, response: { isHtml: true, data: text } },
+            { response: { data: 'Response content redacted (image data)' } }
+          ],
+          summary: { totalRequests: 2 }
+        }
+      ]
+    });
+  });
+
   it('keeps the skip reason, method and url of bail-skipped requests', () => {
     const bailSkippedResult = {
       path: 'Create User.yml',
