@@ -1,8 +1,0 @@
-info:
-  name: List posts
-  type: http
-  seq: 1
-
-http:
-  method: GET
-  url: "{{baseUrl}}/posts"
