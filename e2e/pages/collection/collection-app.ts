@@ -1,4 +1,4 @@
-import { Page } from '../../playwright';
+import { Page, ElectronApplication } from '../../playwright';
 
 /**
  * Collection app editor. The "Migrate to YML" pill, modal and drafts step live in migrate-to-yml.ts.
@@ -10,6 +10,7 @@ export const buildCollectionAppLocators = (page: Page) => {
     emptyStateAddCodeButton: () => activeAppSlot().getByTestId('empty-app-state').getByTestId('empty-app-add-code'),
     codeView: () => activeAppSlot().getByTestId('collection-app-code'),
     codeEditor: () => activeAppSlot().getByTestId('collection-app-code-editor').locator('.CodeMirror'),
+    previewWebview: () => activeAppSlot().getByTestId('collection-app-preview').locator('webview'),
     viewToggle: (view: 'code' | 'preview') => activeAppSlot().getByTestId(`collection-app-view-${view}`)
   };
 };
@@ -35,4 +36,40 @@ export const setCollectionAppCode = async (page: Page, code: string) => {
     const cm = (el as any).CodeMirror;
     if (cm) cm.setValue(val);
   }, code);
+};
+
+/**
+ * Document URL of the active collection app's webview.
+ */
+export const getCollectionAppWebviewSrc = async (page: Page): Promise<string> => {
+  const webview = buildCollectionAppLocators(page).previewWebview();
+  if ((await webview.count()) === 0) return '';
+  return (await webview.getAttribute('src')) || '';
+};
+
+/**
+ * Evaluate `code` inside the active collection app's webview guest.
+ */
+export const evalInCollectionAppGuest = async (page: Page, electronApp: ElectronApplication, code: string): Promise<unknown> => {
+  let src: string;
+  try {
+    src = await getCollectionAppWebviewSrc(page);
+  } catch {
+    return undefined;
+  }
+  if (!src) return undefined;
+  return electronApp.evaluate(
+    async ({ webContents }, { src: wanted, code: c }) => {
+      const guest = webContents.getAllWebContents().find((wc) => {
+        try {
+          return wc.getType() === 'webview' && wc.getURL() === wanted;
+        } catch {
+          return false;
+        }
+      });
+      if (!guest) return undefined;
+      return await guest.executeJavaScript(c, true);
+    },
+    { src, code }
+  );
 };
