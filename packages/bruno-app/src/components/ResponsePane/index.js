@@ -92,11 +92,10 @@ const ResponsePane = ({ item, collection }) => {
   const requestTimeline = ([...(collection.timeline || [])]).filter((obj) => {
     if (obj.itemUid === item.uid) return true;
   });
-  const { rows: storedTimeline } = useTimelineEntries({
+  const { rows: storedTimeline, hasMore: hasMoreStoredTimeline, loadMore: loadMoreStoredTimeline } = useTimelineEntries({
     collectionUid: collection.uid,
     itemUid: item.uid,
-    pageLength: REQUEST_LOGS_PAGE_LENGTH,
-    live: true
+    pageLength: REQUEST_LOGS_PAGE_LENGTH
   });
   const hasTimeline = requestTimeline.length > 0 || storedTimeline?.length > 0;
 
@@ -192,7 +191,16 @@ const ResponsePane = ({ item, collection }) => {
         return <ResponseHeaders headers={response.headers} />;
       }
       case 'timeline': {
-        return <Timeline collection={collection} item={item} activeTabUid={activeTabUid} storedRows={storedTimeline} />;
+        return (
+          <Timeline
+            collection={collection}
+            item={item}
+            activeTabUid={activeTabUid}
+            storedRows={storedTimeline}
+            hasMoreStoredRows={hasMoreStoredTimeline}
+            loadMoreStoredRows={loadMoreStoredTimeline}
+          />
+        );
       }
       case 'tests': {
         return (
@@ -328,6 +336,8 @@ const ResponsePane = ({ item, collection }) => {
                 item={item}
                 activeTabUid={activeTabUid}
                 storedRows={storedTimeline}
+                hasMoreStoredRows={hasMoreStoredTimeline}
+                loadMoreStoredRows={loadMoreStoredTimeline}
               />
             ) : null
           ) : (

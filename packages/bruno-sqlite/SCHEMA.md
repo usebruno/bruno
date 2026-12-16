@@ -381,7 +381,7 @@ erDiagram
 
 **Indexes**
 
-- `history_entries_workspace_idx` on (`workspace_uid`, `created_at`)
+- `history_entries_collection_idx` on (`workspace_uid`, `collection_uid`, `created_at`)
 
 ## `network_entries`
 
