@@ -126,47 +126,41 @@ const toPathSegments = (jsonPath) => String(jsonPath || '')
 
 const isCanonicalIndex = (key) => /^(0|[1-9]\d*)$/.test(key);
 
-const fitsInArray = (array, key, budget) => {
-  if (!isCanonicalIndex(key)) {
-    return false;
+const countArraySlots = (value) => {
+  if (!value || typeof value !== 'object') {
+    return 0;
   }
 
-  const growth = Number(key) + 1 - array.length;
-  if (growth > budget.arraySlots) {
-    return false;
-  }
-
-  budget.arraySlots -= Math.max(growth, 0);
-  return true;
+  const ownSlots = Array.isArray(value) ? value.length : 0;
+  return Object.values(value).reduce((sum, child) => sum + countArraySlots(child), ownSlots);
 };
 
 // Mirrors the main process rule matcher's path semantics: `$.a[0].b` walks
 // dot-separated object keys and [n] array indexes.
-const setJsonPathValue = (target, jsonPath, value, budget) => {
+const setJsonPathValue = (target, jsonPath, value) => {
   const segments = toPathSegments(jsonPath);
+  const draft = cloneDeep(target);
 
-  let current = target;
+  let current = draft;
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index];
-    if (Array.isArray(current) && !fitsInArray(current, segment.key, budget)) {
-      return;
+    if (Array.isArray(current) && !isCanonicalIndex(segment.key)) {
+      return target;
     }
 
     if (index === segments.length - 1) {
       current[segment.key] = value;
-      return;
+      break;
     }
 
     if (typeof current[segment.key] !== 'object' || current[segment.key] === null) {
       const next = segments[index + 1];
-      const opensArray = next.isIndex && isCanonicalIndex(next.key);
-      if (opensArray && Number(next.key) >= budget.arraySlots) {
-        return;
-      }
-      current[segment.key] = opensArray ? [] : {};
+      current[segment.key] = next.isIndex && isCanonicalIndex(next.key) ? [] : {};
     }
     current = current[segment.key];
   }
+
+  return countArraySlots(draft) > MAX_DEMO_ARRAY_SLOTS ? target : draft;
 };
 
 // Expand common tokens into a literal the matcher will accept.
@@ -354,9 +348,7 @@ export const buildDemoRequestFromRules = (request, rules) => {
   const pathConditions = conditions.filter((condition) => condition.target === 'path' && includeInDemo(condition));
   let body = null;
   if (bodyConditions.length) {
-    const bodyObject = {};
-    const budget = { arraySlots: MAX_DEMO_ARRAY_SLOTS };
-    bodyConditions.forEach((condition) => setJsonPathValue(bodyObject, condition.key, demoBodyValue(condition), budget));
+    const bodyObject = bodyConditions.reduce((draft, condition) => setJsonPathValue(draft, condition.key, demoBodyValue(condition)), {});
     body = { mode: 'json', content: JSON.stringify(bodyObject, null, 2) };
     if (body?.mode === 'json' && body?.content) {
       body.json = JSON.parse(body.content);
