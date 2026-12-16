@@ -108,6 +108,20 @@ describe('CLI run --print-response', () => {
     expect(stdout).toBe(RAW_JSON);
   });
 
+  it('prints the body as received even when a developer-mode script writes into the buffer', async () => {
+    writeFixtureFile(
+      path.join(tmpDir, 'json.bru'),
+      httpRequest('json', 1, `${server.baseUrl}/json`, { postResponse: `res.getDataBuffer()[0] = 0x58;` })
+    );
+
+    const { stdout } = await runCli(
+      ['run', 'json.bru', '--print-response', '--sandbox', 'developer', '--noproxy'],
+      tmpDir
+    );
+
+    expect(stdout).toBe(RAW_JSON);
+  });
+
   it('prints the status line, headers and a non-JSON body in full mode', async () => {
     const { stdout } = await runCollection(tmpDir, ['run', 'text.bru', '--print-response-mode', 'full']);
 

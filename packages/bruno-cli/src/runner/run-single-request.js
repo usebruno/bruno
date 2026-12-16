@@ -825,9 +825,9 @@ const runSingleRequest = async function (
     response.responseTime = responseTime;
     applySentHeadersToRequest(request, response);
 
-    // Keep the bytes as received for --print-response. res.setBody() in scripts replaces
-    // response.dataBuffer with a new buffer, so this reference still points at the original.
-    const receivedResponseBody = response.dataBuffer;
+    // Keep a copy of the bytes as received for --print-response. Scripts can replace the body
+    // (res.setBody()) or, in developer mode, write into res.getDataBuffer() in place.
+    const receivedResponseBody = Buffer.isBuffer(response.dataBuffer) ? Buffer.from(response.dataBuffer) : response.dataBuffer;
 
     console.log(
       chalk.green(stripExtension(relativeItemPathname))
