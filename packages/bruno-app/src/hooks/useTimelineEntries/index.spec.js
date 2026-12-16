@@ -72,7 +72,10 @@ describe('useTimelineEntries', () => {
       pages = [];
       stored = {};
       invoke.mockImplementation((channel, params) => {
-        if (channel === LIST) return pages.shift() ?? Promise.resolve([]);
+        if (channel === LIST) {
+          const next = pages.shift();
+          return typeof next === 'function' ? next() : next ?? Promise.resolve([]);
+        }
         if (channel === GET) return stored[params.request_uid] ?? Promise.resolve(undefined);
         return Promise.resolve(undefined);
       });
@@ -162,6 +165,43 @@ describe('useTimelineEntries', () => {
       await act(async () => slowRead.resolve({ requestUid: 'req-0', createdAt: 1000 }));
 
       await waitFor(() => expect(invoke.mock.calls.filter(([channel]) => channel === GET)).toHaveLength(2));
+    });
+
+    it('keeps a new entry that ties with the last loaded one on time but comes first in the list order', async () => {
+      const { result } = await listed([{ requestUid: 'req-0', createdAt: 100, entryId: 5 }, ...page(199, 'old', 99)]);
+      stored['new-0'] = Promise.resolve({ requestUid: 'new-0', createdAt: 100, entryId: 9 });
+
+      await act(async () => notify({ requestUid: 'new-0' }));
+
+      expect(result.current.rows[0]).toEqual({ requestUid: 'new-0', createdAt: 100, entryId: 9 });
+    });
+
+    it('lists the first page again when a change arrives after the first list failed', async () => {
+      pages = [() => Promise.reject(new Error('The database is unavailable')), Promise.resolve(page(2, 'req', 1000))];
+      const { result } = renderHook(() => useTimelineEntries(live));
+      await waitFor(() => expect(invoke.mock.calls.filter(([channel]) => channel === LIST)).toHaveLength(1));
+      expect(result.current.rows).toBeUndefined();
+
+      act(() => notify({ requestUid: 'req-0' }));
+
+      await waitFor(() => expect(result.current.rows).toHaveLength(2));
+      expect(invoke.mock.calls.filter(([channel]) => channel === GET)).toHaveLength(0);
+    });
+
+    it('shows nothing from the previous item while the new item lists, and does not page on its rows', async () => {
+      pages = [Promise.resolve(page(200, 'item1', 1000)), () => Promise.reject(new Error('The database is unavailable'))];
+      const { result, rerender } = renderHook(({ itemUid }) => useTimelineEntries({ ...live, itemUid }), { initialProps: { itemUid: 'item-1' } });
+      await waitFor(() => expect(result.current.rows).toHaveLength(200));
+
+      rerender({ itemUid: 'item-2' });
+      expect(result.current.rows).toBeUndefined();
+      expect(result.current.hasMore).toBe(false);
+      await waitFor(() => expect(invoke.mock.calls.filter(([channel]) => channel === LIST)).toHaveLength(2));
+
+      await act(async () => result.current.loadMore());
+
+      expect(invoke.mock.calls.filter(([channel]) => channel === LIST)).toHaveLength(2);
+      expect(result.current.rows).toBeUndefined();
     });
 
     it('applies a clear after an entry read that was already running', async () => {

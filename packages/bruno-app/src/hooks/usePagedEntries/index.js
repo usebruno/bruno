@@ -6,10 +6,12 @@ const appendPage = (rows, page) => {
   return [...rows, ...page.filter((row) => !loaded.has(row.requestUid))];
 };
 
+const isNewerThan = (row, other) => row.createdAt > other.createdAt || (row.createdAt === other.createdAt && row.entryId > other.entryId);
+
 const placeRow = (rows, row, hasMore) => {
   const index = rows.findIndex((current) => current.requestUid === row.requestUid);
   if (index !== -1) return rows.map((current, position) => (position === index ? row : current));
-  const olderIndex = rows.findIndex((current) => current.createdAt < row.createdAt);
+  const olderIndex = rows.findIndex((current) => isNewerThan(row, current));
   if (olderIndex === -1) return hasMore ? rows : [...rows, row];
   return [...rows.slice(0, olderIndex), row, ...rows.slice(olderIndex)];
 };
@@ -36,8 +38,10 @@ const createTaskQueue = (run) => {
   };
 };
 
+const NO_PAGE = { source: null, rows: undefined, hasMore: false };
+
 const usePagedEntries = ({ list, get, enabled, pageLength }) => {
-  const [page, setPage] = useState({ rows: undefined, hasMore: false });
+  const [page, setPage] = useState(NO_PAGE);
   const shown = useRef(page);
 
   const [addTask] = useState(() => {
@@ -48,21 +52,24 @@ const usePagedEntries = ({ list, get, enabled, pageLength }) => {
 
     return createTaskQueue(async ({ type, source, requestUid }) => {
       const current = shown.current;
-      switch (type) {
+      const isListed = current.source === source;
+      switch (type === 'get' && !isListed ? 'list' : type) {
         case 'list': {
           const rows = await source.list({ offset: 0, limit: source.pageLength });
-          show({ rows, hasMore: rows.length === source.pageLength });
+          show({ source, rows, hasMore: rows.length === source.pageLength });
           break;
         }
         case 'get': {
           const row = await source.get(requestUid);
-          if (row && shown.current.rows) show({ ...shown.current, rows: placeRow(shown.current.rows, row, shown.current.hasMore) });
+          const latest = shown.current;
+          if (row && latest.source === source) show({ ...latest, rows: placeRow(latest.rows, row, latest.hasMore) });
           break;
         }
         case 'more': {
-          if (!current.hasMore) break;
+          if (!isListed || !current.hasMore) break;
           const rows = await source.list({ offset: current.rows.length, limit: source.pageLength });
-          show({ rows: appendPage(shown.current.rows, rows), hasMore: rows.length === source.pageLength });
+          const latest = shown.current;
+          if (latest.source === source) show({ source, rows: appendPage(latest.rows, rows), hasMore: rows.length === source.pageLength });
           break;
         }
       }
@@ -81,7 +88,9 @@ const usePagedEntries = ({ list, get, enabled, pageLength }) => {
 
   const loadMore = useCallback(() => addTask({ type: 'more', source }), [addTask, source]);
 
-  return { rows: enabled ? page.rows : undefined, hasMore: page.hasMore, loadMore };
+  const listed = enabled && page.source === source ? page : NO_PAGE;
+
+  return { rows: listed.rows, hasMore: listed.hasMore, loadMore };
 };
 
 export default usePagedEntries;

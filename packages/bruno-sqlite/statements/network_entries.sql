@@ -14,7 +14,8 @@ SELECT
   request_logs.response_status_text AS statusText,
   request_logs.response_size AS size,
   request_logs.round_trip_ms AS duration,
-  network_entries.created_at AS createdAt
+  network_entries.created_at AS createdAt,
+  network_entries.id AS entryId
 FROM network_entries
 JOIN request_logs ON request_logs.id = network_entries.request_log_id
 WHERE COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') IN (SELECT value FROM json_each(@methods))
@@ -32,7 +33,8 @@ SELECT
   request_logs.response_status_text AS statusText,
   request_logs.response_size AS size,
   request_logs.round_trip_ms AS duration,
-  network_entries.created_at AS createdAt
+  network_entries.created_at AS createdAt,
+  network_entries.id AS entryId
 FROM request_logs
 JOIN network_entries ON network_entries.request_log_id = request_logs.id
 WHERE request_logs.request_uid = @request_uid
