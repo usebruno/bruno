@@ -168,7 +168,7 @@ const CreateMockResponseModal = ({ collection, existingResponses = [], onCreate,
                 disabled={Boolean(linkedExample)}
                 data-testid="mock-response-create-status-input"
               >
-                {Object.entries(statusCodePhraseMap).map(([code, phrase]) => (
+                {Object.entries(statusCodePhraseMap).filter(([code]) => Number(code) >= 200).map(([code, phrase]) => (
                   <option key={code} value={code}>{code} {phrase}</option>
                 ))}
               </select>
