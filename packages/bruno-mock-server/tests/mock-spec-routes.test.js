@@ -137,10 +137,10 @@ describe('mock-spec-routes', () => {
       }
     });
 
-    expect(responses.map(({ request, response }) => [request.method, request.url, response.status])).toEqual([
-      ['POST', '/user', 200],
-      ['GET', '/pets', 200],
-      ['GET', '/logout', 200]
+    expect(responses.map(({ request, response }) => [request.method, request.url, response.status, response.statusText])).toEqual([
+      ['POST', '/user', 200, 'successful operation'],
+      ['GET', '/pets', 200, 'OK'],
+      ['GET', '/logout', 200, 'done']
     ]);
   });
 

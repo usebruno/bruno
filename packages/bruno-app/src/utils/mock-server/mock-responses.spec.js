@@ -370,6 +370,19 @@ describe('buildDemoRequestFromRules', () => {
     expect(demo.body.json).toEqual({ 2026: { name: 'x' }, items: { '01': { id: '7' } } });
   });
 
+  it('keeps no trace of a rule dropped partway and leaves its slots to the next rule', () => {
+    const demo = buildDemoRequestFromRules(request, {
+      operator: 'OR',
+      conditions: [
+        { target: 'body', key: '$.a[0].b[5000].c', operator: 'eq', value: 'x' },
+        { target: 'body', key: '$.good[999].id', operator: 'eq', value: 'y' }
+      ]
+    });
+
+    expect(demo.body.json).not.toHaveProperty('a');
+    expect(demo.body.json.good[999]).toEqual({ id: 'y' });
+  });
+
   it('writes numeric dot keys into an existing array', () => {
     const demo = buildDemoRequestFromRules(request, {
       operator: 'AND',
