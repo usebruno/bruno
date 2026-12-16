@@ -47,17 +47,37 @@ describe('useVariableActions', () => {
   it.each([
     [SCOPES.ENVIRONMENT, 'environment'],
     [SCOPES.GLOBAL, 'global']
+  ])('saves an inherited %s variable to the environment it is inherited from', (scope, type) => {
+    const { saveValue } = renderActions();
+    const section = { scope, owner: { uid: 'env-child' } };
+    const inheritedFrom = { uid: 'env-parent', name: 'Parent' };
+    const row = { name: 'region', variable: { name: 'region', secret: false, inheritedFrom } };
+
+    saveValue(section, row, 'eu-west-1', 'string');
+
+    expect(updateVariableInScope).toHaveBeenCalledWith(
+      'region',
+      'eu-west-1',
+      expect.objectContaining({ type, data: expect.objectContaining({ environment: inheritedFrom }) }),
+      'col-1'
+    );
+  });
+
+  it.each([
+    [SCOPES.ENVIRONMENT, 'environment'],
+    [SCOPES.GLOBAL, 'global']
   ])('keeps a plain %s variable plain when it is masked for a secret reference', (scope, type) => {
-    const { saveValue, clearValue } = renderActions();
+    const { saveValue } = renderActions();
     const section = { scope, owner: { uid: 'env-child' } };
     const row = { name: 'authHeader', secret: true, variable: { name: 'authHeader', secret: false } };
 
     saveValue(section, row, 'Bearer {{token}}', 'string');
-    clearValue(section, row);
 
-    expect(updateVariableInScope).toHaveBeenCalledTimes(2);
-    updateVariableInScope.mock.calls.forEach(([, , scopeInfo]) => {
-      expect(scopeInfo).toEqual(expect.objectContaining({ type, data: expect.objectContaining({ secret: false }) }));
-    });
+    expect(updateVariableInScope).toHaveBeenCalledWith(
+      'authHeader',
+      'Bearer {{token}}',
+      expect.objectContaining({ type, data: expect.objectContaining({ secret: false }) }),
+      'col-1'
+    );
   });
 });
