@@ -376,7 +376,7 @@ const sem = grammar.createSemantics().addAttribute('ast', {
 });
 
 const parser = (input) => {
-  const match = grammar.match(input);
+  const match = grammar.match(String(input).replace(/^\uFEFF/, ''));
 
   if (match.succeeded()) {
     return sem(match).ast;
