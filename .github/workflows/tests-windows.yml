@@ -1,3 +1,6 @@
+# Fork note: E2E timeout is 240m (not upstream's 90m): on hosted
+# windows-latest a shard needs >90m and was cancelled with most tests
+# "did not run". Expect a merge conflict here on upstream sync.
 name: Windows Tests
 on:
   workflow_dispatch:
@@ -95,7 +98,7 @@ jobs:
 
   e2e-test:
     name: Playwright E2E Tests (Windows) ${{ matrix.shard }}/${{ matrix.shardTotal }}
-    timeout-minutes: 90
+    timeout-minutes: 240
     runs-on: windows-latest
     strategy:
       fail-fast: false
