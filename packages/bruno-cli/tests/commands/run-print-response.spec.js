@@ -106,4 +106,25 @@ describe('run --print-response', () => {
 
     expect(stdout).toBe('### a.bru\n{"a":1}\n### b.bru [error: boom]\n');
   });
+
+  it('marks the requests that --bail skipped', async () => {
+    runSingleRequest.mockResolvedValueOnce({
+      ...passResult('a.bru', '{"a":1}'),
+      testResults: [{ status: 'fail', description: 'nope' }]
+    });
+
+    await run({ paths: ['a.bru', 'b.bru'], bail: true });
+
+    expect(runSingleRequest).toHaveBeenCalledTimes(1);
+    expect(stdout).toBe('### a.bru\n{"a":1}\n### b.bru [skipped]\n');
+  });
+
+  it('marks the requests that bru.runner.stopExecution() skipped', async () => {
+    runSingleRequest.mockResolvedValueOnce({ ...passResult('a.bru', '{"a":1}'), shouldStopRunnerExecution: true });
+
+    await run({ paths: ['a.bru', 'b.bru'] });
+
+    expect(runSingleRequest).toHaveBeenCalledTimes(1);
+    expect(stdout).toBe('### a.bru\n{"a":1}\n### b.bru [skipped]\n');
+  });
 });

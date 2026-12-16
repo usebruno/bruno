@@ -987,7 +987,11 @@ const handler = async function (argv) {
           // ran due to bail. These let getRunnerSummary count them as skipped, and the
           // summary table can distinguish them from user-initiated skips via skipReason.
           for (const request of remainingItems) {
-            results.push(createSkippedResult(request, 'bail'));
+            const skippedResult = createSkippedResult(request, 'bail');
+            results.push(skippedResult);
+            if (responsePrinter) {
+              await responsePrinter.print(skippedResult, { label: skippedResult.path });
+            }
           }
 
           haltRun('bail', { haltedAtRequest: name, haltedReason: bailReason, remainingRequests: remainingItems.length });
@@ -1009,7 +1013,11 @@ const handler = async function (argv) {
         const remainingItems = requestItems.slice(currentRequestIndex + 1);
 
         for (const request of remainingItems) {
-          results.push(createSkippedResult(request, 'stopExecution'));
+          const skippedResult = createSkippedResult(request, 'stopExecution');
+          results.push(skippedResult);
+          if (responsePrinter) {
+            await responsePrinter.print(skippedResult, { label: skippedResult.path });
+          }
         }
 
         haltRun('stopExecution', {

@@ -97,6 +97,17 @@ describe('CLI run --print-response', () => {
     expect(errOutput).toContain('Execution Summary');
   });
 
+  it('prints the body as received even when a post-response script replaces it', async () => {
+    writeFixtureFile(
+      path.join(tmpDir, 'json.bru'),
+      httpRequest('json', 1, `${server.baseUrl}/json`, { postResponse: `res.setBody('changed by script');` })
+    );
+
+    const { stdout } = await runCollection(tmpDir, ['run', '--print-response', 'json.bru']);
+
+    expect(stdout).toBe(RAW_JSON);
+  });
+
   it('prints the status line, headers and a non-JSON body in full mode', async () => {
     const { stdout } = await runCollection(tmpDir, ['run', 'text.bru', '--print-response-mode', 'full']);
 

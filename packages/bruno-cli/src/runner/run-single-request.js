@@ -825,6 +825,10 @@ const runSingleRequest = async function (
     response.responseTime = responseTime;
     applySentHeadersToRequest(request, response);
 
+    // Keep the bytes as received for --print-response. res.setBody() in scripts replaces
+    // response.dataBuffer with a new buffer, so this reference still points at the original.
+    const receivedResponseBody = response.dataBuffer;
+
     console.log(
       chalk.green(stripExtension(relativeItemPathname))
       + chalk.dim(` (${response.status} ${response.statusText}) - ${responseTime} ms`)
@@ -1027,7 +1031,7 @@ const runSingleRequest = async function (
       nextRequestName: nextRequestName,
       shouldStopRunnerExecution,
       // Raw body bytes for --print-response. The runner takes this off before the result reaches reporters.
-      rawResponseBody: response.dataBuffer
+      rawResponseBody: receivedResponseBody
     };
   } catch (err) {
     console.log(chalk.red(stripExtension(relativeItemPathname)) + chalk.dim(` (${err.message})`));
