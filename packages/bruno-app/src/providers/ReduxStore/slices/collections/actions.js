@@ -2711,13 +2711,13 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
 
         case 'global': {
           const globalEnvironments = state.globalEnvironments?.globalEnvironments || [];
-          const globalEnvironmentUid = data.environment?.uid ?? state.globalEnvironments?.activeGlobalEnvironmentUid;
+          const activeGlobalEnvUid = state.globalEnvironments?.activeGlobalEnvironmentUid;
 
-          if (!globalEnvironmentUid) {
+          if (!activeGlobalEnvUid) {
             return reject(new Error('No active global environment'));
           }
 
-          const environment = globalEnvironments.find((env) => env.uid === globalEnvironmentUid);
+          const environment = globalEnvironments.find((env) => env.uid === activeGlobalEnvUid);
 
           if (!environment) {
             return reject(new Error('Global environment not found'));
@@ -2729,7 +2729,7 @@ export const updateVariableInScope = (variableName, newValue, scopeInfo, collect
           // saveEnvironment's writesCollidingSecrets guard rejects it instead
           return dispatch(saveGlobalEnvironment({
             variables: updatedVariables,
-            environmentUid: globalEnvironmentUid
+            environmentUid: activeGlobalEnvUid
           }))
             .then(() => announceSaved(variable))
             .then(resolve)

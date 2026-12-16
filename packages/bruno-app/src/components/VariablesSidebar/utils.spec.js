@@ -115,6 +115,12 @@ describe('getSidebarSections', () => {
     expect(environment.rows.find((row) => row.name === 'api_token').secret).toBe(true);
   });
 
+  it('makes inherited environment variables read-only', () => {
+    const environment = sectionByKey(sections, 'environment');
+    expect(environment.rows.find((row) => row.name === 'region').readOnly).toBe(true);
+    expect(environment.rows.find((row) => row.name === 'host').readOnly).toBeUndefined();
+  });
+
   it('shows one row for an inherited variable that the environment redefines as a secret', () => {
     const local = { uid: 'env-local', name: 'Local', variables: [variable('host', 'https://local')] };
     const prod = { uid: 'env-prod', name: 'Prod', extends: 'Local', variables: [variable('host', 'https://prod', { secret: true })] };

@@ -81,7 +81,8 @@ const winningVariables = (variables) => {
 
 const environmentRows = (environments, environment) => {
   const { variables } = resolveEnvironmentInheritance({ environments, targetEnvironment: environment, merge: true });
-  return enabledRows(winningVariables(variables));
+  return enabledRows(winningVariables(variables))
+    .map((row) => (row.variable.inheritedFrom ? { ...row, readOnly: true } : row));
 };
 
 const section = (scope, rows, extra = {}) => ({

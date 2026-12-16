@@ -47,25 +47,6 @@ describe('useVariableActions', () => {
   it.each([
     [SCOPES.ENVIRONMENT, 'environment'],
     [SCOPES.GLOBAL, 'global']
-  ])('saves an inherited %s variable to the environment it is inherited from', (scope, type) => {
-    const { saveValue } = renderActions();
-    const section = { scope, owner: { uid: 'env-child' } };
-    const inheritedFrom = { uid: 'env-parent', name: 'Parent' };
-    const row = { name: 'region', variable: { name: 'region', secret: false, inheritedFrom } };
-
-    saveValue(section, row, 'eu-west-1', 'string');
-
-    expect(updateVariableInScope).toHaveBeenCalledWith(
-      'region',
-      'eu-west-1',
-      expect.objectContaining({ type, data: expect.objectContaining({ environment: inheritedFrom }) }),
-      'col-1'
-    );
-  });
-
-  it.each([
-    [SCOPES.ENVIRONMENT, 'environment'],
-    [SCOPES.GLOBAL, 'global']
   ])('keeps a plain %s variable plain when it is masked for a secret reference', (scope, type) => {
     const { saveValue } = renderActions();
     const section = { scope, owner: { uid: 'env-child' } };
