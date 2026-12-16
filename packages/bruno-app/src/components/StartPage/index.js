@@ -30,7 +30,7 @@ import CreateApiSpec from 'components/Sidebar/ApiSpecs/CreateApiSpec';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { getWorkspaceTab } from 'utils/tabs';
-import { openCollectionModal, openGitPageOnTab } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import useCreateWorkspace from 'hooks/useCreateWorkspace';
 import useCreateCollectionInWorkspace from 'hooks/useCreateCollectionInWorkspace';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
@@ -116,7 +116,7 @@ const StartPage = ({ workspace }) => {
         { id: 'import', icon: IconDownload, label: 'Import collection', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT)) }
       ]
     },
-    { id: 'clone', icon: IconGitBranch, label: 'Clone a collection from Git', onClick: () => dispatch(openGitPageOnTab('git-url')) }
+    { id: 'clone', icon: IconGitBranch, label: 'Clone a collection from Git', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT)) }
   ].filter(Boolean);
 
   const renderCreateButton = ({ id, icon: Icon, label, onClick }) => (

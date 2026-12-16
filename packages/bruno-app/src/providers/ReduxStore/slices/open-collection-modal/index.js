@@ -32,7 +32,6 @@ const initialState = {
   importLoadId: null,
   pageBusy: false,
   importRequest: null,
-  gitTab: null,
   homePath: null,
   chooseFolder: {
     status: 'idle',
@@ -118,9 +117,6 @@ export const openCollectionModalSlice = createSlice({
     },
     importRequestTaken: (state) => {
       state.importRequest = null;
-    },
-    gitTabRequested: (state, action) => {
-      state.gitTab = action.payload;
     },
     collectionsOpeningStarted: (state, action) => {
       state.openingId = action.payload;
@@ -240,7 +236,6 @@ export const {
   importLoadEnded,
   importRequested,
   importRequestTaken,
-  gitTabRequested,
   collectionsOpeningStarted,
   collectionsOpeningEnded,
   pageBusyChanged,

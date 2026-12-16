@@ -5,7 +5,6 @@ import reducer, {
   importLoadEnded,
   importRequested,
   importRequestTaken,
-  gitTabRequested,
   hideOpenCollectionModal,
   homePathLoaded,
   folderPickStarted,
@@ -58,7 +57,6 @@ describe('openCollectionModal slice', () => {
       importLoadId: null,
       pageBusy: false,
       importRequest: null,
-      gitTab: null,
       homePath: null,
       chooseFolder: { status: 'idle', searchId: null, searchLabel: null, result: null },
       recents: { status: 'idle', loadId: null, items: [], error: null },
@@ -250,15 +248,6 @@ describe('openCollectionModal slice', () => {
 
     it('drops the request when the modal closes', () => {
       expect(importRequest([importRequested({ files }), hideOpenCollectionModal()])).toBeNull();
-    });
-  });
-
-  describe('gitTab', () => {
-    it('stores the requested Git tab and clears it when the modal hides', () => {
-      const asked = [showOpenCollectionModal(OPEN_COLLECTION_PAGE.GIT), gitTabRequested('git-url')];
-
-      expect(applyActions(asked).gitTab).toBe('git-url');
-      expect(applyActions([...asked, hideOpenCollectionModal()]).gitTab).toBeNull();
     });
   });
 

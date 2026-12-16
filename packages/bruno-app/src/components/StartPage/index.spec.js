@@ -42,11 +42,11 @@ const renderStartPage = () => {
 };
 
 describe('StartPage', () => {
-  it('"Clone a collection from Git" opens the Git page on the Git repo URL tab', () => {
+  it('"Clone a collection from Git" opens the Git page of the Open collection modal', () => {
     const store = renderStartPage();
 
     fireEvent.click(screen.getByTestId('start-page-clone'));
 
-    expect(store.getState().openCollectionModal).toMatchObject({ isOpen: true, page: 'git', gitTab: 'git-url' });
+    expect(store.getState().openCollectionModal).toMatchObject({ isOpen: true, page: 'git' });
   });
 });

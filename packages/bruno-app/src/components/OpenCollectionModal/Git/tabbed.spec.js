@@ -170,24 +170,6 @@ describe('Git with more than one tab', () => {
     expect(screen.getByLabelText('Repository URL')).toHaveValue('');
   });
 
-  describe('when the modal was opened for a tab', () => {
-    it('starts on that tab', () => {
-      renderTabbedPage({ gitTab: 'git-url' });
-
-      expect(tab('git-url')).toHaveAttribute('aria-selected', 'true');
-      expect(panelOf('git-url')).not.toHaveAttribute('inert');
-      expect(panelOf('other')).toHaveAttribute('inert');
-      expect(screen.getByLabelText('Repository URL')).toHaveValue('');
-    });
-
-    it('starts on the first tab when the tab does not exist', () => {
-      renderTabbedPage({ gitTab: 'missing' });
-
-      expect(tab('other')).toHaveAttribute('aria-selected', 'true');
-      expect(panelOf('git-url')).toHaveAttribute('inert');
-    });
-  });
-
   describe('while a clone runs', () => {
     it('locks the tabs', () => {
       renderTabbedPage({ pageBusy: true });
