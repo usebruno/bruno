@@ -24,6 +24,36 @@ const runFlow = (url, { pathParams = [], envVars = {} } = {}) => {
   return { preRequest, postResponse };
 };
 
+describe('structured query serialization on send', () => {
+  it.each([true, false])('preserves query row boundaries with URL encoding %s', (encodeUrl) => {
+    const request = {
+      url: 'http://localhost:8081/search/:id?q=inline&q=fish&chips&q={{meal}}&literal=%26&raw=25%'
+        + (encodeUrl ? '' : '#section'),
+      headers: {},
+      pathParams: [{ name: 'id', value: '42' }],
+      queryParams: [
+        { name: 'q', value: 'fish&chips' },
+        { name: 'q', value: '{{meal}}' },
+        { name: 'literal', value: '%26' },
+        { name: 'raw', value: '25%' }
+      ],
+      settings: { encodeUrl }
+    };
+    interpolateVars(request, { meal: 'tea&toast#side' }, {}, {}, {}, { forSend: true });
+
+    const url = new URL(request.url);
+    expect(url.pathname).toBe('/search/42');
+    expect(url.hash).toBe(encodeUrl ? '' : '#section');
+    expect([...url.searchParams]).toEqual([
+      ['q', 'inline'],
+      ['q', 'fish&chips'],
+      ['q', 'tea&toast#side'],
+      ['literal', encodeUrl ? '%26' : '&'],
+      ['raw', '25%']
+    ]);
+  });
+});
+
 describe('request url as seen by pre-request and post-response scripts', () => {
   it('resolves a templated host, query and path params', () => {
     const flow = runFlow('{{BASEURL}}/path/:p1/:p2?a={{A}}', {

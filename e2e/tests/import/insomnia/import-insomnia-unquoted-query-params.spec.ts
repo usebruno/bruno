@@ -38,6 +38,7 @@ test.describe('TC-3177: Import Insomnia collection with unquoted query params', 
       await expect(request.queryParams.valueByNameText('date')).toHaveText('2024-01-01');
       await expect(request.queryParams.valueByNameText('count')).toHaveText('42');
       await expect(request.queryParams.valueByNameText('enabled')).toHaveText('true');
+      await expect(request.queryParams.valueByNameText('meal')).toHaveText('fish&chips');
     });
 
     await test.step('Verify that sending the request uses the imported query param values', async () => {
@@ -49,6 +50,7 @@ test.describe('TC-3177: Import Insomnia collection with unquoted query params', 
       await expect(response.body()).toContainText('"date": "2024-01-01"');
       await expect(response.body()).toContainText('"count": "42"');
       await expect(response.body()).toContainText('"enabled": "true"');
+      await expect(response.body()).toContainText('"meal": "fish&chips"');
     });
   });
 });

@@ -227,6 +227,50 @@ const encodeUrl = (url: string): string => {
   return result;
 };
 
+// The URL bar and the Params table store the same query in two forms. Use the
+// table's row boundaries only when its raw serialization still matches the
+// URL suffix. Inline query parameters and script-edited URLs stay URL-driven.
+function splitRequestQuery(url: string, params: QueryParam[], encode: boolean) {
+  const query = buildQueryString(params);
+  const queryStart = url.indexOf('?');
+  if (!query || queryStart === -1) {
+    return { url, fragment: '', params: [] };
+  }
+
+  const fragmentStart = encode ? -1 : url.indexOf('#');
+  const queryEnd = fragmentStart === -1 ? url.length : fragmentStart;
+  // A # inside a structured row is data even with encoding disabled.
+  const start = encode ? url.length - query.length : url.lastIndexOf(query, queryEnd);
+  const end = start + query.length;
+  const followsSeparator = start > queryStart && (start === queryStart + 1 || url[start - 1] === '&');
+  if (!followsSeparator || !url.startsWith(query, start)
+    || (end !== url.length && (encode || url[end] !== '#'))
+    || (!encode && start > queryEnd)) {
+    return { url, fragment: '', params: [] };
+  }
+
+  return { url: url.slice(0, start), fragment: url.slice(end), params };
+}
+
+function serializeRequestUrl(url: string, params: QueryParam[], fragment: string, encode: boolean): string {
+  const absoluteUrl = hasExplicitScheme(url) ? url : DEFAULT_SCHEME + url;
+  const base = encode ? encodeUrl(absoluteUrl) : absoluteUrl;
+  if (!params.length) {
+    return base;
+  }
+
+  // OFF preserves existing escapes and literal percent signs. Only escape
+  // delimiters that would otherwise change the structure of the query.
+  const query = encode
+    ? buildQueryString(params, { encode: true })
+    : buildQueryString(params.map(({ name, value }) => ({
+        name: name.replace(/[&#=]/g, encodeURIComponent),
+        value: value === undefined ? undefined : String(value).replace(/[&#]/g, encodeURIComponent)
+      })));
+  const separator = !base.includes('?') ? '?' : (/[?&]$/.test(base) ? '' : '&');
+  return base + separator + query + fragment;
+}
+
 /**
  * Strip the origin (scheme + authority) from a URL, returning the path, query, and fragment.
  * Returns '/' if the URL has no path component.
@@ -337,6 +381,8 @@ export {
   getExplicitScheme,
   hasExplicitScheme,
   encodeUrl,
+  splitRequestQuery,
+  serializeRequestUrl,
   parseQueryParams,
   buildQueryString,
   stripOrigin,
