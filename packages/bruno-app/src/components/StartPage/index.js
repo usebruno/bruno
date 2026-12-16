@@ -24,14 +24,13 @@ import Bruno from 'components/Bruno';
 import ToolHint from 'components/ToolHint';
 import Dropdown from 'components/Dropdown';
 import CreateTransientRequest from 'components/CreateTransientRequest';
-import CloneGitRepository from 'components/Sidebar/CloneGitRespository';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import CreateGlobalEnvironment from 'components/WorkspaceHome/WorkspaceEnvironments/CreateEnvironment';
 import CreateApiSpec from 'components/Sidebar/ApiSpecs/CreateApiSpec';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { getWorkspaceTab } from 'utils/tabs';
-import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { openCollectionModal, openGitPageOnTab } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import useCreateWorkspace from 'hooks/useCreateWorkspace';
 import useCreateCollectionInWorkspace from 'hooks/useCreateCollectionInWorkspace';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
@@ -72,11 +71,9 @@ const StartPage = ({ workspace }) => {
   const { scratchCollectionUid } = workspace;
   const isMockServerEnabled = useIsMockServerEnabled();
   const { collection: scratchCollection, createRequest } = useCreateTransientRequest(scratchCollectionUid);
-  const [showCloneGitModal, setShowCloneGitModal] = useState(false);
   const [showCreateEnvironmentModal, setShowCreateEnvironmentModal] = useState(false);
   const [showCreateApiSpecModal, setShowCreateApiSpecModal] = useState(false);
   const [showCreateMockServerModal, setShowCreateMockServerModal] = useState(false);
-  const closeCloneGitModal = () => setShowCloneGitModal(false);
 
   const { createWorkspace, isCreateWorkspaceModalOpen, closeCreateWorkspaceModal } = useCreateWorkspace();
   const { createCollection } = useCreateCollectionInWorkspace(workspace);
@@ -119,7 +116,7 @@ const StartPage = ({ workspace }) => {
         { id: 'import', icon: IconDownload, label: 'Import collection', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT)) }
       ]
     },
-    { id: 'clone', icon: IconGitBranch, label: 'Clone a collection from Git', onClick: () => setShowCloneGitModal(true) }
+    { id: 'clone', icon: IconGitBranch, label: 'Clone a collection from Git', onClick: () => dispatch(openGitPageOnTab('git-url')) }
   ].filter(Boolean);
 
   const renderCreateButton = ({ id, icon: Icon, label, onClick }) => (
@@ -132,7 +129,6 @@ const StartPage = ({ workspace }) => {
 
   return (
     <StyledWrapper className="h-full flex flex-col" data-testid="start-page">
-      {showCloneGitModal && <CloneGitRepository onClose={closeCloneGitModal} onFinish={closeCloneGitModal} />}
       {isCreateWorkspaceModalOpen && <CreateWorkspace onClose={closeCreateWorkspaceModal} />}
       {showCreateEnvironmentModal && (
         <CreateGlobalEnvironment
