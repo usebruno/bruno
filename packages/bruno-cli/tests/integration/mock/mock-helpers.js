@@ -48,20 +48,33 @@ const startMock = (args, cwd, env = homeEnv(path.join(cwd, '.home'))) => new Pro
   let output = '';
   const exited = new Promise((resolveExit) => child.on('close', (code) => resolveExit(code)));
   const getOutput = () => stripAnsi(output);
+  let timedOut = false;
+  const startupTimer = setTimeout(() => {
+    timedOut = true;
+    child.kill('SIGKILL');
+  }, STARTUP_TIMEOUT);
 
   const onData = (chunk) => {
     output += chunk;
     const match = getOutput().match(RUNNING_AT_PATTERN);
     if (match && getOutput().includes(STARTUP_DONE_LINE)) {
+      clearTimeout(startupTimer);
       resolve({ child, exited, getOutput, baseUrl: `http://127.0.0.1:${match[2]}`, port: Number(match[2]) });
     }
   };
 
   child.stdout.on('data', onData);
   child.stderr.on('data', onData);
-  child.on('error', reject);
-  exited.then((code) => reject(new Error(`bru mock run exited with ${code} before starting:\n${getOutput()}`)));
-  setTimeout(() => reject(new Error(`bru mock run did not start:\n${getOutput()}`)), STARTUP_TIMEOUT).unref();
+  child.on('error', (error) => {
+    clearTimeout(startupTimer);
+    reject(error);
+  });
+  exited.then((code) => {
+    clearTimeout(startupTimer);
+    reject(new Error(timedOut
+      ? `bru mock run did not start within ${STARTUP_TIMEOUT} ms and was stopped:\n${getOutput()}`
+      : `bru mock run exited with ${code} before starting:\n${getOutput()}`));
+  });
 });
 
 const setMockFilePort = (workspaceDir, port) => {

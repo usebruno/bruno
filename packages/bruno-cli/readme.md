@@ -100,7 +100,7 @@ Import Options:
 
 ## Mock Server
 
-Run and inspect the mock servers in a Bruno workspace from the command line. A mock server is a `.yml` file in the workspace's `mocks` folder, the same file the Bruno app creates and runs. Create, change and delete mock servers in the app; the CLI never changes a mock file. Run these commands inside the workspace, or pass `--workspace-path`.
+Run and inspect the mock servers in a Bruno workspace from the command line. A mock server is a `.yml` file in the workspace's `mocks` folder, the same file the Bruno app creates and runs. Create, change and delete mock servers in the app; the CLI never changes a mock file. Run `bru mock list`, `bru mock get` and `bru mock run` inside the workspace, or pass `--workspace-path`. `bru mock status` and `bru mock stop` work from any folder; `bru mock status` takes no `--workspace-path`.
 
 ```bash
 bru mock list
@@ -141,7 +141,7 @@ Mock Server Options:
 | --verbose                         | `bru mock run`: log request headers, query and body, with sensitive fields redacted |
 | --all                             | `bru mock stop`: stop every mock server in the workspace, or every one outside a workspace |
 | --timeout [number]                | `bru mock stop`: seconds to wait for a clean stop before forcing it (default 10) |
-| --workspace-path [string]         | Path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
+| --workspace-path [string]         | Every command except `bru mock status`: path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
 | --json                            | Every command except `bru mock run`: print JSON                             |
 
 `<mock>` is a mock server name or the path to its `.yml` file.
