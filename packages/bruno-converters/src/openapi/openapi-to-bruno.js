@@ -922,39 +922,62 @@ const getDefaultUrl = (serverObject) => {
   return url.endsWith('/') ? url.slice(0, -1) : url;
 };
 
-// Extract { name, value } pairs from an OpenAPI server object.
-// Converts {varName} to {{varName}} for template URLs and includes variable defaults.
 // Placeholders that Bruno fills in itself: process env, secrets providers, OAuth2 credentials and dynamic values
 const RESERVED_VARIABLE_NAME = /^(\$|process(\.|$))/;
 const VARIABLE_NAME = /^[\w-.]+$/;
 
-const extractServerVars = (server, baseUrlVariable) => {
+const serverValues = (vars) => new Map(vars.map(({ name, value }) => [name, value]));
+
+// Follow only the values used by the URL. A default can point back to the generated alias
+// through several other variables, and unrelated variables may already form a cycle.
+const referencesBaseUrl = (url, baseUrlVariable, values, environment) => {
+  const visited = new Set();
+  const pending = [url];
+  while (pending.length) {
+    const value = pending.pop();
+    for (const [, name] of value.matchAll(/\{\{([^{}]+)\}\}/g)) {
+      if (name === baseUrlVariable) return true;
+      if (visited.has(name)) continue;
+      visited.add(name);
+      const next = values.get(name) ?? environment?.get(name);
+      if (next) pending.push(next);
+    }
+  }
+  return false;
+};
+
+// Extract { name, value } pairs from an OpenAPI server object.
+// Converts {varName} to {{varName}} for template URLs and includes variable defaults.
+const extractServerVars = (server, baseUrlVariable, environments = []) => {
   const vars = [];
   const placeholder = `{{${baseUrlVariable}}}`;
   const addBaseUrl = (url) => {
     // A server may already reference the caller's variable. Don't shadow it with a self-reference.
     if (url === placeholder) return;
-    if (baseUrlVariable !== 'baseUrl' && (url.includes(placeholder) || Object.hasOwn(server.variables || {}, baseUrlVariable))) {
-      throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with a server variable`);
+    if (baseUrlVariable !== 'baseUrl') {
+      const values = serverValues(vars.filter((v) => !v.secret));
+      // Request variables override the selected environment, which can be any root server.
+      const hasCycle = (environment) => referencesBaseUrl(url, baseUrlVariable, values, environment);
+      const cyclic = environments.length ? environments.some(hasCycle) : hasCycle();
+      if (cyclic || Object.hasOwn(server.variables || {}, baseUrlVariable)) {
+        throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with a server variable`);
+      }
     }
-    vars.push({ name: baseUrlVariable, value: url });
+    vars.unshift({ name: baseUrlVariable, value: url });
   };
 
   if (server.variables && Object.keys(server.variables).length > 0) {
     let baseUrlTemplate = server.url;
     each(server.variables, (variable, variableName) => {
       baseUrlTemplate = baseUrlTemplate.replaceAll(`{${variableName}}`, `{{${variableName}}}`);
-    });
-    baseUrlTemplate = baseUrlTemplate.endsWith('/') ? baseUrlTemplate.slice(0, -1) : baseUrlTemplate;
-    addBaseUrl(baseUrlTemplate);
-    each(server.variables, (variable, variableName) => {
-      let value = variable.default !== undefined ? variable.default : (variable.enum ? variable.enum[0] : '');
+      const value = variable.default !== undefined ? variable.default : (variable.enum ? variable.enum[0] : '');
       // Bruno exports secrets and variables without a value with their own placeholder as the default,
       // so import them as empty secrets
       const isPlaceholder = value === `{{${variableName}}}`;
       if (isPlaceholder && RESERVED_VARIABLE_NAME.test(variableName)) return;
       vars.push({ name: variableName, value: isPlaceholder ? '' : String(value), secret: isPlaceholder });
     });
+    addBaseUrl(baseUrlTemplate.endsWith('/') ? baseUrlTemplate.slice(0, -1) : baseUrlTemplate);
   } else if (baseUrlVariable === 'baseUrl') {
     vars.push({ name: 'baseUrl', value: getDefaultUrl(server) });
   } else {
@@ -1140,9 +1163,10 @@ export const parseOpenApiCollection = (data, options = {}) => {
       });
     });
 
-    const environmentDefinesBaseUrl = baseUrlVariable !== 'baseUrl' && brunoCollection.environments.some(
-      (env) => env.variables.some((variable) => variable.name === baseUrlVariable)
-    );
+    const environmentValues = baseUrlVariable === 'baseUrl'
+      ? []
+      : brunoCollection.environments.map((env) => serverValues(env.variables));
+    const environmentDefinesBaseUrl = environmentValues.some((values) => values.has(baseUrlVariable));
     let securityConfig = getSecurity(collectionData);
 
     // Merge path-item parameters with operation parameters.
@@ -1174,7 +1198,7 @@ export const parseOpenApiCollection = (data, options = {}) => {
               const mergedParams = mergeParams(pathItemParams, operationObjectCleaned.parameters || []);
 
               const server = (operationObjectCleaned.servers || pathItemObject.servers)?.[0];
-              const serverVars = server ? extractServerVars(server, baseUrlVariable) : null;
+              const serverVars = server ? extractServerVars(server, baseUrlVariable, environmentValues) : null;
               // An external placeholder would resolve to the root server instead of overriding it.
               if (environmentDefinesBaseUrl && serverVars && !serverVars.some((v) => v.name === baseUrlVariable && !v.secret)) {
                 throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with a server variable`);
