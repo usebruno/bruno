@@ -67,12 +67,29 @@ const RST_CODE_NAMES: Record<number, string> = {
   13: 'HTTP_1_1_REQUIRED'
 };
 
+/**
+ * Error codes set when a request sent over HTTP/2 fails because the server does not support
+ * HTTP/2, or refused it for this request. For each, changing the HTTP version is the fix.
+ */
+export const HTTP2_UNSUPPORTED_ERROR_CODES = [
+  'ERR_HTTP2_NOT_SUPPORTED', // refused h2 during the TLS handshake
+  'ERR_HTTP2_PROTOCOL_ERROR', // protocol error before any response
+  'ERR_H2_NOT_NEGOTIATED', // no h2 through a proxy tunnel
+  'ERR_HTTP2_HTTP_1_1_REQUIRED' // HTTP_1_1_REQUIRED with HTTP/2 forced (http1-required)
+] as const;
+
+export const isHttp2UnsupportedError = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return typeof code === 'string' && (HTTP2_UNSUPPORTED_ERROR_CODES as readonly string[]).includes(code);
+};
+
 const ALPN_REFUSED = /NO_APPLICATION_PROTOCOL|no application protocol/i;
 const HTTP2_NOT_SUPPORTED_MESSAGE = 'The server does not support HTTP/2. Use Auto or HTTP/1.1.';
 const HTTP2_PROTOCOL_ERROR_MESSAGE = 'HTTP/2 protocol error before any response. The server probably does not support HTTP/2. Use Auto or HTTP/1.1.';
 
 const isProtocolError = (err: any): boolean => err?.code === 'ERR_HTTP2_ERROR' && err.message === 'Protocol error';
 
+// beforeResponse: no response headers yet, so a protocol error means the server likely doesn't speak HTTP/2.
 export const clarifyHttp2Error = (err: any, beforeResponse = false): void => {
   if (beforeResponse && isProtocolError(err)) {
     err.code = 'ERR_HTTP2_PROTOCOL_ERROR';
@@ -88,7 +105,7 @@ export const clarifyHttp2Error = (err: any, beforeResponse = false): void => {
     err.message = HTTP2_NOT_SUPPORTED_MESSAGE;
     return;
   }
-  if (isProtocolError(cause)) {
+  if (beforeResponse && isProtocolError(cause)) {
     err.code = 'ERR_HTTP2_PROTOCOL_ERROR';
     err.message = HTTP2_PROTOCOL_ERROR_MESSAGE;
     return;
@@ -144,7 +161,8 @@ const handleStreamEvents = (
   let errored = false; // an error was already emitted, so close must not emit another
 
   stream.once('error', (err: any) => {
-    clarifyHttp2Error(err, !settled);
+    const beforeResponse = !settled; // no response headers and no earlier error yet
+    clarifyHttp2Error(err, beforeResponse);
     settled = true;
     errored = true;
     if (err && err.rstCode == null && stream.rstCode != null) {

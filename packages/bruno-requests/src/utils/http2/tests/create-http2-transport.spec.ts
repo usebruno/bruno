@@ -2,7 +2,7 @@ const mockAcquire = jest.fn();
 jest.mock('../session-pool', () => ({ acquireSession: (...a: unknown[]) => mockAcquire(...a) }));
 
 import { EventEmitter } from 'node:events';
-import { createHttp2Transport } from '../create-http2-transport';
+import { createHttp2Transport, isHttp2UnsupportedError } from '../create-http2-transport';
 
 const makeStream = () => Object.assign(new EventEmitter(), { rstCode: 0 });
 let stream: any;
@@ -14,7 +14,7 @@ beforeEach(() => {
 
 const OPTS = { protocol: 'https:', hostname: 'api.test', port: 8443, method: 'POST', path: '/v1?q=1', headers: { 'x-test': '1' } };
 
-describe('createHttp2Transport', () => {
+describe('sending a request and reading its response over an HTTP/2 stream', () => {
   it('acquires a session for the origin and opens a stream with endStream:false', () => {
     const t = createHttp2Transport({ tlsOptions: { ca: 'CA' }, proxyUri: 'http://p:3128' });
     const returned = t.request(OPTS, () => {});
@@ -216,10 +216,21 @@ describe('errors from a session that failed to connect (BRU-5219)', () => {
 
   it('explains a protocol error before any response', () => {
     const message = 'HTTP/2 protocol error before any response. The server probably does not support HTTP/2. Use Auto or HTTP/1.1.';
-    const pending = errorSeenByAxios(cancelled({ code: 'ERR_HTTP2_ERROR', message: 'Protocol error' }));
-    expect(pending).toMatchObject({ code: 'ERR_HTTP2_PROTOCOL_ERROR', message });
-    const sent = errorSeenByAxios(Object.assign(new Error('Protocol error'), { code: 'ERR_HTTP2_ERROR' }));
-    expect(sent).toMatchObject({ code: 'ERR_HTTP2_PROTOCOL_ERROR', message });
+    // Node cancels a stream it never sent (pending) or errors one already sent, both before headers.
+    const pendingStream = errorSeenByAxios(cancelled({ code: 'ERR_HTTP2_ERROR', message: 'Protocol error' }));
+    expect(pendingStream).toMatchObject({ code: 'ERR_HTTP2_PROTOCOL_ERROR', message });
+    const sentStream = errorSeenByAxios(Object.assign(new Error('Protocol error'), { code: 'ERR_HTTP2_ERROR' }));
+    expect(sentStream).toMatchObject({ code: 'ERR_HTTP2_PROTOCOL_ERROR', message });
+  });
+
+  it('leaves a protocol error after the response headers unchanged', () => {
+    const t = createHttp2Transport({});
+    const s = t.request(OPTS, () => {});
+    s.emit('response', { ':status': 200 });
+    let seen: any;
+    s.on('error', (e: any) => { seen = e; });
+    s.emit('error', Object.assign(new Error('Protocol error'), { code: 'ERR_HTTP2_ERROR' }));
+    expect(seen).toMatchObject({ code: 'ERR_HTTP2_ERROR', message: 'Protocol error' });
   });
 
   it('keeps the cancel error for a request the user aborted', () => {
@@ -238,5 +249,19 @@ describe('errors from a session that failed to connect (BRU-5219)', () => {
     const seen = errorSeenByAxios(other);
     expect(seen.code).toBe('ERR_HTTP2_STREAM_ERROR');
     expect(seen.message).toBe('Stream closed with error code NGHTTP2_INTERNAL_ERROR');
+  });
+});
+
+describe('errors fixed by changing the HTTP version', () => {
+  it('matches the errors that changing the HTTP version fixes', () => {
+    for (const code of ['ERR_HTTP2_NOT_SUPPORTED', 'ERR_HTTP2_PROTOCOL_ERROR', 'ERR_H2_NOT_NEGOTIATED', 'ERR_HTTP2_HTTP_1_1_REQUIRED']) {
+      expect(isHttp2UnsupportedError({ code })).toBe(true);
+    }
+  });
+
+  it('ignores other errors', () => {
+    for (const error of [{ code: 'ECONNREFUSED' }, { code: 'ERR_HTTP2_ERROR' }, {}, null, undefined]) {
+      expect(isHttp2UnsupportedError(error)).toBe(false);
+    }
   });
 });

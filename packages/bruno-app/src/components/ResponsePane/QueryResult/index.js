@@ -5,7 +5,7 @@ import { useSelector } from 'react-redux';
 import { formatResponse, getContentType } from 'utils/common';
 import { getDefaultResponseFormat, detectContentTypeFromBase64 } from 'utils/response';
 import LargeResponseWarning from '../LargeResponseWarning';
-import HttpVersionError, { getHttpVersionError } from './HttpVersionError';
+import HttpVersionError from './HttpVersionError';
 import QueryResultFilter from './QueryResultFilter';
 import QueryResultPreview from './QueryResultPreview';
 import StyledWrapper from './StyledWrapper';
@@ -125,7 +125,6 @@ const QueryResult = ({
   }, [dataBuffer, item.response]);
 
   const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
-  const appHttpVersion = useSelector((state) => state.app.preferences.request?.httpVersion);
   const isLargeResponse = responseSize > maxPreviewSizeMB * 1024 * 1024;
 
   const detectedContentType = useMemo(() => {
@@ -179,15 +178,15 @@ const QueryResult = ({
 
   const queryFilterEnabled = useMemo(() => codeMirrorMode.includes('json') && selectedFormat === 'json' && selectedTab === 'editor', [codeMirrorMode, selectedFormat, selectedTab]);
   const hasScriptError = item.preRequestScriptErrorMessage || item.postResponseScriptErrorMessage;
-  const httpVersionError = error ? getHttpVersionError(item, collection, appHttpVersion) : null;
+  const httpVersionError = hasScriptError ? null : item.response?.httpVersionError;
 
   return (
     <StyledWrapper
       className="w-full h-full relative flex"
       queryFilterEnabled={queryFilterEnabled}
     >
-      {error && !hasScriptError && httpVersionError ? (
-        <HttpVersionError item={item} collection={collection} error={formatErrorMessage(error)} httpVersionError={httpVersionError} />
+      {error && httpVersionError ? (
+        <HttpVersionError item={item} collection={collection} error={formatErrorMessage(error)} source={httpVersionError.source} />
       ) : error ? (
         <div>
           {hasScriptError ? null : (

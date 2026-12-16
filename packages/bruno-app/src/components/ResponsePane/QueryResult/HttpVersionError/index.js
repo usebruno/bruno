@@ -1,42 +1,15 @@
 import React from 'react';
 import { useDispatch } from 'react-redux';
-import get from 'lodash/get';
-import { HttpVersionMode, isHttpVersionMode } from '@usebruno/common';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 import { updateSettingsSelectedTab, updateSettingsSection } from 'providers/ReduxStore/slices/collections';
 import Button from 'ui/Button';
 import StyledWrapper from './StyledWrapper';
 
-// Errors from forced HTTP/2 that mean the server does not support it (or refused it for this request).
-const HTTP2_UNSUPPORTED_ERROR_CODES = [
-  'ERR_HTTP2_NOT_SUPPORTED',
-  'ERR_H2_NOT_NEGOTIATED',
-  'ERR_HTTP2_PROTOCOL_ERROR',
-  'ERR_HTTP2_HTTP_1_1_REQUIRED'
-];
-
-// The HTTP version the request used and where it is set: the collection's HTTP / GraphQL setting,
-// else the app preference.
-const getRequestHttpVersion = (item, collection, appHttpVersion) => {
-  const brunoConfig = collection?.draft?.brunoConfig || collection?.brunoConfig;
-  const settingPath = item.type === 'graphql-request' ? 'requestSettings.graphql.httpVersion' : 'requestSettings.http.httpVersion';
-  const collectionHttpVersion = get(brunoConfig, settingPath);
-  if (isHttpVersionMode(collectionHttpVersion)) return { httpVersion: collectionHttpVersion, source: 'collection' };
-  return { httpVersion: isHttpVersionMode(appHttpVersion) ? appHttpVersion : HttpVersionMode.Http1, source: 'app' };
-};
-
-// What to show for a failed request, or null when the error is not about the HTTP version.
-export const getHttpVersionError = (item, collection, appHttpVersion) => {
-  if (!HTTP2_UNSUPPORTED_ERROR_CODES.includes(item?.response?.errorCode)) return null;
-
-  const { httpVersion, source } = getRequestHttpVersion(item, collection, appHttpVersion);
-  return httpVersion === HttpVersionMode.Http2 ? { source } : null;
-};
-
-const HttpVersionError = ({ item, collection, error, httpVersionError }) => {
+// Shown when a request sent over HTTP/2 failed because the server does not support it.
+// `source` comes from the request: 'collection' (its HTTP / GraphQL setting) or 'app' (the preference).
+const HttpVersionError = ({ item, collection, error, source }) => {
   const dispatch = useDispatch();
-  const { source } = httpVersionError;
   const isCollection = source === 'collection';
 
   const openSettings = () => {
@@ -53,7 +26,7 @@ const HttpVersionError = ({ item, collection, error, httpVersionError }) => {
   return (
     <StyledWrapper className="flex flex-col gap-4" data-testid="http-version-error">
       <div className="flex flex-col gap-2">
-        <div className="error">{error}</div>
+        <div className="http-version-error-message">{error}</div>
         <div className="http-version-error-body">
           Change the HTTP version in <strong>{isCollection ? 'collection settings' : 'preferences'}</strong>.
         </div>

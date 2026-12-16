@@ -21,7 +21,9 @@ const {
   applySentHeadersToRequest,
   measureResponseTime,
   resolveRequestHttpVersion,
-  getCollectionHttpVersion
+  getCollectionHttpVersion,
+  resolveHttpVersionSource,
+  getHttpVersionError
 } = require('@usebruno/requests');
 const prepareGqlIntrospectionRequest = require('./prepare-gql-introspection-request');
 const { prepareRequest } = require('./prepare-request');
@@ -173,11 +175,14 @@ const configureRequest = async (
   // use the collection's GraphQL setting (requestSettings.graphql.httpVersion), others the HTTP setting.
   // NTLM always uses HTTP/1.1.
   const brunoConfig = getBrunoConfig(collectionUid, collection);
+  const collectionHttpVersion = getCollectionHttpVersion(brunoConfig, request.mode);
   const httpVersionMode = resolveRequestHttpVersion({
     usesNtlm: Boolean(request.ntlmConfig),
-    collectionHttpVersion: getCollectionHttpVersion(brunoConfig, request.mode),
+    collectionHttpVersion,
     fallback: preferencesUtil.getHttpVersion()
   });
+  // Kept so a failed request can say which setting chose its HTTP version.
+  request.__brunoHttpVersion = { mode: httpVersionMode, source: resolveHttpVersionSource(collectionHttpVersion) };
 
   const axiosInstance = makeAxiosInstance({
     proxyMode,
@@ -1187,7 +1192,7 @@ const registerNetworkIpc = (mainWindow) => {
           const failedResponse = {
             statusText: error.statusText,
             error: error.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST,
-            errorCode: error.code,
+            httpVersionError: getHttpVersionError(request.__brunoHttpVersion, error),
             timeline: error.timeline
           };
           logRequestFinished(failedResponse);
@@ -1444,7 +1449,7 @@ const registerNetworkIpc = (mainWindow) => {
       const errorResponse = {
         status: error?.status,
         error: error?.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST,
-        errorCode: error?.code,
+        httpVersionError: getHttpVersionError(request.__brunoHttpVersion, error),
         timeline: error?.timeline,
         requestSent
       };
@@ -2314,7 +2319,7 @@ const registerNetworkIpc = (mainWindow) => {
             mainWindow.webContents.send('main:run-folder-event', {
               type: 'error',
               error: error ? error.message : 'An error occurred while running the request',
-              responseReceived: {},
+              responseReceived: { httpVersionError: getHttpVersionError(request.__brunoHttpVersion, error) },
               ...eventData
             });
           }
