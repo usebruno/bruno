@@ -7,6 +7,7 @@ const {
   formatMockSource,
   formatPort,
   getMockSource,
+  getRouteTable,
   loadWorkspaceMocks,
   resolveWorkspacePath
 } = require('../../utils/mock');
@@ -33,7 +34,9 @@ const handler = (argv) => {
   try {
     const workspacePath = resolveWorkspacePath(argv.workspacePath);
     const mocks = loadWorkspaceMocks(workspacePath);
-    const readableMocks = mocks.filter((mock) => !mock.error);
+    const readableMocks = mocks
+      .filter((mock) => !mock.error)
+      .map((mock) => ({ ...mock, routeCount: getRouteTable(mock.instance.uid, workspacePath).length }));
 
     mocks
       .filter((mock) => mock.error)
@@ -46,7 +49,7 @@ const handler = (argv) => {
         port: mock.configuredPort,
         delay: mock.instance.globalDelay,
         source: getMockSource(mock.instance),
-        routeCount: mock.responses.length
+        routeCount: mock.routeCount
       })), null, 2));
       return;
     }
@@ -60,7 +63,7 @@ const handler = (argv) => {
     readableMocks.forEach((mock) => table.push([
       chalk.bold(mock.instance.name),
       formatPort(mock.configuredPort),
-      mock.responses.length,
+      mock.routeCount,
       formatMockSource(mock.instance, workspacePath),
       chalk.dim(path.relative(workspacePath, mock.pathname))
     ]));

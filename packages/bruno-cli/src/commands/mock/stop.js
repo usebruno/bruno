@@ -82,7 +82,9 @@ const stopRunState = async (state, timeoutMs) => {
     if (!(await waitForExit(state.pid, timeoutMs))) {
       forced = true;
       sendSignal(state.pid, 'SIGKILL');
-      await waitForExit(state.pid, FORCED_EXIT_TIMEOUT_MS);
+      if (!(await waitForExit(state.pid, FORCED_EXIT_TIMEOUT_MS))) {
+        return { ...result, stopped: false, failed: true, reason: 'still running; it did not exit after being forced to stop' };
+      }
     }
 
     removeRunState(state.mockFile, state.pid);

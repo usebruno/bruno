@@ -21,6 +21,13 @@ const listenOnFreePort = () => new Promise<net.Server>((resolve, reject) => {
 
 const closeServer = (server: net.Server) => new Promise<void>((resolve) => server.close(() => resolve()));
 
+const findFreePort = async () => {
+  const server = await listenOnFreePort();
+  const { port } = server.address() as net.AddressInfo;
+  await closeServer(server);
+  return port;
+};
+
 test.describe('Mock server port conflicts', () => {
   test('says another program holds the port in the create modal', async ({ pageWithUserData: page }) => {
     const ms = buildMockServerLocators(page);
@@ -39,8 +46,8 @@ test.describe('Mock server port conflicts', () => {
         await expect(ms.createModalMessage(`Port ${port} is already in use by another program.`)).toBeVisible();
       });
     } finally {
-      await ms.modalCancel().click();
       await closeServer(blocker);
+      await ms.modalCancel().click();
     }
   });
 
@@ -48,7 +55,7 @@ test.describe('Mock server port conflicts', () => {
     const ms = buildMockServerLocators(page);
 
     const port = await test.step('Start a mock server', async () => {
-      await createMockServerFromCollection(page, COLLECTION_NAME, HOLDER_SERVER_NAME);
+      await createMockServerFromCollection(page, COLLECTION_NAME, HOLDER_SERVER_NAME, String(await findFreePort()));
       return Number(await startMockServer(page));
     });
 
@@ -63,11 +70,13 @@ test.describe('Mock server port conflicts', () => {
       await test.step('The port field names the mock server that holds the port', async () => {
         await expect(ms.createModalMessage(`Port ${port} is already used by mock server "${HOLDER_SERVER_NAME}".`)).toBeVisible();
       });
-
-      await ms.modalCancel().click();
     } finally {
-      await openMockServerFromSidebar(page, HOLDER_SERVER_NAME);
-      await stopMockServer(page);
+      try {
+        await ms.modalCancel().click();
+      } finally {
+        await openMockServerFromSidebar(page, HOLDER_SERVER_NAME);
+        await stopMockServer(page);
+      }
     }
   });
 });

@@ -1,11 +1,8 @@
 const fs = require('fs');
 const os = require('os');
-const net = require('net');
 const path = require('path');
 const crypto = require('crypto');
-const { ALL_INTERFACES_HOSTS, LOCALHOST_IPV4 } = require('./constants');
-
-const PROBE_TIMEOUT_MS = 250;
+const { PORT_PROBE, isValidPort, probePort } = require('./port-probe');
 
 const getHomeDir = () => (process.platform === 'linux' && process.env.SNAP_REAL_HOME) || os.homedir();
 
@@ -31,13 +28,13 @@ const getRunStatePath = (mockFile) => {
 };
 
 const describeRunLocation = (state) => {
-  if (state?.startedBy === 'app') {
+  if (state.startedBy === 'app') {
     return 'Bruno app';
   }
-  if (state?.startedBy === 'cli') {
+  if (state.startedBy === 'cli') {
     return `bru mock run, pid ${state.pid}`;
   }
-  return `pid ${state?.pid}`;
+  return `pid ${state.pid}`;
 };
 
 const isProcessAlive = (pid) => {
@@ -48,27 +45,6 @@ const isProcessAlive = (pid) => {
     return error.code !== 'ESRCH';
   }
 };
-
-const PORT_PROBE = {
-  LISTENING: 'listening',
-  CLOSED: 'closed',
-  UNKNOWN: 'unknown'
-};
-
-const probePort = (host, port) => new Promise((resolve) => {
-  const probeHost = !host || ALL_INTERFACES_HOSTS.includes(host) ? LOCALHOST_IPV4 : host;
-  const socket = net.connect({ port, host: probeHost });
-  const finish = (result) => {
-    socket.removeAllListeners();
-    socket.destroy();
-    resolve(result);
-  };
-
-  socket.setTimeout(PROBE_TIMEOUT_MS);
-  socket.once('connect', () => finish(PORT_PROBE.LISTENING));
-  socket.once('timeout', () => finish(PORT_PROBE.UNKNOWN));
-  socket.once('error', (error) => finish(error.code === 'ECONNREFUSED' ? PORT_PROBE.CLOSED : PORT_PROBE.UNKNOWN));
-});
 
 const readRunStateFile = (filePath) => {
   try {
@@ -87,9 +63,9 @@ const removeRunStateFile = (filePath) => {
 };
 
 const isRunStateLive = async (state) => (
-  Boolean(state)
-  && Number.isInteger(state.pid)
+  Number.isInteger(state.pid)
   && state.pid > 0
+  && isValidPort(state.port)
   && isProcessAlive(state.pid)
   && (await probePort(state.host, state.port)) !== PORT_PROBE.CLOSED
 );
@@ -102,7 +78,6 @@ const writeRunState = ({ mockFile, workspacePath, ...fields }) => {
   fs.writeFileSync(tempPath, JSON.stringify({
     mockFile: path.resolve(mockFile),
     mockFileKey: toCanonicalPath(mockFile),
-    workspacePath,
     workspaceKey: workspacePath ? toCanonicalPath(workspacePath) : null,
     ...fields,
     startedAt: new Date().toISOString()

@@ -2,10 +2,11 @@ const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals')
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 const { runCli } = require('../helpers/run-cli');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
-const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, holdPort, homeEnv, releasePort, startMock } = require('./mock-helpers');
+const { FIXTURE_DIR, TEST_TIMEOUT, getFreePort, holdPort, homeEnv, releasePort, startMock, waitFor } = require('./mock-helpers');
 
 describe('bru mock status and bru mock stop', () => {
   let workspaceDir;
@@ -24,6 +25,21 @@ describe('bru mock status and bru mock stop', () => {
     return mock;
   };
   const runStateDir = () => path.join(homeDir, '.bruno', 'mock-servers');
+  const writeRunRecord = (mockName, fields) => {
+    const workspacePath = fs.realpathSync.native(workspaceDir);
+    const mockFile = path.join(workspacePath, 'mocks', `${mockName}.yml`);
+    const recordName = crypto.createHash('sha256').update(mockFile).digest('hex');
+    fs.mkdirSync(runStateDir(), { recursive: true });
+    fs.writeFileSync(path.join(runStateDir(), `${recordName}.json`), JSON.stringify({
+      mockFile,
+      mockFileKey: mockFile,
+      workspaceKey: workspacePath,
+      name: mockName,
+      host: '127.0.0.1',
+      startedAt: new Date().toISOString(),
+      ...fields
+    }));
+  };
 
   beforeEach(() => {
     workspaceDir = copyFixtureToTmpDir(FIXTURE_DIR, 'mock-process');
@@ -107,22 +123,7 @@ describe('bru mock status and bru mock stop', () => {
   it('does not stop a mock running in the Bruno app, including with --all', async () => {
     const appPort = await getFreePort();
     const appListener = await holdPort(appPort);
-    const workspacePath = fs.realpathSync(workspaceDir);
-    const mockFile = path.join(workspacePath, 'mocks', 'no-port.yml');
-    const recordName = crypto.createHash('sha256').update(mockFile).digest('hex');
-    fs.mkdirSync(runStateDir(), { recursive: true });
-    fs.writeFileSync(path.join(runStateDir(), `${recordName}.json`), JSON.stringify({
-      mockFile,
-      mockFileKey: mockFile,
-      workspacePath,
-      workspaceKey: workspacePath,
-      name: 'no-port',
-      pid: process.pid,
-      port: appPort,
-      host: '127.0.0.1',
-      startedBy: 'app',
-      startedAt: new Date().toISOString()
-    }));
+    writeRunRecord('no-port', { pid: process.pid, port: appPort, startedBy: 'app' });
 
     try {
       const single = await cli(['mock', 'stop', 'no-port']);
@@ -207,6 +208,46 @@ describe('bru mock status and bru mock stop', () => {
       }
       removeTmpDir(baseDir);
     }
+  }, TEST_TIMEOUT);
+
+  (process.platform === 'win32' ? it.skip : it)('forces a mock that ignores the stop signal after the timeout', async () => {
+    const port = await getFreePort();
+    const stubborn = spawn(process.execPath, ['-e', `
+      process.on('SIGTERM', () => {});
+      require('net').createServer().listen(${port}, '127.0.0.1', () => console.log('listening'));
+    `], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const exited = new Promise((resolve) => stubborn.on('close', resolve));
+    let output = '';
+    stubborn.stdout.on('data', (chunk) => { output += chunk; });
+
+    try {
+      await waitFor(() => output.includes('listening'));
+      writeRunRecord('orders-api', { pid: stubborn.pid, port, startedBy: 'cli' });
+
+      const stopped = await cliJson(['mock', 'stop', 'orders-api', '--timeout', '1']);
+      expect(stopped.code).toBe(0);
+      expect(stopped.body).toEqual({ name: 'orders-api', wasRunning: true, stopped: true, forced: true, pid: stubborn.pid, port });
+      await exited;
+      expect(fs.readdirSync(runStateDir())).toHaveLength(0);
+    } finally {
+      stubborn.kill('SIGKILL');
+      await exited;
+    }
+  }, TEST_TIMEOUT);
+
+  it.each(['0', '-1', 'abc'])('rejects stop --timeout %s', async (timeout) => {
+    const result = await cli(['mock', 'stop', 'orders-api', '--timeout', timeout]);
+    expect(result.code).toBe(255);
+    expect(stripAnsi(result.stderr)).toContain('Invalid timeout. Use a number of seconds greater than 0.');
+  }, TEST_TIMEOUT);
+
+  it.each([undefined, null, 70000, 'abc', 3.5])('discards a record whose port is %p', async (port) => {
+    writeRunRecord('orders-api', { pid: process.pid, port, startedBy: 'cli' });
+
+    const status = await cliJson(['mock', 'status']);
+    expect(status.code).toBe(0);
+    expect(status.body).toEqual([]);
+    expect(fs.readdirSync(runStateDir())).toHaveLength(0);
   }, TEST_TIMEOUT);
 
   it('rejects stop with neither a mock nor --all', async () => {

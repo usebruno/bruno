@@ -1,7 +1,14 @@
 const path = require('path');
-const { buildRouteMapFromMockResponses, routeMapToRouteTable } = require('@usebruno/mock-server');
 const chalk = require('chalk');
-const { exitWithError, formatMockSource, formatPort, formatRouteTable, getMockSource, resolveMock } = require('../../utils/mock');
+const {
+  exitWithError,
+  formatMockSource,
+  formatPort,
+  formatRouteTable,
+  getMockSource,
+  getRouteTable,
+  resolveMock
+} = require('../../utils/mock');
 
 const command = 'get <mock>';
 const desc = 'Show a mock server\'s settings and routes';
@@ -29,7 +36,7 @@ const handler = (argv) => {
   try {
     const mock = resolveMock(argv.mock, argv.workspacePath);
     const { instance, workspacePath } = mock;
-    const routes = routeMapToRouteTable(buildRouteMapFromMockResponses({ mockServerUid: instance.uid, workspacePath }));
+    const routes = getRouteTable(instance.uid, workspacePath);
 
     if (argv.json) {
       console.log(JSON.stringify({

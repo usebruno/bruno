@@ -5,9 +5,7 @@ const {
   DEFAULT_MOCK_SERVER_PORT,
   LOCALHOST_IPV4,
   mockServer,
-  buildRouteMapFromMockResponses,
-  invalidateMockServerFile,
-  routeMapToRouteTable
+  invalidateMockServerFile
 } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../../constants');
 const chalk = require('chalk');
@@ -16,6 +14,7 @@ const {
   exitWithError,
   formatMockUrl,
   formatRouteTable,
+  getRouteTable,
   parseDelayOption,
   parsePortOption,
   resolveMock
@@ -71,25 +70,21 @@ const builder = (yargs) => {
     .example('$0 mock run orders-api --verbose', 'Also log request headers, query and body');
 };
 
-const resolvePort = async (portOption, configuredPort) => {
+const resolvePort = async (portOption, configuredPort, host) => {
   if (portOption === 'auto') {
-    return mockServer.suggestPort(configuredPort || DEFAULT_MOCK_SERVER_PORT);
+    return mockServer.suggestPort(configuredPort || DEFAULT_MOCK_SERVER_PORT, { host });
   }
 
   if (portOption || configuredPort) {
     return portOption || configuredPort;
   }
 
-  const port = await mockServer.suggestPort(DEFAULT_MOCK_SERVER_PORT);
+  const port = await mockServer.suggestPort(DEFAULT_MOCK_SERVER_PORT, { host });
   if (port !== DEFAULT_MOCK_SERVER_PORT) {
     console.warn(chalk.yellow(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));
   }
   return port;
 };
-
-const getRouteTable = (mockServerUid, workspacePath) => (
-  routeMapToRouteTable(buildRouteMapFromMockResponses({ mockServerUid, workspacePath }))
-);
 
 const printRouteTable = (routes) => {
   console.log(routes.length ? formatRouteTable(routes) : chalk.yellow('No routes defined; every request will get a 404'));
@@ -147,7 +142,7 @@ const flushStdout = () => new Promise((resolve) => {
   process.stdout.write('', () => resolve());
 });
 
-const stopOnSignal = (mockServerUid, getWatcher) => {
+const stopOnSignal = (mockServerUid, watcher) => {
   let stopping = false;
 
   const onSignal = async () => {
@@ -156,7 +151,7 @@ const stopOnSignal = (mockServerUid, getWatcher) => {
     }
     stopping = true;
     console.log(chalk.dim('\nStopping mock server...'));
-    getWatcher()?.close();
+    watcher?.close();
     await mockServer.stop(mockServerUid);
     await flushStdout();
     process.exit(0);
@@ -176,7 +171,7 @@ const handler = async (argv) => {
     const portOption = parsePortOption(argv.port);
     const delayOption = parseDelayOption(argv.delay);
     mock = resolveMock(argv.mock, argv.workspacePath);
-    port = await resolvePort(portOption, mock.configuredPort);
+    port = await resolvePort(portOption, mock.configuredPort, argv.host);
     globalDelay = delayOption ?? mock.instance.globalDelay;
   } catch (error) {
     exitWithError(error);
@@ -218,8 +213,8 @@ const handler = async (argv) => {
     exitWithError(createMockCommandError(error.message, exitCode));
   }
 
-  let watcher = null;
-  stopOnSignal(instance.uid, () => watcher);
+  const watcher = argv.watch ? watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath }) : null;
+  stopOnSignal(instance.uid, watcher);
 
   console.log(`${chalk.green(`Mock server "${instance.name}" running at`)} ${chalk.cyan(formatMockUrl(argv.host, port))}`);
   if (ALL_INTERFACES_HOSTS.includes(argv.host)) {
@@ -229,8 +224,7 @@ const handler = async (argv) => {
     console.log(chalk.dim(`Responses delayed by ${globalDelay} ms`));
   }
   printRouteTable(getRouteTable(instance.uid, workspacePath));
-  if (argv.watch) {
-    watcher = watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath });
+  if (watcher) {
     console.log(chalk.dim(`Watching ${path.basename(mock.pathname)} for route changes (port and delay changes need a restart)`));
   }
   console.log(chalk.dim('Press Ctrl+C to stop'));

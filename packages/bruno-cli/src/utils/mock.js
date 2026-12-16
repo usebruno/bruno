@@ -2,7 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const chalk = require('chalk');
 const Table = require('cli-table3');
-const { ALL_INTERFACES_HOSTS, getMockServerFromFile, getMocksDirPath } = require('@usebruno/mock-server');
+const {
+  ALL_INTERFACES_HOSTS,
+  buildRouteMapFromMockResponses,
+  getMockServerFromFile,
+  getMocksDirPath,
+  routeMapToRouteTable
+} = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../constants');
 const { findWorkspacePath } = require('./workspace');
 
@@ -155,6 +161,16 @@ const resolveMock = (reference, workspacePathOption) => (
     : resolveMockByName(reference, workspacePathOption)
 );
 
+const getRouteTable = (mockServerUid, workspacePath) => (
+  routeMapToRouteTable(buildRouteMapFromMockResponses({ mockServerUid, workspacePath }))
+);
+
+const getPathInside = (parentPath, targetPath) => {
+  const relativePath = path.relative(parentPath, targetPath);
+  const isInside = relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
+  return isInside ? relativePath : null;
+};
+
 const getMockSource = (instance) => ({
   type: instance.sourceType,
   path: instance.collectionPathname || instance.specPath || null
@@ -166,9 +182,7 @@ const formatMockSource = (instance, workspacePath) => {
     return source.type;
   }
 
-  const relativePath = path.relative(workspacePath, source.path);
-  const displayPath = relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath) ? relativePath : source.path;
-  return `${source.type} (${displayPath})`;
+  return `${source.type} (${getPathInside(workspacePath, source.path) || source.path})`;
 };
 
 const TABLE_CHARS_WITHOUT_ROW_LINES = { 'mid': '', 'left-mid': '', 'mid-mid': '', 'right-mid': '' };
@@ -250,6 +264,8 @@ module.exports = {
   formatRouteTable,
   formatStatusCode,
   getMockSource,
+  getPathInside,
+  getRouteTable,
   isMockFilePathReference,
   loadWorkspaceMocks,
   parseDelayOption,

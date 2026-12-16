@@ -56,12 +56,12 @@ describe('bru mock run --watch, --verbose and --delay', () => {
 
       await waitFor(() => runningMock.getOutput().includes('"note":"ok"'));
       const output = runningMock.getOutput();
-      expect(output).toContain('authorization: [redacted]');
+      expect(output).toContain('authorization: <redacted>');
       expect(output).toContain('x-trace: t1');
       expect(output).toContain('page: 2');
-      expect(output).toContain('api_key: [redacted]');
-      expect(output).toContain('{"status":"draft","card":{"token":"[redacted]"}}');
-      expect(output).toContain('{"note":"ok","refresh_token":"[redacted]"}');
+      expect(output).toContain('api_key: <redacted>');
+      expect(output).toContain('{"status":"draft","card":{"token":"<redacted>"}}');
+      expect(output).toContain('{"note":"ok","refresh_token":"<redacted>"}');
       expect(output).not.toContain('secret-');
     }, TEST_TIMEOUT);
 

@@ -2,7 +2,7 @@ const os = require('os');
 const path = require('path');
 const { listRunStates } = require('@usebruno/mock-server');
 const chalk = require('chalk');
-const { createTable, exitWithError, formatMockUrl } = require('../../utils/mock');
+const { createTable, exitWithError, formatMockUrl, getPathInside } = require('../../utils/mock');
 
 const command = 'status';
 const desc = 'List the mock servers running on this machine';
@@ -23,9 +23,8 @@ const builder = (yargs) => {
 };
 
 const shortenHomePath = (filePath) => {
-  const relativePath = path.relative(os.homedir(), filePath);
-  const isInsideHome = relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
-  return isInsideHome ? path.join('~', relativePath) : filePath;
+  const pathInsideHome = getPathInside(os.homedir(), filePath);
+  return pathInsideHome ? path.join('~', pathInsideHome) : filePath;
 };
 
 const handler = async (argv) => {

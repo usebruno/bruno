@@ -110,15 +110,17 @@ bru mock status
 bru mock stop orders-api
 ```
 
-`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, with sensitive fields such as `Authorization`, tokens and API keys shown as `[redacted]`; a body that is not JSON, or is larger than 64 KB, is shown only by its size.
+`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, with sensitive fields such as `Authorization`, tokens and API keys shown as `<redacted>`; a body that is not JSON, or is larger than 64 KB, is shown only by its size.
 
-`bru mock status` lists the mock servers running on this machine, whether started with `bru mock run` or in the Bruno app. `bru mock stop` stops one started with `bru mock run` from any shell (or all of them with `--all`: those in the current workspace, or every one when run outside a workspace); a mock running in the Bruno app is left for the app to stop. Running the same mock twice is refused with a message saying where it already runs. Running mocks are recorded in `~/.bruno/mock-servers/`.
+`bru mock status` lists the mock servers running on this machine, whether started with `bru mock run` or in the Bruno app. `bru mock stop` stops one started with `bru mock run` from any shell (or all of them with `--all`: those in the current workspace, or every one when run outside a workspace); a mock running in the Bruno app is left for the app to stop. On Windows a mock is ended at once, without the clean stop that `--timeout` waits for on macOS and Linux. Running the same mock twice is refused with a message saying where it already runs. Running mocks are recorded in `~/.bruno/mock-servers/`.
 
 Port rules for `bru mock run`:
 
 - A port given with `--port`, or set in the mock file, is used as is. If it is busy, the command fails with exit code 17.
 - With no port anywhere, it uses 4000, or the next free port with a warning.
 - `--port auto` uses the first free port, starting from the mock file's port or 4000.
+- A port is checked on the address given with `--host`.
+- Only ports in use right now count as busy. The Bruno app also refuses a port that another mock file in the workspace is set to use, even while that mock is stopped; `bru mock run` does not.
 
 Mock Server Commands:
 

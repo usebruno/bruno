@@ -2,13 +2,13 @@ const express = require('express');
 const cors = require('cors');
 const http = require('http');
 const https = require('https');
-const net = require('net');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
 const { DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, MAX_LOGGED_BODY_BYTES } = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
 const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
+const { PORT_PROBE, probePort } = require('./port-probe');
 const { describeRunLocation, getRunState, listRunStates, removeRunState, writeRunState } = require('./mock-run-state');
 
 const MAX_LOG_ENTRIES = 500;
@@ -95,24 +95,10 @@ const findMockServerUidOnPort = (port, mockServerUid = null) => {
 
 // Connect probe, not bind. On macOS, bind(127.0.0.1) can succeed while another
 // process already holds *:port (e.g. OrbStack), so a bind check falsely reports free.
-const isPortAvailable = (port) => new Promise((resolve) => {
-  const socket = net.connect({ port, host: LOCALHOST_IPV4 });
-  let settled = false;
-  const finish = (available) => {
-    if (settled) {
-      return;
-    }
-    settled = true;
-    socket.removeAllListeners();
-    socket.destroy();
-    resolve(available);
-  };
-
-  socket.setTimeout(250);
-  socket.once('connect', () => finish(false));
-  socket.once('timeout', () => finish(false));
-  socket.once('error', () => finish(true));
-});
+const isPortAvailable = async (port, host) => {
+  const result = await probePort(host, port);
+  return result === PORT_PROBE.CLOSED || result === PORT_PROBE.FAILED;
+};
 
 const describeOtherProgramConflict = (port) => `Port ${port} is already in use by another program.`;
 
@@ -143,7 +129,7 @@ const describeSystemPortConflict = async (port, mockServerUid) => {
   return describePortHolder(holder, port);
 };
 
-const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPorts = [] } = {}) => {
+const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPorts = [], host = LOCALHOST_IPV4 } = {}) => {
   const normalizedPort = Number(port);
 
   if (!normalizedPort || normalizedPort < 1 || normalizedPort > 65535) {
@@ -165,7 +151,7 @@ const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPo
     return { available: true, reason: null };
   }
 
-  if (!(await isPortAvailable(normalizedPort))) {
+  if (!(await isPortAvailable(normalizedPort, host))) {
     return { available: false, reason: 'system', message: await describeSystemPortConflict(normalizedPort, mockServerUid) };
   }
 
@@ -178,9 +164,9 @@ const createPortInUseError = (message) => {
   return error;
 };
 
-const assertIsolatedPortAvailable = async (requestedPort, mockServerUid) => {
+const assertIsolatedPortAvailable = async (requestedPort, mockServerUid, host) => {
   const port = Number(requestedPort) || DEFAULT_MOCK_SERVER_PORT;
-  const result = await checkPortAvailable(port, { mockServerUid });
+  const result = await checkPortAvailable(port, { mockServerUid, host });
 
   if (!result.available) {
     throw result.reason === 'invalid' ? new Error(result.message) : createPortInUseError(result.message);
@@ -189,11 +175,11 @@ const assertIsolatedPortAvailable = async (requestedPort, mockServerUid) => {
   return port;
 };
 
-const resolveIsolatedPort = async (requestedPort, mockServerUid) => (
-  assertIsolatedPortAvailable(requestedPort, mockServerUid)
+const resolveIsolatedPort = async (requestedPort, mockServerUid, host) => (
+  assertIsolatedPortAvailable(requestedPort, mockServerUid, host)
 );
 
-const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUsedPorts = [] } = {}) => {
+const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUsedPorts = [], host = LOCALHOST_IPV4 } = {}) => {
   const used = getUsedPorts();
   for (const port of additionalUsedPorts) {
     const normalizedPort = Number(port);
@@ -204,7 +190,7 @@ const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUse
 
   let port = Number(startPort) || DEFAULT_MOCK_SERVER_PORT;
 
-  while (used.has(port) || !(await isPortAvailable(port))) {
+  while (used.has(port) || !(await isPortAvailable(port, host))) {
     port += 1;
     if (port > 65535) {
       throw new Error('No available ports found for the mock server.');
@@ -709,7 +695,7 @@ const start = async ({
   });
 
   let resolvedPort = Number(port) || DEFAULT_MOCK_SERVER_PORT;
-  resolvedPort = await resolveIsolatedPort(resolvedPort, mockServerUid);
+  resolvedPort = await resolveIsolatedPort(resolvedPort, mockServerUid, host);
 
   const app = express();
   applyMockMiddleware(app);

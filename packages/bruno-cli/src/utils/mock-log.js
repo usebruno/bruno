@@ -1,8 +1,8 @@
 const { isSensitiveName } = require('@usebruno/common').utils;
+const { REDACTED_VALUE } = require('@usebruno/mock-server');
 const chalk = require('chalk');
 const { formatMethod, formatStatusCode } = require('./mock');
 
-const REDACTED = '[redacted]';
 const MAX_BODY_LENGTH = 2000;
 const DETAIL_INDENT = '    ';
 const MAX_REDACT_DEPTH = 50;
@@ -26,7 +26,7 @@ const redactValue = (value, depth = 0) => {
 
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, entryValue]) => (
-      [key, isSensitiveName(key) ? REDACTED : redactValue(entryValue, depth + 1)]
+      [key, isSensitiveName(key) ? REDACTED_VALUE : redactValue(entryValue, depth + 1)]
     )));
   }
 
@@ -43,17 +43,17 @@ const redactBodyText = (text) => {
   return parsed && typeof parsed === 'object' ? JSON.stringify(redactValue(parsed)) : text;
 };
 
+const stripControlCharacters = (text) => text.replace(/\p{Cc}/gu, '');
+
 const formatBody = (body) => {
   const isEmptyObject = body && typeof body === 'object' && !Object.keys(body).length;
   if (body === null || body === undefined || body === '' || isEmptyObject) {
     return null;
   }
 
-  const text = typeof body === 'string' ? redactBodyText(body) : JSON.stringify(redactValue(body));
+  const text = stripControlCharacters(typeof body === 'string' ? redactBodyText(body) : JSON.stringify(redactValue(body)));
   return text.length > MAX_BODY_LENGTH ? `${text.slice(0, MAX_BODY_LENGTH)}… (${text.length} characters)` : text;
 };
-
-const stripControlCharacters = (text) => text.replace(/\p{Cc}/gu, '');
 
 const formatLogValue = (value) => stripControlCharacters(
   typeof value === 'string' ? value : JSON.stringify(redactValue(value)) ?? ''
@@ -67,7 +67,7 @@ const formatNamedValues = (label, values) => {
 
   return [
     chalk.dim(`  ${label}`),
-    ...entries.map(([name, value]) => `${DETAIL_INDENT}${stripControlCharacters(name)}: ${isSensitiveName(name) ? REDACTED : formatLogValue(value)}`)
+    ...entries.map(([name, value]) => `${DETAIL_INDENT}${stripControlCharacters(name)}: ${isSensitiveName(name) ? REDACTED_VALUE : formatLogValue(value)}`)
   ];
 };
 
