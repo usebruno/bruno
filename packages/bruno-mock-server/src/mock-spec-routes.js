@@ -56,7 +56,8 @@ const sortStatusCodes = (statusCodes = []) => (
 );
 
 const listOperationResponses = (responses = {}, produces = []) => {
-  const statusCodes = sortStatusCodes(Object.keys(responses).filter((code) => code !== 'default'));
+  const explicitStatusCodes = Object.keys(responses).filter((code) => code !== 'default');
+  const statusCodes = explicitStatusCodes.length ? sortStatusCodes(explicitStatusCodes) : Object.keys(responses);
 
   return statusCodes.map((statusCode) => {
     const response = responses[statusCode] || {};

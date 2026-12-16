@@ -445,6 +445,10 @@ const handleRequest = (mockServerUid, req, res) => {
     };
 
     try {
+      if (statusCode < 200) {
+        throw new Error(`${statusCode} is an interim status and cannot be a mock response`);
+      }
+
       for (const header of selected.response.headers) {
         if (!header.name || !header.value) continue;
 

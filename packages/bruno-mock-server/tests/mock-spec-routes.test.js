@@ -127,6 +127,21 @@ describe('mock-spec-routes', () => {
     expect(responses[1].request.url).toBe('/auth/login');
   });
 
+  it('builds a 200 mock response from default when it is the only response', () => {
+    const responses = buildMockResponsesFromSpec({
+      swagger: '2.0',
+      paths: {
+        '/user': { post: { summary: 'Create user', responses: { default: { description: 'successful operation' } } } },
+        '/pets': { get: { summary: 'List pets', responses: { 200: { description: 'OK' }, default: { description: 'Error' } } } }
+      }
+    });
+
+    expect(responses.map(({ request, response }) => [request.method, request.url, response.status])).toEqual([
+      ['POST', '/user', 200],
+      ['GET', '/pets', 200]
+    ]);
+  });
+
   it('uses empty JSON bodies when schema generation is disabled', () => {
     const responses = buildMockResponsesFromSpec({
       openapi: '3.1.0',
