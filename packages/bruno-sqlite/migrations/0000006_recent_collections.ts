@@ -2,7 +2,7 @@ export const up = (): string => {
   return `
     CREATE TABLE recent_collections (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      path_normalized TEXT NOT NULL UNIQUE,
+      path_normalized TEXT NOT NULL UNIQUE, -- path, lowercased on Windows, so each folder gets one row and is not duplicated
       path TEXT NOT NULL,
       name TEXT NOT NULL,
       opened_at INTEGER,
