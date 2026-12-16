@@ -144,7 +144,7 @@ describe('request logs', () => {
       const rows = execute('list_runner_entries', { ...RUN, limit: 10, offset: 0 });
 
       expect(rows.map((row: any) => row.requestUid)).toEqual(['run-1', 'run-2']);
-      expect(rows[0]).toMatchObject({ itemUid: 'item-run-1', assertions: '[{"status":"fail"}]', tests: null });
+      expect(rows[0]).toEqual({ requestUid: 'run-1', tests: null, assertions: '[{"status":"fail"}]' });
     });
 
     it('reads one request of the run, and nothing for a request outside it', () => {
@@ -153,7 +153,7 @@ describe('request logs', () => {
       addRunnerEntry('run-1');
       addEntry('timeline', 'single-1');
 
-      expect(execute('get_runner_entry', { ...RUN, request_uid: 'run-1' })).toMatchObject({ requestUid: 'run-1', itemUid: 'item-run-1' });
+      expect(execute('get_runner_entry', { ...RUN, request_uid: 'run-1' })).toEqual({ requestUid: 'run-1', tests: null, assertions: null });
       expect(execute('get_runner_entry', { ...RUN, request_uid: 'single-1' })).toBeUndefined();
       expect(execute('get_runner_entry', { ...RUN, collection_uid: 'col-2', request_uid: 'run-1' })).toBeUndefined();
     });

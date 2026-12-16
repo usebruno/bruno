@@ -519,15 +519,15 @@ const registerNetworkIpc = (mainWindow) => {
       console.error('[request] failed to open the request log', requestUid, error);
       return;
     }
-    notifyIfStored(mainWindow, await requestLogs.storeRequest(requestUid, request), { requestUid, part: 'request' });
+    notifyIfStored(mainWindow, await requestLogs.storeRequest(requestUid, request), { requestUid });
   };
 
   const logResponseReceived = async ({ requestUid, response, disableParsingResponseJson }) => {
-    notifyIfStored(mainWindow, await requestLogs.storeResponse(requestUid, response, { disableParsingResponseJson }), { requestUid, part: 'response' });
+    notifyIfStored(mainWindow, await requestLogs.storeResponse(requestUid, response, { disableParsingResponseJson }), { requestUid });
   };
 
   const logResults = (requestUid, results) => {
-    notifyIfStored(mainWindow, requestLogs.storeResults(requestUid, results), { requestUid, part: 'results' });
+    notifyIfStored(mainWindow, requestLogs.storeResults(requestUid, results), { requestUid });
   };
 
   const notifyScriptExecution = ({

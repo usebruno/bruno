@@ -58,14 +58,7 @@ RETURNING
 -- name: get_request_log_summary :one
 SELECT
   request_uid AS requestUid,
-  request_method AS method,
-  request_url AS url,
-  response_status AS status,
-  response_status_text AS statusText,
-  response_size AS size,
-  round_trip_ms AS duration,
   tests,
-  assertions,
-  created_at AS createdAt
+  assertions
 FROM request_logs
 WHERE request_uid = @request_uid;

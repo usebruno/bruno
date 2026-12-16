@@ -53,7 +53,7 @@ describe('useRunnerEntries', () => {
     await waitFor(() => expect(result.current.rows['run-1']).toBeDefined());
     stored['run-2'] = { requestUid: 'run-2', tests: null, assertions: [{ status: 'fail' }] };
 
-    act(() => notify({ requestUid: 'run-2', part: 'results' }));
+    act(() => notify({ requestUid: 'run-2' }));
 
     await waitFor(() => expect(result.current.rows['run-2']).toEqual(stored['run-2']));
     expect(calls('datastore:runner_entries:list_runner_entries')).toHaveLength(1);
@@ -66,7 +66,7 @@ describe('useRunnerEntries', () => {
     const { result } = renderHook(() => useRunnerEntries(RUN));
     await waitFor(() => expect(result.current.rows['run-1']).toBeDefined());
 
-    await act(async () => notify({ requestUid: 'single-1', part: 'response' }));
+    await act(async () => notify({ requestUid: 'single-1' }));
 
     expect(Object.keys(result.current.rows)).toEqual(['run-1']);
   });
@@ -87,10 +87,10 @@ describe('useRunnerEntries', () => {
     const { result } = renderHook(() => useRunnerEntries(RUN));
     await waitFor(() => expect(result.current.rows['run-1']).toBeDefined());
     invoke.mockImplementationOnce(() => slowRead.promise);
-    act(() => notify({ requestUid: 'run-1', part: 'response' }));
+    act(() => notify({ requestUid: 'run-1' }));
     stored['run-1'] = { requestUid: 'run-1', tests: [{ status: 'fail' }], assertions: null };
 
-    act(() => notify({ requestUid: 'run-1', part: 'results' }));
+    act(() => notify({ requestUid: 'run-1' }));
     await waitFor(() => expect(result.current.rows['run-1'].tests).toEqual([{ status: 'fail' }]));
     await act(async () => slowRead.resolve({ requestUid: 'run-1', tests: [], assertions: null }));
 

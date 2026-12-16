@@ -33,11 +33,11 @@ describe('useRequestLogSummary', () => {
     const { result } = renderHook(() => useRequestLogSummary('req-1'));
     await waitFor(() => expect(result.current).toEqual(summary));
 
-    await act(async () => notify({ requestUid: 'req-2', part: 'results' }));
+    await act(async () => notify({ requestUid: 'req-2' }));
     expect(invoke).toHaveBeenCalledTimes(1);
 
     summary = { ...summary, tests: [{ status: 'fail' }] };
-    act(() => notify({ requestUid: 'req-1', part: 'results' }));
+    act(() => notify({ requestUid: 'req-1' }));
     await waitFor(() => expect(result.current.tests).toEqual([{ status: 'fail' }]));
 
     act(() => notify());

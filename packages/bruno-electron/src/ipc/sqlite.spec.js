@@ -274,9 +274,9 @@ describe('notifyIfStored', () => {
   it('tells the renderer which request log changed once something was stored', () => {
     const mainWindow = windowWith(false);
 
-    notifyIfStored(mainWindow, true, { requestUid: 'req-1', part: 'results' });
+    notifyIfStored(mainWindow, true, { requestUid: 'req-1' });
 
-    expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:request-logs-changed', { requestUid: 'req-1', part: 'results' });
+    expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:request-logs-changed', { requestUid: 'req-1' });
   });
 
   it.each([
@@ -285,7 +285,7 @@ describe('notifyIfStored', () => {
   ])('stays quiet when %s', (_, stored, isDestroyed) => {
     const mainWindow = windowWith(isDestroyed);
 
-    notifyIfStored(mainWindow, stored, { requestUid: 'req-1', part: 'results' });
+    notifyIfStored(mainWindow, stored, { requestUid: 'req-1' });
 
     expect(mainWindow.webContents.send).not.toHaveBeenCalled();
   });

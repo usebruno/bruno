@@ -280,16 +280,14 @@ describe('request-logs service', () => {
       expect(console.error).toHaveBeenCalled();
     });
 
-    it('summarises a log with its parsed tests and assertions, without reading its files', async () => {
+    it('reads the parsed tests and assertions of a log, without reading its files', async () => {
       await send();
       await requestLogs.storeResponse('req-1', responseWithBody('{}'));
       requestLogs.storeResults('req-1', { tests: [{ status: 'pass' }] });
       const findMany = jest.spyOn(database.files, 'findMany');
 
-      expect(requestLogs.readSummary('req-1')).toMatchObject({
+      expect(requestLogs.readSummary('req-1')).toEqual({
         requestUid: 'req-1',
-        method: 'POST',
-        status: 200,
         tests: [{ status: 'pass' }],
         assertions: null
       });

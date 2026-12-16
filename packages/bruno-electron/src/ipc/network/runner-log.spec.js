@@ -143,8 +143,8 @@ describe('runner-log', () => {
     await sendResponse();
 
     expect(notifyIfStored.mock.calls).toEqual([
-      [mainWindow, true, { requestUid: 'run-1', part: 'request' }],
-      [mainWindow, false, { requestUid: 'run-1', part: 'response' }]
+      [mainWindow, true, { requestUid: 'run-1' }],
+      [mainWindow, false, { requestUid: 'run-1' }]
     ]);
   });
 });

@@ -3,13 +3,20 @@ import { clearRunnerEntries, getRunnerEntry, listRunnerEntries, REQUEST_LOGS_CHA
 
 const NO_ROWS = {};
 
+const mergeNewerReads = (currentRows, listedRows, latestRead, readId) => {
+  const isNewer = (requestUid) => latestRead.get(requestUid) > readId;
+  const keptRows = Object.entries(currentRows).filter(([requestUid]) => isNewer(requestUid));
+  const freshRows = listedRows.filter((row) => !isNewer(row.requestUid)).map((row) => [row.requestUid, row]);
+  return Object.fromEntries([...keptRows, ...freshRows]);
+};
+
 const useRunnerEntries = ({ workspaceUid, collectionUid, iterationIndex, pageLength }) => {
-  const key = workspaceUid && collectionUid ? JSON.stringify({ workspaceUid, collectionUid, iterationIndex, pageLength }) : null;
+  const key = workspaceUid && collectionUid ? `${workspaceUid}:${collectionUid}:${iterationIndex}:${pageLength}` : null;
   const [listed, setListed] = useState({ key: null, rows: NO_ROWS });
 
   useEffect(() => {
     if (!key) return;
-    const { pageLength: length, ...run } = JSON.parse(key);
+    const run = { workspaceUid, collectionUid, iterationIndex };
     const latestRead = new Map();
     let readCount = 0;
     let active = true;
@@ -18,13 +25,9 @@ const useRunnerEntries = ({ workspaceUid, collectionUid, iterationIndex, pageLen
     const listAll = async () => {
       const readId = ++readCount;
       try {
-        const rows = await listRunnerEntries(run, length);
+        const rows = await listRunnerEntries(run, pageLength);
         if (!active) return;
-        setListed((current) => {
-          const next = Object.fromEntries(Object.entries(current.rows).filter(([requestUid]) => latestRead.get(requestUid) > readId));
-          rows.filter((row) => !(latestRead.get(row.requestUid) > readId)).forEach((row) => (next[row.requestUid] = row));
-          return { key, rows: next };
-        });
+        setListed((current) => ({ key, rows: mergeNewerReads(current.rows, rows, latestRead, readId) }));
       } catch (error) {
         console.error('Failed to read the stored runner requests', error);
       }
@@ -54,7 +57,7 @@ const useRunnerEntries = ({ workspaceUid, collectionUid, iterationIndex, pageLen
       active = false;
       stopListening();
     };
-  }, [key]);
+  }, [key, workspaceUid, collectionUid, iterationIndex, pageLength]);
 
   const clear = useCallback(async () => {
     try {

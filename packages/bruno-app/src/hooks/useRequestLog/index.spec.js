@@ -50,6 +50,25 @@ describe('useRequestLog', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('reads a live log again only when its own request changes or the logs are cleared', async () => {
+    let notify;
+    window.ipcRenderer.on = jest.fn((_channel, handler) => {
+      notify = handler;
+      return () => (notify = null);
+    });
+    renderHook(() => useRequestLog({ requestUid: 'req-1', live: true }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+
+    await act(async () => notify({ requestUid: 'req-2' }));
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    act(() => notify({ requestUid: 'req-1' }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+
+    act(() => notify());
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
+  });
+
   it('returns nothing for another request until its log is read', async () => {
     let resolveSecond;
     invoke.mockResolvedValueOnce(LOG).mockReturnValueOnce(new Promise((resolve) => (resolveSecond = resolve)));

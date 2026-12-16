@@ -27,7 +27,7 @@ const createRunnerLogEmitters = (mainWindow) => {
   const sendRunnerRequestSent = async (sent) => {
     const { requestSent, eventData } = sent;
     const stored = await storeRequestSent(sent);
-    notifyIfStored(mainWindow, stored, { requestUid: sent.requestUid, part: 'request' });
+    notifyIfStored(mainWindow, stored, { requestUid: sent.requestUid });
 
     mainWindow.webContents.send('main:run-folder-event', {
       type: 'request-sent',
@@ -38,7 +38,7 @@ const createRunnerLogEmitters = (mainWindow) => {
 
   const sendRunnerResponseReceived = async ({ requestUid, responseReceived, error, eventData, disableParsingResponseJson }) => {
     const stored = await requestLogs.storeResponse(requestUid, responseReceived, { disableParsingResponseJson });
-    notifyIfStored(mainWindow, stored, { requestUid, part: 'response' });
+    notifyIfStored(mainWindow, stored, { requestUid });
 
     mainWindow.webContents.send('main:run-folder-event', {
       type: 'response-received',
