@@ -28,11 +28,11 @@ import CreateApiSpec from 'components/Sidebar/ApiSpecs/CreateApiSpec';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { getWorkspaceTab } from 'utils/tabs';
-import { openCollectionModalOnLastPage } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { openCollectionModal, openCollectionModalOnLastPage } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import useCreateWorkspace from 'hooks/useCreateWorkspace';
 import useCreateCollectionInWorkspace from 'hooks/useCreateCollectionInWorkspace';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
-import { PRESET_REQUEST_TYPES as REQUEST_TYPE } from 'utils/common/constants';
+import { OPEN_COLLECTION_PAGE, PRESET_REQUEST_TYPES as REQUEST_TYPE } from 'utils/common/constants';
 import useCreateTransientRequest from 'hooks/useCreateTransientRequest';
 import StyledWrapper from './StyledWrapper';
 
