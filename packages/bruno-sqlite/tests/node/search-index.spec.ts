@@ -32,6 +32,8 @@ describe('search_index statements', () => {
       request_error: null,
       mtime: 1n,
       hash: `${entry.request_path}-hash`,
+      created_at: 1,
+      updated_at: 1,
       ...entry
     }) as { changes: number };
 
@@ -61,7 +63,9 @@ describe('search_index statements', () => {
       seq: 1,
       source_path: 'accounts/folder.bru',
       mtime: 1n,
-      hash: 'folder-hash'
+      hash: 'folder-hash',
+      created_at: 1,
+      updated_at: 1
     });
 
     expect(count('%users%', collectionPath)).toBe(3);
