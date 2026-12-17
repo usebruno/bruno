@@ -2,7 +2,8 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { CollectionWalker, toPathKey, isSameOrInside } = require('./walk');
+const { toPathKey } = require('../../utils/path-keys');
+const { CollectionWalker } = require('./walk');
 
 const folderLinkType = process.platform === 'win32' ? 'junction' : 'dir';
 const canRemoveReadAccess = process.platform !== 'win32' && process.getuid() !== 0;
@@ -101,6 +102,41 @@ describe('CollectionWalker', () => {
     const walker = await walk(tempDir);
 
     expect(foundPaths(walker)).toEqual([kept]);
+  });
+
+  it('searches hidden and build folders but still skips .git and node_modules when searching a whole repository', async () => {
+    makeCollection('bruno.json', '.git', 'hooks', 'collection');
+    makeCollection('bruno.json', 'node_modules', 'package', 'collection');
+    const kept = [
+      makeCollection('bruno.json', '.hidden', 'collection'),
+      makeCollection('bruno.json', 'build', 'collection'),
+      makeCollection('bruno.json', 'dist', 'collection'),
+      makeCollection('bruno.json', 'Tool.app', 'collection')
+    ];
+
+    const walker = await walk(tempDir, { wholeRepository: true });
+
+    expect(foundPaths(walker)).toEqual(kept.sort());
+  });
+
+  it('does not list .git or node_modules as a collection when searching a whole repository', async () => {
+    makeCollection('bruno.json', '.git');
+    makeCollection('opencollection.yml', 'node_modules');
+    const linked = makeCollection('bruno.json', 'elsewhere', 'linked');
+    const picked = makeFolder('picked');
+    fs.symlinkSync(linked, path.join(picked, 'node_modules'), folderLinkType);
+
+    expect(foundPaths(await walk(tempDir, { wholeRepository: true }))).toEqual([linked]);
+    expect(foundPaths(await walk(picked, { wholeRepository: true }))).toEqual([]);
+  });
+
+  it('lists collections nested inside another collection when searching a whole repository', async () => {
+    const root = makeCollection('bruno.json', 'repo');
+    const nested = makeCollection('opencollection.yml', 'repo', 'examples', 'nested');
+    const deeper = makeCollection('bruno.json', 'repo', 'examples', 'nested', 'deeper');
+
+    expect(foundPaths(await walk(root, { wholeRepository: true }))).toEqual([root, nested, deeper].sort());
+    expect(foundPaths(await walk(root))).toEqual([root]);
   });
 
   it('searches folders that are only named like Linux system folders', async () => {
@@ -333,24 +369,5 @@ describe('CollectionWalker', () => {
     controller.abort();
 
     await expect(walk(tempDir, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
-  });
-});
-
-describe('isSameOrInside', () => {
-  const root = path.parse(os.tmpdir()).root;
-
-  it('matches the folder itself and folders inside it', () => {
-    const parent = path.join(root, 'work');
-
-    expect(isSameOrInside(parent, parent)).toBe(true);
-    expect(isSameOrInside(parent, path.join(parent, 'api'))).toBe(true);
-  });
-
-  it('does not match a sibling that shares the name prefix', () => {
-    expect(isSameOrInside(path.join(root, 'work'), path.join(root, 'workshop'))).toBe(false);
-  });
-
-  it('treats the drive or file system root as containing everything', () => {
-    expect(isSameOrInside(root, path.join(root, 'work'))).toBe(true);
   });
 });

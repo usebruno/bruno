@@ -55,6 +55,7 @@ export const KEY_BINDING_SECTIONS = [
     heading: 'Collections & Environment',
     bindings: {
       importCollection: { mac: 'command+bind+o', windows: 'ctrl+bind+o', name: 'Import Collection' }, // D
+      openCollection: { mac: 'command+bind+shift+bind+o', windows: 'ctrl+bind+shift+bind+o', name: 'Open Collection Folder' },
       editEnvironment: { mac: 'command+bind+e', windows: 'ctrl+bind+e', name: 'Edit Environment' }, // D
       newRequest: { mac: 'command+bind+n', windows: 'ctrl+bind+n', name: 'New Request' } // D
     }
@@ -174,6 +175,15 @@ export const getKeyBindingForActionByOS = (action, userKeyBindings, os) => {
 export const getKeyBindingDisplayTextByOS = (action, userKeyBindings, displayOS, separator) => {
   const keysStr = getKeyBindingForActionByOS(action, userKeyBindings, BINDING_OS_BY_DISPLAY_OS[displayOS]);
   return formatKeysForDisplay(fromKeysString(keysStr), displayOS, separator);
+};
+
+/**
+ * Same as getKeyBindingDisplayTextByOS, but returns each key as its own label (e.g. ['⌘', '\\'])
+ * so callers can render them as individual keycaps.
+ */
+export const getKeyBindingDisplayKeysByOS = (action, userKeyBindings, displayOS) => {
+  const keysStr = getKeyBindingForActionByOS(action, userKeyBindings, BINDING_OS_BY_DISPLAY_OS[displayOS]);
+  return orderKeysForDisplay(fromKeysString(keysStr), displayOS).map((key) => formatSingleKeyForDisplay(key, displayOS));
 };
 
 /**

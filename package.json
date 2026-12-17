@@ -12,6 +12,7 @@
     "packages/bruno-query",
     "packages/bruno-js",
     "packages/bruno-lang",
+    "packages/bruno-mock-server",
     "packages/bruno-tests",
     "packages/bruno-toml",
     "packages/bruno-graphql-docs",
@@ -94,6 +95,7 @@
     "test:e2e:auth": "playwright test --project=auth",
     "test:e2e:mock-server": "playwright test --project=mock-server",
     "test:e2e:auth:oauth2": "playwright test --project=oauth2",
+    "test:e2e:http2": "playwright test --project=http2",
     "test:e2e:sanity": "playwright test --project=default --project=system-pac --grep @sanity",
     "test:benchmark": "playwright test --config=playwright.benchmark.config.ts",
     "lint": "cross-env NODE_OPTIONS=\"--max_old_space_size=4096\" npx eslint",
@@ -120,7 +122,7 @@
     "minimatch@10": {
       "brace-expansion": "5.0.12"
     },
-    "rollup": "3.30.0",
+    "rollup": "4.68.8",
     "pbkdf2": "3.1.7",
     "@prantlf/jsonlint": {
       "ajv": "8.18.0",

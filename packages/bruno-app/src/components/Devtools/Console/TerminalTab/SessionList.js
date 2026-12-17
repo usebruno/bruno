@@ -119,6 +119,7 @@ const SessionList = ({ sessions, activeSessionId, onSelectSession, onCloseSessio
           <Tooltip
             key={session.sessionId}
             content={getFullPath(session)}
+            data-testid={`terminal-session-path-${session.sessionId}`}
             place="bottom-start"
             delayShow={100}
           >

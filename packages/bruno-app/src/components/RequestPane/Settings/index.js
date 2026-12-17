@@ -31,7 +31,7 @@ const Settings = ({ item, collection }) => {
   const getPropertyFromDraftOrRequest = (propertyKey) =>
     item.draft ? get(item, `draft.${propertyKey}`, {}) : get(item, propertyKey, {});
 
-  const rawSettings = getPropertyFromDraftOrRequest('settings');
+  const rawSettings = getPropertyFromDraftOrRequest('settings') || {};
   const settings = { ...DEFAULT_SETTINGS, ...rawSettings };
   const { encodeUrl, followRedirects, maxRedirects, timeout, forwardAuthorizationHeader } = settings;
   const enableApp = getPropertyFromDraftOrRequest('app.enabled') === true;
@@ -114,7 +114,7 @@ const Settings = ({ item, collection }) => {
     <StyledWrapper className="h-full w-full">
       <div className="text-xs mb-4 text-muted">Configure request settings for this item.</div>
       <div className="bruno-form">
-        <FieldList dividers className="request-settings-list">
+        <FieldList gap="md" className="request-settings-list">
           <FormField
             label="Tags"
             labelId="request-settings-tags-label"
@@ -132,25 +132,6 @@ const Settings = ({ item, collection }) => {
             size="medium"
             data-testid="encode-url-toggle"
           />
-          <InheritableSettingsInput
-            id="timeout"
-            label="Timeout (ms)"
-            description="Set maximum time to wait before aborting the request"
-            value={timeout}
-            inheritedValue={inheritedTimeout}
-            inheritedPlaceholder={inheritedTimeout === 0 ? '0 (no timeout)' : String(inheritedTimeout)}
-            sourceName="Preferences"
-            onSourceClick={openTimeoutSource}
-            sourceLinkLabel="Open Preferences, where the default request timeout is set"
-            isInherited={isTimeoutInherited}
-            onValueChange={onTimeoutChange}
-            onOverride={onTimeoutOverride}
-            onInherit={onTimeoutInherit}
-            onKeyDown={handleKeyDown}
-            overrideLabel={`Override the Preferences timeout (${inheritedTimeout} ms) for this request`}
-            inheritLabel={`Inherit the Preferences timeout (${inheritedTimeout} ms)`}
-            inheritTooltip={`Inherit from Preferences (${inheritedTimeout === 0 ? 'no timeout' : `${inheritedTimeout} ms`})`}
-          />
           <Toggle
             checked={followRedirects}
             onChange={onToggleFollowRedirects}
@@ -158,14 +139,6 @@ const Settings = ({ item, collection }) => {
             description="Follow HTTP redirects automatically"
             size="medium"
             data-testid="follow-redirects-toggle"
-          />
-          <SettingsInput
-            id="maxRedirects"
-            label="Max Redirects"
-            value={maxRedirects}
-            onChange={onMaxRedirectsChange}
-            description="Set a limit for the number of redirects to follow"
-            onKeyDown={handleKeyDown}
           />
           <Toggle
             checked={forwardAuthorizationHeader}
@@ -186,6 +159,33 @@ const Settings = ({ item, collection }) => {
               data-testid="enable-app-toggle"
             />
           )}
+          <SettingsInput
+            id="maxRedirects"
+            label="Max Redirects"
+            value={maxRedirects}
+            onChange={onMaxRedirectsChange}
+            description="Set a limit for the number of redirects to follow"
+            onKeyDown={handleKeyDown}
+          />
+          <InheritableSettingsInput
+            id="timeout"
+            label="Timeout (ms)"
+            description="Set maximum time to wait before aborting the request"
+            value={timeout}
+            inheritedValue={inheritedTimeout}
+            inheritedPlaceholder={String(inheritedTimeout)}
+            sourceName="Preferences"
+            onSourceClick={openTimeoutSource}
+            sourceLinkLabel="Open Preferences, where the default request timeout is set"
+            isInherited={isTimeoutInherited}
+            onValueChange={onTimeoutChange}
+            onOverride={onTimeoutOverride}
+            onInherit={onTimeoutInherit}
+            onKeyDown={handleKeyDown}
+            overrideLabel={`Override the Preferences timeout (${inheritedTimeout} ms) for this request`}
+            inheritLabel={`Inherit the Preferences timeout (${inheritedTimeout} ms)`}
+            inheritTooltip={`Inherit from Preferences (${inheritedTimeout} ms)`}
+          />
         </FieldList>
       </div>
     </StyledWrapper>

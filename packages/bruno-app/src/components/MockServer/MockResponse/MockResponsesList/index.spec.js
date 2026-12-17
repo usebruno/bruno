@@ -122,6 +122,23 @@ describe('MockResponsesList spec actions', () => {
     </ThemeProvider>
   );
 
+  it('shows a route this version cannot model as read-only, with no editor or mock URL', () => {
+    const graphqlRoute = { uid: 'raw-1', name: 'Cart query', raw: { info: { name: 'Cart query', type: 'graphql' } } };
+    storeState.mockServer.mockResponses['ms-1'] = [existingResponse, graphqlRoute];
+
+    try {
+      renderList();
+
+      expect(screen.getByTestId('mock-response-unsupported-raw-1')).toHaveTextContent('graphql route · not supported in this version');
+      expect(screen.queryByTestId('mock-response-open-raw-1')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('mock-response-copy-raw-1')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mock-response-delete-raw-1')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-response-open-resp-1')).toBeInTheDocument();
+    } finally {
+      storeState.mockServer.mockResponses['ms-1'] = [existingResponse];
+    }
+  });
+
   it('keeps existing responses when syncing a spec that has no paths', async () => {
     renderList();
 
@@ -131,6 +148,24 @@ describe('MockResponsesList spec actions', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NO_PATHS));
     expect(syncMockResponsesFromExamples).not.toHaveBeenCalled();
     expect(screen.getByText('List pets')).toBeInTheDocument();
+  });
+
+  it('syncs from the spec linked to this mock server and names a missing file', async () => {
+    const missingFile = 'File does not exist at "/tmp/pet.yaml". Please check the selected file and retry.';
+    dispatch.mockImplementation((action) => (
+      action?.type === 'load-from-spec' ? rejection(missingFile) : { unwrap: () => Promise.resolve({ responses: [] }) }
+    ));
+    renderList();
+
+    fireEvent.click(screen.getByTestId('mock-response-sync-spec-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sync' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(missingFile));
+    expect(loadMockResponsesFromSpec).toHaveBeenCalledWith(expect.objectContaining({
+      mockServerUid: 'ms-1',
+      workspacePath: '/tmp/ws',
+      specPath: '/tmp/pet.yaml'
+    }));
   });
 
   const openResponse = () => {

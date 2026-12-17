@@ -46,14 +46,17 @@ const StyledTooltip = styled(ReactTooltip)`
     border-bottom: 1px solid ${(props) => props.theme.infoTip.border};
   }
 
-  .tooltip-shortcut {
+  kbd {
     display: inline-block;
-    margin-left: 0.5rem;
     padding: 0 0.25rem;
     font-family: inherit;
     color: ${(props) => props.theme.infoTip.subtext};
     border: 1px solid ${(props) => props.theme.infoTip.border};
     border-radius: ${(props) => props.theme.border.radius.sm};
+  }
+
+  .tooltip-shortcut {
+    margin-left: 0.5rem;
   }
 `;
 

@@ -1,0 +1,28 @@
+info:
+  name: Omitted default header (User-Agent)
+  type: http
+  seq: 16
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("user-agent not sent", function () { expect(res.getBody().headers).to.not.have.property("user-agent"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+  omitHeaders:
+    - User-Agent

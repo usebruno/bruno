@@ -100,14 +100,16 @@ export const saveTransientViaModal = async (
   });
 };
 
-// Open the in-editor search (Cmd/Ctrl-F) and enter a search term.
-export const searchInFileMode = async (page: Page, term: string) => {
-  await test.step(`Search "${term}" in file mode`, async () => {
+// Open the in-editor search (Cmd/Ctrl-F) and, if a term is given, enter it.
+export const searchInFileMode = async (page: Page, term?: string) => {
+  await test.step(term ? `Search "${term}" in file mode` : 'Open file-mode search', async () => {
     const fileMode = buildFileModeLocators(page);
     await fileMode.editor().click();
     await page.keyboard.press(findShortcut);
     await fileMode.search.bar().waitFor({ state: 'visible' });
-    await fileMode.search.input().fill(term);
+    if (term) {
+      await fileMode.search.input().fill(term);
+    }
   });
 };
 

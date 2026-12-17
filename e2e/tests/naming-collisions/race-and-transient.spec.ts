@@ -43,7 +43,7 @@ test.describe('Naming collisions - double-paste race', () => {
       const targetDir = path.join(findCollectionDir(testDir), 'Target');
       await expect
         .poll(() => listRequestFiles(targetDir).sort(), { timeout: 10000 })
-        .toEqual(['login copy.bru', 'login copy 1.bru'].sort());
+        .toEqual(['login copy.bru', 'login copy 2.bru'].sort());
 
       await expect(page.getByText(/already exists/i)).toHaveCount(0);
     });

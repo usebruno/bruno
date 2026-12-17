@@ -14,6 +14,7 @@ const _mockedCodemirror = {
   changeGeneration: jest.fn(() => ++_changeGeneration),
   // Runs the callback immediately, like CodeMirror does when no operation is already open.
   operation: jest.fn((fn) => fn()),
+  cursorCoords: jest.fn(() => ({ left: 0, top: 0, bottom: 20 })),
   state: {}
 };
 
@@ -1018,6 +1019,13 @@ describe('Bruno Autocomplete', () => {
         expect(row.querySelector('[data-testid="autocomplete-api-summary"]').textContent).toBe(hint.entry.summary);
       });
 
+      it.each(['bru', 'req'])('documents the %s global itself', (root) => {
+        const hint = apiHints(root.slice(0, 2), [root]).list.find((item) => item.text === root);
+
+        expect(hint.entry.path).toBe(root);
+        expect(hint.entry.summary).toBeTruthy();
+      });
+
       it('shows the highlighted hint\'s docs beside the list until it closes', () => {
         const { signal } = jest.requireActual('codemirror');
         const result = apiHints('bru.setEnv', ['bru']);
@@ -1053,6 +1061,59 @@ describe('Bruno Autocomplete', () => {
         expect(mousedown.defaultPrevented).toBe(true);
         signal(result, 'close');
         list.remove();
+      });
+
+      describe('with two editors', () => {
+        const line = 'bru.setEnv';
+        const createEditor = () => ({
+          getCursor: jest.fn(() => ({ line: 0, ch: line.length })),
+          getLine: jest.fn(() => line),
+          getRange: jest.fn(() => line),
+          cursorCoords: jest.fn(() => ({ left: 0, top: 0, bottom: 20 })),
+          on: jest.fn(),
+          off: jest.fn(),
+          state: {}
+        });
+        const showDetails = (editor) => {
+          const { signal } = jest.requireActual('codemirror');
+          const result = getAutoCompleteHints(editor, {}, [], { showHintsFor: ['bru'], scriptType: 'pre-request' });
+          const hint = result.list.find((item) => item.text === 'setEnvVar(key, value)');
+          const list = document.createElement('ul');
+          const row = document.createElement('li');
+          list.appendChild(row);
+          document.body.appendChild(list);
+          signal(result, 'select', hint, row);
+          return { result, list };
+        };
+        const panelCount = () => document.querySelectorAll('[data-testid="autocomplete-hint-details"]').length;
+
+        afterEach(() => {
+          document.body.innerHTML = '';
+        });
+
+        it('closing one editor\'s hint list keeps the other editor\'s docs panel', () => {
+          const { signal } = jest.requireActual('codemirror');
+          const closing = showDetails(createEditor());
+          const open = showDetails(createEditor());
+          expect(panelCount()).toBe(2);
+
+          signal(closing.result, 'close');
+          expect(panelCount()).toBe(1);
+
+          signal(open.result, 'close');
+          expect(panelCount()).toBe(0);
+        });
+
+        it('tearing down one editor\'s autocomplete keeps the other editor\'s docs panel', () => {
+          const tornDown = createEditor();
+          const cleanup = setupAutoComplete(tornDown);
+          showDetails(tornDown);
+          showDetails(createEditor());
+          expect(panelCount()).toBe(2);
+
+          cleanup();
+          expect(panelCount()).toBe(1);
+        });
       });
     });
 
@@ -1305,12 +1366,12 @@ describe('Bruno Autocomplete', () => {
   });
 
   describe('showRootHints', () => {
-    const rootHintsFor = (showHintsFor) => {
+    const rootHintsFor = (showHintsFor, scriptType) => {
       mockedCodemirror.getCursor.mockReturnValue({ line: 0, ch: 0 });
       mockedCodemirror.getLine.mockReturnValue('');
       mockedCodemirror.getRange.mockReturnValue('');
 
-      const shown = showRootHints(mockedCodemirror, showHintsFor);
+      const shown = showRootHints(mockedCodemirror, showHintsFor, scriptType);
       const list = shown ? mockedCodemirror.showHint.mock.calls[0][0].hint().list : null;
 
       return { shown, list };
@@ -1318,6 +1379,13 @@ describe('Bruno Autocomplete', () => {
 
     it('offers the globals of the requested groups', () => {
       expect(rootHintsFor(['req', 'bru']).list).toEqual(['bru', 'req']);
+    });
+
+    it('documents each global available in the script', () => {
+      const list = rootHintsFor(['req', 'res', 'bru'], 'post-response').list;
+
+      expect(list.map((hint) => hint.entry.path)).toEqual(['bru', 'req', 'res']);
+      expect(list.every((hint) => hint.entry.summary && hint.render)).toBe(true);
     });
 
     it('shows nothing when no group is requested', () => {
@@ -1924,8 +1992,9 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keydown', expect.any(Function));
+        expect(mockedCodemirror.on).toHaveBeenCalledWith('endCompletion', expect.any(Function));
         expect(mockedCodemirror.on).toHaveBeenCalledWith('mousedown', expect.any(Function));
-        expect(mockedCodemirror.on).toHaveBeenCalledTimes(3);
+        expect(mockedCodemirror.on).toHaveBeenCalledTimes(4);
       });
 
       it('should not setup mousedown event listener when showHintsOnClick is disabled', () => {
@@ -1937,7 +2006,8 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keydown', expect.any(Function));
-        expect(mockedCodemirror.on).toHaveBeenCalledTimes(2);
+        expect(mockedCodemirror.on).toHaveBeenCalledWith('endCompletion', expect.any(Function));
+        expect(mockedCodemirror.on).toHaveBeenCalledTimes(3);
       });
 
       it('should not setup mousedown event listener when showHintsOnClick is undefined', () => {
@@ -1948,7 +2018,8 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.on).toHaveBeenCalledWith('keydown', expect.any(Function));
-        expect(mockedCodemirror.on).toHaveBeenCalledTimes(2);
+        expect(mockedCodemirror.on).toHaveBeenCalledWith('endCompletion', expect.any(Function));
+        expect(mockedCodemirror.on).toHaveBeenCalledTimes(3);
       });
 
       it('should show hints on click when showHintsOnClick is enabled', () => {
@@ -2004,11 +2075,12 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.off).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.off).toHaveBeenCalledWith('keydown', expect.any(Function));
+        expect(mockedCodemirror.off).toHaveBeenCalledWith('endCompletion', expect.any(Function));
         expect(mockedCodemirror.off).toHaveBeenCalledWith('mousedown', expect.any(Function));
-        expect(mockedCodemirror.off).toHaveBeenCalledTimes(3);
+        expect(mockedCodemirror.off).toHaveBeenCalledTimes(4);
       });
 
-      it('should only cleanup keyup and keydown event listeners when showHintsOnClick was disabled', () => {
+      it('should only cleanup keyup, keydown and endCompletion event listeners when showHintsOnClick was disabled', () => {
         const options = {
           getAllVariables: mockGetAllVariables,
           showHintsOnClick: false
@@ -2019,7 +2091,8 @@ describe('Bruno Autocomplete', () => {
 
         expect(mockedCodemirror.off).toHaveBeenCalledWith('keyup', expect.any(Function));
         expect(mockedCodemirror.off).toHaveBeenCalledWith('keydown', expect.any(Function));
-        expect(mockedCodemirror.off).toHaveBeenCalledTimes(2);
+        expect(mockedCodemirror.off).toHaveBeenCalledWith('endCompletion', expect.any(Function));
+        expect(mockedCodemirror.off).toHaveBeenCalledTimes(3);
       });
 
       it('should show all available hints on click based on showHintsFor configuration', () => {

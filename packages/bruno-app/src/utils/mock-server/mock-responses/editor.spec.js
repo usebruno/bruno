@@ -29,9 +29,10 @@ describe('mock response editor utils', () => {
       operator: 'AND',
       conditions: []
     },
-    copiedFrom: {
-      exampleName: 'Users',
-      requestPathname: 'users.bru'
+    origin: {
+      type: 'opencollection',
+      request: 'users.bru',
+      example: 'Users'
     }
   };
 
@@ -59,7 +60,28 @@ describe('mock response editor utils', () => {
     expect(mockResponse.name).toBe('Updated name');
     expect(mockResponse.response.status).toBe(404);
     expect(mockResponse.rules.operator).toBe('OR');
-    expect(mockResponse.copiedFrom.exampleName).toBe('Users');
+    expect(mockResponse.origin).toEqual({ type: 'opencollection', request: 'users.bru', example: 'Users' });
+  });
+
+  it('keeps fields the editor does not expose when saving', () => {
+    const saved = { ...sampleMockResponse, docs: 'Used by the users page', futureField: { kept: true } };
+    const item = buildMockResponseEditorItem(saved);
+    item.draft.examples[0].name = 'Renamed';
+
+    const mockResponse = mockResponseFromEditorItem(item, 'response-1', saved.rules, saved);
+
+    expect(mockResponse.name).toBe('Renamed');
+    expect(mockResponse.docs).toBe('Used by the users page');
+    expect(mockResponse.futureField).toEqual({ kept: true });
+    expect(mockResponse.origin).toEqual(saved.origin);
+  });
+
+  it('refuses to save a route this version cannot model, instead of silently dropping the edit', () => {
+    const item = buildMockResponseEditorItem(sampleMockResponse);
+    const unsupported = { ...sampleMockResponse, raw: { info: { name: 'Cart query', type: 'graphql' } } };
+
+    expect(() => mockResponseFromEditorItem(item, 'response-1', sampleMockResponse.rules, unsupported))
+      .toThrow('This route type can\'t be edited in this version of Bruno');
   });
 
   it('drops the rules table row ids so they never reach the saved mock response', () => {

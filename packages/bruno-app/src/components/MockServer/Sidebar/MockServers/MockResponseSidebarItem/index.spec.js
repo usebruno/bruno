@@ -63,13 +63,13 @@ describe('MockResponseSidebarItem', () => {
     useDispatch.mockReturnValue(jest.fn(dispatch));
   });
 
-  const renderItem = (scratchCollectionUid) => {
+  const renderItem = (scratchCollectionUid, item = response) => {
     state = stateWithScratch(scratchCollectionUid);
     useSelector.mockImplementation((selector) => selector(state));
     return render(
       <ThemeProvider theme={themes.light}>
         <MockResponseSidebarItem
-          response={response}
+          response={item}
           instance={instance}
           collectionUid="col-1"
           location={{ mockServerUid: 'ms-1' }}
@@ -111,6 +111,18 @@ describe('MockResponseSidebarItem', () => {
     fireEvent.click(screen.getByRole('button', { name: 'List pets' }));
 
     await waitFor(() => expect(mountScratchCollection).toHaveBeenCalled());
+    expect(addTab).not.toHaveBeenCalled();
+  });
+
+  it('does not open a route this version cannot model', async () => {
+    const graphqlRoute = { uid: 'raw-1', name: 'Cart query', raw: { info: { name: 'Cart query', type: 'graphql' } } };
+    renderItem('scratch-1', graphqlRoute);
+
+    const button = screen.getByRole('button', { name: 'Cart query' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'graphql route · not supported in this version');
+
+    fireEvent.click(button);
     expect(addTab).not.toHaveBeenCalled();
   });
 });

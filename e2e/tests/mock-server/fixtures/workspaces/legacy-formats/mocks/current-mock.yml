@@ -1,0 +1,7 @@
+mockserver: 2.0.0
+
+info:
+  name: Current Mock
+  type: mock
+config:
+  port: 4716

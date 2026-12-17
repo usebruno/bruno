@@ -209,6 +209,7 @@ const ModifyCookieModal = ({ onClose, domain, cookie }) => {
       onClose={onClose}
       handleCancel={onClose}
       handleConfirm={onSubmit}
+      dataTestId="cookie-form-modal"
       customHeader={(
         <div className="flex items-center justify-between w-full">
           <h2 className="font-bold">{title}</h2>
@@ -255,6 +256,7 @@ const ModifyCookieModal = ({ onClose, domain, cookie }) => {
                   <input
                     type="text"
                     name="domain"
+                    data-testid="cookie-domain-input"
                     // Auto-focus if its add-new i.e. when domain prop is empty
                     autoFocus={!domain && !formik.values.domain}
                     value={formik.values.domain}
@@ -287,6 +289,7 @@ const ModifyCookieModal = ({ onClose, domain, cookie }) => {
                   <input
                     type="text"
                     name="key"
+                    data-testid="cookie-key-input"
                     // Auto focus when add-for-domain i.e. if domain is already prefilled
                     autoFocus={!!domain && !formik.values.key}
                     value={formik.values.key}
@@ -306,6 +309,7 @@ const ModifyCookieModal = ({ onClose, domain, cookie }) => {
                   <input
                     type="text"
                     name="value"
+                    data-testid="cookie-value-input"
                     // Auto-focus when its in edit mode i.e. cookie prop is present
                     autoFocus={!!cookie}
                     value={formik.values.value}

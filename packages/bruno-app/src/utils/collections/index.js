@@ -1023,6 +1023,12 @@ export const humanizeRequestBodyMode = (mode) => {
   return label;
 };
 
+const AUTH_CONTENT_KEYS = {
+  'akamai-edgegrid': 'akamaiEdgegrid'
+};
+
+export const getAuthContentKey = (mode) => AUTH_CONTENT_KEYS[mode] ?? mode;
+
 export const humanizeRequestAuthMode = (mode) => {
   let label = 'No Auth';
   switch (mode) {
@@ -1263,6 +1269,12 @@ export const getGlobalEnvironmentVariables = ({ globalEnvironments, activeGlobal
 
 export const getGlobalEnvironmentName = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
   return findActiveGlobalEnvironment({ globalEnvironments, activeGlobalEnvironmentUid })?.name;
+};
+
+export const getGlobalEnvironmentIdentity = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
+  const environment = findActiveGlobalEnvironment({ globalEnvironments, activeGlobalEnvironmentUid });
+  if (!environment) return null;
+  return { uid: environment.uid, name: environment.name, color: environment.color ?? null };
 };
 
 export const getGlobalEnvironmentVariablesMasked = ({ globalEnvironments, activeGlobalEnvironmentUid }) => {
@@ -1869,7 +1881,7 @@ export const resolveEnabledVariable = (variables, variableName) => {
   return matches[matches.length - 1];
 };
 
-const readItemRequestVars = (treeItem) => get(treeItem?.draft || treeItem?.root || treeItem, 'request.vars.req', []);
+export const readItemRequestVars = (treeItem) => get(treeItem?.draft || treeItem?.root || treeItem, 'request.vars.req', []);
 
 const buildTreePathsByItemUid = (items, prefix, treePathsByItemUid) => {
   for (const item of items || []) {

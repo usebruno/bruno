@@ -9,6 +9,7 @@ import StyledTooltip from './StyledWrapper';
  * <Tooltip anchorId={inputId} content={error} delayShow={0} />
  * <Tooltip variant="rich" clickable content={<a href="#">Learn more</a>} />
  * <Tooltip id="drag-handle" float arrow={false} content="Drag to resize" /> // follows the cursor
+ * <Tooltip anchorId={infoId} clickable portal={false} isOpen={open} setIsOpen={setOpen} content={<button>Open</button>} />
  */
 const Tooltip = ({
   children,
@@ -26,8 +27,10 @@ const Tooltip = ({
   arrow = true,
   hidden = false,
   isOpen,
+  setIsOpen,
   clickable = false,
   float = false,
+  portal = true,
   className,
   'data-testid': dataTestId
 }) => {
@@ -48,6 +51,29 @@ const Tooltip = ({
     );
   };
 
+  const tooltip = (
+    <StyledTooltip
+      id={id}
+      anchorSelect={anchorSelect}
+      anchorId={anchorElementId}
+      render={renderBody}
+      $variant={variant}
+      $width={width}
+      $maxWidth={width || maxWidth || (variant === 'rich' ? '320px' : '240px')}
+      place={place}
+      offset={offset}
+      delayShow={delayShow}
+      hidden={hidden}
+      isOpen={isOpen}
+      setIsOpen={setIsOpen}
+      clickable={clickable}
+      float={float}
+      positionStrategy="fixed"
+      noArrow={!arrow}
+      opacity={1}
+    />
+  );
+
   return (
     <>
       {wrapsChildren && (
@@ -55,27 +81,7 @@ const Tooltip = ({
           {children}
         </span>
       )}
-      <Portal>
-        <StyledTooltip
-          id={id}
-          anchorSelect={anchorSelect}
-          anchorId={anchorElementId}
-          render={renderBody}
-          $variant={variant}
-          $width={width}
-          $maxWidth={width || maxWidth || (variant === 'rich' ? '320px' : '240px')}
-          place={place}
-          offset={offset}
-          delayShow={delayShow}
-          hidden={hidden}
-          isOpen={isOpen}
-          clickable={clickable}
-          float={float}
-          positionStrategy="fixed"
-          noArrow={!arrow}
-          opacity={1}
-        />
-      </Portal>
+      {portal ? <Portal>{tooltip}</Portal> : tooltip}
     </>
   );
 };

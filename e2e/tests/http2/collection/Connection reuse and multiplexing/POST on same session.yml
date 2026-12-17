@@ -1,0 +1,31 @@
+info:
+  name: POST on same session
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{dual}}/echo"
+  body:
+    type: json
+    data: '{"sameSession": true}'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        if (bru.getEnvVar("expectDual") === "2.0") {
+          test("h2: same connection id", function () { expect(res.getHeader("x-connection-id")).to.equal(bru.getVar("primeConnId")); });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

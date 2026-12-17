@@ -122,7 +122,8 @@ const EditableTable = React.forwardRef(({
   const virtuosoRef = useRef(null);
 
   useImperativeHandle(ref, () => ({
-    scrollToTop: () => virtuosoRef.current?.scrollToIndex({ index: 0, align: 'start' })
+    scrollToTop: () => virtuosoRef.current?.scrollToIndex({ index: 0, align: 'start' }),
+    scrollToIndex: (location) => virtuosoRef.current?.scrollToIndex(location)
   }), []);
 
   const emptyRowUidRef = useRef(null);
@@ -453,6 +454,7 @@ const EditableTable = React.forwardRef(({
         return (
           <td
             key={column.key}
+            data-testid={`column-header-${column.key}`}
             style={{ width: getColumnWidth(column) }}
             className={isSortColumn ? 'sortable-header' : ''}
             onClick={isSortColumn ? cycleSortMode : undefined}
@@ -467,6 +469,7 @@ const EditableTable = React.forwardRef(({
             {colIndex < columns.length - 1 && (
               <div
                 className={`resize-handle ${resizing === column.key ? 'resizing' : ''}`}
+                data-testid={`${testId}-resize-handle-${column.key}`}
                 style={{ height: tableHeight > 0 ? `${tableHeight}px` : undefined }}
                 onMouseDown={(e) => handleResizeStart(e, column.key)}
                 onClick={(e) => e.stopPropagation()}
