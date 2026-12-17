@@ -8,10 +8,18 @@ import {
   syncResponsesFromExamples,
   startMockServer,
   stopMockServer,
-  createMockServerFromCollection
+  createMockServerFromCollection,
+  createMockServerFromCollectionThroughModal,
+  openCreateMockServerModal
 } from '../../pages';
 
 const COLLECTION_NAME = 'mock-server-test-collection';
+const COLLECTION_MOCK_SERVER_NAME = 'Collection_Mock_Server';
+const EMPTY_MOCK_SERVER_NAME = 'Empty Mock Server Test';
+const SYNC_MOCK_SERVER_NAME = 'Sync Examples Mock Server';
+const EXPECTED_RESPONSE_COUNT = 4;
+const EXPECTED_ROUTE_COUNT = '3';
+const UPDATED_DELAY_MS = '100';
 const DEFAULT_MOCK_PORT = '4500';
 let currentMockPort = DEFAULT_MOCK_PORT;
 const getMockBase = () => `http://localhost:${currentMockPort}`;
@@ -248,7 +256,7 @@ test.describe.serial('Mock Server', () => {
     expect(body).toContain('New User');
   });
 
-  test('should show all requests in request log after Bruno sends', async ({ pageWithUserData: page }) => {
+  test('TC-5997: S hould show all requests in request log after Bruno sends', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
     const ms = buildMockServerLocators(page);
     await openMockServerTab(page, COLLECTION_NAME);
     await ms.tabLog().click();
@@ -262,6 +270,12 @@ test.describe.serial('Mock Server', () => {
     await test.step('Log table should have rows with data', async () => {
       expect(await ms.logMethodBadges().count()).toBeGreaterThan(0);
       expect(await ms.logPaths().count()).toBeGreaterThan(0);
+    });
+
+    await test.step('Each request sent is logged with its method, path and status', async () => {
+      await expect(ms.logEntry('GET', '/health', '200')).not.toHaveCount(0);
+      await expect(ms.logEntry('GET', '/users/1', '200')).not.toHaveCount(0);
+      await expect(ms.logEntry('POST', '/users', '201')).not.toHaveCount(0);
     });
   });
 
@@ -446,5 +460,126 @@ test.describe.serial('Mock Server', () => {
     const ms = buildMockServerLocators(page);
     await openMockServerTab(page, COLLECTION_NAME);
     await expect(ms.statusText()).toContainText('Stopped');
+  });
+});
+
+test.describe('Create mock server from collection', () => {
+  test('TC-4907: Create mock server linked to a collection', { tag: '@sanity' }, async ({
+    pageWithUserData: page
+  }) => {
+    const ms = buildMockServerLocators(page);
+
+    await ms.collectionRow(COLLECTION_NAME).waitFor({ state: 'visible' });
+    await openCreateMockServerModal(page);
+
+    await test.step('Enter name, choose collection, and create the mock server', async () => {
+      await ms.nameInput().fill(COLLECTION_MOCK_SERVER_NAME);
+      await ms.sourceCollectionRadio().click();
+      await ms.collectionSelect().selectOption({ label: COLLECTION_NAME });
+      await ms.modalSubmit().click();
+    });
+
+    await test.step('Verify created mock server in sidebar and dashboard', async () => {
+      await expect(ms.sidebarItem(COLLECTION_MOCK_SERVER_NAME)).toBeVisible();
+      await expect(ms.dashboard()).toBeVisible();
+      await expect(ms.sourcePath()).toContainText(COLLECTION_NAME);
+      await expect(ms.statusText()).toHaveText('Stopped');
+      await expect(ms.tabResponses()).toBeVisible();
+      await expect(ms.tabRoutes()).toBeVisible();
+      await expect(ms.tabLog()).toBeVisible();
+    });
+  });
+
+  test('TC-4992: Verify new mock server with no responses shows stopped controls and empty Responses, Routes and Request Log tabs', async ({ pageWithUserData: page }) => {
+    const ms = buildMockServerLocators(page);
+
+    await createMockServerFromCollectionThroughModal(page, COLLECTION_NAME, EMPTY_MOCK_SERVER_NAME, {
+      syncOnCreate: false
+    });
+
+    await test.step('Verify header controls in stopped state and editable delay', async () => {
+      await expect(ms.dashboardNameInput()).toHaveValue(EMPTY_MOCK_SERVER_NAME);
+      await expect(ms.sourcePath()).toContainText(COLLECTION_NAME);
+      await expect(ms.statusText()).toHaveText('Stopped');
+      await expect(ms.stopBtn()).not.toBeVisible();
+      await expect(ms.startBtn()).toBeVisible();
+      await expect(ms.startBtn()).toBeEnabled();
+
+      await expect(ms.delayInput()).toBeEnabled();
+      await expect(ms.delayInput()).toHaveValue('0');
+      await ms.delayInput().fill(UPDATED_DELAY_MS);
+      await expect(ms.delayInput()).toHaveValue(UPDATED_DELAY_MS);
+    });
+
+    await test.step('Verify Responses tab empty state and CTAs', async () => {
+      await expect(ms.responsesEmptyTitle()).toBeVisible();
+      await expect(ms.responsesEmptyText()).toBeVisible();
+      await expect(ms.createResponseBtn()).toBeVisible();
+      await expect(ms.syncExamplesBtn()).toBeVisible();
+    });
+
+    await test.step('Verify Routes tab empty state', async () => {
+      await ms.tabRoutes().click();
+      await expect(ms.routesEmptyState()).toBeVisible();
+    });
+
+    await test.step('Verify Request Log tab empty state', async () => {
+      await ms.tabLog().click();
+      await expect(ms.logEmptyState()).toHaveText(
+        'No requests logged yet. Send requests to the mock server to see them here.'
+      );
+    });
+
+    await test.step('Switch back to Responses tab and confirm empty state persists', async () => {
+      await ms.tabResponses().click();
+      await expect(ms.responsesEmptyTitle()).toBeVisible();
+      await expect(ms.responsesEmptyText()).toBeVisible();
+      await expect(ms.createResponseBtn()).toBeVisible();
+      await expect(ms.syncExamplesBtn()).toBeVisible();
+    });
+  });
+
+  test('TC-5993: Verify Create Mock Server from collection and Sync with examples creates responses and routes', async ({ pageWithUserData: page }) => {
+    const ms = buildMockServerLocators(page);
+
+    await createMockServerFromCollectionThroughModal(page, COLLECTION_NAME, SYNC_MOCK_SERVER_NAME, {
+      syncOnCreate: false
+    });
+
+    await test.step('Verify new mock server has no responses before syncing', async () => {
+      await expect(ms.sourcePath()).toContainText(COLLECTION_NAME);
+      await expect(ms.responsesEmptyTitle()).toBeVisible();
+      await expect(ms.responseOpenBtns()).toHaveCount(0);
+    });
+
+    const dismissActions = [
+      { label: 'Cancel', dismiss: () => ms.modalCancel().click() },
+      { label: 'X', dismiss: () => ms.modalClose().click() }
+    ];
+
+    for (const { label, dismiss } of dismissActions) {
+      await test.step(`Dismiss the Sync with Examples modal with ${label} and confirm nothing is synced`, async () => {
+        await ms.syncExamplesBtn().click();
+        await expect(ms.syncExamplesModal()).toBeVisible();
+        await expect(ms.modalTitle()).toHaveText('Sync with Collection Examples');
+        await dismiss();
+        await expect(ms.syncExamplesModal()).not.toBeVisible();
+        await expect(ms.responseOpenBtns()).toHaveCount(0);
+      });
+    }
+
+    await test.step('Sync with examples and verify responses', async () => {
+      await ms.syncExamplesBtn().click();
+      await expect(ms.syncExamplesModal()).toBeVisible();
+      await ms.syncExamplesSubmit().click();
+      await expect(ms.syncExamplesModal()).not.toBeVisible();
+      await expect(ms.responseOpenBtns()).toHaveCount(EXPECTED_RESPONSE_COUNT);
+    });
+
+    await test.step('Verify Routes tab count matches the collection routes', async () => {
+      await expect(ms.tabRoutesCount()).toHaveText(EXPECTED_ROUTE_COUNT);
+      await ms.tabRoutes().click();
+      await expect(ms.routeRows()).toHaveCount(Number(EXPECTED_ROUTE_COUNT));
+    });
   });
 });

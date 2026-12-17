@@ -1,9 +1,76 @@
 import { test, expect } from '../../playwright';
-import { buildMockServerLocators, openCreateMockServerModal } from '../../pages';
+import { buildMockServerLocators, createMockServerFromCollection, openCreateMockServerModal, openMockServerFromSidebar } from '../../pages';
 
 const COLLECTION_NAME = 'mock-server-test-collection';
+const MENU_TEST_SERVER_NAME = 'Menu_Actions_Mock_Server';
+const EXPECTED_ACTIONS_MENU_ITEMS = ['Start Server', 'Rename', 'Clone', 'Settings', 'Delete'];
 
 test.describe('Create mock server modal validation', () => {
+  test('TC-4902: Verify Create Mock Server modal UI with default selections source as Collection and switch to API Spec and Standalone', { tag: '@sanity' }, async ({
+    pageWithUserData: page
+  }) => {
+    const ms = buildMockServerLocators(page);
+
+    await ms.collectionRow(COLLECTION_NAME).waitFor({ state: 'visible' });
+    await openCreateMockServerModal(page);
+
+    await test.step('Validate default modal state when source is Collection', async () => {
+      await expect(ms.createModal()).toBeVisible();
+      await expect(ms.modalTitle()).toHaveText('Create Mock Server');
+      await expect(ms.modalClose()).toBeVisible();
+
+      await expect(ms.nameInput()).toHaveValue('');
+      await expect(ms.nameInput()).toBeFocused();
+
+      await expect(ms.sourceCollectionRadio()).toBeChecked();
+      await expect(ms.sourceSpecRadio()).not.toBeChecked();
+      await expect(ms.sourceManualRadio()).not.toBeChecked();
+
+      await expect(ms.collectionSelectedOption()).toHaveText('Select a collection');
+
+      await expect(ms.syncOnCreateCheckbox()).toBeChecked();
+      await expect(ms.syncOnCreateCheckbox()).toHaveAccessibleName('Sync mock responses with collection examples');
+
+      await expect(ms.advancedSettingsToggle()).toHaveText('Advanced settings');
+      await expect(ms.createModal()).toContainText('Bruno will pick the next available port automatically.');
+
+      await ms.advancedSettingsToggle().click();
+      await expect(ms.portInput()).toBeVisible();
+      await expect(ms.settingsDelayInput()).toHaveValue('0');
+      await ms.advancedSettingsToggle().click();
+
+      await expect(ms.modalCancel()).toBeVisible();
+      await expect(ms.modalSubmit()).toHaveText('Create');
+    });
+
+    await test.step('Switch Source to API Spec', async () => {
+      await ms.sourceSpecRadio().click();
+
+      await expect(ms.specBrowseBtn()).toHaveText('Choose an API spec file…');
+      await expect(ms.createModal()).toContainText('OpenAPI or Swagger file (.yaml, .yml, .json).');
+
+      await expect(ms.syncOnCreateCheckbox()).toBeChecked();
+      await expect(ms.syncOnCreateCheckbox()).toHaveAccessibleName('Sync mock responses with API spec');
+    });
+
+    await test.step('Switch Source to Standalone', async () => {
+      await ms.sourceManualRadio().click();
+      await expect(ms.createModal()).toContainText('A standalone mock server has no source. Add responses manually from the dashboard.');
+    });
+
+    await test.step('Dismiss modal via Cancel', async () => {
+      await ms.modalCancel().click();
+      await expect(ms.createModal()).not.toBeVisible();
+    });
+
+    await openCreateMockServerModal(page);
+
+    await test.step('Dismiss modal via close button (X)', async () => {
+      await ms.modalClose().click();
+      await expect(ms.createModal()).not.toBeVisible();
+    });
+  });
+
   test('does not show name errors while typing, then clears them on change after Create', async ({
     pageWithUserData: page
   }) => {
@@ -35,7 +102,7 @@ test.describe('Create mock server modal validation', () => {
     });
   });
 
-  test('clears the collection error when a collection is selected after Create', async ({
+  test('TC-4906: Verify the collection required error is cleared when a collection is selected after clicking Create', { tag: '@sanity' }, async ({
     pageWithUserData: page
   }) => {
     const ms = buildMockServerLocators(page);
@@ -44,8 +111,8 @@ test.describe('Create mock server modal validation', () => {
     await ms.nameInput().fill('Collection Validation Server');
 
     await test.step('Create with no collection shows the error and keeps the modal open', async () => {
-      await expect(ms.sourceCollectionRadio()).toBeChecked();
-      await expect(ms.collectionSelect()).toHaveValue('');
+      await ms.sourceCollectionRadio().click();
+      await expect(ms.collectionSelectedOption()).toHaveText('Select a collection');
       await ms.modalSubmit().click();
       await expect(ms.createModal()).toBeVisible();
       await expect(ms.collectionRequiredError()).toBeVisible();
@@ -58,5 +125,26 @@ test.describe('Create mock server modal validation', () => {
 
     await ms.modalCancel().click();
     await expect(ms.createModal()).toHaveCount(0);
+  });
+
+  test('TC-4909: Verify mock server actions tooltip and menu items', { tag: '@sanity' }, async ({
+    pageWithUserData: page
+  }) => {
+    const ms = buildMockServerLocators(page);
+
+    await createMockServerFromCollection(page, COLLECTION_NAME, MENU_TEST_SERVER_NAME);
+    await openMockServerFromSidebar(page, MENU_TEST_SERVER_NAME);
+
+    await test.step('Hover on mock server row and verify three-dot actions tooltip', async () => {
+      await ms.sidebarItem(MENU_TEST_SERVER_NAME).hover();
+      await expect(ms.sidebarItemActions(MENU_TEST_SERVER_NAME)).toBeVisible();
+      await expect(ms.sidebarItemActions(MENU_TEST_SERVER_NAME)).toHaveAttribute('title', 'Mock server actions');
+    });
+
+    await test.step('Click three-dot menu and verify actions list in order', async () => {
+      await ms.sidebarItemActions(MENU_TEST_SERVER_NAME).click();
+      await expect(ms.sidebarMenuItems()).toHaveText(EXPECTED_ACTIONS_MENU_ITEMS);
+      await page.keyboard.press('Escape');
+    });
   });
 });
