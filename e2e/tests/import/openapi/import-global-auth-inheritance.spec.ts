@@ -197,4 +197,21 @@ test.describe('Import OpenAPI global auth', () => {
     await verifyFolderOwnAuth(page, locators, collectionName, NO_AUTH, 'Public');
     await verifyRequestOwnAuth(page, locators, collectionName, NO_AUTH, 'Public', 'Public health');
   });
+
+  test('TC-8594: Verify the folder and requests inherit the collection bearer token when Inherit authentication from collection folder is on and check for spec updates is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
+    const locators = buildCommonLocators(page);
+    const collectionName = 'Global Bearer API';
+    const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-bearer.yml');
+    const importDir = await createTmpDir('global-bearer-import-on');
+
+    await importCollection(page, globalBearerOpenApiFile, importDir, {
+      expectedCollectionName: collectionName,
+      authPlacement: 'collection',
+      checkForSpecUpdates: true
+    });
+
+    await verifyCollectionOwnAuth(page, locators, collectionName, BEARER_AUTH);
+    await verifyFolderOwnAuth(page, locators, collectionName, BEARER_AUTH, 'Pets');
+    await verifyRequestOwnAuth(page, locators, collectionName, BEARER_AUTH, 'Pets', 'List pets', true);
+  });
 });
