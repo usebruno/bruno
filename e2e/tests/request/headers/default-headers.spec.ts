@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { test, expect } from '../../../playwright';
+import { test, expect, Page, ElectronApplication } from '../../../playwright';
 import {
   buildCommonLocators,
   closeAllCollections,
@@ -25,6 +25,19 @@ const DEFAULT_HEADERS = [
 ];
 
 const ECHO_HEADERS_URL = 'http://localhost:8081/headers';
+const COLLECTION_NAME = 'default-headers';
+
+const openDefaultHeadersRequest = async (
+  page: Page,
+  electronApp: ElectronApplication,
+  collectionFixturePath: string | null,
+  requestName: string
+) => {
+  if (!collectionFixturePath) throw new Error('collectionFixturePath fixture is not set');
+  await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath, COLLECTION_NAME));
+  await openRequest(page, COLLECTION_NAME, requestName);
+  await selectRequestPaneTab(page, 'Headers');
+};
 
 test.afterEach(async ({ page }) => {
   await closeAllCollections(page);
@@ -48,12 +61,12 @@ test('shows all default headers with Host disabled', async ({ page, createTmpDir
 
   await test.step('Allow omitting defaults except Host', async () => {
     for (const name of DEFAULT_HEADERS.filter((name) => name !== 'Host')) {
-      await expect(headers.defaultRow(name).getByTestId('column-checkbox')).toBeChecked();
-      await expect(headers.defaultRow(name).getByTestId('column-checkbox')).toBeEnabled();
+      await expect(headers.defaultCheckbox(name)).toBeChecked();
+      await expect(headers.defaultCheckbox(name)).toBeEnabled();
     }
 
-    await expect(headers.defaultRow('Host').getByTestId('column-checkbox')).toBeChecked();
-    await expect(headers.defaultRow('Host').getByTestId('column-checkbox')).toBeDisabled();
+    await expect(headers.defaultCheckbox('Host')).toBeChecked();
+    await expect(headers.defaultCheckbox('Host')).toBeDisabled();
   });
 });
 
@@ -145,7 +158,7 @@ test('remembers an omitted default header while the request remains open', async
   await createRequest(page, 'request-1', 'default-headers-omit', { url: 'https://example.com' });
   await selectRequestPaneTab(page, 'Headers');
   const headers = await showInheritedHeaders(page);
-  const acceptCheckbox = headers.defaultRow('Accept').getByTestId('column-checkbox');
+  const acceptCheckbox = headers.defaultCheckbox('Accept');
 
   await test.step('Disable Accept', async () => {
     await acceptCheckbox.uncheck();
@@ -156,7 +169,7 @@ test('remembers an omitted default header while the request remains open', async
     await selectRequestPaneTab(page, 'Params');
     await selectRequestPaneTab(page, 'Headers');
 
-    await expect(headers.defaultRow('Accept').getByTestId('column-checkbox')).not.toBeChecked();
+    await expect(headers.defaultCheckbox('Accept')).not.toBeChecked();
   });
 });
 
@@ -271,7 +284,7 @@ test('omits Accept from the wire request when unchecked', async ({ page, createT
   const headers = await showInheritedHeaders(page);
 
   await test.step('Disable Accept and send', async () => {
-    await headers.defaultRow('Accept').getByTestId('column-checkbox').uncheck();
+    await headers.defaultCheckbox('Accept').uncheck();
     await sendRequest(page, 200);
   });
 
@@ -289,7 +302,7 @@ test('still sends Host even though it cannot be omitted', async ({ page, createT
   const headers = await showInheritedHeaders(page);
 
   await test.step('Confirm Host checkbox stays disabled', async () => {
-    await expect(headers.defaultRow('Host').getByTestId('column-checkbox')).toBeDisabled();
+    await expect(headers.defaultCheckbox('Host')).toBeDisabled();
   });
 
   await test.step('Send and confirm Host is present', async () => {
@@ -319,7 +332,6 @@ test('sends an explicit request header instead of the matching default', async (
 });
 
 test('TC-6200: Verify Headers tab hides Bruno default headers until Show Additional Headers is clicked', { tag: '@sanity' }, async ({ page, electronApp, collectionFixturePath }) => {
-  const collectionName = 'default-headers';
   const { headers } = buildCommonLocators(page).request;
   const expectDefaultRowsHidden = async () => {
     for (const name of DEFAULT_HEADERS) {
@@ -327,9 +339,7 @@ test('TC-6200: Verify Headers tab hides Bruno default headers until Show Additio
     }
   };
 
-  await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, collectionName));
-  await openRequest(page, collectionName, 'request-1');
-  await selectRequestPaneTab(page, 'Headers');
+  await openDefaultHeadersRequest(page, electronApp, collectionFixturePath, 'request-1');
 
   await test.step('Start with inherited headers hidden', async () => {
     await expect(headers.inheritedSectionRow()).toBeHidden();
@@ -395,19 +405,10 @@ test('TC-6200: Verify Headers tab hides Bruno default headers until Show Additio
 });
 
 test('TC-6201: Verify default headers list shows User-Agent, Accept, Accept-Encoding, Connection and Host with Host locked', { tag: '@sanity' }, async ({ page, electronApp, collectionFixturePath }) => {
-  const collectionName = 'default-headers';
-  const { headers } = buildCommonLocators(page).request;
   const omittableHeaders = DEFAULT_HEADERS.filter((name) => name !== 'Host');
 
-  await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, collectionName));
-  await openRequest(page, collectionName, 'request-1');
-  await selectRequestPaneTab(page, 'Headers');
-
-  await test.step('Show additional headers', async () => {
-    await expect(headers.toggleInherited()).toHaveText(`Show Additional Headers (${DEFAULT_HEADERS.length})`);
-    await headers.toggleInherited().click();
-    await expect(headers.inheritedSectionToggle()).toHaveAttribute('aria-expanded', 'true');
-  });
+  await openDefaultHeadersRequest(page, electronApp, collectionFixturePath, 'request-1');
+  const headers = await showInheritedHeaders(page);
 
   await test.step('List exactly the five default headers', async () => {
     await expect(headers.defaultRows()).toHaveCount(DEFAULT_HEADERS.length);
@@ -462,23 +463,16 @@ test('TC-6201: Verify default headers list shows User-Agent, Accept, Accept-Enco
 });
 
 test('TC-6202: Verify unchecked default headers are not included in the HTTP request, while Host is always sent', { tag: '@sanity' }, async ({ page, electronApp, collectionFixturePath }) => {
-  const collectionName = 'default-headers';
-  const { request: { headers }, timeline, timelineHeaders } = buildCommonLocators(page);
+  const { timeline, timelineHeaders } = buildCommonLocators(page);
   const readEchoedHeaders = () => readResponsePreviewJson(page);
 
-  await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, collectionName));
-  await openRequest(page, collectionName, 'echo-headers');
-  await selectRequestPaneTab(page, 'Headers');
-
-  await test.step('Show additional headers', async () => {
-    await expect(headers.toggleInherited()).toHaveText(`Show Additional Headers (${DEFAULT_HEADERS.length})`);
-    await headers.toggleInherited().click();
-    await expect(headers.inheritedSectionToggle()).toHaveAttribute('aria-expanded', 'true');
-  });
+  await openDefaultHeadersRequest(page, electronApp, collectionFixturePath, 'echo-headers');
+  const headers = await showInheritedHeaders(page);
 
   await test.step('Omit Accept and confirm it is absent from the echoed headers', async () => {
     await headers.defaultCheckbox('Accept').uncheck();
     await sendRequest(page, 200);
+    await expect.poll(readEchoedHeaders).not.toBeNull();
 
     const echoed = await readEchoedHeaders();
     expect(echoed).not.toHaveProperty('accept');
@@ -543,20 +537,12 @@ test('TC-6202: Verify unchecked default headers are not included in the HTTP req
 });
 
 test('TC-6203: Verify the headers sent in the HTTP request match exactly what the Headers tab shows', { tag: '@sanity' }, async ({ page, electronApp, collectionFixturePath }) => {
-  const collectionName = 'default-headers';
-  const { request: { headers }, timeline, timelineHeaders } = buildCommonLocators(page);
+  const { timeline, timelineHeaders } = buildCommonLocators(page);
   const readEchoedHeaders = () => readResponsePreviewJson(page);
   const enabledDefaults = ['User-Agent', 'Accept-Encoding', 'Connection', 'Host'];
 
-  await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, collectionName));
-  await openRequest(page, collectionName, 'echo-headers');
-  await selectRequestPaneTab(page, 'Headers');
-
-  await test.step('Show additional headers', async () => {
-    await expect(headers.toggleInherited()).toHaveText(`Show Additional Headers (${DEFAULT_HEADERS.length})`);
-    await headers.toggleInherited().click();
-    await expect(headers.inheritedSectionToggle()).toHaveAttribute('aria-expanded', 'true');
-  });
+  await openDefaultHeadersRequest(page, electronApp, collectionFixturePath, 'echo-headers');
+  const headers = await showInheritedHeaders(page);
 
   await test.step('Add request header X-Test and keep an empty add row', async () => {
     await fillRequestHeaderName(page, headers.addRow(), 'X-Test');
@@ -626,18 +612,13 @@ test('TC-6203: Verify the headers sent in the HTTP request match exactly what th
 });
 
 test('TC-6204: Verify Timeline shows only Host when all omittable default headers are unchecked', { tag: '@sanity' }, async ({ page, electronApp, collectionFixturePath }) => {
-  const collectionName = 'default-headers';
-  const { request: { headers }, timeline, timelineHeaders } = buildCommonLocators(page);
+  const { timeline, timelineHeaders } = buildCommonLocators(page);
   const omittableHeaders = DEFAULT_HEADERS.filter((name) => name !== 'Host');
 
-  await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, collectionName));
-  await openRequest(page, collectionName, 'echo-headers');
-  await selectRequestPaneTab(page, 'Headers');
+  await openDefaultHeadersRequest(page, electronApp, collectionFixturePath, 'echo-headers');
+  const headers = await showInheritedHeaders(page);
 
-  await test.step('Show additional headers', async () => {
-    await expect(headers.toggleInherited()).toHaveText(`Show Additional Headers (${DEFAULT_HEADERS.length})`);
-    await headers.toggleInherited().click();
-    await expect(headers.inheritedSectionToggle()).toHaveAttribute('aria-expanded', 'true');
+  await test.step('Start with every default header checked', async () => {
     await expect(headers.addRow()).toBeVisible();
     for (const name of DEFAULT_HEADERS) {
       await expect(headers.defaultCheckbox(name)).toBeChecked();
