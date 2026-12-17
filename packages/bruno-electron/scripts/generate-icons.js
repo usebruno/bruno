@@ -47,9 +47,9 @@ const SUPER_SAMPLE = 4; // mask antialiasing
 // The dog's longest side as a fraction of the squircle body. Apple's icon grid
 // leaves 100px of canvas outside the body, so the historical "82% of the
 // canvas" is not reachable without clipping the dog against the mask; this is
-// expressed against the body instead. 0.85 leaves visible breathing room in
-// the Dock at small sizes, where 0.90 read as edge-to-edge.
-const DEFAULT_DOG_FRACTION = 0.85;
+// expressed against the body instead. 0.80 leaves room to breathe at small
+// sizes without the dog crowding the mask edge.
+const DEFAULT_DOG_FRACTION = 0.80;
 
 // Horizontal nudge, in 1024-canvas px, applied on top of the geometric centre.
 // The bounding box is centred, but the dog's visual mass (tail and haunch) sits
