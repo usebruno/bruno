@@ -20,7 +20,7 @@ const loadedItem = {
 const storedItem = {
   pathname: '/collections/demo/req.bru',
   requestSent: { url: 'https://example.com/report' },
-  response: { headers: {}, data: null, dataBuffer: null, size: RESPONSE_SIZE, isBodyHeldBack: true, storedIn: 'runner', storedRequestUid: 'run-1' }
+  response: { headers: {}, data: null, dataBuffer: null, size: RESPONSE_SIZE, isBodyHeldBack: true, storedRequestUid: 'run-1' }
 };
 
 const renderWarning = (props) => render(

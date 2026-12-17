@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { runCommand, getPowerShellPath } = require('./run-command');
+const { runCommand, getPowerShellPath } = require('../../utils/run-command');
 
 const NETWORK_FILE_SYSTEMS = new Set([
   'nfs', 'nfs4', 'smbfs', 'smb3', 'cifs', 'afpfs', 'afp', 'webdav', 'davfs', 'davfs2',
