@@ -115,9 +115,13 @@ erDiagram
     INTEGER updated_at "NOT NULL"
   }
   recent_collections {
-    TEXT id PK
+    INTEGER id PK
+    TEXT path_normalized "NOT NULL"
     TEXT path "NOT NULL"
     TEXT name "NOT NULL"
+    INTEGER opened_at
+    INTEGER removed_at
+    INTEGER created_at "NOT NULL"
     INTEGER updated_at "NOT NULL"
   }
   request_logs {
@@ -407,14 +411,18 @@ erDiagram
 
 | Column | Type | Not null | Default | Key | Source |
 |---|---|---|---|---|---|
-| `id` | TEXT | yes |  | PK |  |
+| `id` | INTEGER |  |  | PK |  |
+| `path_normalized` | TEXT | yes |  |  |  |
 | `path` | TEXT | yes |  |  |  |
 | `name` | TEXT | yes |  |  |  |
+| `opened_at` | INTEGER |  |  |  |  |
+| `removed_at` | INTEGER |  |  |  |  |
+| `created_at` | INTEGER | yes |  |  |  |
 | `updated_at` | INTEGER | yes |  |  |  |
 
 **Indexes**
 
-- `idx_recent_collections_updated_at` on (`updated_at`)
+- `idx_recent_collections_opened_or_removed_at` on (`null`)
 
 ## `request_logs`
 
