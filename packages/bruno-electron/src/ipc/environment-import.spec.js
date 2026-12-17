@@ -34,6 +34,25 @@ vars:secret [
     ]);
   });
 
+  it('keeps all descriptions on a secret placeholder', async () => {
+    const environment = await parseBruEnvironment(null, `vars:secret [
+  @description("First")
+  @description("Second")
+  token
+]`);
+    expect(environment.variables).toMatchObject([
+      { name: 'token', value: '', secret: true, description: 'First\nSecond' }
+    ]);
+  });
+
+  it('rejects an annotated nameless source row', async () => {
+    await expect(parseBruEnvironment(null, `vars {
+  @custom
+  @description("note")
+  : value
+}`)).rejects.toThrow('named environment variable');
+  });
+
   it('rejects blank, non-text and oversized input before parsing', async () => {
     await expect(parseBruEnvironment(null, '  ')).rejects.toThrow('non-empty');
     await expect(parseBruEnvironment(null, {})).rejects.toThrow('non-empty');
