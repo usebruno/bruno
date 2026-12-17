@@ -16,7 +16,7 @@ import ResponseCopy from 'components/ResponsePane/ResponseCopy';
 
 const MESSAGE_FORMAT_OPTIONS = PREVIEW_FORMAT_OPTIONS.filter((option) => option.id !== 'javascript');
 
-const getMessageKey = (message) => message.seq ?? message.timestamp;
+const getMessageKey = (message) => `${message.timestamp}-${message.seq}`;
 
 const getMessageText = (message) => (typeof message === 'string' ? message : JSON.stringify(message));
 

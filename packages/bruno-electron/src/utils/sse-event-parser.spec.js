@@ -43,6 +43,17 @@ describe('createSseEventParser', () => {
     ]);
   });
 
+  it('returns a CR-terminated event without waiting for the next chunk', () => {
+    const parser = createSseEventParser();
+    expect(parser.parse(Buffer.from('data: a\r\r'))).toEqual([{ data: 'a' }]);
+  });
+
+  it('joins one long line sent across many chunks', () => {
+    const value = 'x'.repeat(1000);
+    const chunks = ['data: ', ...value.match(/.{1,10}/g), '\n\n'];
+    expect(parseAll(chunks)).toEqual([{ data: value }]);
+  });
+
   it('decodes a multi-byte character split across chunks', () => {
     const bytes = Buffer.from('data: é\n\n');
     const splitAt = bytes.indexOf(0xc3) + 1;

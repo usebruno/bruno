@@ -1,6 +1,6 @@
 import { test, expect, Page } from '../../playwright';
 
-export type StreamMessageFormat = 'json' | 'xml' | 'raw' | 'hex' | 'base64';
+export type StreamMessageFormat = 'json' | 'html' | 'xml' | 'raw' | 'hex' | 'base64';
 
 const streamMessageRow = (page: Page, pattern: RegExp | string) =>
   page.getByTestId('ws-message').filter({ has: page.getByTestId('ws-message-content').filter({ hasText: pattern }) }).first();
@@ -128,7 +128,7 @@ export const expandStreamMessage = async (page: Page, pattern: RegExp | string) 
   await test.step(`Expand stream message matching ${pattern}`, async () => {
     const { websocket } = buildLocators(page);
     await websocket.streamMessage.row(pattern).getByTestId('ws-message-content').click();
-    await expect(websocket.streamMessage.editor(pattern)).toBeVisible();
+    await websocket.streamMessage.editor(pattern).waitFor({ state: 'visible' });
   });
 };
 

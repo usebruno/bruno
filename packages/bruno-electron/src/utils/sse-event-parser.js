@@ -13,6 +13,7 @@ const createSseEventParser = () => {
   const decoder = new StringDecoder('utf8');
   let pendingText = '';
   let isFirstText = true;
+  let skipLeadingLineFeed = false;
   let dataLines = [];
 
   const takeEvent = () => {
@@ -42,21 +43,32 @@ const createSseEventParser = () => {
       isFirstText = false;
     }
 
-    // A trailing \r may be the first half of a \r\n split across chunks
-    const endsWithCarriageReturn = text.endsWith('\r');
-    const lines = (endsWithCarriageReturn ? text.slice(0, -1) : text).split(LINE_BREAK);
-    pendingText = lines.pop() + (endsWithCarriageReturn ? '\r' : '');
+    // A \r that ended the previous chunk may be the first half of a \r\n split across chunks
+    if (text) {
+      if (skipLeadingLineFeed && text.startsWith('\n')) text = text.slice(1);
+      skipLeadingLineFeed = text.endsWith('\r');
+    }
+
+    const lines = text.split(LINE_BREAK);
+    pendingText = lines.pop();
 
     const events = [];
     lines.forEach((line) => readLine(line, events));
     return events;
   };
 
-  const parse = (chunk) => readText(pendingText + decoder.write(chunk));
+  const parse = (chunk) => {
+    const text = decoder.write(chunk);
+    if (!/[\r\n]/.test(text)) {
+      pendingText += text;
+      return [];
+    }
+    return readText(pendingText + text);
+  };
 
   const end = () => {
     const events = readText(pendingText + decoder.end());
-    if (pendingText) readLine(pendingText.replace(/\r$/, ''), events);
+    if (pendingText) readLine(pendingText, events);
     pendingText = '';
 
     const lastEvent = takeEvent();
