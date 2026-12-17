@@ -94,7 +94,7 @@ const transformInsomniaRequestItem = (request, index, allRequests) => {
   });
 
   const encodeUrl = request.settings?.encodeUrl !== false && request.settingEncodeUrl !== false;
-  const query = buildQueryString(brunoRequestItem.request.params.filter((param) => param.enabled));
+  const query = buildQueryString(brunoRequestItem.request.params.filter((param) => param.enabled), { escapeDelimiters: true });
   if (query) {
     const url = brunoRequestItem.request.url;
     // Bruno encodes a literal hash as URL data when URL encoding is enabled.

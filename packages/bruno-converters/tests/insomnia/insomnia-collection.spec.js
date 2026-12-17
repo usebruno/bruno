@@ -2,6 +2,31 @@ import { describe, it, expect } from '@jest/globals';
 import insomniaToBruno from '../../src/insomnia/insomnia-to-bruno';
 
 describe('insomnia-collection', () => {
+  it.each([true, false])('preserves query boundaries and templates with URL encoding %s', (settingEncodeUrl) => {
+    const [request, ...resources] = insomniaCollection.resources;
+    const collection = insomniaToBruno({
+      ...insomniaCollection,
+      resources: [{
+        ...request,
+        url: 'http://localhost:8081/search?inline=1',
+        settingEncodeUrl,
+        parameters: [
+          { name: 'q', value: 'fish&chips' },
+          { name: 'meal', value: '{{ _.meal }}' },
+          { name: 'literal', value: '%26' }
+        ]
+      }, ...resources]
+    });
+
+    const imported = collection.items[0].items[0].request;
+    expect(imported.url).toBe('http://localhost:8081/search?inline=1&q=fish%26chips&meal={{meal}}&literal=%26');
+    expect(imported.params).toMatchObject([
+      { name: 'q', value: 'fish&chips' },
+      { name: 'meal', value: '{{meal}}' },
+      { name: 'literal', value: '%26' }
+    ]);
+  });
+
   it('should correctly import a valid Insomnia collection file', async () => {
     const brunoCollection = insomniaToBruno(insomniaCollection);
 

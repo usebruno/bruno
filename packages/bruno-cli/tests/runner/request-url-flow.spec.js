@@ -70,14 +70,32 @@ describe('structured query serialization on send', () => {
 
   it.each([true, false])('lets a URL bar template expand into several query fields with URL encoding %s', (encodeUrl) => {
     const request = {
-      url: 'http://localhost:8081/search?q={{a}}',
+      url: 'http://localhost:8081/search?inline=1&q={{a}}',
       headers: {},
       queryParams: [{ name: 'q', value: '{{a}}' }],
       settings: { encodeUrl }
     };
     interpolateVars(request, { a: '1&x=2' }, {}, {}, { forSend: true });
 
-    expect([...new URL(request.url).searchParams]).toEqual([['q', '1'], ['x', '2']]);
+    expect([...new URL(request.url).searchParams]).toEqual([['inline', '1'], ['q', '1'], ['x', '2']]);
+  });
+
+  it.each([true, false])('sends an escaped imported query from its raw rows with URL encoding %s', (encodeUrl) => {
+    const request = {
+      url: 'http://localhost:8081/search?inline=1&q=fish%26chips&meal={{meal}}&literal=%26',
+      headers: {},
+      queryParams: [
+        { name: 'q', value: 'fish&chips' },
+        { name: 'meal', value: '{{meal}}' },
+        { name: 'literal', value: '%26' }
+      ],
+      settings: { encodeUrl }
+    };
+    interpolateVars(request, { meal: 'tea&toast' }, {}, {}, { forSend: true });
+
+    expect([...new URL(request.url).searchParams]).toEqual([
+      ['inline', '1'], ['q', 'fish&chips'], ['meal', 'tea&toast'], ['literal', encodeUrl ? '%26' : '&']
+    ]);
   });
 });
 

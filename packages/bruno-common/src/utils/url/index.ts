@@ -67,6 +67,7 @@ interface QueryParam {
 
 interface BuildQueryStringOptions {
   encode?: boolean;
+  escapeDelimiters?: boolean;
 }
 
 interface ExtractQueryParamsOptions {
@@ -85,17 +86,21 @@ interface ExtractQueryParamsOptions {
 // value even if it's already encoded. Pre-encoded inputs intentionally double-encode
 // (e.g. `%23` → `%2523`) — useful for redirect URLs where the server expects to
 // receive the encoded form after one round of URL-decoding.
-function buildQueryString(paramsArray: QueryParam[], { encode = false }: BuildQueryStringOptions = {}): string {
+function buildQueryString(paramsArray: QueryParam[], { encode = false, escapeDelimiters = false }: BuildQueryStringOptions = {}): string {
+  // Displayed query strings keep templates and existing percent escapes intact.
+  const escapeDelimiter = (part: string) => part.startsWith('{{') ? part : encodeURIComponent(part);
   return paramsArray
     .filter(({ name }) => typeof name === 'string' && name.trim().length > 0)
     .map(({ name, value }) => {
-      const finalName = encode ? encodeURIComponent(name) : name;
+      const finalName = encode ? encodeURIComponent(name)
+        : escapeDelimiters ? name.replace(/\{\{[^}]+\}\}|[&#=]/g, escapeDelimiter) : name;
 
       if (value === undefined) {
         return finalName;
       }
 
-      const finalValue = encode ? encodeURIComponent(value) : value;
+      const finalValue = encode ? encodeURIComponent(value)
+        : escapeDelimiters ? String(value).replace(/\{\{[^}]+\}\}|[&#]/g, escapeDelimiter) : value;
       return `${finalName}=${finalValue}`;
     })
     .join('&');
@@ -239,6 +244,16 @@ function splitRequestQuery(url: string, params: QueryParam[], encode: boolean) {
 
   const fragmentStart = encode ? -1 : url.indexOf('#');
   const queryEnd = fragmentStart === -1 ? url.length : fragmentStart;
+  // The displayed URL can escape delimiters from the original rows. Recover
+  // those rows so send-time encoding applies to their original values.
+  const escapedQuery = buildQueryString(params, { escapeDelimiters: true });
+  const escapedStart = queryEnd - escapedQuery.length;
+  if (escapedQuery !== query && escapedStart > queryStart
+    && (escapedStart === queryStart + 1 || url[escapedStart - 1] === '&')
+    && url.slice(escapedStart, queryEnd) === escapedQuery) {
+    return { url: url.slice(0, escapedStart), fragment: url.slice(queryEnd), params };
+  }
+
   // A # inside a structured row is data even with encoding disabled.
   const start = encode ? url.length - query.length : url.lastIndexOf(query, queryEnd);
   const end = start + query.length;
@@ -254,7 +269,7 @@ function splitRequestQuery(url: string, params: QueryParam[], encode: boolean) {
   // what lets a template there expand into several query fields. Rows win only
   // when they carry a boundary the text cannot express, as an imported value
   // with a literal & does.
-  const urlRows = parseQueryParams(url.slice(queryStart + 1, queryEnd), { stripFragment: false });
+  const urlRows = parseQueryParams(url.slice(start, queryEnd), { stripFragment: false });
   const rowsMatchUrlText = urlRows.length === params.length
     && urlRows.every((row, index) => row.name === params[index].name && row.value === params[index].value);
   if (rowsMatchUrlText) {
