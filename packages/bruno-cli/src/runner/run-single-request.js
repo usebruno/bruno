@@ -291,6 +291,7 @@ const runSingleRequest = async function (
         }
 
         if (result?.skipRequest) {
+          // Preserve runner control on skip, as in bruno-electron/src/ipc/network/index.js.
           return {
             test: {
               filename: relativeItemPathname
@@ -316,6 +317,7 @@ const runSingleRequest = async function (
             testResults: [],
             preRequestTestResults: result?.results || [],
             postResponseTestResults: [],
+            nextRequestName,
             shouldStopRunnerExecution
           };
         }

@@ -153,7 +153,7 @@ describe('runSingleRequest: duration and size fields (issue #7352)', () => {
     expect(typeof result.response.size).toBe('number');
   });
 
-  it('should return "skipped" as the response status when a pre-request script skips the request', async () => {
+  it.each([undefined, 'Last', null])('preserves the skipped status and next request %p from a pre-request script', async (nextRequestName) => {
     prepareRequest.mockResolvedValue({
       method: 'GET',
       url: 'http://example.com/api/test',
@@ -162,13 +162,14 @@ describe('runSingleRequest: duration and size fields (issue #7352)', () => {
       script: { req: 'bru.runner.skipRequest();' }
     });
     ScriptRuntime.mockImplementation(() => ({
-      runRequestScript: jest.fn().mockResolvedValue({ skipRequest: true, results: [] })
+      runRequestScript: jest.fn().mockResolvedValue({ skipRequest: true, nextRequestName, results: [] })
     }));
 
     const result = await runSingleRequest(...baseArgs);
 
     expect(result.status).toBe('skipped');
     expect(result.skipped).toBe(true);
+    expect(result.nextRequestName).toBe(nextRequestName);
     expect(result.response.status).toBe('skipped');
     expect(result.response.statusText).toBe('request skipped via pre-request script');
   });
