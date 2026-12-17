@@ -1,5 +1,4 @@
 import styled from 'styled-components';
-import iconInputStyles from '../IconInputStyles';
 
 const StyledWrapper = styled.div`
   flex: 1;
@@ -24,19 +23,8 @@ const StyledWrapper = styled.div`
   }
 
   .collection-list-search {
-    ${iconInputStyles}
     flex: 1;
     min-width: 0;
-
-    > svg {
-      top: 0.5rem;
-    }
-
-    input {
-      height: 1.875rem;
-      padding-left: 1.75rem;
-      font-size: ${(props) => props.theme.font.size.sm};
-    }
   }
 
   .collection-list-search-clear {
@@ -88,28 +76,6 @@ const StyledWrapper = styled.div`
     &:hover::after,
     &:has(+ .collection-list-item:hover)::after {
       visibility: hidden;
-    }
-  }
-
-  .collection-list-open-line {
-    margin: 0;
-    padding: 0.625rem 0.5rem;
-    font-size: ${(props) => props.theme.font.size.sm};
-    color: ${(props) => props.theme.colors.text.muted};
-  }
-
-  .collection-list-open-toggle {
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 0.125rem;
-    cursor: pointer;
-
-    &:hover {
-      color: ${(props) => props.theme.text};
     }
   }
 

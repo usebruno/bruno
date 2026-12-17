@@ -57,7 +57,8 @@ jest.mock('@usebruno/requests', () => ({
   getOrCreateHttpsAgent: jest.fn(() => ({})),
   getOrCreateHttpAgent: jest.fn(() => ({})),
   measureResponseTime: jest.requireActual('@usebruno/requests').measureResponseTime,
-  resolveHttpVersion: jest.requireActual('@usebruno/requests').resolveHttpVersion
+  resolveHttpVersion: jest.requireActual('@usebruno/requests').resolveHttpVersion,
+  resolveRequestHttpVersion: jest.requireActual('@usebruno/requests').resolveRequestHttpVersion
 }));
 jest.mock('../../src/utils/oauth2', () => ({
   getOAuth2Token: jest.fn(),

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { VirtuosoMockContext } from 'react-virtuoso';
@@ -30,17 +30,17 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   openMultipleCollections: jest.fn()
 }));
 
-const LIST_RECENT_COLLECTIONS = 'datastore:recent_collections:list_recent_collections';
+const LIST_RECENT_COLLECTIONS = 'renderer:recent-collections:remove-deleted-and-list';
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const billing = { path: '/Users/me/work/billing', name: 'Billing', usedAt: Date.now() - 5 * MINUTE, lastEvent: 'closed' };
-const openOne = { path: '/Users/me/work/open', name: 'Open One', usedAt: Date.now() - 2 * HOUR, lastEvent: 'opened' };
-const orders = { path: '/Users/me/shop/orders', name: 'Orders', usedAt: Date.now() - 3 * DAY, lastEvent: 'opened' };
+const billing = { path: '/Users/me/work/billing', name: 'Billing', updatedAt: Date.now() - 5 * MINUTE };
+const openOne = { path: '/Users/me/work/open', name: 'Open One', updatedAt: Date.now() - 2 * HOUR };
+const orders = { path: '/Users/me/shop/orders', name: 'Orders', updatedAt: Date.now() - 3 * DAY };
 const recentCollections = [billing, openOne, orders];
 
-const openedInRedux = (uid, pathname, name) => ({ uid, pathname, name, importedAt: Date.now() - 10 * MINUTE, mountStatus: 'mounted', collapsed: false });
+const openedInRedux = (uid, pathname, name) => ({ uid, pathname, name, mountStatus: 'mounted', collapsed: false });
 const openCollectionInRedux = openedInRedux('collection-1', '/Users/me/work/open', 'Open One');
 const restoredCollectionInRedux = openedInRedux('collection-2', '/Users/me/work/restored', 'Restored');
 
@@ -81,7 +81,6 @@ const findRows = () => screen.findAllByTestId('recents-row');
 const rowNames = () => screen.queryAllByTestId('recents-row').map((row) => within(row).getByTestId('recents-row-name').textContent);
 const rowFor = (name) => screen.queryAllByTestId('recents-row').find((row) => within(row).getByTestId('recents-row-name').textContent === name);
 const checkboxFor = (name) => within(rowFor(name)).getByLabelText(`Select ${name}`);
-const toggleOpenCollections = () => fireEvent.click(screen.getByTestId('recents-open-toggle'));
 
 describe('RecentsPage', () => {
   beforeEach(() => {
@@ -99,41 +98,40 @@ describe('RecentsPage', () => {
     expect(callIpc).toHaveBeenCalledWith(LIST_RECENT_COLLECTIONS);
   });
 
-  it('lists every recent collection newest first, greying the ones already open', async () => {
+  it('lists every recent collection newest first, showing the ones already open like the others with an Open button', async () => {
     renderPage();
     await findRows();
 
     expect(rowNames()).toEqual(['Billing', 'Open One', 'Orders']);
-    expect(rowFor('Open One')).toHaveClass('is-open');
-    expect(rowFor('Billing')).not.toHaveClass('is-open');
-    expect(screen.queryByTestId('recents-open-line')).not.toBeInTheDocument();
+    expect(within(rowFor('Open One')).getByTestId('recents-row-open')).toHaveTextContent('Open');
+    expect(within(rowFor('Open One')).getByLabelText('Select Open One')).toBeInTheDocument();
   });
 
-  it('says whether each collection was last opened or closed, and when', async () => {
+  it('says when each collection was last opened or closed, without saying which', async () => {
     renderPage();
     await findRows();
 
-    expect(within(rowFor('Billing')).getByTestId('recents-row-meta')).toHaveTextContent('Closed 5m ago');
-    expect(within(rowFor('Open One')).getByTestId('recents-row-meta')).toHaveTextContent('Opened 2h ago');
-    expect(within(rowFor('Orders')).getByTestId('recents-row-meta')).toHaveTextContent('Opened 3d ago');
+    expect(within(rowFor('Billing')).getByTestId('recents-row-meta')).toHaveTextContent(/^5m ago$/);
+    expect(within(rowFor('Open One')).getByTestId('recents-row-meta')).toHaveTextContent(/^2h ago$/);
+    expect(within(rowFor('Orders')).getByTestId('recents-row-meta')).toHaveTextContent(/^3d ago$/);
   });
 
-  it('keeps the open collections Recents has no record of behind Show, dated from when they were opened', async () => {
+  it('leaves out the open collections Recents has no record of', async () => {
     renderPage({ open: [openCollectionInRedux, restoredCollectionInRedux] });
     await findRows();
 
     expect(rowNames()).toEqual(['Billing', 'Open One', 'Orders']);
-    const openLine = screen.getByTestId('recents-open-line');
-    expect(openLine).toHaveTextContent('1 collection already open in this workspace isn’t shown. Show');
+  });
 
-    toggleOpenCollections();
-    expect(rowNames()).toEqual(['Billing', 'Restored', 'Open One', 'Orders']);
-    expect(rowFor('Restored')).toHaveClass('is-open');
-    expect(within(rowFor('Restored')).getByTestId('recents-row-meta')).toHaveTextContent('Opened 10m ago');
-    expect(openLine).toHaveTextContent('Showing collections already open in this workspace. Hide');
+  it('lists a collection closed in another workspace but open in this one in its recorded place, with the time it was closed and an Open button', async () => {
+    const closedInOtherWorkspace = { path: '/Users/me/work/restored', name: 'Restored', updatedAt: Date.now() - MINUTE };
+    recentsReturn(Promise.resolve([closedInOtherWorkspace, ...recentCollections]));
+    renderPage({ open: [openCollectionInRedux, restoredCollectionInRedux] });
+    await findRows();
 
-    toggleOpenCollections();
-    expect(rowNames()).toEqual(['Billing', 'Open One', 'Orders']);
+    expect(rowNames()).toEqual(['Restored', 'Billing', 'Open One', 'Orders']);
+    expect(within(rowFor('Restored')).getByTestId('recents-row-meta')).toHaveTextContent(/^1m ago$/);
+    expect(within(rowFor('Restored')).getByTestId('recents-row-open')).toHaveTextContent('Open');
   });
 
   it('puts focus in the search box once the list appears', async () => {
@@ -166,36 +164,22 @@ describe('RecentsPage', () => {
     expect(openMultipleCollections).toHaveBeenCalledWith(['/Users/me/shop/orders'], { silent: true, dontSendDisplayErrors: true, recordRecent: true });
   });
 
-  it('switches to a collection that is already open instead of opening it again', async () => {
+  it('shows the settings of a collection that is already open from its Open button instead of opening it again', async () => {
     const { store, dispatchedActions } = renderPage();
     await findRows();
 
-    fireEvent.click(within(rowFor('Open One')).getByTestId('recents-row-switch'));
+    fireEvent.click(within(rowFor('Open One')).getByRole('button', { name: 'Open Open One' }));
 
     expect(openMultipleCollections).not.toHaveBeenCalled();
-    expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' }));
+    await waitFor(() => expect(dispatchedActions).toContainEqual(addTab({ uid: 'collection-1', collectionUid: 'collection-1', type: 'collection-settings' })));
     expect(modalState(store).isOpen).toBe(false);
   });
 
-  it('lists a recent collection that is already open, with the unrecorded open ones behind Show', async () => {
-    recentsReturn(Promise.resolve([openOne]));
-    renderPage({ open: [openCollectionInRedux, restoredCollectionInRedux] });
-    await findRows();
-
-    expect(screen.queryByTestId('recents-empty')).not.toBeInTheDocument();
-    expect(rowNames()).toEqual(['Open One']);
-    expect(rowFor('Open One')).toHaveClass('is-open');
-    expect(screen.getByTestId('recents-open-line')).toHaveTextContent('1 collection already open in this workspace isn’t shown. Show');
-
-    toggleOpenCollections();
-    expect(rowNames()).toEqual(['Restored', 'Open One']);
-  });
-
-  it('shows the empty page when Recents has no record yet, even with collections open in the workspace', async () => {
+  it('shows an empty Recents when it has no record yet, even with collections open in the workspace', async () => {
     recentsReturn(Promise.resolve([]));
-    renderPage();
+    renderPage({ open: [openCollectionInRedux, restoredCollectionInRedux] });
 
-    expect(await screen.findByTestId('recents-empty')).toHaveTextContent('No Recent collections here..');
+    expect(await screen.findByTestId('recents-empty')).toBeInTheDocument();
     expect(rowNames()).toEqual([]);
   });
 
@@ -238,7 +222,7 @@ describe('RecentsPage', () => {
   });
 
   it('says why Recents is not available and lists the collections after trying again', async () => {
-    recentsReturn(Promise.reject(new Error('Error invoking remote method \'datastore:recent_collections:list_recent_collections\': Error: disk failure')));
+    recentsReturn(Promise.reject(new Error('Error invoking remote method \'renderer:recent-collections:remove-deleted-and-list\': Error: disk failure')));
     renderPage({ open: [] });
 
     const failure = await screen.findByTestId('recents-error');

@@ -2,17 +2,19 @@ export const up = (): string => {
   return `
     CREATE TABLE request_exchanges (
       request_uid TEXT PRIMARY KEY,
-      status INTEGER,
-      duration INTEGER,
-      size INTEGER,
+      request_method TEXT,
+      request_url TEXT,
+      response_status INTEGER,
+      response_status_text TEXT,
+      response_size INTEGER,
+      round_trip_ms INTEGER,
+      tests TEXT,
+      assertions TEXT,
       request_file_id INTEGER REFERENCES files(id),
       response_file_id INTEGER REFERENCES files(id),
-      body_file_id INTEGER REFERENCES files(id),
-      status_text TEXT,
-      method TEXT,
-      url TEXT,
-      tests TEXT,
-      assertions TEXT
+      response_body_file_id INTEGER REFERENCES files(id),
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
     );
 
     CREATE TABLE single_request_entries (
@@ -20,9 +22,10 @@ export const up = (): string => {
       workspace_uid TEXT NOT NULL,
       collection_uid TEXT NOT NULL,
       item_uid TEXT,
-      created_at INTEGER NOT NULL,
       in_timeline INTEGER NOT NULL DEFAULT 0,
-      in_network INTEGER NOT NULL DEFAULT 0
+      in_network INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
     );
 
     CREATE INDEX single_request_entries_timeline_idx

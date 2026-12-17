@@ -9,8 +9,9 @@ class RequestExchanges {
   open(requestUid, request) {
     return getStatements().execute('insert_request_exchange', {
       request_uid: requestUid,
-      method: request.method ?? null,
-      url: request.url ?? null
+      request_method: request.method ?? null,
+      request_url: request.url ?? null,
+      created_at: Date.now()
     }).changes > 0;
   }
 
@@ -23,12 +24,12 @@ class RequestExchanges {
       if (response) {
         const fileIds = await requestResponseFiles.write({ response, disableParsingResponseJson });
         return this.#updateFiles(requestUid, fileIds, {
-          status: response.status ?? null,
-          status_text: response.statusText ?? (response.error ? 'Error' : null),
-          duration: response.duration ?? null,
-          size: response.size ?? null,
+          response_status: response.status ?? null,
+          response_status_text: response.statusText ?? (response.error ? 'Error' : null),
+          round_trip_ms: response.duration ?? null,
+          response_size: response.size ?? null,
           response_file_id: fileIds.responseFileId,
-          body_file_id: fileIds.bodyFileId
+          response_body_file_id: fileIds.bodyFileId
         });
       }
       return this.#update(requestUid, tests ? { tests: safeStringifyJSON(tests) } : { assertions: safeStringifyJSON(assertions) });
@@ -65,7 +66,7 @@ class RequestExchanges {
 
   // Columns left out stay as they are: update_request_exchange keeps a column its leg doesn't set.
   #update(requestUid, columns) {
-    return getStatements().execute('update_request_exchange', { request_uid: requestUid, ...columns }).changes > 0;
+    return getStatements().execute('update_request_exchange', { request_uid: requestUid, ...columns, updated_at: Date.now() }).changes > 0;
   }
 
   // An exchange swept while its files were being written keeps none of them.
