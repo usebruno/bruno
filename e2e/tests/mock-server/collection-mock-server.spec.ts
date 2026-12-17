@@ -256,7 +256,7 @@ test.describe.serial('Mock Server', () => {
     expect(body).toContain('New User');
   });
 
-  test('TC-5997: S hould show all requests in request log after Bruno sends', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+  test('TC-5997: Should show all requests in request log after Bruno sends', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
     const ms = buildMockServerLocators(page);
     await openMockServerTab(page, COLLECTION_NAME);
     await ms.tabLog().click();
