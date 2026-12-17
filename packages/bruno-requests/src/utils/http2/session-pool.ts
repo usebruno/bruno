@@ -52,6 +52,11 @@ const DEFAULT_SESSION_IDLE_MS = 30_000;
 // maxHeadersCount), so a response that works over HTTP/1.1 also works over HTTP/2.
 const MAX_HEADER_LIST_PAIRS = 2000;
 
+// Increase the default HTTP/2 receive windows (64 KB) to improve download performance.
+// Keep the connection window below Node's default session memory limit (10 MB).
+export const STREAM_WINDOW_SIZE = 4 * 1024 * 1024; // Per request
+export const CONNECTION_WINDOW_SIZE = 8 * 1024 * 1024; // Shared across all requests in a session
+
 /**
  * A secureContext contains TLS credentials that can't be used directly
  * in a cache key. Assign each context a unique ID to prevent sessions
@@ -277,7 +282,19 @@ export function acquireSession(params: AcquireSessionParams): AcquireResult {
     message: `Opening HTTP/2 session to ${url.host}${url.protocol === 'http:' ? ' (prior knowledge, no ALPN)' : ''}`
   });
 
-  const session = http2.connect(origin, { ...options, maxHeaderListPairs: MAX_HEADER_LIST_PAIRS });
+  const session = http2.connect(origin, {
+    ...options,
+    maxHeaderListPairs: MAX_HEADER_LIST_PAIRS,
+    settings: { initialWindowSize: STREAM_WINDOW_SIZE }
+  });
+  // The connection window can only be raised once the session is up.
+  session.once('connect', () => {
+    try {
+      session.setLocalWindowSize(CONNECTION_WINDOW_SIZE);
+    } catch {
+      // The session closed in the meantime; nothing to raise.
+    }
+  });
   const entry = new SessionEntry(sessionKey, origin, session, idleMs, (removed) => {
     // GOAWAY retires the session, and close triggers this again.
     // Only remove this session if it hasn't been replaced by a newer one.

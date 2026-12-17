@@ -15,6 +15,8 @@ import { uuid } from 'utils/common';
 import { useTheme } from 'providers/Theme';
 import AppWebviewPane from 'components/AppWebviewPane';
 import EmptyAppState from 'components/EmptyAppState';
+import useRequestLogSummary from 'hooks/useRequestLogSummary';
+import { withStoredResults } from 'utils/request-logs';
 import StyledWrapper from './StyledWrapper';
 import { buildVariables } from './buildVariables';
 import {
@@ -170,8 +172,10 @@ const AppView = ({ item, collection, code }) => {
   );
   const variables = useMemo(() => buildVariables(collection, item), [collection, item]);
   const response = useMemo(() => (item.response ? projectResponse(item.response) : null), [item.response]);
-  const assertionResults = useMemo(() => item.assertionResults || [], [item.assertionResults]);
-  const testResults = useMemo(() => item.testResults || [], [item.testResults]);
+  const storedSummary = useRequestLogSummary(item.response ? item.requestUid : null);
+  const storedResults = withStoredResults(item, storedSummary);
+  const assertionResults = useMemo(() => storedResults.assertionResults || [], [storedResults.assertionResults]);
+  const testResults = useMemo(() => storedResults.testResults || [], [storedResults.testResults]);
 
   // pushToGuest is produced by useAppWebview, which itself needs handleGuestMessage —
   // routing through a ref lets the callbacks call the *latest* pushToGuest without

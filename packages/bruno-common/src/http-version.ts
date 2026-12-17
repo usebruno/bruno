@@ -1,7 +1,9 @@
+// The values match the OpenCollection schema: written to collection files, bruno.json and the app
+// preferences, and passed to the CLI's --http-version. Quote "1.1" and "2" in YAML so they stay strings.
 export const HttpVersionMode = {
   Auto: 'auto',
-  Http1: 'http1',
-  Http2: 'http2'
+  Http1: '1.1',
+  Http2: '2'
 } as const;
 export type HttpVersionMode = (typeof HttpVersionMode)[keyof typeof HttpVersionMode];
 
@@ -22,3 +24,8 @@ export const isHttpVersionMode = (value: unknown): value is HttpVersionMode =>
 
 export const isHttpVersionSetting = (value: unknown): value is HttpVersionSetting =>
   typeof value === 'string' && (HTTP_VERSION_SETTINGS as string[]).includes(value);
+
+export const normalizeHttpVersion = (value: unknown): HttpVersionMode | undefined => {
+  const text = typeof value === 'number' ? String(value) : value;
+  return isHttpVersionMode(text) ? text : undefined;
+};
