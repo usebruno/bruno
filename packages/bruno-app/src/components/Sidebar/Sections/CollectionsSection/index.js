@@ -27,7 +27,7 @@ import filter from 'lodash/filter';
 
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
-import IconFolderDown from 'components/Icons/IconFolderDown';
+import IconFolderOpen from 'components/Icons/IconFolderOpen';
 import ToolHint from 'components/ToolHint';
 import RemoveCollections from 'components/Sidebar/Collections/Collection/RemoveCollections/index';
 import CreateCollection from 'components/Sidebar/CreateCollection';
@@ -278,7 +278,7 @@ const CollectionsSection = () => {
           aria-label="Open or Import collection"
           data-testid="collections-header-open"
         >
-          <IconFolderDown size={14} strokeWidth={1.5} aria-hidden="true" />
+          <IconFolderOpen size={14} strokeWidth={1.5} aria-hidden="true" />
         </ActionIcon>
       </ToolHint>
 

@@ -12,6 +12,7 @@ import {
 import { initBruCollection, restoreDocumentsPath, stubDocumentsPath, waitForReadyPage } from '../../../utils';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, pressOpenCollectionShortcut } from '../../../pages/open-collection-modal/shell';
 import { buildImportPageLocators } from '../../../pages/open-collection-modal/import-page';
+import { buildChooseFolderLocators } from '../../../pages/open-collection-modal/choose-folder';
 import {
   buildMyComputerLocators,
   forgetMyComputerBannerDismissal,
@@ -135,7 +136,7 @@ test.describe('My computer', () => {
 
     await showMyComputer(page);
 
-    await test.step('Make the folder picker pick nothing, as if it was cancelled', async () => {
+    await test.step('Stub the folder picker so opening it would be recorded', async () => {
       await mockBrowseFiles(electronApp, []);
     });
 
@@ -144,13 +145,18 @@ test.describe('My computer', () => {
       await myComputer.noMatchChooseFolderButton().click();
     });
 
-    await test.step('Verify the folder picker opened', async () => {
-      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
-    });
-
     await test.step('Verify the modal shows Choose folder', async () => {
       await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
       await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
+    });
+
+    await test.step('Verify the folder picker did not open', async () => {
+      expect(await wasBrowseFilesMockUsed(electronApp)).toBe(false);
+    });
+
+    await test.step('Verify choose folders on the Choose folder page opens the picker', async () => {
+      await buildChooseFolderLocators(page).chooseLink().click();
+      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
     });
   });
 
@@ -480,7 +486,7 @@ test.describe('My computer without collections', () => {
 
     await showMyComputer(page);
 
-    await test.step('Make the folder picker pick nothing, as if it was cancelled', async () => {
+    await test.step('Stub the folder picker so opening it would be recorded', async () => {
       await mockBrowseFiles(electronApp, []);
     });
 
@@ -488,13 +494,18 @@ test.describe('My computer without collections', () => {
       await myComputer.openFolderButton().click();
     });
 
-    await test.step('Verify the folder picker opened', async () => {
-      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
-    });
-
     await test.step('Verify the modal shows Choose folder', async () => {
       await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
       await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
+    });
+
+    await test.step('Verify the folder picker did not open', async () => {
+      expect(await wasBrowseFilesMockUsed(electronApp)).toBe(false);
+    });
+
+    await test.step('Verify choose folders on the Choose folder page opens the picker', async () => {
+      await buildChooseFolderLocators(page).chooseLink().click();
+      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
     });
   });
 

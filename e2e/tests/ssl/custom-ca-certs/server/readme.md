@@ -29,6 +29,8 @@ This will:
 - `certs/ca-key.pem` - CA private key
 - `certs/localhost-cert.pem` - Server certificate for localhost
 - `certs/localhost-key.pem` - Server private key
+- `certs/self-signed-cert.pem` - Self-signed certificate for localhost, not trusted by any CA
+- `certs/self-signed-key.pem` - Self-signed certificate private key
 
 **Windows-Specific Files (automatically generated on Windows):**
 - `certs/ca-cert.der` - CA certificate in DER format (for Windows certificate store)
@@ -56,6 +58,7 @@ node index.js
 The server will:
 - Load certificates from the `certs/` directory
 - Start an HTTPS server on `https://localhost:8090`
+- Start a second HTTPS server on `https://localhost:8092` with the self-signed certificate, which clients reject unless SSL verification is off
 - Serve a simple "helloworld" response
 - Handle graceful shutdown on SIGINT/SIGTERM
 
