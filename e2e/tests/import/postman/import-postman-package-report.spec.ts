@@ -10,8 +10,7 @@ import {
 } from '../../../pages';
 import {
   buildPostmanPackageReportLocators,
-  closePackageReport,
-  skipPackageInstall
+  closePackageReport
 } from '../../../pages/collection/postman-package-report';
 
 const fixture = (name: string) => path.resolve(__dirname, 'fixtures', name);
@@ -39,7 +38,7 @@ test.describe('Import Postman Collection - script package report', () => {
     });
 
     await test.step('Skip the install; the collection is imported', async () => {
-      await skipPackageInstall(page);
+      await closePackageReport(page, 'skip');
       await expect(sidebar.collection('Postman Packages External')).toBeVisible();
     });
   });
@@ -62,7 +61,7 @@ test.describe('Import Postman Collection - script package report', () => {
     });
 
     await test.step('Close the dialog; the collection is imported', async () => {
-      await closePackageReport(page);
+      await closePackageReport(page, 'confirm');
       await expect(sidebar.collection('Postman Packages Developer Mode')).toBeVisible();
     });
   });
@@ -94,7 +93,7 @@ test.describe('Import Postman Collection - script package report', () => {
     });
 
     await test.step('Close the Developer Mode dialog raised for lodash', async () => {
-      await closePackageReport(page);
+      await closePackageReport(page, 'confirm');
     });
 
     await test.step('Open the imported request', async () => {

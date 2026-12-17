@@ -8,7 +8,6 @@ export const buildPostmanPackageReportLocators = (page: Page) => {
   return {
     modal,
     title: () => modal().getByTestId('modal-title'),
-    needsInstallSection,
     needsInstallPackages: () => needsInstallSection().getByRole('listitem'),
     installCommand: () => modal().getByTestId('postman-package-report-install-command'),
     devModeSection,
@@ -19,14 +18,8 @@ export const buildPostmanPackageReportLocators = (page: Page) => {
   };
 };
 
-export const skipPackageInstall = async (page: Page) => {
+export const closePackageReport = async (page: Page, button: 'skip' | 'confirm') => {
   const report = buildPostmanPackageReportLocators(page);
-  await report.skipButton().click();
-  await report.modal().waitFor({ state: 'hidden' });
-};
-
-export const closePackageReport = async (page: Page) => {
-  const report = buildPostmanPackageReportLocators(page);
-  await report.confirmButton().click();
+  await (button === 'skip' ? report.skipButton() : report.confirmButton()).click();
   await report.modal().waitFor({ state: 'hidden' });
 };
