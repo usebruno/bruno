@@ -7,7 +7,7 @@ import Help from './index';
 
 // Minimal theme with the tokens ui/Tooltip reads.
 const theme = {
-  font: { size: { xs: '0.6875rem' } },
+  font: { size: { xs: '0.6875rem', sm: '0.75rem' } },
   border: { radius: { sm: '4px', base: '6px' }, border1: '#e5e5e5' },
   infoTip: { bg: '#ffffff', border: '#e5e5e5', subtext: '#666666', boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)' },
   colors: { text: { muted: '#838383', subtext2: '#666666' } },

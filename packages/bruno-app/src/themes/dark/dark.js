@@ -495,7 +495,7 @@ const darkTheme = {
   },
   infoTip: {
     bg: palette.background.SURFACE0,
-    border: palette.border.BORDER2,
+    border: palette.border.BORDER1,
     subtext: palette.text.SUBTEXT0,
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
