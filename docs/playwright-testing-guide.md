@@ -226,8 +226,8 @@ The report records the app it tested (`app`, `appVersion`, `appPath`) in its met
 
 How it works:
 
-- `e2e/playwright/setup.ts` fetches the build once per run through `e2e/playwright/builds.ts`, which downloads the portable build for the current OS and CPU (Windows `.zip`, macOS `.zip`, Linux `.AppImage`), checks it against the sha256 GitHub lists for the file, and unpacks it into `bruno-e2e/builds` in the OS temp folder (`BRUNO_APP_CACHE_DIR` overrides it).
-- Builds are cached by that sha256, so a build is reused while its content is unchanged and fetched again when a release file is replaced under the same tag. Each fetch keeps the two most recently used builds per source (each release repository, and local files) and removes the rest, along with any build unused for seven days.
+- `e2e/playwright/setup.ts` gets the build once per run through `e2e/playwright/builds.ts`, which downloads the portable build for the current OS and CPU and unpacks it into `bruno-e2e-builds` in the OS temp folder.
+- Later runs reuse that copy. Builds no run has used for three days are deleted.
 - The fixtures launch it with `--user-data-dir` pointing at the test's temp folder, because a packaged build ignores `ELECTRON_USER_DATA_PATH`. The app only reads its unpacked files, so a cached build starts the same as a fresh one.
 - The dev server is skipped; the `bruno-tests` server still starts, since specs send their requests to it.
 - `GITHUB_TOKEN` (or `GH_TOKEN`), when set, raises GitHub's API rate limit and allows private releases.
