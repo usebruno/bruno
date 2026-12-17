@@ -15,6 +15,9 @@
  *    there is no white fringe, then scaled and centred.
  *  - The dog is scaled so its longest side is DOG_BODY_FRACTION of the icon
  *    body, then composited on white inside an Apple-style squircle mask.
+ *  - The dog is nudged DOG_X_OFFSET px right of the geometric centre, because
+ *    the artwork's visual mass sits left of its bounding box: a purely
+ *    geometric centre reads as left-shifted in the Dock.
  *  - Outside the squircle the alpha is 0, i.e. transparent corners.
  *
  * Geometry was measured from the macOS system app icons (Calculator, Notes,
@@ -23,7 +26,7 @@
  * and SQUIRCLE_EXP=4.9.
  *
  * Usage:
- *   node scripts/generate-icons.js [--dog-fraction=0.90] [--dry-run]
+ *   node scripts/generate-icons.js [--dog-fraction=0.85] [--dog-x-offset=24] [--dry-run]
  */
 
 const fs = require('fs');
@@ -44,8 +47,15 @@ const SUPER_SAMPLE = 4; // mask antialiasing
 // The dog's longest side as a fraction of the squircle body. Apple's icon grid
 // leaves 100px of canvas outside the body, so the historical "82% of the
 // canvas" is not reachable without clipping the dog against the mask; this is
-// expressed against the body instead.
-const DEFAULT_DOG_FRACTION = 0.90;
+// expressed against the body instead. 0.80 leaves room to breathe at small
+// sizes without the dog crowding the mask edge.
+const DEFAULT_DOG_FRACTION = 0.80;
+
+// Horizontal nudge, in 1024-canvas px, applied on top of the geometric centre.
+// The bounding box is centred, but the dog's visual mass (tail and haunch) sits
+// left of that box, so the geometric centre reads as shifted left. +24px
+// restores the optical balance without breaking the mask margins.
+const DEFAULT_DOG_X_OFFSET = 24;
 
 const PNG_SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024];
 
@@ -637,7 +647,7 @@ function writeIcns(pngBySize, dest) {
 // -------------------------------------------------------------------- main
 
 /** Build the 1024 RGBA master from the raw RGB artwork. */
-function buildMaster(source, dogFraction, bgTol = 60) {
+function buildMaster(source, dogFraction, dogXOffset = DEFAULT_DOG_X_OFFSET, bgTol = 60) {
   const keyed = keyWhite(source, bgTol);
   const box = alphaBounds(keyed);
   const targetLong = Math.round(BODY * dogFraction);
@@ -648,7 +658,7 @@ function buildMaster(source, dogFraction, bgTol = 60) {
 
   const dogLayer = new Uint8Array(MASTER * MASTER * 4);
   const placed = alphaBounds(scaled);
-  const offX = Math.round((MASTER - placed.w) / 2) - placed.x0;
+  const offX = Math.round((MASTER - placed.w) / 2) - placed.x0 + dogXOffset;
   const offY = Math.round((MASTER - placed.h) / 2) - placed.y0;
   for (let y = 0; y < scaled.height; y++) {
     const dy = y + offY;
@@ -681,17 +691,22 @@ function main() {
   const DOG_FRACTION = fracArg ? Number(fracArg.split('=')[1]) : DEFAULT_DOG_FRACTION;
   if (!(DOG_FRACTION > 0.1 && DOG_FRACTION < 1.0)) throw new Error('bad --dog-fraction');
 
+  const offsetArg = args.find((a) => a.startsWith('--dog-x-offset='));
+  const DOG_X_OFFSET = offsetArg ? Number(offsetArg.split('=')[1]) : DEFAULT_DOG_X_OFFSET;
+  if (!Number.isFinite(DOG_X_OFFSET) || Math.abs(DOG_X_OFFSET) > 200) throw new Error('bad --dog-x-offset');
+
   const source = decodePng(SOURCE_PNG);
   if (source.width !== MASTER || source.height !== MASTER) {
     throw new Error(`source must be ${MASTER}x${MASTER}, got ${source.width}x${source.height}`);
   }
 
-  const { master, info } = buildMaster(source, DOG_FRACTION);
+  const { master, info } = buildMaster(source, DOG_FRACTION, DOG_X_OFFSET);
   const b = info.sourceBBox;
   console.log(`source dog bbox: ${b.w}x${b.h} at ${b.x0},${b.y0}`);
   console.log(
     `dog placed: ${info.placed.w}x${info.placed.h} at ${info.placed.x},${info.placed.y} `
-    + `(${DOG_FRACTION} of ${BODY}px body, margin ${(BODY - DOG_FRACTION * BODY) / 2 | 0}px inside body)`
+    + `(${DOG_FRACTION} of ${BODY}px body, x offset ${DOG_X_OFFSET > 0 ? '+' : ''}${DOG_X_OFFSET}px, `
+    + `margin ${(BODY - DOG_FRACTION * BODY) / 2 | 0}px inside body)`
   );
 
   if (dryRun) {
