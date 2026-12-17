@@ -106,7 +106,15 @@ const replacePlaceholders = (str: string, resolve: (match: string, name: string)
   let token;
 
   while ((token = delimiters.exec(str))) {
-    text += str.slice(cursor, token.index);
+    const literal = str.slice(cursor, token.index);
+    text += literal;
+    // A lone closing brace ends the malformed group. Later placeholders
+    // are independent and must survive even if another closing pair follows.
+    if (stack.length && literal.includes('}')) {
+      while (stack.length) {
+        text = stack.pop()!.prefix + '{{' + text;
+      }
+    }
     cursor = delimiters.lastIndex;
     if (token[0] === '{{') {
       stack.push({ start: token.index, prefix: text });

@@ -220,6 +220,11 @@ describe('interpolate - recursive', () => {
     expect(interpolate('{{region_dev}} {{outer_{{region_{{env}}}}}}', variables)).toBe('eu url');
   });
 
+  it('resolves independent placeholders after a stray closing brace', () => {
+    const input = '{{bad} {{id}} }} {{server_{{env}}}}';
+    expect(interpolate(input, { id: 42, env: 'dev' })).toBe('{{bad} 42 }} {{server_{{env}}}}');
+  });
+
   it('preserves unmatched delimiters without swallowing later placeholders', () => {
     const variables = { 'env': 'dev', 'server_dev': 'url', 'id': 42, 'foo}bar': 'invalid' };
     const input = '}} {{foo}bar}} {{server_{{env}}}} {{unclosed {{env}}/users/{{id}}';
