@@ -25,6 +25,21 @@ const runFlow = (url, { pathParams = [], envVars = {} } = {}) => {
 };
 
 describe('structured query serialization on send', () => {
+  it.each([true, false])('uses the query from a scripted URL replacement with URL encoding %s', (encodeUrl) => {
+    const request = {
+      url: 'http://localhost:8081/search?q=fish&chips=yes',
+      headers: {},
+      queryParams: [{ name: 'q', value: 'fish&chips=yes' }],
+      settings: { encodeUrl }
+    };
+    new BrunoRequest(request).setUrl('http://localhost:8081/menu?q=fish&chips=yes');
+    interpolateVars(request, {}, {}, {}, { forSend: true });
+
+    const url = new URL(request.url);
+    expect(url.pathname).toBe('/menu');
+    expect([...url.searchParams]).toEqual([['q', 'fish'], ['chips', 'yes']]);
+  });
+
   it.each([true, false])('preserves query row boundaries with URL encoding %s', (encodeUrl) => {
     const request = {
       url: 'http://localhost:8081/search/:id?q=inline&q=fish&chips&q={{meal}}&literal=%26&raw=25%'
