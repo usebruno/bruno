@@ -264,6 +264,6 @@ test('the default gitignore allows .env.example while keeping other dotenv files
     const files = execFileSync('git', ['ls-files', '--others', '--exclude-per-directory=.gitignore'], { cwd, encoding: 'utf8' });
     expect(files.trim().split(/\r?\n/)).toEqual(['.env.example', '.gitignore']);
   } finally {
-    fs.rmSync(cwd, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
 });
