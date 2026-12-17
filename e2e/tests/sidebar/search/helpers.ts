@@ -11,25 +11,6 @@ export const CACHE_MODES = [
   { label: 'file cache on', enabled: true, tag: 'on' }
 ];
 
-type LaunchFixtures = {
-  launchElectronApp: (options: { userDataPath: string }) => Promise<ElectronApplication>;
-  createTmpDir: (tag?: string) => Promise<string>;
-};
-
-export const launchWithUnmountedCollections = async (
-  { launchElectronApp, createTmpDir }: LaunchFixtures,
-  tag: string,
-  cacheMode: (typeof CACHE_MODES)[number],
-  collections: string[]
-) => {
-  const userDataPath = await createTmpDir(`${tag}-userdata-${cacheMode.tag}`);
-  writePreferences(userDataPath, collections, cacheMode.enabled);
-  const app = await launchElectronApp({ userDataPath });
-  const page = await waitForReadyPage(app);
-  await clearSearchIndex(page);
-  return { app, page };
-};
-
 /**
  * Each pressure collection holds 7000 generated requests. With the file cache off, the v1 mount
  * dispatches one redux action per file, and in dev builds Redux Toolkit's serializable-state check
@@ -53,6 +34,25 @@ export const writePreferences = (
       cache: { file: { enabled: fileCacheEnabled } }
     }
   }));
+};
+
+type LaunchFixtures = {
+  launchElectronApp: (options: { userDataPath: string }) => Promise<ElectronApplication>;
+  createTmpDir: (tag?: string) => Promise<string>;
+};
+
+export const launchWithUnmountedCollections = async (
+  { launchElectronApp, createTmpDir }: LaunchFixtures,
+  tag: string,
+  cacheMode: (typeof CACHE_MODES)[number],
+  collections: string[]
+) => {
+  const userDataPath = await createTmpDir(`${tag}-userdata-${cacheMode.tag}`);
+  writePreferences(userDataPath, collections, cacheMode.enabled);
+  const app = await launchElectronApp({ userDataPath });
+  const page = await waitForReadyPage(app);
+  await clearSearchIndex(page);
+  return { app, page };
 };
 
 const REQUESTS_PER_FOLDER = 25;

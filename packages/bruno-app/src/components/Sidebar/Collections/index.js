@@ -89,7 +89,7 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     [sidebarEntries, itemsByRoot]
   );
 
-  const searchCollections = useMemo(
+  const searchResultCollections = useMemo(
     () => debouncedSearchText
       ? renderedSidebarEntries.filter((entry) => entry.kind === 'loaded').map((entry) => entry.collection)
       : null,
@@ -122,8 +122,8 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
 
   // Multi-select drag context, computed once for the whole list and threaded to rows via SidebarRow.
   const selectionInfo = useMemo(
-    () => (selectedSidebarUids.length > 1 ? getSelectionInfo({ collections: searchCollections || collections, selectedUids: selectedSidebarUids }) : null),
-    [collections, searchCollections, selectedSidebarUids]
+    () => (selectedSidebarUids.length > 1 ? getSelectionInfo({ collections: searchResultCollections || collections, selectedUids: selectedSidebarUids }) : null),
+    [collections, searchResultCollections, selectedSidebarUids]
   );
 
   // A collection can't be dragged together with folders/requests/apps from inside it.
@@ -228,7 +228,7 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
         />
       </div>
       <CollectionItemDragPreview />
-      <BulkActionsMenu menuProps={menuProps} searchCollections={searchCollections} />
+      <BulkActionsMenu menuProps={menuProps} searchResultCollections={searchResultCollections} />
     </StyledWrapper>
   );
 };

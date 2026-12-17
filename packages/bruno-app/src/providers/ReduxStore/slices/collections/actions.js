@@ -2888,7 +2888,7 @@ export const selectEnvironment = (environmentUid, collectionUid) => (dispatch, g
   });
 };
 
-export const selectSidebarRange = ({ uid, searchText, visibleUids: renderedUids }) => (dispatch, getState) => {
+export const selectSidebarRange = ({ uid, searchText, renderedUids }) => (dispatch, getState) => {
   const state = getState();
   const { collections, collectionSortOrder, lastClickedSidebarUid } = state.collections;
   const { workspaces, activeWorkspaceUid } = state.workspaces;
@@ -3740,9 +3740,9 @@ export const mountCollection
       });
     };
 
-let latestMountedActionId = 0;
+let latestMountActionId = 0;
 
-const waitForMountedEvent = (collectionUid) => {
+const waitForCollectionMounted = (collectionUid) => {
   const { ipcRenderer } = window;
   let unsubscribe = () => {};
   const mounted = new Promise((resolve, reject) => {
@@ -3759,17 +3759,17 @@ const waitForMountedEvent = (collectionUid) => {
   return { mounted, unsubscribe };
 };
 
-export const ensureMountedAsync = (collectionUids, action, mountOptions = {}) => (dispatch, getState) => {
-  const actionId = ++latestMountedActionId;
+export const runWithMountedCollections = (collectionUids, action, mountOptions = {}) => (dispatch, getState) => {
+  const actionId = ++latestMountActionId;
   const getCollection = (collectionUid) => findCollectionByUid(getState().collections.collections, collectionUid);
-  const isReady = (collection) => collection?.mountStatus === 'mounted' && !collection.isLoading;
+  const isCollectionReady = (collection) => collection?.mountStatus === 'mounted' && !collection.isLoading;
 
   const mountAndWait = (collectionUid) => {
     const collection = getCollection(collectionUid);
     if (!collection) return Promise.reject(new Error('Collection not found'));
-    if (isReady(collection)) return Promise.resolve();
+    if (isCollectionReady(collection)) return Promise.resolve();
 
-    const { mounted, unsubscribe } = waitForMountedEvent(collectionUid);
+    const { mounted, unsubscribe } = waitForCollectionMounted(collectionUid);
     if (collection.mountStatus !== 'unmounted') return mounted;
 
     const mounting = dispatch(mountCollection({
@@ -3785,7 +3785,7 @@ export const ensureMountedAsync = (collectionUids, action, mountOptions = {}) =>
   };
 
   const collections = collectionUids.map(getCollection);
-  if (collections.every(isReady)) {
+  if (collections.every(isCollectionReady)) {
     action(collections);
     return Promise.resolve();
   }
@@ -3794,18 +3794,18 @@ export const ensureMountedAsync = (collectionUids, action, mountOptions = {}) =>
     .then(() => true)
     .catch((error) => {
       console.error('Failed to mount collection', error);
-      if (actionId === latestMountedActionId) toast.error('Failed to mount collection');
+      if (actionId === latestMountActionId) toast.error('Failed to mount collection');
       return false;
     })
-    .then((isMounted) => {
-      if (isMounted && actionId === latestMountedActionId) action(collectionUids.map(getCollection));
+    .then((allMounted) => {
+      if (allMounted && actionId === latestMountActionId) action(collectionUids.map(getCollection));
     });
 };
 
-export const dropItemsAfterMount = ({ collectionUid, targetPathname, draggedItems, dropType, canDrop }) => (dispatch) => {
+export const dropItemsWithMountedCollections = ({ collectionUid, targetPathname, draggedItems, dropType, canDrop }) => (dispatch) => {
   const collectionUids = [...new Set([collectionUid, ...draggedItems.map((item) => item.sourceCollectionUid)])];
 
-  return dispatch(ensureMountedAsync(collectionUids, (collections) => {
+  return dispatch(runWithMountedCollections(collectionUids, (collections) => {
     const findMountedItem = (uid, pathname) => {
       const collection = collections.find((c) => c.uid === uid);
       if (!collection) return null;

@@ -26,7 +26,7 @@ import {
 } from '@tabler/icons';
 import OpenAPISyncIcon from 'components/Icons/OpenAPISync';
 import { toggleCollection, collapseFullCollection, clearSidebarSelection } from 'providers/ReduxStore/slices/collections';
-import { mountCollection, moveCollectionAndPersist, handleMultipleCollectionItemsDrop, pasteItem, showInFolder, saveCollectionSecurityConfig, ensureMountedAsync, dropItemsAfterMount } from 'providers/ReduxStore/slices/collections/actions';
+import { mountCollection, moveCollectionAndPersist, handleMultipleCollectionItemsDrop, pasteItem, showInFolder, saveCollectionSecurityConfig, runWithMountedCollections, dropItemsWithMountedCollections } from 'providers/ReduxStore/slices/collections/actions';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { addTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
 import { setFocusedSidebarPath } from 'providers/ReduxStore/slices/app';
@@ -317,7 +317,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
     drop: async (draggedItem, monitor) => {
       const itemType = monitor.getItemType();
       if (isCollectionItem(itemType) && hasSearchText) {
-        dispatch(dropItemsAfterMount({
+        dispatch(dropItemsWithMountedCollections({
           collectionUid: collection.uid,
           targetPathname: collection.pathname,
           draggedItems: getSortedDraggedItems({
@@ -569,11 +569,11 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
     }
   ];
 
-  const actionsWithoutMount = ['collapse', 'show-in-folder'];
+  const menuItemIdsWithoutMount = ['collapse', 'show-in-folder'];
   const menuItems = hasSearchText
     ? allMenuItems.map((menuItem) => {
-        if (!menuItem.onClick || actionsWithoutMount.includes(menuItem.id)) return menuItem;
-        return { ...menuItem, onClick: () => dispatch(ensureMountedAsync([collection.uid], () => menuItem.onClick())) };
+        if (!menuItem.onClick || menuItemIdsWithoutMount.includes(menuItem.id)) return menuItem;
+        return { ...menuItem, onClick: () => dispatch(runWithMountedCollections([collection.uid], () => menuItem.onClick())) };
       })
     : allMenuItems;
 

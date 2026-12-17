@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons';
 import { useSelector, useDispatch, useStore } from 'react-redux';
 import { addTab, focusTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
-import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName, ensureMountedAsync, dropItemsAfterMount } from 'providers/ReduxStore/slices/collections/actions';
+import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName, runWithMountedCollections, dropItemsWithMountedCollections } from 'providers/ReduxStore/slices/collections/actions';
 import { sanitizeName } from 'utils/common/regex';
 import { formatIpcError } from 'utils/common/error';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
@@ -260,7 +260,7 @@ const CollectionItemRow = ({
       });
 
       if (hasSearchText) {
-        dispatch(dropItemsAfterMount({
+        dispatch(dropItemsWithMountedCollections({
           collectionUid,
           targetPathname: item.pathname,
           draggedItems,
@@ -620,12 +620,12 @@ const CollectionItemRow = ({
 
     if (!hasSearchText) return items;
 
-    const actionsWithoutMount = ['show-in-folder', 'info'];
+    const menuItemIdsWithoutMount = ['show-in-folder', 'info'];
     return items.map((menuItem) => {
-      if (!menuItem.onClick || actionsWithoutMount.includes(menuItem.id)) return menuItem;
+      if (!menuItem.onClick || menuItemIdsWithoutMount.includes(menuItem.id)) return menuItem;
       return {
         ...menuItem,
-        onClick: () => dispatch(ensureMountedAsync([collectionUid], ([collection]) => {
+        onClick: () => dispatch(runWithMountedCollections([collectionUid], ([collection]) => {
           const mountedItem = findItemInCollectionByPathname(collection, item.pathname);
           if (mountedItem) menuItem.onClick(mountedItem);
         }, { skipTabRestore: true }))

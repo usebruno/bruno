@@ -32,8 +32,8 @@ const useSidebarSelectionClick = ({ uid, searchText }) => {
     if (event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
-      const visibleUids = searchText?.trim() ? getRenderedSidebarUids() : undefined;
-      dispatch(selectSidebarRange({ uid, searchText, visibleUids }));
+      const renderedUids = searchText?.trim() ? getRenderedSidebarUids() : undefined;
+      dispatch(selectSidebarRange({ uid, searchText, renderedUids }));
       return true;
     }
 
