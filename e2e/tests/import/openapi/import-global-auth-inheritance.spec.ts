@@ -1,4 +1,5 @@
 import { test, expect, Page } from '../../../playwright';
+import * as fs from 'fs';
 import * as path from 'path';
 import {
   buildCommonLocators,
@@ -126,8 +127,9 @@ test.describe('Import OpenAPI global auth', () => {
     const locators = buildCommonLocators(page);
     const collectionName = 'Global Bearer API';
     const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-bearer.yml');
+    const importDir = await createTmpDir('global-bearer-import-on');
 
-    await importCollection(page, globalBearerOpenApiFile, await createTmpDir('global-bearer-import-on'), {
+    await importCollection(page, globalBearerOpenApiFile, importDir, {
       expectedCollectionName: collectionName,
       authPlacement: 'collection',
       checkForSpecUpdates: false
@@ -136,6 +138,11 @@ test.describe('Import OpenAPI global auth', () => {
     await verifyCollectionOwnAuth(page, locators, collectionName, BEARER_AUTH);
     await verifyFolderOwnAuth(page, locators, collectionName, BEARER_AUTH, 'Pets');
     await verifyRequestOwnAuth(page, locators, collectionName, BEARER_AUTH, 'Pets', 'List pets', true);
+
+    await test.step('opencollection.yml has no authPlacement line', async () => {
+      const yml = fs.readFileSync(path.join(importDir, collectionName, 'opencollection.yml'), 'utf8');
+      expect(yml).not.toMatch(/authPlacement/);
+    });
   });
 
   test('TC-8577: Verify the folder and requests inherit the collection API Key when Inherit authentication from collection folder is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
