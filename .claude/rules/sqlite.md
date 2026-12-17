@@ -78,7 +78,8 @@ export const down = (): string => {
 ```
 
 Migrations run at open time, in sequence order, each in its own transaction, and are recorded in a
-`_migrations` table with a sha256 of both `up` and `down`.
+`_migrations` table with a sha256 of both `up` and `down`. They run with `PRAGMA secure_delete` on, so
+whatever a migration or rollback drops is overwritten rather than left in free pages.
 
 - **A merged migration is immutable.** Editing one changes its hash; the next open throws
   `does not match the migration already applied`, and `createDatabase` responds by **deleting the
@@ -135,11 +136,19 @@ INSERT INTO users (name, email) VALUES (@name, @email);
 ## Main process
 
 `packages/bruno-electron/src/services/sqlite/index.js` owns the single database instance:
-`openDatabase()` calls `createDatabase` on `bruno.db` and starts a background `files.collect()`; the
-service exposes `getStatements()`, `getFiles()` (the SDK's file store — see the package README),
-`transaction(callback)`, `reclaimDiskSpace()` and `shutdown()`. It never hands out the `DB` itself,
-and it knows nothing about IPC. `index.js`'s ready block opens it (`sqliteService.openDatabase()`),
-and `before-quit` reclaims disk space and shuts it down.
+`openDatabase()` calls `createDatabase` on `bruno.db`. The service exposes `getStatements()`,
+`getFiles()` (the SDK's file store — see the package README), `transaction(callback)`,
+`withSecureDelete(callback)` (runs `callback` with `PRAGMA secure_delete` on, so deleted rows and
+files are overwritten), `collectOrphanedFiles()` (removes, under secure delete, the files no row
+references), `reclaimDiskSpace()` and `shutdown()`. It never hands out the `DB` itself, and it knows
+nothing about IPC. `index.js`'s ready block opens it (`sqliteService.openDatabase()`), collects
+orphaned files, and resets the session's request logs (`requestLogs.resetSession()`); `before-quit`
+reclaims disk space and shuts it down.
+
+Feature code goes through a domain service rather than calling statements from IPC handlers or
+`ipc/network` directly. `services/request-logs` is the one for stored requests: it opens a log with
+its view entries in one transaction, stores the request, response and results by `request_uid`, and
+deletes a log and its files only once no view lists it.
 
 ```js
 const { getStatements, transaction } = require('../../services/sqlite');
@@ -176,17 +185,19 @@ tight loop.
 
 Only statements the renderer actually needs are exposed, each with its own hand-written
 `ipcMain.handle` in `packages/bruno-electron/src/ipc/sqlite.js`. `registerSqliteIpc()` is called in
-`index.js` right after `openDatabase()`; each handler calls the service's `getStatements()` per
-invocation, so a call after shutdown hits the stub, not a closed database.
+`index.js` right after `openDatabase()`. Each handler reaches the database per invocation — through
+`getStatements()`, or through a domain service such as `requestLogs` that calls it — so a call after
+shutdown hits the stub, not a closed database.
 
 The channel name follows a fixed convention: **`datastore:<statement_file>:<statement_name>`**, where
 `<statement_file>` is the `.sql` file's name without the extension, written exactly as the file is
 named. Channel names are written by hand, not generated.
 
 ```js
-ipcMain.handle('datastore:runner_responses:get_runner_response', (_event, params) => {
-  const request_uid = requireUid(params?.request_uid, 'request_uid');
-  return getStatements().execute('get_runner_response', { request_uid });
+ipcMain.handle('datastore:timeline_entries:list_timeline_entries', (_event, params) => {
+  const collectionUid = requireUid(params?.collection_uid, 'collection_uid');
+  const itemUid = requireUid(params?.item_uid, 'item_uid');
+  return requestLogs.timeline.list({ collectionUid, itemUid, ...requirePage(params) });
 });
 ```
 
@@ -194,12 +205,20 @@ ipcMain.handle('datastore:runner_responses:get_runner_response', (_event, params
   straight through to `execute`.
 - The file store has no channels of its own. File ids are sequential and unscoped, so a channel
   that takes one would expose every stored blob; the renderer reaches files only through a
-  domain handler that resolves them from a scoped key (e.g. `get_runner_response` by
+  domain handler that resolves them from a scoped key (e.g. `get_request_log` by
   `request_uid`). File writes stay main-process only — the renderer never chooses what gets
   stored.
 - In the renderer, wrap each channel in a named hook or helper under `src/hooks/useX/index.js`
   (or the relevant util) and call `window.ipcRenderer.invoke(channel, params)` there; no component
   invokes a `datastore:*` channel directly.
+- List channels are paged and the handler caps the page (`MAX_PAGE_LENGTH` in `ipc/sqlite.js`). The
+  renderer's paged hooks take the page length from their caller, which passes
+  `REQUEST_LOGS_PAGE_LENGTH` from `utils/request-logs`; keep the two in step.
+- After storing, main calls `notifyIfStored(mainWindow, stored, { requestUid })`, which sends
+  `main:request-logs-changed` naming the request log that changed; a timeline or network clear sends
+  it with no payload. The runner clear sends nothing, because the runner pane empties its own rows.
+  Live renderer reads re-run on it — a hook that shows one log or patches rows reads only the log
+  the notification names, and re-reads in full when it names nothing.
 
 ## Commands
 

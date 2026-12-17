@@ -102,7 +102,7 @@ describe('fallback through the retry interceptor', () => {
     });
     addHttp2RetryInterceptor(instance);
 
-    await expect(instance({ url: 'https://iis', __brunoHttp2: { mode: 'http2', serverToken: 'key-iis' } }))
+    await expect(instance({ url: 'https://iis', __brunoHttp2: { mode: '2', serverToken: 'key-iis' } }))
       .rejects.toMatchObject({ code: 'ERR_HTTP2_HTTP_1_1_REQUIRED', message: 'The server requires HTTP/1.1 for this request (HTTP_1_1_REQUIRED). Use Auto or HTTP/1.1.' });
     expect(calls).toBe(1);
     expect(isHttp1Required('key-iis')).toBe(false);
