@@ -62,18 +62,21 @@ describe('postman-collection', () => {
         uid: 'mockeduuidvalue123456',
         name: '',
         value: '',
+        description: '',
         enabled: true
       },
       {
         uid: 'mockeduuidvalue123456',
         name: '',
         value: '',
+        description: '',
         enabled: true
       },
       {
         uid: 'mockeduuidvalue123456',
         name: '',
         value: '',
+        description: '',
         enabled: true
       }
     ]);
@@ -312,20 +315,67 @@ describe('postman-collection', () => {
         uid: 'mockeduuidvalue123456',
         name: 'enabledVar',
         value: 'value1',
+        description: '',
         enabled: true
       },
       {
         uid: 'mockeduuidvalue123456',
         name: 'disabledVar',
         value: 'value2',
+        description: '',
         enabled: false
       },
       {
         uid: 'mockeduuidvalue123456',
         name: 'explicitlyEnabledVar',
         value: 'value3',
+        description: '',
         enabled: true
       }
+    ]);
+  });
+
+  it('should import collection variable descriptions given as a string or a v2 { content, type } object', async () => {
+    const collectionWithDescribedVars = {
+      info: {
+        name: 'collection with described vars',
+        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+      },
+      variable: [
+        { key: 'baseUrl', value: 'https://example.com', description: 'API host' },
+        { key: 'token', value: 'abc123', description: { content: 'Auth token', type: 'text/plain' } }
+      ],
+      item: []
+    };
+
+    const { collection: brunoCollection } = await postmanToBruno(collectionWithDescribedVars);
+
+    expect(brunoCollection.root.request.vars.req).toMatchObject([
+      { name: 'baseUrl', description: 'API host' },
+      { name: 'token', description: 'Auth token' }
+    ]);
+  });
+
+  it('should import an empty description when a collection variable has none', async () => {
+    const collectionWithUndescribedVars = {
+      info: {
+        name: 'collection with undescribed vars',
+        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+      },
+      variable: [
+        { key: 'missing', value: '1' },
+        { key: 'blank', value: '2', description: '' },
+        { key: 'emptyObject', value: '3', description: { content: '', type: 'text/plain' } }
+      ],
+      item: []
+    };
+
+    const { collection: brunoCollection } = await postmanToBruno(collectionWithUndescribedVars);
+
+    expect(brunoCollection.root.request.vars.req).toMatchObject([
+      { name: 'missing', description: '' },
+      { name: 'blank', description: '' },
+      { name: 'emptyObject', description: '' }
     ]);
   });
 

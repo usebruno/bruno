@@ -1,4 +1,5 @@
 import type { AxiosInstance } from 'axios';
+import { fallBackToHttp1 } from './http1-required';
 
 const NGHTTP2_REFUSED_STREAM = 7;
 
@@ -31,6 +32,9 @@ export const addHttp2RetryInterceptor = (instance: AxiosInstance, maxRetries = 1
     if (!config) {
       return Promise.reject(error);
     }
+
+    const fallback = fallBackToHttp1(instance, error, isReplayableBody(config.data));
+    if (fallback) return fallback;
 
     const retryCount = config.__http2RetryCount ?? 0;
 
