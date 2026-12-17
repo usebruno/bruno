@@ -3732,6 +3732,17 @@ export const invalidateInFlightCollectionMount = (uid) => {
 // Monotonic request ID for openCollectionSettingsTab — each new call
 // supersedes any earlier pending call.
 let latestSettingsRequestId = 0;
+const latestPendingSettingsByCollection = new Map();
+const pendingPinnedSettingsRequests = new Set();
+
+export const pinPendingCollectionSettingsTab = (collectionUid) => {
+  const requestId = latestPendingSettingsByCollection.get(collectionUid);
+  if (!requestId || requestId !== latestSettingsRequestId) {
+    return false;
+  }
+  pendingPinnedSettingsRequests.add(requestId);
+  return true;
+};
 
 export const hasInFlightCollectionMountOrTabHydration = (collectionUid) => {
   return Boolean(
@@ -3776,11 +3787,13 @@ export const openCollectionSettingsTab = (collectionUid) => (dispatch, getState)
   };
 
   const dispatchSettingsTab = () => {
+    const isPinned = pendingPinnedSettingsRequests.delete(requestId);
     if (!isRequestCurrent()) return;
     dispatch(addTab({
       uid: collectionUid,
       collectionUid,
-      type: 'collection-settings'
+      type: 'collection-settings',
+      ...(isPinned ? { preview: false } : {})
     }));
   };
 
@@ -3789,7 +3802,15 @@ export const openCollectionSettingsTab = (collectionUid) => (dispatch, getState)
     return Promise.resolve();
   }
 
-  return waitForCollectionMountAndTabs(collectionUid).then(dispatchSettingsTab);
+  latestPendingSettingsByCollection.set(collectionUid, requestId);
+  return waitForCollectionMountAndTabs(collectionUid)
+    .then(dispatchSettingsTab)
+    .finally(() => {
+      if (latestPendingSettingsByCollection.get(collectionUid) === requestId) {
+        latestPendingSettingsByCollection.delete(collectionUid);
+      }
+      pendingPinnedSettingsRequests.delete(requestId);
+    });
 };
 
 export const mountCollection
