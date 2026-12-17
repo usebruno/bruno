@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const { parseMockServer, stringifyMockServer } = require('@usebruno/filestore');
 const { generateUidBasedOnHash, getMockResponseRouteKey, sanitizeName, validateName } = require('@usebruno/common').utils;
+const { MOCK_SERVER_DELAY_MAX_MS } = require('@usebruno/common');
 
 const DEFAULT_MOCK_SERVER_PORT = 4000;
 const DEFAULT_MOCK_SERVER_NAME = 'Mock Server';
@@ -183,7 +184,7 @@ const toInstance = (entry, workspaceUid = null) => {
     collectionUid: source?.type === 'collection' ? generateUidBasedOnHash(source.path) : null,
     collectionPathname: source?.type === 'collection' ? source.path : null,
     specPath: source?.type === 'spec' ? source.path : null,
-    globalDelay: Number(data.delay) || 0,
+    globalDelay: Math.min(Number(data.delay) || 0, MOCK_SERVER_DELAY_MAX_MS),
     workspaceUid,
     pathname
   };

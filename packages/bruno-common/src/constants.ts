@@ -22,3 +22,6 @@ export const GRPC_METHOD_TYPES = {
   SERVER_STREAMING: 'server-streaming',
   BIDI_STREAMING: 'bidi-streaming'
 } as const;
+
+export const MOCK_SERVER_DELAY_MAX_MS = 20000;
+export const MOCK_SERVER_TRY_TIMEOUT_MS = 30000;

@@ -1,4 +1,5 @@
 import get from 'lodash/get';
+import { MOCK_SERVER_DELAY_MAX_MS } from '@usebruno/common';
 import { normalizePath } from 'utils/common/path';
 import { normalizeMockTabType } from 'utils/mock-server/mock-tab-type';
 import { addTab, closeTabs, updateTabMeta } from 'providers/ReduxStore/slices/tabs';
@@ -14,9 +15,6 @@ import {
 export const DEFAULT_MOCK_SERVER_PORT = 4000;
 export const MOCK_SERVER_PORT_MIN = 1;
 export const MOCK_SERVER_PORT_MAX = 65535;
-// Kept well under the 30s timeout of a Try request in @usebruno/mock-server,
-// so a delayed response can still be tried from the app.
-export const MOCK_SERVER_DELAY_MAX_MS = 20000;
 
 export const MOCK_SERVER_DELAY_HINT = `Whole number of milliseconds, 0 to ${MOCK_SERVER_DELAY_MAX_MS}.`;
 
@@ -25,6 +23,10 @@ export const getMockServerDelayError = (delay) => {
 
   if (!value.length) {
     return '';
+  }
+
+  if (Number(value) < 0) {
+    return 'Delay cannot be negative';
   }
 
   if (!/^\d+$/.test(value)) {
@@ -452,8 +454,6 @@ export const getMockServerNameError = (name) => {
 
   return '';
 };
-
-export const toMockServerDelayInputValue = (value) => String(value ?? '').replace(/\D/g, '');
 
 export const blockMockServerDelayKeys = (event) => {
   if (['e', 'E', '+', '-', '.', ','].includes(event.key)) {

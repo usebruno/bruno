@@ -3,6 +3,7 @@ import { useDispatch, useSelector, shallowEqual } from 'react-redux';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
+import { MOCK_SERVER_DELAY_MAX_MS } from '@usebruno/common';
 import { IconCaretDown, IconTrash } from '@tabler/icons';
 import Portal from 'components/Portal';
 import Modal from 'components/Modal';
@@ -34,11 +35,9 @@ import {
   saveMockServerInstance,
   suggestAvailableMockServerPort,
   updateMockServerTabName,
-  toMockServerDelayInputValue,
   blockMockServerDelayKeys,
   getMockServerDelayError,
-  MOCK_SERVER_DELAY_HINT,
-  MOCK_SERVER_DELAY_MAX_MS
+  MOCK_SERVER_DELAY_HINT
 } from 'utils/mock-server/mock-server-instances';
 import SpecSourceField from './SpecSourceField';
 
@@ -444,6 +443,9 @@ const CreateMockServerModal = ({
   const handleConfirm = async () => {
     const errors = await formik.validateForm();
     if (Object.keys(errors).length > 0) {
+      if (errors.port || errors.globalDelay) {
+        setShowAdvancedPort(true);
+      }
       formik.setTouched(Object.keys(errors).reduce((touched, key) => ({
         ...touched,
         [key]: true
@@ -690,7 +692,7 @@ const CreateMockServerModal = ({
                     max={MOCK_SERVER_DELAY_MAX_MS}
                     step={100}
                     value={formik.values.globalDelay}
-                    onChange={(event) => formik.setFieldValue('globalDelay', toMockServerDelayInputValue(event.target.value))}
+                    onChange={(event) => formik.setFieldValue('globalDelay', event.target.value)}
                     onKeyDown={blockMockServerDelayKeys}
                     onBlur={formik.handleBlur}
                     aria-invalid={Boolean(formik.touched.globalDelay && formik.errors.globalDelay)}
