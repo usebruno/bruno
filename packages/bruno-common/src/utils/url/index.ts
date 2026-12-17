@@ -249,6 +249,18 @@ function splitRequestQuery(url: string, params: QueryParam[], encode: boolean) {
     return { url, fragment: '', params: [] };
   }
 
+  // A URL bar whose text already parses to these same rows holds no structure
+  // the text lost, so the URL keeps driving it: interpolating the whole URL is
+  // what lets a template there expand into several query fields. Rows win only
+  // when they carry a boundary the text cannot express, as an imported value
+  // with a literal & does.
+  const urlRows = parseQueryParams(url.slice(queryStart + 1, queryEnd), { stripFragment: false });
+  const rowsMatchUrlText = urlRows.length === params.length
+    && urlRows.every((row, index) => row.name === params[index].name && row.value === params[index].value);
+  if (rowsMatchUrlText) {
+    return { url, fragment: '', params: [] };
+  }
+
   return { url: url.slice(0, start), fragment: url.slice(end), params };
 }
 

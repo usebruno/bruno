@@ -67,6 +67,18 @@ describe('structured query serialization on send', () => {
       ['raw', '25%']
     ]);
   });
+
+  it.each([true, false])('lets a URL bar template expand into several query fields with URL encoding %s', (encodeUrl) => {
+    const request = {
+      url: 'http://localhost:8081/search?q={{a}}',
+      headers: {},
+      queryParams: [{ name: 'q', value: '{{a}}' }],
+      settings: { encodeUrl }
+    };
+    interpolateVars(request, { a: '1&x=2' }, {}, {}, { forSend: true });
+
+    expect([...new URL(request.url).searchParams]).toEqual([['q', '1'], ['x', '2']]);
+  });
 });
 
 describe('request url as seen by pre-request and post-response scripts', () => {
