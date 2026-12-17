@@ -41,7 +41,7 @@ const splitAddressAsText = (url) => {
 // Turn a Bruno path into an OpenAPI path template: {{name}} placeholders and :name segments become {name}
 const toTemplatePath = (path, knownPathParamNames) => {
   const masked = maskPlaceholders(path);
-  const segmentParamNames = [];
+  const segmentParamNames = new Set();
   let templatePath = '';
   let copiedUpTo = 0;
   for (const match of masked.matchAll(/(^|\/):([^/]+)/g)) {
@@ -50,7 +50,7 @@ const toTemplatePath = (path, knownPathParamNames) => {
     if (name.includes('{{')) continue;
     const names = splitPathParamNames(':' + name, knownPathParamNames.has(name));
     templatePath += path.slice(copiedUpTo, nameStart - 1) + names.map((part) => `{${part}}`).join('.');
-    segmentParamNames.push(...names);
+    names.forEach((part) => segmentParamNames.add(part));
     copiedUpTo = nameStart + name.length;
   }
   templatePath += path.slice(copiedUpTo);
@@ -303,7 +303,7 @@ export const exportApiSpec = ({ variables, items, name, environments }) => {
             required: true
           })),
         // Bruno :name path params that aren't in the params array
-        ...segmentParamNames
+        ...Array.from(segmentParamNames)
           .filter((name) => !knownPathParamNames.has(name))
           .map((name) => ({
             name,

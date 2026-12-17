@@ -362,9 +362,10 @@ const resolvePathParamSegment = (
   encode = false
 ): string => {
   const fullName = segment.slice(1);
-  const exact = params.find((param) => param.name === fullName);
+  const findEnabled = (name: string) => params.find((param) => param.name === name && param.enabled !== false);
+  const exact = findEnabled(fullName) || params.find((param) => param.name === fullName);
   return splitPathParamNames(segment, !!exact).map((name) => {
-    const param = exact || params.find((candidate) => candidate.name === name);
+    const param = exact || findEnabled(name);
     if (!hasResolvablePathParamValue(param)) return ':' + name;
     const value = String(param.value);
     return encode ? encodeURIComponent(value) : value;

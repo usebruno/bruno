@@ -13,6 +13,16 @@ const JSON_CONTENT_TYPES = [
 ];
 
 describe('interpolate-vars: interpolateVars', () => {
+  it.each([[true, 'A%2FB'], [false, 'A/B']])('respects URL encoding (%s) for dotted values', (encodeUrl, expected) => {
+    const request = {
+      method: 'GET',
+      url: 'https://example.com/:query.:ext',
+      settings: { encodeUrl },
+      pathParams: [{ name: 'query', value: 'A/B' }, { name: 'ext', value: 'json' }]
+    };
+    expect(interpolateVars(request, {}, null, null).url).toBe('https://example.com/' + expected + '.json');
+  });
+
   it('resolves dot-separated path parameters without changing the query string', () => {
     const request = {
       method: 'GET',

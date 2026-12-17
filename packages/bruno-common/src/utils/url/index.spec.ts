@@ -25,6 +25,17 @@ describe('resolvePathParamSegment', () => {
     expect(resolvePathParamSegment(':query.:', [{ name: 'query', value: 'Paris' }])).toBe(':query.:');
   });
 
+  it('prefers enabled rows but respects disabled exact names', () => {
+    const params = [
+      { name: 'id', value: 'old', enabled: false },
+      { name: 'id', value: '123' },
+      { name: 'id.:ext', value: 'old', enabled: false }
+    ];
+    expect(resolvePathParamSegment(':id', params)).toBe('123');
+    expect(resolvePathParamSegment(':id.:id', params)).toBe('123.123');
+    expect(resolvePathParamSegment(':id.:ext', params)).toBe(':id.:ext');
+  });
+
   it('keeps a dotted name intact and accepts zero as a value', () => {
     expect(resolvePathParamSegment(':user.id', [{ name: 'user.id', value: 0 }])).toBe('0');
   });

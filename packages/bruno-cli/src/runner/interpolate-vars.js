@@ -142,7 +142,7 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
       .map((path) => {
         // traditional path parameters
         if (path.startsWith(':')) {
-          return '/' + resolvePathParamSegment(path, request.pathParams);
+          return '/' + resolvePathParamSegment(path, request.pathParams, !!request.settings?.encodeUrl);
         }
 
         // for OData-style parameters (parameters inside parentheses)

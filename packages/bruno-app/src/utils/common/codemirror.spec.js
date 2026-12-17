@@ -3,6 +3,12 @@ import 'codemirror/addon/mode/overlay';
 import { defineCodeMirrorBrunoVariablesMode, getPathParamTokens } from './codemirror';
 
 describe('URL path parameter highlighting', () => {
+  it('keeps an exact saved name with an unresolved value', () => {
+    expect(getPathParamTokens('/:query.:ext', { 'query.:ext': undefined })).toEqual([
+      { name: 'query.:ext', start: 0, end: 12 }
+    ]);
+  });
+
   it('uses separate hover ranges for each name and ignores query values', () => {
     expect(getPathParamTokens('/geo/:query.:ext?next=/:other')).toEqual([
       { name: 'query', start: 4, end: 11 },
