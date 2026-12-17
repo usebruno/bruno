@@ -129,7 +129,8 @@ test.describe('Import OpenAPI global auth', () => {
 
     await importCollection(page, globalBearerOpenApiFile, await createTmpDir('global-bearer-import-on'), {
       expectedCollectionName: collectionName,
-      authPlacement: 'collection'
+      authPlacement: 'collection',
+      checkForSpecUpdates: false
     });
 
     await verifyCollectionOwnAuth(page, locators, collectionName, BEARER_AUTH);

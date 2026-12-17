@@ -20,6 +20,7 @@ export const buildImportCollectionLocators = (page: Page) => ({
   advancedOptionsToggle: () => page.getByTestId('show-advanced-options-toggle'),
   preserveScriptsToggle: () => page.getByTestId('preserve-scripts-toggle'),
   checkForSpecUpdatesToggle: () => page.getByTestId('check-for-spec-updates-toggle'),
+  checkForSpecUpdatesLabel: () => page.getByTestId('check-for-spec-updates-label'),
   advancedSectionToggle: () => page.getByTestId('import-advanced-section-toggle'),
   authPlacementToggle: () => page.getByTestId('auth-placement-toggle'),
   authPlacementDescription: () => page.getByTestId('auth-placement-description'),
@@ -134,10 +135,15 @@ export const importCollection = async (
       await locators.import.groupingOption(options.groupBy).click();
     }
 
-    if (options.checkForSpecUpdates) {
+    if (options.checkForSpecUpdates !== undefined) {
       const checkForSpecUpdatesToggle = locators.import.checkForSpecUpdatesToggle();
-      await checkForSpecUpdatesToggle.check();
-      await expect(checkForSpecUpdatesToggle).toBeChecked();
+      await expect(locators.import.checkForSpecUpdatesLabel()).toHaveText('Check for Spec Updates');
+      if (options.checkForSpecUpdates) {
+        await checkForSpecUpdatesToggle.check();
+        await expect(checkForSpecUpdatesToggle).toBeChecked();
+      } else {
+        await expect(checkForSpecUpdatesToggle).not.toBeChecked();
+      }
     }
 
     if (options.preserveScripts || options.authPlacement || options.requestNameSource) {
@@ -155,9 +161,9 @@ export const importCollection = async (
       await expect(locators.import.authPlacementDescription()).toHaveText('Requests inherit auth from collection instead of getting their own copy.');
       if (options.authPlacement === 'collection') {
         await authPlacementToggle.click();
-        await expect(authPlacementToggle.getByRole('checkbox')).toBeChecked();
+        await expect(authPlacementToggle).toBeChecked();
       } else {
-        await expect(authPlacementToggle.getByRole('checkbox')).not.toBeChecked();
+        await expect(authPlacementToggle).not.toBeChecked();
       }
     }
 
