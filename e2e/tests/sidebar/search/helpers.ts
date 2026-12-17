@@ -1,5 +1,8 @@
 import path from 'path';
 import fs from 'fs';
+import type { ElectronApplication } from '../../../playwright';
+import { clearSearchIndex } from '../../../pages';
+import { waitForReadyPage } from '../../../utils';
 import { initBruCollection, writeBruFolder, writeBruRequest } from '../../../utils/data/bru-collection';
 import { version } from '../../../../packages/bruno-app/package.json';
 
@@ -7,6 +10,25 @@ export const CACHE_MODES = [
   { label: 'file cache off', enabled: false, tag: 'off' },
   { label: 'file cache on', enabled: true, tag: 'on' }
 ];
+
+type LaunchFixtures = {
+  launchElectronApp: (options: { userDataPath: string }) => Promise<ElectronApplication>;
+  createTmpDir: (tag?: string) => Promise<string>;
+};
+
+export const launchWithUnmountedCollections = async (
+  { launchElectronApp, createTmpDir }: LaunchFixtures,
+  tag: string,
+  cacheMode: (typeof CACHE_MODES)[number],
+  collections: string[]
+) => {
+  const userDataPath = await createTmpDir(`${tag}-userdata-${cacheMode.tag}`);
+  writePreferences(userDataPath, collections, cacheMode.enabled);
+  const app = await launchElectronApp({ userDataPath });
+  const page = await waitForReadyPage(app);
+  await clearSearchIndex(page);
+  return { app, page };
+};
 
 /**
  * Each pressure collection holds 7000 generated requests. With the file cache off, the v1 mount

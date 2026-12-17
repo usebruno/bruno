@@ -26,7 +26,7 @@ import {
 } from '@tabler/icons';
 import OpenAPISyncIcon from 'components/Icons/OpenAPISync';
 import { toggleCollection, collapseFullCollection, clearSidebarSelection } from 'providers/ReduxStore/slices/collections';
-import { mountCollection, moveCollectionAndPersist, handleMultipleCollectionItemsDrop, pasteItem, showInFolder, saveCollectionSecurityConfig } from 'providers/ReduxStore/slices/collections/actions';
+import { mountCollection, moveCollectionAndPersist, handleMultipleCollectionItemsDrop, pasteItem, showInFolder, saveCollectionSecurityConfig, ensureMountedAsync, dropItemsAfterMount } from 'providers/ReduxStore/slices/collections/actions';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { addTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
 import { setFocusedSidebarPath } from 'providers/ReduxStore/slices/app';
@@ -38,7 +38,6 @@ import RemoveCollections from '../RemoveCollections';
 import MoveToWorkspace from '../MoveToWorkspace';
 import { isPathExternalToBasePath } from 'utils/common/path';
 import { doesCollectionHaveItemsMatchingSearchText } from 'utils/collections/search';
-import highlightSearchMatch from 'components/Sidebar/Collections/highlightSearchMatch';
 import { getSortedDraggedItems } from 'utils/collections';
 import { isTabForItemActive } from 'src/selectors/tab';
 import { makeSelectInvalidItemCountForCollection } from 'src/selectors/collections';
@@ -138,7 +137,10 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
       collectionUid: collection.uid,
       collectionPathname: collection.pathname,
       brunoConfig: collection.brunoConfig
-    }));
+    })).catch((error) => {
+      console.error('Failed to mount collection', error);
+      toast.error('Failed to mount collection');
+    });
   };
 
   const hasSearchText = searchText && searchText?.trim()?.length;
@@ -314,15 +316,40 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
     },
     drop: async (draggedItem, monitor) => {
       const itemType = monitor.getItemType();
-      if (isCollectionItem(itemType)) {
+      if (isCollectionItem(itemType) && hasSearchText) {
+        dispatch(dropItemsAfterMount({
+          collectionUid: collection.uid,
+          targetPathname: collection.pathname,
+          draggedItems: getSortedDraggedItems({
+            draggedItem,
+            allCollections: store.getState().collections.collections,
+            workspaces,
+            activeWorkspace,
+            collectionSortOrder,
+            searchText
+          }),
+          dropType: 'inside',
+          canDrop: (dragged) => dragged.uid !== collection.uid
+        }));
+        if (draggedItem.wasSelected) {
+          dispatch(clearSidebarSelection());
+        }
+      } else if (isCollectionItem(itemType)) {
         // Lazy-unmounted workspace collections are droppable in the sidebar but
         // have no watcher yet — mount first so the move writes through and the UI updates.
         if (collection.mountStatus !== 'mounted' && collection.mountStatus !== 'mounting') {
-          await dispatch(mountCollection({
-            collectionUid: collection.uid,
-            collectionPathname: collection.pathname,
-            brunoConfig: collection.brunoConfig
-          }));
+          try {
+            await dispatch(mountCollection({
+              collectionUid: collection.uid,
+              collectionPathname: collection.pathname,
+              brunoConfig: collection.brunoConfig
+            }));
+          } catch (error) {
+            console.error('Failed to mount collection', error);
+            toast.error('Failed to mount collection');
+            setDropType(null);
+            return;
+          }
         }
 
         const draggedItems = getSortedDraggedItems({
@@ -389,7 +416,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
     }
   );
 
-  const menuItems = [
+  const allMenuItems = [
     {
       id: 'new-request',
       leftSection: IconFilePlus,
@@ -542,6 +569,14 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
     }
   ];
 
+  const actionsWithoutMount = ['collapse', 'show-in-folder'];
+  const menuItems = hasSearchText
+    ? allMenuItems.map((menuItem) => {
+        if (!menuItem.onClick || actionsWithoutMount.includes(menuItem.id)) return menuItem;
+        return { ...menuItem, onClick: () => dispatch(ensureMountedAsync([collection.uid], () => menuItem.onClick())) };
+      })
+    : allMenuItems;
+
   if (searchText && searchText.length) {
     if (!doesCollectionHaveItemsMatchingSearchText(collection, searchText)) {
       return null;
@@ -605,7 +640,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
             />
           </ActionIcon>
           <div className="ml-1 min-w-0" id="sidebar-collection-name" title={collection.name}>
-            {highlightSearchMatch(collection.name, searchText)}
+            {collection.name}
           </div>
           <InvalidFilesBadge count={invalidItemCount} collectionUid={collection.uid} rowUid={collection.uid} />
           {isLoading ? <IconLoader2 className="animate-spin flex-shrink-0 mx-1 ml-auto" size={18} strokeWidth={1.5} /> : null}

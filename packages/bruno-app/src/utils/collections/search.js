@@ -1,33 +1,32 @@
 import { isItemARequest } from './index';
 
-const matchesNeedle = (value, needle) => Boolean(value?.toLowerCase().includes(needle));
+const matchesSearchTerm = (value, searchTerm) => Boolean(value?.toLowerCase().includes(searchTerm));
 
 const isFolder = (item) => item?.type === 'folder';
 
-const findMatchingItem = (items, needle) => {
+const findMatchingItem = (items, searchTerm) => {
   for (const item of items ?? []) {
-    if (isItemARequest(item) && !item.isTransient && (matchesNeedle(item.name, needle) || matchesNeedle(item.request?.url, needle))) {
+    if (isItemARequest(item) && !item.isTransient && (matchesSearchTerm(item.name, searchTerm) || matchesSearchTerm(item.request?.url, searchTerm))) {
       return item;
     }
     if (isFolder(item) && !item.isTransient) {
-      if (matchesNeedle(item?.name, needle)) return item;
-      const found = findMatchingItem(item.items, needle);
+      const found = findMatchingItem(item.items, searchTerm);
       if (found) return found;
     }
   }
 };
 
 export const doesRequestMatchSearchText = (request, searchText = '') => {
-  const needle = searchText.trim().toLowerCase();
-  return matchesNeedle(request?.name, needle) || matchesNeedle(request?.request?.url, needle);
+  const searchTerm = searchText.trim().toLowerCase();
+  return matchesSearchTerm(request?.name, searchTerm) || matchesSearchTerm(request?.request?.url, searchTerm);
 };
 
 export const doesFolderHaveItemsMatchSearchText = (item, searchText = '') => {
-  const needle = searchText.trim().toLowerCase();
-  return matchesNeedle(item?.name, needle) || Boolean(findMatchingItem(item.items, needle));
+  const searchTerm = searchText.trim().toLowerCase();
+  return Boolean(findMatchingItem(item.items, searchTerm));
 };
 
 export const doesCollectionHaveItemsMatchingSearchText = (collection, searchText = '') => {
-  const needle = searchText.trim().toLowerCase();
-  return matchesNeedle(collection?.name, needle) || Boolean(findMatchingItem(collection.items, needle));
+  const searchTerm = searchText.trim().toLowerCase();
+  return Boolean(findMatchingItem(collection.items, searchTerm));
 };

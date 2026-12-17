@@ -43,11 +43,10 @@ WHERE collection_path = @collection_path AND entity = 'request';
 SELECT COUNT(*) AS total
 FROM search_index
 WHERE collection_path = @collection_path
-  -- Same fields the sidebar filters on (request name/url + folder name), so the count equals the rows shown
-  AND (
-    (entity = 'request' AND (name LIKE @like ESCAPE '\' OR url LIKE @like ESCAPE '\'))
-    OR (entity = 'folder' AND name LIKE @like ESCAPE '\')
-  );
+  -- Same fields the sidebar filters on (request name/url), so the count equals the rows shown
+  AND entity = 'request'
+  AND protocol IN ('http-request', 'graphql-request', 'grpc-request', 'ws-request')
+  AND (name LIKE @like ESCAPE '\' OR url LIKE @like ESCAPE '\');
 
 -- name: search_index_collection_naming :one
 SELECT name AS collectionName, source_path AS sourcePath

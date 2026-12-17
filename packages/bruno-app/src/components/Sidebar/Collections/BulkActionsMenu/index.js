@@ -3,7 +3,7 @@ import BulkActionsDropdown from 'components/Sidebar/Collections/BulkActionsDropd
 import RemoveCollections from 'components/Sidebar/Collections/Collection/RemoveCollections';
 import DeleteCollectionItems from 'components/Sidebar/Collections/Collection/CollectionItem/DeleteCollectionItems';
 
-const BulkActionsMenu = ({ menuProps }) => {
+const BulkActionsMenu = ({ menuProps, searchCollections }) => {
   const {
     visible,
     setVisible,
@@ -23,6 +23,7 @@ const BulkActionsMenu = ({ menuProps }) => {
           position={position}
           onRequestRemoveCollections={setCollectionUidsToRemove}
           onRequestDeleteItems={setItemsToDelete}
+          searchCollections={searchCollections}
         />
       )}
       {collectionUidsToRemove.length > 0 && (

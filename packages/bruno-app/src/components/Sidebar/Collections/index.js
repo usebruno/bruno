@@ -20,6 +20,7 @@ import { selectCollections, selectCollectionSortOrder, selectSelectedSidebarUids
 const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismissCreate, onOpenAdvancedCreate }) => {
   const [searchText, setSearchText] = useState('');
   const [searchCollapsedCollectionUids, setSearchCollapsedCollectionUids] = useState(() => new Set());
+  const [searchCollapsedFolderUids, setSearchCollapsedFolderUids] = useState(() => new Set());
   const collections = useSelector(selectCollections);
   const collectionSortOrder = useSelector(selectCollectionSortOrder);
   const selectedSidebarUids = useSelector(selectSelectedSidebarUids);
@@ -54,12 +55,21 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
 
   const handleSearchTextChange = (text) => {
     setSearchCollapsedCollectionUids((collapsed) => (collapsed.size ? new Set() : collapsed));
+    setSearchCollapsedFolderUids((collapsed) => (collapsed.size ? new Set() : collapsed));
     setSearchText(text);
     setQuery(text);
   };
 
   const toggleSearchCollection = (uid) => {
     setSearchCollapsedCollectionUids((collapsed) => {
+      const next = new Set(collapsed);
+      next.has(uid) ? next.delete(uid) : next.add(uid);
+      return next;
+    });
+  };
+
+  const toggleSearchFolder = (uid) => {
+    setSearchCollapsedFolderUids((collapsed) => {
       const next = new Set(collapsed);
       next.has(uid) ? next.delete(uid) : next.add(uid);
       return next;
@@ -79,13 +89,21 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     [sidebarEntries, itemsByRoot]
   );
 
+  const searchCollections = useMemo(
+    () => debouncedSearchText
+      ? renderedSidebarEntries.filter((entry) => entry.kind === 'loaded').map((entry) => entry.collection)
+      : null,
+    [debouncedSearchText, renderedSidebarEntries]
+  );
+
   // Flatten the tree into ordered rows. itemsByUid / collectionsByUid resolve a row's live object.
   const { rows, itemsByUid, collectionsByUid, rowIndexByItemUid, rowIndexByCollectionUid } = useMemo(
     () => flattenSidebarTree(renderedSidebarEntries, {
       searchText: debouncedSearchText,
-      searchCollapsedCollectionUids
+      searchCollapsedCollectionUids,
+      searchCollapsedFolderUids
     }),
-    [renderedSidebarEntries, debouncedSearchText, searchCollapsedCollectionUids]
+    [renderedSidebarEntries, debouncedSearchText, searchCollapsedCollectionUids, searchCollapsedFolderUids]
   );
   // Syncs the rows into the search store, which lives outside React, before paint so the scroll range
   // it searches never lags the rendered list. Doing this in the useMemo above would be a render-time side effect.
@@ -104,8 +122,8 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
 
   // Multi-select drag context, computed once for the whole list and threaded to rows via SidebarRow.
   const selectionInfo = useMemo(
-    () => (selectedSidebarUids.length > 1 ? getSelectionInfo({ collections, selectedUids: selectedSidebarUids }) : null),
-    [collections, selectedSidebarUids]
+    () => (selectedSidebarUids.length > 1 ? getSelectionInfo({ collections: searchCollections || collections, selectedUids: selectedSidebarUids }) : null),
+    [collections, searchCollections, selectedSidebarUids]
   );
 
   // A collection can't be dragged together with folders/requests/apps from inside it.
@@ -195,6 +213,8 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
               searchText={debouncedSearchText}
               searchCollapsedCollectionUids={searchCollapsedCollectionUids}
               toggleSearchCollection={toggleSearchCollection}
+              searchCollapsedFolderUids={searchCollapsedFolderUids}
+              toggleSearchFolder={toggleSearchFolder}
               openBulkMenu={openBulkMenu}
               itemsByUid={itemsByUid}
               collectionsByUid={collectionsByUid}
@@ -208,7 +228,7 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
         />
       </div>
       <CollectionItemDragPreview />
-      <BulkActionsMenu menuProps={menuProps} />
+      <BulkActionsMenu menuProps={menuProps} searchCollections={searchCollections} />
     </StyledWrapper>
   );
 };
