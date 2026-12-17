@@ -121,6 +121,53 @@ describe('request logs', () => {
     new Set(referrers).forEach((table) => expect(plan).not.toContain(`SCAN ${table}`));
   });
 
+  it.each([
+    ['one collection\'s history, newest first', 'SELECT id FROM history_entries WHERE workspace_uid = ? AND collection_uid = ? ORDER BY created_at DESC LIMIT 10', ['ws-1', 'col-1']],
+    ['a workspace\'s history', 'DELETE FROM history_entries WHERE workspace_uid = ?', ['ws-1']]
+  ])('reads %s through the history index', (_, sql, params) => {
+    const plan = (database.db as any)._db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all(...params)
+      .map((row: { detail: string }) => row.detail)
+      .join(' | ');
+
+    expect(plan).toMatch(/USING (COVERING )?INDEX history_entries_collection_idx/);
+    expect(plan).not.toContain('SCAN history_entries');
+    expect(plan).not.toContain('TEMP B-TREE');
+  });
+
+  it('lists the network requests of the enabled methods, newest first, counting a missing method as GET', () => {
+    openLog('get-1');
+    openLog('post-1', 'http', { request_method: 'post' });
+    openLog('blank-1', 'http', { request_method: '' });
+    openLog('none-1', 'http', { request_method: null });
+    ['get-1', 'post-1', 'blank-1', 'none-1'].forEach((requestUid, index) => addEntry('network', requestUid, index + 1));
+    const list = (methods: string[], limit = 10, offset = 0) =>
+      execute('list_network_entries', { methods: JSON.stringify(methods), limit, offset }).map((row: any) => row.requestUid);
+
+    expect(list(['GET'])).toEqual(['none-1', 'blank-1', 'get-1']);
+    expect(list(['POST'])).toEqual(['post-1']);
+    expect(list(['GET'], 1, 1)).toEqual(['blank-1']);
+    expect(list([])).toEqual([]);
+  });
+
+  it('reads one timeline entry of the item, and nothing for another item', () => {
+    openLog('req-1');
+    addEntry('timeline', 'req-1', 5);
+
+    expect(execute('get_timeline_entry', { collection_uid: 'col-1', item_uid: 'item-1', request_uid: 'req-1' })).toMatchObject({ requestUid: 'req-1', createdAt: 5 });
+    expect(execute('get_timeline_entry', { collection_uid: 'col-1', item_uid: 'item-2', request_uid: 'req-1' })).toBeUndefined();
+  });
+
+  it('reads one network entry only when its method is enabled', () => {
+    openLog('post-1', 'http', { request_method: 'post' });
+    addEntry('network', 'post-1', 5);
+    const get = (methods: string[]) => execute('get_network_entry', { methods: JSON.stringify(methods), request_uid: 'post-1' });
+
+    expect(get(['POST'])).toMatchObject({ requestUid: 'post-1', createdAt: 5 });
+    expect(get(['GET'])).toBeUndefined();
+  });
+
   describe('runner entries', () => {
     const RUN = { workspace_uid: 'ws-1', collection_uid: 'col-1', iteration_index: 0 };
     const addRunnerEntry = (requestUid: string, entry: Record<string, unknown> = {}) =>

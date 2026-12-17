@@ -84,7 +84,7 @@ describe('request-logs service', () => {
       open({ views: ['timeline'] });
 
       expect(requestLogs.timeline.list({ collectionUid: 'col-1', itemUid: 'item-1', limit: 10, offset: 0 })).toHaveLength(1);
-      expect(requestLogs.network.list({ limit: 10, offset: 0 })).toHaveLength(0);
+      expect(requestLogs.network.list({ methods: ['POST'], limit: 10, offset: 0 })).toHaveLength(0);
     });
 
     it('records the iteration of a runner log', () => {
@@ -375,7 +375,7 @@ describe('request-logs service', () => {
       await send({ requestUid: 'req-1', views: ['network'] });
       await send({ requestUid: 'req-2', views: ['network'], workspaceUid: 'ws-2', createdAt: 2000 });
 
-      expect(requestLogs.network.list({ limit: 10, offset: 0 }).map((row) => row.requestUid)).toEqual(['req-2', 'req-1']);
+      expect(requestLogs.network.list({ methods: ['POST'], limit: 10, offset: 0 }).map((row) => row.requestUid)).toEqual(['req-2', 'req-1']);
 
       await requestLogs.network.clear();
 

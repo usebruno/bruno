@@ -39,10 +39,10 @@ const MyComputer = () => {
   const homePath = useSelector(selectHomePath);
 
   const showPage = (page) => dispatch(openCollectionModal(page));
-  const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
+  const showChooseFolder = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
 
   const openFolderButton = (
-    <Button color="primary" fullWidth onClick={chooseFolders} data-testid="my-computer-open-folder" aria-describedby="my-computer-open-folder-hint-text">
+    <Button color="primary" fullWidth onClick={showChooseFolder} data-testid="my-computer-open-folder" aria-describedby="my-computer-open-folder-hint-text">
       Open a collection folder…
       <ChooseFolderHint id="my-computer-open-folder-hint" />
     </Button>
@@ -121,7 +121,7 @@ const MyComputer = () => {
       emptyText="Looking for collections…"
       noMatchText="Bruno may not search the folder it lives in. Choose its folder to open it, or add the folder to your search locations."
       testIdPrefix="my-computer"
-      onChooseFolder={chooseFolders}
+      onChooseFolder={showChooseFolder}
       onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
       onCancel={() => dispatch(closeOpenCollectionModal())}
     />

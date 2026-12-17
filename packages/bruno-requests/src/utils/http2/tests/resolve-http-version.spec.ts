@@ -1,4 +1,5 @@
-import { resolveHttpVersion, resolveRequestHttpVersion, getCollectionHttpVersion } from '../resolve-http-version';
+import { HttpVersionMode } from '@usebruno/common';
+import { resolveHttpVersion, resolveRequestHttpVersion, getCollectionHttpVersion, resolveHttpVersionSource, getHttpVersionError } from '../resolve-http-version';
 
 describe('resolveHttpVersion (collection > app precedence)', () => {
   it('uses the collection value when it is a concrete mode', () => {
@@ -68,5 +69,35 @@ describe('resolveRequestHttpVersion (app and CLI)', () => {
     expect(resolveRequestHttpVersion({ fallback: '2' })).toBe('2');
     expect(resolveRequestHttpVersion({ override: 'auto', collectionHttpVersion: '1.1', fallback: '1.1' })).toBe('auto');
     expect(resolveRequestHttpVersion({})).toBe('1.1');
+  });
+});
+
+describe('where the HTTP version comes from', () => {
+  it('credits the collection only when its setting is a version', () => {
+    expect(resolveHttpVersionSource('2')).toBe('collection');
+    expect(resolveHttpVersionSource(undefined)).toBe('app');
+    expect(resolveHttpVersionSource('inherit')).toBe('app');
+  });
+});
+
+describe('which setting to change when the server does not support HTTP/2', () => {
+  const sentWith = (mode: HttpVersionMode, collectionHttpVersion?: string) => ({ mode, source: resolveHttpVersionSource(collectionHttpVersion) });
+  const unsupported = { code: 'ERR_HTTP2_NOT_SUPPORTED' };
+
+  it('names the setting that chose HTTP/2', () => {
+    expect(getHttpVersionError(sentWith(HttpVersionMode.Http2, '2'), unsupported)).toEqual({ source: 'collection' });
+    expect(getHttpVersionError(sentWith(HttpVersionMode.Http2, undefined), { code: 'ERR_HTTP2_PROTOCOL_ERROR' })).toEqual({ source: 'app' });
+  });
+
+  it('is undefined when the request was not sent over forced HTTP/2', () => {
+    // Auto, HTTP/1.1, and NTLM (always HTTP/1.1, whatever the setting)
+    expect(getHttpVersionError(sentWith(HttpVersionMode.Auto, 'auto'), { code: 'ERR_HTTP2_HTTP_1_1_REQUIRED' })).toBeUndefined();
+    expect(getHttpVersionError(sentWith(HttpVersionMode.Http1, '2'), unsupported)).toBeUndefined();
+    expect(getHttpVersionError(undefined, unsupported)).toBeUndefined();
+  });
+
+  it('is undefined for other errors', () => {
+    expect(getHttpVersionError(sentWith(HttpVersionMode.Http2, '2'), { code: 'ECONNREFUSED' })).toBeUndefined();
+    expect(getHttpVersionError(sentWith(HttpVersionMode.Http2, '2'), null)).toBeUndefined();
   });
 });

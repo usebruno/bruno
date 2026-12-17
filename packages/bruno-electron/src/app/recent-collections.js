@@ -51,7 +51,7 @@ const notifyIfChanged = (hasChanged) => {
 
 // Only opens the user starts are recorded, so each such open path calls this itself.
 // Opens Bruno makes on its own are left out on purpose: restoring the last session, loading a workspace and the onboarding sample.
-const recordRecentCollections = (collections) => notifyIfChanged(recentCollections.record(collections));
+const recordRecentCollectionsOpened = (collections) => notifyIfChanged(recentCollections.recordOpened(collections));
 
 // Removes the given folders from Recents.
 const removeRecentCollections = (paths) => notifyIfChanged(recentCollections.remove(paths));
@@ -62,11 +62,11 @@ const updateRecentCollectionPath = (fromPath, toPath) => notifyIfChanged(recentC
 // Updates the name Recents shows after a collection is renamed.
 const updateRecentCollectionName = (collectionPath, name) => notifyIfChanged(recentCollections.updateName(collectionPath, name));
 
-// Records that a collection was closed, leaving out one that was opened through a symlink.
-const recordRecentCollectionClose = async (collectionPath, name) => {
+// Records that a collection was removed from a workspace, leaving out one that was opened through a symlink.
+const recordRecentCollectionRemoved = async (collectionPath, name) => {
   const collectionStats = await fs.lstat(collectionPath).catch(() => null);
   if (!collectionStats?.isSymbolicLink()) {
-    recordRecentCollections([{ path: collectionPath, name }]);
+    notifyIfChanged(recentCollections.recordRemoved([{ path: collectionPath, name }]));
   }
 };
 
@@ -227,7 +227,7 @@ const openCollectionFromRecentMenu = async (win, watcher, collectionPath) => {
   if (!result.opened) {
     await removeGoneRecentCollections([collectionPath]);
   } else if (isDirectory(collectionPath)) {
-    recordRecentCollections([{ path: collectionPath, name: result.name }]);
+    recordRecentCollectionsOpened([{ path: collectionPath, name: result.name }]);
   }
 };
 
@@ -237,13 +237,13 @@ const setRecentCollectionsWindow = (browserWindow) => {
 };
 
 module.exports = {
-  recordRecentCollections,
+  recordRecentCollectionsOpened,
   removeRecentCollections,
   removeGoneRecentCollections,
   removeDeletedAndListRecentCollections,
   updateRecentCollectionPath,
   updateRecentCollectionName,
-  recordRecentCollectionClose,
+  recordRecentCollectionRemoved,
   openCollectionFromRecentMenu,
   isVolumeReachable,
   setRecentCollectionsWindow
