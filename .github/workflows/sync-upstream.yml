@@ -12,6 +12,12 @@
 #   Contents (read/write) and Pull requests (read/write). When set, PRs it
 #   creates also trigger the pull_request CI workflows. Without it the job
 #   falls back to GITHUB_TOKEN and created PRs do not trigger CI.
+# - Checkout/push always use GITHUB_TOKEN (contents: write above), never
+#   SYNC_TOKEN: the SYNC_TOKEN on this repo rejects pushes with
+#   "Permission to VictorArsjad/bruno.git denied to VictorArsjad" (403),
+#   i.e. its Contents permission is not read/write. SYNC_TOKEN is used only
+#   for `gh pr create`, with a GITHUB_TOKEN fallback in sync-upstream.sh.
+#   Fix the token's scopes (or delete the secret) to get CI-triggering PRs.
 
 name: Sync upstream
 
@@ -39,10 +45,11 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN || github.token }}
+          token: ${{ github.token }}
 
       - name: Sync upstream/main
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+          GH_TOKEN_FALLBACK: ${{ github.token }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: bash .github/scripts/sync-upstream.sh

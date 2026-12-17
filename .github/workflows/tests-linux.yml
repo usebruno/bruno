@@ -1,3 +1,8 @@
+# Fork note: runs-on labels below use GitHub-hosted runners (ubuntu-24.04),
+# NOT upstream's self-hosted fleet ([ubuntu-latest, self-hosted]), which this
+# fork does not have — with those labels every job queued for 24h then failed
+# awaiting a runner. Expect merge conflicts here on upstream sync; reapply
+# the hosted labels instead of taking upstream verbatim.
 name: Linux Tests
 on:
   workflow_dispatch:
@@ -14,9 +19,7 @@ jobs:
   unit-test:
     name: Unit Tests (Linux)
     timeout-minutes: 60
-    runs-on: 
-      - ubuntu-latest
-      - self-hosted
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -30,9 +33,7 @@ jobs:
 
   cli-test:
     name: CLI Tests (Linux)
-    runs-on: 
-      - ubuntu-latest
-      - self-hosted
+    runs-on: ubuntu-24.04
     permissions:
       checks: write
       pull-requests: write
@@ -59,9 +60,7 @@ jobs:
 
   cli-test-cache-modules:
     name: CLI Tests with experimental-cache-modules (Linux)
-    runs-on:
-      - ubuntu-latest
-      - self-hosted
+    runs-on: ubuntu-24.04
     permissions:
       checks: write
       pull-requests: write
@@ -91,9 +90,7 @@ jobs:
   e2e-test:
     name: Playwright E2E Tests (Linux) ${{ matrix.shard }}/${{ matrix.shardTotal }}
     timeout-minutes: 240
-    runs-on: 
-      - ubuntu-24.04
-      - self-hosted
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -139,9 +136,7 @@ jobs:
     name: Merge Playwright Reports (Linux)
     if: ${{ !cancelled() }}
     needs: [e2e-test]
-    runs-on: 
-      - ubuntu-latest
-      - self-hosted
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
 
@@ -170,9 +165,7 @@ jobs:
   ssl-test:
     name: SSL Tests (Linux)
     timeout-minutes: 60
-    runs-on: 
-      - ubuntu-latest
-      - self-hosted
+    runs-on: ubuntu-24.04
     permissions:
       checks: write
       pull-requests: write
@@ -207,9 +200,7 @@ jobs:
   oauth1-tests:
     name: OAuth 1.0 Auth Tests (Linux)
     timeout-minutes: 60
-    runs-on: 
-      - ubuntu-latest
-      - self-hosted
+    runs-on: ubuntu-24.04
     permissions:
       checks: write
       pull-requests: write
@@ -235,9 +226,7 @@ jobs:
   oauth2-tests:
     name: OAuth 2.0 Auth Tests (Linux)
     timeout-minutes: 60
-    runs-on: 
-      - ubuntu-latest
-      - self-hosted
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -267,9 +256,7 @@ jobs:
   http2-tests:
     name: HTTP/2 Tests (Linux)
     timeout-minutes: 60
-    runs-on: 
-      - ubuntu-latest
-      - self-hosted
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:

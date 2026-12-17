@@ -132,4 +132,14 @@ if [ -n "${REPOSITORY_OWNER:-}" ]; then
   pr_args+=(--assignee "$REPOSITORY_OWNER")
 fi
 
-gh pr create "${pr_args[@]}"
+if gh pr create "${pr_args[@]}"; then
+  :
+elif [ -n "${GH_TOKEN_FALLBACK:-}" ] && [ "${GH_TOKEN_FALLBACK}" != "${GH_TOKEN:-}" ]; then
+  # SYNC_TOKEN may lack Pull requests write (it is already known to lack
+  # Contents write on this repo): retry with GITHUB_TOKEN. The PR then does
+  # not trigger pull_request CI, but the push itself already succeeded.
+  echo "::warning::gh pr create with GH_TOKEN failed; retrying with the GITHUB_TOKEN fallback." >&2
+  GH_TOKEN="$GH_TOKEN_FALLBACK" gh pr create "${pr_args[@]}"
+else
+  exit 1
+fi
