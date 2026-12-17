@@ -93,11 +93,11 @@ export async function negotiateHttpVersion(
   }
 
   if (mode === HttpVersionMode.Http1) {
-    return { httpVersion: 1, reason: 'mode http1' };
+    return { httpVersion: 1, reason: 'mode 1.1' };
   }
 
   if (mode === HttpVersionMode.Http2) {
-    return { httpVersion: 2, reason: 'mode http2 (forced)' };
+    return { httpVersion: 2, reason: 'mode 2 (forced)' };
   }
 
   // In auto mode, negotiate ALPN and cache the result for this origin.
