@@ -2776,7 +2776,7 @@ export const persistActiveEnvironment = (collectionUid, environmentUid = null) =
   const collection = findCollectionByUid(state.collections.collections, collectionUid);
   if (!collection) return;
 
-  const environment = findEnvironmentInCollection(collection, environmentUid || collection.activeEnvironmentUid);
+  const environment = findEnvironmentInCollection(collection, environmentUid ?? collection.activeEnvironmentUid);
   if (!environment) return;
 
   if (collection._scriptEnvBaseline) {

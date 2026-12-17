@@ -620,7 +620,7 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        const targetEnvironmentUid = environmentUid || collection.activeEnvironmentUid;
+        const targetEnvironmentUid = environmentUid ?? collection.activeEnvironmentUid;
         const activeEnvironment = findEnvironmentInCollection(collection, targetEnvironmentUid);
 
         if (activeEnvironment) {

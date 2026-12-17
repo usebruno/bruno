@@ -7,7 +7,9 @@ export const sendNetworkRequest = async (item, collection, environment, runtimeV
           if (response?.error) {
             return resolve({
               ...response,
-              runtimeVariables: response.runtimeVariables ?? runtimeVariables
+              cancelTokenUid: response.cancelTokenUid,
+              runtimeVariables: response.runtimeVariables ?? runtimeVariables,
+              scriptVariableUpdates: response.scriptVariableUpdates
             });
           }
 
@@ -24,7 +26,9 @@ export const sendNetworkRequest = async (item, collection, environment, runtimeV
             duration: response.duration,
             timeline: response.timeline,
             stream: response.stream,
-            runtimeVariables: response.runtimeVariables ?? runtimeVariables
+            cancelTokenUid: response.cancelTokenUid,
+            runtimeVariables: response.runtimeVariables ?? runtimeVariables,
+            scriptVariableUpdates: response.scriptVariableUpdates
           });
         })
         .catch((err) => reject(err));

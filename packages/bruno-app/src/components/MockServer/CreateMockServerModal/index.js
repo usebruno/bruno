@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useMemo, useState } from 'react';
-import { useDispatch, useSelector, shallowEqual } from 'react-redux';
+import { useDispatch, useSelector, useStore, shallowEqual } from 'react-redux';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
@@ -18,7 +18,9 @@ import { findApiSpecByPathname, getSpecLabel } from 'utils/api-specs';
 import {
   clearScriptVariableBaselines,
   mountCollection,
-  saveRequest
+  saveRequest,
+  persistActiveEnvironment,
+  collectionVariablesUpdateEvent
 } from 'providers/ReduxStore/slices/collections/actions';
 import {
   generateMockResponsesFromSpec,
@@ -48,8 +50,12 @@ import {
 } from 'utils/mock-server/mock-server-instances';
 import SpecSourceField from './SpecSourceField';
 import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
-import { addResponseExample } from 'providers/ReduxStore/slices/collections';
-import { sendNetworkRequest } from 'utils/network/index';
+import {
+  addResponseExample,
+  scriptEnvironmentUpdateEvent
+} from 'providers/ReduxStore/slices/collections';
+import { globalEnvironmentsUpdateEvent } from 'providers/ReduxStore/slices/global-environments';
+import { cancelNetworkRequest, sendNetworkRequest } from 'utils/network/index';
 import { createResponseExample } from 'utils/responseExample';
 import { uuid } from 'utils/common';
 import statusCodePhraseMap from 'components/ResponsePane/StatusCode/get-status-code-phrase';
@@ -261,6 +267,7 @@ const CreateMockServerModal = ({
   defaultApiSpecUid = null
 }) => {
   const dispatch = useDispatch();
+  const store = useStore();
   const inputRef = useRef();
   const [showAdvancedPort, setShowAdvancedPort] = useState(
     Boolean(editingInstance)
@@ -557,12 +564,12 @@ const CreateMockServerModal = ({
                   (environment) => environment.uid === environmentUid
                 ) || null;
 
-              const environment = resolveEnvironmentInheritance({
+              let environment = resolveEnvironmentInheritance({
                 environments,
                 targetEnvironment
               });
 
-              const collectionForRequest = {
+              let collectionForRequest = {
                 ...selectedCollection,
                 globalEnvironmentVariables: getGlobalEnvironmentVariables({
                   globalEnvironments,
@@ -591,7 +598,64 @@ const CreateMockServerModal = ({
                     activeWorkspaceUid,
                     environmentUid
                   );
+
+                  const updates = response?.scriptVariableUpdates;
+
+                  if (updates?.envVariables) {
+                    dispatch(scriptEnvironmentUpdateEvent({
+                      envVariables: updates.envVariables,
+                      collectionUid: selectedCollection.uid,
+                      environmentUid
+                    }));
+
+                    if (environmentUid) {
+                      dispatch(persistActiveEnvironment(selectedCollection.uid, environmentUid));
+                    }
+                  }
+
+                  if (updates?.globalEnvironmentVariables) {
+                    dispatch(globalEnvironmentsUpdateEvent({
+                      globalEnvironmentVariables: updates.globalEnvironmentVariables
+                    }));
+                  }
+
+                  if (updates?.collectionVariables) {
+                    dispatch(collectionVariablesUpdateEvent({
+                      collectionVariables: updates.collectionVariables,
+                      collectionUid: selectedCollection.uid
+                    }));
+                  }
+
                   runtimeVariables = response?.runtimeVariables ?? runtimeVariables;
+
+                  // Refresh script-updated variables before running the next request.
+                  const latestState = store.getState();
+                  const latestCollection
+                    = latestState.collections.collections.find(
+                      (collection) => collection.uid === selectedCollection.uid
+                    ) || selectedCollection;
+                  const latestGlobalEnvironments
+                    = latestState.globalEnvironments?.globalEnvironments || [];
+                  const latestActiveGlobalEnvironmentUid
+                    = latestState.globalEnvironments?.activeGlobalEnvironmentUid;
+
+                  const latestTargetEnvironment
+                    = latestCollection.environments?.find(
+                      (environment) => environment.uid === environmentUid
+                    ) || null;
+
+                  environment = resolveEnvironmentInheritance({
+                    environments: latestCollection.environments || [],
+                    targetEnvironment: latestTargetEnvironment
+                  });
+
+                  collectionForRequest = {
+                    ...latestCollection,
+                    globalEnvironmentVariables: getGlobalEnvironmentVariables({
+                      globalEnvironments: latestGlobalEnvironments,
+                      activeGlobalEnvironmentUid: latestActiveGlobalEnvironmentUid
+                    })
+                  };
 
                   if (!response || response.error || response.isError) {
                     recordFailure(
@@ -614,15 +678,21 @@ const CreateMockServerModal = ({
                     continue;
                   }
 
-                  if (
-                    response.stream
-                    || Number(response.size) >= 5 * 1024 * 1024
-                  ) {
-                    recordFailure(
-                      response.stream
-                        ? 'Streaming responses cannot be saved as examples'
-                        : 'Response exceeds the 5 MB limit'
-                    );
+                  if (response.stream) {
+                    if (response.cancelTokenUid) {
+                      try {
+                        await cancelNetworkRequest(response.cancelTokenUid);
+                      } catch (error) {
+                        console.warn('Could not cancel streaming request:', error);
+                      }
+                    }
+
+                    recordFailure('Streaming responses cannot be saved as examples');
+                    continue;
+                  }
+
+                  if (Number(response.size) >= 5 * 1024 * 1024) {
+                    recordFailure('Response exceeds the 5 MB limit');
                     continue;
                   }
 

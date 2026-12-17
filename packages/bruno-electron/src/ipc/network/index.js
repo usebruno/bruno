@@ -577,8 +577,20 @@ const registerNetworkIpc = (mainWindow) => {
 
   const sendVariableUpdates = (
     result,
-    { collectionUid, requestUid, collection, environmentUid }
+    { collectionUid, requestUid, collection, environmentUid, scriptVariableUpdates }
   ) => {
+    if (scriptVariableUpdates) {
+      if (result.envVariables) {
+        scriptVariableUpdates.envVariables = result.envVariables;
+      }
+      if (result.globalEnvironmentVariables) {
+        scriptVariableUpdates.globalEnvironmentVariables = result.globalEnvironmentVariables;
+      }
+      if (result.collectionVariables) {
+        scriptVariableUpdates.collectionVariables = result.collectionVariables;
+      }
+    }
+
     if (result.runtimeVariables) {
       mainWindow.webContents.send('main:runtime-variables-update', {
         runtimeVariables: result.runtimeVariables,
@@ -645,7 +657,8 @@ const registerNetworkIpc = (mainWindow) => {
     processEnvVars,
     scriptingConfig,
     runRequestByItemPathname,
-    environmentUid = null
+    environmentUid = null,
+    scriptVariableUpdates = null
   ) => {
     // run pre-request script
     let scriptResult;
@@ -667,7 +680,7 @@ const registerNetworkIpc = (mainWindow) => {
         collectionName
       );
 
-      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection, environmentUid });
+      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection, environmentUid, scriptVariableUpdates });
       resetOauth2Credentials({ oauth2CredentialsToReset: scriptResult.oauth2CredentialsToReset, request, collectionUid });
 
       const domainsWithCookies = await getDomainsWithCookies();
@@ -752,7 +765,8 @@ const registerNetworkIpc = (mainWindow) => {
     processEnvVars,
     scriptingConfig,
     runRequestByItemPathname,
-    environmentUid = null
+    environmentUid = null,
+    scriptVariableUpdates = null
   ) => {
     applySentHeadersToRequest(request, response);
     // run post-response vars
@@ -770,7 +784,7 @@ const registerNetworkIpc = (mainWindow) => {
       );
 
       if (result) {
-        sendVariableUpdates(result, { collectionUid, requestUid, collection, environmentUid });
+        sendVariableUpdates(result, { collectionUid, requestUid, collection, environmentUid, scriptVariableUpdates });
       }
 
       if (result?.error) {
@@ -798,7 +812,7 @@ const registerNetworkIpc = (mainWindow) => {
         collectionName
       );
 
-      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection, environmentUid });
+      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection, environmentUid, scriptVariableUpdates });
       resetOauth2Credentials({ oauth2CredentialsToReset: scriptResult.oauth2CredentialsToReset, request, collectionUid });
 
       const domainsWithCookiesPost = await getDomainsWithCookies();
@@ -817,6 +831,7 @@ const registerNetworkIpc = (mainWindow) => {
     const requestUid = item.requestUid || parentRequestUid || uuid();
     const exchangeUid = parentRequestUid && !item.requestUid ? uuid() : requestUid;
     let unresolvedVariables = null;
+    const scriptVariableUpdates = {};
 
     const itemHistoryLogger = runInBackground ? async () => {} : historyLogger(workspaceUid, collectionUid, itemUid, exchangeUid);
     const finishExchange = (response) => {
@@ -824,7 +839,8 @@ const registerNetworkIpc = (mainWindow) => {
       itemHistoryLogger({ request: { method, url, headers: {} }, createdAt: Date.now() });
       response = {
         ...response,
-        runtimeVariables
+        runtimeVariables,
+        scriptVariableUpdates
       };
       itemHistoryLogger({ response: omit(response, ['requestSent', 'cancelTokenUid', 'stream', 'sseChunks', 'runtimeVariables']), disableParsingResponseJson: Boolean(request?.__brunoDisableParsingResponseJson) });
       return response;
@@ -1027,7 +1043,8 @@ const registerNetworkIpc = (mainWindow) => {
           processEnvVars,
           scriptingConfig,
           runRequestByItemPathname,
-          environmentUid
+          environmentUid,
+          scriptVariableUpdates
         );
       } catch (error) {
         preRequestError = error;
@@ -1037,7 +1054,7 @@ const registerNetworkIpc = (mainWindow) => {
         preRequestScriptResult = preRequestError.partialResults;
         // Forward any variable mutations the script made before throwing so the UI
         // and disk stay in sync with the partial test results we're about to render.
-        sendVariableUpdates(preRequestScriptResult, { collectionUid, requestUid, collection, environmentUid });
+        sendVariableUpdates(preRequestScriptResult, { collectionUid, requestUid, collection, environmentUid, scriptVariableUpdates });
       }
 
       emitScriptedRequestEvents('pre-request', preRequestScriptResult);
@@ -1179,7 +1196,7 @@ const registerNetworkIpc = (mainWindow) => {
         } else {
           await executeRequestOnFailHandler(request, error, (onFailScriptResult) => {
             runtimeVariables = onFailScriptResult?.runtimeVariables || runtimeVariables;
-            sendVariableUpdates(onFailScriptResult, { collectionUid, requestUid, collection, environmentUid });
+            sendVariableUpdates(onFailScriptResult, { collectionUid, requestUid, collection, environmentUid, scriptVariableUpdates });
           });
 
           // if it's not a network error, don't continue
@@ -1232,7 +1249,8 @@ const registerNetworkIpc = (mainWindow) => {
             processEnvVars,
             scriptingConfig,
             runRequestByItemPathname,
-            environmentUid);
+            environmentUid,
+            scriptVariableUpdates);
         } catch (error) {
           console.error('Post-response script error:', error);
           postResponseError = error;
@@ -1244,7 +1262,7 @@ const registerNetworkIpc = (mainWindow) => {
         if (postResponseError?.partialResults) {
           postResponseScriptResult = postResponseError.partialResults;
           // Forward any variable mutations the script made before throwing.
-          sendVariableUpdates(postResponseScriptResult, { collectionUid, requestUid, collection, environmentUid });
+          sendVariableUpdates(postResponseScriptResult, { collectionUid, requestUid, collection, environmentUid, scriptVariableUpdates });
         }
 
         emitScriptedRequestEvents('post-response', postResponseScriptResult);
@@ -1341,7 +1359,7 @@ const registerNetworkIpc = (mainWindow) => {
             collectionUid
           });
 
-          sendVariableUpdates(testResults, { collectionUid, requestUid, collection, environmentUid });
+          sendVariableUpdates(testResults, { collectionUid, requestUid, collection, environmentUid, scriptVariableUpdates });
           resetOauth2Credentials({ oauth2CredentialsToReset: testResults.oauth2CredentialsToReset, request, collectionUid });
 
           !runInBackground && notifyScriptExecution({

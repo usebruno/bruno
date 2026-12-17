@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import { ThemeProvider } from 'providers/Theme';
 import CreateMockServerModal from './index';
 import { browseMockServerSpec } from 'providers/ReduxStore/slices/mock-server/actions';
@@ -13,6 +13,7 @@ import {
 jest.mock('react-redux', () => ({
   useDispatch: jest.fn(),
   useSelector: jest.fn(),
+  useStore: jest.fn(),
   shallowEqual: (a, b) => a === b
 }));
 
@@ -45,7 +46,16 @@ jest.mock(
 );
 
 jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
-  mountCollection: jest.fn(() => Promise.resolve())
+  mountCollection: jest.fn(() => Promise.resolve()),
+  clearScriptVariableBaselines: jest.fn(() => ({ type: 'clear-script-variable-baselines' })),
+  saveRequest: jest.fn(() => ({ type: 'save-request' })),
+  persistActiveEnvironment: jest.fn(() => ({ type: 'persist-active-environment' })),
+  collectionVariablesUpdateEvent: jest.fn(() => ({ type: 'collection-variables-update' }))
+}));
+
+jest.mock('utils/network/index', () => ({
+  sendNetworkRequest: jest.fn(),
+  cancelNetworkRequest: jest.fn(() => Promise.resolve())
 }));
 
 jest.mock('providers/ReduxStore/slices/mock-server/actions', () => ({
@@ -133,6 +143,7 @@ const storeState = {
 
 const renderModal = (props = {}, state = storeState) => {
   useSelector.mockImplementation((selector) => selector(state));
+  useStore.mockReturnValue({ getState: () => state });
   return render(
     <ThemeProvider>
       <CreateMockServerModal onClose={jest.fn()} {...props} />
