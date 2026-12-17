@@ -232,7 +232,7 @@ How it works:
 - The dev server is skipped; the `bruno-tests` server still starts, since specs send their requests to it.
 - `GITHUB_TOKEN` (or `GH_TOKEN`), when set, raises GitHub's API rate limit and allows private releases.
 
-Match the specs to the app: check out the commit or tag the build came from (for example `v4.4.0`) before running against it. Specs newer than the app fail for features the app does not have yet. `latest` and `nightly` are conveniences for local runs; CI passes the exact build and commit it is testing.
+Match the specs to the app: check out the commit or tag the build came from before running against it. Specs newer than the app fail for features the app does not have yet. Commits from before `BRUNO_APP` was added ignore it and test the checkout instead. `latest` and `nightly` are conveniences for local runs; CI passes the exact build and commit it is testing.
 
 ### Advanced Options
 
