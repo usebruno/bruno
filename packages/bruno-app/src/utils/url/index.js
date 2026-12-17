@@ -1,5 +1,5 @@
 import { interpolate } from '@usebruno/common';
-import { DEFAULT_SCHEME, hasExplicitScheme } from '@usebruno/common/utils';
+import { DEFAULT_SCHEME, hasExplicitScheme, splitPathParamNames, hasResolvablePathParamValue, resolvePathParamSegment } from '@usebruno/common/utils';
 import { version as appVersion } from '../../../package.json';
 
 /**
@@ -10,35 +10,7 @@ export const getDocsUrlWithVersion = (url) => {
   return `${url}${separator}version=${appVersion}`;
 };
 
-const hasLength = (str) => {
-  if (!str || !str.length) {
-    return false;
-  }
-
-  str = str.trim();
-
-  return str.length > 0;
-};
-
-const hasResolvablePathParamValue = (pathParam) => {
-  if (!pathParam || pathParam.enabled === false) {
-    return false;
-  }
-
-  const { value } = pathParam;
-
-  if (value === null || value === undefined) {
-    return false;
-  }
-
-  if (typeof value === 'string' && !hasLength(value)) {
-    return false;
-  }
-
-  return true;
-};
-
-export const parsePathParams = (url) => {
+export const parsePathParams = (url, existingParams = []) => {
   let uri = url.slice();
 
   if (!uri || !uri.length) {
@@ -63,9 +35,9 @@ export const parsePathParams = (url) => {
   paths.forEach((segment) => {
     // traditional path parameters
     if (segment.startsWith(':')) {
-      const name = segment.slice(1);
-      if (name && !foundParams.has(name)) {
-        foundParams.add(name);
+      const hasExactName = existingParams.some((param) => param.type === 'path' && param.name === segment.slice(1));
+      for (const name of splitPathParamNames(segment, hasExactName)) {
+        if (name) foundParams.add(name);
       }
       return;
     }
@@ -172,15 +144,13 @@ export const interpolateUrlPathParams = (url, params, variables = {}, options = 
   };
 
   const getInterpolatedBasePath = (pathname, params) => {
-    let replacedPathname = pathname
+    const pathParams = (params || []).filter((param) => param?.type === 'path');
+    const replacedPathname = pathname
       .split('/')
       .map((segment) => {
         // traditional path parameters
         if (segment.startsWith(':')) {
-          const name = segment.slice(1);
-          const pathParam = params.find((p) => p?.name === name && p?.type === 'path');
-          return hasResolvablePathParamValue(pathParam) ? substituteValue(pathParam.value) : segment;
-          // return pathParam ? substituteValue(pathParam.value) : segment;
+          return resolvePathParamSegment(segment, pathParams, options.encodeUrl);
         }
 
         // for OData-style parameters (parameters inside parentheses)
@@ -202,7 +172,7 @@ export const interpolateUrlPathParams = (url, params, variables = {}, options = 
           name = name.replace(/^[('"`]+/, '');
           if (!name) continue;
 
-          const pathParam = params.find((p) => p?.name === name && p?.type === 'path');
+          const pathParam = pathParams.find((p) => p.name === name);
           if (hasResolvablePathParamValue(pathParam)) {
             result = result.replace(':' + match[1], substituteValue(pathParam.value));
           }
@@ -222,15 +192,14 @@ export const interpolateUrlPathParams = (url, params, variables = {}, options = 
   // passing through new URL(), which would percent-encode characters like spaces.
   // This preserves the user's original encoding choices for snippet generation.
   if (options.raw) {
-    const enabledPathParams = (params || []).filter((p) => p.enabled !== false && p.type === 'path');
-    if (enabledPathParams.length === 0) return url;
+    if (!params?.some((param) => param?.type === 'path' && param.enabled !== false)) return url;
 
     const separatorIdx = url.search(/[?#]/);
     const pathPart = separatorIdx >= 0 ? url.substring(0, separatorIdx) : url;
     const rest = separatorIdx >= 0 ? url.substring(separatorIdx) : '';
 
     // resolvedPath includes the origin (scheme + host) since pathPart is the full URL before ?/#
-    const resolvedPath = getInterpolatedBasePath(pathPart, enabledPathParams);
+    const resolvedPath = getInterpolatedBasePath(pathPart, params);
     return `${resolvedPath}${rest}`;
   }
 

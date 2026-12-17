@@ -1,4 +1,4 @@
-const { getMediaType } = require('@usebruno/common').utils;
+const { getMediaType, resolvePathParamSegment } = require('@usebruno/common').utils;
 const HeaderList = require('./header-list');
 const { parseUrl } = require('./utils/url');
 
@@ -151,22 +151,7 @@ class BrunoRequest {
       if (this.req.pathParams && Array.isArray(this.req.pathParams)) {
         pathname = pathname
           .split('/')
-          .map((segment) => {
-            if (segment.startsWith(':')) {
-              const paramName = segment.slice(1);
-              const pathParam = this.req.pathParams.find((param) => param.name === paramName);
-              if (
-                pathParam
-                && pathParam.enabled !== false
-                && pathParam.value !== null
-                && pathParam.value !== undefined
-                && (typeof pathParam.value !== 'string' || pathParam.value.trim() !== '')
-              ) {
-                return pathParam.value;
-              }
-            }
-            return segment;
-          })
+          .map((segment) => segment.startsWith(':') ? resolvePathParamSegment(segment, this.req.pathParams) : segment)
           .join('/');
       }
 

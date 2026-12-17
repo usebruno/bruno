@@ -7,6 +7,34 @@ import {
 } from './index';
 
 describe('Url Utils - parsePathParams', () => {
+  it('recognizes each parameter in a dot-separated segment without splitting dotted names', () => {
+    const params = parsePathParams('https://example.com/:version/:query.:ext/:query/:user.id?key=:other');
+    expect(params).toEqual([
+      { name: 'version', value: '' },
+      { name: 'query', value: '' },
+      { name: 'ext', value: '' },
+      { name: 'user.id', value: '' }
+    ]);
+  });
+
+  it('keeps a saved single parameter named query.:ext when editing the URL', () => {
+    const url = 'https://example.com/:query.:ext?units=si';
+    const params = [{ name: 'query.:ext', type: 'path', value: 'Paris.json' }];
+    expect(parsePathParams(url, params)).toEqual([{ name: 'query.:ext', value: '' }]);
+    expect(interpolateUrlPathParams(url, params)).toBe('https://example.com/Paris.json?units=si');
+  });
+
+  it('resolves both values for snippets and applies URL encoding to each value independently', () => {
+    const url = 'https://example.com/:query.:ext?key=:ext';
+    const params = [
+      { name: 'query', type: 'path', value: 'A/B' },
+      { name: 'ext', type: 'query', value: 'xml' },
+      { name: 'ext', type: 'path', value: 'json' }
+    ];
+    expect(interpolateUrlPathParams(url, params, {}, { raw: true })).toBe('https://example.com/A/B.json?key=:ext');
+    expect(interpolateUrlPathParams(url, params, {}, { encodeUrl: true })).toBe('https://example.com/A%2FB.json?key=:ext');
+  });
+
   it('should parse path - case 1', () => {
     const params = parsePathParams('www.example.com');
     expect(params).toEqual([]);

@@ -332,7 +332,49 @@ const isSameOrigin = (url1: string, url2: string): boolean => {
   }
 };
 
+// Only ".:" starts another parameter. A dot alone can be part of a name,
+// and older collections may already store the entire segment as one key.
+const splitPathParamNames = (segment: string, hasExactName = false): string[] => {
+  const name = segment.slice(1);
+  if (hasExactName || !name.includes('.:')) {
+    return [name];
+  }
+
+  const names = name.split('.:');
+  return names.every(Boolean) ? names : [name];
+};
+
+interface PathParam {
+  name: string;
+  enabled?: boolean;
+  value?: unknown;
+}
+
+const hasResolvablePathParamValue = (param?: PathParam): param is PathParam => {
+  if (!param || param.enabled === false) return false;
+  const { value } = param;
+  return value !== null && value !== undefined && (typeof value !== 'string' || value.trim() !== '');
+};
+
+const resolvePathParamSegment = (
+  segment: string,
+  params: PathParam[],
+  encode = false
+): string => {
+  const fullName = segment.slice(1);
+  const exact = params.find((param) => param.name === fullName);
+  return splitPathParamNames(segment, !!exact).map((name) => {
+    const param = exact || params.find((candidate) => candidate.name === name);
+    if (!hasResolvablePathParamValue(param)) return ':' + name;
+    const value = String(param.value);
+    return encode ? encodeURIComponent(value) : value;
+  }).join('.');
+};
+
 export {
+  hasResolvablePathParamValue,
+  splitPathParamNames,
+  resolvePathParamSegment,
   DEFAULT_SCHEME,
   getExplicitScheme,
   hasExplicitScheme,

@@ -23,7 +23,7 @@ import {
   createEnvironmentForScope
 } from 'utils/variables';
 import store from 'providers/ReduxStore';
-import { defineCodeMirrorBrunoVariablesMode } from 'utils/common/codemirror';
+import { defineCodeMirrorBrunoVariablesMode, getPathParamTokens } from 'utils/common/codemirror';
 import { MaskedEditor } from 'utils/common/masked-editor';
 import { setupAutoComplete } from 'utils/codemirror/autocomplete';
 import { variableNameRegex } from 'utils/common/regex';
@@ -976,34 +976,12 @@ if (!SERVER_RENDERED) {
 
     // ---------- 2) MODE: Path Parameter /:varName ----------
     // If we didn't return from the brace logic, check if cursor is on a path param
-    const pathParamStart = line.substring(0, pos.ch + 1).lastIndexOf('/:');
-
-    if (pathParamStart !== -1) {
-      let pathValueEnd = pathParamStart + 2;
-
-      // Path params end at the next URL separator (/, ?, &, =) or end of line
-      const separators = ['/', '?', '&', '='];
-      while (pathValueEnd < line.length && !separators.includes(line[pathValueEnd])) {
-        pathValueEnd++;
-      }
-
-      // Check if cursor is actually inside the detected /:param range
-      if (pos.ch >= pathParamStart && pos.ch < pathValueEnd) {
-        const fullVariableString = line.substring(pathParamStart, pathValueEnd);
-
-        // Ensure it's not just "/:" but has a name (e.g., "/:id")
-        if (fullVariableString.length > 2) {
-          const token = {
-            string: fullVariableString,
-            start: pathParamStart,
-            end: pathValueEnd
-          };
-          const brunoVarInfo = renderVarInfo(token, options);
-          if (brunoVarInfo) {
-            showPopup(cm, box, brunoVarInfo);
-            return; // EXIT: Popup shown
-          }
-        }
+    const param = getPathParamTokens(line, options.variables?.pathParams)
+      .find(({ start, end }) => pos.ch >= start && pos.ch < end);
+    if (param) {
+      const brunoVarInfo = renderVarInfo({ string: '/:' + param.name, start: param.start, end: param.end }, options);
+      if (brunoVarInfo) {
+        showPopup(cm, box, brunoVarInfo);
       }
     }
   }

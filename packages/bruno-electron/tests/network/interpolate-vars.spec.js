@@ -13,6 +13,20 @@ const JSON_CONTENT_TYPES = [
 ];
 
 describe('interpolate-vars: interpolateVars', () => {
+  it('resolves dot-separated path parameters without changing the query string', () => {
+    const request = {
+      method: 'GET',
+      url: 'https://example.com/geocode/:query.:ext?key=:ext',
+      pathParams: [
+        { name: 'query', value: '{{city}}' },
+        { name: 'ext', value: 'json' }
+      ]
+    };
+
+    const result = interpolateVars(request, { city: 'Paris' }, null, null);
+    expect(result.url).toBe('https://example.com/geocode/Paris.json?key=:ext');
+  });
+
   describe('Interpolates string', () => {
     describe('With environment variables', () => {
       it('If there\'s a var with only alphanumeric characters in its name', async () => {

@@ -1,12 +1,31 @@
 import get from 'lodash/get';
 import { mockDataFunctions } from '@usebruno/common';
-import { PROMPT_VARIABLE_TEXT_PATTERN } from '@usebruno/common/utils';
+import { PROMPT_VARIABLE_TEXT_PATTERN, splitPathParamNames } from '@usebruno/common/utils';
 
 const CodeMirror = require('codemirror');
 
 const pathFoundInVariables = (path, obj) => {
   const value = get(obj, path);
   return value !== undefined;
+};
+
+// Use the same token boundaries for URL highlighting and hover previews.
+export const getPathParamTokens = (line, pathParams = {}) => {
+  const tokens = [];
+  const masked = line.replace(/{{.*?}}/g, (value) => '_'.repeat(value.length));
+  const endOfPath = masked.search(/[?#]/);
+  const path = endOfPath === -1 ? line : line.slice(0, endOfPath);
+  for (const match of path.matchAll(/\/(:[^/=&]+)/g)) {
+    let start = match.index;
+    const segment = match[1];
+    const hasExactName = Object.hasOwn(pathParams, segment.slice(1));
+    for (const name of splitPathParamNames(segment, hasExactName)) {
+      const end = start + 2 + name.length;
+      tokens.push({ name, start, end });
+      start = end;
+    }
+  }
+  return tokens;
 };
 
 /**
@@ -53,31 +72,26 @@ export const defineCodeMirrorBrunoVariablesMode = (_variables, mode, highlightPa
     };
 
     const urlPathParamsOverlay = {
-      token: function (stream) {
-        if (stream.match('/:', true)) {
-          let ch;
-          let word = '';
-          while ((ch = stream.next()) != null) {
-            if (ch === '/' || ch === '?' || ch === '&' || ch === '=') {
-              stream.backUp(1);
-              const found = pathFoundInVariables(word, pathParams);
-              const status = found ? 'valid' : 'invalid';
-              const randomClass = `random-${(Math.random() + 1).toString(36).substring(9)}`;
-              return `variable-${status} ${randomClass}`;
-            }
-            word += ch;
-          }
-
-          // If we've consumed all characters and the word is not empty, it might be a path parameter at the end of the URL.
-          if (word) {
-            const found = pathFoundInVariables(word, pathParams);
-            const status = found ? 'valid' : 'invalid';
-            const randomClass = `random-${(Math.random() + 1).toString(36).substring(9)}`;
-            return `variable-${status} ${randomClass}`;
-          }
+      startState: () => ({ tokens: [], index: 0 }),
+      token: function (stream, state) {
+        if (stream.sol()) {
+          state.tokens = getPathParamTokens(stream.string, pathParams);
+          state.index = 0;
         }
-        stream.skipTo('/:') || stream.skipToEnd();
-        return null;
+        const token = state.tokens[state.index];
+        if (!token) {
+          stream.skipToEnd();
+          return null;
+        }
+        if (stream.pos < token.start) {
+          stream.pos = token.start;
+          return null;
+        }
+        stream.pos = token.end;
+        state.index++;
+        const status = pathFoundInVariables(token.name, pathParams) ? 'valid' : 'invalid';
+        const randomClass = `random-${(Math.random() + 1).toString(36).substring(9)}`;
+        return `variable-${status} ${randomClass}`;
       }
     };
 

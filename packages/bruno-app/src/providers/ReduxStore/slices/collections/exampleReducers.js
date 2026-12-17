@@ -597,7 +597,7 @@ export const updateResponseExampleRequestUrl = (state, action) => {
   let urlPathParams = [];
 
   try {
-    urlPathParams = parsePathParams(parts[0]);
+    urlPathParams = parsePathParams(parts[0], example.request.params || []);
   } catch (err) {
     console.error(err);
   }
