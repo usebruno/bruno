@@ -11,7 +11,7 @@ const UploadStep = ({ modalTitle, modalTestId, importTestId, onClose, handleImpo
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
-    input.accept = '.json';
+    input.accept = '.json,.bru';
     input.onchange = (e) => {
       if (e.target.files && e.target.files.length > 0) {
         handleImportEnvironment(e.target.files);
@@ -70,7 +70,7 @@ const UploadStep = ({ modalTitle, modalTestId, importTestId, onClose, handleImpo
                 {isDragOver ? 'Drop your environment files here' : 'Import your environments'}
               </span>
               <span className="upload-dropzone-subtitle">
-                Drag & drop JSON files or click to browse. Supports both Bruno and Postman formats.
+                Drag & drop Bruno (.bru or .json) or Postman (.json) environment files, or click to browse.
               </span>
             </div>
           </div>

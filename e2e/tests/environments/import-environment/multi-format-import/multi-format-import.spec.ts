@@ -33,21 +33,25 @@ test.describe('Import environment - mixed format and invalid file handling', () 
       const { environment } = buildCommonLocators(page);
       await createCollection(page, 'multi-format-mixed', await createTmpDir('multi-format-mixed'));
 
-      await openImportReviewFromEmpty(page, 'collection', fixture('postman-env.json'), fixture('bruno-env.json'));
+      await openImportReviewFromEmpty(page, 'collection', fixture('postman-env.json'), fixture('bruno-env.json'), fixture('local.dev.bru'));
 
-      await test.step('Both land under New and, once confirmed, import using their own format', async () => {
-        await expect(environment.importNewCount()).toHaveText('2');
-        await expect(environment.importSubmitButton('collection')).toHaveText('Import (2)');
+      await test.step('All three land under New and, once confirmed, import using their own format', async () => {
+        await expect(environment.importNewCount()).toHaveText('3');
+        await expect(environment.importSubmitButton('collection')).toHaveText('Import (3)');
         await environment.importSubmitButton('collection').click();
         await expect(environment.importModal('collection')).toBeHidden();
         await expect(environment.sidebarListItemExact('collection', 'Postman Env')).toBeVisible();
         await expect(environment.sidebarListItemExact('collection', 'Bruno Env')).toBeVisible();
 
+        const baseUrl = environment.varRowLine('base_url');
         await environment.sidebarListItemExact('collection', 'Postman Env').click();
-        await expect(environment.varRowLine('base_url')).toHaveText('https://postman.example.com');
+        await expect(baseUrl).toHaveText('https://postman.example.com');
 
         await environment.sidebarListItemExact('collection', 'Bruno Env').click();
-        await expect(environment.varRowLine('base_url')).toHaveText('https://bruno.example.com');
+        await expect(baseUrl).toHaveText('https://bruno.example.com');
+
+        await environment.sidebarListItemExact('collection', 'local.dev').click();
+        await expect(baseUrl).toHaveText('https://local.example.com');
       });
     });
 

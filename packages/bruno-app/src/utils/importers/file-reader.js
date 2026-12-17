@@ -1,3 +1,4 @@
+import { isBrunoVariableDataType } from '@usebruno/common/utils';
 import jsyaml from 'js-yaml';
 import { BrunoError } from 'utils/common/error';
 
@@ -46,24 +47,53 @@ export const parseFileText = (text, file) => {
   }
 };
 
-const readFile = (file) => {
+const readFileText = (file) => {
   return new Promise((resolve, reject) => {
     const fileReader = new FileReader();
-    fileReader.onload = (e) => {
-      try {
-        const parsed = JSON.parse(e.target.result);
-        if (parsed === null || typeof parsed !== 'object') {
-          reject(new BrunoError('Unable to parse JSON'));
-          return;
-        }
-        resolve({ fileName: file.name, filePath: file.path || file.webkitRelativePath || '', content: parsed });
-      } catch (err) {
-        reject(new BrunoError('Unable to parse JSON'));
-      }
-    };
+    fileReader.onload = (e) => resolve(e.target.result);
     fileReader.onerror = () => reject(new BrunoError('Unable to read file'));
     fileReader.readAsText(file);
   });
+};
+
+const parseEnvironmentFile = async (file) => {
+  const fileName = file.name.toLowerCase();
+  if (fileName.endsWith('.bru')) {
+    if (file.size > 5 * 1024 * 1024) {
+      throw new BrunoError('Bruno environment files must be 5 MB or smaller');
+    }
+    const text = await readFileText(file);
+    const environment = await window.ipcRenderer.invoke('renderer:parse-bru-environment', text).catch(() => {
+      throw new BrunoError('Unable to parse Bruno environment');
+    });
+
+    // The import dialog can save secret placeholders, but not external provider configuration.
+    if (environment.externalSecrets) {
+      throw new BrunoError('Importing external secret references is not supported');
+    }
+    const hasCustomAnnotations = environment.variables.some((variable) =>
+      variable.annotations?.some(({ name }) => name !== 'description' && !isBrunoVariableDataType(name))
+    );
+    if (hasCustomAnnotations) {
+      throw new BrunoError('Importing custom variable annotations is not supported');
+    }
+    return { ...environment, name: file.name.replace(/\.bru$/i, '') };
+  }
+
+  if (!fileName.endsWith('.json')) {
+    throw new BrunoError('Only .json and .bru files are supported');
+  }
+
+  const text = await readFileText(file);
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed === null || typeof parsed !== 'object') {
+      throw new Error();
+    }
+    return parsed;
+  } catch {
+    throw new BrunoError('Unable to parse JSON');
+  }
 };
 
 export const readMultipleFiles = async (files) => {
@@ -75,14 +105,9 @@ export const readMultipleFiles = async (files) => {
   const invalidFiles = [];
 
   for (const file of files) {
-    if (!file.name.toLowerCase().endsWith('.json')) {
-      invalidFiles.push({ fileName: file.name, error: 'Only JSON files are supported' });
-      continue;
-    }
-
     try {
-      const parsedFile = await readFile(file);
-      parsedFiles.push(parsedFile);
+      const content = await parseEnvironmentFile(file);
+      parsedFiles.push({ fileName: file.name, filePath: file.path || file.webkitRelativePath || '', content });
     } catch (err) {
       invalidFiles.push({ fileName: file.name, error: err.message });
     }
