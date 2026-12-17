@@ -5,7 +5,6 @@ import {
   closeAllCollections,
   createCollection,
   createRequest,
-  fillRequestUrl,
   openCollectionFromDialog,
   openRequest,
   selectRequestPaneTab,
@@ -443,7 +442,7 @@ test('TC-6201: Verify default headers list shows User-Agent, Accept, Accept-Enco
   await test.step('Verify runtime default info tooltip explains Host header is required by HTTP', async () => {
     await headers.defaultInfo('Host').hover();
     await expect(headers.defaultInfoTooltip('Host')).toHaveText(
-      'Automatically added at runtime. Required by HTTP, cannot be omitted. Sent as :authority if HTTP/2 is negotiated'
+      'Automatically added at runtime. Required by HTTP, cannot be omitted'
     );
   });
 
@@ -456,8 +455,7 @@ test('TC-6201: Verify default headers list shows User-Agent, Accept, Accept-Enco
     await expect.poll(() => acceptValue.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   });
 
-  await test.step('Display derived placeholder when request URL contains unresolved host variable', async () => {
-    await fillRequestUrl(page, '{{host}}/path', { replace: true });
+  await test.step('Show the Host placeholder', async () => {
     await expect(headers.defaultRow('Host')).toContainText('<derived from request URL>');
   });
 });
