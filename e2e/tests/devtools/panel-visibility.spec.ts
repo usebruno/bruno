@@ -1,19 +1,20 @@
 import { test, expect } from '../../playwright';
-import { buildCommonLocators, openDevTools } from '../../pages';
+import { buildCommonLocators } from '../../pages';
+import { openDevTools } from '../../pages/app-shell/devtools';
 
 test.describe('DevTools panel visibility', () => {
   test(
     'TC-677: Verify Dev tools panel visibility in Bruno UI',
     { tag: '@sanity' },
-    async ({ page }) => {
-      const { devtools } = buildCommonLocators(page);
+    async ({ newPage }) => {
+      const { devtools } = buildCommonLocators(newPage);
 
       await test.step('Verify that the Dev Tools CTA is visible in the status bar', async () => {
         await expect(devtools.trigger()).toBeVisible();
         await expect(devtools.trigger()).toContainText('Dev Tools');
       });
 
-      await openDevTools(page);
+      await openDevTools(newPage);
 
       await test.step('Verify that the panel opens with Console, Network, Performance, and Terminal tabs', async () => {
         await expect(devtools.consoleTab()).toBeVisible();
@@ -34,7 +35,7 @@ test.describe('DevTools panel visibility', () => {
 
         await devtools.networkTab().click();
         await expect(devtools.networkTab()).toHaveClass(/active/);
-        await expect(devtools.filterDropdown()).toBeVisible();
+        await expect(devtools.networkEmptyMessage()).toBeVisible();
 
         await devtools.performanceTab().click();
         await expect(devtools.performanceTab()).toHaveClass(/active/);

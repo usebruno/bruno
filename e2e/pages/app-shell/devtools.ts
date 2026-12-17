@@ -28,6 +28,7 @@ export const buildDevToolsLocators = (page: Page) => {
     performanceTab: () => page.getByTestId('performance-tab'),
     terminalTab: () => page.getByTestId('terminal-tab'),
     networkRows: () => page.getByTestId('network-request-row'),
+    networkEmptyMessage: () => page.getByTestId('network-empty-message'),
     filterDropdown: () => page.getByTestId('filter-dropdown-trigger'),
     systemResources: () => page.getByTestId('system-resources'),
     terminalSessionsHeader: () => page.getByTestId('terminal-sessions-header'),
