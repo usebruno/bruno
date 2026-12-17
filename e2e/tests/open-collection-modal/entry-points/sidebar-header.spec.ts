@@ -14,7 +14,7 @@ test.describe('Collections header buttons', () => {
 
     await test.step('Verify the accessible names of both buttons', async () => {
       await expect(sidebar.newCollectionButton()).toHaveAccessibleName('New collection');
-      await expect(sidebar.openCollectionButton()).toHaveAccessibleName('Open or import collection');
+      await expect(sidebar.openCollectionButton()).toHaveAccessibleName('Open or Import collection');
     });
   });
 
@@ -104,7 +104,7 @@ test.describe('Collections header buttons', () => {
       await expect(async () => {
         await page.mouse.move(0, 0);
         await sidebar.openCollectionButton().hover();
-        await expect(sidebar.headerTooltip(`Open or import collection (${IMPORT_SHORTCUT})`)).toBeVisible({ timeout: 1000 });
+        await expect(sidebar.headerTooltip(`Open or Import collection (${IMPORT_SHORTCUT})`)).toBeVisible({ timeout: 1000 });
       }).toPass({ timeout: 10000 });
     });
   });

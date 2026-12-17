@@ -5,16 +5,16 @@
  * with code 1 if any metric exceeds the allowed regression threshold.
  *
  * Usage:
- *   node tests/benchmarks/utils/compare.js --results <path> --baseline <path> [--update-baseline]
+ *   node e2e/tests/benchmarks/utils/compare.js --results <path> --baseline <path> [--update-baseline]
  *
  * Examples:
- *   node tests/benchmarks/utils/compare.js \
+ *   node e2e/tests/benchmarks/utils/compare.js \
  *     --results benchmark-results.json \
- *     --baseline tests/benchmarks/mounting/baseline.json
+ *     --baseline e2e/tests/benchmarks/mounting/baseline.json
  *
- *   node tests/benchmarks/utils/compare.js \
+ *   node e2e/tests/benchmarks/utils/compare.js \
  *     --results benchmark-results.json \
- *     --baseline tests/benchmarks/mounting/baseline.json \
+ *     --baseline e2e/tests/benchmarks/mounting/baseline.json \
  *     --update-baseline
  */
 
@@ -121,7 +121,7 @@ console.log('');
 if (hasRegression) {
   console.error(`FAILED: One or more benchmarks regressed beyond the ${threshold}% threshold.`);
   console.error('If this regression is expected, update the baseline:');
-  console.error(`  node tests/benchmarks/utils/compare.js --results ${args.results} --baseline ${args.baseline} --update-baseline`);
+  console.error(`  node e2e/tests/benchmarks/utils/compare.js --results ${args.results} --baseline ${args.baseline} --update-baseline`);
   process.exit(1);
 } else {
   console.log('PASSED: All benchmarks are within the acceptable threshold.');

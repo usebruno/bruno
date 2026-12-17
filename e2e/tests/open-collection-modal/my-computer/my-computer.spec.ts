@@ -1,18 +1,25 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, closeElectronApp, ElectronApplication, Page } from '../../../playwright';
-import { buildCommonLocators, closeAllCollections, mockBrowseFiles, wasBrowseFilesMockUsed } from '../../../pages';
+import {
+  buildCommonLocators,
+  closeAllCollections,
+  closeCollectionSettingsTab,
+  collapseCollection,
+  mockBrowseFiles,
+  wasBrowseFilesMockUsed
+} from '../../../pages';
 import { initBruCollection, restoreDocumentsPath, stubDocumentsPath, waitForReadyPage } from '../../../utils';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, pressOpenCollectionShortcut } from '../../../pages/open-collection-modal/shell';
 import { buildImportPageLocators } from '../../../pages/open-collection-modal/import-page';
+import { buildChooseFolderLocators } from '../../../pages/open-collection-modal/choose-folder';
 import {
   buildMyComputerLocators,
   forgetMyComputerBannerDismissal,
   openMyComputerCollection,
   rescanMyComputer,
   selectMyComputerCollections,
-  showMyComputer,
-  switchToMyComputerCollection
+  showMyComputer
 } from '../../../pages/open-collection-modal/my-computer';
 
 const NO_MATCH_TEXT = 'Bruno may not search the folder it lives in. Choose its folder to open it, or add the folder to your search locations.';
@@ -129,7 +136,7 @@ test.describe('My computer', () => {
 
     await showMyComputer(page);
 
-    await test.step('Make the folder picker pick nothing, as if it was cancelled', async () => {
+    await test.step('Stub the folder picker so opening it would be recorded', async () => {
       await mockBrowseFiles(electronApp, []);
     });
 
@@ -138,13 +145,18 @@ test.describe('My computer', () => {
       await myComputer.noMatchChooseFolderButton().click();
     });
 
-    await test.step('Verify the folder picker opened', async () => {
-      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
-    });
-
     await test.step('Verify the modal shows Choose folder', async () => {
       await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
       await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
+    });
+
+    await test.step('Verify the folder picker did not open', async () => {
+      expect(await wasBrowseFilesMockUsed(electronApp)).toBe(false);
+    });
+
+    await test.step('Verify choose folders on the Choose folder page opens the picker', async () => {
+      await buildChooseFolderLocators(page).chooseLink().click();
+      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
     });
   });
 
@@ -267,7 +279,7 @@ test.describe('My computer', () => {
     });
   });
 
-  test('lists an open collection after the others with a Switch button', async ({ pageWithUserData: page }) => {
+  test('keeps an open collection in its place with an Open button', async ({ pageWithUserData: page }) => {
     const myComputer = buildMyComputerLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
@@ -279,20 +291,19 @@ test.describe('My computer', () => {
 
     await showMyComputer(page);
 
-    await test.step('Verify Alpha API moves after the closed collections', async () => {
-      await expect(myComputer.rowNames()).toHaveText(['Default Location Collection', 'Documents Collection', 'Beta API', 'Alpha API']);
+    await test.step('Verify Alpha API keeps its place in the list', async () => {
+      await expect(myComputer.rowNames()).toHaveText(['Default Location Collection', 'Documents Collection', 'Alpha API', 'Beta API']);
     });
 
-    await test.step('Verify Alpha API offers Switch instead of a checkbox and says when it was opened', async () => {
-      await expect(myComputer.rowSwitchButton('Alpha API')).toHaveText('Switch');
-      await expect(myComputer.rowOpenButton('Alpha API')).toHaveCount(0);
-      await expect(myComputer.rowCheckbox('Alpha API')).toHaveCount(0);
-      await expect(myComputer.rowMeta('Alpha API')).toHaveText('Opened just now');
+    await test.step('Verify Alpha API offers Open and a checkbox and says when its folder changed', async () => {
+      await expect(myComputer.rowOpenButton('Alpha API')).toHaveText('Open');
+      await expect(myComputer.rowCheckbox('Alpha API')).toHaveCount(1);
+      await expect(myComputer.rowMeta('Alpha API')).toHaveText(/^Modified /);
     });
   });
 
-  test('switches to an open collection and shows its settings', async ({ pageWithUserData: page }) => {
-    const { tabs } = buildCommonLocators(page);
+  test('Open on an open collection expands it and shows its settings', async ({ pageWithUserData: page }) => {
+    const { sidebar, tabs } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
     await test.step('Open Alpha API from My computer', async () => {
@@ -301,13 +312,22 @@ test.describe('My computer', () => {
       await expect(openCollectionModal.root()).toBeHidden();
     });
 
+    await closeCollectionSettingsTab(page);
+    await collapseCollection(page, 'Alpha API');
+
+    await test.step('Verify Alpha API is collapsed', async () => {
+      await expect(sidebar.emptyStateCta('Alpha API')).toHaveCount(0);
+    });
+
     await showMyComputer(page);
 
-    await switchToMyComputerCollection(page, 'Alpha API');
+    await openMyComputerCollection(page, 'Alpha API');
 
-    await test.step('Verify the modal closes on the collection settings tab', async () => {
+    await test.step('Verify the modal closes on the collection settings tab, with Alpha API expanded', async () => {
       await expect(openCollectionModal.root()).toBeHidden();
+      await expect(tabs.collectionSettingsTab()).toBeVisible();
       await expect(tabs.activeRequestTab()).toContainText('Collection');
+      await expect(sidebar.emptyStateCta('Alpha API')).toBeVisible();
     });
   });
 
@@ -466,7 +486,7 @@ test.describe('My computer without collections', () => {
 
     await showMyComputer(page);
 
-    await test.step('Make the folder picker pick nothing, as if it was cancelled', async () => {
+    await test.step('Stub the folder picker so opening it would be recorded', async () => {
       await mockBrowseFiles(electronApp, []);
     });
 
@@ -474,13 +494,18 @@ test.describe('My computer without collections', () => {
       await myComputer.openFolderButton().click();
     });
 
-    await test.step('Verify the folder picker opened', async () => {
-      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
-    });
-
     await test.step('Verify the modal shows Choose folder', async () => {
       await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
       await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
+    });
+
+    await test.step('Verify the folder picker did not open', async () => {
+      expect(await wasBrowseFilesMockUsed(electronApp)).toBe(false);
+    });
+
+    await test.step('Verify choose folders on the Choose folder page opens the picker', async () => {
+      await buildChooseFolderLocators(page).chooseLink().click();
+      await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
     });
   });
 

@@ -473,6 +473,7 @@ const EditableTable = React.forwardRef(({
             {colIndex < columns.length - 1 && (
               <div
                 className={`resize-handle ${resizing === column.key ? 'resizing' : ''}`}
+                data-testid={`${testId}-resize-handle-${column.key}`}
                 style={{ height: tableHeight > 0 ? `${tableHeight}px` : undefined }}
                 onMouseDown={(e) => handleResizeStart(e, column.key)}
                 onClick={(e) => e.stopPropagation()}

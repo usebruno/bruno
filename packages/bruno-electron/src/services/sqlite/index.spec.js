@@ -14,12 +14,13 @@ describe('sqlite service', () => {
   let sqlite;
   let warn;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.resetModules();
     mockUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-sqlite-service-'));
     warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     sqlite = require('./index');
     sqlite.openDatabase();
+    await sqlite.collectOrphanedFiles();
   });
 
   afterEach(() => {
@@ -45,6 +46,16 @@ describe('sqlite service', () => {
     await sqlite.getFiles().remove(id);
 
     expect(databaseBytes()).toContain(SECRET);
+  });
+
+  it('scrubs files nothing references when the database opens', async () => {
+    await storeSecret();
+    sqlite.shutdown();
+
+    sqlite.openDatabase();
+    await sqlite.collectOrphanedFiles();
+
+    expect(databaseBytes()).not.toContain(SECRET);
   });
 
   it('scrubs deleted bytes from the database and its wal', async () => {

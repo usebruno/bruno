@@ -194,6 +194,20 @@ describe('mock-rule-matcher', () => {
     expect(selected.exampleName).toBe('premium');
   });
 
+  it('serves the no-rules response, not a notIn rule, when the field is missing', () => {
+    const candidates = [
+      { exampleName: 'listed', rules: { operator: 'AND', conditions: [{ target: 'body', key: '$.color', operator: 'in', value: 'red,blue' }] } },
+      { exampleName: 'unlisted', rules: { operator: 'AND', conditions: [{ target: 'body', key: '$.color', operator: 'notIn', value: 'red,blue' }] } },
+      { exampleName: 'default', rules: { operator: 'AND', conditions: [] } }
+    ];
+    const select = (body) => selectMatchingResponse(candidates, buildRequestContext({ headers: {}, query: {}, body })).exampleName;
+
+    expect(select({ color: 'red' })).toBe('listed');
+    expect(select({ color: 'green' })).toBe('unlisted');
+    expect(select({})).toBe('default');
+    expect(select(undefined)).toBe('default');
+  });
+
   it('returns match trace with per-condition results', () => {
     const { selected, trace } = evaluateResponseCandidates([
       {
