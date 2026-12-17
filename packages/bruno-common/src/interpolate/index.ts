@@ -91,6 +91,47 @@ const interpolate = (
   return replace(preparedStr, preparedObj, onUnresolved);
 };
 
+// Resolve nested names from the inside out. Keep the original expression for
+// cache keys and diagnostics so an unresolved name never exposes inner values.
+const replacePlaceholders = (str: string, resolve: (match: string, name: string) => string): string => {
+  const simplePlaceholder = /\{\{([^}]+)\}\}/g;
+  if (!/\{\{[^}]*\{\{/.test(str)) {
+    return str.replace(simplePlaceholder, resolve);
+  }
+
+  const stack: { start: number; prefix: string }[] = [];
+  let text = '';
+  let cursor = 0;
+  const delimiters = /\{\{|\}\}/g;
+  let token;
+
+  while ((token = delimiters.exec(str))) {
+    text += str.slice(cursor, token.index);
+    cursor = delimiters.lastIndex;
+    if (token[0] === '{{') {
+      stack.push({ start: token.index, prefix: text });
+      text = '';
+      continue;
+    }
+
+    const parent = stack.pop();
+    if (!parent) {
+      text += '}}';
+      continue;
+    }
+    const match = str.slice(parent.start, cursor);
+    const complete = text.length > 0 && !text.includes('{{') && !text.includes('}');
+    text = parent.prefix + (complete ? resolve(match, text) : match);
+  }
+
+  if (stack.length) {
+    // An unmatched opener should not swallow independent placeholders after it.
+    const [unclosed] = stack;
+    return unclosed.prefix + str.slice(unclosed.start).replace(simplePlaceholder, resolve);
+  }
+  return text + str.slice(cursor);
+};
+
 const replace = (
   str: string,
   obj: Record<string, any>,
@@ -102,19 +143,18 @@ const replace = (
   let matchFound = true;
 
   while (matchFound) {
-    const patternRegex = /\{\{([^}]+)\}\}/g;
     matchFound = false;
-    resultStr = resultStr.replace(patternRegex, (match, placeholder) => {
+    resultStr = replacePlaceholders(resultStr, (match, placeholder) => {
       let replacement = get(obj, placeholder);
       if (typeof replacement === 'object' && replacement !== null) {
         replacement = JSON.stringify(replacement);
       }
 
       if (results.has(match)) {
-        return results.get(match);
+        return results.get(match)!;
       }
 
-      if (patternRegex.test(replacement) && !visited.has(match)) {
+      if (/\{\{[^}]+\}\}/.test(replacement) && !visited.has(match)) {
         visited.add(match);
         const result = replace(replacement, obj, onUnresolved, visited, results);
         results.set(match, result);
@@ -125,7 +165,7 @@ const replace = (
 
       visited.add(match);
       if (replacement === undefined) {
-        onUnresolved?.(placeholder);
+        onUnresolved?.(match.slice(2, -2));
       }
       const result = replacement !== undefined ? replacement : match;
       results.set(match, result);
