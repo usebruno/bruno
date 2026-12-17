@@ -123,7 +123,7 @@ test.describe('Import OpenAPI global auth', () => {
     await verifyRequestOwnAuth(page, locators, collectionName, BEARER_AUTH, 'Pets', 'List pets', true);
   });
 
-  test('TC-8576: Verify the folder and requests inherit the collection bearer token when Inherit authentication from collection folder is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
+  test('TC-8576: Verify the folder and requests inherit the collection bearer token when Inherit authentication from collection folder is on and check for spec updates is off during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const locators = buildCommonLocators(page);
     const collectionName = 'Global Bearer API';
     const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-bearer.yml');
@@ -202,7 +202,7 @@ test.describe('Import OpenAPI global auth', () => {
     const locators = buildCommonLocators(page);
     const collectionName = 'Global Bearer API';
     const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-bearer.yml');
-    const importDir = await createTmpDir('global-bearer-import-on');
+    const importDir = await createTmpDir('collection-folder-auth-check-for-spec-on');
 
     await importCollection(page, globalBearerOpenApiFile, importDir, {
       expectedCollectionName: collectionName,
@@ -213,5 +213,10 @@ test.describe('Import OpenAPI global auth', () => {
     await verifyCollectionOwnAuth(page, locators, collectionName, BEARER_AUTH);
     await verifyFolderOwnAuth(page, locators, collectionName, BEARER_AUTH, 'Pets');
     await verifyRequestOwnAuth(page, locators, collectionName, BEARER_AUTH, 'Pets', 'List pets', true);
+
+    await test.step('opencollection.yml has authPlacement line', async () => {
+      const yml = fs.readFileSync(path.join(importDir, collectionName, 'opencollection.yml'), 'utf8');
+      expect(yml).toMatch(/authPlacement/);
+    });
   });
 });
