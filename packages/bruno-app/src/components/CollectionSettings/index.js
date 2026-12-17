@@ -75,7 +75,7 @@ const CollectionSettings = ({ collection }) => {
   const brunoConfigPath = collection.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
   const hasHttpVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.http.httpVersion`));
   const hasGraphqlVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.graphql.httpVersion`));
-  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, http: hasHttpVersion, graphql: hasGraphqlVersion, protobuf: hasProtoFiles };
+  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, protobuf: hasProtoFiles, http: hasHttpVersion, graphql: hasGraphqlVersion };
   const isSettingsTab = tab === 'settings';
 
   const getTabPanel = (tab) => {
@@ -144,7 +144,7 @@ const CollectionSettings = ({ collection }) => {
             onClick={() => setTab('settings')}
           >
             Settings
-            {(hasPresets || hasProxy || hasClientCerts || hasHttpVersion || hasGraphqlVersion || hasProtoFiles) && <StatusDot />}
+            {(hasPresets || hasProxy || hasClientCerts || hasProtoFiles || hasHttpVersion || hasGraphqlVersion) && <StatusDot />}
           </div>
         </div>
         {AI_TABS.includes(tab) && (
