@@ -195,7 +195,6 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
       key: v.name,
       value: v.value,
       type: 'default',
-      ...(v.description ? { description: v.description } : {}),
       ...(v.enabled === false ? { disabled: true } : {})
     }));
 
@@ -203,7 +202,6 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
       key: v.name,
       value: v.value,
       type: 'default',
-      ...(v.description ? { description: v.description } : {}),
       ...(v.enabled === false ? { disabled: true } : {})
     }));
 
@@ -930,7 +928,6 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
         const folderAuth = generateAuth(item.root?.request?.auth, false);
         return {
           name: item.name || 'Untitled Folder',
-          ...(item.root?.docs ? { description: item.root.docs } : {}),
           item: generateItemSection(item.items),
           ...(folderAuth ? { auth: folderAuth } : {}),
           ...(folderEvents.length ? { event: folderEvents } : {})
