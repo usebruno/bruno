@@ -76,6 +76,15 @@ describe('formatResponse', () => {
       expect(result).toBe('{"test":"value","description":"Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua","content":"Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat"}');
       expect(typeof result).toBe('string');
     });
+
+    it('should return large JSON text unchanged', () => {
+      const data = JSON.stringify({
+        description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua'
+      });
+      const result = formatResponse(data, createLargeBase64Buffer(data), 'application/json', undefined, 100);
+
+      expect(result).toBe(data);
+    });
   });
 
   describe('XML mode', () => {

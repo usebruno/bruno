@@ -271,7 +271,7 @@ export const formatResponse = (data, dataBufferString, mode, filter, bufferThres
     } catch (error) { }
 
     if (isVeryLargeResponse) {
-      return safeStringifyJSON(data, false);
+      return typeof data === 'string' ? data : safeStringifyJSON(data, false);
     }
 
     try {
