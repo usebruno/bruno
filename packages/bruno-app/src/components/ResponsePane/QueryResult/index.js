@@ -17,7 +17,7 @@ const RAW_FORMAT_OPTIONS = [
 ];
 
 // Preview format options
-const PREVIEW_FORMAT_OPTIONS = [
+export const PREVIEW_FORMAT_OPTIONS = [
   // Structured formats
   { id: 'json', label: 'JSON', type: 'item', codeMirrorMode: 'application/ld+json' },
   { id: 'html', label: 'HTML', type: 'item', codeMirrorMode: 'xml' },
@@ -28,6 +28,28 @@ const PREVIEW_FORMAT_OPTIONS = [
   // Raw formats
   ...RAW_FORMAT_OPTIONS
 ];
+
+export const getPreviewMode = (selectedFormat, detectedContentType) => {
+  // Derive preview mode based on selected format
+  if (selectedFormat === 'html') return 'preview-web';
+  if (selectedFormat === 'json') return 'preview-json';
+  if (selectedFormat === 'xml') return 'preview-xml';
+  if (selectedFormat === 'raw') return 'preview-text';
+  if (selectedFormat === 'javascript') return 'preview-web';
+
+  // For base64/hex, check content type to determine binary preview type
+  if (selectedFormat === 'base64' || selectedFormat === 'hex') {
+    if (detectedContentType) {
+      if (detectedContentType.includes('image')) return 'preview-image';
+      if (detectedContentType.includes('pdf')) return 'preview-pdf';
+      if (detectedContentType.includes('audio')) return 'preview-audio';
+      if (detectedContentType.includes('video')) return 'preview-video';
+    }
+    // for all other content types, return preview-text
+    return 'preview-text';
+  }
+  return 'preview-text';
+};
 
 const formatErrorMessage = (error) => {
   if (!error) return 'Something went wrong';
@@ -146,27 +168,7 @@ const QueryResult = ({
     }
   };
 
-  const previewMode = useMemo(() => {
-    // Derive preview mode based on selected format
-    if (selectedFormat === 'html') return 'preview-web';
-    if (selectedFormat === 'json') return 'preview-json';
-    if (selectedFormat === 'xml') return 'preview-xml';
-    if (selectedFormat === 'raw') return 'preview-text';
-    if (selectedFormat === 'javascript') return 'preview-web';
-
-    // For base64/hex, check content type to determine binary preview type
-    if (selectedFormat === 'base64' || selectedFormat === 'hex') {
-      if (detectedContentType) {
-        if (detectedContentType.includes('image')) return 'preview-image';
-        if (detectedContentType.includes('pdf')) return 'preview-pdf';
-        if (detectedContentType.includes('audio')) return 'preview-audio';
-        if (detectedContentType.includes('video')) return 'preview-video';
-      }
-      // for all other content types, return preview-text
-      return 'preview-text';
-    }
-    return 'preview-text';
-  }, [selectedFormat, detectedContentType]);
+  const previewMode = useMemo(() => getPreviewMode(selectedFormat, detectedContentType), [selectedFormat, detectedContentType]);
 
   const codeMirrorMode = useMemo(() => {
     // Find the codeMirrorMode from PREVIEW_FORMAT_OPTIONS (contains all format options)
