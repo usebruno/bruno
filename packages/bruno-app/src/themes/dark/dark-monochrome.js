@@ -455,8 +455,9 @@ const darkMonochromeTheme = {
     transition: 'all 0.1s ease'
   },
   infoTip: {
-    bg: 'rgb(48, 48, 49)',
-    border: '#444',
+    bg: colors.GRAY_2,
+    border: palette.border.BORDER1,
+    subtext: colors.GRAY_5,
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 

@@ -534,7 +534,8 @@ const createGruvboxLightTheme = (variant) => {
 
     infoTip: {
       bg: palette.background.MANTLE,
-      border: palette.border.BORDER0,
+      border: palette.border.BORDER1,
+      subtext: palette.text.SUBTEXT1,
       boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)'
     },
 

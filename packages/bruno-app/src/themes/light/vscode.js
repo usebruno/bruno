@@ -475,7 +475,8 @@ const vscodeLightTheme = {
 
   infoTip: {
     bg: colors.WHITE,
-    border: palette.border.BORDER0,
+    border: palette.border.BORDER2,
+    subtext: colors.TEXT_MUTED,
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)'
   },
 

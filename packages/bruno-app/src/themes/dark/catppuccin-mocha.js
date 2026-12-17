@@ -469,7 +469,8 @@ const catppuccinMochaTheme = {
   },
   infoTip: {
     bg: colors.SURFACE0,
-    border: rgba(colors.SURFACE1, 0.5),
+    border: colors.SURFACE1,
+    subtext: colors.SUBTEXT1,
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 

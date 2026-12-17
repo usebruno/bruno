@@ -477,6 +477,7 @@ const vscodeDarkTheme = {
   infoTip: {
     bg: colors.SIDEBAR_BG,
     border: colors.BORDER,
+    subtext: colors.GRAY_8,
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 

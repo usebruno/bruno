@@ -460,7 +460,8 @@ const cyberdreamLightTheme = {
 
   infoTip: {
     bg: colors.BG,
-    border: colors.BORDER0,
+    border: colors.BORDER1,
+    subtext: colors.SUBTEXT1,
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)'
   },
 

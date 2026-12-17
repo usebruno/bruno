@@ -471,7 +471,8 @@ const lightPastelTheme = {
 
   infoTip: {
     bg: colors.GRAY_1,
-    border: palette.border.BORDER1,
+    border: palette.border.BORDER2,
+    subtext: colors.GRAY_7,
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)'
   },
 

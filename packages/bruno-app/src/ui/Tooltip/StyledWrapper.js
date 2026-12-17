@@ -35,15 +35,25 @@ const StyledTooltip = styled(ReactTooltip)`
     overflow-wrap: break-word;
     color: ${(props) => props.theme.text};
     background-color: ${(props) => props.theme.infoTip.bg};
+    border: 1px solid ${(props) => props.theme.infoTip.border};
     border-radius: ${(props) => props.theme.border.radius.base};
     filter: ${(props) => (props.theme.infoTip.boxShadow === 'none' ? 'none' : `drop-shadow(${props.theme.infoTip.boxShadow})`)};
     ${(props) => variantStyles[props.$variant]}
   }
 
+  .react-tooltip-arrow {
+    border-right: 1px solid ${(props) => props.theme.infoTip.border};
+    border-bottom: 1px solid ${(props) => props.theme.infoTip.border};
+  }
+
   .tooltip-shortcut {
+    display: inline-block;
     margin-left: 0.5rem;
+    padding: 0 0.25rem;
     font-family: inherit;
-    color: ${(props) => props.theme.colors.text.subtext2};
+    color: ${(props) => props.theme.infoTip.subtext};
+    border: 1px solid ${(props) => props.theme.infoTip.border};
+    border-radius: ${(props) => props.theme.border.radius.sm};
   }
 `;
 
