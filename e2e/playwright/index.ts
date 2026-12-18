@@ -3,6 +3,7 @@ import { merge } from 'lodash-es';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
+import { version } from '../../packages/bruno-app/package.json';
 
 const electronAppPath = path.join(__dirname, '../../packages/bruno-electron');
 
@@ -23,9 +24,7 @@ const defaultPreferences = {
     onboarding: {
       hasLaunchedBefore: true,
       hasSeenWelcomeModal: true,
-      // Above any real version, so the "What's New" tab stays shut on builds too (the checkout's
-      // package.json holds a placeholder version, a build its real one); changelog specs seed their own
-      lastSeenVersion: '999.999.999'
+      lastSeenVersion: process.env.BRUNO_APP_VERSION ?? version
     },
     ai: {
       enabled: false
