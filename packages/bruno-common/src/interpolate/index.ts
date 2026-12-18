@@ -15,7 +15,8 @@ import { mockDataFunctions } from '../utils/faker-functions';
 import { get, isPlainObject, mapValues } from 'lodash-es';
 
 // regex to match {{$keyword}}
-const MOCK_PATTERN = /\{\{\$(\w+)\}\}/g;
+const MOCK_PATTERN = /(?<!\\)\{\{\$(\w+)\}\}/g;
+const ESCAPED_PLACEHOLDER_PATTERN = /[\\]\{[\\]\{([^}]+)[\\]\}[\\]\}/g;
 const JSON_SPECIAL_CHARS = /[\\\n\r\t\"]/;
 
 const escapeJSONString = (str: string): string => {
@@ -102,7 +103,7 @@ const replace = (
   let matchFound = true;
 
   while (matchFound) {
-    const patternRegex = /\{\{([^}]+)\}\}/g;
+    const patternRegex = /(?<!\\)\{\{([^}]+)\}\}/g;
     matchFound = false;
     resultStr = resultStr.replace(patternRegex, (match, placeholder) => {
       let replacement = get(obj, placeholder);
@@ -135,7 +136,7 @@ const replace = (
     });
   }
 
-  return resultStr;
+  return resultStr.replace(ESCAPED_PLACEHOLDER_PATTERN, '{{$1}}');
 };
 
 export const interpolateObject = (obj: unknown, variables: Record<string, any>): unknown => {
