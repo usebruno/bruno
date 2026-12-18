@@ -3,7 +3,8 @@ import each from 'lodash/each';
 import {
   findEnvironmentInCollection,
   flattenItems,
-  hasRequestChanges,
+  hasUnsavedFileContent,
+  hasUnsavedRequestChanges,
   isItemARequest
 } from 'utils/collections';
 
@@ -47,17 +48,11 @@ export const collectCollectionDrafts = (collection) => {
     });
   });
 
-  each(filter(items, (item) => isItemARequest(item) && hasRequestChanges(item)), (item) => {
+  each(filter(items, (item) => (isItemARequest(item) || item.type === 'app') && hasUnsavedRequestChanges(item)), (item) => {
     drafts.push({
       ...item,
-      collectionUid: collection.uid
-    });
-  });
-
-  each(filter(items, (item) => item.type === 'app' && hasRequestChanges(item)), (item) => {
-    drafts.push({
-      ...item,
-      collectionUid: collection.uid
+      collectionUid: collection.uid,
+      isFileContent: hasUnsavedFileContent(collection, item)
     });
   });
 

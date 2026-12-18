@@ -667,8 +667,12 @@ const migrateCollectionToYml = async ({ mainWindow, watcher, collectionPathname,
     migrationCancellations.delete(collectionUid);
   }
 
-  await reopenCollection();
-  return { brunoConfig: result.brunoConfig };
+  try {
+    await reopenCollection();
+  } catch (reopenError) {
+    // The yml files are already on disk; report the reopen failure without failing the migration.
+    return { reopenError: reopenError.message };
+  }
 };
 
 const registerYmlMigrationIpc = (mainWindow, watcher) => {

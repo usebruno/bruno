@@ -571,7 +571,7 @@ describe('migrateCollectionToYml reopen', () => {
     fsExtra.removeSync(collectionDir);
   });
 
-  it('fails the success path when openCollection returns opened: false', async () => {
+  it('reports the reopen failure separately when the disk migration completed', async () => {
     openCollection.mockResolvedValue({
       opened: false,
       error: 'broken opencollection.yml'
@@ -584,7 +584,7 @@ describe('migrateCollectionToYml reopen', () => {
         collectionPathname: collectionDir,
         collectionUid
       })
-    ).rejects.toThrow('broken opencollection.yml');
+    ).resolves.toEqual({ reopenError: 'broken opencollection.yml' });
 
     // Disk migration still completed (yml present); reopen failure must not look like success.
     expect(fs.existsSync(path.join(collectionDir, 'opencollection.yml'))).toBe(true);

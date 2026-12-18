@@ -13,6 +13,7 @@ import toast from 'react-hot-toast';
 import {
   saveRequest,
   saveMultipleRequests,
+  saveFile,
   saveMultipleCollections,
   saveMultipleFolders,
   saveEnvironment
@@ -106,8 +107,10 @@ const MigrationDraftsStep = ({ drafts, onBack, onResolved, onExit }) => {
     try {
       const collectionLevelDrafts = drafts.filter((d) => d.type === 'collection');
       const folderDrafts = drafts.filter((d) => d.type === 'folder');
-      const requestDrafts = drafts.filter((d) => isItemARequest(d) || d.type === 'app');
-      const nonTransientRequestDrafts = requestDrafts.filter((d) => !d.isTransient);
+      const requestDrafts = drafts.filter(
+        (d) => (isItemARequest(d) || d.type === 'app') && !d.isTransient && !d.isFileContent
+      );
+      const fileDrafts = drafts.filter((d) => d.isFileContent);
       const environmentDrafts = drafts.filter((d) => d.type === 'collection-environment');
 
       if (collectionLevelDrafts.length > 0) {
@@ -118,8 +121,12 @@ const MigrationDraftsStep = ({ drafts, onBack, onResolved, onExit }) => {
         await dispatch(saveMultipleFolders(folderDrafts));
       }
 
-      if (nonTransientRequestDrafts.length > 0) {
-        await dispatch(saveMultipleRequests(nonTransientRequestDrafts));
+      if (requestDrafts.length > 0) {
+        await dispatch(saveMultipleRequests(requestDrafts));
+      }
+
+      for (const draft of fileDrafts) {
+        await dispatch(saveFile(draft.draft.raw, draft.uid, draft.collectionUid, true));
       }
 
       if (transientRequestDrafts.length > 0) {
@@ -210,7 +217,7 @@ const MigrationDraftsStep = ({ drafts, onBack, onResolved, onExit }) => {
                   {prefix}
                   {draft.name || draft.filename}
                 </span>
-                {tab && (
+                {tab && !isResolvingDrafts && (
                   <button
                     type="button"
                     className="unsaved-item-go-to-tab ml-1 shrink-0 invisible group-hover:visible"

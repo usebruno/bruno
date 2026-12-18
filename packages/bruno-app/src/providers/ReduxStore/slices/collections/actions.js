@@ -3737,9 +3737,9 @@ export const mountCollection
             }
           })
           .then(resolve)
-          .catch(() => {
+          .catch((err) => {
             dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'unmounted' }));
-            reject();
+            reject(err);
           });
       });
     };
@@ -4102,8 +4102,11 @@ const convertCollectionToYml = (collectionUid, { onFailure = () => { }, remount 
 
   let convertedOnDisk = false;
   try {
-    await ipcRenderer.invoke('renderer:migrate-collection-to-yml', collectionPathname, collectionUid);
+    const result = await ipcRenderer.invoke('renderer:migrate-collection-to-yml', collectionPathname, collectionUid);
     convertedOnDisk = true;
+    if (result?.reopenError) {
+      throw new Error(result.reopenError);
+    }
     await remountReopenedCollection();
   } catch (err) {
     onFailure(err);
