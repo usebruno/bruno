@@ -3907,17 +3907,26 @@ export const collectionsSlice = createSlice({
       }
       const tempDirectory = state.tempDirectories?.[collectionUid];
       if (tempDirectory) {
+        // copies what it marks: items from the tree may be frozen
         const annotateTransient = (items) => {
-          for (const item of items) {
-            if (item.pathname && item.pathname.startsWith(tempDirectory)) {
-              item.isTransient = true;
-            }
+          let changed = false;
+          const annotated = items.map((item) => {
+            let next = item;
             if (item.type === 'folder' && Array.isArray(item.items)) {
-              annotateTransient(item.items);
+              const children = annotateTransient(item.items);
+              if (children !== item.items) {
+                next = { ...next, items: children };
+              }
             }
-          }
+            if (item.pathname && item.pathname.startsWith(tempDirectory) && !item.isTransient) {
+              next = { ...next, isTransient: true };
+            }
+            changed = changed || next !== item;
+            return next;
+          });
+          return changed ? annotated : items;
         };
-        annotateTransient(collection.items);
+        collection.items = annotateTransient(collection.items);
       }
     },
     collectionAddOauth2CredentialsByUrl: (state, action) => {
