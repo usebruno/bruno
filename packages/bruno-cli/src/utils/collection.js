@@ -447,7 +447,8 @@ const findItem = (items = [], pathname) => {
   return find(items, (i) => i.pathname === pathname);
 };
 
-const findItemInCollection = (collection, pathname) => {
+const findItemInCollection = (collection, pathname, treeIndex) => {
+  if (treeIndex) return treeIndex.get(pathname)?.item;
   let flattenedItems = flattenItems(collection.items);
 
   return findItem(flattenedItems, pathname);
@@ -479,7 +480,40 @@ const flattenItems = (items = []) => {
   return flattenedItems;
 };
 
-const getTreePathFromCollectionToItem = (collection, _item) => {
+// The CLI loads a fixed item tree for each run. Store live references, not
+// inherited values, so script-written collection variables remain observable.
+const createCollectionTreeIndex = (collection) => {
+  const index = new Map();
+
+  const walk = (items, parent) => {
+    each(items, (item) => {
+      const entry = { item, parent };
+      if (!index.has(item.pathname)) {
+        index.set(item.pathname, entry);
+      }
+
+      const children = item.items;
+      if (children?.length) {
+        walk(children, entry);
+      }
+    });
+  };
+
+  walk(collection.items, null);
+  return index;
+};
+
+const getTreePathFromCollectionToItem = (collection, _item, treeIndex) => {
+  if (treeIndex) {
+    const path = [];
+    let entry = treeIndex.get(_item.pathname);
+    while (entry) {
+      path.push(entry.item);
+      entry = entry.parent;
+    }
+    return path.reverse();
+  }
+
   let path = [];
   let item = findItemInCollection(collection, _item.pathname);
   while (item) {
@@ -592,6 +626,7 @@ module.exports = {
   mergeScripts,
   wrapAndJoinScripts,
   findItemInCollection,
+  createCollectionTreeIndex,
   getTreePathFromCollectionToItem,
   getEffectiveTagsByPathname,
   mergeAuth,

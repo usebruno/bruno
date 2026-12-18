@@ -176,6 +176,51 @@ describe.each(FORMATS)('CLI run — folder tags cascade to requests ($format col
     expect(ranRequests()).toEqual(['api/v2/nested', 'api/v2/reports-tags'].sort());
   }, RUN_TIMEOUT);
 
+  it('keeps inherited tags when a script invokes a request outside the selected call stack', async () => {
+    const script = `const response = await bru.runRequest('api/v2/reports-tags');
+test('nested request succeeded', function () {
+  expect(response.status).to.equal(200);
+});`;
+    const caller = ext === 'bru'
+      ? `meta {
+  name: caller
+  type: http
+  seq: 100
+}
+
+get {
+  url: {{host}}/ping
+  body: none
+  auth: none
+}
+
+tests {
+${script.split('\n').map((line) => '  ' + line).join('\n')}
+}
+`
+      : `info:
+  name: caller
+  type: http
+  seq: 100
+http:
+  method: GET
+  url: '{{host}}/ping'
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+${script.split('\n').map((line) => '        ' + line).join('\n')}
+`;
+    fs.writeFileSync(path.join(workDir, `caller.${ext}`), caller);
+
+    const { stdout } = await run(['--sandbox', 'developer'], [`caller.${ext}`]);
+
+    const reqTags = stdout.match(/REQ_TAGS (\[.*\])/);
+    expect(reqTags).not.toBeNull();
+    expect(JSON.parse(reqTags[1])).toEqual(['smoke', 'api', 'v2']);
+    expect(ranRequests()).toEqual(['caller']);
+  }, RUN_TIMEOUT);
+
   it('exposes own plus inherited tags to scripts via req.getTags()', async () => {
     const { stdout } = await run([], [`api/v2/reports-tags.${ext}`]);
 
