@@ -10,7 +10,8 @@ const theme = {
   textLink: '#1663bb',
   font: { size: { base: '0.8125rem', sm: '0.75rem', xs: '0.6875rem' } },
   colors: { text: { muted: '#838383', danger: '#d32f2f', subtext0: '#999', subtext2: '#777' } },
-  border: { radius: { sm: '4px' }, border2: '#ccc' },
+  border: { radius: { sm: '4px', base: '6px' }, border2: '#ccc' },
+  infoTip: { bg: '#fff', border: '#e5e5e5', subtext: '#666666', boxShadow: 'none' },
   input: { border: '#ccc', bg: '#fff', focusBorder: '#888' }
 };
 

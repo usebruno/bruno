@@ -45,7 +45,7 @@ export const buildDevToolsLocators = (page: Page) => {
     terminalSession: (index: number) => page.getByTestId(`session-list-${index}`),
     terminalSessionByName,
     terminalSessionCloseButton: (name: string) => terminalSessionByName(name).getByTestId(/^session-close-\d+$/),
-    terminalSessionPath: () => page.getByTestId(/^terminal-session-path-/)
+    terminalSessionPath: () => page.getByTestId(/^terminal-session-path-.*-tooltip$/)
   };
 };
 
