@@ -1,4 +1,4 @@
-import { Page, test } from '../../playwright';
+import { Locator, Page, test } from '../../playwright';
 import { escapeRegExp } from '../../utils/helpers';
 import { readLastHopRequestHeaderLines, readRequestHops } from './network-log';
 
@@ -29,6 +29,10 @@ export const buildDevToolsLocators = (page: Page) => {
     logEntry: (text: string) => page.getByTestId('console-log-entry').filter({ hasText: text }),
     networkTab: () => page.getByTestId('network-tab'),
     networkRows: () => page.getByTestId('network-request-row'),
+    networkRowMethod: (row: Locator) => row.getByTestId('network-row-method'),
+    networkRowStatus: (row: Locator) => row.getByTestId('network-row-status'),
+    networkRowDomain: (row: Locator) => row.getByTestId('network-row-domain'),
+    networkRowPath: (row: Locator) => row.getByTestId('network-row-path'),
     closeButton: () => page.getByTitle('Close console'),
     detailsPanel: () => page.getByTestId('details-panel'),
     requestDetailsTab: () => page.getByTestId('request-details-tab'),
