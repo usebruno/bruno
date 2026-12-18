@@ -114,10 +114,15 @@ class Oauth2Store {
     }
   }
 
-  getCredentialsForCollection({ collectionUid, url, credentialsId }) {
+  getCredentialsForCollection({ collectionUid, url, credentialsId, folderUid, itemUid }) {
     try {
       let oauth2DataForCollection = this.getOauth2DataOfCollection({ collectionUid, url });
-      let credentials = oauth2DataForCollection?.credentials?.find((c) => (c?.url == url) && (c?.credentialsId == credentialsId));
+      let credentials = oauth2DataForCollection?.credentials?.find((c) =>
+        (c?.url == url) &&
+        (c?.credentialsId == credentialsId) &&
+        ((c?.folderUid || null) == (folderUid || null)) &&
+        ((c?.itemUid || null) == (itemUid || null))
+      );
       if (!credentials?.data) return null;
       const decryptionResult = decryptStringSafe(credentials?.data);
       const decryptedCredentialsData = safeParseJSON(decryptionResult.value);
@@ -127,17 +132,24 @@ class Oauth2Store {
     }
   }
 
-  updateCredentialsForCollection({ collectionUid, url, credentialsId, credentials = {} }) {
+  updateCredentialsForCollection({ collectionUid, url, credentialsId, credentials = {}, folderUid, itemUid }) {
     try {
       const encryptionResult = encryptStringSafe(safeStringifyJSON(credentials));
       const encryptedCredentialsData = encryptionResult.value;
       let oauth2DataForCollection = this.getOauth2DataOfCollection({ collectionUid, url });
-      let filteredCredentials = oauth2DataForCollection?.credentials?.filter((c) => (c?.url !== url) || (c?.credentialsId !== credentialsId));
+      let filteredCredentials = oauth2DataForCollection?.credentials?.filter((c) =>
+        (c?.url !== url) ||
+        (c?.credentialsId !== credentialsId) ||
+        ((c?.folderUid || null) !== (folderUid || null)) ||
+        ((c?.itemUid || null) !== (itemUid || null))
+      );
       if (!filteredCredentials) filteredCredentials = [];
       filteredCredentials.push({
         url,
         data: encryptedCredentialsData,
-        credentialsId
+        credentialsId,
+        folderUid,
+        itemUid
       });
       let newOauth2DataForCollection = {
         ...oauth2DataForCollection,
@@ -167,10 +179,15 @@ class Oauth2Store {
     }
   }
 
-  clearCredentialsForCollection({ collectionUid, url, credentialsId }) {
+  clearCredentialsForCollection({ collectionUid, url, credentialsId, folderUid, itemUid }) {
     try {
       let oauth2DataForCollection = this.getOauth2DataOfCollection({ collectionUid, url });
-      let filteredCredentials = oauth2DataForCollection?.credentials?.filter((c) => (c?.url !== url) || (c?.credentialsId !== credentialsId));
+      let filteredCredentials = oauth2DataForCollection?.credentials?.filter((c) =>
+        (c?.url !== url) ||
+        (c?.credentialsId !== credentialsId) ||
+        ((c?.folderUid || null) !== (folderUid || null)) ||
+        ((c?.itemUid || null) !== (itemUid || null))
+      );
       let newOauth2DataForCollection = {
         ...oauth2DataForCollection,
         credentials: filteredCredentials
