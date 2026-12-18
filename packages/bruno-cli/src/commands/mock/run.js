@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   ALL_INTERFACES_HOSTS,
+  AUTOMATIC_PORT,
   DEFAULT_MOCK_SERVER_PORT,
   LOCALHOST_IPV4,
   mockServer,
@@ -39,7 +40,7 @@ const builder = (yargs) => {
     })
     .option('port', {
       type: 'string',
-      description: 'Port to listen on, or "auto" for the first free port (defaults to the port in the mock file, else 4000 or the next free port)'
+      description: 'Port to listen on, or "auto" for any free port (defaults to the port in the mock file, else 4000, or any free port when 4000 is busy)'
     })
     .option('delay', {
       type: 'string',
@@ -66,39 +67,28 @@ const builder = (yargs) => {
     })
     .example('$0 mock run orders-api', 'Start the orders-api mock server on the port in its file')
     .example('$0 mock run orders-api --port 4001', 'Start on port 4001, failing if it is busy')
-    .example('$0 mock run orders-api --port auto', 'Start on the first free port')
+    .example('$0 mock run orders-api --port auto', 'Start on any free port')
     .example('$0 mock run orders-api --delay 500', 'Delay every response by 500 ms')
     .example('$0 mock run orders-api --host 0.0.0.0', 'Accept connections from other machines or containers')
     .example('$0 mock run orders-api --watch', 'Reload the routes whenever the mock file is saved')
     .example('$0 mock run orders-api --verbose', 'Also log request headers, query and body');
 };
 
-const MAX_AUTOMATIC_PORT_ATTEMPTS = 20;
-
-const resolvePort = async (portOption, configuredPort, host) => {
-  if (portOption === 'auto') {
-    return { port: await mockServer.suggestPort(configuredPort || DEFAULT_MOCK_SERVER_PORT, { host }), automatic: true };
-  }
-
+const resolvePort = (portOption, configuredPort) => {
   if (portOption || configuredPort) {
-    return { port: portOption || configuredPort, automatic: false };
+    return { port: portOption || configuredPort, fallsBackToAutomaticPort: false };
   }
-
-  return { port: await mockServer.suggestPort(DEFAULT_MOCK_SERVER_PORT, { host }), automatic: true };
+  return { port: DEFAULT_MOCK_SERVER_PORT, fallsBackToAutomaticPort: true };
 };
 
-const startOnPort = async (options, { port, automatic }) => {
-  let candidate = port;
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      await mockServer.start({ ...options, port: candidate });
-      return candidate;
-    } catch (error) {
-      if (!automatic || error.code !== 'PORT_IN_USE' || attempt >= MAX_AUTOMATIC_PORT_ATTEMPTS) {
-        throw error;
-      }
-      candidate = await mockServer.suggestPort(candidate + 1, { host: options.host });
+const startOnPort = async (options, { port, fallsBackToAutomaticPort }) => {
+  try {
+    return (await mockServer.start({ ...options, port })).port;
+  } catch (error) {
+    if (!fallsBackToAutomaticPort || error.code !== 'PORT_IN_USE') {
+      throw error;
     }
+    return (await mockServer.start({ ...options, port: AUTOMATIC_PORT })).port;
   }
 };
 
@@ -212,7 +202,7 @@ const handler = async (argv) => {
     const delayOption = parseDelayOption(argv.delay);
     host = parseHostOption(argv.host);
     mock = resolveMock(argv.mock, argv.workspacePath);
-    portChoice = await resolvePort(portOption, mock.configuredPort, host);
+    portChoice = resolvePort(portOption, mock.configuredPort);
     usesDefaultPort = !portOption && !mock.configuredPort;
     globalDelay = delayOption ?? mock.instance.globalDelay;
   } catch (error) {

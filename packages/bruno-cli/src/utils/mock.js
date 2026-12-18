@@ -4,6 +4,7 @@ const chalk = require('chalk');
 const Table = require('cli-table3');
 const {
   ALL_INTERFACES_HOSTS,
+  AUTOMATIC_PORT,
   buildRouteMapFromMockResponses,
   getMockServerFromFile,
   getMocksDirPath,
@@ -236,7 +237,7 @@ const assertGivenOnce = (option, value) => {
 
 const parsePortOption = (value) => {
   assertGivenOnce('port', value);
-  if (value === undefined || value === 'auto') {
+  if (value === undefined || value === AUTOMATIC_PORT) {
     return value;
   }
 

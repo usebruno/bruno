@@ -1,7 +1,5 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
-const os = require('os');
-const net = require('net');
 const path = require('path');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
@@ -17,7 +15,6 @@ const {
   waitFor
 } = require('./mock-helpers');
 
-const hasIpv6Loopback = Object.values(os.networkInterfaces()).flat().some((address) => address.address === '::1');
 const isCaseInsensitiveFilesystem = fs.existsSync(__filename.toUpperCase());
 
 describe('bru mock', () => {
@@ -91,24 +88,6 @@ describe('bru mock', () => {
       }
     }, TEST_TIMEOUT);
 
-    (hasIpv6Loopback ? it : it.skip)('moves to the next port with --port auto when the bind fails although the port looked free', async () => {
-      const ipv6Holder = net.createServer();
-      await new Promise((resolve, reject) => {
-        ipv6Holder.once('error', reject);
-        ipv6Holder.listen({ port: 0, host: '::', ipv6Only: true }, resolve);
-      });
-      const { port } = ipv6Holder.address();
-      setMockFilePort(workspaceDir, port);
-
-      try {
-        runningMock = await startMock(['orders-api', '--port', 'auto', '--host', '::'], workspaceDir);
-        expect(runningMock.port).toBeGreaterThan(port);
-        expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
-      } finally {
-        await new Promise((resolve) => ipv6Holder.close(resolve));
-      }
-    }, TEST_TIMEOUT);
-
     it.each(['', '   '])('rejects --host %p instead of listening on every interface', async (host) => {
       const result = await runMockCli(['mock', 'run', 'orders-api', '--host', host], workspaceDir);
       expect(result.code).toBe(255);
@@ -126,32 +105,26 @@ describe('bru mock', () => {
       expect(stripAnsi(result.stderr)).toContain(message);
     }, TEST_TIMEOUT);
 
-    it('fails at once with --port auto when the --host address never answers, instead of trying every port', async () => {
-      const result = await runMockCli(['mock', 'run', 'orders-api', '--port', 'auto', '--host', '10.255.255.1'], workspaceDir);
-      expect(result.code).toBe(255);
-      expect(stripAnsi(result.stderr)).toContain('10.255.255.1');
-    }, TEST_TIMEOUT);
-
-    it('picks the next free port with --port auto when the configured port is busy', async () => {
+    it('starts on a free port chosen by the system with --port auto, even when the mock file\'s port is busy', async () => {
       const port = await getFreePort();
       setMockFilePort(workspaceDir, port);
       const blocker = await holdPort(port);
 
       try {
         runningMock = await startMock(['orders-api', '--port', 'auto'], workspaceDir);
-        expect(runningMock.port).toBeGreaterThan(port);
+        expect(runningMock.port).not.toBe(port);
         expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
       } finally {
         await releasePort(blocker);
       }
     }, TEST_TIMEOUT);
 
-    it('falls back from 4000 to the next free port when the mock file has no port', async () => {
+    it('falls back from 4000 to a free port when the mock file has no port', async () => {
       const blocker = await holdPort(4000);
 
       try {
         runningMock = await startMock(['no-port'], workspaceDir);
-        expect(runningMock.port).toBeGreaterThan(4000);
+        expect(runningMock.port).not.toBe(4000);
         expect(runningMock.getOutput()).toContain(`Port 4000 is in use, using ${runningMock.port}`);
         expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
       } finally {

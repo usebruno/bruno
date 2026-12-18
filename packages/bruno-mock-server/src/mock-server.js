@@ -4,7 +4,7 @@ const http = require('http');
 const https = require('https');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
-const { DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, MAX_LOGGED_BODY_BYTES } = require('./constants');
+const { AUTOMATIC_PORT, DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, MAX_LOGGED_BODY_BYTES } = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
 const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
@@ -21,7 +21,6 @@ const {
 const MAX_LOG_ENTRIES = 500;
 const LOG_FLUSH_MS = 300;
 const MAX_AVAILABLE_ROUTES = 50;
-const MAX_UNANSWERED_PORTS_TO_SKIP = 3;
 const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'];
 
 const collections = new Map();
@@ -183,7 +182,7 @@ const assertIsolatedPortAvailable = async (requestedPort, mockServerUid, host) =
   return port;
 };
 
-const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUsedPorts = [], host = LOCALHOST_IPV4 } = {}) => {
+const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUsedPorts = [] } = {}) => {
   const used = getUsedPorts();
   for (const port of additionalUsedPorts) {
     const normalizedPort = Number(port);
@@ -193,25 +192,15 @@ const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUse
   }
 
   let port = Number(startPort) || DEFAULT_MOCK_SERVER_PORT;
-  let unansweredPortsSkipped = 0;
 
-  for (;;) {
-    if (!used.has(port)) {
-      const result = await probePort(host, port);
-      const isSkippedAsUnanswered = result === PORT_PROBE.TIMED_OUT && unansweredPortsSkipped < MAX_UNANSWERED_PORTS_TO_SKIP;
-      if (result !== PORT_PROBE.LISTENING && !isSkippedAsUnanswered) {
-        return port;
-      }
-      if (isSkippedAsUnanswered) {
-        unansweredPortsSkipped += 1;
-      }
-    }
-
+  while (used.has(port) || !(await isPortAvailable(port, LOCALHOST_IPV4))) {
     port += 1;
     if (port > 65535) {
       throw new Error('No available ports found for the mock server.');
     }
   }
+
+  return port;
 };
 
 const emit = (channel, data) => {
@@ -719,8 +708,9 @@ const start = async ({
     workspacePath
   });
 
-  let resolvedPort = Number(port) || DEFAULT_MOCK_SERVER_PORT;
-  resolvedPort = await assertIsolatedPortAvailable(resolvedPort, mockServerUid, host);
+  const requestedPort = port === AUTOMATIC_PORT
+    ? 0
+    : await assertIsolatedPortAvailable(Number(port) || DEFAULT_MOCK_SERVER_PORT, mockServerUid, host);
 
   const runId = uuidv4();
   const app = express();
@@ -728,7 +718,8 @@ const start = async ({
   applyMockMiddleware(app);
   app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
 
-  const httpServer = await listenOnPort(app, resolvedPort, host);
+  const httpServer = await listenOnPort(app, requestedPort, host);
+  const resolvedPort = httpServer.address().port;
   if (!isMockServerEnabled()) {
     await closeHttpServer(httpServer);
     throw new Error(MOCK_SERVER_DISABLED_ERROR);

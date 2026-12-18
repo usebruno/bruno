@@ -13,7 +13,7 @@ const {
   removeRunState,
   toCanonicalPath
 } = require('./mock-run-state');
-const { ALL_INTERFACES_HOSTS, DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4 } = require('./constants');
+const { ALL_INTERFACES_HOSTS, AUTOMATIC_PORT, DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4 } = require('./constants');
 const { REDACTED_VALUE, isSensitiveName } = require('./utils');
 
 module.exports = {
@@ -31,6 +31,7 @@ module.exports = {
   removeRunState,
   toCanonicalPath,
   ALL_INTERFACES_HOSTS,
+  AUTOMATIC_PORT,
   DEFAULT_MOCK_SERVER_PORT,
   LOCALHOST_IPV4,
   REDACTED_VALUE,

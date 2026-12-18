@@ -117,8 +117,8 @@ bru mock stop orders-api
 Port rules for `bru mock run`:
 
 - A port given with `--port`, or set in the mock file, is used as is. If it is busy, the command fails with exit code 17.
-- With no port anywhere, it uses 4000, or the next free port with a warning.
-- `--port auto` uses the first free port, starting from the mock file's port or 4000.
+- With no port anywhere, it uses 4000, or any free port with a warning when 4000 is busy.
+- `--port auto` uses any free port, chosen by the system.
 - A port is checked on the address given with `--host`.
 - Only ports in use right now count as busy. The Bruno app also refuses a port that another mock file in the workspace is set to use, even while that mock is stopped; `bru mock run` does not.
 
@@ -136,7 +136,7 @@ Mock Server Options:
 
 | Option                            | Details                                                                     |
 | --------------------------------- | --------------------------------------------------------------------------- |
-| --port [number\|auto]             | `bru mock run`: port to listen on, or `auto` for the first free port        |
+| --port [number\|auto]             | `bru mock run`: port to listen on, or `auto` for any free port              |
 | --delay [number]                  | `bru mock run`: delay every response by this many milliseconds              |
 | --host [string]                   | `bru mock run`: address to listen on (default `127.0.0.1`; `0.0.0.0` for containers) |
 | --watch                           | `bru mock run`: reload the routes when the mock file changes                |

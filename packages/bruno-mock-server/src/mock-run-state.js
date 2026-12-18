@@ -138,33 +138,11 @@ const removeRunState = (mockFile, pid = process.pid) => {
   }
 };
 
-const restoreRunStateFile = (takenPath, filePath) => {
-  try {
-    fs.linkSync(takenPath, filePath);
-  } catch (error) {
-    if (error.code !== 'EEXIST') {
-      console.warn(`[MockServer] Could not put back the mock server record ${filePath}: ${error.message}`);
-    }
-  }
-};
-
 const removeStaleRunStateFile = (filePath, staleState) => {
-  const takenPath = `${filePath}.${process.pid}.${crypto.randomUUID()}.stale`;
-  try {
-    fs.renameSync(filePath, takenPath);
-  } catch (error) {
-    if (error.code !== 'ENOENT') {
-      console.warn(`[MockServer] Could not remove the mock server record ${filePath}: ${error.message}`);
-    }
-    return;
+  const current = readRunStateFile(filePath);
+  if (!current || (current.pid === staleState?.pid && current.startedAt === staleState?.startedAt)) {
+    removeRunStateFile(filePath);
   }
-
-  const taken = readRunStateFile(takenPath);
-  const isStale = !taken || (taken.pid === staleState?.pid && taken.startedAt === staleState?.startedAt);
-  if (!isStale) {
-    restoreRunStateFile(takenPath, filePath);
-  }
-  removeRunStateFile(takenPath);
 };
 
 const readLiveRunState = async (filePath) => {
