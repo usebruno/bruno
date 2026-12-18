@@ -1,6 +1,6 @@
 import { test, expect } from '../../playwright';
 import { buildCommonLocators, closeAllOpenTabs, openRequest, selectRequestPaneTab } from '../../pages';
-import { clickDocsToolbarBtn, getMarkdownSource, selectWordInLine } from './actions';
+import { clickDocsToolbarBtn, getMarkdownSource, selectWordInLine, waitForEditorSelection } from './actions';
 
 test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
   test.beforeEach(async ({ pageWithUserData: page }) => {
@@ -27,6 +27,7 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
     await page.keyboard.type('Line 2');
 
     await page.keyboard.press('ArrowUp');
+    await waitForEditorSelection(page);
 
     await locators.docs.headingDropdown().click();
     await locators.dropdown.item('Heading 1').click();
@@ -61,6 +62,7 @@ test.describe('Rich Text Editor Edge Cases - Line Formatting', () => {
       await page.keyboard.press('ArrowLeft');
     }
     await page.keyboard.up('Shift');
+    await waitForEditorSelection(page);
 
     await clickDocsToolbarBtn(locators, 'Bold');
     await expect(prosemirror.locator('strong')).toHaveText('World');
