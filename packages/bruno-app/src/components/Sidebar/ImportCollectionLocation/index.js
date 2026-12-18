@@ -111,6 +111,7 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
   const [groupingType, setGroupingType] = useState('tags');
   const [collectionFormat, setCollectionFormat] = useState(DEFAULT_COLLECTION_FORMAT);
   const [showFileFormat, setShowFileFormat] = useState(false);
+  const [isImportingZip, setIsImportingZip] = useState(false);
   const [enableCheckForSpecUpdates, setEnableCheckForSpecUpdates] = useState(false);
   const [authPlacement, setAuthPlacement] = useState(DEFAULT_AUTH_PLACEMENT);
   const [requestNameSource, setRequestNameSource] = useState(DEFAULT_REQUEST_NAME_SOURCE);
@@ -206,7 +207,12 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
         return;
       }
       const collectionLocation = formik.values.collectionLocation;
-      handleSubmit(rawData, collectionLocation, { format: collectionFormat, isZipImport: true });
+      setIsImportingZip(true);
+      try {
+        await handleSubmit(rawData, collectionLocation, { format: collectionFormat, isZipImport: true });
+      } finally {
+        setIsImportingZip(false);
+      }
     } else {
       formik.handleSubmit();
     }
@@ -220,7 +226,7 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
         confirmText="Import"
         handleConfirm={onSubmit}
         handleCancel={onClose}
-        confirmLoading={formik.isSubmitting}
+        confirmLoading={formik.isSubmitting || isImportingZip}
         dataTestId="import-collection-location-modal"
         footerLeft={
           !isZipImport ? (

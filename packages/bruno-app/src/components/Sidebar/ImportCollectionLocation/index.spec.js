@@ -336,4 +336,23 @@ describe('ImportCollectionLocation settings layout', () => {
     finishImport();
     await waitFor(() => expect(screen.getByText('Import')).toBeEnabled());
   });
+
+  it('keeps the Import button loading until a zip import finishes', async () => {
+    let finishImport;
+    const handleSubmit = jest.fn(() => new Promise((resolve) => {
+      finishImport = resolve;
+    }));
+    renderImport({ rawData: { collectionName: 'Archive', zipFilePath: '/files/archive.zip' }, format: 'bruno-zip', sourceUrl: undefined, handleSubmit });
+
+    fireEvent.click(screen.getByText('Import'));
+    await waitFor(() => expect(handleSubmit).toHaveBeenCalledWith(
+      { collectionName: 'Archive', zipFilePath: '/files/archive.zip' },
+      '/collections',
+      expect.objectContaining({ isZipImport: true })
+    ));
+    expect(screen.getByText('Import')).toBeDisabled();
+
+    finishImport();
+    await waitFor(() => expect(screen.getByText('Import')).toBeEnabled());
+  });
 });
