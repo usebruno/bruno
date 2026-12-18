@@ -271,7 +271,9 @@ export const formatResponse = (data, dataBufferString, mode, filter, bufferThres
     } catch (error) { }
 
     if (isVeryLargeResponse) {
-      return typeof data === 'string' ? data : safeStringifyJSON(data, false);
+      // A string as long as the buffer is the body text itself; a shorter one is a decoded JSON string value
+      const isBodyText = typeof data === 'string' && Buffer.byteLength(data) === bufferSize;
+      return isBodyText ? data : safeStringifyJSON(data, false);
     }
 
     try {

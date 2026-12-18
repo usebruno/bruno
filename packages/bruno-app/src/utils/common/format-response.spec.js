@@ -85,6 +85,13 @@ describe('formatResponse', () => {
 
       expect(result).toBe(data);
     });
+
+    it('should keep the quotes of a large JSON string value', () => {
+      const body = JSON.stringify('Lorem ipsum dolor sit amet, "consectetur" adipiscing elit, sed do eiusmod tempor incididunt ut labore');
+      const result = formatResponse(JSON.parse(body), createLargeBase64Buffer(body), 'application/json', undefined, 100);
+
+      expect(result).toBe(body);
+    });
   });
 
   describe('XML mode', () => {

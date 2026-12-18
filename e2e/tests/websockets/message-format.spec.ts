@@ -13,6 +13,9 @@ const COLLECTION_NAME = 'collection';
 const REQUEST_NAME = 'ws-default-body-request';
 const ECHOED_MESSAGE = '{"data":{"foo":"bar"}}';
 const SENT_MESSAGE = /^\{\s*"foo"/;
+const HEX_TEXT_REQUEST_NAME = 'ws-hex-text-request';
+const HEX_TEXT_MESSAGE = 'a1b2c3';
+const HEX_TEXT_DUMP = '00000000: 61 31 62 32 63 33';
 
 test.describe('websocket message format', () => {
   test.afterEach(async ({ pageWithUserData: page }) => {
@@ -70,5 +73,27 @@ test.describe('websocket message format', () => {
     await expect(websocket.streamMessage.jsonPreview(ECHOED_MESSAGE)).toContainText('data');
     await expect(websocket.streamMessage.editor(SENT_MESSAGE)).toBeVisible();
     await expect(websocket.streamMessage.jsonPreview(SENT_MESSAGE)).toHaveCount(0);
+  });
+
+  test('shows the bytes in Hex even when the message text looks like hex', async ({ pageWithUserData: page, installFakeClipboard }) => {
+    const { websocket, runner } = buildCommonLocators(page);
+    const clipboard = await installFakeClipboard(page);
+
+    await test.step('Send the message and wait for it to appear', async () => {
+      await openRequest(page, COLLECTION_NAME, HEX_TEXT_REQUEST_NAME);
+      await runner().click();
+      await expect(websocket.streamMessage.row(HEX_TEXT_MESSAGE)).toBeVisible();
+    });
+
+    await test.step('Hex shows the byte dump', async () => {
+      await expandStreamMessage(page, HEX_TEXT_MESSAGE);
+      await switchStreamMessageFormat(page, HEX_TEXT_MESSAGE, 'hex');
+      await expect(websocket.streamMessage.editor(HEX_TEXT_MESSAGE)).toContainText(HEX_TEXT_DUMP);
+    });
+
+    await test.step('Copy copies the byte dump', async () => {
+      await websocket.streamMessage.copyButton(HEX_TEXT_MESSAGE).click();
+      await expect.poll(() => clipboard.copiedText()).toContain(HEX_TEXT_DUMP);
+    });
   });
 });

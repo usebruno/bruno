@@ -6,7 +6,7 @@ import CodeEditor from 'components/CodeEditor/index';
 import { useTheme } from 'providers/Theme';
 import { useSelector } from 'react-redux';
 import { Virtuoso } from 'react-virtuoso';
-import { formatResponse } from 'utils/common';
+import { formatHexView, formatResponse } from 'utils/common';
 import { detectContentTypeFromBase64, PREVIEW_FORMAT_OPTIONS, getPreviewMode } from 'utils/response';
 import { isJSON } from 'utils/codemirror/lang-detect';
 import QueryResultPreview from 'components/ResponsePane/QueryResult/QueryResultPreview';
@@ -16,6 +16,13 @@ import ResponseCopy from 'components/ResponsePane/ResponseCopy';
 const MESSAGE_FORMAT_OPTIONS = PREVIEW_FORMAT_OPTIONS.filter((option) => option.id !== 'javascript');
 
 const getMessageKey = (message) => `${message.timestamp}-${message.seq}`;
+
+const formatMessage = (message, format) => {
+  if (format === 'hex') {
+    return formatHexView(Buffer.from(message.dataBuffer, 'base64'));
+  }
+  return formatResponse(message.message, message.dataBuffer, format);
+};
 
 const getMessageText = (message) => (typeof message === 'string' ? message : JSON.stringify(message));
 
@@ -50,6 +57,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
   const codeMirrorMode = MESSAGE_FORMAT_OPTIONS.find((option) => option.id === format).codeMirrorMode;
   const selectedTab = isPreview ? 'preview' : 'editor';
   const contentType = detectContentTypeFromBase64(message.dataBuffer);
+  const editorText = isOpen && !isPreview ? formatMessage(message, format) : '';
 
   useEffect(() => {
     if (notified.current === true) return;
@@ -107,7 +115,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
                 selectedTab={selectedTab}
                 isActiveTab
               />
-              <ResponseCopy selectedFormat={format} selectedTab={selectedTab} data={message.message} dataBuffer={message.dataBuffer} />
+              <ResponseCopy data={isPreview ? message.message : editorText} />
             </div>
           )}
           {message.timestamp && (
@@ -145,7 +153,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
               theme={displayedTheme}
               enableLineWrapping={format !== 'hex'}
               font={preferences.codeFont || 'default'}
-              value={formatResponse(message.message, message.dataBuffer, format)}
+              value={editorText}
               item={item}
               collection={collection}
               readOnly
