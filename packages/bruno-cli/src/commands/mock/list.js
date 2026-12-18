@@ -9,7 +9,8 @@ const {
   getMockSource,
   getRouteTable,
   loadWorkspaceMocks,
-  resolveWorkspacePath
+  resolveWorkspacePath,
+  stripControlCharacters
 } = require('../../utils/mock');
 
 const command = 'list';
@@ -40,7 +41,7 @@ const handler = (argv) => {
 
     mocks
       .filter((mock) => mock.error)
-      .forEach((mock) => console.error(chalk.yellow(`Skipped unreadable mock file ${mock.pathname}: ${mock.error.message}`)));
+      .forEach((mock) => console.error(chalk.yellow(stripControlCharacters(`Skipped unreadable mock file ${mock.pathname}: ${mock.error.message}`, { keepLineBreaks: true }))));
 
     if (argv.json) {
       console.log(JSON.stringify(readableMocks.map((mock) => ({
@@ -61,11 +62,11 @@ const handler = (argv) => {
 
     const table = createTable(['Name', 'Port', 'Routes', 'Source', 'File']);
     readableMocks.forEach((mock) => table.push([
-      chalk.bold(mock.instance.name),
+      chalk.bold(stripControlCharacters(mock.instance.name)),
       formatPort(mock.configuredPort),
       mock.routeCount,
       formatMockSource(mock.instance, workspacePath),
-      chalk.dim(path.relative(workspacePath, mock.pathname))
+      chalk.dim(stripControlCharacters(path.relative(workspacePath, mock.pathname)))
     ]));
     console.log(table.toString());
   } catch (error) {

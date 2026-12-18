@@ -2,7 +2,7 @@ const os = require('os');
 const path = require('path');
 const { listRunStates } = require('@usebruno/mock-server');
 const chalk = require('chalk');
-const { createTable, exitWithError, formatMockUrl, getPathInside } = require('../../utils/mock');
+const { createTable, exitWithError, formatMockUrl, getPathInside, stripControlCharacters } = require('../../utils/mock');
 
 const command = 'status';
 const desc = 'List the mock servers running on this machine';
@@ -52,12 +52,12 @@ const handler = async (argv) => {
 
     const table = createTable(['Name', 'URL', 'Started by', 'PID', 'Started', 'Mock file']);
     states.forEach((state) => table.push([
-      chalk.bold(state.name),
+      chalk.bold(stripControlCharacters(state.name)),
       chalk.cyan(formatMockUrl(state.host, state.port)),
-      STARTED_BY_LABELS[state.startedBy] || state.startedBy,
+      STARTED_BY_LABELS[state.startedBy] || stripControlCharacters(state.startedBy),
       state.pid,
       new Date(state.startedAt).toLocaleString(),
-      chalk.dim(shortenHomePath(state.mockFile))
+      chalk.dim(stripControlCharacters(shortenHomePath(state.mockFile)))
     ]));
     console.log(table.toString());
   } catch (error) {

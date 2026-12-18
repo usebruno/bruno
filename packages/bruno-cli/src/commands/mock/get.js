@@ -7,7 +7,8 @@ const {
   formatRouteTable,
   getMockSource,
   getRouteTable,
-  resolveMock
+  resolveMock,
+  stripControlCharacters
 } = require('../../utils/mock');
 
 const command = 'get <mock>';
@@ -50,8 +51,8 @@ const handler = (argv) => {
       return;
     }
 
-    console.log(chalk.bold(instance.name));
-    console.log(`  ${chalk.dim('File')}    ${chalk.dim(path.relative(workspacePath, mock.pathname))}`);
+    console.log(chalk.bold(stripControlCharacters(instance.name)));
+    console.log(`  ${chalk.dim('File')}    ${chalk.dim(stripControlCharacters(path.relative(workspacePath, mock.pathname)))}`);
     console.log(`  ${chalk.dim('Port')}    ${formatPort(mock.configuredPort)}`);
     console.log(`  ${chalk.dim('Delay')}   ${instance.globalDelay} ms`);
     console.log(`  ${chalk.dim('Source')}  ${formatMockSource(instance, workspacePath)}`);

@@ -32,7 +32,6 @@ describe('bru mock status and bru mock stop', () => {
     fs.mkdirSync(runStateDir(), { recursive: true });
     fs.writeFileSync(path.join(runStateDir(), `${recordName}.json`), JSON.stringify({
       mockFile,
-      mockFileKey: mockFile,
       workspaceKey: workspacePath,
       name: mockName,
       host: '127.0.0.1',
@@ -102,6 +101,30 @@ describe('bru mock status and bru mock stop', () => {
     const samePort = await cli(['mock', 'run', 'no-port', '--port', String(port)]);
     expect(samePort.code).toBe(17);
     expect(stripAnsi(samePort.stderr)).toContain(`Port ${port} is already used by mock server "orders-api" (bru mock run, pid `);
+  }, TEST_TIMEOUT);
+
+  (process.platform === 'win32' ? it.skip : it)('says the mock is already running when it is started again through a symlink to its workspace', async () => {
+    const port = await getFreePort();
+    await start(['orders-api', '--port', String(port)]);
+    const linkDir = createTmpDir('mock-workspace-link');
+    const workspaceLink = path.join(linkDir, 'workspace');
+    fs.symlinkSync(workspaceDir, workspaceLink);
+
+    try {
+      const secondRun = await cli(['mock', 'run', 'orders-api', '--port', String(port), '--workspace-path', workspaceLink], linkDir);
+      expect(secondRun.code).toBe(17);
+      expect(stripAnsi(secondRun.stderr)).toContain('Mock server "orders-api" is already running (bru mock run, pid ');
+    } finally {
+      removeTmpDir(linkDir);
+    }
+  }, TEST_TIMEOUT);
+
+  (process.platform === 'win32' ? it.skip : it)('keeps run records readable by their owner only', async () => {
+    await start(['orders-api', '--port', String(await getFreePort())]);
+
+    const [recordName] = fs.readdirSync(runStateDir());
+    expect(fs.statSync(runStateDir()).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(path.join(runStateDir(), recordName)).mode & 0o777).toBe(0o600);
   }, TEST_TIMEOUT);
 
   it('stops a mock by name from outside the workspace', async () => {
@@ -320,7 +343,8 @@ describe('bru mock status and bru mock stop', () => {
   ])('skips a record whose %s is %p instead of failing every command', async (field, value) => {
     const port = await getFreePort();
     const listener = await holdPort(port);
-    writeRunRecord('orders-api', { pid: process.pid, port, startedBy: 'cli', [field]: value });
+    const recorded = spawnUnrelatedProcess();
+    writeRunRecord('orders-api', { pid: recorded.child.pid, port, startedBy: 'cli', [field]: value });
 
     try {
       const status = await cliJson(['mock', 'status']);
@@ -328,7 +352,10 @@ describe('bru mock status and bru mock stop', () => {
       expect(status.body).toEqual([]);
       expect((await cliJson(['mock', 'stop', '--all'])).code).toBe(0);
       expect(fs.readdirSync(runStateDir())).toHaveLength(0);
+      expect(recorded.child.exitCode).toBeNull();
     } finally {
+      recorded.child.kill('SIGKILL');
+      await recorded.exited;
       await releasePort(listener);
     }
   }, TEST_TIMEOUT);
@@ -361,5 +388,6 @@ describe('bru mock status and bru mock stop', () => {
   it('rejects stop with neither a mock nor --all', async () => {
     const result = await cli(['mock', 'stop']);
     expect(result.code).toBe(255);
+    expect(stripAnsi(result.stderr)).toContain('Name a mock server to stop, or pass --all.');
   }, TEST_TIMEOUT);
 });

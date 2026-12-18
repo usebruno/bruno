@@ -27,6 +27,24 @@ describe('bru mock run --watch, --verbose and --delay', () => {
   });
 
   describe('bru mock run', () => {
+    it('keeps serving without reloading when the file watcher cannot start', async () => {
+      const failingWatchStub = path.join(workspaceDir, 'failing-watch.js');
+      fs.writeFileSync(failingWatchStub, `require('fs').watch = () => {
+        throw Object.assign(new Error('ENOSPC: System limit for number of file watchers reached'), { code: 'ENOSPC' });
+      };`);
+      const env = {
+        ...homeEnv(path.join(workspaceDir, '.home')),
+        NODE_OPTIONS: `--require "${failingWatchStub.split(path.sep).join('/')}"`
+      };
+
+      runningMock = await startMock(['orders-api', '--port', String(await getFreePort()), '--watch'], workspaceDir, env);
+
+      const output = runningMock.getOutput();
+      expect(output).toContain('Could not watch orders-api.yml (ENOSPC: System limit for number of file watchers reached); the mock server keeps running without reloading.');
+      expect(output).not.toContain('Watching orders-api.yml');
+      expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
+    }, TEST_TIMEOUT);
+
     it('reloads the routes when the mock file changes with --watch', async () => {
       const port = await getFreePort();
       runningMock = await startMock(['orders-api', '--port', String(port), '--watch'], workspaceDir);
@@ -98,7 +116,10 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       try {
         const isUp = () => fetch(`http://127.0.0.1:${port}/orders`).then(() => true, () => false);
         const deadline = Date.now() + 20000;
-        while (!(await isUp()) && Date.now() < deadline) {
+        while (!(await isUp())) {
+          if (Date.now() >= deadline) {
+            throw new Error('bru mock run did not start serving within 20000 ms');
+          }
           await new Promise((resolve) => setTimeout(resolve, 100));
         }
 
@@ -135,6 +156,12 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       const result = await runMockCli(['mock', 'run', 'orders-api', '--delay', delay], workspaceDir);
       expect(result.code).toBe(255);
       expect(stripAnsi(result.stderr)).toContain('Use a whole number of milliseconds, 0 or more.');
+    }, TEST_TIMEOUT);
+
+    it('rejects --delay with no value', async () => {
+      const result = await runMockCli(['mock', 'run', 'orders-api', '--delay'], workspaceDir);
+      expect(result.code).toBe(255);
+      expect(stripAnsi(result.stderr)).toContain('Invalid delay "".');
     }, TEST_TIMEOUT);
 
     it('starts with any delay the mock file sets, as the Bruno app does', async () => {

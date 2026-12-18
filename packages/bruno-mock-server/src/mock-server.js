@@ -21,6 +21,7 @@ const {
 const MAX_LOG_ENTRIES = 500;
 const LOG_FLUSH_MS = 300;
 const MAX_AVAILABLE_ROUTES = 50;
+const MAX_UNANSWERED_PORTS_TO_SKIP = 3;
 const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'];
 
 const collections = new Map();
@@ -192,15 +193,25 @@ const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUse
   }
 
   let port = Number(startPort) || DEFAULT_MOCK_SERVER_PORT;
+  let unansweredPortsSkipped = 0;
 
-  while (used.has(port) || !(await isPortAvailable(port, host))) {
+  for (;;) {
+    if (!used.has(port)) {
+      const result = await probePort(host, port);
+      const isSkippedAsUnanswered = result === PORT_PROBE.TIMED_OUT && unansweredPortsSkipped < MAX_UNANSWERED_PORTS_TO_SKIP;
+      if (result !== PORT_PROBE.LISTENING && !isSkippedAsUnanswered) {
+        return port;
+      }
+      if (isSkippedAsUnanswered) {
+        unansweredPortsSkipped += 1;
+      }
+    }
+
     port += 1;
     if (port > 65535) {
       throw new Error('No available ports found for the mock server.');
     }
   }
-
-  return port;
 };
 
 const emit = (channel, data) => {

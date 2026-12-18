@@ -17,7 +17,8 @@ const {
   exitWithError,
   filterByMockName,
   isMockFilePathReference,
-  resolveWorkspacePath
+  resolveWorkspacePath,
+  stripControlCharacters
 } = require('../../utils/mock');
 const { findWorkspacePath } = require('../../utils/workspace');
 
@@ -118,17 +119,18 @@ const stopRunState = async (state, timeoutMs) => {
 };
 
 const describeResult = (result) => {
+  const name = stripControlCharacters(result.name);
   if (!result.wasRunning && result.runningElsewhere) {
-    return chalk.dim(`Mock server "${result.name}" is not running in this workspace (${result.runningElsewhere} running in other workspaces; stop it by its file path or --workspace-path)`);
+    return chalk.dim(`Mock server "${name}" is not running in this workspace (${result.runningElsewhere} running in other workspaces; stop it by its file path or --workspace-path)`);
   }
   if (!result.wasRunning) {
-    return chalk.dim(`Mock server "${result.name}" is not running`);
+    return chalk.dim(`Mock server "${name}" is not running`);
   }
   if (!result.stopped) {
-    return chalk.yellow(`Mock server "${result.name}" is ${result.reason}`);
+    return chalk.yellow(`Mock server "${name}" is ${result.reason}`);
   }
   const how = result.forced ? ' (forced after the timeout)' : '';
-  return chalk.green(`Stopped mock server "${result.name}" (pid ${result.pid}, port ${result.port})${how}`);
+  return chalk.green(`Stopped mock server "${name}" (pid ${result.pid}, port ${result.port})${how}`);
 };
 
 const describeNoneRunning = (runningElsewhere) => (

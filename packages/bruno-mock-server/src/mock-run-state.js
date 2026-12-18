@@ -83,7 +83,6 @@ const isValidRunState = (state) => (
   && typeof state.host === 'string'
   && typeof state.name === 'string'
   && typeof state.mockFile === 'string'
-  && typeof state.mockFileKey === 'string'
   && typeof state.startedBy === 'string'
   && typeof state.startedAt === 'string'
   && typeof state.runId === 'string'
@@ -139,11 +138,33 @@ const removeRunState = (mockFile, pid = process.pid) => {
   }
 };
 
-const removeStaleRunStateFile = (filePath, staleState) => {
-  const current = readRunStateFile(filePath);
-  if (!current || (current.pid === staleState?.pid && current.startedAt === staleState?.startedAt)) {
-    removeRunStateFile(filePath);
+const restoreRunStateFile = (takenPath, filePath) => {
+  try {
+    fs.linkSync(takenPath, filePath);
+  } catch (error) {
+    if (error.code !== 'EEXIST') {
+      console.warn(`[MockServer] Could not put back the mock server record ${filePath}: ${error.message}`);
+    }
   }
+};
+
+const removeStaleRunStateFile = (filePath, staleState) => {
+  const takenPath = `${filePath}.${process.pid}.${crypto.randomUUID()}.stale`;
+  try {
+    fs.renameSync(filePath, takenPath);
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.warn(`[MockServer] Could not remove the mock server record ${filePath}: ${error.message}`);
+    }
+    return;
+  }
+
+  const taken = readRunStateFile(takenPath);
+  const isStale = !taken || (taken.pid === staleState?.pid && taken.startedAt === staleState?.startedAt);
+  if (!isStale) {
+    restoreRunStateFile(takenPath, filePath);
+  }
+  removeRunStateFile(takenPath);
 };
 
 const readLiveRunState = async (filePath) => {
@@ -160,14 +181,13 @@ const claimRunState = async ({ mockFile, workspacePath, ...fields }) => {
   const filePath = getRunStatePath(mockFile);
   const tempPath = `${filePath}.${process.pid}.tmp`;
 
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   fs.writeFileSync(tempPath, JSON.stringify({
     mockFile: path.resolve(mockFile),
-    mockFileKey: toCanonicalPath(mockFile),
     workspaceKey: workspacePath ? toCanonicalPath(workspacePath) : null,
     ...fields,
     startedAt: new Date().toISOString()
-  }, null, 2));
+  }, null, 2), { mode: 0o600 });
 
   try {
     for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
@@ -196,8 +216,7 @@ const claimRunState = async ({ mockFile, workspacePath, ...fields }) => {
 
 const getRunState = async (mockFile) => {
   const filePath = getRunStatePath(mockFile);
-  const state = fs.existsSync(filePath) ? await readLiveRunState(filePath) : null;
-  return state && state.mockFileKey === toCanonicalPath(mockFile) ? state : null;
+  return fs.existsSync(filePath) ? readLiveRunState(filePath) : null;
 };
 
 const listRunStates = async () => {

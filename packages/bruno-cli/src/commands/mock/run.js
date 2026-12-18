@@ -18,7 +18,8 @@ const {
   parseDelayOption,
   parseHostOption,
   parsePortOption,
-  resolveMock
+  resolveMock,
+  stripControlCharacters
 } = require('../../utils/mock');
 const { formatLogEntry } = require('../../utils/mock-log');
 
@@ -41,7 +42,7 @@ const builder = (yargs) => {
       description: 'Port to listen on, or "auto" for the first free port (defaults to the port in the mock file, else 4000 or the next free port)'
     })
     .option('delay', {
-      type: 'number',
+      type: 'string',
       description: 'Delay every response by this many milliseconds (overrides the mock file)'
     })
     .option('host', {
@@ -107,37 +108,44 @@ const printRouteTable = (routes) => {
 
 const watchMockFile = ({ pathname, mockServerUid, workspacePath }) => {
   const filename = path.basename(pathname);
+  const displayName = stripControlCharacters(filename);
   let reloadTimer = null;
 
   const reload = async () => {
     reloadTimer = null;
     if (!fs.existsSync(pathname)) {
-      console.warn(chalk.yellow(`${filename} was removed; keeping the current routes`));
+      console.warn(chalk.yellow(`${displayName} was removed; keeping the current routes`));
       return;
     }
 
     invalidateMockServerFile(pathname);
     try {
       await mockServer.refreshRoutes(mockServerUid, { mockServerUid, workspacePath });
-      console.log(chalk.green(`Reloaded ${filename}`));
+      console.log(chalk.green(`Reloaded ${displayName}`));
       printRouteTable(getRouteTable(mockServerUid, workspacePath));
     } catch (error) {
-      console.warn(chalk.yellow(`Could not reload ${filename}, keeping the current routes: ${error.message}`));
+      console.warn(chalk.yellow(`Could not reload ${displayName}, keeping the current routes: ${stripControlCharacters(error.message, { keepLineBreaks: true })}`));
     }
   };
 
-  const watcher = fs.watch(path.dirname(pathname), (_eventType, changedFile) => {
-    if (changedFile && changedFile.toString() !== filename) {
-      return;
-    }
-    clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(reload, WATCH_DEBOUNCE_MS);
-  });
+  let watcher;
+  try {
+    watcher = fs.watch(path.dirname(pathname), (_eventType, changedFile) => {
+      if (changedFile && changedFile.toString() !== filename) {
+        return;
+      }
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(reload, WATCH_DEBOUNCE_MS);
+    });
+  } catch (error) {
+    console.warn(chalk.yellow(`Could not watch ${displayName} (${error.message}); the mock server keeps running without reloading. Restart bru mock run to watch it again.`));
+    return null;
+  }
 
   watcher.on('error', (error) => {
     clearTimeout(reloadTimer);
     watcher.close();
-    console.warn(chalk.yellow(`Stopped watching ${filename} (${error.message}); the mock server keeps running. Restart bru mock run to watch it again.`));
+    console.warn(chalk.yellow(`Stopped watching ${displayName} (${error.message}); the mock server keeps running. Restart bru mock run to watch it again.`));
   });
 
   return {
@@ -253,7 +261,7 @@ const handler = async (argv) => {
   if (usesDefaultPort && port !== DEFAULT_MOCK_SERVER_PORT) {
     console.warn(chalk.yellow(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));
   }
-  console.log(`${chalk.green(`Mock server "${instance.name}" running at`)} ${chalk.cyan(formatMockUrl(host, port))}`);
+  console.log(`${chalk.green(`Mock server "${stripControlCharacters(instance.name)}" running at`)} ${chalk.cyan(formatMockUrl(host, port))}`);
   if (ALL_INTERFACES_HOSTS.includes(host)) {
     console.log(chalk.dim(`Listening on all interfaces (${host})`));
   }
@@ -262,7 +270,7 @@ const handler = async (argv) => {
   }
   printRouteTable(getRouteTable(instance.uid, workspacePath));
   if (watcher) {
-    console.log(chalk.dim(`Watching ${path.basename(mock.pathname)} for route changes (port and delay changes need a restart)`));
+    console.log(chalk.dim(`Watching ${stripControlCharacters(path.basename(mock.pathname))} for route changes (port and delay changes need a restart)`));
   }
   console.log(chalk.dim('Press Ctrl+C to stop'));
 };

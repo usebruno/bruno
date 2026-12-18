@@ -1,6 +1,6 @@
 const { REDACTED_VALUE, isSensitiveName } = require('@usebruno/mock-server');
 const chalk = require('chalk');
-const { formatMethod, formatStatusCode } = require('./mock');
+const { formatMethod, formatStatusCode, stripControlCharacters } = require('./mock');
 
 const MAX_BODY_LENGTH = 2000;
 const DETAIL_INDENT = '    ';
@@ -41,8 +41,6 @@ const redactBodyText = (text) => {
   }
   return parsed && typeof parsed === 'object' ? JSON.stringify(redactValue(parsed)) : text;
 };
-
-const stripControlCharacters = (text) => text.replace(/\p{Cc}/gu, '');
 
 const formatBody = (body) => {
   const isEmptyObject = body && typeof body === 'object' && !Object.keys(body).length;
@@ -89,11 +87,11 @@ const formatLogEntry = (entry, { verbose = false } = {}) => {
     formatMethod(entry.method),
     entry.path,
     formatStatusCode(entry.statusCode),
-    entry.matched ? entry.matchedMockResponseName : chalk.yellow(describeMiss(entry.matchTrace))
+    entry.matched ? stripControlCharacters(entry.matchedMockResponseName ?? '') : chalk.yellow(describeMiss(entry.matchTrace))
   ];
 
   if (entry.error) {
-    parts.push(chalk.red(entry.error));
+    parts.push(chalk.red(stripControlCharacters(entry.error)));
   }
   parts.push(chalk.dim(`${entry.duration}ms`));
 

@@ -21,19 +21,31 @@ const createMockCommandError = (message, exitCode) => {
   return error;
 };
 
+const stripControlCharacters = (text, { keepLineBreaks = false } = {}) => (
+  String(text).replace(keepLineBreaks ? /[^\P{Cc}\n\t]/gu : /\p{Cc}/gu, '')
+);
+
 const exitWithError = (error, { json = false } = {}) => {
   const exitCode = error.exitCode || EXIT_STATUS.ERROR_GENERIC;
 
   if (json) {
     console.error(JSON.stringify({ error: error.message, code: exitCode }));
   } else {
-    console.error(chalk.red(error.message));
+    console.error(chalk.red(stripControlCharacters(error.message, { keepLineBreaks: true })));
   }
 
   process.exit(exitCode);
 };
 
 const isWorkspacePath = (dirPath) => fs.existsSync(path.join(dirPath, 'workspace.yml'));
+
+const realpathOrNull = (target) => {
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    return null;
+  }
+};
 
 const resolveWorkspacePath = (workspacePathOption) => {
   if (workspacePathOption) {
@@ -44,7 +56,7 @@ const resolveWorkspacePath = (workspacePathOption) => {
         EXIT_STATUS.ERROR_WORKSPACE_NOT_FOUND
       );
     }
-    return workspacePath;
+    return fs.realpathSync.native(workspacePath);
   }
 
   const workspacePath = findWorkspacePath(process.cwd());
@@ -54,7 +66,7 @@ const resolveWorkspacePath = (workspacePathOption) => {
       EXIT_STATUS.ERROR_WORKSPACE_NOT_FOUND
     );
   }
-  return workspacePath;
+  return fs.realpathSync.native(workspacePath);
 };
 
 const readMockFile = (pathname) => {
@@ -78,19 +90,27 @@ const isMockFilePathReference = (reference) => (
   reference.toLowerCase().endsWith(MOCK_FILE_EXTENSION) || reference.includes('/') || reference.includes(path.sep)
 );
 
-const resolveMockByPath = (reference, workspacePathOption) => {
-  const pathname = fs.realpathSync.native(path.resolve(reference));
+const findListedMockFile = (workspacePath, filename) => {
+  const listed = listMockServerFilePaths(workspacePath);
+  return listed.find((pathname) => path.basename(pathname) === filename)
+    || listed.find((pathname) => path.basename(pathname).toLowerCase() === filename.toLowerCase());
+};
 
-  const workspacePath = path.dirname(path.dirname(pathname));
-  const isInMocksDir = isWorkspacePath(workspacePath) && getMocksDirPath(workspacePath) === path.dirname(pathname);
-  if (!isInMocksDir || !pathname.toLowerCase().endsWith(MOCK_FILE_EXTENSION)) {
+const resolveMockByPath = (reference, workspacePathOption) => {
+  const referencePath = path.resolve(reference);
+  const mocksDir = fs.realpathSync.native(path.dirname(referencePath));
+
+  const workspacePath = path.dirname(mocksDir);
+  const isInMocksDir = isWorkspacePath(workspacePath) && realpathOrNull(getMocksDirPath(workspacePath)) === mocksDir;
+  const pathname = isInMocksDir ? findListedMockFile(workspacePath, path.basename(referencePath)) : null;
+  if (!pathname) {
     throw createMockCommandError(
-      `A mock file must be a ${MOCK_FILE_EXTENSION} file in a workspace's mocks folder: ${pathname}`,
+      `A mock file must be a ${MOCK_FILE_EXTENSION} file in a workspace's mocks folder: ${referencePath}`,
       EXIT_STATUS.ERROR_INVALID_FILE
     );
   }
 
-  if (workspacePathOption && (!fs.existsSync(workspacePathOption) || fs.realpathSync.native(workspacePathOption) !== workspacePath)) {
+  if (workspacePathOption && realpathOrNull(workspacePathOption) !== workspacePath) {
     throw createMockCommandError(
       `Mock file ${pathname} is not in the workspace ${path.resolve(workspacePathOption)}`,
       EXIT_STATUS.ERROR_GENERIC
@@ -176,10 +196,10 @@ const getMockSource = (instance) => ({
 const formatMockSource = (instance, workspacePath) => {
   const source = getMockSource(instance);
   if (!source.path) {
-    return source.type;
+    return stripControlCharacters(source.type);
   }
 
-  return `${source.type} (${getPathInside(workspacePath, source.path) || source.path})`;
+  return stripControlCharacters(`${source.type} (${getPathInside(workspacePath, source.path) || source.path})`);
 };
 
 const TABLE_CHARS_WITHOUT_ROW_LINES = { 'mid': '', 'left-mid': '', 'mid-mid': '', 'right-mid': '' };
@@ -208,12 +228,19 @@ const METHOD_COLORS = {
 
 const formatMethod = (method) => (METHOD_COLORS[method] || chalk.cyan)(method);
 
+const assertGivenOnce = (option, value) => {
+  if (Array.isArray(value)) {
+    throw createMockCommandError(`--${option} was given more than once. Pass it once.`, EXIT_STATUS.ERROR_GENERIC);
+  }
+};
+
 const parsePortOption = (value) => {
+  assertGivenOnce('port', value);
   if (value === undefined || value === 'auto') {
     return value;
   }
 
-  const port = Number(value);
+  const port = /^\d+$/.test(value) ? Number(value) : NaN;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw createMockCommandError(`Invalid port "${value}". Use a number from 1 to 65535, or auto.`, EXIT_STATUS.ERROR_GENERIC);
   }
@@ -221,6 +248,7 @@ const parsePortOption = (value) => {
 };
 
 const parseHostOption = (value) => {
+  assertGivenOnce('host', value);
   const host = String(value ?? '').trim();
   if (!host) {
     throw createMockCommandError('Invalid host. Use an address such as 127.0.0.1, or 0.0.0.0 for all interfaces.', EXIT_STATUS.ERROR_GENERIC);
@@ -229,14 +257,15 @@ const parseHostOption = (value) => {
 };
 
 const parseDelayOption = (value) => {
+  assertGivenOnce('delay', value);
   if (value === undefined) {
     return undefined;
   }
 
-  if (!Number.isInteger(value) || value < 0) {
+  if (!/^\d+$/.test(value)) {
     throw createMockCommandError(`Invalid delay "${value}". Use a whole number of milliseconds, 0 or more.`, EXIT_STATUS.ERROR_GENERIC);
   }
-  return value;
+  return Number(value);
 };
 
 const formatMockUrl = (host, port) => {
@@ -250,8 +279,8 @@ const formatRouteTable = (routes) => {
   const table = createTable(['Method', 'Path', 'Response', 'Status']);
   routes.forEach((route) => route.responses.forEach((response, index) => table.push([
     index === 0 ? formatMethod(route.method) : '',
-    index === 0 ? route.path : '',
-    response.name,
+    index === 0 ? stripControlCharacters(route.path) : '',
+    stripControlCharacters(response.name),
     formatStatusCode(response.status)
   ])));
   return table.toString();
@@ -277,5 +306,6 @@ module.exports = {
   parseHostOption,
   parsePortOption,
   resolveMock,
-  resolveWorkspacePath
+  resolveWorkspacePath,
+  stripControlCharacters
 };

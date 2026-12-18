@@ -1,5 +1,6 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
+const os = require('os');
 const net = require('net');
 const path = require('path');
 const { stripAnsi } = require('../helpers/strip-ansi');
@@ -15,6 +16,9 @@ const {
   startMock,
   waitFor
 } = require('./mock-helpers');
+
+const hasIpv6Loopback = Object.values(os.networkInterfaces()).flat().some((address) => address.address === '::1');
+const isCaseInsensitiveFilesystem = fs.existsSync(__filename.toUpperCase());
 
 describe('bru mock', () => {
   let workspaceDir;
@@ -87,15 +91,12 @@ describe('bru mock', () => {
       }
     }, TEST_TIMEOUT);
 
-    it('moves to the next port with --port auto when the bind fails although the port looked free', async () => {
+    (hasIpv6Loopback ? it : it.skip)('moves to the next port with --port auto when the bind fails although the port looked free', async () => {
       const ipv6Holder = net.createServer();
-      const held = await new Promise((resolve) => {
-        ipv6Holder.once('error', () => resolve(false));
-        ipv6Holder.listen({ port: 0, host: '::', ipv6Only: true }, () => resolve(true));
+      await new Promise((resolve, reject) => {
+        ipv6Holder.once('error', reject);
+        ipv6Holder.listen({ port: 0, host: '::', ipv6Only: true }, resolve);
       });
-      if (!held) {
-        return;
-      }
       const { port } = ipv6Holder.address();
       setMockFilePort(workspaceDir, port);
 
@@ -112,6 +113,23 @@ describe('bru mock', () => {
       const result = await runMockCli(['mock', 'run', 'orders-api', '--host', host], workspaceDir);
       expect(result.code).toBe(255);
       expect(stripAnsi(result.stderr)).toContain('Invalid host.');
+    }, TEST_TIMEOUT);
+
+    it.each([
+      [['--port', '4001', '--port', '4002'], '--port was given more than once.'],
+      [['--host', '127.0.0.1', '--host', '0.0.0.0'], '--host was given more than once.'],
+      [['--delay', '5', '--delay', '6'], '--delay was given more than once.'],
+      [['--port', '0x10'], 'Invalid port "0x10".']
+    ])('rejects %j', async (options, message) => {
+      const result = await runMockCli(['mock', 'run', 'orders-api', ...options], workspaceDir);
+      expect(result.code).toBe(255);
+      expect(stripAnsi(result.stderr)).toContain(message);
+    }, TEST_TIMEOUT);
+
+    it('fails at once with --port auto when the --host address never answers, instead of trying every port', async () => {
+      const result = await runMockCli(['mock', 'run', 'orders-api', '--port', 'auto', '--host', '10.255.255.1'], workspaceDir);
+      expect(result.code).toBe(255);
+      expect(stripAnsi(result.stderr)).toContain('10.255.255.1');
     }, TEST_TIMEOUT);
 
     it('picks the next free port with --port auto when the configured port is busy', async () => {
@@ -186,7 +204,53 @@ describe('bru mock', () => {
     }, TEST_TIMEOUT);
   });
 
+  describe('names read from mock files', () => {
+    it('prints a mock name without the terminal control characters it contains', async () => {
+      const mockFile = path.join(workspaceDir, 'mocks', 'orders-api.yml');
+      fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace('name: orders-api', 'name: "orders\\e[2J\\e[1;1Hevil"'));
+
+      for (const args of [['mock', 'list'], ['mock', 'get', path.join('mocks', 'orders-api.yml')]]) {
+        const result = await runMockCli(args, workspaceDir);
+        expect(result.code).toBe(0);
+        expect(result.stdout).not.toContain('\u001b');
+        expect(result.stdout).toContain('orders[2J[1;1Hevil');
+      }
+    }, TEST_TIMEOUT);
+  });
+
   describe('bru mock get', () => {
+    (process.platform === 'win32' ? it.skip : it)('finds a mock by file path when the file is a symlink, as it does by name', async () => {
+      const outsideDir = createTmpDir('mock-linked');
+      const linkedFile = path.join(workspaceDir, 'mocks', 'linked.yml');
+
+      try {
+        const target = path.join(outsideDir, 'target.yml');
+        fs.writeFileSync(target, fs.readFileSync(path.join(workspaceDir, 'mocks', 'orders-api.yml'), 'utf8').replace('name: orders-api', 'name: linked-api'));
+        fs.symlinkSync(target, linkedFile);
+
+        const byName = await runMockCli(['mock', 'get', 'linked-api', '--json'], workspaceDir);
+        const byPath = await runMockCli(['mock', 'get', path.join('mocks', 'linked.yml'), '--json'], workspaceDir);
+        expect(byName.code).toBe(0);
+        expect(byPath.code).toBe(0);
+        expect(JSON.parse(byPath.stdout)).toEqual(JSON.parse(byName.stdout));
+      } finally {
+        removeTmpDir(outsideDir);
+      }
+    }, TEST_TIMEOUT);
+
+    (isCaseInsensitiveFilesystem ? it : it.skip)('finds a mock by file path when the mocks folder is spelled with different case on disk', async () => {
+      fs.renameSync(path.join(workspaceDir, 'mocks'), path.join(workspaceDir, 'mocks-renaming'));
+      fs.renameSync(path.join(workspaceDir, 'mocks-renaming'), path.join(workspaceDir, 'Mocks'));
+
+      const byName = await runMockCli(['mock', 'get', 'orders-api', '--json'], workspaceDir);
+      expect(byName.code).toBe(0);
+      for (const folder of ['mocks', 'Mocks']) {
+        const byPath = await runMockCli(['mock', 'get', path.join(folder, 'orders-api.yml'), '--json'], workspaceDir);
+        expect(byPath.code).toBe(0);
+        expect(JSON.parse(byPath.stdout)).toEqual(JSON.parse(byName.stdout));
+      }
+    }, TEST_TIMEOUT);
+
     it('prints a mock server and its routes as JSON, found by file path', async () => {
       const result = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api.yml'), '--json'], workspaceDir);
       expect(result.code).toBe(0);
