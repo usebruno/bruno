@@ -953,20 +953,28 @@ class CollectionWatcher {
       .on('unlink', (pathname) => unlink(win, pathname, collectionUid, watchPath))
       .on('unlinkDir', (pathname) => unlinkDir(win, pathname, collectionUid, watchPath))
       .on('error', (error) => {
-        // `EMFILE` is an error code thrown when to many files are watched at the same time see: https://github.com/usebruno/bruno/issues/627
+        // `EMFILE` is an error code thrown when too many files are watched at the same time see: https://github.com/usebruno/bruno/issues/627
         // `ENOSPC` stands for "Error No space" but is also thrown if the file watcher limit is reached.
+        // `UNKNOWN` is thrown by chokidar on network drives (e.g. SMB shares) where native watching is unsupported.
         // To prevent loops `!forcePolling` is checked.
-        if ((error.code === 'ENOSPC' || error.code === 'EMFILE') && !startedNewWatcher && !forcePolling) {
+        if ((error.code === 'ENOSPC' || error.code === 'EMFILE' || error.code === 'UNKNOWN') && !startedNewWatcher && !forcePolling) {
           // This callback is called for every file the watcher is trying to watch. To prevent a spam of messages and
           // Multiple watcher being started `startedNewWatcher` is set to prevent this.
           startedNewWatcher = true;
           watcher.close();
+          const isNetworkShareError = error.code === 'UNKNOWN';
           console.error(
             `\nCould not start watcher for ${watchPath}:`,
-            'ENOSPC: System limit for number of file watchers reached!',
+            isNetworkShareError
+              ? 'Native file watching is not supported on this path (likely a network share).'
+              : 'ENOSPC: System limit for number of file watchers reached!',
             'Trying again with polling, this will be slower!\n',
-            'Update your system config to allow more concurrently watched files with:',
-            '"echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p"'
+            isNetworkShareError
+              ? 'This is expected behavior on network drives (e.g. SMB shares).'
+              : 'Update your system config to allow more concurrently watched files with:',
+            isNetworkShareError
+              ? ''
+              : '"echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p"'
           );
           this.addWatcher(win, watchPath, collectionUid, brunoConfig, true, useWorkerThread, options);
         } else {
