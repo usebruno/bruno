@@ -1,0 +1,4 @@
+name: dev
+variables:
+  - name: token
+    value: plain-env-token

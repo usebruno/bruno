@@ -78,6 +78,7 @@ export * from './sidebar/item-actions';
 
 // variable
 export * from './variable/secret-form';
+export * from './variable/sensitive-field-warnings';
 export * from './variable/set-as-variable';
 export * from './variable/tooltip';
 export * from './variable/unresolved-info';
