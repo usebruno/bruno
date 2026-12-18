@@ -76,6 +76,19 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     });
   };
 
+  const isSearchEntryCollapsed = (entry) =>
+    (entry.type === 'collection' ? searchCollapsedCollectionUids : searchCollapsedFolderUids).has(entry.uid);
+
+  const setSearchEntriesCollapsed = (entries, isCollapsed) => {
+    const updateCollapsedUids = (type) => (collapsed) => {
+      const next = new Set(collapsed);
+      entries.filter((entry) => entry.type === type).forEach((entry) => (isCollapsed ? next.add(entry.uid) : next.delete(entry.uid)));
+      return next;
+    };
+    setSearchCollapsedCollectionUids(updateCollapsedUids('collection'));
+    setSearchCollapsedFolderUids(updateCollapsedUids('folder'));
+  };
+
   const renderedSidebarEntries = useMemo(
     () => sidebarEntries.map((entry) => {
       // A collection turns 'mounted' before the watcher has delivered its items, so keep showing
@@ -228,7 +241,12 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
         />
       </div>
       <CollectionItemDragPreview />
-      <BulkActionsMenu menuProps={menuProps} searchResultCollections={searchResultCollections} />
+      <BulkActionsMenu
+        menuProps={menuProps}
+        searchResultCollections={searchResultCollections}
+        isSearchEntryCollapsed={isSearchEntryCollapsed}
+        setSearchEntriesCollapsed={setSearchEntriesCollapsed}
+      />
     </StyledWrapper>
   );
 };

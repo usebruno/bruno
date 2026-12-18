@@ -18,7 +18,7 @@ const selectBulkActionsSelection = createSelector(
   (collections, workspaces, selectedUids) =>
     getBulkActionsSelection({ collections, workspaces, selectedUids })
 );
-const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollections, onRequestDeleteItems, searchResultCollections }) => {
+const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollections, onRequestDeleteItems, searchResultCollections, isSearchEntryCollapsed, setSearchEntriesCollapsed }) => {
   const dispatch = useDispatch();
   const workspaces = useSelector((state) => state.workspaces.workspaces);
   const selectedUids = useSelector((state) => state.collections.selectedSidebarUids);
@@ -34,8 +34,12 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
     canDelete,
     collapsibleEntries,
     canCollapse,
-    allCollapsed
+    allCollapsed: isSelectionCollapsed
   } = searchSelection || storeSelection;
+  const searchCollapsibleEntries = searchResultCollections && collapsibleEntries.filter((entry) => entry.type !== 'request');
+  const allCollapsed = searchCollapsibleEntries
+    ? searchCollapsibleEntries.length > 0 && searchCollapsibleEntries.every(isSearchEntryCollapsed)
+    : isSelectionCollapsed;
 
   const runWithMountedSelection = useCallback((action) => {
     if (!searchResultCollections) {
@@ -66,6 +70,11 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
    * @param {boolean} isTargetCollapsed - The target state: true to collapse, false to expand.
    */
   const toggleCollections = useCallback(async (entries, isTargetCollapsed) => {
+    if (searchResultCollections) {
+      setSearchEntriesCollapsed(entries, isTargetCollapsed);
+      clearAndClose();
+      return;
+    }
     try {
       if (!isTargetCollapsed) {
         const collectionsToMount = entries.filter((entry) => {
@@ -100,7 +109,7 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
     } catch (err) {
       toast.error('An error occurred while toggling collections');
     }
-  }, [dispatch, clearAndClose]);
+  }, [dispatch, clearAndClose, searchResultCollections, setSearchEntriesCollapsed]);
 
   const getCollapseDisplay = (isCollapsed, suffix = '') => {
     const action = isCollapsed ? 'Expand' : 'Collapse';
