@@ -1,8 +1,7 @@
 import {
   test,
   expect,
-  ElectronApplication,
-  Page
+  ElectronApplication
 } from '../../playwright';
 import {
   createCollection,
@@ -12,9 +11,9 @@ import {
   activeAppPreviewSlot,
   appEmptyState,
   selectRequestBodyMode,
-  saveRequest,
-  buildCommonLocators
+  saveRequest
 } from '../../pages';
+import { setCollectionAppCode } from '../../pages/collection/collection-app';
 
 /*
  * The collection app's preview runs inside an out-of-process <webview> guest,
@@ -66,21 +65,6 @@ const waitForGuestReady = async (electronApp: ElectronApplication, collectionNam
   await expect
     .poll(async () => guestEval(electronApp, 'window.bru && typeof window.bru.ctx', collectionName), { timeout: 15000 })
     .toBe('object');
-};
-
-// Set the CodeMirror editor in the active CollectionApp tab. We use the API
-// directly to avoid auto-close-bracket corruption when typing HTML/JS.
-const setCollectionAppCode = async (page: Page, code: string) => {
-  await selectAppView(page, 'code');
-  const editor = activeAppPreviewSlot(page).getByTestId('collection-app-code').locator('.CodeMirror').first();
-  await editor.waitFor({ state: 'visible' });
-  await editor.evaluate((el, val) => {
-    const cm = (el as any).CodeMirror;
-    if (cm) cm.setValue(val);
-  }, code);
-  // The edit reaches the tab on its next render, and the save shortcut acts on what the tab
-  // last rendered. Pressing it before that render saves nothing, so wait for the edit to show.
-  await expect(buildCommonLocators(page).tabs.activeTabDirty()).toBeVisible();
 };
 
 // A minimal app that exposes helpers the test can drive from the host side.
