@@ -163,6 +163,52 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         });
       });
 
+      test.describe('SHORTCUT: Rename Item for request (F2)', () => {
+        test('F2 opens rename item modal for request', async ({ pageWithUserData: page }) => {
+          await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).dblclick();
+          await openRequest(page, 'kb-collection', 'req-1', { persist: true });
+          await pressShortcut(page, 'F2');
+
+          const renameModal = page.locator('.bruno-modal-card').filter({ hasText: /rename request/i });
+          await expect(renameModal).toBeVisible();
+
+          await page.locator('#collection-item-name').fill('req-1-renamed-f2');
+          await page.getByTestId('rename-item-button').click();
+
+          await expect(page.locator('.collection-item-name').filter({ has: page.getByText('req-1-renamed-f2', { exact: true }) })).toBeVisible();
+        });
+      });
+
+      test.describe('SHORTCUT: Rename Item for folder (F2)', () => {
+        test('F2 opens rename item modal for folder', async ({ pageWithUserData: page }) => {
+          await page.locator('.collection-item-name').filter({ has: page.getByText('kb-folder', { exact: true }) }).dblclick();
+          await pressShortcut(page, 'F2');
+
+          const renameModal = page.locator('.bruno-modal-card').filter({ hasText: /rename folder/i });
+          await expect(renameModal).toBeVisible();
+
+          await page.locator('#collection-item-name').fill('kb-folder-renamed-f2');
+          await page.getByTestId('rename-item-button').click();
+
+          await expect(page.locator('.collection-item-name').filter({ has: page.getByText('kb-folder-renamed-f2', { exact: true }) })).toBeVisible();
+        });
+      });
+
+      test.describe('SHORTCUT: Rename Item for collection (F2)', () => {
+        test('F2 opens rename item modal for collection', async ({ pageWithUserData: page }) => {
+          await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).click();
+          await pressShortcut(page, 'F2');
+
+          const renameModal = page.locator('.bruno-modal-card').filter({ hasText: /rename collection/i });
+          await expect(renameModal).toBeVisible();
+
+          await page.locator('#collection-name').fill('kb-collection-renamed-f2');
+          await page.locator('.submit').click();
+
+          await expect(page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection-renamed-f2', { exact: true }) })).toBeVisible();
+        });
+      });
+
       test.describe('SHORTCUT: Rename Item for request (customized Alt+X)', () => {
         test('customized Alt+X open rename item modal for request', async ({ pageWithUserData: page }) => {
           // Remap renameItem to Alt+R

@@ -164,10 +164,14 @@ const CollectionItemRow = ({
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
-  useKeybinding('renameItem', () => {
+  const openRenameItemModal = () => {
     setRenameItemModalOpen(true);
     return false;
-  }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
+  };
+
+  useKeybinding('renameItem', openRenameItemModal, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
+
+  useKeybinding('renameItemAlternate', openRenameItemModal, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('newRequest', () => {
     if (!isFolder) return false;
