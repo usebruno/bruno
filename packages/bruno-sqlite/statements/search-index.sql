@@ -51,24 +51,17 @@ WHERE collection_path = @collection_path
   );
 
 -- name: search_index_collection_naming :one
-SELECT request_display_name AS collectionName, name_source_path AS sourcePath
+SELECT request_display_name AS collectionName
 FROM search_index
 WHERE collection_path = @collection_path AND relative_path = '';
 
--- name: search_index_naming_owner :one
-SELECT relative_path AS path, entity_type AS entity
-FROM search_index
-WHERE collection_path = @collection_path AND entity_type <> 'request' AND name_source_path = @source_path
-LIMIT 1;
-
 -- name: search_index_name_collection :exec
-INSERT INTO search_index (collection_path, relative_path, entity_type, request_display_name, collection_display_name, name_source_path, file_modified_at_ns, file_content_hash, created_at, updated_at)
+INSERT INTO search_index (collection_path, relative_path, entity_type, request_display_name, collection_display_name, file_modified_at_ns, file_content_hash, created_at, updated_at)
 VALUES (@collection_path, '', 'collection', COALESCE(@name, @fallback_name), COALESCE(@name, @fallback_name),
-        @source_path, @mtime, @hash, @created_at, @updated_at)
+        @mtime, @hash, @created_at, @updated_at)
 ON CONFLICT(collection_path, relative_path) DO UPDATE SET
   request_display_name = COALESCE(@name, search_index.request_display_name),
   collection_display_name = COALESCE(@name, search_index.request_display_name),
-  name_source_path = excluded.name_source_path,
   file_modified_at_ns = excluded.file_modified_at_ns,
   file_content_hash = excluded.file_content_hash,
   updated_at = excluded.updated_at
@@ -80,12 +73,11 @@ SET collection_display_name = @collection_name, updated_at = @updated_at
 WHERE collection_path = @collection_path AND entity_type <> 'collection' AND collection_display_name IS NOT @collection_name;
 
 -- name: search_index_name_folder :exec
-INSERT INTO search_index (collection_path, relative_path, entity_type, request_display_name, collection_display_name, sequence, name_source_path, file_modified_at_ns, file_content_hash, created_at, updated_at)
-VALUES (@collection_path, @folder_path, 'folder', @folder_name, @collection_name, @seq, @source_path, @mtime, @hash, @created_at, @updated_at)
+INSERT INTO search_index (collection_path, relative_path, entity_type, request_display_name, collection_display_name, sequence, file_modified_at_ns, file_content_hash, created_at, updated_at)
+VALUES (@collection_path, @folder_path, 'folder', @folder_name, @collection_name, @seq, @mtime, @hash, @created_at, @updated_at)
 ON CONFLICT(collection_path, relative_path) DO UPDATE SET
   request_display_name = excluded.request_display_name,
   sequence = excluded.sequence,
-  name_source_path = excluded.name_source_path,
   file_modified_at_ns = excluded.file_modified_at_ns,
   file_content_hash = excluded.file_content_hash,
   updated_at = excluded.updated_at
@@ -97,10 +89,10 @@ SET folder_display_name = @folder_name, updated_at = @updated_at
 WHERE collection_path = @collection_path AND entity_type = 'request' AND folder_path = @folder_path
   AND folder_display_name IS NOT @folder_name;
 
--- name: search_index_clear_naming :exec
+-- name: search_index_clear_collection_file_version :exec
 UPDATE search_index
-SET name_source_path = NULL, file_modified_at_ns = NULL, file_content_hash = NULL, updated_at = @updated_at
-WHERE collection_path = @collection_path AND entity_type <> 'request' AND name_source_path = @source_path;
+SET file_modified_at_ns = NULL, file_content_hash = NULL, updated_at = @updated_at
+WHERE collection_path = @collection_path AND relative_path = '';
 
 -- name: search_index_folders_for_collection :many
 SELECT relative_path AS folderPath, request_display_name AS name, sequence AS seq

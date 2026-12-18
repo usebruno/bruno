@@ -61,7 +61,6 @@ describe('search_index statements', () => {
       folder_name: 'Users folder',
       collection_name: 'Demo',
       seq: 1,
-      source_path: 'accounts/folder.bru',
       mtime: 1n,
       hash: 'folder-hash',
       created_at: 1,

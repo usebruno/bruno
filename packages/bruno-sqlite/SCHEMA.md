@@ -169,7 +169,6 @@ erDiagram
     TEXT protocol
     TEXT request_method
     TEXT request_url
-    TEXT name_source_path
     INTEGER file_modified_at_ns
     TEXT file_content_hash
     TEXT parse_error
@@ -505,7 +504,6 @@ erDiagram
 | `protocol` | TEXT |  |  |  |  |
 | `request_method` | TEXT |  |  |  |  |
 | `request_url` | TEXT |  |  |  |  |
-| `name_source_path` | TEXT |  |  |  |  |
 | `file_modified_at_ns` | INTEGER |  |  |  |  |
 | `file_content_hash` | TEXT |  |  |  |  |
 | `parse_error` | TEXT |  |  |  |  |
@@ -515,7 +513,6 @@ erDiagram
 **Indexes**
 
 - `idx_search_index_folders` on (`collection_path`, `relative_path`, `request_display_name`, `sequence`)
-- `idx_search_index_naming_source` on (`collection_path`, `name_source_path`)
 - `idx_search_index_request_folders` on (`collection_path`, `folder_path`)
 
 ## `timeline_entries`

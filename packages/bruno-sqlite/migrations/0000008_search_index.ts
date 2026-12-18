@@ -13,7 +13,6 @@ export const up = (): string => {
       protocol TEXT,
       request_method TEXT,
       request_url TEXT,
-      name_source_path TEXT,
       file_modified_at_ns INTEGER,
       file_content_hash TEXT,
       parse_error TEXT,
@@ -24,13 +23,11 @@ export const up = (): string => {
 
     CREATE INDEX IF NOT EXISTS idx_search_index_folders ON search_index(collection_path, relative_path, request_display_name, sequence) WHERE entity_type = 'folder';
     CREATE INDEX IF NOT EXISTS idx_search_index_request_folders ON search_index(collection_path, folder_path) WHERE entity_type = 'request';
-    CREATE INDEX IF NOT EXISTS idx_search_index_naming_source ON search_index(collection_path, name_source_path) WHERE entity_type <> 'request';
   `;
 };
 
 export const down = (): string => {
   return `
-    DROP INDEX IF EXISTS idx_search_index_naming_source;
     DROP INDEX IF EXISTS idx_search_index_request_folders;
     DROP INDEX IF EXISTS idx_search_index_folders;
     DROP TABLE IF EXISTS search_index;
