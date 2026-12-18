@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IconAlertTriangle, IconHistory } from '@tabler/icons';
 import Button from 'ui/Button';
@@ -6,26 +5,21 @@ import {
   closeOpenCollectionModal,
   loadRecentCollections,
   openCollectionModal,
-  openCollectionsFromModal,
-  switchToCollection
+  openCollectionsFromModal
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { selectHomePath, selectOpenCollections } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { selectHomePath } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import ChooseFolderHint from '../../components/ChooseFolderHint';
 import CollectionList from '../../components/CollectionList';
 import EmptyState from '../../components/EmptyState';
-import { describeLastUse } from '../../utils/relative-time';
-import { isSameOpenCollections, mergeOpenCollections } from './utils';
+import { formatRelativeTime } from '../../utils/relative-time';
+
+const describeLastUse = (recent) => formatRelativeTime(recent.updatedAt);
 
 const RecentsPage = () => {
   const dispatch = useDispatch();
   const { status, items, error } = useSelector((state) => state.openCollectionModal.recents);
-  const openCollections = useSelector(selectOpenCollections, isSameOpenCollections);
   const homePath = useSelector(selectHomePath);
-  const { collections, openPathKeys, unrecordedPathKeys } = useMemo(
-    () => mergeOpenCollections(items, openCollections),
-    [items, openCollections]
-  );
 
   const chooseFolders = () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }));
 
@@ -85,17 +79,14 @@ const RecentsPage = () => {
 
   return (
     <CollectionList
-      collections={collections}
-      openPathKeys={openPathKeys}
+      collections={items}
       homePath={homePath}
-      hiddenPathKeys={unrecordedPathKeys}
       getMeta={describeLastUse}
       noMatchText="Recents only lists collections you have opened before. If it lives somewhere else, choose its folder."
       testIdPrefix="recents"
       showChooseFolderNextToSearch={false}
       onChooseFolder={chooseFolders}
       onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
-      onSwitch={(collectionPath) => dispatch(switchToCollection(collectionPath))}
       onCancel={() => dispatch(closeOpenCollectionModal())}
     />
   );
