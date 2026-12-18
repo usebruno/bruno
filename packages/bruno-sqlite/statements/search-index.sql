@@ -32,12 +32,14 @@ SELECT path AS requestPath, mtime, hash
 FROM search_index
 WHERE collection_path = @collection_path AND entity = 'request';
 
--- name: search_index_rows_for_collection :many
+-- @paths is a JSON array of request paths
+-- name: search_index_rows_for_paths :many
 SELECT path AS requestPath, name AS requestName,
        method AS requestType, url AS requestUrl,
        protocol AS requestProtocol, seq AS requestSeq
 FROM search_index
-WHERE collection_path = @collection_path AND entity = 'request';
+WHERE collection_path = @collection_path AND entity = 'request'
+  AND path IN (SELECT value FROM json_each(@paths));
 
 -- name: search_index_count_requests_in_collection :one
 SELECT COUNT(*) AS total
@@ -99,10 +101,12 @@ UPDATE search_index
 SET source_path = NULL, mtime = NULL, hash = NULL
 WHERE collection_path = @collection_path AND entity <> 'request' AND source_path = @source_path;
 
--- name: search_index_folders_for_collection :many
+-- @paths is a JSON array of folder paths
+-- name: search_index_folders_for_paths :many
 SELECT path AS folderPath, name, seq
 FROM search_index
-WHERE collection_path = @collection_path AND entity = 'folder';
+WHERE collection_path = @collection_path AND entity = 'folder'
+  AND path IN (SELECT value FROM json_each(@paths));
 
 -- name: search_index_clear :exec
 DELETE FROM search_index;

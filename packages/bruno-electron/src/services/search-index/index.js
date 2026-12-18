@@ -115,8 +115,8 @@ class SearchIndex {
     return changed;
   }
 
-  foldersFor(collectionPath) {
-    return this.#execute('search_index_folders_for_collection', { collection_path: collectionPath });
+  foldersForPaths(collectionPath, folderPaths) {
+    return this.#execute('search_index_folders_for_paths', { collection_path: collectionPath, paths: JSON.stringify(folderPaths) });
   }
 
   entriesFor(collectionPath) {
@@ -124,8 +124,8 @@ class SearchIndex {
     return new Map(rows.map((row) => [row.requestPath, row]));
   }
 
-  rowsForCollection(collectionPath) {
-    return this.#execute('search_index_rows_for_collection', { collection_path: collectionPath });
+  rowsForPaths(collectionPath, requestPaths) {
+    return this.#execute('search_index_rows_for_paths', { collection_path: collectionPath, paths: JSON.stringify(requestPaths) });
   }
 
   countRequestsInCollection(term, collectionPath) {

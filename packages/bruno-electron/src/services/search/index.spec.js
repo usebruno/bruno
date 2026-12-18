@@ -17,8 +17,8 @@ jest.mock('electron', () => ({
 const mockSearchIndex = {
   entriesFor: jest.fn(() => new Map()),
   countRequestsInCollection: jest.fn(() => 0),
-  rowsForCollection: jest.fn(() => []),
-  foldersFor: jest.fn(() => []),
+  rowsForPaths: jest.fn(() => []),
+  foldersForPaths: jest.fn(() => []),
   transaction: (fn) => fn()
 };
 
@@ -87,8 +87,8 @@ describe('SearchService', () => {
     mockJobs.length = 0;
     mockSearchIndex.entriesFor.mockReturnValue(new Map());
     mockSearchIndex.countRequestsInCollection.mockReturnValue(0);
-    mockSearchIndex.rowsForCollection.mockReturnValue([]);
-    mockSearchIndex.foldersFor.mockReturnValue([]);
+    mockSearchIndex.rowsForPaths.mockReturnValue([]);
+    mockSearchIndex.foldersForPaths.mockReturnValue([]);
     collectionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-search-'));
     fs.writeFileSync(path.join(collectionPath, 'hit.bru'), 'meta { name: Hit }');
     fs.writeFileSync(path.join(collectionPath, 'other.bru'), 'meta { name: Other }');
@@ -218,7 +218,7 @@ describe('SearchService', () => {
 
   it('hydrates resolveWindow from search_index rows without parsing indexed paths', async () => {
     const hitStat = fs.statSync(path.join(collectionPath, 'hit.bru'), { bigint: true });
-    mockSearchIndex.rowsForCollection.mockReturnValue([{
+    mockSearchIndex.rowsForPaths.mockReturnValue([{
       requestPath: 'hit.bru',
       requestName: 'Hit',
       requestProtocol: 'http-request',
@@ -243,7 +243,7 @@ describe('SearchService', () => {
     const relativePath = 'socket.bru';
     fs.writeFileSync(path.join(collectionPath, relativePath), 'meta { name: Socket }');
     const socketStat = fs.statSync(path.join(collectionPath, relativePath), { bigint: true });
-    mockSearchIndex.rowsForCollection.mockReturnValue([{
+    mockSearchIndex.rowsForPaths.mockReturnValue([{
       requestPath: relativePath,
       requestName: 'Socket',
       requestProtocol: 'ws-request',
@@ -269,7 +269,7 @@ describe('SearchService', () => {
     fs.writeFileSync(absolutePath, 'meta { name: Gone }');
     const indexedStat = fs.statSync(absolutePath, { bigint: true });
 
-    mockSearchIndex.rowsForCollection.mockReturnValue([{
+    mockSearchIndex.rowsForPaths.mockReturnValue([{
       requestPath: relativePath,
       requestName: 'Gone',
       requestProtocol: 'http-request',
@@ -297,7 +297,7 @@ describe('SearchService', () => {
     fs.writeFileSync(absolutePath, 'meta {\n  name: Get users\n}\nget {\n  url: https://example.com/users\n}\n');
     const indexedStat = fs.statSync(absolutePath, { bigint: true });
 
-    mockSearchIndex.rowsForCollection.mockReturnValue([{
+    mockSearchIndex.rowsForPaths.mockReturnValue([{
       requestPath: relativePath,
       requestName: 'Get users',
       requestProtocol: 'http-request',
@@ -328,5 +328,17 @@ describe('SearchService', () => {
     expect(result.items).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'List users', type: 'http-request' })
     ]));
+  });
+
+  it('reads only the requested window from the index', async () => {
+    fs.mkdirSync(path.join(collectionPath, 'f'));
+    fs.writeFileSync(path.join(collectionPath, 'f', 'nested.bru'), 'meta { name: Nested }');
+    const service = new SearchService();
+    const id = service.search({ roots: [collectionPath], query: 'nested' }, () => {});
+    // unindexed, so the window waits on a parse that this mocked pool never finishes
+    service.resolveWindow({ id, collectionPath, relativePaths: [path.join('f', 'nested.bru')] });
+
+    expect(mockSearchIndex.rowsForPaths).toHaveBeenCalledWith(collectionPath, [path.join('f', 'nested.bru')]);
+    expect(mockSearchIndex.foldersForPaths).toHaveBeenCalledWith(collectionPath, ['f']);
   });
 });

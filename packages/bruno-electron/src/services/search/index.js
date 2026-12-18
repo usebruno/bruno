@@ -6,6 +6,7 @@ const { defaultClassify, hashFileAsync, FOLDER_ROOT_BASENAMES } = require('../..
 const { getPool, JobType, JobPriority } = require('../pool');
 const { getSearchIndex } = require('../search-index');
 const { ingestBatch } = require('../search-index/ingest');
+const { flushSearchIndexStage } = require('../search-index/watcher-stage');
 const { getRequestUid } = require('../../cache/requestUids');
 const { prioritizeSearchHits, clearSearchHits } = require('../mount/parse-queue');
 
@@ -53,6 +54,21 @@ const withFolderFiles = (probedDirs, relativePaths) => {
   return [...files];
 };
 
+// Reads only the window's rows: the whole collection would be re-read on every window load while indexing
+const lookupWindow = (collectionPath, relativePaths) => {
+  const requestPaths = [];
+  const folderPaths = new Set();
+  for (const relativePath of relativePaths) {
+    if (defaultClassify(relativePath)?.type === 'folder') folderPaths.add(path.dirname(relativePath));
+    else requestPaths.push(relativePath);
+  }
+  const searchIndex = getSearchIndex();
+  return {
+    rowsByPath: new Map(searchIndex.rowsForPaths(collectionPath, requestPaths).map((row) => [row.requestPath, row])),
+    foldersByPath: new Map(searchIndex.foldersForPaths(collectionPath, [...folderPaths]).map((row) => [row.folderPath, row]))
+  };
+};
+
 const jobKey = (collectionPath, relativePath) => `${collectionPath}\0${relativePath}`;
 
 const isIndexedVersion = async (absolutePath, indexed) => {
@@ -66,8 +82,6 @@ class SearchService {
   #nextId = 0;
   #active = null;
   #ingestQueue = [];
-  // bumped on every index write so cached window lookups know to re-read
-  #indexWrites = 0;
   #statusTimer = null;
 
   #getHost() {
@@ -246,10 +260,10 @@ class SearchService {
   }
 
   #flushIngest() {
+    flushSearchIndexStage();
     if (!this.#ingestQueue.length) return;
     const parsed = this.#ingestQueue;
     this.#ingestQueue = [];
-    this.#indexWrites += 1;
     ingestBatch({ parsed });
   }
 
@@ -271,18 +285,12 @@ class SearchService {
     this.#flushIngest();
     let collection = active.windows.get(collectionPath);
     if (!collection) {
-      collection = { resolved: new Set(), probedDirs: new Set(), indexWrites: -1 };
+      collection = { resolved: new Set(), probedDirs: new Set() };
       active.windows.set(collectionPath, collection);
     }
-    if (collection.indexWrites !== this.#indexWrites) {
-      const searchIndex = getSearchIndex();
-      collection.indexWrites = this.#indexWrites;
-      collection.rowsByPath = new Map(searchIndex.rowsForCollection(collectionPath).map((row) => [row.requestPath, row]));
-      collection.foldersByPath = new Map(searchIndex.foldersFor(collectionPath).map((row) => [row.folderPath, row]));
-    }
-    const { rowsByPath, foldersByPath } = collection;
 
     const wanted = withFolderFiles(collection.probedDirs, relativePaths).filter((relativePath) => !collection.resolved.has(relativePath));
+    const { rowsByPath, foldersByPath } = lookupWindow(collectionPath, wanted);
     // version-check request rows before serving them; folder files use a different table
     const requestPaths = wanted.filter((relativePath) => defaultClassify(relativePath)?.type !== 'folder');
     const changed = new Set(await this.#unindexed(active, collectionPath, requestPaths));
