@@ -5,3 +5,4 @@
  */
 export * from './http';
 export * from './appinfo';
+export * from './git-http';

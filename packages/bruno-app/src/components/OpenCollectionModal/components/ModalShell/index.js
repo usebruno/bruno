@@ -182,7 +182,7 @@ const ModalShell = () => {
       if (dialog.contains(event.target)) {
         lastFocused = event.target;
       } else if (!isInAnotherDialog(event.target)) {
-        (lastFocused.isConnected ? lastFocused : dialog).focus();
+        (lastFocused.isConnected && !lastFocused.closest('[inert]') ? lastFocused : dialog).focus();
       }
     };
 
@@ -244,12 +244,15 @@ const ModalShell = () => {
                   const visitedPage = findOpenCollectionPage(visitedPageId);
                   const VisitedPage = visitedPage.component;
                   const isHostPage = visitedPage === hostPage;
+                  const isShown = isHostPage && hostPage === page;
                   return (
                     <div
                       key={visitedPage.id}
                       ref={isHostPage ? hostSlot : undefined}
                       className="modal-page-slot"
-                      hidden={!isHostPage || hostPage !== page}
+                      hidden={!isShown}
+                      inert={!isShown}
+                      data-testid={`open-collection-page-slot-${visitedPage.id}`}
                     >
                       <VisitedPage />
                     </div>

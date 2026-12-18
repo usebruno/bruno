@@ -1,28 +1,45 @@
+import '@testing-library/jest-dom';
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'providers/Theme';
-import { openMultipleCollections, scanForBrunoFiles } from 'providers/ReduxStore/slices/collections/actions';
+import toast from 'react-hot-toast';
+import { isWindowsOS } from 'utils/common/platform';
+import {
+  cloneGitRepository,
+  findCollectionsInClonedRepository,
+  listSshKeys,
+  openMultipleCollections
+} from 'providers/ReduxStore/slices/collections/actions';
 import CloneGitRepository from './index';
 
 jest.mock('nanoid', () => ({ customAlphabet: () => () => 'mock-id' }));
 jest.mock('react-hot-toast', () => ({
   __esModule: true,
-  default: { success: jest.fn(), error: jest.fn() }
+  default: { success: jest.fn(), error: jest.fn(), custom: jest.fn() }
+}));
+jest.mock('utils/common/platform', () => ({
+  ...jest.requireActual('utils/common/platform'),
+  isWindowsOS: jest.fn(() => false)
 }));
 jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   browseDirectory: jest.fn(),
-  cloneGitRepository: jest.fn(() => () => Promise.resolve()),
-  fetchBranchesForRepositoryUrl: jest.fn(),
-  openMultipleCollections: jest.fn(() => () => Promise.resolve()),
-  scanForBrunoFiles: jest.fn()
+  cloneGitRepository: jest.fn(),
+  fetchBranchesForRepositoryUrl: jest.fn(() => () => Promise.resolve({ branches: [], defaultBranch: '' })),
+  findCollectionsInClonedRepository: jest.fn(),
+  listSshKeys: jest.fn(),
+  openMultipleCollections: jest.fn(() => () => Promise.resolve())
 }));
 
-const payments = { name: 'Payments', pathname: '/collections/bruno-collections/payments' };
-const orders = { name: 'Orders', pathname: '/collections/bruno-collections/orders' };
+const HTTPS_URL = 'https://github.com/acme/api.git';
+const SSH_URL = 'git@github.com:acme/api.git';
+const NO_CREDENTIALS_ERROR = new Error('fatal: could not read Username for \'https://github.com\': terminal prompts disabled');
 
-const renderCloneDialog = () => {
+const payments = { name: 'Payments', pathname: '/collections/api/payments' };
+const orders = { name: 'Orders', pathname: '/collections/api/orders' };
+
+const renderClone = (props = {}) => {
   const store = configureStore({
     reducer: {
       app: (state = {}) => state,
@@ -36,24 +53,171 @@ const renderCloneDialog = () => {
   render(
     <Provider store={store}>
       <ThemeProvider>
-        <CloneGitRepository onClose={jest.fn()} onFinish={jest.fn()} />
+        <CloneGitRepository onClose={jest.fn()} onFinish={jest.fn()} {...props} />
       </ThemeProvider>
     </Provider>
   );
 };
 
-describe('CloneGitRepository', () => {
-  it('opens the ticked collections from the cloned repository and has them recorded in Recents', async () => {
-    scanForBrunoFiles.mockReturnValue(() => Promise.resolve({ items: [payments, orders], skippedItems: [] }));
-    renderCloneDialog();
+const typeUrlAndClone = (url = HTTPS_URL) => {
+  fireEvent.change(screen.getByLabelText('Repository URL'), { target: { value: url } });
+  fireEvent.click(screen.getByRole('button', { name: 'Clone' }));
+};
 
-    fireEvent.change(screen.getByLabelText('Git Repository URL'), { target: { value: 'https://github.com/usebruno/bruno-collections.git' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Clone' }));
+describe('CloneGitRepository', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    isWindowsOS.mockReturnValue(false);
+    cloneGitRepository.mockReturnValue(() => Promise.resolve());
+    findCollectionsInClonedRepository.mockReturnValue(() => Promise.resolve({ items: [payments, orders], skippedItems: [] }));
+  });
+
+  it('opens the ticked collections from the cloned repository and has them recorded in Recents', async () => {
+    renderClone();
+
+    typeUrlAndClone();
     await screen.findByRole('button', { name: 'Open' });
 
     fireEvent.click(screen.getByRole('checkbox', { name: /Payments/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
 
     expect(openMultipleCollections).toHaveBeenCalledWith([payments.pathname], { recordRecent: true });
+  });
+
+  describe.each([
+    ['modal', {}],
+    ['inline', { variant: 'inline' }]
+  ])('when an https clone fails because git cannot ask for a username (%s)', (_variant, props) => {
+    beforeEach(() => {
+      cloneGitRepository.mockReturnValueOnce(() => Promise.reject(NO_CREDENTIALS_ERROR));
+      listSshKeys.mockReturnValue(() => Promise.resolve(['id_ed25519', 'work']));
+    });
+
+    it('offers to clone over SSH with the first key and the SSH form of the URL', async () => {
+      renderClone(props);
+
+      typeUrlAndClone();
+
+      expect(await screen.findByTestId('clone-git-repository-ssh-fallback')).toBeInTheDocument();
+      expect(screen.getByTestId('clone-git-repository-ssh-url')).toHaveValue(SSH_URL);
+      expect(screen.getByTestId('clone-git-repository-ssh-key-select')).toHaveTextContent('id_ed25519');
+      expect(toast.custom).not.toHaveBeenCalled();
+    });
+
+    it('clones the SSH URL with the picked key when Clone is pressed again', async () => {
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.click(screen.getByRole('button', { name: 'Clone' }));
+
+      await waitFor(() => expect(cloneGitRepository).toHaveBeenCalledTimes(2));
+      expect(cloneGitRepository).toHaveBeenLastCalledWith(
+        expect.objectContaining({ url: SSH_URL, path: '/collections/api', sshKeyName: 'id_ed25519' })
+      );
+      expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument();
+    });
+
+    it('clones the SSH URL when Enter is pressed in its field', async () => {
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.keyDown(screen.getByTestId('clone-git-repository-ssh-url'), { key: 'Enter', code: 'Enter', keyCode: 13 });
+
+      await waitFor(() => expect(cloneGitRepository).toHaveBeenCalledTimes(2));
+      expect(cloneGitRepository).toHaveBeenLastCalledWith(expect.objectContaining({ url: SSH_URL, sshKeyName: 'id_ed25519' }));
+    });
+
+    it('goes back from the SSH offer to the form with the typed URL kept', async () => {
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.click(screen.getByTestId('clone-git-repository-modal-back-btn'));
+
+      expect(screen.queryByTestId('clone-git-repository-ssh-fallback')).toBeNull();
+      expect(screen.getByLabelText('Repository URL')).toHaveValue(HTTPS_URL);
+    });
+
+    it('goes back to the SSH offer after the SSH clone fails', async () => {
+      cloneGitRepository.mockReturnValueOnce(() => Promise.reject(new Error('git@github.com: Permission denied (publickey).')));
+      renderClone(props);
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.click(screen.getByRole('button', { name: 'Clone' }));
+      expect(await screen.findByText('Cloning failed')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('clone-git-repository-modal-back-btn'));
+
+      expect(screen.getByTestId('clone-git-repository-ssh-url')).toHaveValue(SSH_URL);
+    });
+
+    it('shows the clone error when the SSH URL is edited into something that is not a Git URL', async () => {
+      const onBusyChange = jest.fn();
+      renderClone({ ...props, onBusyChange });
+
+      typeUrlAndClone();
+      await screen.findByTestId('clone-git-repository-ssh-fallback');
+      fireEvent.change(screen.getByTestId('clone-git-repository-ssh-url'), { target: { value: 'not a url' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Clone' }));
+
+      expect(await screen.findByText('Cloning failed')).toBeInTheDocument();
+      expect(toast.custom).toHaveBeenCalledTimes(1);
+      expect(cloneGitRepository).toHaveBeenCalledTimes(1);
+      expect(onBusyChange.mock.calls).toEqual([[true], [false], [true], [false]]);
+    });
+  });
+
+  it('gives the SSH key picker the same height as the SSH URL field on the Git page', async () => {
+    cloneGitRepository.mockReturnValueOnce(() => Promise.reject(NO_CREDENTIALS_ERROR));
+    listSshKeys.mockReturnValue(() => Promise.resolve(['id_ed25519']));
+    renderClone({ variant: 'inline' });
+
+    typeUrlAndClone();
+    await screen.findByTestId('clone-git-repository-ssh-fallback');
+
+    expect(getComputedStyle(screen.getByTestId('clone-git-repository-ssh-key-select')).height)
+      .toBe(getComputedStyle(screen.getByTestId('clone-git-repository-ssh-url')).height);
+  });
+
+  it('frees the Git page while the SSH offer is shown, and marks it busy again for the SSH clone', async () => {
+    const onBusyChange = jest.fn();
+    cloneGitRepository.mockReturnValueOnce(() => Promise.reject(NO_CREDENTIALS_ERROR));
+    listSshKeys.mockReturnValue(() => Promise.resolve(['id_ed25519']));
+    renderClone({ variant: 'inline', onBusyChange });
+
+    typeUrlAndClone();
+    await screen.findByTestId('clone-git-repository-ssh-fallback');
+
+    expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clone' }));
+    await screen.findByRole('button', { name: 'Open' });
+
+    expect(onBusyChange.mock.calls).toEqual([[true], [false], [true], [false]]);
+  });
+
+  it('shows the clone error and no SSH offer when there are no SSH keys', async () => {
+    cloneGitRepository.mockReturnValueOnce(() => Promise.reject(NO_CREDENTIALS_ERROR));
+    listSshKeys.mockReturnValue(() => Promise.resolve([]));
+    renderClone({ variant: 'inline' });
+
+    typeUrlAndClone();
+
+    expect(await screen.findByText('Cloning failed')).toBeInTheDocument();
+    expect(toast.custom).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('clone-git-repository-ssh-fallback')).toBeNull();
+  });
+
+  it('does not look for SSH keys on Windows', async () => {
+    isWindowsOS.mockReturnValue(true);
+    cloneGitRepository.mockReturnValueOnce(() => Promise.reject(NO_CREDENTIALS_ERROR));
+    renderClone({ variant: 'inline' });
+
+    typeUrlAndClone();
+
+    expect(await screen.findByText('Cloning failed')).toBeInTheDocument();
+    expect(listSshKeys).not.toHaveBeenCalled();
   });
 });
