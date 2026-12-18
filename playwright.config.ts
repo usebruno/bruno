@@ -15,6 +15,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: undefined,
   reporter,
+  globalSetup: './e2e/playwright/setup.ts',
 
   use: {
     trace: process.env.CI ? 'on-first-retry' : 'on'
@@ -60,8 +61,6 @@ export default defineConfig({
       testDir: './e2e/tests/http2'
     }
   ],
-
-  globalSetup: './e2e/playwright/setup.ts',
 
   webServer: [
     // A built app (BRUNO_APP) loads its own UI, so only the checkout needs the dev server
