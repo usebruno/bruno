@@ -18,6 +18,10 @@ jest.mock('../store/last-opened-workspaces', () => jest.fn());
 jest.mock('../services/recent-collections', () => ({
   list: jest.fn()
 }));
+jest.mock('../services/local-collections', () => ({
+  replace: jest.fn(),
+  list: jest.fn()
+}));
 jest.mock('../services/transient', () => ({
   transientManager: { getRootDirectory: () => '/app-data/tmp/transient' }
 }));
@@ -27,6 +31,7 @@ const { getPreferences } = require('../store/preferences');
 const { defaultWorkspaceManager } = require('../store/default-workspace');
 const LastOpenedWorkspaces = require('../store/last-opened-workspaces');
 const recentCollections = require('../services/recent-collections');
+const localCollections = require('../services/local-collections');
 const { SCANNER_ENTRY } = require('../services/collection-scan');
 const { startCollectionScan, cancelCollectionScan, stopCollectionScan, registerCollectionScanIpc } = require('./collection-scan');
 
@@ -203,6 +208,35 @@ describe('collection scan IPC', () => {
     expect(mainWindow.webContents.send.mock.calls).toEqual([
       ['main:collection-scan:batch', { scanId: 'scan-1', collections: [payments] }]
     ]);
+  });
+
+  it('saves the collections of a finished scan for the next time My computer opens', async () => {
+    await startCollectionScan({ scanId: 'scan-1' });
+
+    child.emit('message', { type: 'batch', collections: [payments] });
+    child.emit('message', { type: 'done', locations: [] });
+
+    expect(localCollections.replace).toHaveBeenCalledWith([payments]);
+  });
+
+  it('answers with the saved collections when asked for them, all of them while the whole computer is searched', async () => {
+    const saved = [{ path: '/work/payments', name: 'Payments', mtime: 1 }, { path: '/elsewhere/api', name: 'API', mtime: 0 }];
+    localCollections.list.mockReturnValue(saved);
+
+    await expect(startCollectionScan({ scanId: 'scan-1', includeStoredCollections: true })).resolves.toEqual({
+      locations: expect.any(Array),
+      storedCollections: saved
+    });
+    expect(localCollections.list).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['not asked for', { scanId: 'scan-1' }],
+    ['asked for with a value that is not true', { scanId: 'scan-1', includeStoredCollections: 'true' }]
+  ])('reads no saved collections when they are %s', async (_label, request) => {
+    await expect(startCollectionScan(request)).resolves.toEqual({ locations: expect.any(Array) });
+
+    expect(localCollections.list).not.toHaveBeenCalled();
   });
 
   it.each([

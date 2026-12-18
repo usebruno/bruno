@@ -91,6 +91,7 @@ const { renameEnvironmentExtendsReferences } = require('../utils/environments');
 const { saveSpecAndUpdateMetadata, cleanupSpecFilesForCollection } = require('./openapi-sync');
 const { approveOpenApiSyncSource } = require('./openapi-sync-sources');
 const { recordRecentCollectionsOpened, recordRecentCollectionRemoved, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
+const localCollections = require('../services/local-collections');
 const {
   validateWorkspacePath,
   normalizeCollectionEntry,
@@ -456,6 +457,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       }
 
       updateRecentCollectionPath(collectionPath, newPath);
+      localCollections.remove([collectionPath]);
 
       // process env cleanup for the old uid
       try {
@@ -506,6 +508,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         newName
       });
       updateRecentCollectionName(collectionPathname, newName);
+      localCollections.updateName(collectionPathname, newName);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -1370,6 +1373,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   ipcMain.handle('renderer:open-multiple-collections', async (e, collectionPaths, options = {}) => {
     if (watcher && mainWindow) {
       const { openedCollections, ...result } = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
+      localCollections.remove(result.invalid);
       if (options.recordRecent === true) {
         recordRecentCollectionsOpened(openedCollections);
         removeGoneRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
