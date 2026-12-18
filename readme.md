@@ -59,6 +59,7 @@ You can explore our [paid versions](https://www.usebruno.com/pricing) to see if 
 - [Installation](#installation)
 - [Bruno CLI](#bruno-cli)
 - [Run with Docker](#run-with-docker)
+- [Bruno for Backstage](#bruno-for-backstage)
 - [Features](#features)
   - [Run across multiple platforms 🖥️](#run-across-multiple-platforms-%EF%B8%8F)
   - [Collaborate via Git 👩‍💻🧑‍💻](#collaborate-via-git-%E2%80%8D%E2%80%8D)
@@ -152,6 +153,17 @@ docker run -v $(pwd):/bruno usebruno/cli run
 ```
 
 For variants, tag matrix, environment files, and CI examples (GitHub Actions, GitLab CI, Jenkins), see the full [Bruno CLI Docker documentation](https://docs.usebruno.com/bru-cli/docker).
+
+## Bruno for Backstage
+
+The official Bruno plugin for [Backstage](https://backstage.io) brings your Bruno collections into your developer portal and links them to the APIs they test. Your team can search all collections in one place or find them from an API's page, see who owns them, preview them, and open them in Bruno with one click.
+
+It comes as two npm packages:
+
+- [`@usebruno/backstage-plugin`](https://www.npmjs.com/package/@usebruno/backstage-plugin): the frontend
+- [`@usebruno/backstage-plugin-backend`](https://www.npmjs.com/package/@usebruno/backstage-plugin-backend): the backend
+
+Try the [live demo](https://backstage.usebruno.com), read the [documentation](https://docs.usebruno.com/integrations/backstage/overview), or browse the [source code](https://github.com/usebruno/bruno-backstage-plugin).
 
 ## Features
 
