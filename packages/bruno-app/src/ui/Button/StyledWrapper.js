@@ -261,10 +261,7 @@ const StyledWrapper = styled.div`
       display: inline-flex;
       align-items: center;
       justify-content: center;
-
-      .spinner-icon {
-        animation: ${spin} 0.75s linear infinite;
-      }
+      animation: ${spin} 0.75s linear infinite;
     }
 
   }

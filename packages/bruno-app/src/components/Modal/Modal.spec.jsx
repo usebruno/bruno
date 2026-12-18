@@ -108,6 +108,21 @@ describe('Modal', () => {
     await waitFor(() => expect(handleCancel).toHaveBeenCalledTimes(1));
   });
 
+  it.each([
+    ['confirms on Enter', false, 1],
+    ['ignores Enter while the confirm action is loading', true, 0]
+  ])('%s', (_, confirmLoading, calls) => {
+    const handleConfirm = jest.fn();
+    renderWithTheme(
+      <Modal {...baseProps} confirmLoading={confirmLoading} handleCancel={() => {}} handleConfirm={handleConfirm}>
+        <input aria-label="Name" />
+      </Modal>
+    );
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter', keyCode: 13 });
+    expect(handleConfirm).toHaveBeenCalledTimes(calls);
+  });
+
   it('disables the confirm button when confirmDisabled is set', () => {
     renderWithTheme(
       <Modal {...baseProps} confirmDisabled handleCancel={() => {}} handleConfirm={() => {}}>
