@@ -3,7 +3,7 @@ import { DEFAULT_MAX_PREVIEW_SIZE_MB } from '@usebruno/common';
 import filter from 'lodash/filter';
 import brunoClipboard from 'utils/bruno-clipboard';
 import { normalizePath } from 'utils/common/path';
-import { addTab, focusTab } from './tabs';
+import { addTab, focusTab, cycleRecentlyUsedTab } from './tabs';
 import { closeAiSidebar, dockAiChat, openAiSidebar } from './chat';
 import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
 import {
@@ -59,7 +59,8 @@ const initialState = {
       codeFont: 'default'
     },
     general: {
-      defaultLocation: ''
+      defaultLocation: '',
+      cycleTabsInRecentlyUsedOrder: false
     },
     onboarding: {
       hasLaunchedBefore: false,
@@ -516,6 +517,15 @@ export const refreshPacCache = () => () => {
     const { ipcRenderer } = window;
     ipcRenderer.invoke('renderer:refresh-pac-cache').then(resolve).catch(reject);
   });
+};
+
+// Only leave special pages after the tabs reducer successfully selects a cycle tab.
+export const navigateRecentlyUsedTab = (options) => (dispatch, getState) => {
+  dispatch(cycleRecentlyUsedTab(options));
+  if (getState().tabs.recentTabCycle) {
+    dispatch(hideHomePage());
+    dispatch(hideManageWorkspacePage());
+  }
 };
 
 export default appSlice.reducer;
