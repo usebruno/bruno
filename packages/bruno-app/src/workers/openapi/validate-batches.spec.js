@@ -10,6 +10,10 @@ const fakeValidator = (started) => () => {
     postMessage: ({ json, start }) => {
       const text = new TextDecoder().decode(json);
       setTimeout(() => {
+        if (text === 'crash') {
+          worker.onerror({ message: 'worker crashed' });
+          return;
+        }
         const failure = /^invalid:(\d+)$/.exec(text);
         worker.onmessage({ data: failure ? { invalid: { error: `items[${failure[1]}] is invalid`, index: Number(failure[1]) } } : { json: encode(text) } });
       }, start === 0 ? 20 : 0);
@@ -43,5 +47,13 @@ describe('validateBatches', () => {
 
     await expect(validateBatches(batches, 1, fakeValidator(started))).rejects.toThrow('items[1] is invalid');
     expect(batches[2]).not.toBeNull();
+  });
+
+  it('ends every worker when one fails, though another is still validating', async () => {
+    const started = [];
+    const batches = [{ start: 0, json: encode('1') }, { start: 1, json: encode('crash') }];
+
+    await expect(validateBatches(batches, 2, fakeValidator(started))).rejects.toMatchObject({ workerFailed: true });
+    started.forEach((worker) => expect(worker.terminate).toHaveBeenCalled());
   });
 });

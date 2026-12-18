@@ -107,6 +107,8 @@ const convertCollection = async (format, rawData, { groupingType, collectionForm
 
 const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sourceUrl, filePath, rawContent }) => {
   const inputRef = useRef();
+  // conversion runs in a worker, so the dialog can close before it finishes
+  const isMountedRef = useRef(true);
   const dispatch = useDispatch();
   const [groupingType, setGroupingType] = useState('tags');
   const [collectionFormat, setCollectionFormat] = useState(DEFAULT_COLLECTION_FORMAT);
@@ -134,6 +136,13 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
 
   const collectionName = getCollectionName(format, rawData);
 
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: {
@@ -147,6 +156,9 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
     }),
     onSubmit: async (values) => {
       const { collection: convertedCollection, issues } = await convertCollection(format, rawData, { groupingType, collectionFormat, authPlacement, requestNameSource, preserveScripts, filePath, rawContent });
+      if (!isMountedRef.current) {
+        return;
+      }
       const options = { format: collectionFormat };
 
       if (showCheckForSpecUpdatesOption && enableCheckForSpecUpdates) {

@@ -210,4 +210,26 @@ describe('mount denylist', () => {
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
   });
+
+  // only POSIX file names can hold a backslash, which walk reads as a folder separator
+  (process.platform === 'win32' ? test.skip : test)('walkAsync matches walk for file names with a backslash', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { walk, walkAsync } = require('./mount');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-backslash-'));
+
+    try {
+      fs.mkdirSync(path.join(root, 'b\\.h'));
+      for (const segments of [['a\\secret.bru'], ['.x\\secret.bru'], ['b\\.h', 'secret.bru'], ['a\\keep.bru']]) {
+        fs.writeFileSync(path.join(root, ...segments), 'x');
+      }
+      for (const patterns of [[], ['**/secret.bru'], ['a'], ['a/*.bru']]) {
+        const denylist = resolveDenylist(patterns);
+        expect(await walkAsync(root, denylist)).toEqual(walk(root, denylist));
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
 });

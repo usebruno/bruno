@@ -119,8 +119,14 @@ const compileDenylist = (patterns) => {
     }
     return false;
   };
+  // a name may hold a backslash, which posixifyPath turns into a folder separator as walk does
   const deniesFile = (relativePathPosix, name, underDotFolder) => {
     if (deniesFolder(relativePathPosix)) return true;
+    if (name.includes('\\')) {
+      const slash = relativePathPosix.lastIndexOf('/');
+      underDotFolder = /(^|\/)\./.test(relativePathPosix.slice(0, slash));
+      name = relativePathPosix.slice(slash + 1);
+    }
     if (!underDotFolder && basenames.has(name)) return true;
     for (const glob of globs) {
       if (path.matchesGlob(relativePathPosix, glob)) return true;
@@ -155,6 +161,7 @@ const followLink = async (linkPath) => {
 // Only root and symlinks need realpath; plain subdirectories inherit their parent's canonical path.
 const walkAsync = async (root, denylist) => {
   const deny = compileDenylist(denylist);
+  const files = [];
   const visited = new Set();
   const normalizedRoot = path.normalize(root);
 
@@ -165,7 +172,7 @@ const walkAsync = async (root, denylist) => {
   };
 
   const visit = async (absDir, canonicalDir, relDir, relDirPosix, underDotFolder, listing) => {
-    if (visited.has(canonicalDir)) return [];
+    if (visited.has(canonicalDir)) return;
     visited.add(canonicalDir);
 
     const entries = await listing;
@@ -176,7 +183,7 @@ const walkAsync = async (root, denylist) => {
         name,
         abs: joinChild(absDir, name),
         rel: relDir ? `${relDir}${path.sep}${name}` : name,
-        relPosix: relDirPosix ? `${relDirPosix}/${name}` : name
+        relPosix: relDirPosix ? `${relDirPosix}/${posixifyPath(name)}` : posixifyPath(name)
       };
       if (entry.isSymbolicLink()) {
         children.push({ ...child, link: readAhead(followLink(child.abs)) });
@@ -189,13 +196,12 @@ const walkAsync = async (root, denylist) => {
       }
     }
 
-    const files = [];
     for (const child of children) {
-      const underDot = underDotFolder || child.name.startsWith('.');
+      const underDot = underDotFolder || child.name.startsWith('.') || child.name.includes('\\.');
       if (child.isFile) {
         files.push({ relativePath: child.rel, absolutePath: child.abs });
       } else if (child.listing) {
-        files.push(...(await visit(child.abs, joinChild(canonicalDir, child.name), child.rel, child.relPosix, underDot, child.listing)));
+        await visit(child.abs, joinChild(canonicalDir, child.name), child.rel, child.relPosix, underDot, child.listing);
       } else {
         const link = await child.link;
         if (!link) continue;
@@ -203,13 +209,12 @@ const walkAsync = async (root, denylist) => {
           if (!link.canonicalDir || DENY_DIRS.has(child.name) || deny.deniesFolder(child.relPosix)) continue;
           if (visited.has(link.canonicalDir)) continue;
           const listing = fs.promises.readdir(child.abs, { withFileTypes: true });
-          files.push(...(await visit(child.abs, link.canonicalDir, child.rel, child.relPosix, underDot, listing)));
+          await visit(child.abs, link.canonicalDir, child.rel, child.relPosix, underDot, listing);
         } else if (link.isFile && !deny.deniesFile(child.relPosix, child.name, underDotFolder)) {
           files.push({ relativePath: child.rel, absolutePath: child.abs });
         }
       }
     }
-    return files;
   };
 
   let canonicalRoot;
@@ -218,7 +223,8 @@ const walkAsync = async (root, denylist) => {
   } catch (err) {
     return [];
   }
-  return visit(normalizedRoot, canonicalRoot, '', '', false, fs.promises.readdir(normalizedRoot, { withFileTypes: true }));
+  await visit(normalizedRoot, canonicalRoot, '', '', false, fs.promises.readdir(normalizedRoot, { withFileTypes: true }));
+  return files;
 };
 
 const COLLECTION_ROOT_BASENAMES = new Set(['collection.bru', 'collection.yml', 'collection.yaml', 'opencollection.yml']);

@@ -8,9 +8,11 @@ export const validateBatches = async (batches, workerCount, startValidator) => {
   const invalid = [];
   let next = 0;
   let stopped = false;
+  const workers = [];
 
   const runWorker = async () => {
     const worker = startValidator();
+    workers.push(worker);
     try {
       while (next < batches.length && invalid.length === 0 && !stopped) {
         const index = next++;
@@ -23,15 +25,19 @@ export const validateBatches = async (batches, workerCount, startValidator) => {
           validated[index] = result.json;
         }
       }
-    } catch (err) {
-      stopped = true;
-      throw err;
     } finally {
       worker.terminate();
     }
   };
 
-  await Promise.all(Array.from({ length: Math.min(workerCount, batches.length) }, runWorker));
+  try {
+    await Promise.all(Array.from({ length: Math.min(workerCount, batches.length) }, runWorker));
+  } catch (err) {
+    // stop the other workers, which may still be validating a batch, before the caller falls back
+    stopped = true;
+    workers.forEach((worker) => worker.terminate());
+    throw err;
+  }
   if (invalid.length > 0) {
     const first = invalid.reduce((a, b) => (b.index < a.index ? b : a));
     throw new Error(`The Collection has an invalid schema: ${first.error}`);
