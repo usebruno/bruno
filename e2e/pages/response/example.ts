@@ -20,6 +20,8 @@ export const buildResponseExampleLocators = (page: Page) => ({
   editNameInput: () => page.getByTestId('response-example-name-input'),
   tryButton: () => page.getByTestId('response-example-try-btn'),
   saveButton: () => page.getByTestId('response-example-save-btn'),
+  requestPane: () => page.getByTestId('request-pane'),
+  requestBody: () => page.getByTestId('response-example-request-body'),
   responsePane: () => page.getByTestId('response-pane'),
   responsePaneTab: (key: 'response' | 'headers') => page.getByTestId('response-pane').getByTestId(`tab-${key}`),
   headerRow: (name: string) =>
