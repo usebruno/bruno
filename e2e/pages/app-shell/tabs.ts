@@ -22,7 +22,7 @@ export const buildRequestTabsLocators = (page: Page) => ({
   activeRequestTab: () => page.locator('.request-tab.active'),
   workspaceTab: (type: 'workspaceOverview' | 'workspaceEnvironments') => page.getByTestId(`request-tab-${type}`),
   leftChevron: () => page.getByLabel('Left Chevron'),
-  scrollContainer: () => page.locator('.tabs-scroll-container'),
+  scrollContainer: () => page.getByTestId('request-tabs-scroll-container'),
   activeRequestTabLabel: () => page.locator('.request-tab.active').getByTestId('request-tab-label'),
   // The request tab's right-click menu; `key` is the menu item id (e.g. 'clone-request').
   requestTabMenuItem: (key: string) => page.getByTestId(`menu-dropdown-${key}`),
