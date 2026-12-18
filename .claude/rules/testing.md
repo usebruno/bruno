@@ -39,9 +39,10 @@ See `e2e/playwright/index.ts` for the current set; the table covers the common o
 | `newPage` | test | Fresh app instance with tracing |
 | `installFakeClipboard(page)` | test | Replaces `navigator.clipboard` on that page for the test; `copiedText()` returns what the app copied |
 
-Runs never reach production services: each service the app calls on its own gets a mock in `servers/`
-pointed at through its endpoint variable (notifications: `BRUNO_INFO_ENDPOINT` → `appInfo` fixture), and the
-auto `productionGuard` fixture fails a test whose renderer requests a `*.usebruno.com` or `*.posthog.com` URL.
+By default, runs don't reach production services: each service the app calls on its own gets a mock in
+`servers/` pointed at through its endpoint variable (notifications: `BRUNO_INFO_ENDPOINT` → `appInfo` fixture),
+and the auto `productionGuard` fixture fails a test whose renderer requests a `*.usebruno.com` or `*.posthog.com`
+URL. A spec can still override an endpoint through `dotEnv`, and main-process calls are not guarded.
 See [the guide](../../docs/playwright-testing-guide.md#production-services).
 
 ## Test Data Conventions

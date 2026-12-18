@@ -4,14 +4,14 @@ import { buildCommonLocators } from '../../../pages';
 const notification = {
   id: 'e2e-notification',
   title: 'Served by the e2e info mock',
-  description: 'Notifications come from the **local** mock during e2e runs.',
-  // The app hides notifications dated before it was installed, which for a test profile is today
-  date: new Date().toISOString()
+  description: 'Notifications come from the **local** mock during e2e runs.'
 };
 
 test.describe('Notifications Modal', () => {
   test('shows notifications from the info service and closes with the close button', async ({ page, appInfo }) => {
-    appInfo.setNotifications([notification]);
+    // The app hides notifications dated before the day it records as its install day. Dated a day ahead,
+    // so a run that crosses midnight before the app records that day still shows it
+    appInfo.setNotifications([{ ...notification, date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }]);
     const { notifications } = buildCommonLocators(page);
 
     try {

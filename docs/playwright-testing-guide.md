@@ -183,7 +183,7 @@ test('Test with multiple fixtures', async ({ page, createTmpDir, electronApp }) 
 
 ### Production Services
 
-A run never contacts a production service. Every service the app calls on its own is pointed at a local mock in `e2e/servers/` through the endpoint variable the app reads at runtime:
+By default, a run does not contact production services. Every service the app calls on its own is pointed at a local mock in `e2e/servers/` through the endpoint variable the app reads at runtime:
 
 | Service | Variable | Mock | Fixture |
 |---|---|---|---|
