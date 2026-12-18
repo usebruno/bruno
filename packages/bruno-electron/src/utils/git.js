@@ -691,6 +691,58 @@ async function getChangedFilesInCollectionGit(_gitRootPath, _collectionPath) {
   });
 }
 
+// either column can hold a rename: the worktree one appears for intent-to-add files (`git add -N`)
+const isRenameOrCopy = (xy) => /[RC]/.test(xy);
+
+// Porcelain v1 XY codes, see https://git-scm.com/docs/git-status#_short_format
+const toSidebarGitStatus = (xy) => {
+  if (xy.includes('U') || xy === 'AA' || xy === 'DD') return 'conflicted';
+  if (xy.includes('D')) return 'removed';
+  if (xy === '??' || xy[0] === 'A' || isRenameOrCopy(xy)) return 'added';
+  return 'modified';
+};
+
+const parseGitStatusPorcelainZ = (output) => {
+  const entries = output.split('\0');
+  const files = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (entry.length < 4) continue;
+    const xy = entry.slice(0, 2);
+    files.push({ path: entry.slice(3), status: toSidebarGitStatus(xy) });
+    // a rename or copy entry is followed by its source path
+    if (isRenameOrCopy(xy)) i++;
+  }
+  return files;
+};
+
+const MAX_SIDEBAR_GIT_STATUS_FILES = 5000;
+
+/**
+ * Changed files under a collection for sidebar coloring, as { [absolutePath]: 'modified' | 'added' | 'removed' | 'conflicted' }.
+ * Returns null when the collection is not in a git repo, git fails, or there are too many changes to show.
+ */
+const getCollectionGitStatus = async (collectionPath) => {
+  if (typeof collectionPath !== 'string' || !path.isAbsolute(collectionPath)) return null;
+  try {
+    const git = getSimpleGitInstanceForPath(collectionPath);
+    // the prefix is relative to the repo root as seen from the collection, so symlinked collection paths still match
+    const prefix = (await git.revparse(['--show-prefix'])).trim();
+    const output = await git.raw(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', '.']);
+    const files = parseGitStatusPorcelainZ(output);
+    if (files.length > MAX_SIDEBAR_GIT_STATUS_FILES) return null;
+
+    const statusByPath = {};
+    for (const file of files) {
+      if (!file.path.startsWith(prefix)) continue;
+      statusByPath[path.join(collectionPath, file.path.slice(prefix.length))] = file.status;
+    }
+    return statusByPath;
+  } catch (err) {
+    return null;
+  }
+};
+
 const getCollectionGitData = async (gitRootPath, collectionPath) => {
   if (!gitRootPath) return {};
   const [branches, currentGitBranch, defaultGitBranch, gitRepoUrl] = await Promise.all([
@@ -1853,6 +1905,8 @@ module.exports = {
   discardChanges,
   commitChanges,
   getChangedFilesInCollectionGit,
+  getCollectionGitStatus,
+  parseGitStatusPorcelainZ,
   getCollectionGitBranches,
   getDefaultGitBranch,
   getCurrentGitBranch,

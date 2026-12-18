@@ -6,7 +6,8 @@ import {
   makeSelectCollectionWithGlobals,
   makeSelectInvalidItemCountForCollection,
   makeSelectInvalidItemCountForFolder,
-  selectCollectionsWithOpenTabs
+  selectCollectionsWithOpenTabs,
+  selectItemGitStatus
 } from './collections';
 
 const request = (uid, name) => ({ uid, name, type: 'http-request', request: { url: `/${name}` } });
@@ -223,5 +224,44 @@ describe('selectCollectionsWithOpenTabs', () => {
     const first = selectCollectionsWithOpenTabs(state);
     const second = selectCollectionsWithOpenTabs({ ...state, tabs: { ...state.tabs, activeTabUid: 'p1' } });
     expect(second).toBe(first);
+  });
+});
+
+describe('selectItemGitStatus', () => {
+  const stateWithGitStatus = (gitStatus) =>
+    buildTestState({ collections: { collections: [{ uid: 'col-git', name: 'Git', items: [], gitStatus }] } });
+
+  it('returns the status of a changed file and null for an unchanged one', () => {
+    const state = stateWithGitStatus({ '/c/users/list.bru': 'modified' });
+    expect(selectItemGitStatus(state, 'col-git', '/c/users/list.bru', false)).toBe('modified');
+    expect(selectItemGitStatus(state, 'col-git', '/c/users/get.bru', false)).toBeNull();
+  });
+
+  it('rolls a folder up to the shared status of its contents', () => {
+    const state = stateWithGitStatus({ '/c/users/a.bru': 'added', '/c/users/nested/b.bru': 'added' });
+    expect(selectItemGitStatus(state, 'col-git', '/c/users', true)).toBe('added');
+  });
+
+  it('rolls mixed statuses up to modified, and a conflict wins', () => {
+    expect(
+      selectItemGitStatus(stateWithGitStatus({ '/c/users/a.bru': 'added', '/c/users/b.bru': 'removed' }), 'col-git', '/c/users', true)
+    ).toBe('modified');
+    expect(
+      selectItemGitStatus(stateWithGitStatus({ '/c/users/a.bru': 'added', '/c/users/b.bru': 'conflicted' }), 'col-git', '/c/users', true)
+    ).toBe('conflicted');
+  });
+
+  it('does not match a sibling folder that shares a name prefix', () => {
+    const state = stateWithGitStatus({ '/c/users-admin/a.bru': 'modified' });
+    expect(selectItemGitStatus(state, 'col-git', '/c/users', true)).toBeNull();
+  });
+
+  it('matches Windows separators', () => {
+    const state = stateWithGitStatus({ 'C:\\c\\users\\a.bru': 'modified' });
+    expect(selectItemGitStatus(state, 'col-git', 'C:\\c\\users', true)).toBe('modified');
+  });
+
+  it('returns null when the collection has no git status', () => {
+    expect(selectItemGitStatus(stateWithGitStatus(null), 'col-git', '/c/users', true)).toBeNull();
   });
 });
