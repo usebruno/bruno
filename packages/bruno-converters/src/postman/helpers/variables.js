@@ -1,6 +1,6 @@
 import { uuid } from '../../common';
 import { invalidVariableCharacterRegex } from '../../constants/index';
-import { ensureString, transformDescription } from './values';
+import { ensureString } from './values';
 
 // Postman variable values may be any JSON type; Bruno stores strings.
 export const toBrunoRequestVars = (variables) => (Array.isArray(variables) ? variables : [])
@@ -10,6 +10,5 @@ export const toBrunoRequestVars = (variables) => (Array.isArray(variables) ? var
     uid: uuid(),
     name: ensureString(variable.key).replace(invalidVariableCharacterRegex, '_'),
     value: ensureString(variable.value),
-    description: transformDescription(variable.description),
     enabled: !variable.disabled
   }));
