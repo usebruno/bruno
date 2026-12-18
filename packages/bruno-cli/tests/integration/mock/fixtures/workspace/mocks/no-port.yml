@@ -1,0 +1,38 @@
+mockserver: 2.0.0
+
+info:
+  name: no-port
+  type: mock
+
+routes:
+  - info:
+      name: List orders
+      type: http
+    http:
+      request:
+        method: GET
+        url: /orders
+      response:
+        status: 200
+        body:
+          type: json
+          data: '[{"id":1}]'
+  - info:
+      name: Admin order
+      type: http
+    http:
+      request:
+        method: GET
+        url: /orders/:id
+      response:
+        status: 200
+        body:
+          type: json
+          data: '{"admin":true}'
+    match:
+      operation: all
+      conditions:
+        - source: header
+          key: x-role
+          operator: equals
+          value: admin
