@@ -2617,7 +2617,10 @@ const hasUnsavedItemChanges = (item) => {
 const hasUnsavedFolderSettings = (item) => item.type === 'folder' && Boolean(item.draft);
 
 export const hasUnsavedFileContent = (collection, item) =>
-  Boolean(collection.fileMode) && !item.isTransient && typeof item.draft?.raw === 'string';
+  Boolean(collection.fileMode)
+  && !item.isTransient
+  && typeof item.draft?.raw === 'string'
+  && item.draft.raw !== item.raw;
 
 const getEnvironmentDraft = (collection) => {
   const { environmentUid, variables } = collection.environmentsDraft || {};

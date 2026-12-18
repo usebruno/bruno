@@ -4110,9 +4110,13 @@ const convertCollectionToYml = (collectionUid, { onFailure = () => { }, remount 
     await remountReopenedCollection();
   } catch (err) {
     onFailure(err);
-    await remountReopenedCollection().catch(() => {
+    try {
+      await remountReopenedCollection();
+      err.reopened = true;
+    } catch (_) {
+      err.reopened = false;
       toast.error('Collection could not be reopened automatically. Please reopen it manually.');
-    });
+    }
     err.convertedOnDisk = convertedOnDisk;
     throw err;
   }
@@ -4183,9 +4187,9 @@ const waitForMountToFinish = (getState, collectionUid, shouldStop) => new Promis
   check();
 });
 
-const getBulkMigrationOutcome = (err, { isCancelling, isOpen }) => {
+const getBulkMigrationOutcome = (err, { isCancelling }) => {
   if (err?.convertedOnDisk) {
-    return { status: 'done', error: isOpen ? null : 'Converted, but it could not be reopened. Reopen it from the workspace.' };
+    return { status: 'done', error: err.reopened ? null : 'Converted, but it could not be reopened. Reopen it from the workspace.' };
   }
   if (isCancelling || isMigrationCancelledError(err)) {
     return { status: 'cancelled' };
@@ -4252,8 +4256,7 @@ const runBulkMigrationQueue = (collectionUids) => async (dispatch, getState) => 
 
       dispatch(bulkMigrationItemEnded({ collectionUid, status: 'done' }));
     } catch (err) {
-      const isOpen = Boolean(findCollectionByUid(getState().collections.collections, collectionUid));
-      dispatch(bulkMigrationItemEnded({ collectionUid, ...getBulkMigrationOutcome(err, { isCancelling: isCancelling(), isOpen }) }));
+      dispatch(bulkMigrationItemEnded({ collectionUid, ...getBulkMigrationOutcome(err, { isCancelling: isCancelling() }) }));
     }
   }
 
