@@ -1,0 +1,33 @@
+info:
+  name: Legacy Pets Mock
+  type: mock
+
+mock:
+  port: 4714
+
+routes:
+  - name: List pets
+    request:
+      method: GET
+      url: /pets
+    response:
+      status: 200
+      body:
+        type: json
+        data: '[{"id":1}]'
+  - name: Tenant pets
+    request:
+      method: GET
+      url: /tenant-pets
+    response:
+      status: 200
+      body:
+        type: json
+        data: '[{"id":2}]'
+    rules:
+      operator: AND
+      conditions:
+        - target: header
+          key: x-tenant
+          operator: regex
+          value: ^acme

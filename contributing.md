@@ -30,17 +30,17 @@ Bruno is built using React and Electron.
 Libraries we use
 
 - CSS - Tailwind
-- Code Editors - Codemirror
+- Code Editors - CodeMirror
 - State Management - Redux
 - Icons - Tabler Icons
-- Forms - formik
+- Forms - Formik
 - Schema Validation - Yup
 - Request Client - axios
 - Filesystem Watcher - chokidar
 - i18n - i18next
 
 > [!IMPORTANT]
-> You would need [Node v22.x or the latest LTS version](https://nodejs.org/en/) (the exact version is pinned in `.nvmrc`). We use npm workspaces in the project
+> You would need [Node v24.x or the latest LTS version](https://nodejs.org/en/) (the exact version is pinned in `.nvmrc`). We use npm workspaces in the project.
 
 ### Project Structure
 
@@ -65,7 +65,7 @@ All packages live under `packages/`:
 | `bruno-graphql-docs` | GraphQL documentation explorer |
 | `bruno-tests` | Test collection and server used by CLI tests |
 
-End-to-end (Playwright) tests live in the top-level `tests/` directory.
+End-to-end (Playwright) tests live in the top-level `e2e/` directory.
 
 ## Development
 
@@ -95,7 +95,7 @@ npm run setup
 #### 2. Run the app
 
 ```bash
-# run electron and react app concurrently
+# run the Electron and React apps concurrently
 npm run dev
 
 # or, with hot-reload of the electron main process
@@ -131,7 +131,7 @@ npm run watch:converters
 
 #### Customize Electron `userData` path
 
-If `ELECTRON_USER_DATA_PATH` env-variable is present and its development mode, then `userData` path is modified accordingly.
+If the `ELECTRON_USER_DATA_PATH` environment variable is set and the app is running in development mode, then the `userData` path is modified accordingly.
 
 e.g.
 
@@ -143,7 +143,7 @@ This will create a `bruno-test` folder on your Desktop and use it as the `userDa
 
 ### Troubleshooting
 
-You might encounter a `Unsupported platform` error when you run `npm install`. To fix this, you will need to delete `node_modules` and `package-lock.json` and run `npm install`. This should install all the necessary packages needed to run the app.
+You might encounter an `Unsupported platform` error when you run `npm install`. To fix this, you will need to delete `node_modules` and `package-lock.json` and run `npm run setup`. This should install all the necessary packages needed to run the app.
 
 ```shell
 # Delete node_modules in sub-directories
@@ -195,7 +195,7 @@ npm test --workspaces --if-present
 npm run test:e2e
 
 # run a single e2e test file
-npx playwright test tests/collection/create-collection.spec.ts --project=default
+npx playwright test e2e/tests/collection/create/create-collection.spec.ts --project=default
 ```
 
 ### Linting
@@ -208,10 +208,10 @@ Please also follow our [coding standards](CODING_STANDARDS.md).
 
 ### Raising Pull Requests
 
-- Please keep the PR's small and focused on one thing
+- Please keep PRs small and focused on one thing
 - Please add unit and/or e2e tests that cover your change where applicable
-- Please follow the format of creating branches
+- Please follow this branch naming format:
   - feature/[feature name]: This branch should contain changes for a specific feature
     - Example: feature/dark-mode
   - bugfix/[bug name]: This branch should contain only bug fixes for a specific bug
-    - Example bugfix/bug-1
+    - Example: bugfix/bug-1

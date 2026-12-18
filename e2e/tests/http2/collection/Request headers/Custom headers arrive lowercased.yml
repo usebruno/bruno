@@ -1,0 +1,38 @@
+info:
+  name: Custom headers arrive lowercased
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  headers:
+    - name: X-Custom-Header
+      value: Value-With-Case
+    - name: X-Another
+      value: two words
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("values intact", function () {
+          expect(res.getBody().headers["x-custom-header"]).to.equal("Value-With-Case");
+          expect(res.getBody().headers["x-another"]).to.equal("two words");
+        });
+        test("on h2 every raw header name is lowercase", function () {
+          if (!(res.getHeader("x-protocol") === "2.0")) return;
+          res.getBody().rawHeaders.forEach(function (pair) { expect(pair[0]).to.equal(pair[0].toLowerCase()); });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -211,7 +211,7 @@ const CloneMockServerModal = ({
           </div>
 
           <p className="text-xs opacity-70 mt-4">
-            Clones mock responses and server settings. The clone starts stopped.
+            Clones mock responses and server settings.
           </p>
         </form>
       </Modal>

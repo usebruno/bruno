@@ -1,12 +1,15 @@
 import { test, expect } from '../../../playwright';
 import {
+  buildCollectionHttpLocators,
   buildCommonLocators,
+  buildRequestTabsLocators,
   closeAllCollections,
   createCollection,
   createFolder,
   createRequest,
   openRequest,
   selectAuthMode,
+  selectCollectionPaneTab,
   selectRequestPaneTab,
   selectResponsePaneTab,
   sendRequest,
@@ -32,6 +35,17 @@ test('Request inherits No Auth from the folder — collection Bearer Token is ov
 
   await test.step('Create a collection', async () => {
     await createCollection(page, collectionName, await createTmpDir());
+  });
+
+  await test.step('Pin the collection HTTP version to HTTP/1.1', async () => {
+    const http = buildCollectionHttpLocators(page);
+    const tabs = buildRequestTabsLocators(page);
+    await selectCollectionPaneTab(page, 'http');
+    await http.versionTrigger().click();
+    await http.versionOption('HTTP/1.1').click();
+    await expect(http.versionTrigger()).toContainText('HTTP/1.1');
+    await http.saveBtn().click();
+    await expect(tabs.tabDraftIndicator(tabs.collectionSettingsTab())).toBeHidden();
   });
 
   await test.step('Set auth type for the collection as Bearer Token', async () => {

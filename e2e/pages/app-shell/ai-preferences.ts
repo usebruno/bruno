@@ -32,8 +32,46 @@ export const buildAiPreferencesLocators = (page: Page) => ({
     noModelsNotice: () => page.getByTestId('ai-copilot-no-models'),
     /** The error shown inside the Copilot card */
     error: () => page.getByTestId('ai-provider-github-copilot').getByRole('alert')
-  }
+  },
+  security: {
+    pane: () => page.getByTestId('ai-security-pane'),
+    customHeadersSection: () => page.getByTestId('ai-security-custom-headers'),
+    customHeaderInput: () => page.getByTestId('ai-security-custom-header-input'),
+    customHeader: (name: string) => page.getByTestId(`ai-security-custom-header-chip-${name}`)
+  },
+  compatEndpoint: (endpointId: string) => ({
+    header: () => page.getByTestId(`ai-endpoint-${endpointId}-header`),
+    expandedHeader: () =>
+      page.getByTestId(`ai-endpoint-${endpointId}-header`).and(page.locator('[aria-expanded="true"]')),
+    testConnectionButton: () => page.getByTestId(`ai-endpoint-${endpointId}-test`),
+    readyTestConnectionButton: () =>
+      page.getByTestId(`ai-endpoint-${endpointId}-test`).and(page.locator(':enabled')),
+    feedback: () => page.getByTestId(`ai-endpoint-${endpointId}`).getByRole('status')
+  })
 });
+
+export const addCustomRedactedHeader = async (page: Page, name: string) => {
+  const { security } = buildAiPreferencesLocators(page);
+  const input = security.customHeaderInput();
+  await input.waitFor({ state: 'visible' });
+  await input.fill(name);
+  await input.press('Enter');
+  await security.customHeader(name).waitFor({ state: 'visible' });
+};
+
+/**
+ * Measure whether a custom-header chip's text content overflows its box
+ * (scrollWidth > clientWidth).
+ */
+export const getCustomHeaderChipTextOverflow = async (page: Page, name: string) => {
+  const chip = buildAiPreferencesLocators(page).security.customHeader(name);
+  const text = chip.locator('.security-chip-text');
+  return text.evaluate((el: HTMLElement) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+    overflows: el.scrollWidth > el.clientWidth
+  }));
+};
 
 /**
  * Open the AI pane of the Preferences dialog, optionally landing on a
@@ -59,5 +97,18 @@ export const expandCopilotCard = async (page: Page) => {
       await header.click();
     }
     await expect(header).toHaveAttribute('aria-expanded', 'true');
+  });
+};
+
+export const testCompatEndpointConnection = async (page: Page, endpointId: string) => {
+  await test.step(`Test the connection of endpoint "${endpointId}"`, async () => {
+    const { header, expandedHeader, testConnectionButton, readyTestConnectionButton }
+      = buildAiPreferencesLocators(page).compatEndpoint(endpointId);
+    await readyTestConnectionButton().waitFor({ state: 'attached' });
+    await expandedHeader()
+      .waitFor({ timeout: 2000 })
+      .catch(() => header().click());
+    await expandedHeader().waitFor();
+    await testConnectionButton().click();
   });
 };

@@ -12,6 +12,7 @@
     "packages/bruno-query",
     "packages/bruno-js",
     "packages/bruno-lang",
+    "packages/bruno-mock-server",
     "packages/bruno-tests",
     "packages/bruno-toml",
     "packages/bruno-graphql-docs",
@@ -76,7 +77,8 @@
     "build:bruno-query": "npm run build --workspace=packages/bruno-query",
     "build:graphql-docs": "npm run build --workspace=packages/bruno-graphql-docs",
     "build:schema-types": "npm run build --workspace=packages/bruno-schema-types",
-    "generate:script-api": "npm run generate:script-api --workspace=packages/bruno-js",
+    "generate:script-api": "npm run generate:script-api --workspace=packages/bruno-js -- --manifest-out packages/bruno-app/src/utils/codemirror/generated/script-api-manifest.json",
+    "generate:script-api-manifest": "npm run generate:script-api --workspace=packages/bruno-js -- --manifest-only --manifest-out packages/bruno-app/src/utils/codemirror/generated/script-api-manifest.json",
     "build:electron": "node ./scripts/build-electron.js",
     "build:electron:benchmark": "cross-env BRUNO_BENCHMARK=true npm run build:benchmark --workspace=packages/bruno-app && cross-env BRUNO_BENCHMARK=true node scripts/build-electron.js",
     "build:electron:mac": "./scripts/build-electron.sh mac",
@@ -93,6 +95,7 @@
     "test:e2e:auth": "playwright test --project=auth",
     "test:e2e:mock-server": "playwright test --project=mock-server",
     "test:e2e:auth:oauth2": "playwright test --project=oauth2",
+    "test:e2e:http2": "playwright test --project=http2",
     "test:e2e:sanity": "playwright test --project=default --project=system-pac --grep @sanity",
     "test:benchmark": "playwright test --config=playwright.benchmark.config.ts",
     "lint": "cross-env NODE_OPTIONS=\"--max_old_space_size=4096\" npx eslint",
@@ -119,7 +122,7 @@
     "minimatch@10": {
       "brace-expansion": "5.0.12"
     },
-    "rollup": "3.30.0",
+    "rollup": "4.68.8",
     "pbkdf2": "3.1.7",
     "@prantlf/jsonlint": {
       "ajv": "8.18.0",

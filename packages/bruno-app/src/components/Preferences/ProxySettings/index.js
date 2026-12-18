@@ -168,7 +168,7 @@ const ProxySettings = ({ close }) => {
     <StyledWrapper>
       <div className="section-header">Proxy Settings</div>
       <form className="bruno-form proxy-settings" onSubmit={formik.handleSubmit}>
-        <FieldList dividers>
+        <FieldList>
           <FormField label="Mode" labelId="preferences-proxy-mode-label">
             <SegmentedControl
               ariaLabelledBy="preferences-proxy-mode-label"

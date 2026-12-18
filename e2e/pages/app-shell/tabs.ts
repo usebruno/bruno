@@ -5,6 +5,9 @@ import {
   Locator
 } from '../../playwright';
 import { buildModalLocators } from '../shared-ui/modal';
+import { buildUnsavedChangesModalLocators } from './unsaved-changes-modal';
+
+const tabDraftIndicator = (tab: Locator) => tab.locator('.has-changes-icon');
 
 /**
  * Locators for the request tab strip (request, folder and collection settings tabs).
@@ -17,6 +20,7 @@ export const buildRequestTabsLocators = (page: Page) => ({
   collectionSettingsTab: () =>
     page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) }),
   activeRequestTab: () => page.locator('.request-tab.active'),
+  workspaceTab: (type: 'workspaceOverview' | 'workspaceEnvironments') => page.getByTestId(`request-tab-${type}`),
   leftChevron: () => page.getByLabel('Left Chevron'),
   scrollContainer: () => page.locator('.tabs-scroll-container'),
   activeRequestTabLabel: () => page.locator('.request-tab.active').getByTestId('request-tab-label'),
@@ -24,11 +28,16 @@ export const buildRequestTabsLocators = (page: Page) => ({
   requestTabMenuItem: (key: string) => page.getByTestId(`menu-dropdown-${key}`),
   activeRequestTabMethod: () => page.locator('.request-tab.active .tab-method'),
   closeTab: (requestName: string) => page.locator('.request-tab').filter({ hasText: requestName }).getByTestId('request-tab-close-icon'),
-  closableTabs: () => page.locator('.request-tab').filter({ has: page.getByTestId('request-tab-close-icon') }),
+  // Workspace tabs (Overview, Environments) are closable but not part of a collection's tabs
+  closableTabs: () => page.locator('.request-tab')
+    .filter({ has: page.getByTestId('request-tab-close-icon') })
+    .filter({ hasNot: page.getByTestId('request-tab-workspaceOverview').or(page.getByTestId('request-tab-workspaceEnvironments')) }),
   closeTabIcon: (tab: Locator) => tab.getByTestId('request-tab-close-icon'),
   draftIndicator: () => page.locator('.request-tab.active .has-changes-icon'),
   activeTabDirty: () => page.locator('.request-tab.active .close-gradient.has-changes'),
-  tabDraftIndicator: (tab: Locator) => tab.locator('.has-changes-icon'),
+  tabDraftIndicator,
+  requestTabDraftIndicator: (requestName: string) =>
+    tabDraftIndicator(page.locator('.request-tab').filter({ hasText: requestName })),
   tabCloseGradient: (tab: Locator) => tab.locator('.close-gradient'),
   tabLabel: (tab: Locator) => tab.locator('.tab-label')
 });
@@ -109,16 +118,11 @@ export const closeAllTabs = async (page: Page) => {
 
     await clickTabContextMenuItem(page, requestTabLabel, 'close-all');
 
-    // Handle "Unsaved Transient Requests" modal if it appears
-    const discardAllButton = page.getByRole('button', { name: 'Discard All' });
-    if (await discardAllButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await discardAllButton.click();
-    }
-
-    const saveTransientModal = page.getByTestId('save-transient-request-modal');
-    if (await saveTransientModal.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await saveTransientModal.getByRole('button', { name: 'Cancel' }).click();
-      await expect(saveTransientModal).toBeHidden();
+    // Bulk close asks what to do with unsaved work; cleanup throws it away.
+    const unsavedChangesModal = buildUnsavedChangesModalLocators(page);
+    if (await unsavedChangesModal.root().isVisible({ timeout: 2000 }).catch(() => false)) {
+      await unsavedChangesModal.button('Don\'t Save').click();
+      await expect(unsavedChangesModal.root()).toBeHidden();
     }
   });
 };

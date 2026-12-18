@@ -1,0 +1,32 @@
+info:
+  name: Default headers on the wire
+  type: http
+  seq: 15
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("user-agent is bruno-runtime", function () { expect(res.getBody().headers["user-agent"]).to.match(/bruno-runtime/); });
+        test("h2: no connection/host headers", function () {
+          if (!(res.getHeader("x-protocol") === "2.0")) return;
+          expect(res.getBody().headers).to.not.have.property("connection");
+          expect(res.getBody().headers).to.not.have.property("host");
+        });
+        test("h1: host present", function () { if (!(res.getHeader("x-protocol") === "2.0")) expect(res.getBody().headers.host).to.equal("localhost:8443"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

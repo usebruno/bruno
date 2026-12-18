@@ -4,6 +4,17 @@ const StyledWrapper = styled.div`
   /* Cap the list width so inline controls stay close to their labels on wide panes */
   .request-settings-list {
     max-width: 600px;
+    padding-bottom: 24px;
+
+    .form-field-label {
+      font-size: ${(props) => props.theme.font.size.sm};
+      line-height: 1rem;
+    }
+
+    .form-field-description {
+      margin-top: 0;
+      line-height: 0.875rem;
+    }
   }
 
   .tags-field {
