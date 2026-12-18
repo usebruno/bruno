@@ -2056,3 +2056,100 @@ describe('generateSnippet – URL with a query but no path (real httpsnippet tar
     expect(result).toContain('GET /api?x=1&y=2 HTTP/1.1');
   });
 });
+
+describe('generateSnippet – PowerShell snippets print the response (real httpsnippet targets)', () => {
+  const collection = {
+    root: { request: { auth: { mode: 'none' }, headers: [] } },
+    globalEnvironmentVariables: {},
+    runtimeVariables: {},
+    processEnvVariables: {}
+  };
+
+  const makeItem = (request) => ({
+    uid: 'powershell-req',
+    request: { headers: [], body: { mode: 'none' }, auth: { mode: 'none' }, ...request }
+  });
+
+  const generate = (client, request) =>
+    generateSnippet({ language: { target: 'powershell', client }, item: makeItem(request), collection, shouldInterpolate: false });
+
+  let mockedHTTPSnippet;
+
+  beforeAll(() => {
+    mockedHTTPSnippet = require('httpsnippet').HTTPSnippet;
+    require('httpsnippet').HTTPSnippet = jest.requireActual('httpsnippet').HTTPSnippet;
+  });
+
+  afterAll(() => {
+    require('httpsnippet').HTTPSnippet = mockedHTTPSnippet;
+  });
+
+  const clients = [
+    ['restmethod', 'Invoke-RestMethod'],
+    ['webrequest', 'Invoke-WebRequest']
+  ];
+
+  it.each(clients)('outputs the response after the %s call', async (client, cmdlet) => {
+    const result = await generate(client, { method: 'GET', url: 'https://example.com/users' });
+    const lines = result.split('\n');
+
+    expect(lines[lines.length - 2]).toMatch(`$response = ${cmdlet} -Uri 'https://example.com/users' -Method GET`);
+    expect(lines[lines.length - 1]).toBe('$response');
+  });
+
+  it.each(clients)('outputs the response once, after a %s call with headers and a JSON body', async (client, cmdlet) => {
+    const result = await generate(client, {
+      method: 'POST',
+      url: 'https://example.com/users',
+      headers: [{ name: 'X-Api-Key', value: 'abc', enabled: true }],
+      body: { mode: 'json', json: '{"name": "bruno"}' }
+    });
+
+    expect(result).toContain('$headers.Add("X-Api-Key", "abc")');
+    expect(result).toContain(`$response = ${cmdlet} -Uri 'https://example.com/users' -Method POST`);
+    expect(result.endsWith('\n$response')).toBe(true);
+    expect(result.match(/^\$response$/gm)).toHaveLength(1);
+  });
+
+  it('outputs the response for a custom HTTP method', async () => {
+    const result = await generate('restmethod', { method: 'PURGE', url: 'https://example.com/users' });
+
+    expect(result).toContain('$response = Invoke-RestMethod -Uri \'https://example.com/users\' -CustomMethod PURGE');
+    expect(result.endsWith('\n$response')).toBe(true);
+  });
+
+  it('outputs the response after a multi-line text body that contains a $response line', async () => {
+    const result = await generate('restmethod', {
+      method: 'POST',
+      url: 'https://example.com/users',
+      body: { mode: 'text', text: 'first\n$response\nlast' }
+    });
+
+    expect(result).toContain('first\n$response\nlast');
+    expect(result.endsWith('\n$response')).toBe(true);
+  });
+
+  it('does not output the response twice if the generated snippet already prints it', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => '$response = Invoke-RestMethod -Uri \'https://example.com/users\' -Method GET\n$response')
+    }));
+
+    try {
+      const result = await generate('restmethod', { method: 'GET', url: 'https://example.com/users' });
+      expect(result.match(/^\$response$/gm)).toHaveLength(1);
+    } finally {
+      require('httpsnippet').HTTPSnippet = jest.requireActual('httpsnippet').HTTPSnippet;
+    }
+  });
+
+  it('leaves other targets unchanged', async () => {
+    const result = await generateSnippet({
+      language: { target: 'shell', client: 'curl' },
+      item: makeItem({ method: 'GET', url: 'https://example.com/users' }),
+      collection,
+      shouldInterpolate: false
+    });
+
+    expect(result).not.toContain('$response');
+  });
+});
