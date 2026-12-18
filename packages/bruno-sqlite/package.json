@@ -35,6 +35,7 @@
     "test:watch": "cross-env NODE_OPTIONS=\"--experimental-sqlite\" jest --watch",
     "prepack": "npm run test && npm run build",
     "migration:new": "tsx scripts/new-migration.ts",
+    "migration:check": "tsx scripts/check-migrations.ts",
     "schema": "cross-env NODE_OPTIONS=\"--experimental-sqlite\" tsx scripts/generate-schema.ts",
     "migration:verify": "cross-env NODE_OPTIONS=\"--experimental-sqlite\" tsx --env-file=.env scripts/verify-migrations.ts"
   },
