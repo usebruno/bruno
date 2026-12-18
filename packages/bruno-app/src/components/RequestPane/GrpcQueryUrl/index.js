@@ -27,6 +27,7 @@ import MethodDropdown from './MethodDropdown';
 import ProtoFileDropdown from './ProtoFileDropdown';
 import ToolHint from 'components/ToolHint';
 
+const NO_ENDPOINT_MESSAGE = 'Please enter a valid gRPC server URL';
 const STREAMING_METHOD_TYPES = ['client-streaming', 'server-streaming', 'bidi-streaming'];
 const CLIENT_STREAMING_METHOD_TYPES = ['client-streaming', 'bidi-streaming'];
 
@@ -46,8 +47,9 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     path: method,
     type: type
   });
-  const [isReflectionMode, setIsReflectionMode] = useState(false);
-  const [protoFilePath, setProtoFilePath] = useState(item?.request?.protoPath || '');
+  const initialProtoPath = item?.request?.protoPath || '';
+  const [isReflectionMode, setIsReflectionMode] = useState(!initialProtoPath);
+  const [protoFilePath, setProtoFilePath] = useState(initialProtoPath);
   const [showGrpcurlModal, setShowGrpcurlModal] = useState(false);
   const [grpcurlCommand, setGrpcurlCommand] = useState('');
   const [showProtoDropdown, setShowProtoDropdown] = useState(false);
@@ -110,7 +112,15 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     });
   };
 
-  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl }) => {
+  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl, skipped }, { isManualRefresh = false } = {}) => {
+    if (skipped) {
+      if (isManualRefresh) {
+        toast.error(NO_ENDPOINT_MESSAGE);
+        setLoadedMethods([]);
+      }
+      return;
+    }
+
     if (error) {
       toast.error(`Failed to load gRPC methods: ${error.message || 'Unknown error'}`);
 
@@ -145,15 +155,16 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   // claim is dropped.
   const claimLatestReflectionSlot = () => {
     const requestId = ++latestReflectionRequestIdRef.current;
-    return (result) => {
+    return (result, options) => {
       if (requestId !== latestReflectionRequestIdRef.current) return;
-      applyReflectionResult(result);
+      applyReflectionResult(result, options);
     };
   };
 
   const handleReflection = async (url, isManualRefresh = false) => {
     const applyIfLatest = claimLatestReflectionSlot();
-    applyIfLatest(await reflectionManagement.loadMethodsFromReflection(url, isManualRefresh));
+    const result = await reflectionManagement.loadMethodsFromReflection(url, isManualRefresh);
+    applyIfLatest(result, { isManualRefresh });
   };
 
   const onUrlChange = (value) => {
@@ -179,10 +190,11 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
       }, 0);
     }
 
-    if (!protoFilePath && value) {
-      setIsReflectionMode(true);
-      reflectionManagement.scheduleReflection(finalUrl, claimLatestReflectionSlot());
-    }
+    if (protoFilePath) return;
+
+    setIsReflectionMode(true);
+    // The slot is claimed even for a blank url, which orphans a reflection already in flight.
+    reflectionManagement.scheduleReflection(finalUrl, claimLatestReflectionSlot());
   };
 
   const handleProtoFileLoad = async (filePath, isManualRefresh = false) => {
@@ -207,8 +219,8 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   };
 
   const handleGrpcurl = async (url) => {
-    if (!url) {
-      toast.error('Please enter a valid gRPC server URL');
+    if (!url?.trim()) {
+      toast.error(NO_ENDPOINT_MESSAGE);
       return;
     }
 
@@ -278,9 +290,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
         itemUid: item.uid,
         collectionUid: collection.uid
       }));
-      if (url) {
-        handleReflection(url);
-      }
+      handleReflection(url);
     } else {
       setLoadedMethods([]);
       setSelectedGrpcMethod(null);
@@ -294,7 +304,6 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
       handleProtoFileLoad(protoFilePath);
       return;
     }
-    if (!url) return;
     setIsReflectionMode(true);
     handleReflection(url);
   }, [collection.activeEnvironmentUid]);

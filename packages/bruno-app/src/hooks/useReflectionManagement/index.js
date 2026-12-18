@@ -21,21 +21,25 @@ export default function useReflectionManagement(item, collection) {
   const [isLoadingMethods, setIsLoadingMethods] = useState(false);
 
   const resolveUrl = (url) => {
-    if (!url || typeof url !== 'string') return null;
+    if (typeof url !== 'string') return null;
     const vars = getAllVariables(collection, item);
-    return interpolate(url, vars) || url;
+    return interpolate(url, vars).trim() || null;
   };
 
   /**
    * Load gRPC methods from server reflection
    * @param {string} url - The gRPC server URL
    * @param {boolean} isManualRefresh - Whether this is a manual refresh
-   * @returns {Promise<{methods: Array, error: Error|null, resolvedUrl: string|null}>}
+   * @returns {Promise<{methods: Array, error: Error|null, resolvedUrl: string|null, skipped?: boolean}>}
    */
   const loadMethodsFromReflection = async (url, isManualRefresh = false) => {
+    if (typeof url !== 'string') {
+      return { methods: [], error: new Error('Invalid URL'), resolvedUrl: null };
+    }
+
     const resolvedUrl = resolveUrl(url);
     if (!resolvedUrl) {
-      return { methods: [], error: new Error('No URL provided'), resolvedUrl };
+      return { methods: [], error: null, resolvedUrl, skipped: true };
     }
 
     const cachedMethods = reflectionCache[resolvedUrl];
@@ -123,9 +127,13 @@ export default function useReflectionManagement(item, collection) {
   /**
    * Debounced reflection call. Cancels on unmount.
    * @param {string} url
-   * @param {(result: {methods, error, fromCache}) => void} onDone
+   * @param {(result: {methods, error, fromCache, resolvedUrl, skipped}) => void} onDone
    */
   const scheduleReflection = (url, onDone) => {
+    if (!resolveUrl(url)) {
+      debouncedLoad.cancel();
+      return;
+    }
     debouncedLoad(url, onDone);
   };
 
