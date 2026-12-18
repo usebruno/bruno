@@ -103,6 +103,7 @@ import { sendCollectionOauth2Request as _sendCollectionOauth2Request } from 'uti
 import {
   getGlobalEnvironmentVariables,
   getGlobalEnvironmentName,
+  getGlobalEnvironmentIdentity,
   findCollectionByPathname,
   getReorderedItemsInTargetDirectory,
   resetSequencesInFolder,
@@ -709,6 +710,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
     });
     collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
     collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
+    collectionCopy.globalEnvironment = getGlobalEnvironmentIdentity({ globalEnvironments, activeGlobalEnvironmentUid });
 
     const requestUid = uuid();
     itemCopy.requestUid = requestUid;
@@ -844,6 +846,7 @@ export const runCollectionFolder
       });
       collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
       collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
+      collectionCopy.globalEnvironment = getGlobalEnvironmentIdentity({ globalEnvironments, activeGlobalEnvironmentUid });
 
       const folder = findItemInCollection(collectionCopy, folderUid);
 
@@ -873,7 +876,8 @@ export const runCollectionFolder
           recursive,
           delay,
           tags,
-          selectedRequestUids
+          selectedRequestUids,
+          state.workspaces.activeWorkspaceUid
         )
         .then(resolve)
         .catch((err) => {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import get from 'lodash/get';
+import { HttpVersionMode } from '@usebruno/common';
 import { IconChevronDown } from '@tabler/icons';
 import { updateCollectionHttpVersion } from 'providers/ReduxStore/slices/collections';
 import { saveCollectionSettings } from 'providers/ReduxStore/slices/collections/actions';
@@ -15,8 +16,8 @@ import StyledWrapper from './StyledWrapper';
 // Display labels for the concrete HTTP versions (Inherit shows the resolved value).
 const HTTP_VERSION_LABELS = {
   auto: 'Auto',
-  http1: 'HTTP/1.1',
-  http2: 'HTTP/2'
+  [HttpVersionMode.Http1]: 'HTTP/1.1',
+  [HttpVersionMode.Http2]: 'HTTP/2'
 };
 
 const GraphqlSettings = ({ collection }) => {
@@ -25,7 +26,7 @@ const GraphqlSettings = ({ collection }) => {
 
   // 'inherit' means no graphql override is saved: graphql requests use the app preference.
   const currentGraphqlVersion = get(collection, `${brunoConfigPath}.requestSettings.graphql.httpVersion`, 'inherit');
-  const appHttpVersion = useSelector((state) => get(state.app.preferences, 'request.httpVersion', 'http1'));
+  const appHttpVersion = useSelector((state) => get(state.app.preferences, 'request.httpVersion', HttpVersionMode.Http1));
 
   const handleHttpVersionChange = (value) => {
     dispatch(updateCollectionHttpVersion({ collectionUid: collection.uid, httpVersion: value, requestType: 'graphql' }));
@@ -38,8 +39,8 @@ const GraphqlSettings = ({ collection }) => {
       onClick: () => handleHttpVersionChange('inherit')
     },
     { id: 'auto', label: HTTP_VERSION_LABELS.auto, onClick: () => handleHttpVersionChange('auto') },
-    { id: 'http1', label: HTTP_VERSION_LABELS.http1, onClick: () => handleHttpVersionChange('http1') },
-    { id: 'http2', label: HTTP_VERSION_LABELS.http2, onClick: () => handleHttpVersionChange('http2') }
+    { id: HttpVersionMode.Http1, label: HTTP_VERSION_LABELS[HttpVersionMode.Http1], onClick: () => handleHttpVersionChange(HttpVersionMode.Http1) },
+    { id: HttpVersionMode.Http2, label: HTTP_VERSION_LABELS[HttpVersionMode.Http2], onClick: () => handleHttpVersionChange(HttpVersionMode.Http2) }
   ];
   const currentLabel = httpVersionItems.find((option) => option.id === currentGraphqlVersion)?.label || httpVersionItems[0].label;
 

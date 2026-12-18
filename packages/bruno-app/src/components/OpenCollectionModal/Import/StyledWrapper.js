@@ -90,11 +90,11 @@ const StyledWrapper = styled.div`
     border-radius: ${(props) => props.theme.border.radius.sm};
     font-size: ${(props) => props.theme.font.size.sm};
     color: ${(props) => props.theme.colors.text.muted};
+    text-decoration: underline;
     text-underline-offset: 0.125rem;
 
     &:hover {
       color: ${(props) => props.theme.textLink};
-      text-decoration: underline;
     }
 
     &:focus-visible {

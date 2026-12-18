@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { IconAlertTriangle, IconArrowUpRight, IconLink, IconLoader2, IconUpload } from '@tabler/icons';
+import { IconAlertTriangle, IconArrowUpRight, IconDownload, IconLink, IconLoader2 } from '@tabler/icons';
 import { loadImportFiles, loadImportText } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import DropZone from '../DropZone';
@@ -104,7 +104,7 @@ const Import = () => {
       ) : null}
 
       <DropZone
-        icon={IconUpload}
+        icon={IconDownload}
         iconSize={22}
         isDragOver={isDragOverZone}
         dragHandlers={{
