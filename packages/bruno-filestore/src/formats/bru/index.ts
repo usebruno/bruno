@@ -28,6 +28,10 @@ export const parseBruRequest = (data: string | any, parsed: boolean = false): an
       };
     }
 
+    if (_.get(json, 'meta.type') === 'socketio' || Object.prototype.hasOwnProperty.call(json, 'socketio')) {
+      throw new Error('Socket.IO draft requests are not enabled in the main application');
+    }
+
     let requestType = _.get(json, 'meta.type');
     switch (requestType) {
       case 'http':
@@ -153,6 +157,10 @@ export const stringifyBruRequest = (json: any): string => {
         app: { code: _.get(json, 'app.code', '') }
       };
       return jsonToBruV2(bruJson);
+    }
+
+    if (_.get(json, 'type') === 'socketio-request') {
+      throw new Error('Socket.IO draft requests are not enabled in the main application');
     }
 
     let type = _.get(json, 'type');

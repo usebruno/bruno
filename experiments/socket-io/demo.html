@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Bruno Socket.IO experiment</title>
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <header><h1>Socket.IO</h1><p>Bruno transport experiment · local servers only</p><output id="status" aria-live="polite">Disconnected</output></header>
+  <main>
+    <section><h2>Connection</h2>
+      <form id="connection">
+        <label for="url">URL / namespace</label><input id="url" type="url" value="http://127.0.0.1:3000/chat" required>
+        <div class="pair"><div><label for="path">Engine.IO path</label><input id="path" value="/socket.io" required></div>
+        <div><label for="transport">Transport</label><select id="transport"><option value="websocket">WebSocket</option><option value="polling">Polling</option></select></div></div>
+        <label for="auth">Handshake auth (JSON)</label><textarea id="auth" rows="3">{}</textarea>
+        <div class="actions"><button id="connect" type="submit">Connect</button><button id="disconnect" type="button" disabled>Disconnect</button></div>
+        <div class="actions"><button id="save-profile" type="button">Save profile</button><button id="load-profile" type="button">Load profile</button></div>
+        <p class="profile-note">Profiles contain connection settings only, not auth, query parameters or message arguments.</p>
+        <div class="actions"><button id="import-draft" type="button">Import .bru / YAML draft</button></div>
+        <p id="draft-name" class="profile-note" aria-live="polite">No draft imported</p>
+      </form>
+    </section>
+    <section><h2>Send event</h2>
+      <form id="message">
+        <label for="draft-events">Imported events</label><select id="draft-events" disabled><option value="">No imported events</option></select>
+        <label for="event">Event name</label><input id="event" value="echo" required>
+        <label for="args">Arguments (JSON array)</label><textarea id="args" rows="4">["hello"]</textarea>
+        <div class="pair"><label class="checkbox"><input id="ack" type="checkbox"> Expect acknowledgement</label><div><label for="timeout">Timeout (ms)</label><input id="timeout" type="number" min="1" max="2147483647" value="5000"></div></div>
+        <button id="send" type="submit" disabled>Send event</button>
+      </form>
+    </section>
+    <section class="timeline"><div class="heading"><h2>Event timeline</h2><button id="clear" type="button">Clear</button></div><ol id="timeline" aria-live="polite"></ol></section>
+  </main>
+  <script src="demo-renderer.js"></script>
+</body>
+</html>

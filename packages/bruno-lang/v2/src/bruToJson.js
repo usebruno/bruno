@@ -41,7 +41,7 @@ const ANNOTATIONS_KEY = Symbol('annotations');
  *
  */
 const grammar = ohm.grammar(`Bru {
-  BruFile = (meta | http | grpc | ws | query | params | headers | metadata | auths | bodies | varsandassert | script | tests | app | settings | docs | example)*
+  BruFile = (meta | http | grpc | ws | socketio | query | params | headers | metadata | auths | bodies | varsandassert | script | tests | app | settings | docs | example)*
   auths = authawsv4 | authbasic | authbearer | authdigest | authNTLM | authOAuth1 | authOAuth2 | authwsse | authapikey | authedgegrid | authOauth2Configs
   bodies = bodyjson | bodytext | bodyxml | bodysparql | bodygraphql | bodygraphqlvars | bodyforms | body | bodygrpc | bodyws
   bodyforms = bodyformurlencoded | bodymultipart | bodyfile
@@ -123,6 +123,7 @@ const grammar = ohm.grammar(`Bru {
   http = get | post | put | delete | patch | options | head | connect | trace | httpcustom
   grpc = "grpc" dictionary
   ws = "ws" dictionary
+  socketio = "socketio" dictionary
   get = "get" dictionary
   post = "post" dictionary
   put = "put" dictionary
@@ -629,6 +630,9 @@ const sem = grammar.createSemantics().addAttribute('ast', {
     return {
       ws: mapPairListToKeyValPair(dictionary.ast)
     };
+  },
+  socketio(_1, dictionary) {
+    return { socketio: mapPairListToKeyValPair(dictionary.ast) };
   },
   get(_1, dictionary) {
     return {
