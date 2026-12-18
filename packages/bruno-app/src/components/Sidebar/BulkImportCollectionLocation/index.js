@@ -81,7 +81,7 @@ const convertCollection = async (format, rawData, { groupingType, authPlacement,
 
   switch (format) {
     case 'openapi':
-      collection = convertOpenapiToBruno(rawData, { groupBy: groupingType, authPlacement, requestNameSource });
+      collection = await convertOpenapiToBruno(rawData, { groupBy: groupingType, authPlacement, requestNameSource });
       break;
     case 'wsdl':
       collection = await convertWsdlToBruno(rawData, filePath);
