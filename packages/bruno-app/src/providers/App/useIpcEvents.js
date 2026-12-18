@@ -135,7 +135,11 @@ const useIpcEvents = () => {
     };
     ipcRenderer.invoke('renderer:ready');
 
-    const removeCollectionTreeUpdateListener = ipcRenderer.on('main:collection-tree-updated', _collectionTreeUpdated);
+    // a watcher event must not be overtaken by an older tree still loading for its collection
+    const removeCollectionTreeUpdateListener = ipcRenderer.on('main:collection-tree-updated', (type, val) => {
+      const collectionUid = type === 'addBatch' ? val?.[0]?.payload?.meta?.collectionUid : val?.meta?.collectionUid;
+      afterTreeLoads(collectionUid, () => _collectionTreeUpdated(type, val));
+    });
 
     const removeApiSpecTreeUpdateListener = ipcRenderer.on('main:apispec-tree-updated', _apiSpecTreeUpdated);
 
@@ -444,7 +448,7 @@ const useIpcEvents = () => {
     });
 
     const removeBrunoConfigUpdateV2Listener = ipcRenderer.on('main:bruno-config-update-v2', (val) => {
-      dispatch(brunoConfigUpdateEvent(val));
+      afterTreeLoads(val.collectionUid, () => dispatch(brunoConfigUpdateEvent(val)));
     });
 
     return () => {

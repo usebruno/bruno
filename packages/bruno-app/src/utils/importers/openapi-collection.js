@@ -11,8 +11,16 @@ export const convertOpenapiToBruno = async (data, { specText, ...options } = {})
     if (typeof Worker === 'undefined') {
       return openApiToBruno(data, options);
     }
-    const { convertOpenapiInWorker } = await import('./openapi-worker');
-    return await convertOpenapiInWorker(typeof specText === 'string' ? { text: specText } : { spec: data }, options);
+    const { convertOpenapiInWorker, isSpecSummary } = await import('./openapi-worker');
+    try {
+      return await convertOpenapiInWorker({ spec: data, text: specText }, options);
+    } catch (err) {
+      if (!err.workerFailed) {
+        throw err;
+      }
+      // openApiToBruno parses text itself
+      return openApiToBruno(isSpecSummary(data) ? specText : data, options);
+    }
   } catch (err) {
     console.error('Error converting OpenAPI to Bruno:', err);
     throw new BrunoError('Import collection failed: ' + err.message);

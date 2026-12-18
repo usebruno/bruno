@@ -60,9 +60,12 @@ const parseText = async (text, file) => {
   }
   const { parseSpecInWorker } = await import('./openapi-worker');
   try {
-    const { summary, data } = await parseSpecInWorker(text, file.type === 'application/json' || file.name.endsWith('.json'));
+    const { summary, data } = await parseSpecInWorker(text, file.type === 'application/json' || /\.json$/i.test(file.name));
     return summary || data;
-  } catch {
+  } catch (err) {
+    if (err.workerFailed) {
+      return parseFileText(text, file);
+    }
     throw new Error(FILE_PARSE_ERROR);
   }
 };

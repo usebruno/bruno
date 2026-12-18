@@ -7,7 +7,8 @@ jest.mock('@usebruno/converters', () => ({
 }));
 
 jest.mock('./openapi-worker', () => ({
-  convertOpenapiInWorker: jest.fn(async () => ({ name: 'In worker' }))
+  convertOpenapiInWorker: jest.fn(async () => ({ name: 'In worker' })),
+  isSpecSummary: (data) => data?.isSummary === true
 }));
 
 describe('isOpenApiSpec', () => {
@@ -44,15 +45,26 @@ describe('convertOpenapiToBruno', () => {
     global.Worker = class {};
 
     await expect(convertOpenapiToBruno(spec, options)).resolves.toEqual({ name: 'In worker' });
-    expect(convertOpenapiInWorker).toHaveBeenCalledWith({ spec }, options);
+    expect(convertOpenapiInWorker).toHaveBeenCalledWith({ spec, text: undefined }, options);
     expect(openApiToBruno).not.toHaveBeenCalled();
   });
 
-  it('hands the worker the spec text instead of the parsed spec when it has it', async () => {
+  it('hands the worker the spec text along with the spec', async () => {
     global.Worker = class {};
 
     await convertOpenapiToBruno(spec, { ...options, specText: 'openapi: 3.0.3' });
-    expect(convertOpenapiInWorker).toHaveBeenCalledWith({ text: 'openapi: 3.0.3' }, options);
+    expect(convertOpenapiInWorker).toHaveBeenCalledWith({ spec, text: 'openapi: 3.0.3' }, options);
+  });
+
+  it.each([
+    ['the spec', spec, spec],
+    ['the text, for a summary', { openapi: '3.0.3', info: { title: 'A' }, isSummary: true }, 'openapi: 3.0.3']
+  ])('converts %s in the calling thread when the worker cannot run', async (_, data, converted) => {
+    global.Worker = class {};
+    convertOpenapiInWorker.mockRejectedValueOnce(Object.assign(new Error('failed to load'), { workerFailed: true }));
+
+    await expect(convertOpenapiToBruno(data, { ...options, specText: 'openapi: 3.0.3' })).resolves.toEqual({ name: 'In thread' });
+    expect(openApiToBruno).toHaveBeenCalledWith(converted, options);
   });
 
   it('converts in the calling thread when workers are unavailable', async () => {

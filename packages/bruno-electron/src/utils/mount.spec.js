@@ -130,6 +130,31 @@ describe('mount denylist', () => {
     }
   });
 
+  test('walkAsync indexes a folder reached through a symlink under the same path as walk', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { walk, walkAsync } = require('./mount');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-link-'));
+
+    try {
+      fs.mkdirSync(path.join(root, 'a'));
+      fs.mkdirSync(path.join(root, 'z', 'deep'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'z', 'one.bru'), 'one');
+      fs.writeFileSync(path.join(root, 'z', 'deep', 'two.bru'), 'two');
+      fs.symlinkSync(path.join(root, 'z'), path.join(root, 'a', 'link'), 'junction');
+
+      const expected = walk(root, resolveDenylist([]));
+      expect(expected.map((f) => f.relativePath)).toEqual([
+        path.join('a', 'link', 'deep', 'two.bru'),
+        path.join('a', 'link', 'one.bru')
+      ]);
+      expect(await walkAsync(root, resolveDenylist([]))).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+
   test('walkAsync matches walk across denylist pattern types', async () => {
     const fs = require('node:fs');
     const os = require('node:os');
