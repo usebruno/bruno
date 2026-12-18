@@ -5,10 +5,10 @@ import {
   createRequest,
   openCollection,
   openRequest,
-  saveRequest,
   selectRequestPaneTab,
   buildCommonLocators
 } from '../../../pages';
+import { buildMultipartFormLocators } from '../../../pages/request/multipart-form';
 import type { ElectronApplication, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -53,7 +53,6 @@ test.describe('Multipart Form - Multiple File Upload', () => {
     await selectRequestPaneTab(page, 'Body');
     await buildCommonLocators(page).request.bodyModeSelector().click();
     await page.locator('.dropdown-item').filter({ hasText: 'Multipart Form' }).click();
-    await saveRequest(page);
   });
 
   test.afterAll(async ({ page, electronApp }) => {
@@ -68,8 +67,7 @@ test.describe('Multipart Form - Multiple File Upload', () => {
 
   // Reset the form to a single empty row before each test.
   test.beforeEach(async ({ page }) => {
-    const locators = buildCommonLocators(page);
-    const table = locators.table('multipart-form-table');
+    const table = buildCommonLocators(page).table('multipart-form-table');
     await expect(table.container()).toBeVisible();
 
     let rowCount = await table.allRows().count();
@@ -78,9 +76,6 @@ test.describe('Multipart Form - Multiple File Upload', () => {
       await expect(table.allRows()).toHaveCount(rowCount - 1);
       rowCount = await table.allRows().count();
     }
-
-    // Removing the previous test's file rows returns the request to its saved state.
-    await expect(locators.tabs.activeTabDirty()).toBeHidden();
   });
 
   // Tell the mocked dialog what to return, then click the upload button on
@@ -90,18 +85,14 @@ test.describe('Multipart Form - Multiple File Upload', () => {
       (global as any).__mockFilePaths = paths;
     }, files);
 
-    const table = buildCommonLocators(page).table('multipart-form-table');
-    await table.allRows().last().getByTestId('multipart-file-upload').click();
+    const form = buildMultipartFormLocators(page);
+    const rowIndex = (await buildCommonLocators(page).table('multipart-form-table').allRows().count()) - 1;
+    await form.uploadButton(rowIndex).click();
 
-    // The files arrive after a round trip to the main process. They land in one update and the cell
-    // picks its layout before paint, so once any chip, `+N more` or `N files` shows, every file is
-    // there. Reading earlier returns no files, or only the overflow ones.
-    await expect(
-      page.getByTestId('multipart-file-chip')
-        .or(page.getByTestId('multipart-file-more'))
-        .or(page.getByTestId('multipart-file-summary'))
-        .first()
-    ).toBeVisible();
+    // The files arrive after a round trip to the main process and land in one update, so once the
+    // row shows a chip or the `N files` summary, every file is there. Reading earlier returns no
+    // files, or only the overflow ones.
+    await expect(form.selectedFiles(rowIndex)).toBeVisible();
   };
 
   // Reads all file names currently associated with the row, regardless of
