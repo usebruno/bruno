@@ -842,6 +842,9 @@ class CollectionWatcher {
         collectionUid,
         isLoading: false
       });
+      if (!require('../ipc/mount').isMounted(collectionUid)) {
+        win.webContents.send('main:collection-mounted', { collectionUid });
+      }
     }
   }
 
@@ -861,6 +864,9 @@ class CollectionWatcher {
         collectionUid,
         isLoading: false
       });
+      if (!require('../ipc/mount').isMounted(collectionUid)) {
+        win.webContents.send('main:collection-mounted', { collectionUid });
+      }
     }
   }
 

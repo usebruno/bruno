@@ -192,11 +192,14 @@ export const createSearchStore = () => {
     onRangeChanged: (range) => {
       context.range = range;
       loadVisible();
-    }
+    },
+    getRows: () => context.rows
   };
 };
 
 const store = createSearchStore();
+
+export const getRenderedSidebarRows = () => store.getRows();
 
 const useCollectionsSearch = ({ sidebarEntries }) => {
   const roots = [];

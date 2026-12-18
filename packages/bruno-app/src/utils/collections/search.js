@@ -10,7 +10,6 @@ const findMatchingItem = (items, needle) => {
       return item;
     }
     if (isFolder(item) && !item.isTransient) {
-      if (matchesNeedle(item?.name, needle)) return item;
       const found = findMatchingItem(item.items, needle);
       if (found) return found;
     }
@@ -24,10 +23,10 @@ export const doesRequestMatchSearchText = (request, searchText = '') => {
 
 export const doesFolderHaveItemsMatchSearchText = (item, searchText = '') => {
   const needle = searchText.trim().toLowerCase();
-  return matchesNeedle(item?.name, needle) || Boolean(findMatchingItem(item.items, needle));
+  return Boolean(findMatchingItem(item.items, needle));
 };
 
 export const doesCollectionHaveItemsMatchingSearchText = (collection, searchText = '') => {
   const needle = searchText.trim().toLowerCase();
-  return matchesNeedle(collection?.name, needle) || Boolean(findMatchingItem(collection.items, needle));
+  return Boolean(findMatchingItem(collection.items, needle));
 };

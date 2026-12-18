@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons';
 import { useSelector, useDispatch, useStore } from 'react-redux';
 import { addTab, focusTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
-import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName } from 'providers/ReduxStore/slices/collections/actions';
+import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName, runWithMountedCollections, dropItemsWithMountedCollections } from 'providers/ReduxStore/slices/collections/actions';
 import { sanitizeName } from 'utils/common/regex';
 import { formatIpcError } from 'utils/common/error';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
@@ -83,6 +83,8 @@ const CollectionItemRow = ({
   collectionUid,
   collectionPathname,
   searchText,
+  isSearchCollapsed,
+  toggleSearchFolder,
   openBulkMenu,
   children,
   isItemMultiDragDisabled,
@@ -134,7 +136,7 @@ const CollectionItemRow = ({
   const examplesExpanded = !isCollectionItemCollapsed(item);
   const [isKeyboardFocused, setIsKeyboardFocused] = useState(false);
   const hasSearchText = searchText && searchText?.trim()?.length;
-  const itemIsCollapsed = hasSearchText ? false : isCollectionItemCollapsed(item);
+  const itemIsCollapsed = hasSearchText ? isSearchCollapsed : isCollectionItemCollapsed(item);
   const isFolder = isItemAFolder(item);
   const selectFolderInvalidItemCount = useMemo(makeSelectInvalidItemCountForFolder, []);
   const invalidItemCount = useSelector((state) =>
@@ -257,6 +259,21 @@ const CollectionItemRow = ({
         searchText
       });
 
+      if (hasSearchText) {
+        dispatch(dropItemsWithMountedCollections({
+          collectionUid,
+          targetPathname: item.pathname,
+          draggedItems,
+          dropType,
+          canDrop: (dragged, targetItem) => canItemBeDropped({ draggedItem: dragged, targetItem, dropType })
+        }));
+        if (draggedItem.wasSelected) {
+          dispatch(clearSidebarSelection());
+        }
+        setDropType(null);
+        return;
+      }
+
       // Filter out items that can't be dropped on this target
       const validDraggedItems = draggedItems.filter((dragged) => {
         if (dragged.uid === targetItemUid) return false;
@@ -320,8 +337,8 @@ const CollectionItemRow = ({
     'drag-disabled': isDragDisabled
   });
 
-  const handleRun = async () => {
-    dispatch(sendRequest(item, collectionUid)).catch((err) =>
+  const handleRun = async (targetItem = item) => {
+    dispatch(sendRequest(targetItem, collectionUid)).catch((err) =>
       toast.custom((t) => <NetworkError onClose={() => toast.dismiss(t.id)} />, {
         duration: 5000
       })
@@ -392,13 +409,20 @@ const CollectionItemRow = ({
         prioritizedPathname: item.pathname
       }))
         .then(revealMountedItem)
-        .catch(() => {});
+        .catch((error) => {
+          console.error('Failed to mount collection', error);
+          toast.error('Failed to mount collection');
+        });
     }
   };
 
   const handleFolderCollapse = (e) => {
     e.stopPropagation();
     e.preventDefault();
+    if (hasSearchText) {
+      toggleSearchFolder(item.uid);
+      return;
+    }
     dispatch(
       toggleCollectionItem({
         itemUid: item.uid,
@@ -516,9 +540,7 @@ const CollectionItemRow = ({
         id: 'run',
         leftSection: IconPlayerPlay,
         label: 'Run',
-        onClick: () => {
-          handleRun();
-        }
+        onClick: handleRun
       });
     }
 
@@ -596,7 +618,19 @@ const CollectionItemRow = ({
       onClick: () => setDeleteItemModalOpen(true)
     });
 
-    return items;
+    if (!hasSearchText) return items;
+
+    const menuItemIdsWithoutMount = ['show-in-folder', 'info'];
+    return items.map((menuItem) => {
+      if (!menuItem.onClick || menuItemIdsWithoutMount.includes(menuItem.id)) return menuItem;
+      return {
+        ...menuItem,
+        onClick: () => dispatch(runWithMountedCollections([collectionUid], ([collection]) => {
+          const mountedItem = findItemInCollectionByPathname(collection, item.pathname);
+          if (mountedItem) menuItem.onClick(mountedItem);
+        }, { skipTabRestore: true }))
+      };
+    });
   };
 
   const className = classnames('flex flex-col w-full', {
@@ -659,10 +693,10 @@ const CollectionItemRow = ({
     setCreateExampleModalOpen(false);
   };
 
-  const handleGenerateCode = () => {
+  const handleGenerateCode = (targetItem = item) => {
     if (
-      (item?.request?.url !== '')
-      || (item?.draft?.request?.url !== undefined && item?.draft?.request?.url !== '')
+      (targetItem?.request?.url !== '')
+      || (targetItem?.draft?.request?.url !== undefined && targetItem?.draft?.request?.url !== '')
     ) {
       setGenerateCodeItemModalOpen(true);
     } else {
@@ -687,9 +721,9 @@ const CollectionItemRow = ({
     }
   };
 
-  const handleCopyItem = () => {
-    dispatch(copyRequest(item));
-    toast.success(`${getItemTypeLabel(item)} copied`);
+  const handleCopyItem = (targetItem = item) => {
+    dispatch(copyRequest(targetItem));
+    toast.success(`${getItemTypeLabel(targetItem)} copied`);
   };
 
   // One-click clone: display name takes the next free copy slot among siblings; the filesystem
@@ -851,7 +885,7 @@ const CollectionItemRow = ({
             <div className="ml-1 flex w-full h-full items-center overflow-hidden">
               <CollectionItemIcon item={item} />
               <span className="item-name" title={item.name}>
-                {highlightSearchMatch(item.name, searchText)}
+                {isFolder ? item.name : highlightSearchMatch(item.name, searchText)}
               </span>
               <InvalidFilesBadge count={invalidItemCount} collectionUid={collectionUid} rowUid={item.uid} />
             </div>

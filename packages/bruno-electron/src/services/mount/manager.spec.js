@@ -51,7 +51,7 @@ const { MountManager } = require('./manager');
 const mountCollection = async (manager, collectionUid = 'col-1') => {
   const collectionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-mount-'));
   const win = {};
-  const emit = { tree: jest.fn(), loading: jest.fn(), config: jest.fn() };
+  const emit = { tree: jest.fn(), loading: jest.fn(), config: jest.fn(), mounted: jest.fn(), mountFailed: jest.fn() };
   await manager.mount({
     win,
     collectionPath,

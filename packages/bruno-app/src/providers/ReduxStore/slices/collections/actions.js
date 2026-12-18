@@ -18,6 +18,7 @@ import {
   findCollectionByUid,
   findEnvironmentInCollection,
   findItemInCollection,
+  findItemInCollectionByPathname,
   findParentItemInCollection,
   isItemAFolder,
   refreshUidsInItem,
@@ -2887,14 +2888,14 @@ export const selectEnvironment = (environmentUid, collectionUid) => (dispatch, g
   });
 };
 
-export const selectSidebarRange = ({ uid, searchText }) => (dispatch, getState) => {
+export const selectSidebarRange = ({ uid, searchText, renderedUids }) => (dispatch, getState) => {
   const state = getState();
   const { collections, collectionSortOrder, lastClickedSidebarUid } = state.collections;
   const { workspaces, activeWorkspaceUid } = state.workspaces;
   const activeWorkspace = workspaces.find((w) => w.uid === activeWorkspaceUid) || workspaces.find((w) => w.type === 'default');
 
   const sidebarEntries = buildSidebarEntries({ collections, workspaces, activeWorkspace, collectionSortOrder });
-  const visibleUids = getVisibleSidebarUidsInOrder({ sidebarEntries, searchText });
+  const visibleUids = renderedUids || getVisibleSidebarUidsInOrder({ sidebarEntries, searchText });
 
   const clickedIndex = visibleUids.indexOf(uid);
   if (clickedIndex === -1) return;
@@ -3738,6 +3739,94 @@ export const mountCollection
           });
       });
     };
+
+let latestMountActionId = 0;
+
+const waitForCollectionMounted = (collectionUid) => {
+  const { ipcRenderer } = window;
+  let unsubscribe = () => {};
+  const mounted = new Promise((resolve, reject) => {
+    unsubscribe = ipcRenderer.on('main:collection-mounted', (payload) => {
+      if (payload?.collectionUid !== collectionUid) return;
+      unsubscribe();
+      if (payload.error) {
+        reject(new Error(payload.error));
+        return;
+      }
+      resolve();
+    });
+  });
+  return { mounted, unsubscribe };
+};
+
+export const runWithMountedCollections = (collectionUids, action, mountOptions = {}) => (dispatch, getState) => {
+  const actionId = ++latestMountActionId;
+  const getCollection = (collectionUid) => findCollectionByUid(getState().collections.collections, collectionUid);
+  const isCollectionReady = (collection) => collection?.mountStatus === 'mounted' && !collection.isLoading;
+
+  const mountAndWait = (collectionUid) => {
+    const collection = getCollection(collectionUid);
+    if (!collection) return Promise.reject(new Error('Collection not found'));
+    if (isCollectionReady(collection)) return Promise.resolve();
+
+    const { mounted, unsubscribe } = waitForCollectionMounted(collectionUid);
+    if (collection.mountStatus !== 'unmounted') return mounted;
+
+    const mounting = dispatch(mountCollection({
+      collectionUid,
+      collectionPathname: collection.pathname,
+      brunoConfig: collection.brunoConfig,
+      ...mountOptions
+    })).catch((error) => {
+      unsubscribe();
+      throw error;
+    });
+    return Promise.all([mounted, mounting]);
+  };
+
+  const collections = collectionUids.map(getCollection);
+  if (collections.every(isCollectionReady)) {
+    action(collections);
+    return Promise.resolve();
+  }
+
+  return Promise.all(collectionUids.map(mountAndWait))
+    .then(() => true)
+    .catch((error) => {
+      console.error('Failed to mount collection', error);
+      if (actionId === latestMountActionId) toast.error('Failed to mount collection');
+      return false;
+    })
+    .then((allMounted) => {
+      if (allMounted && actionId === latestMountActionId) action(collectionUids.map(getCollection));
+    });
+};
+
+export const dropItemsWithMountedCollections = ({ collectionUid, targetPathname, draggedItems, dropType, canDrop }) => (dispatch) => {
+  const collectionUids = [...new Set([collectionUid, ...draggedItems.map((item) => item.sourceCollectionUid)])];
+
+  return dispatch(runWithMountedCollections(collectionUids, (collections) => {
+    const findMountedItem = (uid, pathname) => {
+      const collection = collections.find((c) => c.uid === uid);
+      if (!collection) return null;
+      return collection.pathname === pathname ? collection : findItemInCollectionByPathname(collection, pathname);
+    };
+
+    const targetItem = findMountedItem(collectionUid, targetPathname);
+    if (!targetItem) return;
+
+    const mountedItems = draggedItems
+      .map((item) => {
+        const mountedItem = findMountedItem(item.sourceCollectionUid, item.pathname);
+        return mountedItem && { ...mountedItem, sourceCollectionUid: item.sourceCollectionUid };
+      })
+      .filter((item) => item && canDrop(item, targetItem));
+    if (!mountedItems.length) return;
+
+    dispatch(handleMultipleCollectionItemsDrop({ targetItem, draggedItems: mountedItems, dropType, collectionUid }))
+      .catch((error) => console.error('Failed to move items', error));
+  }, { skipTabRestore: true }));
+};
 
 export const showInFolder = (collectionPath) => () => {
   return new Promise((resolve, reject) => {

@@ -36,8 +36,8 @@ describe('whether a request matches the search text', () => {
 });
 
 describe('whether a folder matches the search text', () => {
-  it('matches the folder name case-insensitively', () => {
-    expect(doesFolderHaveItemsMatchSearchText(createFolder('Accounts'), 'account')).toBe(true);
+  it('does not match the folder name', () => {
+    expect(doesFolderHaveItemsMatchSearchText(createFolder('Accounts'), 'account')).toBe(false);
     expect(doesFolderHaveItemsMatchSearchText(createFolder('Accounts'), 'zzz')).toBe(false);
   });
 
@@ -51,12 +51,12 @@ describe('whether a folder matches the search text', () => {
     expect(doesFolderHaveItemsMatchSearchText(folder, 'zzz')).toBeFalsy();
   });
 
-  it('matches nested folder names even when no request matches', () => {
+  it('does not match nested folder names when no request matches', () => {
     const folder = createFolder('root', [
       createFolder('Billing', [createRequest('charge')])
     ]);
 
-    expect(doesFolderHaveItemsMatchSearchText(folder, 'bill')).toBeTruthy();
+    expect(doesFolderHaveItemsMatchSearchText(folder, 'bill')).toBeFalsy();
   });
 
   it('ignores transient requests', () => {
@@ -69,8 +69,8 @@ describe('whether a folder matches the search text', () => {
 });
 
 describe('whether a collection matches the search text', () => {
-  it('matches the collection name', () => {
-    expect(doesCollectionHaveItemsMatchingSearchText({ name: 'Payments', items: [] }, 'payments')).toBeTruthy();
+  it('does not match the collection name', () => {
+    expect(doesCollectionHaveItemsMatchingSearchText({ name: 'Payments', items: [] }, 'payments')).toBeFalsy();
   });
 
   it('matches requests anywhere in the collection tree', () => {
@@ -85,13 +85,13 @@ describe('whether a collection matches the search text', () => {
     expect(doesCollectionHaveItemsMatchingSearchText(collection, 'zzz')).toBeFalsy();
   });
 
-  it('matches folder names anywhere in the collection tree', () => {
+  it('does not match folder names anywhere in the collection tree', () => {
     const collection = {
       items: [
         createFolder('Accounts', [createRequest('charge')])
       ]
     };
 
-    expect(doesCollectionHaveItemsMatchingSearchText(collection, 'account')).toBeTruthy();
+    expect(doesCollectionHaveItemsMatchingSearchText(collection, 'account')).toBeFalsy();
   });
 });

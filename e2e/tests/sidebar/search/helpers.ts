@@ -1,5 +1,8 @@
 import path from 'path';
 import fs from 'fs';
+import type { ElectronApplication } from '../../../playwright';
+import { clearSearchIndex } from '../../../pages';
+import { waitForReadyPage } from '../../../utils';
 import { initBruCollection, writeBruFolder, writeBruRequest } from '../../../utils/data/bru-collection';
 import { version } from '../../../../packages/bruno-app/package.json';
 
@@ -31,6 +34,25 @@ export const writePreferences = (
       cache: { file: { enabled: fileCacheEnabled } }
     }
   }));
+};
+
+type LaunchFixtures = {
+  launchElectronApp: (options: { userDataPath: string }) => Promise<ElectronApplication>;
+  createTmpDir: (tag?: string) => Promise<string>;
+};
+
+export const launchWithUnmountedCollections = async (
+  { launchElectronApp, createTmpDir }: LaunchFixtures,
+  tag: string,
+  cacheMode: (typeof CACHE_MODES)[number],
+  collections: string[]
+) => {
+  const userDataPath = await createTmpDir(`${tag}-userdata-${cacheMode.tag}`);
+  writePreferences(userDataPath, collections, cacheMode.enabled);
+  const app = await launchElectronApp({ userDataPath });
+  const page = await waitForReadyPage(app);
+  await clearSearchIndex(page);
+  return { app, page };
 };
 
 const REQUESTS_PER_FOLDER = 25;
