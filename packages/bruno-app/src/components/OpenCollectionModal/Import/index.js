@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { IconAlertTriangle, IconArrowUpRight, IconDownload, IconLink, IconLoader2 } from '@tabler/icons';
 import { loadImportFiles, loadImportText } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import DropZone from '../DropZone';
 import { useImportHandoff } from '../ImportHandoff';
 import { isDraggingFiles } from '../utils/dropped-items';
@@ -32,7 +31,6 @@ const Import = () => {
   const [text, setText] = useState('');
   const [isDragOverZone, setIsDragOverZone] = useState(false);
   const fileInput = useRef(null);
-  const importShortcut = useKeybindingDisplayText()('importCollection');
 
   const trimmedText = text.trim();
   const isZipText = isZipUrl(trimmedText);
@@ -114,7 +112,6 @@ const Import = () => {
         }}
         title="Drop anywhere to import"
         hint="Postman · Insomnia · OpenAPI · WSDL · OpenCollection · Bruno"
-        shortcut={importShortcut}
         data-testid="import-page-drop-zone"
       >
         Or{' '}
