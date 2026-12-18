@@ -4,6 +4,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 const { v4: uuidv4 } = require('uuid');
+const { MOCK_SERVER_DELAY_MAX_MS, MOCK_SERVER_TRY_TIMEOUT_MS } = require('@usebruno/common');
 const { isMockServerEnabled } = require('./is-enabled');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
@@ -551,7 +552,7 @@ const tryMockRequest = ({ url, method = 'GET', headers = {}, body = null }) => n
     path: `${parsedUrl.pathname}${parsedUrl.search}`,
     method: method.toUpperCase(),
     headers: requestHeaders,
-    timeout: 30000
+    timeout: MOCK_SERVER_TRY_TIMEOUT_MS
   }, (res) => {
     const chunks = [];
 
@@ -618,6 +619,10 @@ const start = async ({
 
   if (!mockServerUid) {
     throw new Error('Mock server id is required.');
+  }
+
+  if (!Number.isInteger(globalDelay) || globalDelay < 0 || globalDelay > MOCK_SERVER_DELAY_MAX_MS) {
+    throw new Error(`Delay must be a whole number of milliseconds, 0 to ${MOCK_SERVER_DELAY_MAX_MS}.`);
   }
 
   if (collections.has(mockServerUid)) {
