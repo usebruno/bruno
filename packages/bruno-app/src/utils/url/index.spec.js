@@ -50,6 +50,11 @@ describe('Url Utils - parsePathParams', () => {
     ]);
   });
 
+  it('should parse path params with a static segment prefix', () => {
+    const params = parsePathParams('https://www.example.com/api/v:version/physical-activity');
+    expect(params).toEqual([{ name: 'version', value: '' }]);
+  });
+
   it('should parse path param inside parentheses and quotes', () => {
     const params = parsePathParams('https://example.com/ExchangeRates(\':ExchangeRateOID\')');
     expect(params).toEqual([{ name: 'ExchangeRateOID', value: '' }]);
@@ -353,6 +358,26 @@ describe('Url Utils - interpolateUrl, interpolateUrlPathParams', () => {
     const result = interpolateUrlPathParams(url, params);
 
     expect(result).toEqual(expectedUrl);
+  });
+
+  it('should interpolate path params with a static segment prefix', () => {
+    const url = 'https://example.com/api/v:version/physical-activity';
+    const params = [{ name: 'version', type: 'path', enabled: true, value: '1' }];
+
+    const result = interpolateUrlPathParams(url, params);
+
+    expect(result).toEqual('https://example.com/api/v1/physical-activity');
+  });
+
+  it('should insert literal dollar sequences in prefixed path params without replacement expansion', () => {
+    const url = 'https://example.com/api/v:version/physical-activity';
+
+    expect(interpolateUrlPathParams(url, [{ name: 'version', type: 'path', enabled: true, value: '$&' }])).toEqual(
+      'https://example.com/api/v$&/physical-activity'
+    );
+    expect(interpolateUrlPathParams(url, [{ name: 'version', type: 'path', enabled: true, value: '$$' }])).toEqual(
+      'https://example.com/api/v$$/physical-activity'
+    );
   });
 
   it('should interpolate url and path params correctly', () => {

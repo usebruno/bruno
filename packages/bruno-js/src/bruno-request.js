@@ -1,4 +1,4 @@
-const { getMediaType } = require('@usebruno/common').utils;
+const { getMediaType, getSingleLetterPrefixedPathParamName } = require('@usebruno/common').utils;
 const HeaderList = require('./header-list');
 const { parseUrl } = require('./utils/url');
 
@@ -149,20 +149,32 @@ class BrunoRequest {
 
       // If path params exist, interpolate them into the pathname
       if (this.req.pathParams && Array.isArray(this.req.pathParams)) {
+        const hasResolvableValue = (pathParam) =>
+          Boolean(
+            pathParam
+            && pathParam.enabled !== false
+            && pathParam.value !== null
+            && pathParam.value !== undefined
+            && (typeof pathParam.value !== 'string' || pathParam.value.trim() !== '')
+          );
+
         pathname = pathname
           .split('/')
           .map((segment) => {
             if (segment.startsWith(':')) {
               const paramName = segment.slice(1);
               const pathParam = this.req.pathParams.find((param) => param.name === paramName);
-              if (
-                pathParam
-                && pathParam.enabled !== false
-                && pathParam.value !== null
-                && pathParam.value !== undefined
-                && (typeof pathParam.value !== 'string' || pathParam.value.trim() !== '')
-              ) {
+              if (hasResolvableValue(pathParam)) {
                 return pathParam.value;
+              }
+              return segment;
+            }
+
+            const paramName = getSingleLetterPrefixedPathParamName(segment);
+            if (paramName) {
+              const pathParam = this.req.pathParams.find((param) => param.name === paramName);
+              if (hasResolvableValue(pathParam)) {
+                return segment.replace(`:${paramName}`, () => String(pathParam.value));
               }
             }
             return segment;
