@@ -17,6 +17,7 @@ const {
   setMockServerResponses
 } = require('../src/mock-server-store');
 const { matchesRules } = require('../src/mock-rule-matcher');
+const { generateUidBasedOnHash } = require('@usebruno/common').utils;
 
 describe('mock-server-store', () => {
   let workspacePath;
@@ -93,6 +94,36 @@ describe('mock-server-store', () => {
       expect(instance.collectionPathname).toBe(collectionPath);
       expect(instance.collectionUid).toBeTruthy();
       expect(instance.specPath).toBeNull();
+    });
+
+    it('stores a workspace collection path relative to the workspace so it resolves on another machine', () => {
+      const instance = createServer({
+        sourceType: 'collection',
+        collectionPathname: path.join(workspacePath, 'collections', 'dog-api')
+      });
+
+      expect(fs.readFileSync(instance.pathname, 'utf8')).toContain('path: collections/dog-api');
+
+      const otherWorkspacePath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-mock-store-shared-'));
+      try {
+        const sharedPathname = path.join(otherWorkspacePath, 'mocks', path.basename(instance.pathname));
+        fs.mkdirSync(path.dirname(sharedPathname), { recursive: true });
+        fs.copyFileSync(instance.pathname, sharedPathname);
+
+        const [shared] = listMockServers(otherWorkspacePath, 'workspace-2');
+        const sharedCollectionPath = path.join(otherWorkspacePath, 'collections', 'dog-api');
+        expect(shared.collectionPathname).toBe(sharedCollectionPath);
+        expect(shared.collectionUid).toBe(generateUidBasedOnHash(sharedCollectionPath));
+      } finally {
+        fs.rmSync(otherWorkspacePath, { recursive: true, force: true });
+      }
+    });
+
+    it('stores the workspace directory itself as the current directory', () => {
+      const instance = createServer({ sourceType: 'collection', collectionPathname: workspacePath });
+
+      expect(fs.readFileSync(instance.pathname, 'utf8')).toContain('path: .');
+      expect(listMockServers(workspacePath, 'workspace-1')[0].collectionPathname).toBe(path.resolve(workspacePath));
     });
 
     it('updates settings in place on save without renaming the file', () => {
