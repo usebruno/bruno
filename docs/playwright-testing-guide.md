@@ -222,6 +222,26 @@ npx playwright test --debug
 npx playwright test --trace on
 ```
 
+### In CI: `.github/workflows/e2e.yml`
+
+One workflow runs the suite for any combination of specs and app. Other workflows call it (`workflow_call`), and it can be started by hand from the Actions tab or with `gh workflow run e2e.yml`:
+
+| Input | Meaning | Default |
+|---|---|---|
+| `ref` | branch, tag or commit of the specs | the triggering commit |
+| `app` | `source`, any `BRUNO_APP` value (see "Running Against a Built App"), or `artifact:<name>` for a build uploaded earlier in the same run | `source` |
+| `os` | comma-separated `ubuntu`, `windows`, `macos` | all three |
+| `shards` | split the run | 4 per OS |
+| `repository` (call only) | repository with the specs, when another repository calls it; `ref` is then required | the running repository |
+| `runner-ubuntu`, `runner-windows`, `runner-macos` (call only) | `runs-on` labels as JSON, for callers with other runners | this repository's runners |
+
+A build workflow calls it right after building, with `ref` set to the built commit and `app: artifact:<name>`, so the specs, the workflow and the app all come from the same commit. A built app needs specs that support `BRUNO_APP`; for an older `ref` the run stops with an error instead of quietly testing the checkout. The run summary lists the specs and the app. Each job names its report file after its OS and shard and tags its tests with the OS (`@ubuntu`, `@windows`, `@macos`), so the merged report, uploaded as `e2e-playwright-report-<id>`, shows which OS each result came from.
+
+```bash
+# Run the specs of the main branch from source on Linux only
+gh workflow run e2e.yml -f ref=main -f os=ubuntu
+```
+
 ## Best Practices
 
 ### 1. Centralize Locators and Actions in Page Modules

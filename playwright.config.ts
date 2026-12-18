@@ -15,6 +15,8 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: undefined,
   reporter,
+  // Labels each test with its OS when e2e.yml merges shards from several OSes into one report
+  tag: process.env.E2E_REPORT_TAG || undefined,
 
   use: {
     trace: process.env.CI ? 'on-first-retry' : 'on'
