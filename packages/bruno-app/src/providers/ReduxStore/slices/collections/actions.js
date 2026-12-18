@@ -785,7 +785,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
                 response: null
               })
             );
-            return;
+            return resolve();
           }
 
           const errorResponse = {
@@ -803,6 +803,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
               response: errorResponse
             })
           );
+          resolve();
         });
     }
   });
