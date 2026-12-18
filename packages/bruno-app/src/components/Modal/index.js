@@ -33,6 +33,7 @@ const ModalFooter = ({
   handleSubmit,
   handleCancel,
   confirmDisabled,
+  confirmLoading,
   hideCancel,
   hideFooter,
   footerLeft,
@@ -67,6 +68,7 @@ const ModalFooter = ({
             type="submit"
             color={confirmButtonColor}
             disabled={confirmDisabled}
+            loading={confirmLoading}
             onClick={handleSubmit}
             className="submit"
             data-testid={`${dataTestId}-submit-btn`}
@@ -89,6 +91,7 @@ const Modal = ({
   handleConfirm = () => {},
   children,
   confirmDisabled,
+  confirmLoading,
   hideCancel,
   hideFooter,
   hideClose,
@@ -121,7 +124,7 @@ const Modal = ({
       }
       case ENTER_KEY_CODE: {
         const isSubmitButton = event.target?.type === 'submit';
-        if (!shiftKey && !ctrlKey && !altKey && !metaKey && handleConfirm && !isSubmitButton && !confirmDisabled) {
+        if (!shiftKey && !ctrlKey && !altKey && !metaKey && handleConfirm && !isSubmitButton && !confirmDisabled && !confirmLoading) {
           return handleConfirm();
         }
       }
@@ -140,7 +143,7 @@ const Modal = ({
     return () => {
       document.removeEventListener('keydown', handleKeydown);
     };
-  }, [disableEscapeKey, document, handleConfirm, confirmDisabled]);
+  }, [disableEscapeKey, document, handleConfirm, confirmDisabled, confirmLoading]);
 
   let classes = 'bruno-modal';
   if (isClosing) {
@@ -173,6 +176,7 @@ const Modal = ({
           handleCancel={() => closeModal({ type: 'button' })}
           handleSubmit={handleConfirm}
           confirmDisabled={confirmDisabled}
+          confirmLoading={confirmLoading}
           hideCancel={hideCancel}
           hideFooter={hideFooter}
           footerLeft={footerLeft}

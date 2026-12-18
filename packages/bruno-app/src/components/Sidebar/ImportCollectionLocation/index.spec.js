@@ -9,11 +9,11 @@ import ImportCollectionLocation from './index';
 
 jest.mock('components/Modal', () => ({
   __esModule: true,
-  default: ({ children, confirmText, handleConfirm, footerLeft }) => (
+  default: ({ children, confirmText, handleConfirm, confirmLoading, footerLeft }) => (
     <div>
       {children}
       {footerLeft}
-      <button onClick={handleConfirm}>{confirmText}</button>
+      <button onClick={handleConfirm} disabled={confirmLoading}>{confirmText}</button>
     </div>
   )
 }));
@@ -35,7 +35,7 @@ const openApiSpec = { openapi: '3.0.0', info: { title: 'Orders API' }, paths: {}
 const swagger2Spec = { swagger: '2.0', info: { title: 'Legacy API' }, paths: {} };
 const AUTH_PLACEMENT_INFO = 'When enabled, requests inherit authentication from the collection folder. When disabled, authentication is copied to each request.';
 
-const renderImport = ({ rawData = openApiSpec, format = 'openapi', sourceUrl = 'https://example.com/openapi.json' } = {}) => {
+const renderImport = ({ rawData = openApiSpec, format = 'openapi', sourceUrl = 'https://example.com/openapi.json', handleSubmit = jest.fn() } = {}) => {
   const store = configureStore({
     reducer: {
       workspaces: (state = {}) => state,
@@ -46,7 +46,6 @@ const renderImport = ({ rawData = openApiSpec, format = 'openapi', sourceUrl = '
       app: { preferences: { general: { defaultLocation: '/collections' } } }
     }
   });
-  const handleSubmit = jest.fn();
 
   render(
     <Provider store={store}>
@@ -322,5 +321,19 @@ describe('ImportCollectionLocation settings layout', () => {
     expect(specUpdates).toBeDisabled();
     expect(specUpdates).not.toBeChecked();
     expect(screen.getByText('OpenAPI Sync is not supported for Swagger 2.0 specs.')).toBeInTheDocument();
+  });
+
+  it('keeps the Import button loading until the import finishes', async () => {
+    let finishImport;
+    const handleSubmit = jest.fn(() => new Promise((resolve) => {
+      finishImport = resolve;
+    }));
+    renderImport({ handleSubmit });
+
+    await submitImport(handleSubmit);
+    expect(screen.getByText('Import')).toBeDisabled();
+
+    finishImport();
+    await waitFor(() => expect(screen.getByText('Import')).toBeEnabled());
   });
 });

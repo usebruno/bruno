@@ -155,7 +155,7 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
         options.rawOpenAPISpecs = { [convertedCollection.uid]: rawContent || rawData };
       }
 
-      handleSubmit(convertedCollection, values.collectionLocation, options);
+      await handleSubmit(convertedCollection, values.collectionLocation, options);
 
       if (issues && issues.length > 0) {
         // Show toast with copy/report actions
@@ -220,6 +220,7 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
         confirmText="Import"
         handleConfirm={onSubmit}
         handleCancel={onClose}
+        confirmLoading={formik.isSubmitting}
         dataTestId="import-collection-location-modal"
         footerLeft={
           !isZipImport ? (
