@@ -1,6 +1,6 @@
 import { expect, test } from '../../playwright';
 import { buildCommonLocators, closeAllCollections, createRequest } from '../../pages';
-import { buildGlobalSearchLocators, closeGlobalSearch } from '../../pages/app-shell/global-search';
+import { buildGlobalSearchLocators, closeGlobalSearch, pressGlobalSearchKey } from '../../pages/app-shell/global-search';
 import {
   closePreferencesTab,
   collectionName,
@@ -91,6 +91,33 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
     });
 
     test.describe('Global Search results', () => {
+      test('Ctrl+N and Ctrl+P navigate global search results with wrapping', async ({ pageWithUserData: page }) => {
+        await createRequest(page, 'emacs-nav-alpha', collectionName, { url: 'https://echo.usebruno.com', method: 'GET' });
+        await createRequest(page, 'emacs-nav-beta', collectionName, { url: 'https://echo.usebruno.com', method: 'GET' });
+
+        await pressShortcut(page, modifier, 'KeyK');
+        const globalSearch = buildGlobalSearchLocators(page);
+        const input = globalSearch.input();
+        await input.fill('emacs-nav-');
+        const first = globalSearch.result(/^emacs-nav-alpha,/);
+        const second = globalSearch.result(/^emacs-nav-beta,/);
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+        await expect(second).toBeVisible();
+
+        await pressGlobalSearchKey(page, 'Control+n');
+        await expect(second).toHaveAttribute('aria-selected', 'true');
+        await pressGlobalSearchKey(page, 'Control+n');
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+        await pressGlobalSearchKey(page, 'Control+p');
+        await expect(second).toHaveAttribute('aria-selected', 'true');
+        await pressGlobalSearchKey(page, 'ArrowUp');
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+        await expect(input).toHaveValue('emacs-nav-');
+        await pressGlobalSearchKey(page, 'Enter');
+        await expect(input).toBeHidden();
+        await expect(buildCommonLocators(page).tabs.activeRequestTab()).toContainText('emacs-nav-alpha');
+      });
+
       test('selecting a request result opens it, and selecting it again focuses the existing tab', async ({
         pageWithUserData: page
       }) => {

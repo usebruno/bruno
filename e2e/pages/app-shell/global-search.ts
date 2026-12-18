@@ -5,8 +5,13 @@ import { Page, test } from '../../playwright';
  */
 export const buildGlobalSearchLocators = (page: Page) => ({
   statusBarTrigger: () => page.getByRole('button', { name: 'Global Search', exact: true }),
-  input: () => page.getByTestId('global-search-input')
+  input: () => page.getByTestId('global-search-input'),
+  result: (name: RegExp) => page.getByRole('option', { name })
 });
+
+export const pressGlobalSearchKey = async (page: Page, key: string) => {
+  await buildGlobalSearchLocators(page).input().press(key);
+};
 
 export const closeGlobalSearch = async (page: Page) => {
   await test.step('Close Global Search', async () => {

@@ -242,7 +242,13 @@ const GlobalSearchModal = ({ isOpen, onClose }) => {
       }
     };
 
-    const handler = handlers[e.key];
+    const isEmacsNavigation = e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent?.isComposing;
+    const key = isEmacsNavigation && e.key === 'n' ? 'ArrowDown'
+      : isEmacsNavigation && e.key === 'p' ? 'ArrowUp'
+        : e.key;
+    if (key !== e.key && results.length === 0) return;
+
+    const handler = handlers[key];
     if (handler) handler();
   };
 
@@ -508,7 +514,7 @@ const GlobalSearchModal = ({ isOpen, onClose }) => {
 
           <div className="command-k-footer">
             <div className="keyboard-hints" role="region" aria-label="Keyboard shortcuts">
-              <span aria-label="Use up and down arrows to navigate">
+              <span aria-label="Use up and down arrows or Control P and Control N to navigate" title="Ctrl+P: previous result; Ctrl+N: next result">
                 <span className="keycap" aria-hidden="true">↑</span>
                 <span className="keycap" aria-hidden="true">↓</span>
                 <span className="hint-label">to navigate</span>
