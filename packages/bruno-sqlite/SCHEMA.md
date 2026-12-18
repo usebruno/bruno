@@ -157,21 +157,23 @@ erDiagram
     INTEGER updated_at "NOT NULL"
   }
   search_index {
-    TEXT collection_path PK
-    TEXT path PK
-    TEXT entity "NOT NULL"
-    TEXT name "NOT NULL"
-    TEXT collection_name "NOT NULL"
+    INTEGER id PK
+    TEXT collection_path "NOT NULL"
+    TEXT relative_path "NOT NULL"
+    TEXT entity_type "NOT NULL"
+    TEXT collection_display_name "NOT NULL"
     TEXT folder_path
-    TEXT folder_name
-    TEXT method
-    TEXT url
+    TEXT folder_display_name
+    TEXT request_display_name "NOT NULL"
+    INTEGER sequence
     TEXT protocol
-    INTEGER seq
-    TEXT error
-    TEXT source_path
-    INTEGER mtime
-    TEXT hash
+    TEXT request_method
+    TEXT request_url
+    INTEGER file_modified_at_ns
+    TEXT file_content_hash
+    TEXT parse_error
+    INTEGER created_at "NOT NULL"
+    INTEGER updated_at "NOT NULL"
   }
   timeline_entries {
     INTEGER id PK
@@ -488,30 +490,29 @@ erDiagram
 
 ## `search_index`
 
-`WITHOUT ROWID`
-
 | Column | Type | Not null | Default | Key | Source |
 |---|---|---|---|---|---|
-| `collection_path` | TEXT | yes |  | PK (1) |  |
-| `path` | TEXT | yes |  | PK (2) |  |
-| `entity` | TEXT | yes |  |  |  |
-| `name` | TEXT | yes |  |  |  |
-| `collection_name` | TEXT | yes |  |  |  |
+| `id` | INTEGER |  |  | PK |  |
+| `collection_path` | TEXT | yes |  |  |  |
+| `relative_path` | TEXT | yes |  |  |  |
+| `entity_type` | TEXT | yes |  |  |  |
+| `collection_display_name` | TEXT | yes |  |  |  |
 | `folder_path` | TEXT |  |  |  |  |
-| `folder_name` | TEXT |  |  |  |  |
-| `method` | TEXT |  |  |  |  |
-| `url` | TEXT |  |  |  |  |
+| `folder_display_name` | TEXT |  |  |  |  |
+| `request_display_name` | TEXT | yes |  |  |  |
+| `sequence` | INTEGER |  |  |  |  |
 | `protocol` | TEXT |  |  |  |  |
-| `seq` | INTEGER |  |  |  |  |
-| `error` | TEXT |  |  |  |  |
-| `source_path` | TEXT |  |  |  |  |
-| `mtime` | INTEGER |  |  |  |  |
-| `hash` | TEXT |  |  |  |  |
+| `request_method` | TEXT |  |  |  |  |
+| `request_url` | TEXT |  |  |  |  |
+| `file_modified_at_ns` | INTEGER |  |  |  |  |
+| `file_content_hash` | TEXT |  |  |  |  |
+| `parse_error` | TEXT |  |  |  |  |
+| `created_at` | INTEGER | yes |  |  |  |
+| `updated_at` | INTEGER | yes |  |  |  |
 
 **Indexes**
 
-- `idx_search_index_folders` on (`collection_path`, `path`, `name`, `seq`)
-- `idx_search_index_naming_source` on (`collection_path`, `source_path`)
+- `idx_search_index_folders` on (`collection_path`, `relative_path`, `request_display_name`, `sequence`)
 - `idx_search_index_request_folders` on (`collection_path`, `folder_path`)
 
 ## `timeline_entries`
