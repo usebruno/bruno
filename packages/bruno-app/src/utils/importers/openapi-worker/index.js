@@ -1,21 +1,12 @@
+import { request } from './request';
+import { validateBatches } from './validate-batches';
+
 // A worker that parsed a spec on file selection and keeps it for the conversion that follows.
 let session = null;
 
 const startWorker = () => new Worker(new URL('./worker.js', import.meta.url));
 
-const request = (worker, message) => {
-  return new Promise((resolve, reject) => {
-    worker.onmessage = ({ data }) => {
-      if (data.error) {
-        reject(new Error(data.error));
-      } else {
-        resolve(data);
-      }
-    };
-    worker.onerror = (event) => reject(new Error(event.message));
-    worker.postMessage(message);
-  });
-};
+const startValidateWorker = () => new Worker(new URL('./validate-worker.js', import.meta.url));
 
 export const releaseOpenapiWorker = () => {
   session?.worker.terminate();
@@ -40,16 +31,19 @@ export const parseSpecInWorker = async (text, isJson) => {
   }
 };
 
+// The conversion worker ends before validation starts, so the validation workers reuse its memory.
 export const convertOpenapiInWorker = async ({ spec, text }, options) => {
   const reuse = session !== null && text !== undefined && session.text === text;
   const worker = reuse ? session.worker : startWorker();
   if (reuse) {
     session = null;
   }
+  let result;
   try {
-    const { collection } = await request(worker, reuse ? { op: 'convert', options } : { op: 'convert', spec, text, options });
-    return collection;
+    result = await request(worker, reuse ? { op: 'convert', options } : { op: 'convert', spec, text, options });
   } finally {
     worker.terminate();
   }
+  const { collection, batches, workerCount } = result;
+  return batches ? { ...collection, itemsJson: await validateBatches(batches, workerCount, startValidateWorker) } : collection;
 };

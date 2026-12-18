@@ -1438,13 +1438,16 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  // Large OpenAPI imports send their requests as a JSON string, which is much cheaper to pass through IPC.
+  // Large OpenAPI imports send their requests as JSON, a string or UTF-8 bytes, which is much cheaper to pass through IPC.
   const withParsedItems = (coll) => {
-    if (typeof coll.itemsJson !== 'string') {
-      return coll;
-    }
     const { itemsJson, ...rest } = coll;
-    return { ...rest, items: JSON.parse(itemsJson) };
+    if (typeof itemsJson === 'string') {
+      return { ...rest, items: JSON.parse(itemsJson) };
+    }
+    if (itemsJson instanceof Uint8Array) {
+      return { ...rest, items: JSON.parse(Buffer.from(itemsJson.buffer, itemsJson.byteOffset, itemsJson.byteLength).toString('utf8')) };
+    }
+    return coll;
   };
 
   ipcMain.handle('renderer:import-collection', async (_, collection, collectionLocation, options = {}) => {
