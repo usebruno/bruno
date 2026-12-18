@@ -116,6 +116,7 @@ import {
   getWorkspaceDrafts,
   flattenItems
 } from 'utils/collections/index';
+import { whenTreeLoaded } from 'utils/collections/treePayload';
 import { sanitizeName } from 'utils/common/regex';
 import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPLICATE_SECRET_NAMES_ERROR, isEnvironmentValidationError } from 'utils/environments';
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';
@@ -3707,6 +3708,7 @@ export const mountCollection
       return new Promise(async (resolve, reject) => {
         callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname })
           .then(async (transientDirPath) => {
+            await whenTreeLoaded(collectionUid);
             dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounted' }));
             dispatch(addTransientDirectory({ collectionUid, pathname: transientDirPath }));
 

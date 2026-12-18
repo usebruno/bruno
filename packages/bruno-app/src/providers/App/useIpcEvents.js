@@ -11,6 +11,7 @@ import {
 } from 'providers/ReduxStore/slices/mock-server/index';
 import { isMockServerLogListening } from 'utils/mock-server/mock-server-log-subscription';
 import { mockServerFileEvent, mockServerFileDeletedEvent } from 'utils/mock-server/mock-server-instances';
+import { loadTreePayload, afterTreeLoads } from 'utils/collections/treePayload';
 import {
   addTab
 } from 'providers/ReduxStore/slices/tabs';
@@ -435,12 +436,11 @@ const useIpcEvents = () => {
     dispatch(syncRunningMockServers());
 
     const removeCollectionTreeLoadedListener = ipcRenderer.on('main:collection-tree-loaded', (payload) => {
-      const { collectionUid, tree } = JSON.parse(payload);
-      dispatch(collectionLoadedFromTree({ collectionUid, tree }));
+      loadTreePayload(payload, (loaded) => dispatch(collectionLoadedFromTree(loaded)));
     });
 
     const removeCollectionLoadingStateV2Listener = ipcRenderer.on('main:collection-loading-state-updated-v2', (val) => {
-      dispatch(updateCollectionLoadingState(val));
+      afterTreeLoads(val.collectionUid, () => dispatch(updateCollectionLoadingState(val)));
     });
 
     const removeBrunoConfigUpdateV2Listener = ipcRenderer.on('main:bruno-config-update-v2', (val) => {

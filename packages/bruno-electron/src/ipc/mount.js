@@ -4,6 +4,11 @@ const { checkpoint, createSpan } = require('../utils/benchmark');
 
 const manager = new MountManager();
 
+// One line per top-level item, after a line with the rest of the tree, so the renderer can parse it in slices.
+const treePayload = (collectionUid, { items = [], ...tree }) => {
+  return [JSON.stringify({ collectionUid, tree }), ...items.map((item) => JSON.stringify(item))].join('\n');
+};
+
 const registerMountIpc = () => {
   ipcMain.handle(
     'renderer:mount-collection-v2',
@@ -18,7 +23,7 @@ const registerMountIpc = () => {
           win.webContents.send(channel, payload);
         };
         const emit = {
-          tree: (tree) => send('main:collection-tree-loaded', JSON.stringify({ collectionUid, tree })),
+          tree: (tree) => send('main:collection-tree-loaded', treePayload(collectionUid, tree)),
           loading: (isLoading) => send('main:collection-loading-state-updated-v2', { collectionUid, isLoading }),
           config: (brunoConfig) => send('main:bruno-config-update-v2', { collectionUid, brunoConfig })
         };
