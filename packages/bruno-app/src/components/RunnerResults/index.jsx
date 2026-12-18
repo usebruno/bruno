@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import path from 'utils/common/path';
-import { useDispatch } from 'react-redux';
-import useClearStoredRunnerExchanges from 'hooks/useClearStoredRunnerExchanges';
+import { useDispatch, useSelector } from 'react-redux';
+import useRunnerEntries from 'hooks/useRunnerEntries';
+import { REQUEST_LOGS_PAGE_LENGTH, withStoredResults } from 'utils/request-logs';
 import { get } from 'lodash';
 import { runCollectionFolder, cancelRunnerExecution, mountCollection, updateRunnerConfiguration } from 'providers/ReduxStore/slices/collections/actions';
 import { resetCollectionRunner } from 'providers/ReduxStore/slices/collections';
@@ -83,7 +84,13 @@ export default function RunnerResults({ collection }) {
   const shouldAutoScrollRef = useRef(true);
   const lastScrollTopRef = useRef(0);
 
-  const clearStoredRunnerExchanges = useClearStoredRunnerExchanges(collection.uid);
+  const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
+  const { rows: storedRunnerEntries, clear: clearStoredRunnerEntries } = useRunnerEntries({
+    workspaceUid: activeWorkspaceUid,
+    collectionUid: collection.uid,
+    iterationIndex: 0,
+    pageLength: REQUEST_LOGS_PAGE_LENGTH
+  });
 
   const collectionCopy = collection;
   const runnerInfo = get(collection, 'runnerResult.info', {});
@@ -104,7 +111,7 @@ export default function RunnerResults({ collection }) {
         return null;
       }
       const newItem = {
-        ...item,
+        ...withStoredResults(item, storedRunnerEntries[item.requestUid]),
         name: info.name,
         type: info.type,
         filename: info.filename,
@@ -190,7 +197,7 @@ export default function RunnerResults({ collection }) {
     lastScrollTopRef.current = 0;
     const savedOrder = get(collection, 'runnerConfiguration.requestItemsOrder', selectedRequestItems);
     dispatch(updateRunnerConfiguration(collection.uid, selectedRequestItems, savedOrder, delay));
-    await clearStoredRunnerExchanges();
+    await clearStoredRunnerEntries();
     dispatch(runCollectionFolder(collection.uid, null, true, Number(delay), tags, selectedRequestItems));
   };
 
@@ -203,7 +210,7 @@ export default function RunnerResults({ collection }) {
     const savedConfiguration = get(collection, 'runnerConfiguration', null);
     const savedSelectedItems = savedConfiguration?.selectedRequestItems || [];
     const savedDelay = savedConfiguration?.delay !== undefined ? savedConfiguration.delay : delay;
-    await clearStoredRunnerExchanges();
+    await clearStoredRunnerEntries();
     dispatch(
       runCollectionFolder(
         collection.uid,
@@ -218,7 +225,7 @@ export default function RunnerResults({ collection }) {
 
   const resetRunner = () => {
     isReRunningRef.current = false;
-    clearStoredRunnerExchanges();
+    clearStoredRunnerEntries();
     dispatch(
       resetCollectionRunner({
         collectionUid: collection.uid

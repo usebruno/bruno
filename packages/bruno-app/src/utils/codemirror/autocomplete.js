@@ -1,5 +1,6 @@
 import { mockDataFunctions } from '@usebruno/common';
 import { AUTOCOMPLETE_SCOPES, AUTOCOMPLETE_TRIGGER, SCOPE_LABEL } from 'utils/common/constants';
+import { positionDetailsPanel } from 'utils/codemirror/autocompleteDetailsPanel';
 import { SCOPE_ICON } from 'utils/codemirror/scopeIcons';
 import { HINT_ROOTS, getApiEntries, getHintTexts, isEmptyCallBefore, renderApiDoc } from 'utils/codemirror/scriptApi';
 
@@ -800,22 +801,25 @@ const renderApiHint = (element, data, completion) => {
   }
 };
 
-const DETAILS_GAP_PX = 4;
+let lastDetailsOwnerId = 0;
 
 /**
- * Places the detail panel beside the hint list, on the right when it fits, level with the row.
- * @param {HTMLElement} panel
- * @param {HTMLElement} row - The highlighted hint row
+ * Returns the id, unique to the editor and assigned on first use, that its details panels carry in
+ * `data-owner`, so closing one editor's hint list leaves the panel of another editor's open list in place.
+ * @param {Object} cm - CodeMirror instance
+ * @returns {string} The editor's owner id
  */
-const positionDetailsPanel = (panel, row) => {
-  const list = row.parentNode.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  const fitsRight = list.right + DETAILS_GAP_PX + panel.offsetWidth <= window.innerWidth;
-  const left = fitsRight ? list.right + DETAILS_GAP_PX : list.left - DETAILS_GAP_PX - panel.offsetWidth;
-  const top = Math.min(rowBox.top, window.innerHeight - panel.offsetHeight - DETAILS_GAP_PX);
+const getDetailsOwnerId = (cm) => {
+  if (!cm._brunoHintDetailsOwnerId) {
+    cm._brunoHintDetailsOwnerId = String(++lastDetailsOwnerId);
+  }
+  return cm._brunoHintDetailsOwnerId;
+};
 
-  panel.style.left = `${Math.max(0, left)}px`;
-  panel.style.top = `${Math.max(0, top)}px`;
+const removeApiDetailsPanels = (cm) => {
+  document
+    .querySelectorAll(`.CodeMirror-hint-details[data-owner="${getDetailsOwnerId(cm)}"]`)
+    .forEach((panel) => panel.remove());
 };
 
 /**
@@ -823,28 +827,24 @@ const positionDetailsPanel = (panel, row) => {
  * list is open. A mousedown on the panel keeps the editor focused, so show-hint doesn't close the
  * list, and the panel with it, before a click on its docs link lands.
  * @param {Object} hintResult - The `{ list, from, to }` object handed to `showHint`
+ * @param {Object} cm - CodeMirror instance
  */
-const attachApiDetailsPanel = (hintResult) => {
-  let panel = null;
-
-  const hidePanel = () => {
-    panel?.remove();
-    panel = null;
-  };
-
+const attachApiDetailsPanel = (hintResult, cm) => {
   CodeMirror.on(hintResult, 'select', (completion, row) => {
-    hidePanel();
+    removeApiDetailsPanels(cm);
     if (!completion?.entry || !row?.parentNode) return;
 
-    panel = document.createElement('div');
+    const panel = document.createElement('div');
     panel.className = 'CodeMirror-hint-details';
     panel.setAttribute('data-testid', 'autocomplete-hint-details');
+    panel.setAttribute('data-owner', getDetailsOwnerId(cm));
     panel.addEventListener('mousedown', (event) => event.preventDefault());
     panel.appendChild(renderApiDoc(completion.entry));
     document.body.appendChild(panel);
-    positionDetailsPanel(panel, row);
+    positionDetailsPanel(panel, row, cm.cursorCoords(null, 'window'));
   });
-  CodeMirror.on(hintResult, 'close', hidePanel);
+  CodeMirror.on(hintResult, 'pick', () => removeApiDetailsPanels(cm));
+  CodeMirror.on(hintResult, 'close', () => removeApiDetailsPanels(cm));
 };
 
 /**
@@ -856,9 +856,10 @@ const attachApiDetailsPanel = (hintResult) => {
  * @param {Object} to - End position
  * @param {string[]} showHintsFor - Allowed hint types
  * @param {string} scriptType - The editor's script
+ * @param {Object} cm - CodeMirror instance
  * @returns {Object} Hint object with list and positions
  */
-const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptType) => {
+const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptType, cm) => {
   const entriesByHint = new Map(
     getApiEntries(showHintsFor, scriptType).flatMap((entry) => getHintTexts(entry).map((hint) => [hint, entry]))
   );
@@ -870,7 +871,7 @@ const createApiHintList = (filteredHints, word, from, to, showHintsFor, scriptTy
   });
 
   const hintResult = { list, from, to };
-  attachApiDetailsPanel(hintResult);
+  attachApiDetailsPanel(hintResult, cm);
   return hintResult;
 };
 
@@ -894,7 +895,7 @@ export const showRootHints = (cm, showHintsFor = [], scriptType) => {
   if (hints.length === 0) return false;
 
   const cursor = cm.getCursor();
-  const hintList = createApiHintList(hints, '', cursor, cursor, showHintsFor, scriptType);
+  const hintList = createApiHintList(hints, '', cursor, cursor, showHintsFor, scriptType, cm);
 
   cm.showHint({
     hint: () => hintList,
@@ -982,7 +983,7 @@ export const getAutoCompleteHints = (cm, allVariables = {}, anywordAutocompleteH
   }
 
   if (context === 'api') {
-    return createApiHintList(filteredHints, word, from, to, showHintsFor, options.scriptType);
+    return createApiHintList(filteredHints, word, from, to, showHintsFor, options.scriptType, cm);
   }
 
   return createStandardHintList(filteredHints, from, to);
@@ -1171,6 +1172,7 @@ export const setupAutoComplete = (editor, options = {}) => {
   };
 
   editor.on('keydown', keydownHandler);
+  editor.on('endCompletion', removeApiDetailsPanels);
 
   const clickHandler = (cm) => {
     // Only show hints on click if the option is enabled and there's no active completion
@@ -1196,6 +1198,8 @@ export const setupAutoComplete = (editor, options = {}) => {
     // The dropdown is on `document.body`, outside the editor, and normally closes when the editor blurs.
     // editor that is unmounted while focused (e.g. a modal closing) never blurs, so close it here.
     editor.state.completionActive?.close();
+    editor.off('endCompletion', removeApiDetailsPanels);
+    removeApiDetailsPanels(editor);
     delete editor.brunoTriggerAutocomplete;
   };
 };

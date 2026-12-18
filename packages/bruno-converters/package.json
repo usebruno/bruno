@@ -28,13 +28,14 @@
     "markdown-it": "^14.2.0",
     "mime-types": "^3.0.2",
     "nanoid": "3.3.18",
+    "protobufjs": "^7.6.5",
     "xml2js": "^0.6.2"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "@babel/preset-env": "^7.25.4",
     "@babel/preset-typescript": "^7.25.0",
-    "@opencollection/types": "0.15.0",
+    "@opencollection/types": "0.16.1",
     "@rollup/plugin-alias": "^6.0.1",
     "@rollup/plugin-commonjs": "^29.0.3",
     "@rollup/plugin-node-resolve": "^16.0.3",

@@ -10,6 +10,16 @@ import { extractMockRoutePath, getMockResponseRouteKey } from '@usebruno/common/
 
 export { extractMockRoutePath as extractMockResponseRoutePath, getMockResponseRouteKey };
 
+export const isUnsupportedMockResponse = (response) => response?.raw !== undefined;
+
+export const getUnsupportedMockResponseLabel = (response) => {
+  const type = response?.raw?.info?.type;
+  if (type === 'http') {
+    return 'Invalid http route · fix the file to edit it';
+  }
+  return `${typeof type === 'string' && type ? type : 'Unknown'} route · not supported in this version`;
+};
+
 export const resolveMockResponseLocation = (instance, workspaces = [], activeWorkspace = null) => ({
   mockServerUid: instance.uid,
   workspacePath: resolveMockServerWorkspacePath(instance, workspaces, activeWorkspace)
@@ -18,10 +28,15 @@ export const resolveMockResponseLocation = (instance, workspaces = [], activeWor
 export const copyExampleToMockResponse = (example, parentRequest) => ({
   name: `${example.name || 'Example'} (mock)`,
   description: example.description || '',
-  copiedFrom: {
-    exampleName: example.name || null,
-    requestPathname: parentRequest?.pathname || null
-  },
+  ...(parentRequest?.pathname
+    ? {
+        origin: {
+          type: 'opencollection',
+          request: parentRequest.pathname,
+          ...(example.name ? { example: example.name } : {})
+        }
+      }
+    : {}),
   request: {
     url: extractMockRoutePath(example.request?.url || parentRequest?.request?.url || '/'),
     method: (example.request?.method || parentRequest?.request?.method || 'GET').toUpperCase(),
@@ -45,17 +60,18 @@ export const copyExampleToMockResponse = (example, parentRequest) => ({
 });
 
 const getMockResponseMergeKey = (response) => {
-  const { exampleName, requestPathname } = response?.copiedFrom || {};
+  const { type, request, example } = response?.origin || {};
 
-  return exampleName && requestPathname
-    ? `example::${requestPathname}::${exampleName}`
+  return type === 'opencollection' && request && example
+    ? `example::${request}::${example}`
     : getMockResponseRouteKey(response);
 };
 
 const mergeMockResponsesByRouteKey = (existingResponses = [], nextResponses = [], { keepExistingName = false } = {}) => {
   const responses = [...existingResponses];
+
   const indexByRouteKey = new Map(
-    responses.map((response, index) => [getMockResponseMergeKey(response), index])
+    responses.flatMap((response, index) => (response.raw === undefined ? [[getMockResponseMergeKey(response), index]] : []))
   );
 
   for (const nextResponse of nextResponses) {
@@ -64,7 +80,9 @@ const mergeMockResponsesByRouteKey = (existingResponses = [], nextResponses = []
 
     if (existingIndex !== undefined) {
       const existing = responses[existingIndex];
+      // Start from the saved route so fields the source doesn't carry (docs, …) survive a re-sync.
       responses[existingIndex] = {
+        ...existing,
         ...nextResponse,
         uid: existing.uid,
         name: keepExistingName ? existing.name : nextResponse.name,
@@ -169,7 +187,7 @@ const demoValueForCondition = (condition) => {
   const operator = condition.operator;
   const raw = condition.value || '';
 
-  if (operator === 'not_equals' || operator === 'neq' || operator === 'isEmpty') {
+  if (operator === 'not_equals' || operator === 'notEquals' || operator === 'neq' || operator === 'isEmpty') {
     return '';
   }
 
@@ -276,6 +294,13 @@ const fillPathParams = (url, pathCondition) => url.split('/').map((segment) => {
   const condition = pathCondition.find((item) => item.key === segment.slice(1));
   return condition ? encodeURIComponent(demoValueForCondition(condition)) : segment;
 }).join('/');
+
+export const getMockRoutePathParamNames = (url) => [...new Set(
+  extractMockRoutePath(url)
+    .split('/')
+    .filter((segment) => segment.length > 1 && segment.startsWith(':'))
+    .map((segment) => segment.slice(1))
+)];
 
 export const buildDemoRequestFromRules = (request, rules) => {
   const conditions = (rules?.conditions || []).filter((condition) => condition?.key);
@@ -538,6 +563,11 @@ export const buildMockRouteTable = (responses = []) => {
   const routeMap = new Map();
 
   for (const response of responses) {
+    // The server never serves routes of a type this version doesn't model, so they aren't routes here.
+    if (response?.raw !== undefined) {
+      continue;
+    }
+
     const method = (response?.request?.method || 'GET').toUpperCase();
     const path = extractMockRoutePath(response?.request?.url);
     const key = `${method} ${path}`;

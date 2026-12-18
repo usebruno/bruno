@@ -15,6 +15,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: undefined,
   reporter,
+  globalSetup: './e2e/playwright/setup.ts',
 
   use: {
     trace: process.env.CI ? 'on-first-retry' : 'on'
@@ -29,7 +30,8 @@ export default defineConfig({
         'auth/**', // auth tests have their own project
         'benchmarks/**',
         'proxy/system-pac/**', // shares ports with proxy/pac — runs in its own project after default
-        'mock-server/**' // own project; workerIndex ports + per-worker Electron state
+        'mock-server/**', // own project; workerIndex ports + per-worker Electron state
+        'http2/**' // own project; needs generated certs and the HTTP/2 testbed server
       ]
     },
     {
@@ -53,6 +55,10 @@ export default defineConfig({
     {
       name: 'mock-server',
       testDir: './e2e/tests/mock-server'
+    },
+    {
+      name: 'http2',
+      testDir: './e2e/tests/http2'
     }
   ],
 

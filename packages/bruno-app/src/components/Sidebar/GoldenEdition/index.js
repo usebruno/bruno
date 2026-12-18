@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Modal from 'components/Modal/index';
 import { PostHog } from 'posthog-node';
 import { uuid } from 'utils/common';
+import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 import { IconHeart, IconUser, IconUsers, IconPlus } from '@tabler/icons';
 import platformLib from 'platform';
 import StyledWrapper from './StyledWrapper';
@@ -18,11 +19,11 @@ const getPosthogClient = () => {
   return posthogClient;
 };
 const getAnonymousTrackingId = () => {
-  let id = localStorage.getItem('bruno.anonymousTrackingId');
+  let id = getLocalStorageValue('bruno.anonymousTrackingId', null);
 
   if (!id || !id.length || id.length !== 21) {
     id = uuid();
-    localStorage.setItem('bruno.anonymousTrackingId', id);
+    setLocalStorageValue('bruno.anonymousTrackingId', id);
   }
 
   return id;

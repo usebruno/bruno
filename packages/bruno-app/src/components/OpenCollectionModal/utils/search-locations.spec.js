@@ -46,7 +46,7 @@ describe('toLocationRows', () => {
   });
 
   it('adds up what the workspace folders found and lists them with ~ in the tooltip', () => {
-    expect(toLocationRows([defaultWorkspace, teamWorkspace])).toEqual([
+    expect(toLocationRows([defaultWorkspace, teamWorkspace], '/Users/me')).toEqual([
       {
         id: 'all-workspaces',
         kind: 'workspace',
@@ -56,6 +56,12 @@ describe('toLocationRows', () => {
         found: 5
       }
     ]);
+  });
+
+  it('lists workspace folders outside the home folder by their full path in the tooltip', () => {
+    const sharedWorkspace = location('workspace', '/Users/sam/work/team');
+
+    expect(toLocationRows([teamWorkspace, sharedWorkspace], '/Users/me')[0].title).toBe('~/work/team\n/Users/sam/work/team');
   });
 
   it('keeps every other location as its own row, with its full path as the tooltip', () => {
@@ -69,7 +75,8 @@ describe('toLocationRows', () => {
     ['scanning', ['done', 'denied', 'scanning']],
     ['denied', ['missing', 'denied', 'idle']],
     ['missing', ['idle', 'missing', 'done']],
-    ['idle', ['done', 'idle']],
+    ['idle', ['idle', 'idle']],
+    ['done', ['done', 'idle']],
     ['done', ['done', 'done']]
   ])('shows the workspace row as %s when its folders are %j', (groupStatus, statuses) => {
     const workspaces = statuses.map((status, index) => location('workspace', `/Users/me/workspace-${index}`, { status }));

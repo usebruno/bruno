@@ -30,40 +30,18 @@ describe('open collection preferences', () => {
     Object.keys(mockPreferencesFile).forEach((key) => delete mockPreferencesFile[key]);
   });
 
-  it('opens the folder picker by default when the setting was never saved', () => {
+  it('has no search folders and leaves the whole computer search off by default', () => {
     mockPreferencesFile.preferences = { general: { defaultLocation: '/collections' } };
 
-    expect(getPreferences().openCollection).toEqual({ autoOpenFolderPicker: true, searchFolders: [], searchWholeComputer: false });
+    expect(getPreferences().openCollection).toEqual({ searchFolders: [], searchWholeComputer: false });
   });
 
-  it('saves the folder picker setting with the other preferences', async () => {
-    mockPreferencesFile.preferences = { general: { defaultLocation: '/collections' } };
-    const preferences = getPreferences();
-
-    await savePreferences({ ...preferences, openCollection: { autoOpenFolderPicker: false } });
-
-    expect(getPreferences()).toMatchObject({
-      general: { defaultLocation: '/collections' },
-      openCollection: { autoOpenFolderPicker: false }
-    });
-  });
-
-  it('refuses a folder picker setting that is not true or false', async () => {
-    mockPreferencesFile.preferences = { general: { defaultLocation: '/collections' } };
-    const preferences = getPreferences();
-
-    await expect(savePreferences({ ...preferences, openCollection: { autoOpenFolderPicker: 'maybe' } }))
-      .rejects.toThrow('autoOpenFolderPicker must be a `boolean` type');
-    expect(getPreferences().openCollection).toEqual({ autoOpenFolderPicker: true, searchFolders: [], searchWholeComputer: false });
-  });
-
-  it('keeps the setting through a full save from another preferences screen', async () => {
+  it('still reads and saves a profile that kept the old folder picker setting', async () => {
     mockPreferencesFile.preferences = { openCollection: { autoOpenFolderPicker: false } };
     const preferences = getPreferences();
 
-    await savePreferences({ ...preferences, display: { zoomPercentage: 120 } });
-
-    expect(getPreferences().openCollection).toEqual({ autoOpenFolderPicker: false, searchFolders: [], searchWholeComputer: false });
+    await expect(savePreferences({ ...preferences, display: { zoomPercentage: 120 } })).resolves.toBeUndefined();
+    expect(getPreferences().display).toMatchObject({ zoomPercentage: 120 });
   });
 
   describe('search settings', () => {
@@ -75,14 +53,14 @@ describe('open collection preferences', () => {
       const storedPreferences = {
         general: { defaultLocation: '/collections' },
         mockServer: { instances: [{ uid: 'legacy', name: 'Legacy', sourceType: 'collection', port: 4000, globalDelay: 0 }] },
-        openCollection: { autoOpenFolderPicker: false }
+        openCollection: { searchWholeComputer: false }
       };
       mockPreferencesFile.workspaces = { lastOpenedWorkspaces: ['/workspaces/team'] };
       mockPreferencesFile.preferences = JSON.parse(JSON.stringify(storedPreferences));
 
       await save();
 
-      expect(mockPreferencesFile.preferences).toEqual({ ...storedPreferences, openCollection: { autoOpenFolderPicker: false, ...setting } });
+      expect(mockPreferencesFile.preferences).toEqual({ ...storedPreferences, openCollection: { searchWholeComputer: false, ...setting } });
       expect(mockPreferencesFile.workspaces).toEqual({ lastOpenedWorkspaces: ['/workspaces/team'] });
     });
 
@@ -90,7 +68,7 @@ describe('open collection preferences', () => {
       await save();
 
       const preferences = getPreferences();
-      expect(preferences.openCollection).toEqual({ autoOpenFolderPicker: true, searchFolders: [], searchWholeComputer: false, ...setting });
+      expect(preferences.openCollection).toEqual({ searchFolders: [], searchWholeComputer: false, ...setting });
       expect(preferences.proxy).toMatchObject({ source: 'inherit' });
       expect(preferences.proxy.disabled).toBeUndefined();
       expect(preferences.onboarding.hasLaunchedBefore).toBe(false);
@@ -136,7 +114,7 @@ describe('open collection preferences', () => {
 
       await savePreferences({ ...preferences, display: { zoomPercentage: 120 } });
 
-      expect(getPreferences().openCollection).toEqual({ autoOpenFolderPicker: true, searchFolders: [apiFolder, webFolder], searchWholeComputer: true });
+      expect(getPreferences().openCollection).toEqual({ searchFolders: [apiFolder, webFolder], searchWholeComputer: true });
     });
 
     it.each([

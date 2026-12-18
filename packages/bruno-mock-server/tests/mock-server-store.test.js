@@ -13,8 +13,10 @@ const {
   listMockResponses,
   listMockServers,
   saveMockResponse,
-  saveMockServer
+  saveMockServer,
+  setMockServerResponses
 } = require('../src/mock-server-store');
+const { matchesRules } = require('../src/mock-rule-matcher');
 
 describe('mock-server-store', () => {
   let workspacePath;
@@ -54,14 +56,20 @@ describe('mock-server-store', () => {
       });
 
       const content = fs.readFileSync(instance.pathname, 'utf8');
-      expect(content).toContain('info:');
-      expect(content).toContain('name: Dog API Mock');
-      expect(content).toContain('type: mock');
-      expect(content).toContain('port: 4001');
-      expect(content).toContain('delay: 250');
-      expect(content).toContain('type: spec');
-      expect(content).toContain('path: /specs/dogs.yml');
-      expect(content).not.toContain('uid');
+      expect(content).toBe([
+        'mockserver: 2.0.0',
+        '',
+        'info:',
+        '  name: Dog API Mock',
+        '  type: mock',
+        'config:',
+        '  port: 4001',
+        '  delay: 250',
+        '  source:',
+        '    type: openapi',
+        '    path: /specs/dogs.yml',
+        ''
+      ].join('\n'));
     });
 
     it('derives the server uid from the file path, stable across reads', () => {
@@ -120,6 +128,32 @@ describe('mock-server-store', () => {
       });
 
       expect(saved.collectionPathname).toBe(collectionPath);
+    });
+
+    it('lists a server with an unsupported source as manual and keeps the source on save', () => {
+      const urlSource = { type: 'openapi', url: 'https://api.example.com/openapi.json' };
+      const mocksDir = path.join(workspacePath, 'mocks');
+      fs.mkdirSync(mocksDir, { recursive: true });
+      const pathname = path.join(mocksDir, 'remote.yml');
+      // YAML accepts JSON, so the fixture can be written without a YAML dependency.
+      fs.writeFileSync(pathname, JSON.stringify({
+        mockserver: '2.0.0',
+        info: { name: 'Remote Spec Mock', type: 'mock' },
+        config: { port: 4005, source: urlSource }
+      }), 'utf8');
+
+      const [listed] = listMockServers(workspacePath, 'workspace-1');
+      expect(listed.sourceType).toBe('manual');
+
+      saveMockServer(workspacePath, { ...listed, port: 4006 });
+
+      expect(fs.readFileSync(pathname, 'utf8')).toContain([
+        'config:',
+        '  port: 4006',
+        '  source:',
+        '    type: openapi',
+        '    url: https://api.example.com/openapi.json'
+      ].join('\n'));
     });
 
     it('rejects duplicate names case-insensitively, on create and rename', () => {
@@ -243,12 +277,32 @@ describe('mock-server-store', () => {
       }));
 
       const content = fs.readFileSync(instance.pathname, 'utf8');
-      expect(content).toContain('routes:');
-      expect(content).toContain('name: Get dogs');
-      expect(content).toContain('url: /dogs');
-      expect(content).toContain('status: 200');
-      expect(content).toContain('Content-Type');
-      expect(content).toContain('rules:');
+      expect(content).toContain([
+        'routes:',
+        '  - info:',
+        '      name: Get dogs',
+        '      type: http',
+        '    http:',
+        '      request:',
+        '        method: GET',
+        '        url: /dogs',
+        '      response:',
+        '        status: 200',
+        '        statusText: OK',
+        '        headers:',
+        '          - name: Content-Type',
+        '            value: application/json',
+        '        body:',
+        '          type: json',
+        '          data: \'{"dogs": []}\'',
+        '    match:',
+        '      operation: all',
+        '      conditions:',
+        '        - source: query',
+        '          key: limit',
+        '          operator: equals',
+        '          value: "10"'
+      ].join('\n'));
       expect(content).not.toContain('uid');
     });
 
@@ -262,6 +316,146 @@ describe('mock-server-store', () => {
       const reloaded = listMockResponses(location);
       expect(reloaded[0].uid).toBe(saved.uid);
       expect(reloaded[0].name).toBe('List dogs');
+    });
+
+    it('appends a generated GET / response even when unsupported routes are present', () => {
+      fs.writeFileSync(instance.pathname, [
+        'mockserver: "2.0.0"',
+        'info: { name: Dog API Mock, type: mock }',
+        'config: { port: 4001 }',
+        'routes:',
+        '  - info: { name: Cart query, type: graphql }',
+        '    graphql: { request: { url: /graphql }, response: { status: 200 } }',
+        ''
+      ].join('\n'), 'utf8');
+      invalidateMockServerFile(instance.pathname);
+
+      const created = appendMockResponses(location, [buildResponse('Root')]);
+
+      expect(created.map((route) => route.name)).toEqual(['Root']);
+      expect(listMockResponses(location).map((route) => route.name)).toEqual(['Cart query', 'Root']);
+    });
+
+    it('keeps distinct, stable uids for two routes with the same name through a rename and reload', () => {
+      fs.writeFileSync(instance.pathname, [
+        'mockserver: "2.0.0"',
+        'info: { name: Dog API Mock, type: mock }',
+        'config: { port: 4001 }',
+        'routes:',
+        '  - info: { name: Same, type: http }',
+        '    http: { request: { method: GET, url: /a }, response: { status: 200 } }',
+        '  - info: { name: Same, type: http }',
+        '    http: { request: { method: GET, url: /b }, response: { status: 200 } }',
+        ''
+      ].join('\n'), 'utf8');
+      invalidateMockServerFile(instance.pathname);
+
+      const [first, second] = listMockResponses(location);
+      expect(first.uid).not.toBe(second.uid);
+
+      saveMockResponse(location, { ...second, name: 'Renamed' });
+      invalidateMockServerFile(instance.pathname);
+      const reloaded = listMockResponses(location);
+
+      expect(reloaded.map((route) => [route.name, route.request.url, route.uid])).toEqual([
+        ['Same', '/a', first.uid],
+        ['Renamed', '/b', second.uid]
+      ]);
+    });
+
+    describe('routes that share a name', () => {
+      const writeRoutes = (routes) => {
+        fs.writeFileSync(instance.pathname, [
+          'mockserver: "2.0.0"',
+          'info: { name: Dog API Mock, type: mock }',
+          'config: { port: 4001 }',
+          'routes:',
+          ...routes.flatMap(([name, url]) => [
+            `  - info: { name: ${name}, type: http }`,
+            `    http: { request: { method: GET, url: ${url} }, response: { status: 200 } }`
+          ]),
+          ''
+        ].join('\n'), 'utf8');
+        invalidateMockServerFile(instance.pathname);
+      };
+
+      const reload = () => {
+        invalidateMockServerFile(instance.pathname);
+        return listMockResponses(location).map((route) => [route.name, route.request.url, route.uid]);
+      };
+
+      it('moves the uid of the renamed second occurrence, so a later same-named route gets its own uid', () => {
+        writeRoutes([['Same', '/a'], ['Same', '/b']]);
+        const [first, second] = listMockResponses(location);
+
+        saveMockResponse(location, { ...second, name: 'Renamed' });
+        // Someone adds another "Same" route to the file by hand; it becomes occurrence 2 again.
+        writeRoutes([['Same', '/a'], ['Renamed', '/b'], ['Same', '/c']]);
+        const reloaded = reload();
+
+        expect(reloaded.slice(0, 2)).toEqual([['Same', '/a', first.uid], ['Renamed', '/b', second.uid]]);
+        expect(new Set(reloaded.map(([, , uid]) => uid)).size).toBe(3);
+      });
+
+      it('keeps the second occurrence on its uid when the first occurrence is renamed', () => {
+        writeRoutes([['Same', '/a'], ['Same', '/b']]);
+        const [first, second] = listMockResponses(location);
+
+        saveMockResponse(location, { ...first, name: 'Renamed' });
+
+        expect(reload()).toEqual([['Renamed', '/a', first.uid], ['Same', '/b', second.uid]]);
+      });
+    });
+
+    it.each([
+      ['a notEquals rule', 'notEquals', 'notEquals'],
+      ['a migrated v1 not_equals rule', 'not_equals', 'notEquals']
+    ])('saves %s as text inequality and still matches it as text', (_label, operator, savedOperator) => {
+      fs.writeFileSync(instance.pathname, [
+        'info: { name: Dog API Mock, type: mock }',
+        'mock: { port: 4001 }',
+        'routes:',
+        '  - name: Not one',
+        '    request: { method: POST, url: /dogs }',
+        '    rules:',
+        `      conditions: [{ target: body, key: $.n, operator: ${operator}, value: "1.0" }]`,
+        ''
+      ].join('\n'), 'utf8');
+      invalidateMockServerFile(instance.pathname);
+
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, response: { ...route.response, status: 201 } });
+
+      expect(fs.readFileSync(instance.pathname, 'utf8')).toContain(`operator: ${savedOperator}\n`);
+
+      invalidateMockServerFile(instance.pathname);
+      const [reloaded] = listMockResponses(location);
+      // Text inequality: the number 1 reads as "1", which differs from "1.0"; a typed `neq` coerces "1.0" to 1 and calls them equal.
+      expect(matchesRules(reloaded.rules, { body: { n: 1 } })).toBe(true);
+      expect(matchesRules({ ...reloaded.rules, conditions: [{ ...reloaded.rules.conditions[0], operator: 'neq' }] }, { body: { n: 1 } })).toBe(false);
+      expect(matchesRules(reloaded.rules, { body: { n: '1.0' } })).toBe(false);
+    });
+
+    it('writes hand-authored docs back when synced responses replace the list', () => {
+      fs.writeFileSync(instance.pathname, [
+        'mockserver: "2.0.0"',
+        'info: { name: Dog API Mock, type: mock }',
+        'config: { port: 4001 }',
+        'routes:',
+        '  - info: { name: Get dog, type: http }',
+        '    http: { request: { method: GET, url: /dogs/:id }, response: { status: 200 } }',
+        '    docs: Hand-written notes',
+        ''
+      ].join('\n'), 'utf8');
+      invalidateMockServerFile(instance.pathname);
+      const [route] = listMockResponses(location);
+
+      setMockServerResponses(location, [{ ...route, response: { ...route.response, body: { type: 'json', content: '{"id": 3}' } } }]);
+      invalidateMockServerFile(instance.pathname);
+      const [reloaded] = listMockResponses(location);
+
+      expect(reloaded.response.body.content).toBe('{"id": 3}');
+      expect(reloaded.docs).toBe('Hand-written notes');
     });
 
     it('rejects duplicate response names', () => {
@@ -322,6 +516,232 @@ describe('mock-server-store', () => {
       expect(fromFile.instance.workspaceUid).toBe('workspace-1');
       expect(fromFile.responses).toHaveLength(1);
       expect(fromFile.responses[0].uid).toBe(saved.uid);
+    });
+  });
+
+  describe('files from a newer 2.x format', () => {
+    const NEWER = 'mockserver: "2.4.0"\ninfo: { name: Future Mock, type: mock }\nconfig: { port: 4040, futureOption: true }\nroutes: []\n';
+
+    it('loads them but refuses to save, leaving the file untouched', () => {
+      const pathname = path.join(workspacePath, 'mocks', 'future.yml');
+      fs.mkdirSync(path.dirname(pathname), { recursive: true });
+      fs.writeFileSync(pathname, NEWER, 'utf8');
+      const location = { mockServerUid: getMockServerUid(pathname), workspacePath };
+
+      const [instance] = listMockServers(workspacePath, 'workspace-1');
+      expect(instance.port).toBe(4040);
+
+      expect(() => saveMockResponse(location, createEmptyMockResponse('New'))).toThrow(/newer version of Bruno \(format 2\.4\.0\)/);
+      expect(() => saveMockServer(workspacePath, { ...instance, port: 4041 })).toThrow(/newer version of Bruno/);
+      expect(() => setMockServerResponses(location, [createEmptyMockResponse('Synced')])).toThrow(/newer version of Bruno/);
+      expect(fs.readFileSync(pathname, 'utf8')).toBe(NEWER);
+      expect(listMockResponses(location)).toEqual([]);
+      expect(listMockServers(workspacePath, 'workspace-1')[0].port).toBe(4040);
+    });
+
+    it('keeps a route on its uid after a refused rename', () => {
+      const pathname = path.join(workspacePath, 'mocks', 'future.yml');
+      fs.mkdirSync(path.dirname(pathname), { recursive: true });
+      fs.writeFileSync(pathname, NEWER.replace('routes: []', 'routes:\n  - info: { name: Get dog, type: http }\n    http: { request: { method: GET, url: /dogs }, response: { status: 200 } }'), 'utf8');
+      const location = { mockServerUid: getMockServerUid(pathname), workspacePath };
+      const [route] = listMockResponses(location);
+
+      expect(() => saveMockResponse(location, { ...route, name: 'Renamed' })).toThrow(/newer version of Bruno/);
+
+      invalidateMockServerFile(pathname);
+      expect(listMockResponses(location).map(({ name, uid }) => [name, uid])).toEqual([['Get dog', route.uid]]);
+    });
+  });
+
+  describe('legacy v1 files', () => {
+    const V1_CONTENT = [
+      'info:',
+      '  name: Legacy Mock',
+      '  type: mock',
+      '',
+      'mock:',
+      '  port: 4020',
+      '  delay: 100',
+      '  source:',
+      '    type: collection',
+      '    path: /Users/x/collections/pets',
+      '',
+      'routes:',
+      '  - name: List pets',
+      '    request:',
+      '      method: GET',
+      '      url: /pets',
+      '    response:',
+      '      status: 200',
+      '      body:',
+      '        type: json',
+      '        data: \'[{"id":1}]\'',
+      '    rules:',
+      '      operator: OR',
+      '      conditions:',
+      '        - target: header',
+      '          key: x-tenant',
+      '          operator: regex',
+      '          value: ^acme',
+      '    copiedFrom:',
+      '      example: Success',
+      '      requestPath: /Users/x/collections/pets/list.yml',
+      ''
+    ].join('\n');
+
+    let pathname;
+    let backupPathname;
+    let location;
+
+    beforeEach(() => {
+      pathname = path.join(workspacePath, 'mocks', 'legacy-mock.yml');
+      backupPathname = path.join(workspacePath, 'mocks', '.backup', 'legacy-mock.v1.yml');
+      fs.mkdirSync(path.dirname(pathname), { recursive: true });
+      fs.writeFileSync(pathname, V1_CONTENT, 'utf8');
+      location = { mockServerUid: getMockServerUid(pathname), workspacePath };
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('lists and serves a v1 server without touching the file', () => {
+      const [instance] = listMockServers(workspacePath, 'workspace-1');
+
+      expect(instance).toEqual(expect.objectContaining({
+        name: 'Legacy Mock',
+        port: 4020,
+        globalDelay: 100,
+        sourceType: 'collection',
+        collectionPathname: '/Users/x/collections/pets'
+      }));
+
+      const [route] = listMockResponses(location);
+      expect(route.name).toBe('List pets');
+      expect(route.rules).toEqual({
+        operator: 'OR',
+        conditions: [{ target: 'header', key: 'x-tenant', operator: 'matches', value: '^acme' }]
+      });
+      expect(route.origin).toEqual({ type: 'opencollection', request: '/Users/x/collections/pets/list.yml', example: 'Success' });
+      expect(route.legacyFormat).toBeUndefined();
+
+      expect(fs.readFileSync(pathname, 'utf8')).toBe(V1_CONTENT);
+      expect(fs.existsSync(backupPathname)).toBe(false);
+    });
+
+    it('backs up the original bytes and writes v2 on the first save', () => {
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, name: 'List all pets' });
+
+      expect(fs.readFileSync(backupPathname, 'utf8')).toBe(V1_CONTENT);
+      const written = fs.readFileSync(pathname, 'utf8');
+      expect(written.startsWith('mockserver: 2.0.0\n')).toBe(true);
+      expect(written).toContain('name: List all pets');
+      expect(written).not.toContain('copiedFrom');
+      expect(fs.readFileSync(path.join(path.dirname(backupPathname), '.gitignore'), 'utf8')).toBe('*\n');
+      expect(fs.existsSync(path.join(workspacePath, '.gitignore'))).toBe(false);
+
+      invalidateMockServerFile(pathname);
+      const [reread] = listMockResponses(location);
+      expect(reread.name).toBe('List all pets');
+      expect(reread.uid).toBe(route.uid);
+    });
+
+    it('backs up on a settings save too', () => {
+      const [instance] = listMockServers(workspacePath, 'workspace-1');
+      saveMockServer(workspacePath, { ...instance, port: 4021 });
+
+      expect(fs.readFileSync(backupPathname, 'utf8')).toBe(V1_CONTENT);
+      expect(fs.readFileSync(pathname, 'utf8')).toContain('port: 4021');
+    });
+
+    it('writes the backup once and never overwrites an existing one', () => {
+      fs.mkdirSync(path.dirname(backupPathname), { recursive: true });
+      fs.writeFileSync(backupPathname, 'earlier backup', 'utf8');
+
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, name: 'First' });
+      saveMockResponse(location, { ...route, name: 'Second' });
+
+      expect(fs.readFileSync(backupPathname, 'utf8')).toBe('earlier backup');
+      expect(fs.readFileSync(pathname, 'utf8')).toContain('name: Second');
+    });
+
+    it('aborts the save and keeps the v1 file when the backup cannot be written', () => {
+      const writeFileSync = fs.writeFileSync;
+      jest.spyOn(fs, 'writeFileSync').mockImplementation((target, ...rest) => {
+        if (target === backupPathname) {
+          throw new Error('EACCES: permission denied');
+        }
+        return writeFileSync(target, ...rest);
+      });
+
+      const [route] = listMockResponses(location);
+      expect(() => saveMockResponse(location, { ...route, name: 'Blocked' })).toThrow('EACCES');
+
+      expect(fs.readFileSync(pathname, 'utf8')).toBe(V1_CONTENT);
+      expect(fs.existsSync(backupPathname)).toBe(false);
+
+      jest.restoreAllMocks();
+      saveMockResponse(location, { ...route, name: 'Unblocked' });
+      expect(fs.readFileSync(backupPathname, 'utf8')).toBe(V1_CONTENT);
+    });
+
+    it('does not create a backup for files that were already v2', () => {
+      const instance = createServer({ name: 'Fresh' });
+      const freshLocation = { mockServerUid: instance.uid, workspacePath };
+
+      saveMockResponse(freshLocation, createEmptyMockResponse('Route'));
+
+      expect(fs.existsSync(path.join(workspacePath, 'mocks', '.backup'))).toBe(false);
+    });
+
+    it('removes the backup when the server is deleted', () => {
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, name: 'Upgraded' });
+      expect(fs.existsSync(backupPathname)).toBe(true);
+
+      deleteMockServer(location);
+
+      expect(fs.existsSync(pathname)).toBe(false);
+      expect(fs.existsSync(backupPathname)).toBe(false);
+      expect(fs.existsSync(path.dirname(backupPathname))).toBe(false);
+    });
+
+    it('deletes a v1 server that was never saved and has no backup', () => {
+      deleteMockServer(location);
+
+      expect(fs.existsSync(pathname)).toBe(false);
+      expect(fs.existsSync(backupPathname)).toBe(false);
+    });
+
+    it('leaves the backups of other servers alone', () => {
+      const otherBackup = path.join(workspacePath, 'mocks', '.backup', 'other.v1.yml');
+      fs.mkdirSync(path.dirname(otherBackup), { recursive: true });
+      fs.writeFileSync(otherBackup, 'other', 'utf8');
+
+      deleteMockServer(location);
+
+      expect(fs.readFileSync(otherBackup, 'utf8')).toBe('other');
+    });
+
+    it('deletes the server even when its backup cannot be removed', () => {
+      const [route] = listMockResponses(location);
+      saveMockResponse(location, { ...route, name: 'Upgraded' });
+      jest.spyOn(fs, 'rmSync').mockImplementation(() => {
+        throw new Error('EBUSY: resource busy');
+      });
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      expect(() => deleteMockServer(location)).not.toThrow();
+      expect(fs.existsSync(pathname)).toBe(false);
+    });
+
+    it('never lists the backup folder or its files as mock servers', () => {
+      fs.mkdirSync(path.dirname(backupPathname), { recursive: true });
+      fs.writeFileSync(backupPathname, V1_CONTENT, 'utf8');
+
+      expect(listMockServers(workspacePath, 'workspace-1').map((instance) => instance.pathname)).toEqual([pathname]);
     });
   });
 });

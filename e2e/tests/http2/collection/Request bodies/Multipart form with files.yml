@@ -1,0 +1,57 @@
+info:
+  name: Multipart form with files
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{dual}}/echo"
+  body:
+    type: multipart-form
+    data:
+      - name: title
+        type: text
+        value: h2 upload
+      - name: meta
+        type: text
+        value: '{"k":"v"}'
+        contentType: application/json
+      - name: textfile
+        type: file
+        value:
+          - fixtures/sample.txt
+      - name: image
+        type: file
+        value:
+          - fixtures/bruno.png
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("4 parts received", function () { expect(res.getBody().body.multipart.length).to.equal(4); });
+        test("text parts intact", function () {
+          var parts = res.getBody().body.multipart;
+          var by = {}; parts.forEach(function (p) { by[p.name] = p; });
+          expect(by.title.value).to.equal("h2 upload");
+          expect(by.meta.contentType).to.equal("application/json");
+        });
+        test("files byte-exact", function () {
+          var by = {}; res.getBody().body.multipart.forEach(function (p) { by[p.name] = p; });
+          expect(by.textfile.sha256).to.equal("f431983c2152b6ba402bc3a7b5adea343a83ec986f38ccf18cc943c0b5da3914");
+          expect(by.textfile.filename).to.equal("sample.txt");
+          expect(by.image.sha256).to.equal("e49fedc3abc6e1e672270b53f14119b3809449e59f82002481bbad0ecac4d418");
+          expect(by.image.size).to.equal(795);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

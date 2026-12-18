@@ -19,7 +19,6 @@ import {
 
 const initialState = {
   isDragging: false,
-  idbConnectionReady: false,
   snapshotReady: false,
   snapshotHydration: {
     workspaceUid: null,
@@ -127,18 +126,13 @@ const initialState = {
       secrets: { query: '', expanded: false }
     }
   },
-  isImportingCollection: false,
-  isCreatingCollection: false,
-  isOpeningCollection: false
+  isCreatingCollection: false
 };
 
 export const appSlice = createSlice({
   name: 'app',
   initialState,
   reducers: {
-    idbConnectionReady: (state) => {
-      state.idbConnectionReady = true;
-    },
     setSnapshotReady: (state, action) => {
       state.snapshotReady = action.payload;
     },
@@ -282,14 +276,8 @@ export const appSlice = createSlice({
       if (!state.envVarSearch[context]?.[tab]) return;
       state.envVarSearch[context][tab].expanded = expanded;
     },
-    setIsImportingCollection: (state, action) => {
-      state.isImportingCollection = action.payload;
-    },
     setIsCreatingCollection: (state, action) => {
       state.isCreatingCollection = action.payload;
-    },
-    setIsOpeningCollection: (state, action) => {
-      state.isOpeningCollection = action.payload;
     }
   },
   extraReducers: (builder) => {
@@ -307,7 +295,6 @@ export const appSlice = createSlice({
 });
 
 export const {
-  idbConnectionReady,
   setSnapshotReady,
   setSidebarState,
   startSnapshotHydrationSession,
@@ -340,9 +327,7 @@ export const {
   setClipboard,
   setEnvVarSearchQuery,
   setEnvVarSearchExpanded,
-  setIsImportingCollection,
-  setIsCreatingCollection,
-  setIsOpeningCollection
+  setIsCreatingCollection
 } = appSlice.actions;
 
 export const showVariablesSidebar = () => (dispatch, getState) => {

@@ -9,6 +9,7 @@ import http2 from 'node:http2';
 import { HttpVersionMode } from '@usebruno/common';
 import type { LookupFunction } from 'node:net';
 import type { Duplex } from 'node:stream';
+import { createHash } from 'node:crypto';
 import { getAgentCacheKey } from '../agent-cache';
 import { buildTlsConnectOptions, pickTlsFields, wrapLookup } from './tls-connect-options';
 
@@ -47,8 +48,14 @@ const HTTP2_AGENT_CLASS_ID = 0x4832; // 'H2'
 
 const DEFAULT_SESSION_IDLE_MS = 30_000;
 
-// Node accepts only 128 response header pairs by default
-const MAX_HEADER_LIST_PAIRS = 512;
+// Node accepts only 128 response header pairs by default. Match Node's HTTP/1.1 limit (2000 headers,
+// maxHeadersCount), so a response that works over HTTP/1.1 also works over HTTP/2.
+const MAX_HEADER_LIST_PAIRS = 2000;
+
+// Increase the default HTTP/2 receive windows (64 KB) to improve download performance.
+// Keep the connection window below Node's default session memory limit (10 MB).
+export const STREAM_WINDOW_SIZE = 4 * 1024 * 1024; // Per request
+export const CONNECTION_WINDOW_SIZE = 8 * 1024 * 1024; // Shared across all requests in a session
 
 /**
  * A secureContext contains TLS credentials that can't be used directly
@@ -66,6 +73,8 @@ const secureContextToken = (secureContext: unknown): string => {
   }
   return `sc${id}`;
 };
+
+const NGHTTP2_ENHANCE_YOUR_CALM = 11;
 
 class SessionEntry implements PooledSession {
   readonly sessionKey: string;
@@ -123,6 +132,11 @@ class SessionEntry implements PooledSession {
     this.totalStreams++;
 
     stream.once('close', () => {
+      // The server is penalising this connection and refuses new streams on it (nghttp2 servers do this
+      // after too many frames on a closed stream). Stop using it, requests in flight still finish.
+      if (stream.rstCode === NGHTTP2_ENHANCE_YOUR_CALM) {
+        this.close();
+      }
       this.activeStreams = Math.max(0, this.activeStreams - 1);
       if (this.activeStreams === 0) {
         this.session.unref();
@@ -268,7 +282,19 @@ export function acquireSession(params: AcquireSessionParams): AcquireResult {
     message: `Opening HTTP/2 session to ${url.host}${url.protocol === 'http:' ? ' (prior knowledge, no ALPN)' : ''}`
   });
 
-  const session = http2.connect(origin, { ...options, maxHeaderListPairs: MAX_HEADER_LIST_PAIRS });
+  const session = http2.connect(origin, {
+    ...options,
+    maxHeaderListPairs: MAX_HEADER_LIST_PAIRS,
+    settings: { initialWindowSize: STREAM_WINDOW_SIZE }
+  });
+  // The connection window can only be raised once the session is up.
+  session.once('connect', () => {
+    try {
+      session.setLocalWindowSize(CONNECTION_WINDOW_SIZE);
+    } catch {
+      // The session closed in the meantime; nothing to raise.
+    }
+  });
   const entry = new SessionEntry(sessionKey, origin, session, idleMs, (removed) => {
     // GOAWAY retires the session, and close triggers this again.
     // Only remove this session if it hasn't been replaced by a newer one.
@@ -279,6 +305,20 @@ export function acquireSession(params: AcquireSessionParams): AcquireResult {
 
   sessions.set(sessionKey, entry);
   return { pooled: entry, reused: false };
+}
+
+/**
+ * An opaque id for a session key. Safe to put on a request config, which user scripts can read:
+ * the key itself can contain proxy credentials (user:pass in the proxy URI).
+ */
+export const sessionToken = (sessionKey: string): string =>
+  createHash('sha256').update(sessionKey).digest('hex').slice(0, 16);
+
+// Close the pooled session whose key has this token (e.g. a server that requires HTTP/1.1), if any.
+export function closeSessionByToken(token: string): void {
+  for (const [sessionKey, entry] of Array.from(sessions.entries())) {
+    if (sessionToken(sessionKey) === token) entry.close();
+  }
 }
 
 export function closeAllSessions(): void {

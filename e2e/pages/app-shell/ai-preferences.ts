@@ -33,6 +33,12 @@ export const buildAiPreferencesLocators = (page: Page) => ({
     /** The error shown inside the Copilot card */
     error: () => page.getByTestId('ai-provider-github-copilot').getByRole('alert')
   },
+  security: {
+    pane: () => page.getByTestId('ai-security-pane'),
+    customHeadersSection: () => page.getByTestId('ai-security-custom-headers'),
+    customHeaderInput: () => page.getByTestId('ai-security-custom-header-input'),
+    customHeader: (name: string) => page.getByTestId(`ai-security-custom-header-chip-${name}`)
+  },
   compatEndpoint: (endpointId: string) => ({
     header: () => page.getByTestId(`ai-endpoint-${endpointId}-header`),
     expandedHeader: () =>
@@ -43,6 +49,29 @@ export const buildAiPreferencesLocators = (page: Page) => ({
     feedback: () => page.getByTestId(`ai-endpoint-${endpointId}`).getByRole('status')
   })
 });
+
+export const addCustomRedactedHeader = async (page: Page, name: string) => {
+  const { security } = buildAiPreferencesLocators(page);
+  const input = security.customHeaderInput();
+  await input.waitFor({ state: 'visible' });
+  await input.fill(name);
+  await input.press('Enter');
+  await security.customHeader(name).waitFor({ state: 'visible' });
+};
+
+/**
+ * Measure whether a custom-header chip's text content overflows its box
+ * (scrollWidth > clientWidth).
+ */
+export const getCustomHeaderChipTextOverflow = async (page: Page, name: string) => {
+  const chip = buildAiPreferencesLocators(page).security.customHeader(name);
+  const text = chip.locator('.security-chip-text');
+  return text.evaluate((el: HTMLElement) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+    overflows: el.scrollWidth > el.clientWidth
+  }));
+};
 
 /**
  * Open the AI pane of the Preferences dialog, optionally landing on a

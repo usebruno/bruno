@@ -194,6 +194,20 @@ describe('mock-rule-matcher', () => {
     expect(selected.exampleName).toBe('premium');
   });
 
+  it('serves the no-rules response, not a notIn rule, when the field is missing', () => {
+    const candidates = [
+      { exampleName: 'listed', rules: { operator: 'AND', conditions: [{ target: 'body', key: '$.color', operator: 'in', value: 'red,blue' }] } },
+      { exampleName: 'unlisted', rules: { operator: 'AND', conditions: [{ target: 'body', key: '$.color', operator: 'notIn', value: 'red,blue' }] } },
+      { exampleName: 'default', rules: { operator: 'AND', conditions: [] } }
+    ];
+    const select = (body) => selectMatchingResponse(candidates, buildRequestContext({ headers: {}, query: {}, body })).exampleName;
+
+    expect(select({ color: 'red' })).toBe('listed');
+    expect(select({ color: 'green' })).toBe('unlisted');
+    expect(select({})).toBe('default');
+    expect(select(undefined)).toBe('default');
+  });
+
   it('returns match trace with per-condition results', () => {
     const { selected, trace } = evaluateResponseCandidates([
       {
@@ -328,5 +342,63 @@ describe('mock-rule-matcher', () => {
 
     expect(selectMatchingResponse(candidates, contextFor('1')).responseUid).toBe('one');
     expect(selectMatchingResponse(candidates, contextFor('2')).responseUid).toBe('fallback');
+  });
+
+  it('compares notEquals as text, like not_equals', () => {
+    const condition = { target: 'query', key: 'mode', operator: 'notEquals', value: 'blocked' };
+
+    expect(evaluateCondition(condition, { query: { mode: 'allowed' } })).toBe(true);
+    expect(evaluateCondition(condition, { query: { mode: 'blocked' } })).toBe(false);
+  });
+
+  describe('conditions without a target', () => {
+    const { parseMockServer, stringifyMockServer } = require('@usebruno/filestore');
+
+    const v1File = (operator, conditions) => [
+      'info:',
+      '  name: Targetless',
+      'mock:',
+      '  port: 4000',
+      'routes:',
+      '  - name: Ruled',
+      '    request: { method: GET, url: /r }',
+      '    rules:',
+      `      operator: ${operator}`,
+      '      conditions:',
+      ...conditions.map((c) => `        - { target: "${c.target}", key: "${c.key}", operator: equals, value: "${c.value}" }`),
+      '  - name: Fallback',
+      '    request: { method: GET, url: /r }',
+      ''
+    ].join('\n');
+
+    const selectedName = (server, ctx) => {
+      const candidates = server.routes.map((route) => ({ responseUid: route.name, responseName: route.name, rules: route.rules }));
+      return selectMatchingResponse(candidates, ctx)?.responseName;
+    };
+
+    it.each([
+      ['OR with a real condition', 'OR', [{ target: '', key: 'x', value: 'y' }, { target: 'header', key: 'x-a', value: '1' }]],
+      ['AND with a real condition', 'AND', [{ target: '', key: 'x', value: 'y' }, { target: 'header', key: 'x-a', value: '1' }]],
+      ['only an empty condition', 'AND', [{ target: '', key: 'x', value: 'y' }]]
+    ])('picks the same response before and after a save (%s)', (_label, operator, conditions) => {
+      const before = parseMockServer(v1File(operator, conditions));
+      const after = parseMockServer(stringifyMockServer(before));
+
+      for (const ctx of [{ headers: { 'x-a': '1' } }, { headers: {} }]) {
+        expect(selectedName(after, ctx)).toBe(selectedName(before, ctx));
+      }
+    });
+
+    it('treats a rule made only of empty conditions as a fallback', () => {
+      expect(matchesRules({ operator: 'OR', conditions: [{ target: '', key: 'x', value: 'y' }] }, { headers: {} })).toBe(true);
+      expect(matchesRules({
+        operator: 'OR',
+        conditions: [{ target: '', key: 'x', value: 'y' }, { target: 'header', key: 'x-a', operator: 'equals', value: '1' }]
+      }, { headers: {} })).toBe(false);
+      expect(evaluateResponseCandidates(
+        [{ responseUid: 'a', rules: { operator: 'AND', conditions: [{ target: ' ', key: 'x', value: 'y' }] } }],
+        { headers: {} }
+      ).trace.selectionReason).toBe('fallback');
+    });
   });
 });

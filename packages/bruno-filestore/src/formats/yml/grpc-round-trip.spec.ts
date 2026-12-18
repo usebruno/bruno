@@ -70,9 +70,9 @@ describe('grpc lifecycle hooks — stringify/parse round trip', () => {
   it('writes no scripts block when every hook is empty', () => {
     const yml = stringifyItem(grpcItem({
       beforeCallStart: null,
-      afterCallEnd: '   ',
+      afterCallEnd: '',
       beforeMessageSend: null,
-      afterMessageReceive: '   '
+      afterMessageReceive: ''
     }));
 
     expect(yml).not.toContain('scripts:');

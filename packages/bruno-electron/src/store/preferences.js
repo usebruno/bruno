@@ -2,7 +2,7 @@ const path = require('node:path');
 const Yup = require('yup');
 const Store = require('electron-store');
 const { get, isPlainObject, merge, uniqBy } = require('lodash');
-const { HttpVersionMode, HTTP_VERSION_MODES, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
+const { HttpVersionMode, isHttpVersionMode, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 const { toPathKey } = require('../utils/path-keys');
 
 /**
@@ -16,7 +16,7 @@ const MAX_SEARCH_FOLDERS = 200;
 const defaultPreferences = {
   request: {
     sslVerification: true,
-    httpVersion: HttpVersionMode.Auto,
+    httpVersion: HttpVersionMode.Http1,
     customCaCertificate: {
       enabled: false,
       filePath: null
@@ -72,7 +72,6 @@ const defaultPreferences = {
     defaultWorkspacePath: ''
   },
   openCollection: {
-    autoOpenFolderPicker: true,
     searchFolders: [],
     searchWholeComputer: false
   },
@@ -123,7 +122,7 @@ const defaultPreferences = {
 const preferencesSchema = Yup.object().shape({
   request: Yup.object().shape({
     sslVerification: Yup.boolean(),
-    httpVersion: Yup.string().oneOf(HTTP_VERSION_MODES),
+    httpVersion: Yup.string(),
     customCaCertificate: Yup.object({
       enabled: Yup.boolean(),
       filePath: Yup.string().nullable()
@@ -203,7 +202,6 @@ const preferencesSchema = Yup.object().shape({
     defaultWorkspacePath: Yup.string().max(1024).nullable()
   }),
   openCollection: Yup.object({
-    autoOpenFolderPicker: Yup.boolean(),
     searchFolders: Yup.array().of(Yup.string().max(1024)).max(MAX_SEARCH_FOLDERS),
     searchWholeComputer: Yup.boolean()
   }),
@@ -236,7 +234,8 @@ const preferencesSchema = Yup.object().shape({
           Yup.object({
             id: Yup.string().required(),
             label: Yup.string().max(120).nullable(),
-            modelId: Yup.string().max(200).nullable()
+            modelId: Yup.string().max(200).nullable(),
+            apiFormat: Yup.string().oneOf(['chat-completions', 'responses']).nullable()
           })
         )
       })
@@ -406,6 +405,23 @@ class PreferencesStore {
       this.store.set('preferences', preferences);
     }
 
+    const endpoints = get(preferences, 'ai.openaiCompatibleEndpoints');
+    if (Array.isArray(endpoints)) {
+      let mutated = false;
+      for (const endpoint of endpoints) {
+        if (!endpoint || !Array.isArray(endpoint.models)) continue;
+        for (const model of endpoint.models) {
+          if (model && !model.apiFormat) {
+            model.apiFormat = 'chat-completions';
+            mutated = true;
+          }
+        }
+      }
+      if (mutated) {
+        this.store.set('preferences', preferences);
+      }
+    }
+
     const merged = merge({}, defaultPreferences, preferences);
     const maxPreviewSizeMB = Number(merged.response.maxPreviewSizeMB);
     merged.response.maxPreviewSizeMB = Number.isFinite(maxPreviewSizeMB) && maxPreviewSizeMB > 0
@@ -448,8 +464,10 @@ const savePreferences = async (newPreferences) => {
 };
 
 const preferencesUtil = {
+  // An unknown stored value (e.g. from a newer version) is used as HTTP/1.1, which is also what the Preferences UI shows.
   getHttpVersion: () => {
-    return get(getPreferences(), 'request.httpVersion', HttpVersionMode.Auto);
+    const httpVersion = get(getPreferences(), 'request.httpVersion');
+    return isHttpVersionMode(httpVersion) ? httpVersion : HttpVersionMode.Http1;
   },
   shouldVerifyTls: () => {
     return get(getPreferences(), 'request.sslVerification', true);

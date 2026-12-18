@@ -8,6 +8,7 @@ import { buildOpenApiSyncLocators } from './openapi-sync';
 import { buildFileModeLocators } from './shared-ui/file-mode';
 import { buildPreferencesLocators } from './app-shell/preferences';
 import { buildAiPreferencesLocators } from './app-shell/ai-preferences';
+import { buildAiChatLocators } from './app-shell/ai-chat';
 import { buildCodeEditorSearchLocators } from './shared-ui/code-editor-search';
 import { buildCodeEditorHintLocators } from './shared-ui/code-editor-hints';
 import { buildRequestSettingsLocators } from './request/settings';
@@ -50,9 +51,7 @@ import { buildPaneTabsLocators } from './shared-ui/pane-tabs';
 import { buildTableLocator } from './shared-ui/table';
 import { buildAssertionsTableLocator } from './request/assertions';
 import { buildGrpcLocators } from './request/grpc';
-import { buildOpenCollectionPickerLocators } from './collection/open-collection-picker';
 import { buildDataTypeSelectorLocators } from './shared-ui/data-type-selector';
-import { buildCollectionsPlusMenuLocators } from './collection/manage';
 import { buildImportCollectionLocators } from './collection/import';
 import { buildExportCollectionLocators } from './collection/export';
 import { buildCollectionPresetsLocators } from './collection/settings';
@@ -82,6 +81,7 @@ export const buildCommonLocators = (page: Page) => ({
   },
   preferences: buildPreferencesLocators(page),
   ai: buildAiPreferencesLocators(page),
+  aiChat: buildAiChatLocators(page),
   requestSettings: buildRequestSettingsLocators(page),
   unresolvedVariablesInfo: buildUnresolvedVariablesInfoLocators(page),
   websocket: buildWebsocketCommonLocators(page),
@@ -116,7 +116,6 @@ export const buildCommonLocators = (page: Page) => ({
   aiAssist: buildAiAssistLocators(page),
   folder: buildFolderLocators(page),
   modal: buildModalLocators(page),
-  openCollectionPicker: buildOpenCollectionPickerLocators(page),
   codeMirror: buildCodeMirrorLocators(page),
   dataTypeSelector: buildDataTypeSelectorLocators(page),
   filePicker: buildFilePickerLocators(page),
@@ -130,7 +129,6 @@ export const buildCommonLocators = (page: Page) => ({
   runnerResults: buildRunnerResultsLocators(page),
   response: buildResponseLocators(page),
   timeline: buildTimelineLocators(page),
-  plusMenu: buildCollectionsPlusMenuLocators(page),
   import: buildImportCollectionLocators(page),
   export: buildExportCollectionLocators(page),
   /**

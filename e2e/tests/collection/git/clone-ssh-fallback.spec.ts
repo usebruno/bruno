@@ -1,10 +1,10 @@
 import path from 'path';
 import fs from 'fs';
+import yaml from 'js-yaml';
 import { test, expect, closeElectronApp } from '../../../playwright';
-import { switchWorkspace, buildCommonLocators, openCloneDialogFromImport } from '../../../pages';
-import { waitForReadyPage } from '../../../utils';
+import { switchWorkspace, buildCommonLocators, openCloneDialogFromGitRemoteRow } from '../../../pages';
+import { waitForReadyPage, hasGitInstalled } from '../../../utils';
 import { startLocalServer } from '../../../servers';
-import { hasGitInstalled } from './helpers';
 
 const initUserDataPath = path.join(__dirname, 'init-user-data');
 const fixturesPath = path.join(__dirname, 'fixtures');
@@ -12,11 +12,16 @@ const fixturesPath = path.join(__dirname, 'fixtures');
 const WORKSPACE_NAME = 'Clone WS';
 const SSH_KEY_NAMES = ['id_ed25519', 'work_key'];
 const UNREACHABLE_SSH_URL = 'ssh://git@127.0.0.1:1/org/repo.git';
+const REPOSITORY_COLLECTION_NAME = 'org-repo';
 
-const createWorkspace = async (createTmpDir: (tag?: string) => Promise<string>, tag: string): Promise<string> => {
+const createWorkspace = async (createTmpDir: (tag?: string) => Promise<string>, tag: string, remote: string): Promise<string> => {
   const workspacePath = await createTmpDir(tag);
   await fs.promises.cp(path.join(fixturesPath, 'clone-workspace'), workspacePath, { recursive: true });
   await fs.promises.mkdir(path.join(workspacePath, 'collections'), { recursive: true });
+  const workspaceYmlPath = path.join(workspacePath, 'workspace.yml');
+  const workspaceConfig = yaml.load(await fs.promises.readFile(workspaceYmlPath, 'utf8')) as { collections: object[] };
+  workspaceConfig.collections.push({ name: REPOSITORY_COLLECTION_NAME, path: `collections/${REPOSITORY_COLLECTION_NAME}`, remote });
+  await fs.promises.writeFile(workspaceYmlPath, yaml.dump(workspaceConfig));
   return workspacePath;
 };
 
@@ -58,7 +63,7 @@ test.describe('Clone Git Repository SSH fallback', () => {
   test.afterAll(() => localServer.close());
 
   test('offers an SSH clone with the found keys when HTTPS has no credentials', async ({ launchElectronApp, createTmpDir }) => {
-    const workspacePath = await createWorkspace(createTmpDir, 'clone-ssh-fallback');
+    const workspacePath = await createWorkspace(createTmpDir, 'clone-ssh-fallback', repositoryUrl);
     const homePath = await createHomeWithSshKeys(createTmpDir, SSH_KEY_NAMES);
 
     const app = await launchElectronApp({ initUserDataPath, templateVars: { workspacePath }, dotEnv: gitWithoutCredentials(homePath) });
@@ -69,7 +74,8 @@ test.describe('Clone Git Repository SSH fallback', () => {
       await switchWorkspace(page, WORKSPACE_NAME);
 
       await test.step('Clone an HTTPS repository that needs a login', async () => {
-        await openCloneDialogFromImport(page, repositoryUrl);
+        await openCloneDialogFromGitRemoteRow(page, REPOSITORY_COLLECTION_NAME);
+        await expect(cloneGitRepository.modal()).toContainText(repositoryUrl);
         await cloneGitRepository.button('Clone').click();
       });
 
@@ -96,7 +102,7 @@ test.describe('Clone Git Repository SSH fallback', () => {
   });
 
   test('returns to the SSH options when the SSH clone fails and Back is clicked', async ({ launchElectronApp, createTmpDir }) => {
-    const workspacePath = await createWorkspace(createTmpDir, 'clone-ssh-fallback-back');
+    const workspacePath = await createWorkspace(createTmpDir, 'clone-ssh-fallback-back', repositoryUrl);
     const homePath = await createHomeWithSshKeys(createTmpDir, SSH_KEY_NAMES);
 
     const app = await launchElectronApp({ initUserDataPath, templateVars: { workspacePath }, dotEnv: gitWithoutCredentials(homePath) });
@@ -107,7 +113,8 @@ test.describe('Clone Git Repository SSH fallback', () => {
       await switchWorkspace(page, WORKSPACE_NAME);
 
       await test.step('Reach the SSH options from a failed HTTPS clone', async () => {
-        await openCloneDialogFromImport(page, repositoryUrl);
+        await openCloneDialogFromGitRemoteRow(page, REPOSITORY_COLLECTION_NAME);
+        await expect(cloneGitRepository.modal()).toContainText(repositoryUrl);
         await cloneGitRepository.button('Clone').click();
         await expect(sshFallback.panel()).toBeVisible();
       });
@@ -131,7 +138,7 @@ test.describe('Clone Git Repository SSH fallback', () => {
   });
 
   test('shows the git error without SSH options when no SSH keys are found', async ({ launchElectronApp, createTmpDir }) => {
-    const workspacePath = await createWorkspace(createTmpDir, 'clone-ssh-fallback-no-keys');
+    const workspacePath = await createWorkspace(createTmpDir, 'clone-ssh-fallback-no-keys', repositoryUrl);
     const homePath = await createHomeWithSshKeys(createTmpDir, []);
 
     const app = await launchElectronApp({ initUserDataPath, templateVars: { workspacePath }, dotEnv: gitWithoutCredentials(homePath) });
@@ -142,7 +149,8 @@ test.describe('Clone Git Repository SSH fallback', () => {
       await switchWorkspace(page, WORKSPACE_NAME);
 
       await test.step('Clone an HTTPS repository that needs a login', async () => {
-        await openCloneDialogFromImport(page, repositoryUrl);
+        await openCloneDialogFromGitRemoteRow(page, REPOSITORY_COLLECTION_NAME);
+        await expect(cloneGitRepository.modal()).toContainText(repositoryUrl);
         await cloneGitRepository.button('Clone').click();
       });
 

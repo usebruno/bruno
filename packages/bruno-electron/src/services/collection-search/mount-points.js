@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { runCommand, getPowerShellPath } = require('./run-command');
+const { runCommand, getPowerShellPath } = require('../../utils/run-command');
 
 const NETWORK_FILE_SYSTEMS = new Set([
   'nfs', 'nfs4', 'smbfs', 'smb3', 'cifs', 'afpfs', 'afp', 'webdav', 'davfs', 'davfs2',
@@ -41,7 +41,7 @@ const isVolumeMountPoint = (mountPoint, prefixes) =>
 const isWalkableMount = (mount) => mount.kind === 'local' || mount.kind === 'removable';
 
 const isSkippedMount = ({ path: mountPoint, fileSystem, options }, removablePrefixes) =>
-  NETWORK_FILE_SYSTEMS.has(fileSystem)
+  LINUX_NETWORK_FILE_SYSTEMS.has(fileSystem)
   || fileSystem.includes('fuse')
   || options.includes('nobrowse')
   || (mountPoint !== '/' && isUnderAny(mountPoint, removablePrefixes));

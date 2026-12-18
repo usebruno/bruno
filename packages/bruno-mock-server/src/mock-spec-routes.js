@@ -154,10 +154,6 @@ const buildMockResponseRecord = ({
   return {
     name,
     description: operation.description || '',
-    copiedFrom: {
-      exampleName: null,
-      requestPathname: 'openapi-spec'
-    },
     request: {
       url: routePath,
       method: method.toUpperCase(),

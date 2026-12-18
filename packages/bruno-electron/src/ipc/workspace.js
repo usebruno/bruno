@@ -13,7 +13,10 @@ const { defaultWorkspaceManager } = require('../store/default-workspace');
 const { globalEnvironmentsManager } = require('../store/workspace-environments');
 const { globalEnvironmentsStore } = require('../store/global-environments');
 const { resolveLastOpenedWorkspacePaths } = require('../utils/workspace-startup');
-const { forgetRecentCollections } = require('../app/recent-collections');
+const { removeRecentCollections } = require('../app/recent-collections');
+const { isWorkspaceZip } = require('../utils/workspace-detection');
+const { requestLogs } = require('../services/request-logs');
+const { notifyRequestLogsChanged } = require('./sqlite');
 
 const {
   createWorkspaceConfig,
@@ -55,6 +58,16 @@ const prepareWorkspaceConfigForClient = (workspaceConfig, workspacePath, isDefau
     };
   }
   return config;
+};
+
+// The stored requests can hold credentials, so they go with the workspace's folder.
+const forgetWorkspaceRequestLogs = async (mainWindow, workspaceUid) => {
+  try {
+    await requestLogs.removeWorkspace(workspaceUid);
+    notifyRequestLogsChanged(mainWindow);
+  } catch (error) {
+    console.error('[workspace] failed to remove the stored requests of a deleted workspace', error);
+  }
 };
 
 const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => {
@@ -310,26 +323,32 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
     }
   });
 
-  ipcMain.handle('renderer:delete-workspace', (event, workspacePath) => deleteWorkspaceFolder({
-    workspacePath,
-    openWorkspacePaths: lastOpenedWorkspaces.getAll(),
-    defaultWorkspacePath: defaultWorkspaceManager.getDefaultWorkspacePath(),
-    moveToTrash: (folderPath) => shell.trashItem(folderPath),
-    beforeDelete: async () => {
-      const collectionPaths = [...new Set([
-        ...getWorkspaceCollectionPathsInsideFolder(workspacePath),
-        ...require('../app/collection-watcher').getWatchedPaths().filter((watchPath) => isPathInsideFolder(workspacePath, watchPath))
-      ])];
-      for (const collectionPath of collectionPaths) {
-        await detachCollection(collectionPath);
+  ipcMain.handle('renderer:delete-workspace', async (event, workspacePath) => {
+    const result = await deleteWorkspaceFolder({
+      workspacePath,
+      openWorkspacePaths: lastOpenedWorkspaces.getAll(),
+      defaultWorkspacePath: defaultWorkspaceManager.getDefaultWorkspacePath(),
+      moveToTrash: (folderPath) => shell.trashItem(folderPath),
+      beforeDelete: async () => {
+        const collectionPaths = [...new Set([
+          ...getWorkspaceCollectionPathsInsideFolder(workspacePath),
+          ...require('../app/collection-watcher').getWatchedPaths().filter((watchPath) => isPathInsideFolder(workspacePath, watchPath))
+        ])];
+        for (const collectionPath of collectionPaths) {
+          await detachCollection(collectionPath);
+        }
+        if (workspaceWatcher) {
+          workspaceWatcher.removeWatcher(workspacePath);
+        }
+        terminalManager.killSessionsInside(workspacePath);
+        return collectionPaths;
       }
-      if (workspaceWatcher) {
-        workspaceWatcher.removeWatcher(workspacePath);
-      }
-      terminalManager.killSessionsInside(workspacePath);
-      return collectionPaths;
+    });
+    if (result.success) {
+      await forgetWorkspaceRequestLogs(mainWindow, getWorkspaceUid(workspacePath));
     }
-  }));
+    return result;
+  });
 
   ipcMain.handle('renderer:export-workspace', async (event, workspacePath, workspaceName) => {
     try {
@@ -390,6 +409,8 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
       throw error;
     }
   });
+
+  ipcMain.handle('renderer:is-bruno-workspace-zip', (event, zipFilePath) => isWorkspaceZip(zipFilePath));
 
   ipcMain.handle('renderer:import-workspace', async (event, zipFilePath, extractLocation) => {
     try {
@@ -616,7 +637,7 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
         if (fs.existsSync(collectionPath)) {
           await fsExtra.remove(collectionPath);
         }
-        forgetRecentCollections([collectionPath]);
+        removeRecentCollections([collectionPath]);
       }
 
       const correctWorkspaceUid = getWorkspaceUid(workspacePath);

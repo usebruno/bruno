@@ -1,0 +1,9 @@
+name: http1
+
+variables:
+  - name: mode
+    value: http1
+  - name: expectDual
+    value: '1.1'
+  - name: expectH2only
+    value: fail

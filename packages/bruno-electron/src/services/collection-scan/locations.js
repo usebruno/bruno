@@ -6,6 +6,8 @@ const FOLDER_CHECKED_KINDS = new Set([SEARCH_LOCATION_KINDS.DEFAULT_LOCATION, SE
 
 const isAbsolutePath = (value) => typeof value === 'string' && path.isAbsolute(value);
 
+const isUncPath = (folderPath, platform) => platform === 'win32' && folderPath.startsWith('\\\\');
+
 const buildScanLocations = async ({ preferences, documentsPath, defaultWorkspacePath, lastOpenedWorkspacePaths, homePath, systemRoot, isFolder }) => {
   const { searchFolders, searchWholeComputer } = preferences.openCollection;
   const candidates = [
@@ -36,5 +38,6 @@ const buildScanLocations = async ({ preferences, documentsPath, defaultWorkspace
 };
 
 module.exports = {
-  buildScanLocations
+  buildScanLocations,
+  isUncPath
 };

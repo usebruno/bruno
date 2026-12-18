@@ -1,7 +1,10 @@
 const path = require('node:path');
+const { isUncPath } = require('./locations');
 
 const SCANNER_ENTRY = path.join(__dirname, 'scanner-process.js');
 const STOPPED_UNEXPECTEDLY = 'The collection scan stopped unexpectedly.';
+
+const markNeverScanned = (location) => (isUncPath(location.path, process.platform) ? { ...location, status: 'idle' } : location);
 
 class CollectionScanner {
   #fork;
@@ -60,7 +63,7 @@ class CollectionScanner {
         homePath,
         knownFolders
       });
-      return { locations };
+      return { locations: locations.map(markNeverScanned) };
     } catch (error) {
       if (this.#running === scan) {
         this.#running = null;

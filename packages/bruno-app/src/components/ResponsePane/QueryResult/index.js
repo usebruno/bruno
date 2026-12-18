@@ -2,10 +2,10 @@ import { debounce } from 'lodash';
 import { useTheme } from 'providers/Theme/index';
 import React, { useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
 import { formatResponse, getContentType } from 'utils/common';
 import { getDefaultResponseFormat, detectContentTypeFromBase64 } from 'utils/response';
 import LargeResponseWarning from '../LargeResponseWarning';
+import HttpVersionError from './HttpVersionError';
 import QueryResultFilter from './QueryResultFilter';
 import QueryResultPreview from './QueryResultPreview';
 import StyledWrapper from './StyledWrapper';
@@ -126,7 +126,6 @@ const QueryResult = ({
 
   const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
   const isLargeResponse = responseSize > maxPreviewSizeMB * 1024 * 1024;
-  const isDownloadOnly = (!data && !dataBuffer) || responseSize > MAX_PREVIEW_SIZE_LIMIT_MB * 1024 * 1024;
 
   const detectedContentType = useMemo(() => {
     return detectContentTypeFromBase64(dataBuffer);
@@ -179,13 +178,16 @@ const QueryResult = ({
 
   const queryFilterEnabled = useMemo(() => codeMirrorMode.includes('json') && selectedFormat === 'json' && selectedTab === 'editor', [codeMirrorMode, selectedFormat, selectedTab]);
   const hasScriptError = item.preRequestScriptErrorMessage || item.postResponseScriptErrorMessage;
+  const httpVersionError = hasScriptError ? null : item.response?.httpVersionError;
 
   return (
     <StyledWrapper
       className="w-full h-full relative flex"
       queryFilterEnabled={queryFilterEnabled}
     >
-      {error ? (
+      {error && httpVersionError ? (
+        <HttpVersionError item={item} collection={collection} error={formatErrorMessage(error)} source={httpVersionError.source} />
+      ) : error ? (
         <div>
           {hasScriptError ? null : (
             <div className="error" style={{ whiteSpace: 'pre-line' }}>{formatErrorMessage(error)}</div>
@@ -203,7 +205,6 @@ const QueryResult = ({
           item={item}
           collectionUid={collection?.uid}
           responseSize={responseSize}
-          isDownloadOnly={isDownloadOnly}
           onRevealResponse={() => setShowLargeResponse(true)}
         />
       ) : (

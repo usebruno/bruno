@@ -1,0 +1,23 @@
+info:
+  name: Empty 200 body
+  type: http
+  seq: 21
+
+http:
+  method: GET
+  url: "{{dual}}/empty"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("content-length 0", function () { expect(res.getHeader("content-length")).to.equal("0"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
