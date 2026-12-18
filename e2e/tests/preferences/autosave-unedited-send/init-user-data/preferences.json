@@ -1,0 +1,16 @@
+{
+  "maximized": false,
+  "lastOpenedCollections": [
+    "{{collectionPath}}"
+  ],
+  "preferences": {
+    "onboarding": {
+      "hasLaunchedBefore": true,
+      "hasSeenWelcomeModal": true
+    },
+    "autoSave": {
+      "enabled": true,
+      "interval": 500
+    }
+  }
+}
