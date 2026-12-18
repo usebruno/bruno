@@ -215,7 +215,8 @@ ipcMain.handle('datastore:timeline_entries:list_timeline_entries', (_event, para
   renderer's paged hooks take the page length from their caller, which passes
   `REQUEST_LOGS_PAGE_LENGTH` from `utils/request-logs`; keep the two in step.
 - After storing, main calls `notifyIfStored(mainWindow, stored, { requestUid })`, which sends
-  `main:request-logs-changed` naming the request log that changed; a clear sends it with no payload.
+  `main:request-logs-changed` naming the request log that changed; a timeline or network clear sends
+  it with no payload. The runner clear sends nothing, because the runner pane empties its own rows.
   Live renderer reads re-run on it — a hook that shows one log or patches rows reads only the log
   the notification names, and re-reads in full when it names nothing.
 

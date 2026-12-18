@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useDispatch } from 'react-redux';
 import {
   IconFiles,
@@ -8,7 +8,6 @@ import {
   IconBrandGithub,
   IconBrandDiscord,
   IconHome,
-  IconDownload,
   IconFolder,
   IconCategory,
   IconBox,
@@ -22,7 +21,6 @@ import {
 } from '@tabler/icons';
 import Bruno from 'components/Bruno';
 import ToolHint from 'components/ToolHint';
-import Dropdown from 'components/Dropdown';
 import CreateTransientRequest from 'components/CreateTransientRequest';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import CreateGlobalEnvironment from 'components/WorkspaceHome/WorkspaceEnvironments/CreateEnvironment';
@@ -30,7 +28,7 @@ import CreateApiSpec from 'components/Sidebar/ApiSpecs/CreateApiSpec';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { getWorkspaceTab } from 'utils/tabs';
-import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { openCollectionModal, openCollectionModalOnLastPage } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import useCreateWorkspace from 'hooks/useCreateWorkspace';
 import useCreateCollectionInWorkspace from 'hooks/useCreateCollectionInWorkspace';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
@@ -99,7 +97,6 @@ const StartPage = ({ workspace }) => {
       : [])
   ];
 
-  const linkMenuRef = useRef();
   const startLinks = [
     scratchCollectionUid && {
       id: 'overview',
@@ -107,15 +104,7 @@ const StartPage = ({ workspace }) => {
       label: 'Workspace overview',
       onClick: () => dispatch(addTab(getWorkspaceTab(scratchCollectionUid, 'workspaceOverview')))
     },
-    {
-      id: 'open-or-import',
-      icon: IconFolder,
-      label: 'Open or Import collection',
-      menu: [
-        { id: 'open', icon: IconFolder, label: 'Open collection folder', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)) },
-        { id: 'import', icon: IconDownload, label: 'Import collection', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT)) }
-      ]
-    },
+    { id: 'open-or-import', icon: IconFolder, label: 'Open or Import collection', onClick: () => dispatch(openCollectionModalOnLastPage()) },
     { id: 'clone', icon: IconGitBranch, label: 'Clone a collection from Git', onClick: () => dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT)) }
   ].filter(Boolean);
 
@@ -164,36 +153,12 @@ const StartPage = ({ workspace }) => {
           <div className="flex flex-wrap justify-center gap-x-20 gap-y-8 text-left">
             <div>
               <div className="section-title mb-2.5">Start</div>
-              {startLinks.map(({ id, icon: Icon, label, onClick, menu }) => {
-                const link = (
-                  <button type="button" className="link flex items-center gap-2 py-[0.3125rem]" key={id} data-testid={`start-page-${id}`} onClick={onClick}>
-                    <Icon size={16} strokeWidth={1.5} />
-                    {label}
-                  </button>
-                );
-                if (!menu) return link;
-
-                return (
-                  <Dropdown key={id} icon={link} placement="bottom-start" onCreate={(ref) => (linkMenuRef.current = ref)}>
-                    {menu.map((item) => (
-                      <div
-                        key={item.id}
-                        className="dropdown-item"
-                        data-testid={`start-page-${item.id}`}
-                        onClick={() => {
-                          linkMenuRef.current?.hide();
-                          item.onClick();
-                        }}
-                      >
-                        <div className="dropdown-icon">
-                          <item.icon size={16} strokeWidth={1.5} />
-                        </div>
-                        <span className="dropdown-label">{item.label}</span>
-                      </div>
-                    ))}
-                  </Dropdown>
-                );
-              })}
+              {startLinks.map(({ id, icon: Icon, label, onClick }) => (
+                <button type="button" className="link flex items-center gap-2 py-[0.3125rem]" key={id} data-testid={`start-page-${id}`} onClick={onClick}>
+                  <Icon size={16} strokeWidth={1.5} />
+                  {label}
+                </button>
+              ))}
             </div>
             <div>
               <div className="section-title mb-2.5">Help</div>

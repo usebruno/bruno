@@ -51,6 +51,10 @@ class TimelineEntries extends Entries {
     return getStatements().execute('list_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid, limit, offset });
   }
 
+  get({ collectionUid, itemUid, requestUid }) {
+    return getStatements().execute('get_timeline_entry', { collection_uid: collectionUid, item_uid: itemUid, request_uid: requestUid });
+  }
+
   clear(collectionUid, itemUid) {
     return this.clearWith(() => deleteEntries('delete_item_timeline_entries', { collection_uid: collectionUid, item_uid: itemUid }));
   }
@@ -61,8 +65,12 @@ class NetworkEntries extends Entries {
     super(remove, { insert: 'insert_network_entry', deleteForWorkspace: 'delete_workspace_network_entries', deleteAll: 'delete_all_network_entries' });
   }
 
-  list({ limit, offset }) {
-    return getStatements().execute('list_network_entries', { limit, offset });
+  list({ methods, limit, offset }) {
+    return getStatements().execute('list_network_entries', { methods: JSON.stringify(methods), limit, offset });
+  }
+
+  get({ methods, requestUid }) {
+    return getStatements().execute('get_network_entry', { methods: JSON.stringify(methods), request_uid: requestUid });
   }
 
   clear() {

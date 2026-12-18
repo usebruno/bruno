@@ -72,8 +72,8 @@ export const up = (): string => {
       updated_at INTEGER NOT NULL
     );
 
-    CREATE INDEX history_entries_workspace_idx
-      ON history_entries (workspace_uid, created_at);
+    CREATE INDEX history_entries_collection_idx
+      ON history_entries (workspace_uid, collection_uid, created_at);
 
     CREATE TABLE runner_entries (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
