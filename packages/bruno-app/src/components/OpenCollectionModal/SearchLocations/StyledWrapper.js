@@ -34,11 +34,6 @@ const StyledWrapper = styled.div`
     border: 0.0625rem solid ${(props) => props.theme.border.border1};
     border-radius: ${(props) => props.theme.border.radius.md};
     cursor: pointer;
-
-    input:focus-visible + label {
-      outline: 0.125rem solid ${(props) => props.theme.textLink};
-      outline-offset: 0.125rem;
-    }
   }
 
   .locations-switch-text {
@@ -78,7 +73,7 @@ const StyledWrapper = styled.div`
     border: 0;
     background: none;
     color: ${(props) => props.theme.colors.text.muted};
-    cursor: help;
+    cursor: default;
   }
 
   .locations-section-hint {

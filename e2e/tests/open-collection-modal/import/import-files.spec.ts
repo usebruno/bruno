@@ -5,7 +5,6 @@ import { buildCommonLocators, closeAllCollections, dismissModalIfOpen } from '..
 import {
   buildOpenCollectionModalLocators,
   closeOpenCollectionModal,
-  pressOpenCollectionShortcut,
   showOpenCollectionModal
 } from '../../../pages/open-collection-modal/shell';
 import {
@@ -15,8 +14,6 @@ import {
   selectImportFilesWithFileChooser
 } from '../../../pages/open-collection-modal/import-page';
 import { importFixturePath, writeZip } from './helpers';
-
-const importShortcut = process.platform === 'darwin' ? '⌘ O' : 'Ctrl+O';
 
 const PING_REQUEST = `meta {
   name: ping
@@ -38,13 +35,11 @@ test.describe('Open collection modal: importing files', () => {
     await closeAllCollections(page);
   });
 
-  test('the import shortcut shows an empty Import page', async ({ pageWithUserData: page }) => {
+  test('Import starts empty, with no shortcut next to select files', async ({ pageWithUserData: page }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
     const importPage = buildImportPageLocators(page);
 
-    await test.step('Press the import shortcut', async () => {
-      await pressOpenCollectionShortcut(page, 'import');
-    });
+    await showOpenCollectionModal(page, 'import');
 
     await test.step('Verify the Import page waits for a URL, text or files', async () => {
       await expect(openCollectionModal.pageTitle()).toHaveText('Import');
@@ -55,7 +50,7 @@ test.describe('Open collection modal: importing files', () => {
       await expect(importPage.dropZone()).toContainText('Drop anywhere to import');
       await expect(importPage.dropZone()).toContainText('Postman · Insomnia · OpenAPI · WSDL · OpenCollection · Bruno');
       await expect(importPage.selectFilesLink()).toBeVisible();
-      await expect(importPage.shortcut()).toHaveText(importShortcut);
+      await expect(importPage.shortcut()).toHaveCount(0);
     });
 
     await test.step('Verify the link to the import docs', async () => {
