@@ -307,6 +307,15 @@ describe('IPC collection handlers', () => {
       expect(fs.existsSync(path.join(collectionLocation, 'Orders API', 'Invoices'))).toBe(true);
     });
 
+    it('writes the items of a collection sent as UTF-8 JSON bytes', async () => {
+      const items = [{ uid: 'f1', name: 'Factures — 2024', type: 'folder', items: [] }];
+      const bytes = new TextEncoder().encode(JSON.stringify(items));
+
+      await importCollectionHandler({}, { uid: 'orders', name: 'Orders API', environments: [], itemsJson: bytes }, collectionLocation, { format: 'bru' });
+
+      expect(fs.existsSync(path.join(collectionLocation, 'Orders API', 'Factures — 2024'))).toBe(true);
+    });
+
     it('reports a collection whose items cannot be read and imports the rest', async () => {
       const result = await importCollectionHandler({}, [
         { uid: 'broken', name: 'Broken API', environments: [], itemsJson: '{' },
