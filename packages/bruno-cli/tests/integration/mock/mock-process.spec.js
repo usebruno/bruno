@@ -1,5 +1,6 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
@@ -36,9 +37,20 @@ describe('bru mock status and bru mock stop', () => {
       name: mockName,
       host: '127.0.0.1',
       startedAt: new Date().toISOString(),
+      runId: 'leftover-run',
       ...fields
     }));
   };
+  const spawnUnrelatedProcess = () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+    const exited = new Promise((resolve) => child.on('close', resolve));
+    return { child, exited };
+  };
+  const listenWithHttp = (port) => new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => res.end('other program'));
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => resolve(server));
+  });
 
   beforeEach(() => {
     workspaceDir = copyFixtureToTmpDir(FIXTURE_DIR, 'mock-process');
@@ -218,7 +230,9 @@ describe('bru mock status and bru mock stop', () => {
     const port = await getFreePort();
     const stubborn = spawn(process.execPath, ['-e', `
       process.on('SIGTERM', () => {});
-      require('net').createServer().listen(${port}, '127.0.0.1', () => console.log('listening'));
+      require('http')
+        .createServer((req, res) => res.writeHead(204, { 'x-bruno-mock-run-id': 'stubborn-run' }).end())
+        .listen(${port}, '127.0.0.1', () => console.log('listening'));
     `], { stdio: ['ignore', 'pipe', 'ignore'] });
     const exited = new Promise((resolve) => stubborn.on('close', resolve));
     let output = '';
@@ -226,7 +240,7 @@ describe('bru mock status and bru mock stop', () => {
 
     try {
       await waitFor(() => output.includes('listening'));
-      writeRunRecord('orders-api', { pid: stubborn.pid, port, startedBy: 'cli' });
+      writeRunRecord('orders-api', { pid: stubborn.pid, port, startedBy: 'cli', runId: 'stubborn-run' });
 
       const stopped = await cliJson(['mock', 'stop', 'orders-api', '--timeout', '1']);
       expect(stopped.code).toBe(0);
@@ -236,6 +250,59 @@ describe('bru mock status and bru mock stop', () => {
     } finally {
       stubborn.kill('SIGKILL');
       await exited;
+    }
+  }, TEST_TIMEOUT);
+
+  it('starts a mock whose leftover record names a process id now used by another program', async () => {
+    const port = await getFreePort();
+    const unrelated = spawnUnrelatedProcess();
+    writeRunRecord('orders-api', { pid: unrelated.child.pid, port, startedBy: 'cli' });
+
+    try {
+      const mock = await start(['orders-api', '--port', String(port)]);
+      expect((await cliJson(['mock', 'status'])).body).toEqual([expect.objectContaining({ name: 'orders-api', pid: mock.child.pid, port })]);
+      expect(unrelated.child.exitCode).toBeNull();
+    } finally {
+      unrelated.child.kill('SIGKILL');
+      await unrelated.exited;
+    }
+  }, TEST_TIMEOUT);
+
+  it('does not signal the process a leftover record names when another program answers on its port', async () => {
+    const port = await getFreePort();
+    const otherProgram = await listenWithHttp(port);
+    const unrelated = spawnUnrelatedProcess();
+    writeRunRecord('orders-api', { pid: unrelated.child.pid, port, startedBy: 'cli' });
+
+    try {
+      expect((await cliJson(['mock', 'stop', 'orders-api'])).body).toEqual({ name: 'orders-api', wasRunning: false });
+      expect((await cliJson(['mock', 'stop', '--all'])).body).toEqual([]);
+      expect((await cliJson(['mock', 'status'])).body).toEqual([]);
+      expect(fs.readdirSync(runStateDir())).toHaveLength(0);
+      expect(unrelated.child.exitCode).toBeNull();
+    } finally {
+      unrelated.child.kill('SIGKILL');
+      await unrelated.exited;
+      await releasePort(otherProgram);
+    }
+  }, TEST_TIMEOUT);
+
+  it('refuses to stop a recorded process that does not confirm it is the mock server', async () => {
+    const port = await getFreePort();
+    const silentListener = await holdPort(port);
+    const unrelated = spawnUnrelatedProcess();
+    writeRunRecord('orders-api', { pid: unrelated.child.pid, port, startedBy: 'cli' });
+
+    try {
+      const stopped = await cliJson(['mock', 'stop', 'orders-api', '--timeout', '1']);
+      expect(stopped.code).toBe(255);
+      expect(stopped.body).toEqual(expect.objectContaining({ name: 'orders-api', stopped: false, failed: true, pid: unrelated.child.pid }));
+      expect(stopped.body.reason).toContain('could not be confirmed as this mock server');
+      expect(unrelated.child.exitCode).toBeNull();
+    } finally {
+      unrelated.child.kill('SIGKILL');
+      await unrelated.exited;
+      await releasePort(silentListener);
     }
   }, TEST_TIMEOUT);
 

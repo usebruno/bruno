@@ -35,6 +35,8 @@ const probePort = (host, port) => new Promise((resolve) => {
 
 module.exports = {
   PORT_PROBE,
+  PROBE_TIMEOUT_MS,
+  getProbeHost,
   isValidPort,
   probePort
 };

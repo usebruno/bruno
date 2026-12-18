@@ -1,7 +1,15 @@
 const fs = require('fs');
 const path = require('path');
 const { setTimeout: sleep } = require('node:timers/promises');
-const { getRunState, isProcessAlive, listRunStates, removeRunState, toCanonicalPath } = require('@usebruno/mock-server');
+const {
+  RUN_IDENTITY,
+  confirmRunIdentity,
+  getRunState,
+  isProcessAlive,
+  listRunStates,
+  removeRunState,
+  toCanonicalPath
+} = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../../constants');
 const chalk = require('chalk');
 const {
@@ -78,6 +86,20 @@ const stopRunState = async (state, timeoutMs) => {
   }
 
   try {
+    const identity = await confirmRunIdentity(state);
+    if (identity === RUN_IDENTITY.REFUTED) {
+      removeRunState(state.mockFile, state.pid);
+      return { name: state.name, wasRunning: false };
+    }
+    if (identity !== RUN_IDENTITY.CONFIRMED) {
+      return {
+        ...result,
+        stopped: false,
+        failed: true,
+        reason: `not answering on port ${state.port}, so pid ${state.pid} could not be confirmed as this mock server and was left running`
+      };
+    }
+
     sendSignal(state.pid, 'SIGTERM');
     let forced = false;
     if (!(await waitForExit(state.pid, timeoutMs))) {

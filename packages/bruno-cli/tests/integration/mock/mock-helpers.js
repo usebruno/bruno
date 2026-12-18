@@ -22,7 +22,10 @@ const getFreePort = () => new Promise((resolve, reject) => {
 });
 
 const holdPort = (port) => new Promise((resolve, reject) => {
-  const server = net.createServer();
+  const server = net.createServer((socket) => {
+    socket.on('error', () => {});
+    socket.resume();
+  });
   server.once('error', (error) => (error.code === 'EADDRINUSE' ? resolve(null) : reject(error)));
   server.listen(port, '127.0.0.1', () => resolve(server));
 });

@@ -1,10 +1,20 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const http = require('http');
 const crypto = require('crypto');
-const { PORT_PROBE, isValidPort, probePort } = require('./port-probe');
+const { PROBE_TIMEOUT_MS, getProbeHost, isValidPort } = require('./port-probe');
 
 const MAX_CLAIM_ATTEMPTS = 3;
+const CONFIRM_TIMEOUT_MS = 2000;
+const RUN_PROBE_HEADER = 'x-bruno-mock-run-probe';
+const RUN_ID_HEADER = 'x-bruno-mock-run-id';
+
+const RUN_IDENTITY = {
+  CONFIRMED: 'confirmed',
+  REFUTED: 'refuted',
+  UNKNOWN: 'unknown'
+};
 
 const getHomeDir = () => (process.platform === 'linux' && process.env.SNAP_REAL_HOME) || os.homedir();
 
@@ -76,13 +86,50 @@ const isValidRunState = (state) => (
   && typeof state.mockFileKey === 'string'
   && typeof state.startedBy === 'string'
   && typeof state.startedAt === 'string'
+  && typeof state.runId === 'string'
+  && state.runId.length > 0
   && (state.workspaceKey === null || typeof state.workspaceKey === 'string')
 );
+
+const isRefutingProbeError = (error) => error.code === 'ECONNREFUSED' || String(error.code).startsWith('HPE_');
+
+const probeRunIdentity = (state, timeoutMs = PROBE_TIMEOUT_MS) => new Promise((resolve) => {
+  const request = http.request({
+    host: getProbeHost(state.host),
+    port: state.port,
+    method: 'GET',
+    path: '/',
+    agent: false,
+    headers: { [RUN_PROBE_HEADER]: '1' }
+  });
+  let settled = false;
+  let timer = null;
+  const finish = (result) => {
+    if (settled) {
+      return;
+    }
+    settled = true;
+    clearTimeout(timer);
+    request.destroy();
+    resolve(result);
+  };
+  timer = setTimeout(() => finish(RUN_IDENTITY.UNKNOWN), timeoutMs);
+
+  request.on('response', (response) => {
+    finish(response.headers[RUN_ID_HEADER] === state.runId ? RUN_IDENTITY.CONFIRMED : RUN_IDENTITY.REFUTED);
+  });
+  request.on('error', (error) => finish(isRefutingProbeError(error) ? RUN_IDENTITY.REFUTED : RUN_IDENTITY.UNKNOWN));
+  request.end();
+});
 
 const isRunStateLive = async (state) => (
   isValidRunState(state)
   && isProcessAlive(state.pid)
-  && (await probePort(state.host, state.port)) !== PORT_PROBE.CLOSED
+  && (await probeRunIdentity(state)) !== RUN_IDENTITY.REFUTED
+);
+
+const confirmRunIdentity = async (state) => (
+  isProcessAlive(state.pid) ? probeRunIdentity(state, CONFIRM_TIMEOUT_MS) : RUN_IDENTITY.REFUTED
 );
 
 const removeRunState = (mockFile, pid = process.pid) => {
@@ -173,7 +220,11 @@ const listRunStates = async () => {
 };
 
 module.exports = {
+  RUN_ID_HEADER,
+  RUN_IDENTITY,
+  RUN_PROBE_HEADER,
   claimRunState,
+  confirmRunIdentity,
   describeRunLocation,
   getRunState,
   isProcessAlive,

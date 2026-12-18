@@ -9,7 +9,14 @@ const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
 const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
 const { PORT_PROBE, isValidPort, probePort } = require('./port-probe');
-const { claimRunState, describeRunLocation, listRunStates, removeRunState } = require('./mock-run-state');
+const {
+  RUN_ID_HEADER,
+  RUN_PROBE_HEADER,
+  claimRunState,
+  describeRunLocation,
+  listRunStates,
+  removeRunState
+} = require('./mock-run-state');
 
 const MAX_LOG_ENTRIES = 500;
 const LOG_FLUSH_MS = 300;
@@ -547,6 +554,14 @@ const recordBodyByteLength = (req, _res, buffer) => {
   req.bodyByteLength = buffer.length;
 };
 
+const answerRunProbe = (runId) => (req, res, next) => {
+  if (req.headers[RUN_PROBE_HEADER] === undefined) {
+    next();
+    return;
+  }
+  res.set(RUN_ID_HEADER, runId).status(204).end();
+};
+
 const applyMockMiddleware = (app) => {
   app.use(cors((req, callback) => callback(null, {
     origin: '*',
@@ -696,7 +711,9 @@ const start = async ({
   let resolvedPort = Number(port) || DEFAULT_MOCK_SERVER_PORT;
   resolvedPort = await assertIsolatedPortAvailable(resolvedPort, mockServerUid, host);
 
+  const runId = uuidv4();
   const app = express();
+  app.use(answerRunProbe(runId));
   applyMockMiddleware(app);
   app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
 
@@ -714,7 +731,8 @@ const start = async ({
       pid: process.pid,
       port: resolvedPort,
       host,
-      startedBy
+      startedBy,
+      runId
     });
     if (holder) {
       await closeHttpServer(httpServer);
