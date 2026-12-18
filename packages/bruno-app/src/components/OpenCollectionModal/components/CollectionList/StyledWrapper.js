@@ -1,5 +1,4 @@
 import styled from 'styled-components';
-import iconInputStyles from 'components/IconInputStyles';
 
 const StyledWrapper = styled.div`
   flex: 1;
@@ -24,19 +23,8 @@ const StyledWrapper = styled.div`
   }
 
   .collection-list-search {
-    ${iconInputStyles}
     flex: 1;
     min-width: 0;
-
-    > svg {
-      top: 0.5rem;
-    }
-
-    input {
-      height: 1.875rem;
-      padding-left: 1.75rem;
-      font-size: ${(props) => props.theme.font.size.sm};
-    }
   }
 
   .collection-list-search-clear {

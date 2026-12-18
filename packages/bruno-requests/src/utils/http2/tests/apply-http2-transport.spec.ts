@@ -5,8 +5,13 @@ jest.mock('../negotiate-http-version', () => ({
   negotiateHttpVersion: jest.fn(),
   canUseHttp2: jest.fn((mode: string) => mode === 'http2' || mode === 'auto')
 }));
+jest.mock('../http1-required', () => ({
+  isHttp1Required: jest.fn(() => false)
+}));
 jest.mock('../session-pool', () => ({
-  hasLiveSession: jest.fn(() => false)
+  hasLiveSession: jest.fn(() => false),
+  getSessionKey: jest.fn((p: any) => `key|${p.origin}|${p.proxyUri}`),
+  sessionToken: (key: string) => jest.requireActual('../session-pool').sessionToken(key)
 }));
 jest.mock('../proxy-tunnel', () => ({
   proxyKeyFor: jest.fn(() => null),
@@ -17,6 +22,7 @@ jest.mock('../proxy-tunnel', () => ({
 import { applyHttp2Transport, applyBasicAuthHeader } from '../apply-http2-transport';
 import { createHttp2Transport } from '../create-http2-transport';
 import { negotiateHttpVersion } from '../negotiate-http-version';
+import { isHttp1Required } from '../http1-required';
 import { hasLiveSession } from '../session-pool';
 import { proxyKeyFor, connectThroughProxy } from '../proxy-tunnel';
 
@@ -25,6 +31,7 @@ const mockNegotiate = negotiateHttpVersion as jest.Mock;
 const mockHasLive = hasLiveSession as jest.Mock;
 const mockProxyKey = proxyKeyFor as jest.Mock;
 const mockTunnel = connectThroughProxy as jest.Mock;
+const mockHttp1Required = isHttp1Required as jest.Mock;
 
 const makeConfig = (over: Record<string, any> = {}): any => ({
   url: 'https://example.com/path',
@@ -38,6 +45,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockHasLive.mockReturnValue(false);
   mockProxyKey.mockReturnValue(null);
+  mockHttp1Required.mockReturnValue(false);
 });
 
 describe('applyHttp2Transport (shared)', () => {
@@ -241,5 +249,160 @@ describe('applyBasicAuthHeader (URL-derived auth marking)', () => {
     const config: any = { url: 'https://api.test/x', headers: {} };
     expect(applyBasicAuthHeader(config)).toBe(false);
     expect(config.__urlDerivedAuth).toBeUndefined();
+  });
+});
+
+describe('servers that require HTTP/1.1 (BRU-5215)', () => {
+  it('tags an HTTP/2 request with its mode and server key, for the retry interceptor', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 2 });
+    const config = makeConfig();
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(config.__brunoHttp2).toEqual({ mode: 'auto', serverToken: expect.stringMatching(/^[0-9a-f]{16}$/) });
+  });
+
+  it('does not tag an HTTP/1.1 request, and clears a stale tag', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 1 });
+    const config = makeConfig({ __brunoHttp2: { mode: 'auto', serverToken: 'old' } });
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(config.__brunoHttp2).toBeUndefined();
+  });
+
+  it('a retry marked HTTP/1.1-required skips HTTP/2 and logs why', async () => {
+    const timeline: any[] = [];
+    const config = makeConfig({ __brunoHttp1Required: true });
+    await applyHttp2Transport({ config, mode: 'auto' as any, timeline });
+    expect(mockNegotiate).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(config.transport).toBeUndefined();
+    expect(timeline.map((t) => t.message)).toContain('HTTP/1.1 selected: retrying because the server refused HTTP/2 with HTTP_1_1_REQUIRED');
+    // the flag applies to this attempt only, so a redirect to another server negotiates normally
+    expect(config.__brunoHttp1Required).toBeUndefined();
+  });
+
+  it('Auto: a remembered server uses HTTP/1.1, also through a proxy (no tunnel probe)', async () => {
+    mockProxyKey.mockReturnValue('http://proxy:3128');
+    mockHttp1Required.mockReturnValue(true);
+    const config = makeConfig();
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(mockHttp1Required).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{16}$/));
+    expect(mockTunnel).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('proxy credentials never reach the request config (readable from scripts)', () => {
+  it('stores only an opaque server token, even when the proxy URI has a password', async () => {
+    mockProxyKey.mockReturnValue('http://bruno:s3cret-pass@proxy:3128');
+    mockTunnel.mockResolvedValue({ alpn: 'h2', protocol: 'TLSv1.3', socket: { destroy: jest.fn() } });
+    const config = makeConfig();
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(config.__brunoHttp2.serverToken).toMatch(/^[0-9a-f]{16}$/);
+    const { transport, httpsAgent, ...rest } = config;
+    expect(JSON.stringify(rest)).not.toContain('s3cret-pass');
+  });
+
+  it('different proxies give different tokens', async () => {
+    mockTunnel.mockResolvedValue({ alpn: 'h2', protocol: 'TLSv1.3', socket: { destroy: jest.fn() } });
+    mockProxyKey.mockReturnValue('http://a@proxy:3128');
+    const a = makeConfig();
+    await applyHttp2Transport({ config: a, mode: 'auto' as any });
+    mockProxyKey.mockReturnValue('http://b@proxy:3128');
+    const b = makeConfig();
+    await applyHttp2Transport({ config: b, mode: 'auto' as any });
+    expect(a.__brunoHttp2.serverToken).not.toBe(b.__brunoHttp2.serverToken);
+  });
+});
+
+describe('Auto version check counts against the request timeout (BRU-5217)', () => {
+  it('gives the check the request timeout, capped at 10 s, and 10 s with no timeout', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 2 });
+    await applyHttp2Transport({ config: makeConfig({ timeout: 2000 }), mode: 'auto' as any });
+    expect(mockNegotiate).toHaveBeenLastCalledWith(expect.objectContaining({ timeoutMs: 2000 }));
+    await applyHttp2Transport({ config: makeConfig({ timeout: 60000 }), mode: 'auto' as any });
+    expect(mockNegotiate).toHaveBeenLastCalledWith(expect.objectContaining({ timeoutMs: 10000 }));
+    await applyHttp2Transport({ config: makeConfig({ timeout: 0 }), mode: 'auto' as any });
+    expect(mockNegotiate).toHaveBeenLastCalledWith(expect.objectContaining({ timeoutMs: 10000 }));
+  });
+
+  it('fails with the request timeout error when the check times out, instead of trying HTTP/1.1', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 1, reason: 'ALPN probe failed (timed out)', timedOut: true });
+    const config = makeConfig({ timeout: 2000 });
+    await expect(applyHttp2Transport({ config, mode: 'auto' as any }))
+      .rejects.toMatchObject({ code: 'ECONNABORTED', message: 'timeout of 2000ms exceeded' });
+  });
+
+  it('with no request timeout, a timed-out check still falls back to HTTP/1.1', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 1, timedOut: true });
+    const config = makeConfig({ timeout: 0 });
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('a check that failed quickly (e.g. refused) falls back to HTTP/1.1 as before', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 1, timedOut: false });
+    const config = makeConfig({ timeout: 2000 });
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(config.timeout).toBeGreaterThan(1900);
+  });
+
+  it('leaves the request only what is left of its timeout', async () => {
+    jest.useFakeTimers({ now: 0 });
+    mockNegotiate.mockImplementation(async () => {
+      jest.setSystemTime(1500); // the check took 1.5 s
+      return { httpVersion: 2 };
+    });
+    const config = makeConfig({ timeout: 2000 });
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(config.timeout).toBe(500);
+    jest.useRealTimers();
+  });
+
+  it('fails with the configured timeout when the check used up the whole budget (no 1 ms request)', async () => {
+    jest.useFakeTimers({ now: 0 });
+    mockNegotiate.mockImplementation(async () => {
+      jest.setSystemTime(2000);
+      return { httpVersion: 2 };
+    });
+    const config = makeConfig({ timeout: 2000 });
+    await expect(applyHttp2Transport({ config, mode: 'auto' as any }))
+      .rejects.toMatchObject({ code: 'ECONNABORTED', message: 'timeout of 2000ms exceeded' });
+    jest.useRealTimers();
+  });
+
+  it('closes the proxy tunnel when the request times out', async () => {
+    jest.useFakeTimers({ now: 0 });
+    mockProxyKey.mockReturnValue('http://proxy:8080');
+    const tunnelSocket = { destroy: jest.fn() };
+    mockTunnel.mockImplementation(async () => {
+      jest.setSystemTime(2000);
+      return { alpn: 'h2', socket: tunnelSocket };
+    });
+    const config = makeConfig({ timeout: 2000, httpsAgent: { options: {}, proxy: { href: 'http://proxy:8080' }, connect: jest.fn() } });
+    await expect(applyHttp2Transport({ config, mode: 'auto' as any }))
+      .rejects.toMatchObject({ code: 'ECONNABORTED', message: 'timeout of 2000ms exceeded' });
+    expect(tunnelSocket.destroy).toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  it('a retry or redirect hop starts again from the full timeout', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 1 });
+    const config = makeConfig({ timeout: 300, __brunoRequestTimeout: 2000 });
+    await applyHttp2Transport({ config, mode: 'http1' as any });
+    expect(config.timeout).toBe(2000);
+  });
+});
+
+describe('HTTP/1.1 retry flag is used once', () => {
+  it('a redirect hop that copied the config negotiates HTTP/2 for its own server', async () => {
+    mockNegotiate.mockResolvedValue({ httpVersion: 2 });
+    const config = makeConfig({ __brunoHttp1Required: true });
+    await applyHttp2Transport({ config, mode: 'auto' as any });
+    expect(mockNegotiate).not.toHaveBeenCalled();
+
+    const redirectHop = { ...config, url: 'https://other.example.com/' };
+    await applyHttp2Transport({ config: redirectHop, mode: 'auto' as any });
+    expect(mockNegotiate).toHaveBeenCalled();
+    expect(mockCreate).toHaveBeenCalled();
   });
 });

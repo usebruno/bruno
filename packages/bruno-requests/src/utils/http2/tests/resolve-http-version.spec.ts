@@ -1,4 +1,4 @@
-import { resolveHttpVersion } from '../resolve-http-version';
+import { resolveHttpVersion, resolveRequestHttpVersion } from '../resolve-http-version';
 
 describe('resolveHttpVersion (collection > app precedence)', () => {
   it('uses the collection value when it is a concrete mode', () => {
@@ -22,5 +22,20 @@ describe('resolveHttpVersion (collection > app precedence)', () => {
   it('ignores unknown values', () => {
     expect(resolveHttpVersion('http3', 'http2')).toBe('http2');
     expect(resolveHttpVersion('h2', 'bogus')).toBe('http1');
+  });
+});
+
+describe('resolveRequestHttpVersion (app and CLI)', () => {
+  it('NTLM always uses HTTP/1.1, whatever the override, collection or app setting', () => {
+    expect(resolveRequestHttpVersion({ usesNtlm: true, collectionHttpVersion: 'http2', fallback: 'auto' })).toBe('http1');
+    expect(resolveRequestHttpVersion({ usesNtlm: true, fallback: 'http2' })).toBe('http1');
+    expect(resolveRequestHttpVersion({ usesNtlm: true, override: 'http2' })).toBe('http1');
+  });
+
+  it('without NTLM: override, then collection, then fallback', () => {
+    expect(resolveRequestHttpVersion({ collectionHttpVersion: 'http2', fallback: 'auto' })).toBe('http2');
+    expect(resolveRequestHttpVersion({ fallback: 'http2' })).toBe('http2');
+    expect(resolveRequestHttpVersion({ override: 'auto', collectionHttpVersion: 'http1', fallback: 'http1' })).toBe('auto');
+    expect(resolveRequestHttpVersion({})).toBe('http1');
   });
 });
