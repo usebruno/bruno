@@ -1,0 +1,48 @@
+openapi: 3.0.3
+info:
+  title: Mixed auth
+  version: 1.0.0
+servers:
+  - url: https://api.example.com
+security:
+  - BearerAuth: []
+tags:
+  - name: Orders
+  - name: Admin
+  - name: Public
+paths:
+  /items:
+    get:
+      tags: [items]
+      summary: List items
+      operationId: listitems
+      responses:
+        "200":
+          description: OK
+  /admin:
+    get:
+      tags: [Admin]
+      summary: Admin status
+      operationId: adminStatus
+      security:
+        - BasicAuth: []
+      responses:
+        "200":
+          description: OK
+  /health:
+    get:
+      tags: [Public]
+      summary: Public health
+      operationId: publicHealth
+      security: []
+      responses:
+        "200":
+          description: OK
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+    BasicAuth:
+      type: http
+      scheme: basic
