@@ -3,7 +3,7 @@ import { IconChevronDown, IconChevronUp } from '@tabler/icons';
 import ScopePill from '../ScopePill';
 import StyledWrapper from './StyledWrapper';
 
-const ScopeSection = ({ icon: Icon, sectionKey, title, pill, count, isDanger, expanded, onToggle, onTitleClick, testId, children }) => {
+const ScopeSection = ({ icon: Icon, sectionKey, title, pill, count, isDanger, expanded, onToggle, onTitleClick, action, testId, children }) => {
   const handleTitleClick = (event) => {
     event.stopPropagation();
     onTitleClick();
@@ -37,6 +37,7 @@ const ScopeSection = ({ icon: Icon, sectionKey, title, pill, count, isDanger, ex
         )}
         <span className="section-count" data-testid="variables-section-count">{count}</span>
         {pill && <ScopePill label={pill.label} color={pill.color} />}
+        {action && <span className="section-action" onClick={(event) => event.stopPropagation()}>{action}</span>}
         <button
           type="button"
           className="section-chevron"
