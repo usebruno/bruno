@@ -40,6 +40,7 @@ export const buildWebsocketCommonLocators = (page: Page) => ({
    */
   streamMessage: {
     row: (pattern: RegExp | string) => streamMessageRow(page, pattern),
+    content: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('ws-message-content'),
     formatButton: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('format-response-tab'),
     editor: (pattern: RegExp | string) => streamMessageRow(page, pattern).locator('.CodeMirror'),
     editorLines: (pattern: RegExp | string) => streamMessageRow(page, pattern).locator('.CodeMirror-line'),
@@ -127,7 +128,7 @@ export const renameWsMessage = async (page: Page, index: number, name: string) =
 export const expandStreamMessage = async (page: Page, pattern: RegExp | string) => {
   await test.step(`Expand stream message matching ${pattern}`, async () => {
     const { websocket } = buildLocators(page);
-    await websocket.streamMessage.row(pattern).getByTestId('ws-message-content').click();
+    await websocket.streamMessage.content(pattern).click();
     await websocket.streamMessage.editor(pattern).waitFor({ state: 'visible' });
   });
 };

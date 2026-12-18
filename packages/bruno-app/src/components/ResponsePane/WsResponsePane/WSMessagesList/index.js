@@ -7,9 +7,8 @@ import { useTheme } from 'providers/Theme';
 import { useSelector } from 'react-redux';
 import { Virtuoso } from 'react-virtuoso';
 import { formatResponse } from 'utils/common';
-import { detectContentTypeFromBase64 } from 'utils/response';
+import { detectContentTypeFromBase64, PREVIEW_FORMAT_OPTIONS, getPreviewMode } from 'utils/response';
 import { isJSON } from 'utils/codemirror/lang-detect';
-import { PREVIEW_FORMAT_OPTIONS, getPreviewMode } from 'components/ResponsePane/QueryResult';
 import QueryResultPreview from 'components/ResponsePane/QueryResult/QueryResultPreview';
 import QueryResultTypeSelector from 'components/ResponsePane/QueryResult/QueryResultTypeSelector';
 import ResponseCopy from 'components/ResponsePane/ResponseCopy';
@@ -158,6 +157,16 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
   );
 });
 
+const toggleSetItem = (set, key) => {
+  const next = new Set(set);
+  if (next.has(key)) {
+    next.delete(key);
+  } else {
+    next.add(key);
+  }
+  return next;
+};
+
 const WSMessagesList = ({ messages = [], item, collection }) => {
   const virtuosoRef = useRef(null);
   const [scrollerElement, setScrollerElement] = useState(null);
@@ -167,15 +176,7 @@ const WSMessagesList = ({ messages = [], item, collection }) => {
   const userScrolledAwayRef = useRef(false);
 
   const handleMessageToggle = useCallback((messageKey) => {
-    setOpenMessages((prev) => {
-      const next = new Set(prev);
-      if (next.has(messageKey)) {
-        next.delete(messageKey);
-      } else {
-        next.add(messageKey);
-      }
-      return next;
-    });
+    setOpenMessages((prev) => toggleSetItem(prev, messageKey));
   }, []);
 
   const handleFormatChange = useCallback((messageKey, format) => {
@@ -183,15 +184,7 @@ const WSMessagesList = ({ messages = [], item, collection }) => {
   }, []);
 
   const handlePreviewToggle = useCallback((messageKey) => {
-    setPreviewMessages((prev) => {
-      const next = new Set(prev);
-      if (next.has(messageKey)) {
-        next.delete(messageKey);
-      } else {
-        next.add(messageKey);
-      }
-      return next;
-    });
+    setPreviewMessages((prev) => toggleSetItem(prev, messageKey));
   }, []);
 
   useEffect(() => {

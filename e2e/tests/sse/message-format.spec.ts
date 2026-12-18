@@ -25,7 +25,7 @@ test.describe('SSE message format', () => {
       await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
       await sendRequest(page, 200);
       await expect(websocket.incomingMessages()).toHaveCount(2);
-      await expect(websocket.streamMessage.row(JSON_EVENT).getByTestId('ws-message-content')).toHaveText(JSON_EVENT);
+      await expect(websocket.streamMessage.content(JSON_EVENT)).toHaveText(JSON_EVENT);
     });
 
     await test.step('JSON event defaults to JSON, Raw shows the event data', async () => {
