@@ -458,6 +458,9 @@ export const BODY_TYPE_HANDLERS = [
           if (bodySchema.type === 'array') {
             return bodySchema.items ? [getDefaultValueForSchema(bodySchema.items, visited)] : [];
           }
+          if (['boolean', 'integer', 'number', 'string'].includes(bodySchema.type)) {
+            return defaultValueFor(bodySchema, visited);
+          }
           return buildEmptyJsonBody(bodySchema, visited);
         });
         body.json = JSON.stringify(value, null, 2);
