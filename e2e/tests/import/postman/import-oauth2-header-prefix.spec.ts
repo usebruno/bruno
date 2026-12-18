@@ -4,9 +4,9 @@ import {
   closeAllCollections,
   importCollection,
   selectRequestPaneTab,
-  buildCommonLocators
+  buildCommonLocators,
+  readTokenHeaderPrefix
 } from '../../../pages';
-import { readTokenHeaderPrefix } from '../../../pages/request/auth';
 
 const postmanFile = path.resolve(__dirname, 'fixtures', 'postman-import-oauth2-header-prefix.json');
 const collectionName = 'OAuth2 Header Prefix';
