@@ -116,7 +116,7 @@ import {
   getWorkspaceDrafts,
   flattenItems
 } from 'utils/collections/index';
-import { whenTreeLoaded } from 'utils/collections/treePayload';
+import { whenTreeLoaded } from 'providers/App/treeLoadQueue';
 import { sanitizeName } from 'utils/common/regex';
 import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPLICATE_SECRET_NAMES_ERROR, isEnvironmentValidationError } from 'utils/environments';
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';

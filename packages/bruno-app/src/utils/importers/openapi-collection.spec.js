@@ -1,12 +1,12 @@
 import { openApiToBruno } from '@usebruno/converters';
-import { convertOpenapiInWorker } from './openapi-worker';
+import { convertOpenapiInWorker } from 'workers/openapi';
 import { convertOpenapiToBruno, isOpenApiSpec } from './openapi-collection';
 
 jest.mock('@usebruno/converters', () => ({
   openApiToBruno: jest.fn(() => ({ name: 'In thread' }))
 }));
 
-jest.mock('./openapi-worker', () => ({
+jest.mock('workers/openapi', () => ({
   convertOpenapiInWorker: jest.fn(async () => ({ name: 'In worker' })),
   isSpecSummary: (data) => data?.isSummary === true
 }));
@@ -58,7 +58,7 @@ describe('convertOpenapiToBruno', () => {
 
   it.each([
     ['the spec', spec, spec],
-    ['the text, for a summary', { openapi: '3.0.3', info: { title: 'A' }, isSummary: true }, 'openapi: 3.0.3']
+    ['the text, for a summary', { openapi: '3.0.3', info: { title: 'A' }, isSummary: true }, { openapi: '3.0.3' }]
   ])('converts %s in the calling thread when the worker cannot run', async (_, data, converted) => {
     global.Worker = class {};
     convertOpenapiInWorker.mockRejectedValueOnce(Object.assign(new Error('failed to load'), { workerFailed: true }));

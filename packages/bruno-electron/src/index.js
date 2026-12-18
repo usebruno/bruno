@@ -80,7 +80,7 @@ const registerGlobalEnvironmentsIpc = require('./ipc/global-environments');
 const registerAppDocumentIpc = require('./ipc/app-document');
 const AppDocuments = require('./app/app-documents');
 const TerminalManager = require('./ipc/terminal');
-const { safeParseJSON, safeStringifyJSON } = require('./utils/common');
+const { toRendererArgument } = require('./utils/common');
 const { getDomainsWithCookies } = require('./utils/cookies');
 const { cookiesStore } = require('./store/cookies');
 const SystemMonitor = require('./app/system-monitor');
@@ -531,13 +531,7 @@ app.on('ready', async () => {
     try {
       let ogSend = mainWindow.webContents.send;
       mainWindow.webContents.send = function (channel, ...args) {
-        return ogSend.apply(this, [channel, ...args.map((_) => {
-          if (typeof _ === 'string') {
-            return _;
-          }
-          // todo: replace this with @msgpack/msgpack encode/decode
-          return safeParseJSON(safeStringifyJSON(_));
-        })]);
+        return ogSend.apply(this, [channel, ...args.map(toRendererArgument)]);
       };
     } catch (err) {
       console.error('Error wrapping webContents.send:', err);

@@ -178,7 +178,8 @@ describe('mount denylist', () => {
         ['.dot', '.DS_Store'],
         ['.dot', 'inner', 'r.bru'],
         ['a', 'Thumbs.db'],
-        ['a', 'thumbs.db'],
+        // a different folder, so case-insensitive file systems keep both files
+        ['deep', 'thumbs.db'],
         ['a', 'skip', 'r.bru'],
         ['a', 'b', 'r.yml'],
         ['a', 'b', 'r.bru'],

@@ -145,12 +145,18 @@ const getParamFromUrl = (urlObj, param) => {
 
 const isBinaryRequestBody = (data) => Buffer.isBuffer(data) || typeof data?.pipe === 'function';
 
+// What webContents.send passes to the renderer: a JSON copy of the value, but strings (such as a collection tree
+// already encoded as JSON) as they are.
+// todo: replace this with @msgpack/msgpack encode/decode
+const toRendererArgument = (value) => (typeof value === 'string' ? value : safeParseJSON(safeStringifyJSON(value)));
+
 module.exports = {
   uuid,
   stringifyJson,
   parseJson,
   safeStringifyJSON,
   safeParseJSON,
+  toRendererArgument,
   simpleHash,
   generateUidBasedOnHash,
   flattenDataForDotNotation,

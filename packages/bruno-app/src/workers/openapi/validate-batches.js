@@ -1,5 +1,5 @@
 import { joinItemsJson } from './items-json';
-import { request } from './request';
+import { postToWorker } from './post-to-worker';
 
 // Validates batches of items in a few workers, each taking the next batch when done with one, and joins them
 // into UTF-8 JSON. The first invalid item, in collection order, fails the import, as collectionSchema would.
@@ -16,7 +16,7 @@ export const validateBatches = async (batches, workerCount, startValidator) => {
         const index = next++;
         const batch = batches[index];
         batches[index] = null;
-        const result = await request(worker, batch, [batch.json.buffer]);
+        const result = await postToWorker(worker, batch, [batch.json.buffer]);
         if (result.invalid) {
           invalid.push(result.invalid);
         } else {

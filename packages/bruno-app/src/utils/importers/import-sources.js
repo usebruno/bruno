@@ -9,6 +9,7 @@ import { isOpenCollection } from './opencollection';
 import { isOpenApiSpec, isSwagger2Spec } from './openapi-collection';
 import { isPostmanCollection } from './postman-collection';
 import { isWSDLCollection } from './wsdl-collection';
+import { isJsonFile } from './spec-text';
 
 const UNSUPPORTED_FORMAT = 'Unsupported collection format';
 const WORKSPACE_FILE = 'This is a Bruno workspace file, not a collection. Choose its folder to open the workspace.';
@@ -58,9 +59,9 @@ const parseText = async (text, file) => {
   if (typeof Worker === 'undefined' || text.length < WORKER_PARSE_MIN_LENGTH || !SPEC_FILE.test(file.name)) {
     return parseFileText(text, file);
   }
-  const { parseSpecInWorker } = await import('./openapi-worker');
+  const { parseSpecInWorker } = await import('workers/openapi');
   try {
-    const { summary, data } = await parseSpecInWorker(text, file.type === 'application/json' || /\.json$/i.test(file.name));
+    const { summary, data } = await parseSpecInWorker(text, isJsonFile(file));
     return summary || data;
   } catch (err) {
     if (err.workerFailed) {
@@ -85,12 +86,17 @@ const parseImportFile = async (text, file, filePath) => {
   return type === 'wsdl' ? { rawData: data, type, filePath } : { rawData: data, type };
 };
 
-const parseFileForBulkImport = (text, file, filePath) => {
-  const data = parseFileText(text, file);
+// An OpenAPI file keeps its text as `specText`, which a large spec, parsed in the worker to a summary, is converted from.
+const parseFileForBulkImport = async (text, file, filePath) => {
+  const data = await parseText(text, file);
   const type = detectImportFormat(data);
-  return type
-    ? { file, data, type, filePath, rawContent: type === 'openapi' && !isSwagger2Spec(data) ? text : undefined }
-    : null;
+  if (!type) {
+    return null;
+  }
+  if (type !== 'openapi') {
+    return { file, data, type, filePath, rawContent: undefined };
+  }
+  return { file, data, type, filePath, rawContent: isSwagger2Spec(data) ? undefined : text, specText: text };
 };
 
 const readSeveralFiles = async (files, readFileForBulkImport) => {

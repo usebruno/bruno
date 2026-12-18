@@ -1,4 +1,4 @@
-import { loadTreePayload, afterTreeLoads, whenTreeLoaded } from './treePayload';
+import { loadTreePayload, afterTreeLoads, whenTreeLoaded } from './index';
 
 const payloadOf = (collectionUid, { items = [], ...tree }) => {
   return [JSON.stringify({ collectionUid, tree }), ...items.map((item) => JSON.stringify(item))].join('\n');
@@ -55,6 +55,17 @@ describe('loadTreePayload', () => {
     await expect(whenTreeLoaded('c4')).rejects.toThrow();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(after).toHaveBeenCalled();
+  });
+
+  it('forgets a failed load once a later tree loads', async () => {
+    const items = Array.from({ length: 300 }, (_, i) => request(`r${i}`, 'x'.repeat(1000)));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    loadTreePayload(`${payloadOf('c5', { items })}\n{not json`, jest.fn());
+    await expect(whenTreeLoaded('c5')).rejects.toThrow();
+
+    loadTreePayload(payloadOf('c5', { items: [request('r1')] }), jest.fn());
+
+    await expect(whenTreeLoaded('c5')).resolves.toBeUndefined();
   });
 
   it('runs events at once when no tree is loading', () => {

@@ -1,11 +1,11 @@
 import { callIpc } from 'utils/common/ipc';
 import { fetchAndValidateApiSpecFromUrl } from './common';
 import { readImportableFiles, readImportFiles, readImportText } from './import-sources';
-import { parseSpecInWorker } from './openapi-worker';
+import { parseSpecInWorker } from 'workers/openapi';
 
 jest.mock('utils/common/ipc', () => ({ callIpc: jest.fn() }));
 jest.mock('./common', () => ({ ...jest.requireActual('./common'), fetchAndValidateApiSpecFromUrl: jest.fn() }));
-jest.mock('./openapi-worker', () => ({ parseSpecInWorker: jest.fn() }));
+jest.mock('workers/openapi', () => ({ parseSpecInWorker: jest.fn() }));
 
 const openApi = { openapi: '3.0.0', info: { title: 'Orders', version: '1' }, paths: {} };
 const swagger = { swagger: '2.0', info: { title: 'Orders', version: '1' }, paths: {} };
@@ -152,7 +152,7 @@ describe('import sources', () => {
       expect(result).toEqual({
         type: 'multiple',
         filesData: [
-          { file: spec, data: openApi, type: 'openapi', filePath: '/files/openapi.json', rawContent: JSON.stringify(openApi) },
+          { file: spec, data: openApi, type: 'openapi', filePath: '/files/openapi.json', rawContent: JSON.stringify(openApi), specText: JSON.stringify(openApi) },
           { file: collection, data: postman, type: 'postman', filePath: '/files/postman.json', rawContent: undefined }
         ],
         skippedFileNames: ['notes.json', 'broken.json']
@@ -355,7 +355,7 @@ describe('import sources', () => {
       expect(result).toEqual({
         type: 'multiple',
         filesData: [
-          { file: { name: 'openapi.yaml', type: '' }, data: openApi, type: 'openapi', filePath: '/work/openapi.yaml', rawContent: openApiYaml },
+          { file: { name: 'openapi.yaml', type: '' }, data: openApi, type: 'openapi', filePath: '/work/openapi.yaml', rawContent: openApiYaml, specText: openApiYaml },
           { file: { name: 'orders.json', type: 'application/json' }, data: postman, type: 'postman', filePath: '/work/orders.json', rawContent: undefined }
         ],
         skippedFileNames: ['notes.json', 'gone.json']
@@ -420,6 +420,16 @@ describe('import sources', () => {
       parseSpecInWorker.mockRejectedValue(Object.assign(new Error('failed to load'), { workerFailed: true }));
 
       await expect(readImportFiles([file('openapi.yaml', largeText)])).resolves.toMatchObject({ rawData: openApi, type: 'openapi' });
+    });
+
+    it('parses large files in a worker when several are picked', async () => {
+      const summary = { openapi: '3.0.0', info: { title: 'Orders' } };
+      parseSpecInWorker.mockResolvedValue({ summary });
+
+      const result = await readImportFiles([file('openapi.yaml', largeText), file('postman.json', JSON.stringify(postman))]);
+
+      expect(result.filesData[0]).toMatchObject({ data: summary, type: 'openapi', specText: largeText });
+      expect(parseSpecInWorker).toHaveBeenCalledTimes(1);
     });
 
     it('parses small files without a worker', async () => {

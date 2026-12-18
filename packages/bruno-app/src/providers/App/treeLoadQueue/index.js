@@ -54,6 +54,7 @@ export const loadTreePayload = (payload, onLoaded) => {
   const { collectionUid, tree } = JSON.parse(lines[0]);
 
   if (payload.length <= SYNC_MAX_LENGTH && !queues.has(collectionUid)) {
+    treeLoads.delete(collectionUid);
     tree.items = lines.slice(1).map((line) => JSON.parse(line));
     onLoaded({ collectionUid, tree });
     return;

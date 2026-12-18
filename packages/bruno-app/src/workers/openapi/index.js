@@ -1,4 +1,4 @@
-import { request } from './request';
+import { postToWorker } from './post-to-worker';
 import { validateBatches } from './validate-batches';
 
 // A worker that parsed a spec on file selection and keeps it for the conversion that follows.
@@ -24,7 +24,7 @@ export const parseSpecInWorker = async (text, isJson) => {
   const parse = ++latestParse;
   const worker = startWorker();
   try {
-    const result = await request(worker, { op: 'parse', text, isJson });
+    const result = await postToWorker(worker, { op: 'parse', text, isJson });
     if (result.summary) {
       summaries.add(result.summary);
     }
@@ -56,7 +56,7 @@ export const convertOpenapiInWorker = async ({ spec, text }, options) => {
   }
   let result;
   try {
-    result = await request(worker, message);
+    result = await postToWorker(worker, message);
   } finally {
     worker.terminate();
   }

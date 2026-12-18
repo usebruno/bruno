@@ -11,7 +11,7 @@ import {
 } from 'providers/ReduxStore/slices/mock-server/index';
 import { isMockServerLogListening } from 'utils/mock-server/mock-server-log-subscription';
 import { mockServerFileEvent, mockServerFileDeletedEvent } from 'utils/mock-server/mock-server-instances';
-import { loadTreePayload, afterTreeLoads } from 'utils/collections/treePayload';
+import { loadTreePayload, afterTreeLoads } from 'providers/App/treeLoadQueue';
 import {
   addTab
 } from 'providers/ReduxStore/slices/tabs';
@@ -138,7 +138,11 @@ const useIpcEvents = () => {
     // a watcher event must not be overtaken by an older tree still loading for its collection
     const removeCollectionTreeUpdateListener = ipcRenderer.on('main:collection-tree-updated', (type, val) => {
       const collectionUid = type === 'addBatch' ? val?.[0]?.payload?.meta?.collectionUid : val?.meta?.collectionUid;
-      afterTreeLoads(collectionUid, () => _collectionTreeUpdated(type, val));
+      if (collectionUid) {
+        afterTreeLoads(collectionUid, () => _collectionTreeUpdated(type, val));
+      } else {
+        _collectionTreeUpdated(type, val);
+      }
     });
 
     const removeApiSpecTreeUpdateListener = ipcRenderer.on('main:apispec-tree-updated', _apiSpecTreeUpdated);

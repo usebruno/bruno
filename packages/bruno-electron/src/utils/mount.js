@@ -36,6 +36,7 @@ const matchesPlainPrefix = (relativePathPosix, patterns) => {
   return false;
 };
 
+// compileDenylist matches the same paths, compiled once per walk; change both together (mount.spec.js checks them)
 const isDenied = (relativePathPosix, patterns) => {
   if (matchesPlainPrefix(relativePathPosix, patterns)) return true;
   for (const pattern of patterns) {
@@ -94,6 +95,7 @@ const walk = (root, denylist) => {
 // Matches `**/<name>` literals; path.matchesGlob skips dot-prefixed folders for `**`.
 const LITERAL_BASENAME_GLOB = /^\*\*\/(?!\.+$)([\w.\- ]+)$/;
 
+// Same matching as isDenied and matchesPlainPrefix, with the patterns sorted once for a whole walk
 const compileDenylist = (patterns) => {
   const folders = [];
   const basenames = new Set();

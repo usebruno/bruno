@@ -1,7 +1,7 @@
-import jsyaml from 'js-yaml';
 import { openApiToBruno } from '@usebruno/converters';
 import { collectionSchema } from '@usebruno/schema';
-import { isOpenApiSpec } from '../openapi-spec';
+import { isOpenApiSpec } from 'utils/importers/openapi-spec';
+import { parseSpecText } from 'utils/importers/spec-text';
 import { splitIntoBatches } from './items-json';
 import { validateItems } from './validate-items';
 
@@ -9,26 +9,15 @@ import { validateItems } from './validate-items';
 const PARALLEL_MIN_NODES = 2000;
 // Validation workers take this many requests and folders at a time, so each holds little at once.
 const BATCH_NODES = 200;
+// More validation workers would raise the import's peak memory more than they cut its time.
+const MAX_VALIDATION_WORKERS = 3;
+// Cores left for the UI thread and the main process
+const RESERVED_CORES = 2;
 
 let parsedSpec = null;
 
-// Same rule as parseFileText when the file type is known; otherwise JSON-looking text is tried as JSON first.
-const parseText = (text, isJson) => {
-  if (isJson === true) {
-    return JSON.parse(text);
-  }
-  if (isJson === undefined && /^\s*[{[]/.test(text)) {
-    try {
-      return JSON.parse(text);
-    } catch {
-      // not JSON after all; YAML below
-    }
-  }
-  return jsyaml.load(text, { schema: jsyaml.JSON_SCHEMA });
-};
-
 const parse = ({ text, isJson }) => {
-  const data = parseText(text, isJson);
+  const data = parseSpecText(text, isJson);
   if (typeof data !== 'object' || data === null) {
     throw new Error('Document root must be an object');
   }
@@ -46,7 +35,7 @@ const invalidSchema = (message) => new Error(`The Collection has an invalid sche
 // Converts the spec and validates the collection shell. Large item lists come back as batches of UTF-8 JSON
 // for validation workers, which the caller starts once this worker has ended, so they reuse its memory.
 const convert = ({ spec, text, options }) => {
-  const source = spec ?? (text === undefined ? parsedSpec : parseText(text));
+  const source = spec ?? (text === undefined ? parsedSpec : parseSpecText(text));
   parsedSpec = null;
   const { items, ...collection } = openApiToBruno(source, { ...options, validate: false });
 
@@ -60,7 +49,8 @@ const convert = ({ spec, text, options }) => {
 
   const nodeCounts = items.map(countNodes);
   const totalNodes = nodeCounts.reduce((sum, count) => sum + count, 0);
-  const workerCount = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 1) - 2), items.length);
+  const freeCores = (navigator.hardwareConcurrency || 1) - RESERVED_CORES;
+  const workerCount = Math.min(MAX_VALIDATION_WORKERS, Math.max(1, freeCores), items.length);
   if (workerCount < 2 || totalNodes < PARALLEL_MIN_NODES) {
     const result = validateItems(items);
     if (result.error) {
