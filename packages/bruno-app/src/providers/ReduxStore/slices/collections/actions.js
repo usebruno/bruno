@@ -121,7 +121,7 @@ import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPL
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';
 import { safeParseJSON, safeStringifyJSON } from 'utils/common/index';
 import { resolveInheritedAuth } from 'utils/auth';
-import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { addTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
 import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
 import { getNeighbourCollectionUid, getWorkspaceTab } from 'utils/tabs';
 import { updateSettingsSelectedTab } from './index';
@@ -3795,6 +3795,9 @@ export const openCollectionSettingsTab = (collectionUid) => (dispatch, getState)
       type: 'collection-settings',
       ...(isPinned ? { preview: false } : {})
     }));
+    if (isPinned) {
+      dispatch(makeTabPermanent({ uid: collectionUid }));
+    }
   };
 
   if (!hasInFlightCollectionMountOrTabHydration(collectionUid)) {

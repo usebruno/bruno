@@ -4,11 +4,13 @@ import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals
 import { configureStore } from '@reduxjs/toolkit';
 
 jest.mock('@usebruno/schema', () => ({}));
-jest.mock('react-hot-toast', () => ({}));
+jest.mock('react-hot-toast', () => ({ success: jest.fn(), error: jest.fn() }));
+jest.mock('providers/ReduxStore/middlewares/snapshot/middleware', () => ({ flushSnapshotNow: jest.fn() }));
+jest.unmock('nanoid');
 
 import collectionsReducer, { removeCollection as _removeCollection } from './index';
 import tabsReducer, { addTab, focusTab } from 'providers/ReduxStore/slices/tabs';
-import { mountCollection, openCollectionSettings, openCollectionSettingsTab, migrateCollectionToYml } from './actions';
+import { mountCollection, openCollectionSettings, openCollectionSettingsTab, migrateCollectionToYml, pinPendingCollectionSettingsTab } from './actions';
 import { hydrateCollectionTabs } from 'utils/snapshot';
 import { restoreCollectionTabs } from 'providers/ReduxStore/slices/mock-server/actions';
 
@@ -79,21 +81,17 @@ const createTestStore = (mountStatus = 'unmounted') => {
 };
 
 describe('mountCollection and collection Settings tab coordination', () => {
-  let originalWindow;
+  let originalIpcRenderer;
   let invokeMock;
 
   beforeEach(() => {
-    originalWindow = global.window;
+    originalIpcRenderer = window.ipcRenderer;
     invokeMock = jest.fn(() => Promise.resolve(null));
-    global.window = {
-      ipcRenderer: {
-        invoke: invokeMock
-      }
-    };
+    window.ipcRenderer = { invoke: invokeMock };
   });
 
   afterEach(() => {
-    global.window = originalWindow;
+    window.ipcRenderer = originalIpcRenderer;
   });
 
   it('keeps collection Settings tab open when requested while mount and tab restoration are in flight', async () => {
@@ -175,6 +173,29 @@ describe('mountCollection and collection Settings tab coordination', () => {
     const { tabs, activeTabUid } = store.getState().tabs;
     expect(tabs.some((tab) => tab.type === 'collection-settings' && tab.collectionUid === 'col-1')).toBe(true);
     expect(activeTabUid).toBe('col-1');
+  });
+
+  it('pins a restored Settings preview when a double-click arrives during hydration', async () => {
+    const store = createTestStore('mounted');
+    const getTabsDeferred = createDeferred();
+    invokeMock.mockImplementation((channel) => (
+      channel === 'renderer:snapshot:get-tabs' ? getTabsDeferred.promise : Promise.resolve(null)
+    ));
+    const collection = store.getState().collections.collections[0];
+    const hydratePromise = hydrateCollectionTabs(collection, store.dispatch, restoreCollectionTabs);
+    await flushMicrotasks();
+    const openPromise = store.dispatch(openCollectionSettingsTab('col-1'));
+    expect(pinPendingCollectionSettingsTab('col-1')).toBe(true);
+
+    getTabsDeferred.resolve({
+      tabs: [{ type: 'collection-settings', accessor: 'type', permanent: false }],
+      activeTab: null
+    });
+    await Promise.all([hydratePromise, openPromise]);
+
+    const settingsTabs = store.getState().tabs.tabs.filter((tab) => tab.type === 'collection-settings');
+    expect(settingsTabs).toHaveLength(1);
+    expect(settingsTabs[0].preview).toBe(false);
   });
 
   it('still opens the collection Settings tab when an in-flight mount fails', async () => {
