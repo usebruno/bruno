@@ -3,6 +3,11 @@ import { validateBatches } from './validate-batches';
 
 // A worker that parsed a spec on file selection and keeps it for the conversion that follows.
 let session = null;
+let latestParse = 0;
+// Summaries stand in for specs that only the worker holds
+const summaries = new WeakSet();
+
+export const isSpecSummary = (data) => data !== null && typeof data === 'object' && summaries.has(data);
 
 const startWorker = () => new Worker(new URL('./worker.js', import.meta.url));
 
@@ -16,10 +21,15 @@ export const releaseOpenapiWorker = () => {
 // Resolves to `{ summary }` for an OpenAPI spec, which the worker keeps, or to `{ data }` for anything else.
 export const parseSpecInWorker = async (text, isJson) => {
   releaseOpenapiWorker();
+  const parse = ++latestParse;
   const worker = startWorker();
   try {
     const result = await request(worker, { op: 'parse', text, isJson });
     if (result.summary) {
+      summaries.add(result.summary);
+    }
+    // only the latest parse keeps its worker; a summary without one is converted from the text
+    if (result.summary && parse === latestParse) {
       session = { worker, text };
     } else {
       worker.terminate();
@@ -32,15 +42,21 @@ export const parseSpecInWorker = async (text, isJson) => {
 };
 
 // The conversion worker ends before validation starts, so the validation workers reuse its memory.
+// A summary is converted from the worker's own copy of the spec, or else from the text; anything else as given.
 export const convertOpenapiInWorker = async ({ spec, text }, options) => {
-  const reuse = session !== null && text !== undefined && session.text === text;
+  const fromText = isSpecSummary(spec);
+  const reuse = fromText && session !== null && session.text === text;
   const worker = reuse ? session.worker : startWorker();
   if (reuse) {
     session = null;
   }
+  let message = { op: 'convert', options };
+  if (!reuse) {
+    message = fromText ? { ...message, text } : { ...message, spec };
+  }
   let result;
   try {
-    result = await request(worker, reuse ? { op: 'convert', options } : { op: 'convert', spec, text, options });
+    result = await request(worker, message);
   } finally {
     worker.terminate();
   }

@@ -409,6 +409,19 @@ describe('import sources', () => {
       await expect(readImportFiles([file('openapi.yaml', largeText)])).rejects.toThrow('Failed to parse the file – ensure it is valid JSON or YAML');
     });
 
+    it('tells the worker a file with an upper-case .JSON extension is JSON', async () => {
+      parseSpecInWorker.mockResolvedValue({ data: postman });
+
+      await readImportFiles([file('ORDERS.JSON', largeText)]);
+      expect(parseSpecInWorker).toHaveBeenCalledWith(largeText, true);
+    });
+
+    it('parses the file in the calling thread when the worker cannot run', async () => {
+      parseSpecInWorker.mockRejectedValue(Object.assign(new Error('failed to load'), { workerFailed: true }));
+
+      await expect(readImportFiles([file('openapi.yaml', largeText)])).resolves.toMatchObject({ rawData: openApi, type: 'openapi' });
+    });
+
     it('parses small files without a worker', async () => {
       await expect(readImportFiles([file('openapi.yaml', openApiYaml)])).resolves.toMatchObject({ rawData: openApi, type: 'openapi' });
       expect(parseSpecInWorker).not.toHaveBeenCalled();

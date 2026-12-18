@@ -148,50 +148,66 @@ const followLink = async (linkPath) => {
   }
 };
 
+// Reads every subfolder and symlink of a folder at once, then claims and descends into them in the same
+// depth-first order as walk, so a folder reached twice is indexed under the same path walk would give it.
 // Only root and symlinks need realpath; plain subdirectories inherit their parent's canonical path.
 const walkAsync = async (root, denylist) => {
   const deny = compileDenylist(denylist);
   const visited = new Set();
   const normalizedRoot = path.normalize(root);
 
-  const visit = async (absDir, canonicalDir, relDir, relDirPosix, underDotFolder) => {
+  // read ahead; a read is only awaited, and its error only thrown, if walk would read that folder too
+  const readAhead = (promise) => {
+    promise.catch(() => {});
+    return promise;
+  };
+
+  const visit = async (absDir, canonicalDir, relDir, relDirPosix, underDotFolder, listing) => {
     if (visited.has(canonicalDir)) return [];
     visited.add(canonicalDir);
 
-    const entries = await fs.promises.readdir(absDir, { withFileTypes: true });
-    // Keep file entries and subfolder promises in entry order for Promise.all().flat().
+    const entries = await listing;
     const children = [];
-
     for (const entry of entries) {
       const { name } = entry;
-      const childAbs = joinChild(absDir, name);
-      const childRel = relDir ? `${relDir}${path.sep}${name}` : name;
-      const childRelPosix = relDirPosix ? `${relDirPosix}/${name}` : name;
-
+      const child = {
+        name,
+        abs: joinChild(absDir, name),
+        rel: relDir ? `${relDir}${path.sep}${name}` : name,
+        relPosix: relDirPosix ? `${relDirPosix}/${name}` : name
+      };
       if (entry.isSymbolicLink()) {
-        children.push(followLink(childAbs).then((link) => {
-          if (!link) return [];
-          if (link.isDirectory) {
-            if (!link.canonicalDir || DENY_DIRS.has(name) || deny.deniesFolder(childRelPosix)) return [];
-            const underDot = underDotFolder || name.startsWith('.');
-            return visit(childAbs, link.canonicalDir, childRel, childRelPosix, underDot);
-          }
-          if (link.isFile && !deny.deniesFile(childRelPosix, name, underDotFolder)) {
-            return [{ relativePath: childRel, absolutePath: childAbs }];
-          }
-          return [];
-        }));
+        children.push({ ...child, link: readAhead(followLink(child.abs)) });
       } else if (entry.isDirectory()) {
-        if (DENY_DIRS.has(name) || deny.deniesFolder(childRelPosix)) continue;
-        const underDot = underDotFolder || name.startsWith('.');
-        children.push(visit(childAbs, joinChild(canonicalDir, name), childRel, childRelPosix, underDot));
+        if (DENY_DIRS.has(name) || deny.deniesFolder(child.relPosix)) continue;
+        children.push({ ...child, listing: readAhead(fs.promises.readdir(child.abs, { withFileTypes: true })) });
       } else if (entry.isFile()) {
-        if (deny.deniesFile(childRelPosix, name, underDotFolder)) continue;
-        children.push({ relativePath: childRel, absolutePath: childAbs });
+        if (deny.deniesFile(child.relPosix, name, underDotFolder)) continue;
+        children.push({ ...child, isFile: true });
       }
     }
 
-    return (await Promise.all(children)).flat();
+    const files = [];
+    for (const child of children) {
+      const underDot = underDotFolder || child.name.startsWith('.');
+      if (child.isFile) {
+        files.push({ relativePath: child.rel, absolutePath: child.abs });
+      } else if (child.listing) {
+        files.push(...(await visit(child.abs, joinChild(canonicalDir, child.name), child.rel, child.relPosix, underDot, child.listing)));
+      } else {
+        const link = await child.link;
+        if (!link) continue;
+        if (link.isDirectory) {
+          if (!link.canonicalDir || DENY_DIRS.has(child.name) || deny.deniesFolder(child.relPosix)) continue;
+          if (visited.has(link.canonicalDir)) continue;
+          const listing = fs.promises.readdir(child.abs, { withFileTypes: true });
+          files.push(...(await visit(child.abs, link.canonicalDir, child.rel, child.relPosix, underDot, listing)));
+        } else if (link.isFile && !deny.deniesFile(child.relPosix, child.name, underDotFolder)) {
+          files.push({ relativePath: child.rel, absolutePath: child.abs });
+        }
+      }
+    }
+    return files;
   };
 
   let canonicalRoot;
@@ -200,7 +216,7 @@ const walkAsync = async (root, denylist) => {
   } catch (err) {
     return [];
   }
-  return visit(normalizedRoot, canonicalRoot, '', '', false);
+  return visit(normalizedRoot, canonicalRoot, '', '', false, fs.promises.readdir(normalizedRoot, { withFileTypes: true }));
 };
 
 const COLLECTION_ROOT_BASENAMES = new Set(['collection.bru', 'collection.yml', 'collection.yaml', 'opencollection.yml']);

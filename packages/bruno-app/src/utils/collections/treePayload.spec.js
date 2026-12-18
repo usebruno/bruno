@@ -33,12 +33,28 @@ describe('loadTreePayload', () => {
     expect(calls).toEqual([]);
 
     await whenTreeLoaded('c2');
+    expect(calls.map(([name]) => name)).toEqual(['tree']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(calls.map(([name]) => name)).toEqual(['tree', 'loading']);
     const loaded = calls[0][1];
     expect(loaded).toEqual(tree);
     expect(Object.isFrozen(loaded.items[0].items[0].request)).toBe(true);
     expect(Object.isFrozen(loaded.environments)).toBe(true);
+  });
+
+  it('fails whenTreeLoaded when a large tree cannot be loaded, and still runs the events after it', async () => {
+    const items = Array.from({ length: 300 }, (_, i) => request(`r${i}`, 'x'.repeat(1000)));
+    const payload = `${payloadOf('c4', { items })}\n{not json`;
+    const after = jest.fn();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    loadTreePayload(payload, jest.fn());
+    afterTreeLoads('c4', after);
+
+    await expect(whenTreeLoaded('c4')).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(after).toHaveBeenCalled();
   });
 
   it('runs events at once when no tree is loading', () => {

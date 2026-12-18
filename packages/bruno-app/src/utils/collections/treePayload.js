@@ -3,20 +3,24 @@
 const SLICE_MS = 8;
 const SYNC_MAX_LENGTH = 256 * 1024;
 
-// Tree loads, and the events that must follow them, run in order per collection
+// Tree loads, and the events that must follow them, run in order per collection, each after the previous one
+// even if it failed
 const queues = new Map();
+// The latest tree load per collection; a failed one stays until a later load replaces it
+const treeLoads = new Map();
 
 const enqueue = (collectionUid, task) => {
-  const next = (queues.get(collectionUid) || Promise.resolve()).then(task).catch((err) => {
+  const result = (queues.get(collectionUid) || Promise.resolve()).then(task);
+  const settled = result.then(() => {}, (err) => {
     console.error(`Failed to load the tree of collection ${collectionUid}`, err);
   });
-  queues.set(collectionUid, next);
-  next.then(() => {
-    if (queues.get(collectionUid) === next) {
+  queues.set(collectionUid, settled);
+  settled.then(() => {
+    if (queues.get(collectionUid) === settled) {
       queues.delete(collectionUid);
     }
   });
-  return next;
+  return result;
 };
 
 const deepFreeze = (value) => {
@@ -55,10 +59,16 @@ export const loadTreePayload = (payload, onLoaded) => {
     return;
   }
 
-  enqueue(collectionUid, async () => {
+  const load = enqueue(collectionUid, async () => {
     tree.items = await parseItemsInSlices(lines);
     onLoaded({ collectionUid, tree: deepFreeze(tree) });
   });
+  treeLoads.set(collectionUid, load);
+  load.then(() => {
+    if (treeLoads.get(collectionUid) === load) {
+      treeLoads.delete(collectionUid);
+    }
+  }, () => {});
 };
 
 // Runs `task` once the trees already received for the collection are in the store
@@ -70,4 +80,5 @@ export const afterTreeLoads = (collectionUid, task) => {
   }
 };
 
-export const whenTreeLoaded = (collectionUid) => queues.get(collectionUid) || Promise.resolve();
+// Rejects if the latest tree of the collection failed to load
+export const whenTreeLoaded = (collectionUid) => treeLoads.get(collectionUid) || Promise.resolve();

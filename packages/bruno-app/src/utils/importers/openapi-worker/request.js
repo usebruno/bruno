@@ -1,3 +1,6 @@
+// The worker itself failed (it could not load, or crashed), as opposed to reporting an error in what it was given
+export const workerFailed = (message) => Object.assign(new Error(message || 'The worker failed'), { workerFailed: true });
+
 // Posts a message to a worker and resolves to its reply, or rejects with the error it reports.
 export const request = (worker, message, transfer = []) => {
   return new Promise((resolve, reject) => {
@@ -8,8 +11,8 @@ export const request = (worker, message, transfer = []) => {
         resolve(data);
       }
     };
-    worker.onerror = (event) => reject(new Error(event.message));
-    worker.onmessageerror = () => reject(new Error('The worker sent a message that could not be read'));
+    worker.onerror = (event) => reject(workerFailed(event.message));
+    worker.onmessageerror = () => reject(workerFailed('The worker sent a message that could not be read'));
     worker.postMessage(message, transfer);
   });
 };
