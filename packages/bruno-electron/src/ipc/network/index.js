@@ -53,6 +53,7 @@ const { createRunnerLogEmitters } = require('./runner-log');
 const { buildFormUrlEncodedPayload, isFormData, getMediaType, extractBoundaryFromContentType } = require('@usebruno/common').utils;
 const { requestLogs } = require('../../services/request-logs');
 const { notifyIfStored } = require('../sqlite');
+const { getResponseSaveDefaultPath, rememberResponseSavePath } = require('./response-save-location');
 
 const ERROR_OCCURRED_WHILE_EXECUTING_REQUEST = 'Error occurred while executing the request!';
 
@@ -2426,11 +2427,15 @@ const registerNetworkIpc = (mainWindow) => {
         );
       };
 
-      const dirPath = pathname ? path.dirname(pathname) : app.getPath('downloads');
+      const fallbackDirPath = pathname ? undefined : app.getPath('downloads');
       const fileName = determineFileName();
-      const filePath = await chooseFileToSave(mainWindow, path.join(dirPath, fileName));
+      const filePath = await chooseFileToSave(
+        mainWindow,
+        getResponseSaveDefaultPath(pathname, fileName, fallbackDirPath)
+      );
       if (filePath && !response.dataBuffer && typeof response.storedRequestUid === 'string') {
         await requestLogs.saveResponseBody(response.storedRequestUid, filePath);
+        rememberResponseSavePath(filePath);
         return { success: true, filePath };
       }
       if (filePath) {
@@ -2441,6 +2446,7 @@ const registerNetworkIpc = (mainWindow) => {
         } else {
           await writeFile(filePath, data, true);
         }
+        rememberResponseSavePath(filePath);
         return { success: true, filePath };
       }
       return { success: false, cancelled: true };
