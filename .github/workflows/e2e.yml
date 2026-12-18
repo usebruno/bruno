@@ -142,6 +142,8 @@ jobs:
           repository: ${{ needs.plan.outputs.repository }}
           ref: ${{ needs.plan.outputs.ref }}
           token: ${{ secrets.token || github.token }}
+          # Later steps run npm install scripts, specs and a downloaded app; none of them needs git access
+          persist-credentials: false
 
       - name: Install System Dependencies (Ubuntu)
         if: matrix.os == 'ubuntu'
@@ -222,7 +224,8 @@ jobs:
 
   report:
     name: Merge E2E reports
-    if: ${{ !cancelled() }}
+    # Still merges after failed e2e shards, but not after a failed plan, which leaves nothing to merge
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     needs: [plan, e2e]
     runs-on: ubuntu-latest
     steps:
@@ -231,6 +234,8 @@ jobs:
           repository: ${{ needs.plan.outputs.repository }}
           ref: ${{ needs.plan.outputs.ref }}
           token: ${{ secrets.token || github.token }}
+          # No later step needs git access
+          persist-credentials: false
 
       - name: Setup Node Dependencies
         uses: ./.github/actions/common/setup-node-deps
