@@ -49,7 +49,8 @@ const defaultPreferences = {
         username: '',
         password: ''
       },
-      bypassProxy: ''
+      bypassProxy: '',
+      targetProtocols: ['http', 'https']
     }
   },
   layout: {
@@ -169,7 +170,8 @@ const preferencesSchema = Yup.object().shape({
         username: Yup.string().max(1024),
         password: Yup.string().max(1024)
       }).optional(),
-      bypassProxy: Yup.string().optional().max(1024)
+      bypassProxy: Yup.string().optional().max(1024),
+      targetProtocols: Yup.array().of(Yup.string().oneOf(['http', 'https'])).min(1).optional()
     }).required()
   }),
   layout: Yup.object({
@@ -302,7 +304,8 @@ class PreferencesStore {
             username: '',
             password: ''
           },
-          bypassProxy: ''
+          bypassProxy: '',
+          targetProtocols: ['http', 'https']
         }
       };
     }
@@ -325,7 +328,8 @@ class PreferencesStore {
               username: get(proxy, 'auth.username', ''),
               password: get(proxy, 'auth.password', '')
             },
-            bypassProxy: proxy.bypassProxy || ''
+            bypassProxy: proxy.bypassProxy || '',
+            targetProtocols: Array.isArray(proxy.targetProtocols) ? proxy.targetProtocols.filter((p) => p === 'http' || p === 'https') : ['http', 'https']
           }
         };
 
@@ -423,6 +427,10 @@ class PreferencesStore {
     }
 
     const merged = merge({}, defaultPreferences, preferences);
+    const savedTargetProtocols = get(preferences, 'proxy.config.targetProtocols');
+    if (Array.isArray(savedTargetProtocols)) {
+      merged.proxy.config.targetProtocols = savedTargetProtocols.filter((protocol) => protocol === 'http' || protocol === 'https');
+    }
     const maxPreviewSizeMB = Number(merged.response.maxPreviewSizeMB);
     merged.response.maxPreviewSizeMB = Number.isFinite(maxPreviewSizeMB) && maxPreviewSizeMB > 0
       ? Math.min(maxPreviewSizeMB, MAX_PREVIEW_SIZE_LIMIT_MB)
