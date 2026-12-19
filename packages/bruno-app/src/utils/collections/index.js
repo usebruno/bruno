@@ -1334,7 +1334,11 @@ const getPathParams = (item) => {
     item.request.params.forEach((param) => {
       if (param.type === 'path' && param.name) {
         // Keep the name for tokenization, even if its value is unresolved.
-        pathParams[param.name] = param.value === '' ? undefined : param.value;
+        if (param.value !== '' && param.value != null) {
+          pathParams[param.name] = param.value;
+        } else if (!Object.hasOwn(pathParams, param.name)) {
+          pathParams[param.name] = undefined;
+        }
       }
     });
   }
