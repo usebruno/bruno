@@ -10,6 +10,7 @@ const { runSingleRequest } = require('../runner/run-single-request');
 const { isRequestTagsIncluded, HTTP_VERSION_MODES } = require('@usebruno/common');
 const makeJUnitOutput = require('../reporters/junit');
 const makeHtmlOutput = require('../reporters/html');
+const makeMarkdownOutput = require('../reporters/markdown');
 const { getOptions } = require('../utils/bru');
 const { parseDotEnv } = require('@usebruno/filestore');
 const constants = require('../constants');
@@ -176,7 +177,7 @@ const builder = async (yargs) => {
     })
     .option('format', {
       alias: 'f',
-      describe: 'Format of the file results; available formats are "json" (default), "junit" or "html"',
+      describe: 'Format of the file results; available formats are "json" (default), "junit", "html" or "markdown"',
       default: 'json',
       type: 'string'
     })
@@ -190,6 +191,10 @@ const builder = async (yargs) => {
     })
     .option('reporter-html', {
       describe: 'Path to write html file results to',
+      type: 'string'
+    })
+    .option('reporter-markdown', {
+      describe: 'Path to write a Markdown run summary to',
       type: 'string'
     })
     .option('insecure', {
@@ -678,8 +683,8 @@ const handler = async function (argv) {
     includeTags = includeTags ? includeTags.split(',') : [];
     excludeTags = excludeTags ? excludeTags.split(',') : [];
 
-    if (['json', 'junit', 'html'].indexOf(format) === -1) {
-      console.error(chalk.red(`Format must be one of "json", "junit or "html"`));
+    if (['json', 'junit', 'html', 'markdown'].indexOf(format) === -1) {
+      console.error(chalk.red(`Format must be one of "json", "junit", "html" or "markdown"`));
       process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_OUTPUT_FORMAT);
     }
 
@@ -692,6 +697,10 @@ const handler = async function (argv) {
 
     if (reporterHtml && reporterHtml.length) {
       formats['html'] = reporterHtml;
+    }
+
+    if (argv.reporterMarkdown?.length) {
+      formats['markdown'] = argv.reporterMarkdown;
     }
 
     if (reporterJson && reporterJson.length) {
@@ -1018,6 +1027,7 @@ const handler = async function (argv) {
 
       const reporters = {
         json: (path) => fs.writeFileSync(path, JSON.stringify(outputJson, null, 2)),
+        markdown: (path) => makeMarkdownOutput(outputJson, path),
         junit: (path) => makeJUnitOutput(results, path),
         html: (path) => makeHtmlOutput(outputJson, path, { runStartTime, runCompletionTime, environment: environmentName })
       };
