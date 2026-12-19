@@ -1787,6 +1787,32 @@ describe('generateSnippet – URL templates survive real httpsnippet targets', (
     require('httpsnippet').HTTPSnippet = mockedHTTPSnippet;
   });
 
+  it('does not mistake a line inside a PowerShell request body for output', async () => {
+    const item = makeItem('https://example.com/data');
+    item.request.method = 'POST';
+    item.request.body = { mode: 'text', text: 'first\n$response\nlast' };
+    const result = await generateSnippet({
+      language: { target: 'powershell', client: 'restmethod' },
+      item,
+      collection: baseCollection
+    });
+
+    expect(result).toContain('last');
+    expect(result.trimEnd().endsWith('\n$response')).toBe(true);
+  });
+
+  it.each(['restmethod', 'webrequest'])('prints the PowerShell %s response once', async (client) => {
+    const result = await generateSnippet({
+      language: { target: 'powershell', client },
+      item: makeItem('https://example.com/data'),
+      collection: baseCollection
+    });
+
+    expect(result).toMatch(/^\$response = Invoke-/m);
+    expect(result.split('\n').filter((line) => line.trim() === '$response')).toHaveLength(1);
+    expect(result.trimEnd().endsWith('\n$response')).toBe(true);
+  });
+
   it.each([
     ['python', 'requests'],
     ['javascript', 'axios'],
