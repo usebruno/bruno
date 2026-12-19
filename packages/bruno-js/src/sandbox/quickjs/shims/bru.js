@@ -326,12 +326,14 @@ const addBruShimToContext = (vm, bru) => {
         promise.resolve(marshallToVm(cleanCircularJson(response), vm));
       })
       .catch((err) => {
-        promise.reject(
-          marshallToVm(
-            cleanJson(err),
-            vm
-          )
-        );
+        const error = cleanJson(err);
+        // AxiosError.toJSON omits the response. Only forward the public response
+        // fields, since the raw request and transport objects can be circular.
+        if (err?.isAxiosError && err.response) {
+          const { status, statusText, headers, data } = err.response;
+          error.response = cleanCircularJson({ status, statusText, headers, data });
+        }
+        promise.reject(marshallToVm(error, vm));
       });
     promise.settled.then(vm.runtime.executePendingJobs);
     return promise.handle;
