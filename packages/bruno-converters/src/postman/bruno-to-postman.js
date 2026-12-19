@@ -115,7 +115,12 @@ export const transformUrl = (url, params) => {
   // Construct query params.
   postmanUrl.query = params
     .filter((param) => param.type === 'query')
-    .map(({ name, value, description }) => ({ key: name, value, description }));
+    .map(({ name, value, description, enabled }) => ({
+      key: name,
+      value,
+      description,
+      ...(enabled === false ? { disabled: true } : {})
+    }));
 
   // Construct path params.
   postmanUrl.variable = params
