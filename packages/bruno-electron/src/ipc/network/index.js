@@ -11,7 +11,7 @@ const { app, ipcMain } = require('electron');
 const { each, get, extend, cloneDeep, merge, omit } = require('lodash');
 const { NtlmClient } = require('axios-ntlm');
 const { VarsRuntime, AssertRuntime, ScriptRuntime, TestRuntime, formatErrorWithContextV2, trackUnresolvedVariables, getUnresolvedVariableCollector } = require('@usebruno/js');
-const { encodeUrl, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
+const { hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
 const { extractPromptVariables } = require('@usebruno/common').utils;
 const { interpolateString } = require('./interpolate-string');
 const { resolveAwsV4Credentials, addAwsV4Interceptor } = require('./awsv4auth-helper');
@@ -681,19 +681,7 @@ const registerNetworkIpc = (mainWindow) => {
     }
 
     // interpolate variables inside request
-    interpolateVars(request, envVars, runtimeVariables, processEnvVars, promptVariables);
-
-    if (!hasExplicitScheme(request.url)) {
-      // The scheme must be present before encoding. Without a `://`, encodeUrl
-      // treats a `host:port` authority as a path segment and percent-encodes the
-      // port colon (localhost:6000 → localhost%3A6000), which then resolves to a
-      // bogus host once configureRequest prepends http://.
-      request.url = `http://${request.url}`;
-    }
-
-    if (request.settings?.encodeUrl) {
-      request.url = encodeUrl(request.url);
-    }
+    interpolateVars(request, envVars, runtimeVariables, processEnvVars, promptVariables, { forSend: true });
 
     // if this is a graphql request, parse the variables, only after interpolation
     // https://github.com/usebruno/bruno/issues/884

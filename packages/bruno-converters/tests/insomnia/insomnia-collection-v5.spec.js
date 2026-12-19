@@ -1,4 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
+import { encodeUrl } from '@usebruno/common/utils';
 import insomniaToBruno from '../../src/insomnia/insomnia-to-bruno';
 
 describe('insomnia-collection', () => {
@@ -6,6 +7,48 @@ describe('insomnia-collection', () => {
     const brunoCollection = insomniaToBruno(insomniaCollection);
 
     expect(brunoCollection).toMatchObject(expectedOutput);
+  });
+
+  it.each([
+    [false, '{{base_url}}/search?format=json&tag=first&tag={{tag}}#results'],
+    [true, '{{base_url}}/search?format=json#results&tag=first&tag={{tag}}']
+  ])('appends enabled params without moving existing URL data when encoding is %s', (encodeUrl, expectedUrl) => {
+    const collection = insomniaToBruno({
+      type: 'collection.insomnia.rest/5.0',
+      name: 'Query parameters',
+      collection: [{
+        name: 'Search',
+        method: 'GET',
+        url: '{{ _.base_url }}/search?format=json#results',
+        settings: { encodeUrl },
+        parameters: [
+          { name: 'tag', value: 'first' },
+          { name: 'tag', value: '{{ _.tag }}' },
+          { name: 'hidden', value: true, disabled: true }
+        ]
+      }]
+    });
+
+    const { url, params } = collection.items[0].request;
+    expect(url).toBe(expectedUrl);
+    expect(params).toContainEqual(expect.objectContaining({ name: 'hidden', value: 'true', enabled: false }));
+  });
+
+  it('keeps a literal hash in the path before the appended query when URL encoding defaults to on', () => {
+    const collection = insomniaToBruno({
+      type: 'collection.insomnia.rest/5.0',
+      name: 'Query parameters',
+      collection: [{
+        name: 'Search',
+        method: 'GET',
+        url: 'https://example.com/search#results',
+        parameters: [{ name: 'tag', value: 'first' }]
+      }]
+    });
+
+    const { request, settings } = collection.items[0];
+    expect(settings.encodeUrl).toBe(true);
+    expect(encodeUrl(request.url)).toBe('https://example.com/search%23results?tag=first');
   });
 
   it('should import v5 empty mimeType bodies as Bruno text bodies', async () => {
@@ -160,7 +203,7 @@ const expectedOutput = {
                 value: '2022-10-28'
               }
             ],
-            url: 'https://testbench-sanity.usebruno.com/ping'
+            url: 'https://testbench-sanity.usebruno.com/ping?date=2022-10-28'
           },
           seq: 1,
           type: 'http-request',

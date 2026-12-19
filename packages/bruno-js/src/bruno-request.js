@@ -121,6 +121,8 @@ class BrunoRequest {
   setUrl(url) {
     this.url = url;
     this.req.url = url;
+    // A scripted URL has its own query string, independent of the saved Params rows.
+    delete this.req.queryParams;
   }
 
   /**
