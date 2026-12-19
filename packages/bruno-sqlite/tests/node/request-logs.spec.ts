@@ -151,6 +151,28 @@ describe('request logs', () => {
     expect(list([])).toEqual([]);
   });
 
+  it('applies the Custom method filter to both pages and individual network entries', () => {
+    ['GET', 'QUERY', 'purge'].forEach((method, index) => {
+      openLog(method, 'http', { request_method: method });
+      addEntry('network', method, index + 1);
+    });
+
+    for (const [filters, expected] of [
+      [['Custom'], ['purge', 'QUERY']],
+      [['GET'], ['GET']],
+      [['GET', 'Custom'], ['purge', 'QUERY', 'GET']],
+      [[], []]
+    ]) {
+      const methods = JSON.stringify(filters);
+      const rows = execute('list_network_entries', { methods, limit: 10, offset: 0 });
+      expect(rows.map((row: any) => row.requestUid)).toEqual(expected);
+      for (const uid of ['GET', 'QUERY', 'purge']) {
+        const row = execute('get_network_entry', { methods, request_uid: uid });
+        expect(row?.requestUid).toBe(expected.includes(uid) ? uid : undefined);
+      }
+    }
+  });
+
   it('reads one timeline entry of the item, and nothing for another item', () => {
     openLog('req-1');
     addEntry('timeline', 'req-1', 5);
