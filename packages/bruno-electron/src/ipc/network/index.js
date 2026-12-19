@@ -7,6 +7,7 @@ const { buildScriptedEntry } = require('@usebruno/requests').scripting;
 const qs = require('qs');
 const contentDispositionParser = require('content-disposition');
 const mime = require('mime-types');
+const { getResponseFileNameFromContentType } = require('./response-filename');
 const { app, ipcMain } = require('electron');
 const { each, get, extend, cloneDeep, merge, omit } = require('lodash');
 const { NtlmClient } = require('axios-ntlm');
@@ -2408,12 +2409,6 @@ const registerNetworkIpc = (mainWindow) => {
         }
       };
 
-      const getFileNameBasedOnContentTypeHeader = () => {
-        const contentType = getHeaderValue('content-type');
-        const extension = (contentType && mime.extension(contentType)) || 'txt';
-        return `response.${extension}`;
-      };
-
       const getEncodingFormat = () => {
         const contentType = getHeaderValue('content-type');
         const extension = mime.extension(contentType) || 'txt';
@@ -2422,7 +2417,9 @@ const registerNetworkIpc = (mainWindow) => {
 
       const determineFileName = () => {
         return (
-          getFileNameFromContentDispositionHeader() || getFileNameFromUrlPath() || getFileNameBasedOnContentTypeHeader()
+          getFileNameFromContentDispositionHeader()
+          || getFileNameFromUrlPath()
+          || getResponseFileNameFromContentType(getHeaderValue('content-type'))
         );
       };
 
