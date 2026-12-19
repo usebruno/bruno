@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import TestErrorMessage from '../../TestErrorMessage';
 import StyledWrapper from './StyledWrapper';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useTrackScroll } from 'hooks/useTrackScroll';
@@ -44,22 +45,13 @@ const ResultIcon = ({ status }) => (
   </span>
 );
 
-const ErrorMessage = ({ error }) => error && (
-  <>
-    <br />
-    <span className="error-message pl-8" role="alert">
-      {error}
-    </span>
-  </>
-);
-
 const ResultItem = ({ result }) => (
   <div className="test-result-item" data-testid="test-result-item">
     <ResultIcon status={result.status} />
     <span className={result.status === 'pass' ? 'test-success' : 'test-failure'}>
       {result.description}
     </span>
-    <ErrorMessage error={result.error} />
+    <TestErrorMessage error={result.error} />
   </div>
 );
 
