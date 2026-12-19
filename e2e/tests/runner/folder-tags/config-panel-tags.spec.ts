@@ -46,7 +46,7 @@ test.describe('Runner config panel — folder tags', () => {
 
     await tags.input('Include').fill('api, unknown');
     await tags.input('Include').press('Enter');
-    await expect(tags.column('Include').getByRole('alert')).toContainText('unknown');
+    await expect(tags.alert('Include')).toContainText('unknown');
     await expect(tags.input('Include')).toHaveValue('api, unknown');
     await expect(counter).toHaveText('8 of 8 selected');
 

@@ -126,6 +126,7 @@ export const buildRunnerTagLocators = (page: Page, root?: Locator) => {
   return {
     column,
     input: (kind: RunnerTagKind) => column(kind).getByTestId('tag-picker-input'),
+    alert: (kind: RunnerTagKind) => column(kind).getByRole('alert'),
     chip: (kind: RunnerTagKind, tagName: string) => column(kind).getByTestId('tag-picker-item').filter({ hasText: tagName })
   };
 };
