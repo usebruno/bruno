@@ -1,3 +1,4 @@
+import { parseVariables } from './variables';
 import {
   isScalarType,
   isEnumType,
@@ -249,11 +250,32 @@ const coerceScalarValue = (value, namedType) => {
   return String(value);
 };
 
+// The editor represents list elements as text. Keep the parsed value while
+// that editor array is unchanged, so unrelated edits never coerce its data.
+// Editing the list supplies a new array through updateArgValue.
+const parsedLists = new WeakMap();
+
+export const isNestedList = (type) => {
+  const list = isNonNullType(type) ? type.ofType : type;
+  return isListType(list) && containsListType(list.ofType);
+};
+
+export const parseListRow = (text) => {
+  if (text === null) return null;
+  const value = parseVariables(text);
+  if (value !== null && !Array.isArray(value)) throw new TypeError('Expected a list or null');
+  return value;
+};
+
 const buildVariableValue = (argKey, argType, argValues) => {
   const named = getNamedType(argType);
   const raw = argValues.get(argKey);
   if (Array.isArray(raw)) {
-    const items = raw.map((v) => coerceScalarValue(v, named)).filter((v) => v !== null);
+    if (parsedLists.has(raw)) return parsedLists.get(raw);
+    if (isNestedList(argType)) return raw.map(parseListRow);
+    const items = raw
+      .filter((v) => v !== undefined && (v !== '' || named.name === 'String'))
+      .map((v) => v === '' ? '' : coerceScalarValue(v, named));
     return items.length > 0 ? items : null;
   }
   return coerceScalarValue(raw, named);
@@ -528,7 +550,7 @@ export const parseQueryToState = (queryString, schema, variablesString) => {
   let variablesJson = {};
   if (variablesString) {
     try {
-      variablesJson = JSON.parse(variablesString);
+      variablesJson = parseVariables(variablesString);
     } catch { /* ignore */ }
   }
 
@@ -546,6 +568,16 @@ export const parseQueryToState = (queryString, schema, variablesString) => {
   }
 
   return { selections, expandedPaths, argValues, enabledArgs };
+};
+
+const toArgumentValue = (value) => {
+  if (!Array.isArray(value)) return String(value);
+  const items = value.map((item) => {
+    if (item === null) return null;
+    return typeof item === 'object' ? JSON.stringify(item) : String(item);
+  });
+  parsedLists.set(items, value);
+  return items;
 };
 
 const walkInputObjectValue = (valueNode, inputType, parentKey, argValues, enabledArgs, variablesJson) => {
@@ -572,7 +604,7 @@ const walkInputObjectValue = (valueNode, inputType, parentKey, argValues, enable
       const varName = astField.value.name.value;
       const varValue = variablesJson[varName];
       if (varValue !== undefined && varValue !== null) {
-        argValues.set(fieldKey, String(varValue));
+        argValues.set(fieldKey, toArgumentValue(varValue));
       }
     } else {
       const value = astValueToString(astField.value);
@@ -601,7 +633,7 @@ const walkVariableInputObject = (value, inputType, parentKey, argValues, enabled
     if (isInputObjectType(fieldNamed)) {
       walkVariableInputObject(fieldValue, fieldNamed, fieldKey, argValues, enabledArgs);
     } else if (fieldValue !== null && fieldValue !== undefined) {
-      argValues.set(fieldKey, String(fieldValue));
+      argValues.set(fieldKey, toArgumentValue(fieldValue));
     }
   }
 };
@@ -634,10 +666,8 @@ const walkSelectionSet = (selectionSet, parentType, parentPath, selections, expa
             const varValue = variablesJson[varName];
             if (argNamed && isInputObjectType(argNamed) && typeof varValue === 'object' && varValue !== null) {
               walkVariableInputObject(varValue, argNamed, argKey, argValues, enabledArgs);
-            } else if (Array.isArray(varValue)) {
-              argValues.set(argKey, varValue.map(String));
             } else if (varValue !== undefined && varValue !== null) {
-              argValues.set(argKey, String(varValue));
+              argValues.set(argKey, toArgumentValue(varValue));
             }
           } else if (argNamed && isInputObjectType(argNamed) && (argNode.value.kind === Kind.OBJECT || argNode.value.kind === Kind.LIST)) {
             walkInputObjectValue(argNode.value, argNamed, argKey, argValues, enabledArgs, variablesJson);

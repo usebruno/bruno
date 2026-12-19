@@ -1,3 +1,4 @@
+const decomment = require('decomment');
 const http = require('http');
 const os = require('os');
 const path = require('path');
@@ -34,13 +35,13 @@ const buildFormFields = () => [
 // Lines of the encoded body that open, separate and close its parts.
 const getBoundaryDelimiters = (body) => body.split('\r\n').filter((line) => line.startsWith('--'));
 
-const runRequest = ({ url, headers, data }) => {
-  prepareRequest.mockResolvedValue({ method: 'POST', url, headers, data });
+const runRequest = ({ url, headers, data, mode, runtimeVariables = {} }) => {
+  prepareRequest.mockResolvedValue({ method: 'POST', url, headers, data, mode });
 
   return runSingleRequest(
     { pathname: path.join(COLLECTION_PATH, 'request.bru') }, // item
     COLLECTION_PATH, // collectionPath
-    {}, // runtimeVariables
+    runtimeVariables, // runtimeVariables
     {}, // envVariables
     {}, // processEnvVars
     {}, // brunoConfig
@@ -64,6 +65,33 @@ const sendRequest = async ({ headers, data }) => {
 describe('runSingleRequest: request body encoding by Content-Type', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  const runGraphQL = (variables) => runRequest({
+    url: 'http://example.com/graphql',
+    headers: { 'content-type': 'application/json' },
+    mode: 'graphql',
+    runtimeVariables: { id: 42 },
+    data: { query: 'query Q($id: Int) { user(id: $id) { name } }', variables: decomment(variables) }
+  });
+
+  it('parses interpolated GraphQL variables after the final field is commented out', async () => {
+    const axiosInstance = jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED'));
+    makeAxiosInstance.mockReturnValue(axiosInstance);
+
+    await runGraphQL('{"id": {{id}},\n// "unused": true\n}');
+
+    expect(axiosInstance.mock.calls[0][0].data.variables).toEqual({ id: 42 });
+  });
+
+  it('rejects repeated commas in GraphQL variables before dispatch', async () => {
+    const axiosInstance = jest.fn();
+    makeAxiosInstance.mockReturnValue(axiosInstance);
+
+    const result = await runGraphQL('{"ids": [1,,]}');
+
+    expect(result.error).toContain('Failed to parse GraphQL variables');
+    expect(axiosInstance).not.toHaveBeenCalled();
   });
 
   it.each([

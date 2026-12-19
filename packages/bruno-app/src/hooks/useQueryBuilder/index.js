@@ -1,3 +1,4 @@
+import { mergeVariables, parseVariables } from 'utils/graphql/variables';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { format } from 'prettier/standalone';
 import prettierPluginGraphql from 'prettier/parser-graphql';
@@ -9,7 +10,7 @@ const SYNC_DEBOUNCE_MS = 400;
 const isValidJson = (str) => {
   if (!str || !str.trim()) return true;
   try {
-    JSON.parse(str);
+    parseVariables(str);
     return true;
   } catch {
     return false;
@@ -96,25 +97,14 @@ export default function useQueryBuilder(schema, onQueryChange, editorValue, onVa
     const onVarsChange = onVariablesChangeRef.current;
     if (!onVarsChange) return;
 
-    const newVarNames = new Set(Object.keys(newVariables));
-
-    let existing = {};
-    const currentVarsValue = variablesValueRef.current;
-    if (currentVarsValue) {
-      try { existing = JSON.parse(currentVarsValue); } catch { return; }
+    let varsString;
+    try {
+      varsString = mergeVariables(variablesValueRef.current, lastGeneratedVarNames.current, newVariables);
+    } catch {
+      // Leave incomplete user input alone.
+      return;
     }
-
-    for (const name of lastGeneratedVarNames.current) {
-      if (!newVarNames.has(name)) {
-        delete existing[name];
-      }
-    }
-
-    Object.assign(existing, newVariables);
-    lastGeneratedVarNames.current = newVarNames;
-
-    const varsString = Object.keys(existing).length > 0
-      ? JSON.stringify(existing, null, 2) : '';
+    lastGeneratedVarNames.current = new Set(Object.keys(newVariables));
     lastGeneratedVarsValue.current = varsString;
     onVarsChange(varsString);
   };

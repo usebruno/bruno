@@ -25,7 +25,7 @@ import StyledWrapper from './StyledWrapper';
 import { updateRequestGraphqlQuery, updateRequestGraphqlVariables } from 'providers/ReduxStore/slices/collections';
 import { sendRequest, saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import useGraphqlSchema from '../GraphQLSchemaActions/useGraphqlSchema';
-import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
+import { resolveEnvironmentInheritance, stripTrailingJsonCommas } from '@usebruno/common/utils';
 import { findEnvironmentInCollection } from 'utils/collections';
 import { hasEffectiveAuth } from 'utils/auth';
 import HeightBoundContainer from 'ui/HeightBoundContainer';
@@ -206,7 +206,7 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
     }
     if (variables) {
       try {
-        const pretty = JSON.stringify(JSON.parse(variables), null, 2);
+        const pretty = JSON.stringify(JSON.parse(stripTrailingJsonCommas(variables)), null, 2);
         if (pretty !== variables) {
           onVariablesChange(pretty);
         }

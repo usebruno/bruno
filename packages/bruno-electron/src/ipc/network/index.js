@@ -11,7 +11,7 @@ const { app, ipcMain } = require('electron');
 const { each, get, extend, cloneDeep, merge, omit } = require('lodash');
 const { NtlmClient } = require('axios-ntlm');
 const { VarsRuntime, AssertRuntime, ScriptRuntime, TestRuntime, formatErrorWithContextV2, trackUnresolvedVariables, getUnresolvedVariableCollector } = require('@usebruno/js');
-const { encodeUrl, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
+const { encodeUrl, hasExplicitScheme, DEFAULT_MAX_REDIRECTS, stripTrailingJsonCommas } = require('@usebruno/common').utils;
 const { extractPromptVariables } = require('@usebruno/common').utils;
 const { interpolateString } = require('./interpolate-string');
 const { resolveAwsV4Credentials, addAwsV4Interceptor } = require('./awsv4auth-helper');
@@ -699,7 +699,7 @@ const registerNetworkIpc = (mainWindow) => {
     // https://github.com/usebruno/bruno/issues/884
     if (request.mode === 'graphql' && typeof request.data?.variables === 'string') {
       try {
-        request.data.variables = JSON.parse(request.data.variables);
+        request.data.variables = JSON.parse(stripTrailingJsonCommas(request.data.variables));
       } catch (err) {
         throw new Error(`Failed to parse GraphQL variables: ${err.message}`);
       }

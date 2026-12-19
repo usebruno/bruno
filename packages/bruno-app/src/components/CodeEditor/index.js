@@ -19,6 +19,7 @@ import StyledWrapper from './StyledWrapper';
 import StatusBar from './StatusBar';
 import * as jsonlint from '@prantlf/jsonlint';
 import { JSHINT } from 'jshint';
+import { stripTrailingJsonCommas } from '@usebruno/common/utils';
 import stripJsonComments from 'strip-json-comments';
 import { getAllVariables, getVariableNamesWithScope } from 'utils/collections';
 import { setupLinkAware } from 'utils/codemirror/linkAware';
@@ -157,6 +158,7 @@ class CodeEditor extends React.Component {
       esversion: 11,
       expr: true,
       asi: true,
+      ...(props.allowTrailingCommas && { allowTrailingCommas: true }),
       highlightLines: true
     };
 
@@ -270,7 +272,7 @@ class CodeEditor extends React.Component {
         }
       }
     })));
-    CodeMirror.registerHelper('lint', 'json', function (text) {
+    CodeMirror.registerHelper('lint', 'json', function (text, options) {
       const found = [];
       if (!window.jsonlint) {
         if (window.console) {
@@ -280,7 +282,8 @@ class CodeEditor extends React.Component {
       }
       const jsonlint = window.jsonlint.parser || window.jsonlint;
       try {
-        jsonlint.parse(stripJsonComments(text.replace(/(?<!"[^":{]*){{[^}]*}}(?![^"},]*")/g, '1')));
+        const json = stripJsonComments(text.replace(/(?<!"[^":{]*){{[^}]*}}(?![^"},]*")/g, '1'));
+        jsonlint.parse(options?.allowTrailingCommas ? stripTrailingJsonCommas(json) : json);
       } catch (error) {
         const { message, location } = error;
         const line = location?.start?.line;

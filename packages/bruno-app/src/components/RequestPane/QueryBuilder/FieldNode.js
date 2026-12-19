@@ -1,7 +1,10 @@
 import React, { useCallback, useState, useMemo, useRef } from 'react';
 import { IconChevronRight, IconChevronDown, IconTrash, IconInfoCircle } from '@tabler/icons';
 import { nanoid } from 'nanoid';
-import { getInputObjectFields } from 'utils/graphql/queryBuilder';
+import { getInputObjectFields, isNestedList, parseListRow } from 'utils/graphql/queryBuilder';
+
+// Only the last row is a placeholder. Earlier empty strings are real entries.
+const listValues = (items) => items.slice(0, -1).map((item) => item.value);
 
 const ListArgValueInput = ({ values, onChange, field, indent }) => {
   const [items, setItems] = useState(() => {
@@ -15,12 +18,27 @@ const ListArgValueInput = ({ values, onChange, field, indent }) => {
   if (values !== lastExternalRef.current) {
     lastExternalRef.current = values;
     const vals = Array.isArray(values) ? values : (values ? [values] : []);
-    const filledValues = items.filter((i) => i.value !== '').map((i) => i.value);
+    const filledValues = listValues(items);
     if (JSON.stringify(vals) !== JSON.stringify(filledValues)) {
       const mapped = vals.map((v) => ({ id: nanoid(), value: v }));
       setItems([...mapped, { id: nanoid(), value: '' }]);
     }
   }
+
+  const nested = isNestedList(field.type);
+  const publish = (nextItems) => {
+    setItems(nextItems);
+    const rows = listValues(nextItems);
+    if (nested) {
+      try {
+        rows.forEach(parseListRow);
+      } catch {
+        // Keep partially typed JSON local until every row is a list or null.
+        return;
+      }
+    }
+    onChange(rows);
+  };
 
   const handleItemChange = (id, newValue) => {
     let nextItems = items.map((item) => (item.id === id ? { ...item, value: newValue } : item));
@@ -28,14 +46,12 @@ const ListArgValueInput = ({ values, onChange, field, indent }) => {
     if (lastItem && lastItem.value !== '') {
       nextItems = [...nextItems, { id: nanoid(), value: '' }];
     }
-    setItems(nextItems);
-    onChange(nextItems.filter((item) => item.value !== '').map((item) => item.value));
+    publish(nextItems);
   };
 
   const handleRemove = (id) => {
     const nextItems = items.filter((item) => item.id !== id);
-    setItems(nextItems);
-    onChange(nextItems.filter((item) => item.value !== '').map((item) => item.value));
+    publish(nextItems);
   };
 
   return (
@@ -44,7 +60,7 @@ const ListArgValueInput = ({ values, onChange, field, indent }) => {
         const isEmptyRow = index === items.length - 1 && item.value === '';
         return (
           <div key={item.id} className="arg-row" style={{ paddingLeft: indent }} onClick={(e) => e.stopPropagation()}>
-            <ArgValueInput value={item.value} onChange={(v) => handleItemChange(item.id, v)} field={field} />
+            <ArgValueInput value={item.value ?? (nested ? 'null' : '')} onChange={(v) => handleItemChange(item.id, v)} field={nested ? {} : field} />
             {isEmptyRow ? (
               <span className="list-arg-remove-spacer" />
             ) : (
@@ -165,7 +181,11 @@ const InputObjectFields = ({ namedType, parentKey, fieldPath, indent, argValues,
             </span>
           )}
           {!field.isInputObject && isEnabled && (
-            <ArgValueInput value={value} onChange={(v) => onSetInputFieldValue(fieldKey, v)} field={field} />
+            field.isList ? (
+              <ListArgValueInput values={value} onChange={(v) => onSetInputFieldValue(fieldKey, v)} field={field} indent={0} />
+            ) : (
+              <ArgValueInput value={value} onChange={(v) => onSetInputFieldValue(fieldKey, v)} field={field} />
+            )
           )}
         </div>
         {isExpandable && isExpanded && (

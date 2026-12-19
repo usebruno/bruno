@@ -48,7 +48,8 @@ export {
 } from './datatype';
 
 export {
-  toDisplayString
+  toDisplayString,
+  stripTrailingJsonCommas
 } from './string';
 
 export {

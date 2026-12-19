@@ -1,4 +1,5 @@
 const fs = require('fs');
+const decomment = require('decomment');
 const http = require('http');
 const os = require('os');
 const path = require('path');
@@ -71,10 +72,10 @@ describe('send-http-request: request body encoding by Content-Type', () => {
     fs.rmSync(mockUserDataPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
 
-  const runRequest = ({ url, headers, data }) => {
-    prepareRequest.mockResolvedValue({ method: 'POST', url, headers, data });
+  const runRequest = ({ url, headers, data, mode, runtimeVariables = {} }) => {
+    prepareRequest.mockResolvedValue({ method: 'POST', url, headers, data, mode });
 
-    return sendHttpRequestHandler({}, ITEM, COLLECTION, undefined, {}, 'ws-1');
+    return sendHttpRequestHandler({}, ITEM, COLLECTION, undefined, runtimeVariables, 'ws-1');
   };
 
   // Runs the request through the IPC handler and returns the config handed to axios.
@@ -86,6 +87,33 @@ describe('send-http-request: request body encoding by Content-Type', () => {
 
     return axiosInstance.mock.calls[0][0];
   };
+
+  const runGraphQL = (variables) => runRequest({
+    url: 'http://example.com/graphql',
+    headers: { 'content-type': 'application/json' },
+    mode: 'graphql',
+    runtimeVariables: { id: 42 },
+    data: { query: 'query Q($id: Int) { user(id: $id) { name } }', variables: decomment(variables) }
+  });
+
+  it('parses interpolated GraphQL variables after the final field is commented out', async () => {
+    const axiosInstance = jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED'));
+    makeAxiosInstance.mockReturnValue(axiosInstance);
+
+    await runGraphQL('{"id": {{id}},\n// "unused": true\n}');
+
+    expect(axiosInstance.mock.calls[0][0].data.variables).toEqual({ id: 42 });
+  });
+
+  it('rejects repeated commas in GraphQL variables before dispatch', async () => {
+    const axiosInstance = jest.fn();
+    makeAxiosInstance.mockReturnValue(axiosInstance);
+
+    const result = await runGraphQL('{"ids": [1,,]}');
+
+    expect(result.error).toContain('Failed to parse GraphQL variables');
+    expect(axiosInstance).not.toHaveBeenCalled();
+  });
 
   it.each([
     'application/x-www-form-urlencoded',
