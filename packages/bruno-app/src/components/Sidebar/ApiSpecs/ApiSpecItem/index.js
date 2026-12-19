@@ -7,6 +7,7 @@ import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
 import { isApiSpecTabForPathname } from 'utils/api-specs';
 import { isOpenApiSpec } from 'utils/importers/openapi-collection';
 import brunoPath from 'utils/common/path';
+import { getContextMenuPosition } from 'utils/common/contextMenu';
 import { IconDots } from '@tabler/icons';
 import { useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -52,7 +53,8 @@ const ApiSpecItem = ({ apiSpec }) => {
   const handleRightClick = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    menuDropdownRef.current?.toggle();
+    // show() keeps the menu open if it is already visible; the trigger still toggles it.
+    menuDropdownRef.current?.show(getContextMenuPosition(e));
   };
 
   const handleReveal = () => {

@@ -37,6 +37,7 @@ import NewApp from 'components/Sidebar/NewApp';
 import RemoveCollections from '../RemoveCollections';
 import MoveToWorkspace from '../MoveToWorkspace';
 import { isPathExternalToBasePath } from 'utils/common/path';
+import { getContextMenuPosition } from 'utils/common/contextMenu';
 import { doesCollectionHaveItemsMatchingSearchText } from 'utils/collections/search';
 import highlightSearchMatch from 'components/Sidebar/Collections/highlightSearchMatch';
 import { getSortedDraggedItems } from 'utils/collections';
@@ -208,10 +209,11 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
       return;
     }
 
-    // Otherwise, show the regular menu dropdown
+    // Otherwise, show the regular menu dropdown at the pointer. Use show() rather than toggle():
+    // a second right-click should keep the menu open and move it, not close it.
     const _menuDropdown = menuDropdownRef.current;
     if (_menuDropdown) {
-      _menuDropdown.toggle();
+      _menuDropdown.show(getContextMenuPosition(event));
     }
   };
 
