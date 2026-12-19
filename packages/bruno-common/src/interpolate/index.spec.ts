@@ -193,6 +193,49 @@ describe('interpolate - value edge cases', () => {
 });
 
 describe('interpolate - recursive', () => {
+  it('resolves a variable inside a placeholder name before looking up the outer value', () => {
+    const variables = { env: 'dev', server_dev_url: 'https://dev.example.com' };
+
+    expect(interpolate('{{server_{{env}}_url}}/users', variables)).toBe('https://dev.example.com/users');
+  });
+
+  it('resolves multiple parts of a computed name in a variable value', () => {
+    const variables = {
+      baseUrl: '{{server_{{env}}_{{region}}}}',
+      env: 'dev',
+      region: 'eu',
+      server_dev_eu: 'https://eu.example.com'
+    };
+
+    expect(interpolate('{{baseUrl}}', variables)).toBe('https://eu.example.com');
+  });
+
+  it('resolves a name made entirely from another variable', () => {
+    expect(interpolate('{{{{env}}}}', { env: 'dev', dev: 'url' })).toBe('url');
+  });
+
+  it('uses cached values when resolving several levels of names', () => {
+    const variables = { env: 'dev', region_dev: 'eu', outer_eu: 'url' };
+
+    expect(interpolate('{{region_dev}} {{outer_{{region_{{env}}}}}}', variables)).toBe('eu url');
+  });
+
+  it('resolves independent placeholders after a stray closing brace', () => {
+    const input = '{{bad} {{id}} }} {{server_{{env}}}}';
+    expect(interpolate(input, { id: 42, env: 'dev' })).toBe('{{bad} 42 }} {{server_{{env}}}}');
+  });
+
+  it('preserves unmatched delimiters without swallowing later placeholders', () => {
+    const variables = { 'env': 'dev', 'server_dev': 'url', 'id': 42, 'foo}bar': 'invalid' };
+    const input = '}} {{foo}bar}} {{server_{{env}}}} {{unclosed {{env}}/users/{{id}}';
+
+    expect(interpolate(input, variables)).toBe('}} {{foo}bar}} url {{unclosed {{env}}/users/42');
+  });
+
+  it('keeps a single opening brace in a variable name', () => {
+    expect(interpolate('{{a{b}}', { 'a{b': 'value' })).toBe('value');
+  });
+
   it('should replace placeholders with 1 level of recursion with values from the object', () => {
     const inputString = '{{user.message}}';
     const inputObject = {
@@ -685,6 +728,20 @@ describe('interpolate - onUnresolved', () => {
     interpolate(str, obj, { onUnresolved: (name) => names.push(name) });
     return names;
   };
+
+  it('reports only the missing part of a computed name', () => {
+    const input = '{{server_{{env}}_url}}';
+    expect(interpolate(input, {})).toBe(input);
+    expect(collectUnresolved(input, {})).toEqual(['env']);
+  });
+
+  it('keeps the original name in the output and diagnostics if the computed key is missing', () => {
+    const input = '{{server_{{env}}_url}}';
+    const variables = { env: 'private-value' };
+
+    expect(interpolate(input, variables)).toBe(input);
+    expect(collectUnresolved(input, variables)).toEqual(['server_{{env}}_url']);
+  });
 
   it('reports each missing name once', () => {
     expect(collectUnresolved('{{a}} {{missing}} {{missing}}', { a: 'x' })).toEqual(['missing']);
