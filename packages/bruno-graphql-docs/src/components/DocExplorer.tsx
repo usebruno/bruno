@@ -35,6 +35,7 @@ type DocExplorerProps = {
 
 type DocExplorerState = {
   navStack: NavStackItem[];
+  sortFields: boolean;
 };
 
 /**
@@ -58,13 +59,14 @@ export class DocExplorer extends React.Component<DocExplorerProps, DocExplorerSt
   constructor(props: DocExplorerProps) {
     super(props);
 
-    this.state = { navStack: [initialNav] };
+    this.state = { navStack: [initialNav], sortFields: false };
   }
 
   shouldComponentUpdate(nextProps: DocExplorerProps, nextState: DocExplorerState) {
     return (
       this.props.schema !== nextProps.schema ||
       this.state.navStack !== nextState.navStack ||
+      this.state.sortFields !== nextState.sortFields ||
       this.props.schemaErrors !== nextProps.schemaErrors
     );
   }
@@ -105,6 +107,8 @@ export class DocExplorer extends React.Component<DocExplorerProps, DocExplorerSt
         <TypeDoc
           schema={schema}
           type={navItem.def}
+          sortFields={this.state.sortFields}
+          onSortFieldsChange={(sortFields) => this.setState({ sortFields })}
           onClickType={this.handleClickType}
           onClickField={this.handleClickField}
         />

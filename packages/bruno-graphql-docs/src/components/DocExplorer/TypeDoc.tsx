@@ -24,6 +24,8 @@ import { FieldType, OnClickTypeFunction, OnClickFieldFunction } from './types';
 
 type TypeDocProps = {
   schema: GraphQLSchema;
+  sortFields: boolean;
+  onSortFieldsChange: (enabled: boolean) => void;
   type: GraphQLType;
   onClickType: OnClickTypeFunction;
   onClickField: OnClickFieldFunction;
@@ -42,6 +44,7 @@ export default class TypeDoc extends React.Component<TypeDocProps, TypeDocState>
   shouldComponentUpdate(nextProps: TypeDocProps, nextState: TypeDocState) {
     return (
       this.props.type !== nextProps.type ||
+      this.props.sortFields !== nextProps.sortFields ||
       this.props.schema !== nextProps.schema ||
       this.state.showDeprecated !== nextState.showDeprecated
     );
@@ -85,10 +88,25 @@ export default class TypeDoc extends React.Component<TypeDocProps, TypeDocState>
     let deprecatedFieldsDef;
     if (type && 'getFields' in type) {
       const fieldMap = type.getFields();
-      const fields = Object.keys(fieldMap).map((name) => fieldMap[name]);
+      const fieldNames = Object.keys(fieldMap);
+      if (this.props.sortFields) {
+        fieldNames.sort((a, b) => a.localeCompare(b, 'en'));
+      }
+      const fields = fieldNames.map((name) => fieldMap[name]);
       fieldsDef = (
         <div id="doc-fields" className="doc-category">
-          <div className="doc-category-title">{'fields'}</div>
+          <div className="doc-category-title doc-fields-title">
+            fields
+            <label className="doc-field-sort">
+              <input
+                type="checkbox"
+                data-testid="graphql-docs-sort-fields"
+                checked={this.props.sortFields}
+                onChange={(event) => this.props.onSortFieldsChange(event.target.checked)}
+              />
+              Sort fields alphabetically
+            </label>
+          </div>
           {fields
             .filter((field) => !field.deprecationReason)
             .map((field) => (

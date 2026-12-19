@@ -6,6 +6,8 @@ import {
 } from '../../playwright';
 import { buildResponseLocators } from '../response/pane';
 
+const docsExplorer = (page: Page) => page.getByRole('region', { name: 'Documentation Explorer' });
+
 const buildLocators = (page: Page) => ({
   response: buildResponseLocators(page)
 });
@@ -17,6 +19,11 @@ export const buildGraphqlQueryBuilderLocators = (page: Page) => ({
   container: () => page.getByTestId('graphql-query-builder'),
   toggleButton: () => page.getByTestId('graphql-query-builder-toggle'),
   actionsButton: () => page.getByTestId('graphql-query-actions'),
+  docsItem: () => page.getByTestId('menu-dropdown-docs'),
+  docsType: (name: string) => docsExplorer(page).getByRole('link', { name, exact: true }),
+  docsFields: () => docsExplorer(page).locator('#doc-fields .field-name'),
+  docsSortFields: () => docsExplorer(page).getByTestId('graphql-docs-sort-fields'),
+  docsBack: (name: string) => docsExplorer(page).getByRole('button', { name: `Go back to ${name}` }),
   loadSchemaFromFileItem: () => page.getByTestId('menu-dropdown-schema-file'),
   field: (path: string) => page.getByTestId(`query-builder-field-${path}`),
   fieldCheckbox: (path: string) => page.getByTestId(`query-builder-field-${path}`).getByTestId('query-builder-field-checkbox'),

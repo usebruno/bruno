@@ -140,6 +140,24 @@
   user-select: none;
 }
 
+.graphql-docs-container .doc-fields-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.graphql-docs-container .doc-field-sort {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  font-variant: normal;
+  font-weight: normal;
+  letter-spacing: normal;
+  margin-right: 15px;
+}
+
 .graphql-docs-container .doc-category-item {
   margin: 12px 0;
   color: #555;
