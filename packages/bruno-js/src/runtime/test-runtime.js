@@ -40,6 +40,7 @@ class TestRuntime {
     const scriptPath = request?.pathname;
     const bru = new Bru({
       runtime: this.runtime,
+      onConsoleLog,
       envVariables,
       runtimeVariables,
       processEnvVars,

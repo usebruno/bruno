@@ -5,7 +5,7 @@ jest.mock('@usebruno/requests', () => {
     cookies: realCookies,
     scripting: {
       createSendRequest: jest.fn((_config, options) => {
-        return async (requestConfig) => {
+        return async (requestConfig, callback) => {
           const normalized = typeof requestConfig === 'string' ? { url: requestConfig } : requestConfig;
           options?.onComplete?.({
             request: {
@@ -27,7 +27,9 @@ jest.mock('@usebruno/requests', () => {
             startedAt: 1,
             completedAt: 4
           });
-          return { status: 200, data: 'mocked' };
+          const response = { status: 200, data: 'mocked' };
+          if (callback) await callback(null, response);
+          return response;
         };
       })
     }
@@ -46,6 +48,62 @@ const baseResponse = { status: 200, statusText: 'OK', data: {} };
 
 describe('ScriptRuntime — scripted entries across the three script phases', () => {
   describe('pre-request (runRequestScript)', () => {
+    test.each(['nodevm', 'quickjs'])('%s logs a sendRequest failure without exposing callback data when the promise is ignored', async (sandbox) => {
+      const runtime = new ScriptRuntime({ runtime: sandbox });
+      const log = jest.fn();
+      const script = `
+        bru.sendRequest('https://example.com', async (err, res) => {
+          await Promise.resolve();
+          throw new Error('sensitive response: ' + res.data);
+        });
+      `;
+      await runtime.runRequestScript(script, { ...baseRequest }, {}, {}, '.', log, process.env);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(log.mock.calls).toEqual([['error', ['bru.sendRequest with a callback failed.']]]);
+    });
+
+    test.each(['nodevm', 'quickjs'])('%s preserves the callback error for an awaited sendRequest', async (sandbox) => {
+      const runtime = new ScriptRuntime({ runtime: sandbox });
+      const script = `
+        await bru.sendRequest('https://example.com', () => {
+          throw new Error('callback failed');
+        });
+      `;
+      await expect(runtime.runRequestScript(script, { ...baseRequest }, {}, {}, '.', jest.fn(), process.env))
+        .rejects.toThrow('callback failed');
+    });
+
+    test.each(['nodevm', 'quickjs'])('%s returns the response after a successful callback', async (sandbox) => {
+      const runtime = new ScriptRuntime({ runtime: sandbox });
+      const log = jest.fn();
+      const script = `
+        const result = await bru.sendRequest('https://example.com', (err, res) => {
+          console.log(res.status);
+        });
+        console.log(result.data);
+      `;
+      await runtime.runRequestScript(script, { ...baseRequest }, {}, {}, '.', log, process.env);
+      expect(log.mock.calls).toEqual([['log', [200]], ['log', ['mocked']]]);
+    });
+
+    test.each([
+      ['nodevm', 'missing', null],
+      ['nodevm', 'rejecting', () => Promise.reject(new Error('logger unavailable'))],
+      ['quickjs', 'rejecting', () => Promise.reject(new Error('logger unavailable'))]
+    ])('%s falls back to the console for a %s logger', async (sandbox, _, log) => {
+      const runtime = new ScriptRuntime({ runtime: sandbox });
+      const fallback = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const script = `bru.sendRequest('https://example.com', () => { throw new Error('private'); });`;
+        await runtime.runRequestScript(script, { ...baseRequest }, {}, {}, '.', log, process.env);
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(fallback.mock.calls).toEqual([['bru.sendRequest with a callback failed.']]);
+      } finally {
+        fallback.mockRestore();
+      }
+    });
+
     test('drains bru.sendRequest calls into result.scriptedRequestEntries', async () => {
       const script = `await bru.sendRequest('https://example.com/ping');`;
       const runtime = new ScriptRuntime({ runtime: 'nodevm' });
