@@ -3,12 +3,13 @@ import { callIpc } from 'utils/common/ipc';
 import { isValidUrl } from 'utils/url/index';
 import { isBrunoCollection } from './bruno-collection';
 import { fetchAndValidateApiSpecFromUrl, getFetchErrorMessage } from './common';
-import { parseFileText } from './file-reader';
+import { FILE_PARSE_ERROR, parseFileText } from './file-reader';
 import { isInsomniaCollection } from './insomnia-collection';
 import { isOpenCollection } from './opencollection';
 import { isOpenApiSpec, isSwagger2Spec } from './openapi-collection';
 import { isPostmanCollection } from './postman-collection';
 import { isWSDLCollection } from './wsdl-collection';
+import { isJsonFile } from './spec-text';
 
 const UNSUPPORTED_FORMAT = 'Unsupported collection format';
 const WORKSPACE_FILE = 'This is a Bruno workspace file, not a collection. Choose its folder to open the workspace.';
@@ -16,6 +17,8 @@ const ZIP_FILE = /\.zip$/i;
 const XML_TEXT = /^\s*</;
 const XML_PROLOG_ITEM = /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/gi;
 const WSDL_ROOT = /^\s*<(?:wsdl:)?definitions[\s/>]/;
+const SPEC_FILE = /\.(json|ya?ml)$/i;
+const WORKER_PARSE_MIN_LENGTH = 1024 * 1024;
 export const HTTP_URL = /^https?:\/\//i;
 
 const isWorkspaceFile = (data) => data?.info?.type === 'workspace';
@@ -51,8 +54,25 @@ const readZip = async (zipFilePath, fileName) => {
   return { rawData: { zipFilePath, collectionName: fileName.replace(ZIP_FILE, '') }, type: 'bruno-zip' };
 };
 
-const parseImportFile = (text, file, filePath) => {
-  const data = parseFileText(text, file);
+// Large specs are parsed in a worker; an OpenAPI spec then comes back as a summary and stays in the worker.
+const parseText = async (text, file) => {
+  if (typeof Worker === 'undefined' || text.length < WORKER_PARSE_MIN_LENGTH || !SPEC_FILE.test(file.name)) {
+    return parseFileText(text, file);
+  }
+  const { parseSpecInWorker } = await import('workers/openapi');
+  try {
+    const { summary, data } = await parseSpecInWorker(text, isJsonFile(file));
+    return summary || data;
+  } catch (err) {
+    if (err.workerFailed) {
+      return parseFileText(text, file);
+    }
+    throw new Error(FILE_PARSE_ERROR);
+  }
+};
+
+const parseImportFile = async (text, file, filePath) => {
+  const data = await parseText(text, file);
   if (!data) {
     throw new Error('Failed to parse file content');
   }
@@ -66,12 +86,17 @@ const parseImportFile = (text, file, filePath) => {
   return type === 'wsdl' ? { rawData: data, type, filePath } : { rawData: data, type };
 };
 
-const parseFileForBulkImport = (text, file, filePath) => {
-  const data = parseFileText(text, file);
+// An OpenAPI file keeps its text as `specText`, which a large spec, parsed in the worker to a summary, is converted from.
+const parseFileForBulkImport = async (text, file, filePath) => {
+  const data = await parseText(text, file);
   const type = detectImportFormat(data);
-  return type
-    ? { file, data, type, filePath, rawContent: type === 'openapi' && !isSwagger2Spec(data) ? text : undefined }
-    : null;
+  if (!type) {
+    return null;
+  }
+  if (type !== 'openapi') {
+    return { file, data, type, filePath, rawContent: undefined };
+  }
+  return { file, data, type, filePath, rawContent: isSwagger2Spec(data) ? undefined : text, specText: text };
 };
 
 const readSeveralFiles = async (files, readFileForBulkImport) => {

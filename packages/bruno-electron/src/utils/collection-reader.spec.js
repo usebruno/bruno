@@ -105,8 +105,8 @@ describe('readCollectionForApiSpec: robustness', () => {
     writeFile(dir, 'GetUsers.bru', stringifyRequest(httpItem('GetUsers', 'https://api.test/ok'), { format: 'bru' }));
     writeFile(dir, path.join('locked', 'Hidden.bru'), stringifyRequest(httpItem('Hidden', 'https://api.test/hidden'), { format: 'bru' }));
     const lockedDir = path.join(dir, 'locked');
-    const realReaddir = fs.readdirSync;
-    const spy = jest.spyOn(fs, 'readdirSync').mockImplementation((p, opts) => {
+    const realReaddir = fs.promises.readdir;
+    const spy = jest.spyOn(fs.promises, 'readdir').mockImplementation(async (p, opts) => {
       if (p === lockedDir) {
         const err = new Error('EACCES: permission denied');
         err.code = 'EACCES';
@@ -124,8 +124,8 @@ describe('readCollectionForApiSpec: robustness', () => {
   it('rejects when the collection root itself cannot be read, instead of returning an empty result', async () => {
     const dir = mkCollection('noaccess-root');
     writeFile(dir, 'GetUsers.bru', stringifyRequest(httpItem('GetUsers', 'https://api.test/ok'), { format: 'bru' }));
-    const realReaddir = fs.readdirSync;
-    const spy = jest.spyOn(fs, 'readdirSync').mockImplementation((p, opts) => {
+    const realReaddir = fs.promises.readdir;
+    const spy = jest.spyOn(fs.promises, 'readdir').mockImplementation(async (p, opts) => {
       if (p === dir) {
         const err = new Error('EACCES: permission denied');
         err.code = 'EACCES';

@@ -723,6 +723,9 @@ export const swagger2ToBruno = (swaggerSpec, options = {}) => {
     const collection = parseSwagger2Collection(swaggerSpec, options);
     const transformedCollection = transformItemsInCollection(collection);
     const hydratedCollection = hydrateSeqInCollection(transformedCollection);
+    if (options.validate === false) {
+      return hydratedCollection;
+    }
     const validatedCollection = validateSchema(hydratedCollection);
     return validatedCollection;
   } catch (err) {

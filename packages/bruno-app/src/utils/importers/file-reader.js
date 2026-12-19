@@ -1,5 +1,6 @@
 import jsyaml from 'js-yaml';
 import { BrunoError } from 'utils/common/error';
+import { isJsonFile, parseSpecText } from './spec-text';
 
 export const FILE_PARSE_ERROR = 'Failed to parse the file – ensure it is valid JSON or YAML';
 
@@ -32,12 +33,9 @@ export const parseFileText = (text, file) => {
   }
 
   try {
-    if (file.type === 'application/json' || file.name.endsWith('.json')) {
-      return JSON.parse(text);
-    }
-
-    const parsed = jsyaml.load(text, { schema: jsyaml.JSON_SCHEMA });
-    if (typeof parsed !== 'object' || parsed === null) {
+    const isJson = isJsonFile(file);
+    const parsed = parseSpecText(text, isJson);
+    if (!isJson && (typeof parsed !== 'object' || parsed === null)) {
       throw new Error();
     }
     return parsed;

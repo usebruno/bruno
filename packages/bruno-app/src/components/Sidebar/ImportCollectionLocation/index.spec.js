@@ -35,6 +35,8 @@ const openApiSpec = { openapi: '3.0.0', info: { title: 'Orders API' }, paths: {}
 const swagger2Spec = { swagger: '2.0', info: { title: 'Legacy API' }, paths: {} };
 const AUTH_PLACEMENT_INFO = 'When enabled, requests inherit authentication from the collection folder. When disabled, authentication is copied to each request.';
 
+let unmountImport;
+
 const renderImport = ({ rawData = openApiSpec, format = 'openapi', sourceUrl = 'https://example.com/openapi.json' } = {}) => {
   const store = configureStore({
     reducer: {
@@ -48,13 +50,13 @@ const renderImport = ({ rawData = openApiSpec, format = 'openapi', sourceUrl = '
   });
   const handleSubmit = jest.fn();
 
-  render(
+  ({ unmount: unmountImport } = render(
     <Provider store={store}>
       <ThemeProvider>
         <ImportCollectionLocation onClose={jest.fn()} handleSubmit={handleSubmit} rawData={rawData} format={format} sourceUrl={sourceUrl} />
       </ThemeProvider>
     </Provider>
-  );
+  ));
   return handleSubmit;
 };
 
@@ -322,5 +324,23 @@ describe('ImportCollectionLocation settings layout', () => {
     expect(specUpdates).toBeDisabled();
     expect(specUpdates).not.toBeChecked();
     expect(screen.getByText('OpenAPI Sync is not supported for Swagger 2.0 specs.')).toBeInTheDocument();
+  });
+});
+
+describe('ImportCollectionLocation closed while converting', () => {
+  it('does not import once the dialog has closed', async () => {
+    let finishConversion;
+    convertOpenapiToBruno.mockImplementationOnce(() => new Promise((resolve) => {
+      finishConversion = resolve;
+    }));
+    const handleSubmit = renderImport();
+
+    fireEvent.click(screen.getByText('Import'));
+    await waitFor(() => expect(finishConversion).toBeDefined());
+    unmountImport();
+    finishConversion({ uid: 'converted', name: 'Orders API', version: '1', items: [], environments: [] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(handleSubmit).not.toHaveBeenCalled();
   });
 });

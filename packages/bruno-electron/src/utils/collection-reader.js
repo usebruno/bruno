@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { walk, defaultClassify, resolveDenylist } = require('./mount');
+const { walkAsync, defaultClassify, resolveDenylist } = require('./mount');
 const { parseRequest, parseEnvironment, parseCollection } = require('@usebruno/filestore');
 
 const resolveConfigFile = (collectionPath) => {
@@ -55,7 +55,7 @@ const readCollectionForApiSpec = async (collectionPath) => {
     }
   };
 
-  for (const { relativePath, absolutePath } of walk(collectionPath, resolveDenylist(brunoConfig?.ignore))) {
+  for (const { relativePath, absolutePath } of await walkAsync(collectionPath, resolveDenylist(brunoConfig?.ignore))) {
     const basename = path.basename(relativePath);
 
     const classification = defaultClassify(relativePath);

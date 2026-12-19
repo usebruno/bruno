@@ -1,4 +1,4 @@
-const { flattenDataForDotNotation, parseDataFromRequest } = require('../../src/utils/common');
+const { flattenDataForDotNotation, parseDataFromRequest, toRendererArgument } = require('../../src/utils/common');
 const FormData = require('form-data');
 
 describe('utils: flattenDataForDotNotation', () => {
@@ -102,5 +102,19 @@ describe('utils: parseDataFromRequest', () => {
     expect(result.data).toContain('name: description');
     expect(result.data).toContain('value: dfv');
     expect(result.data).toContain('value: [File: Dumy.xml]');
+  });
+});
+
+describe('utils: toRendererArgument', () => {
+  test('passes a string through unchanged, even one that is JSON', () => {
+    const tree = '{"collectionUid":"c1"}\n{"uid":"r1"}';
+    expect(toRendererArgument(tree)).toBe(tree);
+  });
+
+  test('copies other values through JSON', () => {
+    const value = { when: new Date('2024-01-01T00:00:00Z'), skip: undefined, items: [1, 2] };
+    const copy = toRendererArgument(value);
+    expect(copy).toEqual({ when: '2024-01-01T00:00:00.000Z', items: [1, 2] });
+    expect(copy).not.toBe(value);
   });
 });

@@ -1283,6 +1283,9 @@ export const openApiToBruno = (openApiSpecification, options = {}) => {
     const transformedCollection = transformItemsInCollection(collection);
 
     const hydratedCollection = hydrateSeqInCollection(transformedCollection);
+    if (options.validate === false) {
+      return hydratedCollection;
+    }
     const validatedCollection = validateSchema(hydratedCollection);
 
     return validatedCollection;

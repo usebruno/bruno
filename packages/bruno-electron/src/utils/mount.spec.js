@@ -82,4 +82,154 @@ describe('mount denylist', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test('walkAsync returns the same files in the same order as walk', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { walk, walkAsync } = require('./mount');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-'));
+
+    try {
+      const dirs = [
+        ['a', 'b', 'c'],
+        ['a', 'd'],
+        ['e'],
+        ['hidden', 'x'],
+        ['node_modules', 'pkg'],
+        ['environments']
+      ];
+      for (const segments of dirs) {
+        fs.mkdirSync(path.join(root, ...segments), { recursive: true });
+      }
+      const files = [
+        ['bruno.json'],
+        ['a', 'one.bru'],
+        ['a', 'b', 'two.bru'],
+        ['a', 'b', 'c', 'three.bru'],
+        ['a', 'd', 'four.yml'],
+        ['e', 'five.bru'],
+        ['hidden', 'x', 'six.bru'],
+        ['node_modules', 'pkg', 'seven.bru'],
+        ['environments', 'dev.bru'],
+        ['a', '.DS_Store']
+      ];
+      for (const segments of files) {
+        fs.writeFileSync(path.join(root, ...segments), segments[segments.length - 1]);
+      }
+      try {
+        fs.symlinkSync(path.join(root, 'a'), path.join(root, 'a', 'b', 'loop'), 'junction');
+      } catch (_) {}
+
+      const denylist = resolveDenylist(['hidden']);
+      const expected = walk(root, denylist);
+      expect(expected.length).toBeGreaterThan(0);
+      expect(await walkAsync(root, denylist)).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+
+  test('walkAsync indexes a folder reached through a symlink under the same path as walk', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { walk, walkAsync } = require('./mount');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-link-'));
+
+    try {
+      fs.mkdirSync(path.join(root, 'a'));
+      fs.mkdirSync(path.join(root, 'z', 'deep'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'z', 'one.bru'), 'one');
+      fs.writeFileSync(path.join(root, 'z', 'deep', 'two.bru'), 'two');
+      fs.symlinkSync(path.join(root, 'z'), path.join(root, 'a', 'link'), 'junction');
+
+      const expected = walk(root, resolveDenylist([]));
+      expect(expected.map((f) => f.relativePath)).toEqual([
+        path.join('a', 'link', 'deep', 'two.bru'),
+        path.join('a', 'link', 'one.bru')
+      ]);
+      expect(await walkAsync(root, resolveDenylist([]))).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+
+  test('walkAsync matches walk across denylist pattern types', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { walk, walkAsync } = require('./mount');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-deny-'));
+
+    try {
+      const dirs = [
+        ['.dot', 'inner'],
+        ['a', 'skip'],
+        ['a', 'b'],
+        ['deep', 'er']
+      ];
+      for (const segments of dirs) {
+        fs.mkdirSync(path.join(root, ...segments), { recursive: true });
+      }
+      const files = [
+        ['.DS_Store'],
+        ['a', '.DS_Store'],
+        ['.dot', '.DS_Store'],
+        ['.dot', 'inner', 'r.bru'],
+        ['a', 'Thumbs.db'],
+        // a different folder, so case-insensitive file systems keep both files
+        ['deep', 'thumbs.db'],
+        ['a', 'skip', 'r.bru'],
+        ['a', 'b', 'r.yml'],
+        ['a', 'b', 'r.bru'],
+        ['deep', 'er', 'r.bru'],
+        ['keep me.bru']
+      ];
+      for (const segments of files) {
+        fs.writeFileSync(path.join(root, ...segments), segments[segments.length - 1]);
+      }
+
+      const patternSets = [
+        [],
+        ['skip'],
+        ['a/skip/'],
+        ['**/skip'],
+        ['*.bru'],
+        ['**/*.yml'],
+        ['deep/**'],
+        ['**/keep me.bru'],
+        ['**/.dot']
+      ];
+      for (const patterns of patternSets) {
+        const denylist = resolveDenylist(patterns);
+        expect(await walkAsync(root, denylist)).toEqual(walk(root, denylist));
+      }
+      expect((await walkAsync(root, resolveDenylist([]))).map((f) => f.relativePath)).toContain(path.join('.dot', '.DS_Store'));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+
+  // only POSIX file names can hold a backslash, which walk reads as a folder separator
+  (process.platform === 'win32' ? test.skip : test)('walkAsync matches walk for file names with a backslash', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { walk, walkAsync } = require('./mount');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-walk-async-backslash-'));
+
+    try {
+      fs.mkdirSync(path.join(root, 'b\\.h'));
+      for (const segments of [['a\\secret.bru'], ['.x\\secret.bru'], ['b\\.h', 'secret.bru'], ['a\\keep.bru']]) {
+        fs.writeFileSync(path.join(root, ...segments), 'x');
+      }
+      for (const patterns of [[], ['**/secret.bru'], ['a'], ['a/*.bru']]) {
+        const denylist = resolveDenylist(patterns);
+        expect(await walkAsync(root, denylist)).toEqual(walk(root, denylist));
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
 });
