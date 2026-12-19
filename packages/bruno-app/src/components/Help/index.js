@@ -74,6 +74,7 @@ const Help = ({ children, width = 200, placement = 'right', icon = 'question', i
       {showTooltip && position && createPortal(
         <StyledWrapper
           className="z-50 rounded-md p-3"
+          data-testid={dataTestId ? `${dataTestId}-tooltip` : undefined}
           style={{
             position: 'fixed',
             ...position,
