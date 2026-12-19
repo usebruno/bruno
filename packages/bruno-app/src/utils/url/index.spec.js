@@ -7,6 +7,17 @@ import {
 } from './index';
 
 describe('Url Utils - parsePathParams', () => {
+  it('excludes the query and fragment when the URL uses a templated port', () => {
+    expect(parsePathParams('http://example.com:{{port}}/:id?page=1#fragment')).toEqual([{ name: 'id', value: '' }]);
+  });
+
+  it('splits the query after a multiline prompt', () => {
+    expect(splitOnFirst('http://{{host}}/{{?A\nB}}/x?page=1', '?')).toEqual([
+      'http://{{host}}/{{?A\nB}}/x',
+      'page=1'
+    ]);
+  });
+
   it('should parse path - case 1', () => {
     const params = parsePathParams('www.example.com');
     expect(params).toEqual([]);

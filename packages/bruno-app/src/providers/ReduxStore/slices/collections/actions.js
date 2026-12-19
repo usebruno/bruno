@@ -1,5 +1,5 @@
 import { collectionSchema, environmentSchema, itemSchema } from '@usebruno/schema';
-import { parseQueryParams, extractPromptVariables, getDataTypeFromValue, nextCopyName, resolveEnvironmentInheritance } from '@usebruno/common/utils';
+import { extractPromptVariables, getDataTypeFromValue, nextCopyName, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { DEFAULT_HTTP_ITEM_SETTINGS } from '@usebruno/common';
 import { REQUEST_TYPES, DEFAULT_COLLECTION_FORMAT, VARIABLE_ADD_SCOPES } from 'utils/common/constants';
 import cloneDeep from 'lodash/cloneDeep';
@@ -98,7 +98,7 @@ import { restoreCollectionTabs } from 'providers/ReduxStore/slices/mock-server/a
 import { clearOpenApiSyncTabState } from 'providers/ReduxStore/slices/openapi-sync';
 import { removeCollectionFromWorkspace } from 'providers/ReduxStore/slices/workspaces';
 import { resolveRequestFilename } from 'utils/common/platform';
-import { interpolateUrl, parsePathParams, splitOnFirst } from 'utils/url/index';
+import { interpolateUrl, parsePathParams, parseRequestUrlQuery } from 'utils/url/index';
 import { sendCollectionOauth2Request as _sendCollectionOauth2Request } from 'utils/network/index';
 import {
   getGlobalEnvironmentVariables,
@@ -1497,8 +1497,7 @@ export const updateItemsSequences
     };
 
 const parseParamsFromUrl = (requestUrl) => {
-  const parts = splitOnFirst(requestUrl, '?');
-  const queryParams = parseQueryParams(parts[1]);
+  const queryParams = parseRequestUrlQuery(requestUrl);
   each(queryParams, (urlParam) => {
     urlParam.enabled = true;
     urlParam.type = 'query';

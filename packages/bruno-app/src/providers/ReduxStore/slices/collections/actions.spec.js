@@ -38,7 +38,8 @@ describe('collection actions', () => {
   });
 
   describe('newHttpRequest', () => {
-    it('should pass requestPaneTab into the queued open request task', async () => {
+    it('keeps prompt query parameters and passes requestPaneTab into the queued open request task', async () => {
+      const requestUrl = 'https://example-bucket.s3.amazonaws.com/demo.pdf?x-id={{?Operation#}}#details';
       const dispatch = jest.fn();
       const getState = () => ({
         collections: {
@@ -60,7 +61,7 @@ describe('collection actions', () => {
         requestName: 'demo.pdf',
         filename: 'demo.pdf',
         requestType: 'http-request',
-        requestUrl: 'https://example-bucket.s3.amazonaws.com/demo.pdf?x-id=PutObject',
+        requestUrl,
         requestMethod: 'PUT',
         collectionUid: 'collection-uid',
         itemUid: null,
@@ -82,7 +83,8 @@ describe('collection actions', () => {
           isTransient: true,
           request: expect.objectContaining({
             method: 'PUT',
-            url: 'https://example-bucket.s3.amazonaws.com/demo.pdf?x-id=PutObject',
+            url: requestUrl,
+            params: [expect.objectContaining({ name: 'x-id', value: '{{?Operation#}}', type: 'query', enabled: true })],
             auth: {
               mode: 'none'
             }

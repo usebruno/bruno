@@ -1,4 +1,4 @@
-import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
+import { buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
 import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual, isEmpty } from 'lodash';
 import { createSlice, current } from '@reduxjs/toolkit';
@@ -17,7 +17,7 @@ import {
   isItemAFolder,
   isItemARequest
 } from 'utils/collections';
-import { parsePathParams, splitOnFirst } from 'utils/url';
+import { parsePathParams, parseRequestUrlQuery, splitOnFirst } from 'utils/url';
 import { applyScriptEnvVars, getScriptModifiedKeys, preserveVariableUids } from 'utils/environments';
 import { getSubdirectoriesFromRoot } from 'utils/common/platform';
 import toast from 'react-hot-toast';
@@ -1107,7 +1107,7 @@ export const collectionsSlice = createSlice({
 
       if (collection && collection.items && collection.items.length) {
         const parts = splitOnFirst(action.payload.requestUrl, '?');
-        const queryParams = parseQueryParams(parts[1]);
+        const queryParams = parseRequestUrlQuery(action.payload.requestUrl);
 
         let pathParams = [];
         try {
@@ -1228,7 +1228,7 @@ export const collectionsSlice = createSlice({
           item.request.params = item?.request?.params ?? [];
 
           const parts = splitOnFirst(item?.draft?.request?.url, '?');
-          const urlQueryParams = parseQueryParams(parts[1]);
+          const urlQueryParams = parseRequestUrlQuery(item.draft.request.url);
           let urlPathParams = [];
 
           try {
