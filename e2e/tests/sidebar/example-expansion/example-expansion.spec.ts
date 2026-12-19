@@ -1,6 +1,6 @@
 import { test, expect, closeElectronApp } from '../../../playwright';
 import path from 'path';
-import { buildCommonLocators, collapseFolder, expandFolder } from '../../../pages';
+import { buildCommonLocators, collapseFolder, expandFolder, openSidebarSearch } from '../../../pages';
 import {
   waitForReadyPage,
   initBruCollection,
@@ -105,6 +105,40 @@ test.describe('Sidebar response-example expansion', () => {
         await expect(example('ex-one')).toBeVisible();
         await expect(example('ex-two')).toBeVisible();
       });
+    } finally {
+      await closeElectronApp(app);
+    }
+  });
+
+  test('request names align whether or not the request has examples', async ({ launchElectronApp, createTmpDir }) => {
+    const collectionDir = path.join(await createTmpDir('example-alignment'), COLLECTION_NAME);
+    initBruCollection(collectionDir, COLLECTION_NAME);
+    writeBruRequest(collectionDir, 'req-ex', { seq: 1, examples: ['ex-one'] });
+    writeBruRequest(collectionDir, 'req-plain', { seq: 2 });
+
+    const app = await launchElectronApp({
+      initUserDataPath: path.join(__dirname, 'init-user-data'),
+      templateVars: { collectionPath: collectionDir.split(path.sep).join('/') }
+    });
+    const page = await waitForReadyPage(app);
+    const locators = buildCommonLocators(page);
+    const nameLeft = (name: string) => locators.sidebar.itemByName(name).evaluate((element) => element.getBoundingClientRect().left);
+
+    try {
+      await locators.sidebar.collectionChevron(COLLECTION_NAME).click();
+      await expect(locators.sidebar.item('req-plain')).toBeVisible({ timeout: 15000 });
+
+      await expect(locators.sidebar.requestExamplesToggle('req-ex')).toBeVisible();
+      await expect(locators.sidebar.requestExamplesToggle('req-plain')).toHaveCount(0);
+      const alignedLeft = await nameLeft('req-plain');
+      expect(alignedLeft).toBe(await nameLeft('req-ex'));
+
+      // Search results never show an example chevron, so they do not reserve a slot for it
+      await openSidebarSearch(page);
+      await locators.sidebar.searchInput().fill('req-');
+      await expect(locators.sidebar.searchMatchCount()).toHaveText('2 matches', { timeout: 30000 });
+      expect(await nameLeft('req-plain')).toBe(alignedLeft - 16);
+      expect(await nameLeft('req-ex')).toBe(alignedLeft - 16);
     } finally {
       await closeElectronApp(app);
     }
