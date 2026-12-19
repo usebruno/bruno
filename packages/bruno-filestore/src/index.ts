@@ -66,6 +66,12 @@ const getWorkerInstance = (): BruParserWorker => {
   return globalWorkerInstance;
 };
 
+export const cleanupParserWorkers = async (): Promise<void> => {
+  const instance = globalWorkerInstance;
+  globalWorkerInstance = null;
+  await instance?.cleanup();
+};
+
 export const parseRequestViaWorker = async (content: string, options: { format: CollectionFormat; filename?: string }): Promise<any> => {
   const fileParserWorker = getWorkerInstance();
 
