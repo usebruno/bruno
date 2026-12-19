@@ -9,6 +9,15 @@ const makeRequest = (url, overrides = {}) => ({
 });
 
 describe('BrunoRequest - getHost(), getPath(), getQueryString()', () => {
+  it('resolves each path parameter independently and leaves a disabled extension intact', () => {
+    const pathParams = [
+      { name: 'query', value: 'Paris' },
+      { name: 'ext', value: 'json', enabled: false }
+    ];
+    const req = new BrunoRequest(makeRequest('https://example.com/:query.:ext', { pathParams }));
+    expect(req.getPath()).toBe('/Paris.:ext');
+  });
+
   it('reports a resolved url', () => {
     const req = new BrunoRequest(makeRequest('https://api.example.com/path/10?a=1&b=2'));
 

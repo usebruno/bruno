@@ -590,6 +590,35 @@ describe('exportApiSpec - parameter and body value preservation', () => {
     expect(parsed.components.requestBodies.create_session.content).not.toHaveProperty('application/x-www-form-urlencoded:');
   });
 
+  it('exports each dot-separated path parameter exactly once', () => {
+    const items = [{
+      name: 'Geocode',
+      type: 'http-request',
+      request: {
+        url: 'https://example.com/geocode/:query.:ext',
+        method: 'GET',
+        params: [
+          { name: 'query', value: 'Paris', type: 'path', enabled: true },
+          { name: 'ext', value: 'json', type: 'path', enabled: true }
+        ]
+      }
+    }];
+    const { content } = exportApiSpec({ variables: {}, items, name: 'Test' });
+    const operation = jsyaml.load(content).paths['/geocode/{query}.{ext}'].get;
+    expect(operation.parameters.map((param) => param.name)).toEqual(['query', 'ext']);
+  });
+
+  it('declares repeated URL-only path names once', () => {
+    const items = [{
+      name: 'Repeated',
+      type: 'http-request',
+      request: { url: 'https://example.com/:id.:id', method: 'GET', params: [] }
+    }];
+    const { content } = exportApiSpec({ variables: {}, items, name: 'Test' });
+    const operation = jsyaml.load(content).paths['/{id}.{id}'].get;
+    expect(operation.parameters.map((param) => param.name)).toEqual(['id']);
+  });
+
   it('should export path parameter values from params array', () => {
     const variables = { baseUrl: 'https://api.example.com' };
     const items = [{

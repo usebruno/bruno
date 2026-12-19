@@ -1,26 +1,8 @@
 const { interpolate } = require('@usebruno/common');
 const { each, forOwn, cloneDeep } = require('lodash');
-const { isFormData, getMediaType } = require('@usebruno/common').utils;
+const { isFormData, getMediaType, hasResolvablePathParamValue, resolvePathParamSegment } = require('@usebruno/common').utils;
 const { getUnresolvedVariableCollector } = require('@usebruno/js');
 const { isBinaryRequestBody } = require('../../utils/common');
-
-const hasResolvablePathParamValue = (pathParam) => {
-  if (!pathParam || pathParam.enabled === false) {
-    return false;
-  }
-
-  const { value } = pathParam;
-
-  if (value === null || value === undefined) {
-    return false;
-  }
-
-  if (typeof value === 'string' && value.trim() === '') {
-    return false;
-  }
-
-  return true;
-};
 
 const getContentType = (headers = {}) => {
   let contentType = '';
@@ -201,12 +183,7 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
       .map((path) => {
         // traditional path parameters
         if (path.startsWith(':')) {
-          const paramName = path.slice(1);
-          const existingPathParam = request.pathParams.find((param) => param.name === paramName);
-          if (!hasResolvablePathParamValue(existingPathParam)) {
-            return '/' + path;
-          }
-          return '/' + existingPathParam.value;
+          return '/' + resolvePathParamSegment(path, request.pathParams, !!request.settings?.encodeUrl);
         }
 
         // for OData-style parameters (parameters inside parentheses)

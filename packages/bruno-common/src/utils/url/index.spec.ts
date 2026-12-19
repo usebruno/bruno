@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  resolvePathParamSegment,
   encodeUrl,
   parseQueryParams,
   buildQueryString,
@@ -9,6 +10,36 @@ import {
   extractMockRoutePath,
   getMockResponseRouteKey
 } from './index';
+
+describe('resolvePathParamSegment', () => {
+  it('preserves unresolved names and never substitutes inside a resolved value', () => {
+    const params = [
+      { name: 'query', value: 'a.:ext' },
+      { name: 'ext', value: 'json' },
+      { name: 'empty', value: ' ' }
+    ];
+    expect(resolvePathParamSegment(':query.:ext.:empty.:missing', params)).toBe('a.:ext.json.:empty.:missing');
+  });
+
+  it('leaves an unfinished second name alone', () => {
+    expect(resolvePathParamSegment(':query.:', [{ name: 'query', value: 'Paris' }])).toBe(':query.:');
+  });
+
+  it('prefers enabled rows but respects disabled exact names', () => {
+    const params = [
+      { name: 'id', value: 'old', enabled: false },
+      { name: 'id', value: '123' },
+      { name: 'id.:ext', value: 'old', enabled: false }
+    ];
+    expect(resolvePathParamSegment(':id', params)).toBe('123');
+    expect(resolvePathParamSegment(':id.:id', params)).toBe('123.123');
+    expect(resolvePathParamSegment(':id.:ext', params)).toBe(':id.:ext');
+  });
+
+  it('keeps a dotted name intact and accepts zero as a value', () => {
+    expect(resolvePathParamSegment(':user.id', [{ name: 'user.id', value: 0 }])).toBe('0');
+  });
+});
 
 describe('encodeUrl', () => {
   describe('basic functionality', () => {

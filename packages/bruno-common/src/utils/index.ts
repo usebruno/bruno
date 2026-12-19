@@ -1,4 +1,7 @@
 export {
+  hasResolvablePathParamValue,
+  splitPathParamNames,
+  resolvePathParamSegment,
   DEFAULT_SCHEME,
   getExplicitScheme,
   hasExplicitScheme,

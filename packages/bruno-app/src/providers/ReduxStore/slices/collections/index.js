@@ -1232,7 +1232,7 @@ export const collectionsSlice = createSlice({
           let urlPathParams = [];
 
           try {
-            urlPathParams = parsePathParams(parts[0]);
+            urlPathParams = parsePathParams(parts[0], item.draft.request.params || []);
           } catch (err) {
             console.error(err);
             toast.error(err.message);

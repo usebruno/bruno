@@ -1,6 +1,6 @@
 import jsyaml from 'js-yaml';
 import { interpolate } from '@usebruno/common';
-import { parseQueryParams } from '@usebruno/common/utils';
+import { parseQueryParams, splitPathParamNames } from '@usebruno/common/utils';
 import { isValidUrl, splitOnFirst } from 'utils/url/index';
 const xml2js = require('xml2js');
 
@@ -39,17 +39,18 @@ const splitAddressAsText = (url) => {
 };
 
 // Turn a Bruno path into an OpenAPI path template: {{name}} placeholders and :name segments become {name}
-const toTemplatePath = (path) => {
+const toTemplatePath = (path, knownPathParamNames) => {
   const masked = maskPlaceholders(path);
-  const segmentParamNames = [];
+  const segmentParamNames = new Set();
   let templatePath = '';
   let copiedUpTo = 0;
   for (const match of masked.matchAll(/(^|\/):([^/]+)/g)) {
     const nameStart = match.index + match[1].length + 1;
     const name = path.slice(nameStart, nameStart + match[2].length);
     if (name.includes('{{')) continue;
-    templatePath += `${path.slice(copiedUpTo, nameStart - 1)}{${name}}`;
-    segmentParamNames.push(name);
+    const names = splitPathParamNames(':' + name, knownPathParamNames.has(name));
+    templatePath += path.slice(copiedUpTo, nameStart - 1) + names.map((part) => `{${part}}`).join('.');
+    names.forEach((part) => segmentParamNames.add(part));
     copiedUpTo = nameStart + name.length;
   }
   templatePath += path.slice(copiedUpTo);
@@ -241,7 +242,6 @@ export const exportApiSpec = ({ variables, items, name, environments }) => {
       const queryStart = maskPlaceholders(rawPath).search(/[?#]/);
       const pathOnly = queryStart === -1 ? rawPath : rawPath.slice(0, queryStart);
       const placeholderNames = [...new Set([...pathOnly.matchAll(templateVarRegex)].map((m) => m[1]))];
-      const { templatePath: url, segmentParamNames } = toTemplatePath(pathOnly);
       const urlQueryParams = getUrlQueryParams(item?.request?.url || '');
       const { request } = item;
       const { method, params = [], headers = [], body, auth } = request || {};
@@ -257,6 +257,7 @@ export const exportApiSpec = ({ variables, items, name, environments }) => {
         params?.filter((p) => p?.type === 'path').map((p) => p?.name) || []
       );
 
+      const { templatePath: url, segmentParamNames } = toTemplatePath(pathOnly, knownPathParamNames);
       const queryParamNames = new Set(params?.filter((p) => p?.type !== 'path').map((p) => p?.name));
 
       const parameters = [
@@ -302,7 +303,7 @@ export const exportApiSpec = ({ variables, items, name, environments }) => {
             required: true
           })),
         // Bruno :name path params that aren't in the params array
-        ...segmentParamNames
+        ...Array.from(segmentParamNames)
           .filter((name) => !knownPathParamNames.has(name))
           .map((name) => ({
             name,
