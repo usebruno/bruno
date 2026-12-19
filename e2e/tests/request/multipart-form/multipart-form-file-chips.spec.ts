@@ -5,10 +5,10 @@ import {
   createRequest,
   openCollection,
   openRequest,
-  saveRequest,
   selectRequestPaneTab,
   buildCommonLocators
 } from '../../../pages';
+import { buildMultipartFormLocators } from '../../../pages/request/multipart-form';
 import type { ElectronApplication, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -76,7 +76,6 @@ test.describe('Multipart Form - Multiple File Upload', () => {
       await expect(table.allRows()).toHaveCount(rowCount - 1);
       rowCount = await table.allRows().count();
     }
-    await saveRequest(page);
   });
 
   // Tell the mocked dialog what to return, then click the upload button on
@@ -86,8 +85,14 @@ test.describe('Multipart Form - Multiple File Upload', () => {
       (global as any).__mockFilePaths = paths;
     }, files);
 
-    const table = buildCommonLocators(page).table('multipart-form-table');
-    await table.allRows().last().getByTestId('multipart-file-upload').click();
+    const form = buildMultipartFormLocators(page);
+    const rowIndex = (await buildCommonLocators(page).table('multipart-form-table').allRows().count()) - 1;
+    await form.uploadButton(rowIndex).click();
+
+    // The files arrive after a round trip to the main process and land in one update, so once the
+    // row shows a chip or the `N files` summary, every file is there. Reading earlier returns no
+    // files, or only the overflow ones.
+    await expect(form.selectedFiles(rowIndex)).toBeVisible();
   };
 
   // Reads all file names currently associated with the row, regardless of
