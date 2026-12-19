@@ -21,6 +21,7 @@ import {
   getVariableNamesWithScope,
   getWorkspaceCollections,
   getTreePathFromCollectionToItem,
+  getEnabledFolderVarsFromTreePath,
   getCloneDisplayName
 } from './index';
 import * as platformUtils from 'utils/common/platform';
@@ -1226,6 +1227,62 @@ describe('getTreePathFromCollectionToItem', () => {
     expect(getTreePathFromCollectionToItem(collection, { uid: 'nope' })).toEqual([]);
     expect(getTreePathFromCollectionToItem(collection, {})).toEqual([]);
     expect(getTreePathFromCollectionToItem({ uid: 'empty' }, { uid: 'deep-req' })).toEqual([]);
+  });
+});
+
+describe('getEnabledFolderVarsFromTreePath', () => {
+  it('keeps enabled folder vars in root-first order with inner folders overriding outer folders', () => {
+    const vars = getEnabledFolderVarsFromTreePath([
+      {
+        type: 'folder',
+        root: {
+          request: {
+            vars: {
+              req: [
+                { name: 'baseUrl', value: 'https://outer.example.com', enabled: true },
+                { name: 'outerOnly', value: 'outer', enabled: true },
+                { name: 'disabledOuter', value: 'disabled', enabled: false }
+              ]
+            }
+          }
+        }
+      },
+      {
+        type: 'folder',
+        root: {
+          request: {
+            vars: {
+              req: [
+                { name: 'baseUrl', value: 'https://inner.example.com', enabled: true },
+                { name: 'innerOnly', value: 'inner', enabled: true }
+              ]
+            }
+          }
+        }
+      },
+      { type: 'http-request', request: { vars: { req: [{ name: 'requestOnly', value: 'request', enabled: true }] } } }
+    ]);
+
+    expect(vars).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'baseUrl', value: 'https://inner.example.com' }),
+      expect.objectContaining({ name: 'outerOnly', value: 'outer' }),
+      expect.objectContaining({ name: 'innerOnly', value: 'inner' })
+    ]));
+    expect(vars.filter((variable) => variable.name === 'baseUrl')).toHaveLength(1);
+    expect(vars.some((variable) => variable.name === 'disabledOuter')).toBe(false);
+    expect(vars.some((variable) => variable.name === 'requestOnly')).toBe(false);
+  });
+
+  it('reads draft folder vars before saved folder vars', () => {
+    const vars = getEnabledFolderVarsFromTreePath([
+      {
+        type: 'folder',
+        root: { request: { vars: { req: [{ name: 'baseUrl', value: 'https://saved.example.com', enabled: true }] } } },
+        draft: { request: { vars: { req: [{ name: 'baseUrl', value: 'https://draft.example.com', enabled: true }] } } }
+      }
+    ]);
+
+    expect(vars).toEqual([expect.objectContaining({ name: 'baseUrl', value: 'https://draft.example.com' })]);
   });
 });
 

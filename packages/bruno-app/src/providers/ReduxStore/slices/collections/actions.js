@@ -111,6 +111,7 @@ import {
   calculateDraggedItemNewPathname,
   transformFolderRootToSave,
   getTreePathFromCollectionToItem,
+  getEnabledFolderVarsFromTreePath,
   mergeHeaders,
   isPathOrDescendant,
   isCollectionItemCollapsed,
@@ -1526,6 +1527,7 @@ export const newHttpRequest = (options) => (dispatch, getState) => {
     params,
     body,
     auth,
+    vars,
     settings,
     requestPaneTab,
     isTransient = false,
@@ -1568,7 +1570,7 @@ export const newHttpRequest = (options) => (dispatch, getState) => {
           formUrlEncoded: [],
           file: []
         },
-        vars: {
+        vars: vars ?? {
           req: [],
           res: []
         },
@@ -1911,6 +1913,18 @@ export const tryResponseExample = ({ itemUid, collectionUid, exampleUid }) => (d
   const requestName = generateTransientRequestName(collection);
   const filename = sanitizeName(requestName);
 
+  // Transient requests are written outside the source request's folders, so the
+  // send-time variable merge cannot see folder vars. Carry the enabled vars those
+  // folders would have contributed, while letting enabled vars saved on the example win.
+  const inheritedFolderVars = getEnabledFolderVarsFromTreePath(getTreePathFromCollectionToItem(collection, item));
+  const exampleRequestVars = get(exampleRequest, 'vars.req', []);
+  const requestVarsByName = new Map();
+  each([...inheritedFolderVars, ...exampleRequestVars], (_var) => {
+    if (_var.enabled) {
+      requestVarsByName.set(_var.name, _var);
+    }
+  });
+
   return dispatch(
     newHttpRequest({
       requestName,
@@ -1924,6 +1938,10 @@ export const tryResponseExample = ({ itemUid, collectionUid, exampleUid }) => (d
       autoSend: true,
       headers: exampleRequest.headers || [],
       params: exampleRequest.params || [],
+      vars: {
+        req: Array.from(requestVarsByName.values()),
+        res: get(exampleRequest, 'vars.res', [])
+      },
       ...(exampleRequest.body ? { body: exampleRequest.body } : {})
     })
   );
