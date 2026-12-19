@@ -149,6 +149,10 @@ const builder = async (yargs) => {
       describe: 'Overwrite a single environment variable, multiple usages possible',
       type: 'string'
     })
+    .option('path-param', {
+      describe: 'Override a path parameter for this run (name=value, repeatable)',
+      type: 'string'
+    })
     .option('global-env-var', {
       describe: 'Overwrite a single global environment variable, multiple usages possible',
       type: 'string'
@@ -369,6 +373,18 @@ const handler = async function (argv) {
       excludeTags,
       verbose
     } = argv;
+    const pathParamOverrides = new Map();
+    if (argv.pathParam !== undefined) {
+      for (const entry of Array.isArray(argv.pathParam) ? argv.pathParam : [argv.pathParam]) {
+        const match = entry.match(/^([^=]+)=(.+)$/);
+        if (!match || !match[1].trim() || !match[2].trim()) {
+          console.error(chalk.red('--path-param expects name=value'));
+          process.exit(constants.EXIT_STATUS.ERROR_GENERIC);
+        }
+        pathParamOverrides.set(match[1].trim(), match[2]);
+      }
+    }
+
     const collectionPath = process.cwd();
 
     const collection = createCollectionJsonFromPathname(collectionPath);
@@ -832,6 +848,18 @@ const handler = async function (argv) {
       runAbortController.abort(reason);
     };
 
+    const cloneRequestForRun = (item) => {
+      const copy = cloneDeep(item);
+      if (pathParamOverrides.size) {
+        for (const param of copy?.request?.params || []) {
+          if (param.type === 'path' && param.enabled !== false && pathParamOverrides.has(param.name)) {
+            param.value = pathParamOverrides.get(param.name);
+          }
+        }
+      }
+      return copy;
+    };
+
     const runSingleRequestByPathname = async (relativeItemPathname) => {
       const ext = FORMAT_CONFIG[collection.format].ext;
       return new Promise(async (resolve, reject) => {
@@ -839,7 +867,7 @@ const handler = async function (argv) {
         if (itemPathname && !itemPathname?.endsWith(ext)) {
           itemPathname = `${itemPathname}${ext}`;
         }
-        const requestItem = cloneDeep(findItemInCollection(collection, itemPathname));
+        const requestItem = cloneRequestForRun(findItemInCollection(collection, itemPathname));
         if (requestItem) {
           if (isUnsupportedRequest(requestItem)) {
             resolve({ status: 'skipped' });
@@ -883,7 +911,7 @@ const handler = async function (argv) {
       }
       isFirstRequest = false;
 
-      const requestItem = cloneDeep(requestItems[currentRequestIndex]);
+      const requestItem = cloneRequestForRun(requestItems[currentRequestIndex]);
       const { name, pathname } = requestItem;
 
       const start = process.hrtime();

@@ -40,6 +40,14 @@ If you need to use an environment, you can specify it with the `--env` option:
 bru run folder --env Local
 ```
 
+To run a request such as `/teams/:team/users/:id` with different path parameters, use `--path-param` once per name:
+
+```bash
+bru run request.bru --path-param team=blue --path-param id=6
+```
+
+Each override applies to matching enabled path parameters across the run, including requests started by `bru.runRequest()`. The last value for a name wins. Query parameters, environment variables and saved files are unchanged.
+
 If you need to collect the results of your API tests, you can specify the `--output` option:
 
 ```bash
@@ -108,6 +116,7 @@ Import Options:
 | --cacert [string]            | CA certificate to verify peer against                                         |
 | --env [string]               | Specify environment to run with                                               |
 | --env-var [string]           | Overwrite a single environment variable, multiple usages possible             |
+| --path-param [name=value]    | Override an existing path parameter for this run (repeatable)                 |
 | -o, --output [string]        | Path to write file results to                                                 |
 | -f, --format [string]        | Format of the file results; available formats are "json" (default) or "junit" |
 | --reporter-json [string]     | Path to generate a JSON report                                                |
