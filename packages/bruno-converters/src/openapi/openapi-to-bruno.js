@@ -528,7 +528,7 @@ const transformOpenapiRequestItem = (request, usedNames = new Set(), options = {
         autoRefreshToken: true
       };
     }
-    checkBaseUrlAuthConflict(options.baseUrlVariable, brunoRequestItem.request.auth);
+    checkBaseUrlAuthConflict(options.baseUrlVariable, brunoRequestItem.request.auth, auth);
   }
 
   if (_operationObject.requestBody) {
@@ -1295,8 +1295,9 @@ export const parseOpenApiCollection = (data, options = {}) => {
     }
 
     // Determine collection-level authentication based on global security requirements
-    const collectionAuth = buildCollectionAuth(collectionAuthScheme ? collectionAuthScheme.scheme : securityConfig.supported[0]);
-    checkBaseUrlAuthConflict(baseUrlVariable, collectionAuth);
+    const selectedScheme = collectionAuthScheme ? collectionAuthScheme.scheme : securityConfig.supported[0];
+    const collectionAuth = buildCollectionAuth(selectedScheme);
+    checkBaseUrlAuthConflict(baseUrlVariable, collectionAuth, selectedScheme);
 
     brunoCollection.root = {
       request: {

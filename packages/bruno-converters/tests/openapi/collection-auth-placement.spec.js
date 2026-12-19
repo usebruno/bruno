@@ -50,6 +50,16 @@ describe('openapi-to-bruno collection auth placement', () => {
     expect(() => parseOpenApiCollection(spec, { baseUrlVariable, groupBy: 'path' })).toThrow(/conflicts with an auth variable/);
   });
 
+  it('allows explicit OAuth URLs and protects generated endpoint defaults', () => {
+    const spec = buildSpec({ security: [{ oauth: [] }], paths: { '/orders': undefined } });
+    spec.components.securitySchemes = {
+      oauth: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: '{{ordersUrl}}', scopes: {} } } }
+    };
+    const collection = parseOpenApiCollection(spec, { baseUrlVariable: 'ordersUrl' });
+    expect(collection.root.request.auth.oauth2.accessTokenUrl).toBe('{{ordersUrl}}');
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'oauth_authorize_url' })).toThrow(/conflicts with an auth variable/);
+  });
+
   it('allows token as the base URL variable when the bearer scheme is unused', () => {
     const spec = buildSpec({ security: [{ oauth: [] }], paths: { '/orders': undefined } });
     const collection = openApiToBruno(spec, { baseUrlVariable: 'token' });
@@ -233,6 +243,17 @@ describe('openapi-to-bruno collection auth placement for Swagger 2.0 specs', () 
     ...(security !== undefined && { security }),
     securityDefinitions: definitions,
     paths: buildPaths(paths)
+  });
+
+  it('allows explicit Swagger OAuth URLs while protecting generated placeholders', () => {
+    const spec = buildSwaggerSpec({
+      security: [{ oauth: [] }],
+      paths: { '/orders': undefined },
+      definitions: { oauth: { ...securityDefinitions.oauth, tokenUrl: '{{ordersUrl}}' } }
+    });
+    const collection = parseSwagger2Collection(spec, { baseUrlVariable: 'ordersUrl' });
+    expect(collection.root.request.auth.oauth2.accessTokenUrl).toBe('{{ordersUrl}}');
+    expect(() => parseSwagger2Collection(spec, { baseUrlVariable: 'oauth_refresh_url' })).toThrow(/conflicts with an auth variable/);
   });
 
   it('rejects a base URL variable used by collection auth or an operation override', () => {

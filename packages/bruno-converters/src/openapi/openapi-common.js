@@ -47,10 +47,24 @@ export const getBaseUrlVariable = (name = 'baseUrl') => {
 };
 
 // Check the auth fields actually emitted, so unused schemes don't reserve variable names.
-export const checkBaseUrlAuthConflict = (baseUrlVariable, auth) => {
+export const checkBaseUrlAuthConflict = (baseUrlVariable, auth, scheme) => {
   if (!baseUrlVariable || baseUrlVariable === 'baseUrl') return;
   const fields = auth[auth.mode];
-  if (fields && Object.values(fields).includes(`{{${baseUrlVariable}}}`)) {
+  if (!fields) return;
+
+  // Explicit OAuth endpoints may intentionally reference the server variable.
+  // Only the fallback URLs are generated placeholders.
+  const flows = scheme?.flows;
+  const source = flows ? flows.authorizationCode || flows.implicit || flows.password || flows.clientCredentials : scheme;
+  const conflict = Object.entries(fields).some(([key, value]) => {
+    if (value !== `{{${baseUrlVariable}}}`) return false;
+    if (auth.mode !== 'oauth2') return true;
+    if (key === 'authorizationUrl') return !source?.authorizationUrl;
+    if (key === 'accessTokenUrl') return !source?.tokenUrl;
+    if (key === 'refreshTokenUrl') return !flows || !source?.refreshUrl;
+    return true;
+  });
+  if (conflict) {
     throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with an auth variable. Choose a different base URL variable.`);
   }
 };
