@@ -13,7 +13,7 @@ import { useResizableColumns } from 'hooks/useResizableColumns';
 import useScrollEdges from 'hooks/useScrollEdges';
 import { formatDuration } from 'utils/common';
 import StyledWrapper from './StyledWrapper';
-import { sortRequests } from './utils';
+import { getMethodFilterKey, sortRequests } from './utils';
 
 const COLUMNS = [
   { key: 'method', label: 'Method', width: 80, align: 'left' },
@@ -153,10 +153,7 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
   const { networkFilters, selectedRequest } = useSelector((state) => state.logs);
 
   const filteredRequests = useMemo(() => {
-    return allRequests.filter((request) => {
-      const method = request.data?.request?.method?.toUpperCase() || 'GET';
-      return networkFilters[method];
-    });
+    return allRequests.filter((request) => networkFilters[getMethodFilterKey(request, networkFilters)]);
   }, [allRequests, networkFilters]);
 
   const handleRequestClick = (request) => dispatch(setSelectedRequest(request));

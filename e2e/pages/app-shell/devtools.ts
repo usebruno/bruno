@@ -29,6 +29,8 @@ export const buildDevToolsLocators = (page: Page) => {
     logEntry: (text: string) => page.getByTestId('console-log-entry').filter({ hasText: text }),
     networkTab: () => page.getByTestId('network-tab'),
     networkRows: () => page.getByTestId('network-request-row'),
+    networkFilter: () => page.getByTitle('Filter requests by method'),
+    methodOption: (method: string) => page.getByTestId(`filter-option-${method}`),
     closeButton: () => page.getByTitle('Close console'),
     detailsPanel: () => page.getByTestId('details-panel'),
     requestDetailsTab: () => page.getByTestId('request-details-tab'),

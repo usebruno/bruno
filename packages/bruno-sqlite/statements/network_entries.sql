@@ -18,7 +18,11 @@ SELECT
   network_entries.id AS entryId
 FROM network_entries
 JOIN request_logs ON request_logs.id = network_entries.request_log_id
-WHERE COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') IN (SELECT value FROM json_each(@methods))
+WHERE (
+    COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') IN (SELECT value FROM json_each(@methods))
+    OR ('Custom' IN (SELECT value FROM json_each(@methods))
+      AND COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') NOT IN ('GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'))
+  )
 ORDER BY network_entries.created_at DESC, network_entries.id DESC
 LIMIT @limit OFFSET @offset;
 
@@ -38,7 +42,11 @@ SELECT
 FROM request_logs
 JOIN network_entries ON network_entries.request_log_id = request_logs.id
 WHERE request_logs.request_uid = @request_uid
-  AND COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') IN (SELECT value FROM json_each(@methods));
+  AND (
+    COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') IN (SELECT value FROM json_each(@methods))
+    OR ('Custom' IN (SELECT value FROM json_each(@methods))
+      AND COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') NOT IN ('GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'))
+  );
 
 -- name: delete_workspace_network_entries :many
 DELETE FROM network_entries WHERE workspace_uid = @workspace_uid

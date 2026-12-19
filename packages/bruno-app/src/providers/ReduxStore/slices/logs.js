@@ -31,7 +31,8 @@ const initialState = {
     DELETE: true,
     PATCH: true,
     HEAD: true,
-    OPTIONS: true
+    OPTIONS: true,
+    Custom: true
   },
   selectedRequest: null,
   networkRequestsClearedAt: 0,

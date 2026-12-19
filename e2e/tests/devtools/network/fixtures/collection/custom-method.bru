@@ -1,0 +1,12 @@
+meta {
+  name: custom-method
+  type: http
+  seq: 2
+}
+
+http {
+  method: PURGE
+  url: http://localhost:8081/api/echo/headers
+  body: none
+  auth: none
+}
