@@ -1886,7 +1886,7 @@ const registerNetworkIpc = (mainWindow) => {
             continue;
           }
 
-          try {
+          executeRequest: try {
             // Build certsAndProxyConfig for bru.sendRequest
             const certsAndProxyConfig = await buildCertsAndProxyConfig({
               collectionUid,
@@ -1975,8 +1975,8 @@ const registerNetworkIpc = (mainWindow) => {
                 },
                 ...eventData
               });
-              currentRequestIndex++;
-              continue;
+              // Apply stopExecution and setNextRequest below, matching bruno-cli/src/runner/run-single-request.js.
+              break executeRequest;
             }
 
             const { data: requestData, dataBuffer: requestDataBuffer } = parseDataFromRequest(request);
