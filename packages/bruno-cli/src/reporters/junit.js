@@ -1,9 +1,10 @@
 const os = require('os');
 const fs = require('fs');
+const path = require('path');
 const xmlbuilder = require('xmlbuilder');
 const { stripExtension } = require('../utils/filesystem');
 
-const makeJUnitOutput = async (results, outputPath) => {
+const makeJUnitOutput = async (results, outputPath, { includeFolders = false } = {}) => {
   const output = {
     testsuites: {
       testsuite: []
@@ -17,9 +18,10 @@ const makeJUnitOutput = async (results, outputPath) => {
     const postResponseTestCount = result.postResponseTestResults ? result.postResponseTestResults.length : 0;
     const totalTests = assertionTestCount + preRequestTestCount + testCount + postResponseTestCount;
     const classname = stripExtension(result.path);
+    const folder = includeFolders ? path.parse(result.test.filename).dir.split(path.sep).join('/') : '';
 
     const suite = {
-      '@name': result.name,
+      '@name': folder ? `${folder}/${result.name}` : result.name,
       '@file': result.test.filename,
       '@errors': 0,
       '@failures': 0,

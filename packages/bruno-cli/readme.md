@@ -112,6 +112,7 @@ Import Options:
 | -f, --format [string]        | Format of the file results; available formats are "json" (default) or "junit" |
 | --reporter-json [string]     | Path to generate a JSON report                                                |
 | --reporter-junit [string]    | Path to generate a JUnit report                                               |
+| --reporter-junit-include-folders | Prefix JUnit suite names with collection-relative folders (e.g. `Bookings/Get booking`) |
 | --reporter-html [string]     | Path to generate an HTML report                                               |
 | --insecure                   | Allow insecure server connections                                             |
 | --http-version [string]      | 1.1, 2 or auto (HTTP/2 if supported). Default: collection's, else 1.1         |
