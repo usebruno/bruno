@@ -1,4 +1,4 @@
-const { get, cloneDeep, filter } = require('lodash');
+const { get, cloneDeep, filter, isEqual } = require('lodash');
 const crypto = require('crypto');
 const { authorizeUserInWindow } = require('../ipc/network/authorize-user-in-window');
 const { authorizeUserInSystemBrowser } = require('../ipc/network/authorize-user-in-system-browser');
@@ -7,6 +7,7 @@ const { makeAxiosInstance } = require('../ipc/network/axios-instance');
 const { safeParseJSON, safeStringifyJSON } = require('./common');
 const { preferencesUtil } = require('../store/preferences');
 const qs = require('qs');
+const { isOAuth2TokenExpired } = require('@usebruno/requests');
 
 const BRUNO_OAUTH2_CALLBACK_URL = 'https://oauth.usebruno.com/callback';
 
@@ -36,17 +37,6 @@ const getStoredOauth2Credentials = ({ collectionUid, url, credentialsId }) => {
   } catch (error) {
     return null;
   }
-};
-
-const isTokenExpired = (credentials) => {
-  if (!credentials?.access_token) {
-    return true;
-  }
-  if (!credentials?.expires_in || !credentials.created_at) {
-    return false;
-  }
-  const expiryTime = credentials.created_at + credentials.expires_in * 1000;
-  return Date.now() > expiryTime;
 };
 
 const safeParseJSONBuffer = (data) => {
@@ -151,8 +141,6 @@ const getOAuth2TokenUsingAuthorizationCode = async ({ request, collectionUid, fo
     credentialsPlacement,
     authorizationUrl,
     credentialsId,
-    autoRefreshToken,
-    autoFetchToken,
     additionalParameters
   } = oAuth;
   const effectiveCallbackUrl = callbackUrl && callbackUrl.length ? callbackUrl : BRUNO_OAUTH2_CALLBACK_URL;
@@ -196,56 +184,8 @@ const getOAuth2TokenUsingAuthorizationCode = async ({ request, collectionUid, fo
   }
 
   if (!forceFetch) {
-    const storedCredentials = getStoredOauth2Credentials({ collectionUid, url, credentialsId });
-
-    if (storedCredentials) {
-      // Token exists
-      if (!isTokenExpired(storedCredentials)) {
-        // Token is valid, use it
-        return { collectionUid, url, credentials: storedCredentials, credentialsId };
-      } else {
-        // Token is expired
-        if (autoRefreshToken && storedCredentials.refresh_token) {
-          // Try to refresh token
-          try {
-            const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
-          } catch (error) {
-            // Refresh failed
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
-            if (autoFetchToken) {
-              // Proceed to fetch new token
-            } else {
-              // Proceed with expired token
-              return { collectionUid, url, credentials: storedCredentials, credentialsId };
-            }
-          }
-        } else if (autoRefreshToken && !storedCredentials.refresh_token) {
-          // Cannot refresh; try autoFetchToken
-          if (autoFetchToken) {
-            // Proceed to fetch new token
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
-          } else {
-            // Proceed with expired token
-            return { collectionUid, url, credentials: storedCredentials, credentialsId };
-          }
-        } else if (!autoRefreshToken && autoFetchToken) {
-          // Proceed to fetch new token
-          clearOauth2Credentials({ collectionUid, url, credentialsId });
-        } else {
-          // Proceed with expired token
-          return { collectionUid, url, credentials: storedCredentials, credentialsId };
-        }
-      }
-    } else {
-      // No stored credentials
-      if (autoFetchToken && !storedCredentials) {
-        // Proceed to fetch new token
-      } else {
-        // Proceed without token
-        return { collectionUid, url, credentials: storedCredentials, credentialsId };
-      }
-    }
+    const cached = await getCachedOrRefreshedCredentials({ requestCopy, collectionUid, certsAndProxyConfigForRefreshUrl });
+    if (cached) return cached;
   }
 
   // Fetch new token process
@@ -383,8 +323,6 @@ const getOAuth2TokenUsingClientCredentials = async ({ request, collectionUid, fo
     scope,
     credentialsPlacement,
     credentialsId,
-    autoRefreshToken,
-    autoFetchToken,
     additionalParameters
   } = oAuth;
 
@@ -410,54 +348,8 @@ const getOAuth2TokenUsingClientCredentials = async ({ request, collectionUid, fo
   }
 
   if (!forceFetch) {
-    const storedCredentials = getStoredOauth2Credentials({ collectionUid, url, credentialsId });
-
-    if (storedCredentials) {
-      // Token exists
-      if (!isTokenExpired(storedCredentials)) {
-        // Token is valid, use it
-        return { collectionUid, url, credentials: storedCredentials, credentialsId };
-      } else {
-        // Token is expired
-        if (autoRefreshToken && storedCredentials.refresh_token) {
-          // Try to refresh token
-          try {
-            const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
-          } catch (error) {
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
-            if (autoFetchToken) {
-              // Proceed to fetch new token
-            } else {
-              // Proceed with expired token
-              return { collectionUid, url, credentials: storedCredentials, credentialsId };
-            }
-          }
-        } else if (autoRefreshToken && !storedCredentials.refresh_token) {
-          if (autoFetchToken) {
-            // Proceed to fetch new token
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
-          } else {
-            // Proceed with expired token
-            return { collectionUid, url, credentials: storedCredentials, credentialsId };
-          }
-        } else if (!autoRefreshToken && autoFetchToken) {
-          // Proceed to fetch new token
-          clearOauth2Credentials({ collectionUid, url, credentialsId });
-        } else {
-          // Proceed with expired token
-          return { collectionUid, url, credentials: storedCredentials, credentialsId };
-        }
-      }
-    } else {
-      // No stored credentials
-      if (autoFetchToken && !storedCredentials) {
-        // Proceed to fetch new token
-      } else {
-        // Proceed without token
-        return { collectionUid, url, credentials: storedCredentials, credentialsId };
-      }
-    }
+    const cached = await getCachedOrRefreshedCredentials({ requestCopy, collectionUid, certsAndProxyConfigForRefreshUrl });
+    if (cached) return cached;
   }
 
   // Fetch new token process
@@ -509,8 +401,6 @@ const getOAuth2TokenUsingPasswordCredentials = async ({ request, collectionUid, 
     scope,
     credentialsPlacement,
     credentialsId,
-    autoRefreshToken,
-    autoFetchToken,
     additionalParameters
   } = oAuth;
   const url = requestCopy?.oauth2?.accessTokenUrl;
@@ -553,55 +443,8 @@ const getOAuth2TokenUsingPasswordCredentials = async ({ request, collectionUid, 
   }
 
   if (!forceFetch) {
-    const storedCredentials = getStoredOauth2Credentials({ collectionUid, url, credentialsId });
-
-    if (storedCredentials) {
-      // Token exists
-      if (!isTokenExpired(storedCredentials)) {
-        // Token is valid, use it
-        return { collectionUid, url, credentials: storedCredentials, credentialsId };
-      } else {
-        // Token is expired
-        if (autoRefreshToken && storedCredentials.refresh_token) {
-          // Try to refresh token
-          try {
-            const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
-          } catch (error) {
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
-            if (autoFetchToken) {
-              // Proceed to fetch new token
-            } else {
-              // Proceed with expired token
-              return { collectionUid, url, credentials: storedCredentials, credentialsId };
-            }
-          }
-        } else if (autoRefreshToken && !storedCredentials.refresh_token) {
-          // Cannot refresh; try autoFetchToken
-          if (autoFetchToken) {
-            // Proceed to fetch new token
-            clearOauth2Credentials({ collectionUid, url, credentialsId });
-          } else {
-            // Proceed with expired token
-            return { collectionUid, url, credentials: storedCredentials, credentialsId };
-          }
-        } else if (!autoRefreshToken && autoFetchToken) {
-          // Proceed to fetch new token
-          clearOauth2Credentials({ collectionUid, url, credentialsId });
-        } else {
-          // Proceed with expired token
-          return { collectionUid, url, credentials: storedCredentials, credentialsId };
-        }
-      }
-    } else {
-      // No stored credentials
-      if (autoFetchToken && !storedCredentials) {
-        // Proceed to fetch new token
-      } else {
-        // Proceed without token
-        return { collectionUid, url, credentials: storedCredentials, credentialsId };
-      }
-    }
+    const cached = await getCachedOrRefreshedCredentials({ requestCopy, collectionUid, certsAndProxyConfigForRefreshUrl });
+    if (cached) return cached;
   }
 
   // Fetch new token process
@@ -647,15 +490,14 @@ const refreshOauth2Token = async ({ requestCopy, collectionUid, certsAndProxyCon
   const { clientId, clientSecret, credentialsId, credentialsPlacement, additionalParameters } = oAuth;
   const url = oAuth.refreshTokenUrl ? oAuth.refreshTokenUrl : oAuth.accessTokenUrl;
 
-  const credentials = getStoredOauth2Credentials({ collectionUid, url, credentialsId });
-  if (!credentials?.refresh_token) {
-    clearOauth2Credentials({ collectionUid, url, credentialsId });
+  const stored = getStoredOauth2Credentials({ collectionUid, url, credentialsId });
+  if (!stored?.refresh_token) {
     // Proceed without token
     return { collectionUid, url, credentials: null, credentialsId };
   } else {
     const data = {
       grant_type: 'refresh_token',
-      refresh_token: credentials.refresh_token
+      refresh_token: stored.refresh_token
     };
     if (credentialsPlacement !== 'basic_auth_header') {
       data.client_id = clientId;
@@ -684,16 +526,53 @@ const refreshOauth2Token = async ({ requestCopy, collectionUid, certsAndProxyCon
       const { credentials, requestDetails } = await getCredentialsFromTokenUrl({ requestConfig: axiosRequestConfig, certsAndProxyConfig });
       debugInfo.data.push(requestDetails);
       if (!credentials || credentials?.error) {
-        clearOauth2Credentials({ collectionUid, url, credentialsId });
         return { collectionUid, url, credentials: null, credentialsId, debugInfo };
       }
-      credentials && persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
+      const selectedToken = oAuth.tokenSource === 'id_token' ? 'id_token' : 'access_token';
+      if (!credentials[selectedToken]) {
+        // Keep the rotation without resetting the cached token's creation time.
+        if (
+          credentials.refresh_token && credentials.refresh_token !== stored.refresh_token
+          && isEqual(getStoredOauth2Credentials({ collectionUid, url, credentialsId }), stored)
+        ) {
+          oauth2Store.updateCredentialsForCollection({
+            collectionUid, url, credentialsId,
+            credentials: { ...stored, refresh_token: credentials.refresh_token }
+          });
+        }
+        return { collectionUid, url, credentials: null, credentialsId, debugInfo,
+          error: `The refresh response did not include the selected ${selectedToken === 'id_token' ? 'ID token' : 'access token'}.` };
+      }
+      persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
       return { collectionUid, url, credentials, credentialsId, debugInfo };
     } catch (error) {
-      clearOauth2Credentials({ collectionUid, url, credentialsId });
       // Proceed without token
       return { collectionUid, url, credentials: null, credentialsId, debugInfo };
     }
+  }
+};
+
+const getCachedOrRefreshedCredentials = async ({ requestCopy, collectionUid, certsAndProxyConfigForRefreshUrl }) => {
+  const { accessTokenUrl: url, credentialsId, tokenSource, autoRefreshToken, autoFetchToken } = requestCopy.oauth2;
+  const storedCredentials = getStoredOauth2Credentials({ collectionUid, url, credentialsId });
+
+  if (storedCredentials && !isOAuth2TokenExpired(storedCredentials, tokenSource)) {
+    return { collectionUid, url, credentials: storedCredentials, credentialsId };
+  }
+
+  if (autoRefreshToken && storedCredentials?.refresh_token) {
+    try {
+      const { credentials } = await refreshOauth2Token({
+        requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl
+      });
+      if (credentials) return { collectionUid, url, credentials, credentialsId };
+    } catch (error) {
+      // Keep the cached credentials while falling through to the configured fetch behavior.
+    }
+  }
+
+  if (!autoFetchToken) {
+    return { collectionUid, url, credentials: storedCredentials, credentialsId };
   }
 };
 
@@ -802,7 +681,7 @@ const getOAuth2TokenUsingImplicitGrant = async ({ request, collectionUid, forceF
 
       if (storedCredentials) {
         // Token exists
-        if (!isTokenExpired(storedCredentials)) {
+        if (!isOAuth2TokenExpired(storedCredentials, 'access_token')) {
           // Token is valid, use it
           return {
             collectionUid,
