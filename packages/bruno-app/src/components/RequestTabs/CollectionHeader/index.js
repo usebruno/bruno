@@ -57,10 +57,11 @@ import { useTheme } from 'providers/Theme';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import { getMockServerInstances, openMockServerDashboard } from 'utils/mock-server/mock-server-instances';
+import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 
 const readDismissedCollections = () => {
   try {
-    const raw = localStorage.getItem('bruno.migrateToYmlPill.dismissed');
+    const raw = getLocalStorageValue('bruno.migrateToYmlPill.dismissed', null);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -132,9 +133,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     const dismissed = readDismissedCollections();
     if (!dismissed.includes(collection.pathname)) {
       dismissed.push(collection.pathname);
-      try {
-        localStorage.setItem('bruno.migrateToYmlPill.dismissed', JSON.stringify(dismissed));
-      } catch { }
+      setLocalStorageValue('bruno.migrateToYmlPill.dismissed', JSON.stringify(dismissed));
     }
     setMigratePillDismissed(true);
   };
@@ -207,6 +206,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   }, [isRenamingWorkspace, handleCancelWorkspaceRename, currentWorkspace?.isCreating]);
 
   const collectionUpdates = useSelector((state) => state.openapiSync?.collectionUpdates || {});
+  const syncSourceStatus = useSelector((state) => state.openapiSync?.sourceStates?.[collection?.uid]?.status);
   const { theme } = useTheme();
 
   if (!collection) {
@@ -215,6 +215,9 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
 
   const hasOpenApiSyncConfigured = collection?.brunoConfig?.openapi?.[0]?.sourceUrl;
   const hasOpenApiUpdates = hasOpenApiSyncConfigured && collectionUpdates[collection.uid]?.hasUpdates;
+  const isOpenApiSourcePending = hasOpenApiSyncConfigured && syncSourceStatus === 'pending';
+  // A check result belongs to the approved source; once it is pending or dismissed the result is stale.
+  const showOpenApiCheckResult = syncSourceStatus === 'approved';
   const hasOpenApiError = hasOpenApiSyncConfigured && collectionUpdates[collection.uid]?.error;
 
   // Count tabs for the current collection
@@ -763,14 +766,18 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
               {/* OpenAPI Sync - standalone only when configured and beta enabled */}
               {hasOpenApiSyncConfigured && (
                 <ToolHint
-                  text={hasOpenApiError ? 'OpenAPI Error' : hasOpenApiUpdates ? 'OpenAPI Updates Available' : 'OpenAPI'}
+                  text={isOpenApiSourcePending ? 'OpenAPI sync source needs review' : !showOpenApiCheckResult ? 'OpenAPI' : hasOpenApiError ? 'OpenAPI Error' : hasOpenApiUpdates ? 'OpenAPI Updates Available' : 'OpenAPI'}
                   toolhintId="OpenApiSyncToolhintId"
                   place="bottom"
                 >
                   <ActionIcon onClick={viewOpenApiSync} aria-label="OpenAPI" size="sm" className="relative">
                     <OpenAPISyncIcon size={15} />
-                    {(hasOpenApiUpdates || hasOpenApiError) && (
-                      <span className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full" style={{ backgroundColor: hasOpenApiError ? theme.status.danger.text : theme.status.warning.text }} />
+                    {(isOpenApiSourcePending || (showOpenApiCheckResult && (hasOpenApiUpdates || hasOpenApiError))) && (
+                      <span
+                        className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: hasOpenApiError && !isOpenApiSourcePending ? theme.status.danger.text : theme.status.warning.text }}
+                        data-testid={isOpenApiSourcePending ? 'openapi-sync-source-pending-dot' : undefined}
+                      />
                     )}
                   </ActionIcon>
                 </ToolHint>

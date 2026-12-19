@@ -1,12 +1,13 @@
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
+import { generateUidBasedOnHash } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
 import { formatIpcError } from 'utils/common/error';
 import { callIpc } from 'utils/common/ipc';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import { selectCollections } from 'src/selectors/collections';
 import { updatePreferences } from 'providers/ReduxStore/slices/app';
-import { browseDirectories, browseDirectory, mountCollection, openMultipleCollections } from 'providers/ReduxStore/slices/collections/actions';
+import { browseDirectories, browseDirectory, mountCollection, openMultipleCollections, waitForCollectionInStore } from 'providers/ReduxStore/slices/collections/actions';
 import { expandCollection } from 'providers/ReduxStore/slices/collections';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { openWorkspaceAtPath } from 'providers/ReduxStore/slices/workspaces/actions';
@@ -60,21 +61,34 @@ export const closeOpenCollectionModal = () => (dispatch, getState) => {
   dispatch(hideOpenCollectionModal());
 };
 
-export const switchToCollection = (collectionPath) => (dispatch, getState) => {
-  const pathKey = toPathKey(collectionPath);
-  const collection = selectCollections(getState()).find((item) => toPathKey(item.pathname) === pathKey);
-  if (collection) {
-    if (collection.mountStatus !== 'mounted' && collection.mountStatus !== 'mounting') {
-      dispatch(mountCollection({
-        collectionUid: collection.uid,
-        collectionPathname: collection.pathname,
-        brunoConfig: collection.brunoConfig
-      }));
-    }
-    dispatch(expandCollection(collection.uid));
-    dispatch(addTab({ uid: collection.uid, collectionUid: collection.uid, type: 'collection-settings' }));
+const findCollectionByPathKey = (state, pathKey) =>
+  selectCollections(state).find((collection) => toPathKey(collection.pathname) === pathKey);
+
+const expandCollectionAndOpenSettings = (collection) => (dispatch) => {
+  if (collection.mountStatus !== 'mounted' && collection.mountStatus !== 'mounting') {
+    dispatch(mountCollection({
+      collectionUid: collection.uid,
+      collectionPathname: collection.pathname,
+      brunoConfig: collection.brunoConfig
+    }));
   }
-  dispatch(closeOpenCollectionModal());
+  dispatch(expandCollection(collection.uid));
+  dispatch(addTab({ uid: collection.uid, collectionUid: collection.uid, type: 'collection-settings' }));
+};
+
+const waitForFirstOpenCollection = async (getState, collectionPaths, alreadyOpenPathKeys, openedPaths) => {
+  const openedPathByKey = new Map(openedPaths.map((openedPath) => [toPathKey(openedPath), openedPath]));
+  const firstPathKey = collectionPaths
+    .map((collectionPath) => toPathKey(collectionPath))
+    .find((pathKey) => alreadyOpenPathKeys.has(pathKey) || openedPathByKey.has(pathKey));
+
+  if (alreadyOpenPathKeys.has(firstPathKey)) {
+    return findCollectionByPathKey(getState(), firstPathKey);
+  }
+  if (openedPathByKey.has(firstPathKey)) {
+    return waitForCollectionInStore(getState, generateUidBasedOnHash(openedPathByKey.get(firstPathKey))).catch(() => null);
+  }
+  return null;
 };
 
 const describeOpenFailures = (failures) => {
@@ -85,39 +99,54 @@ const describeOpenFailures = (failures) => {
   return `Failed to open ${getFolderName(collectionPath)}. ${error.split('\n')[0]}`;
 };
 
+// Opens the collections that are not open in the workspace yet, then expands the first selected one and shows its settings.
 export const openCollectionsFromModal = (collectionPaths) => async (dispatch, getState) => {
   if (getState().openCollectionModal.openingId) {
     return;
   }
-  const openingId = uuid();
-  dispatch(collectionsOpeningStarted(openingId));
+  const openPathKeys = new Set(selectOpenCollectionPathKeys(getState()));
+  const alreadyOpenPaths = collectionPaths.filter((collectionPath) => openPathKeys.has(toPathKey(collectionPath)));
+  const closedPaths = collectionPaths.filter((collectionPath) => !openPathKeys.has(toPathKey(collectionPath)));
 
-  let result;
-  try {
-    result = await dispatch(openMultipleCollections(collectionPaths, { silent: true, dontSendDisplayErrors: true, recordRecent: true }));
-  } catch (error) {
+  let openedPaths = [];
+  if (closedPaths.length > 0) {
+    const openingId = uuid();
+    dispatch(collectionsOpeningStarted(openingId));
+
+    let result;
+    try {
+      result = await dispatch(openMultipleCollections(closedPaths, { silent: true, dontSendDisplayErrors: true, recordRecent: true }));
+    } catch (error) {
+      dispatch(collectionsOpeningEnded(openingId));
+      toast.error('An error occurred while opening the collections');
+      return;
+    }
+
+    const failures = [
+      ...result.failed,
+      ...result.invalid.map((collectionPath) => ({ path: collectionPath, error: 'The folder doesn’t exist anymore.' }))
+    ];
+    if (result.opened.length > 0) {
+      toast.success(result.opened.length === 1 ? 'Collection added to workspace' : 'Collections added to workspace');
+    }
+    if (failures.length > 0) {
+      toast.error(describeOpenFailures(failures));
+    }
+    if (result.invalid.length > 0) {
+      dispatch(myComputerCollectionsGone(result.invalid));
+    }
+
     dispatch(collectionsOpeningEnded(openingId));
-    toast.error('An error occurred while opening the collections');
+    openedPaths = result.opened;
+  }
+
+  if (openedPaths.length === 0 && alreadyOpenPaths.length === 0) {
     return;
   }
-
-  const failures = [
-    ...result.failed,
-    ...result.invalid.map((collectionPath) => ({ path: collectionPath, error: 'The folder doesn’t exist anymore.' }))
-  ];
-  if (result.opened.length > 0) {
-    toast.success(result.opened.length === 1 ? 'Collection added to workspace' : 'Collections added to workspace');
-  }
-  if (failures.length > 0) {
-    toast.error(describeOpenFailures(failures));
-  }
-  if (result.invalid.length > 0) {
-    dispatch(myComputerCollectionsGone(result.invalid));
-  }
-
-  dispatch(collectionsOpeningEnded(openingId));
-  if (result.opened.length > 0) {
-    dispatch(closeOpenCollectionModal());
+  dispatch(closeOpenCollectionModal());
+  const firstCollection = await waitForFirstOpenCollection(getState, collectionPaths, openPathKeys, openedPaths);
+  if (firstCollection) {
+    dispatch(expandCollectionAndOpenSettings(firstCollection));
   }
 };
 
@@ -179,13 +208,13 @@ export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) => a
     await dispatch(openCollectionsFromModal(outcome.paths));
   } else if (outcome.type === 'switch') {
     toast.success(`${outcome.name} is already open`);
-    dispatch(switchToCollection(outcome.path));
+    await dispatch(openCollectionsFromModal([outcome.path]));
   } else if (outcome.type === 'import') {
     dispatch(showOpenCollectionPage(OPEN_COLLECTION_PAGE.IMPORT));
     dispatch(importRequested({ files: outcome.files }));
   } else {
     toast.success('Those collections are already open');
-    dispatch(closeOpenCollectionModal());
+    await dispatch(openCollectionsFromModal(outcome.paths));
   }
 };
 
@@ -278,7 +307,7 @@ export const loadRecentCollections = () => async (dispatch) => {
   dispatch(recentsLoadStarted(loadId));
 
   try {
-    const items = await callIpc('datastore:recent_collections:list_recent_collections');
+    const items = await callIpc('renderer:recent-collections:remove-deleted-and-list');
     dispatch(recentsLoadFinished({ loadId, items }));
   } catch (error) {
     dispatch(recentsLoadFailed({ loadId, error: formatIpcError(error) }));
@@ -393,7 +422,7 @@ export const openCollectionModal = (page, { pickFolders = false } = {}) => (disp
   if (!homePath) {
     dispatch(loadHomePath());
   }
-  if (!isOpen || page === OPEN_COLLECTION_PAGE.RECENTS || isFirstMyComputerVisit) {
+  if (!isOpen || page === OPEN_COLLECTION_PAGE.RECENTS) {
     dispatch(loadRecentCollections());
   }
   if (isFirstMyComputerVisit) {

@@ -16,7 +16,7 @@ const makeFakeSession = (): FakeSession =>
 const mockConnect = jest.fn();
 jest.mock('node:http2', () => ({ __esModule: true, default: { connect: (...a: unknown[]) => mockConnect(...a) } }));
 
-import { acquireSession, getSessionKey, closeAllSessions, getSessionCount, hasLiveSession } from '../session-pool';
+import { acquireSession, getSessionKey, closeAllSessions, getSessionCount, hasLiveSession, sessionToken, closeSessionByToken, STREAM_WINDOW_SIZE, CONNECTION_WINDOW_SIZE } from '../session-pool';
 
 let queued: FakeSession[] = [];
 beforeEach(() => {
@@ -98,6 +98,40 @@ describe('acquireSession', () => {
     const h2cOpts = mockConnect.mock.calls[0][1];
     expect(h2cOpts.ALPNProtocols).toBeUndefined(); // no TLS/ALPN for cleartext h2c
     expect(h2cOpts.maxHeaderListPairs).toBeGreaterThan(128); // raised above Node's default
+  });
+
+  it('opens with larger receive windows than the 64 KB protocol minimum, for HTTP/2 and h2c', () => {
+    const tls = makeFakeSession();
+    const h2c = makeFakeSession();
+    const setTls = jest.fn();
+    const setH2c = jest.fn();
+    Object.assign(tls, { setLocalWindowSize: setTls });
+    Object.assign(h2c, { setLocalWindowSize: setH2c });
+    queued = [tls, h2c];
+    acquireSession({ origin: HTTPS });
+    acquireSession({ origin: 'http://api.test:8080' });
+    for (const call of mockConnect.mock.calls) {
+      expect(call[1].settings).toEqual({ initialWindowSize: STREAM_WINDOW_SIZE });
+    }
+    // the connection window is raised once the session is up
+    expect(setTls).not.toHaveBeenCalled();
+    tls.emit('connect');
+    h2c.emit('connect');
+    expect(setTls).toHaveBeenCalledWith(CONNECTION_WINDOW_SIZE);
+    expect(setH2c).toHaveBeenCalledWith(CONNECTION_WINDOW_SIZE);
+  });
+
+  it('stays below Node\'s default session memory limit (10 MB)', () => {
+    expect(STREAM_WINDOW_SIZE).toBeLessThanOrEqual(CONNECTION_WINDOW_SIZE);
+    expect(CONNECTION_WINDOW_SIZE).toBeLessThan(10 * 1024 * 1024);
+  });
+
+  it('a session that closes before connecting is not an error', () => {
+    const session = makeFakeSession();
+    Object.assign(session, { setLocalWindowSize: jest.fn(() => { throw new Error('ERR_HTTP2_INVALID_SESSION'); }) });
+    queued = [session];
+    acquireSession({ origin: HTTPS });
+    expect(() => session.emit('connect')).not.toThrow();
   });
 
   it('forwards a handed-off socket as createConnection on a miss', () => {
@@ -224,5 +258,59 @@ describe('idle close', () => {
     expect(s.close).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1000);
     expect(s.close).toHaveBeenCalled();
+  });
+});
+
+describe('session where the server rejects with ENHANCE_YOUR_CALM', () => {
+  it('is retired after a stream is reset with ENHANCE_YOUR_CALM. the next request opens a fresh session', () => {
+    const s1 = makeFakeSession();
+    queued.push(s1);
+    const { pooled } = acquireSession({ origin: HTTPS });
+    s1.emit('connect');
+    const stream: any = pooled.request({ ':path': '/upload' });
+    stream.rstCode = 11;
+    stream.emit('close');
+
+    expect(s1.close).toHaveBeenCalled();
+    expect(hasLiveSession({ origin: HTTPS })).toBe(false);
+    acquireSession({ origin: HTTPS });
+    expect(mockConnect).toHaveBeenCalledTimes(2);
+  });
+
+  it('other resets keep the session', () => {
+    const s1 = makeFakeSession();
+    queued.push(s1);
+    const { pooled } = acquireSession({ origin: HTTPS });
+    s1.emit('connect');
+    const stream: any = pooled.request({ ':path': '/x' });
+    stream.rstCode = 2; // INTERNAL_ERROR
+    stream.emit('close');
+
+    expect(hasLiveSession({ origin: HTTPS })).toBe(true);
+    acquireSession({ origin: HTTPS });
+    expect(mockConnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sessionToken / closeSessionByToken', () => {
+  it('is an opaque 16-hex id that does not contain the proxy credentials', () => {
+    const key = getSessionKey({ origin: HTTPS, proxyUri: 'http://bruno:s3cret-pass@proxy:3128' });
+    expect(key).toContain('s3cret-pass'); // the internal key does
+    const token = sessionToken(key);
+    expect(token).toMatch(/^[0-9a-f]{16}$/);
+    expect(token).not.toContain('s3cret');
+    expect(sessionToken(key)).toBe(token);
+  });
+
+  it('closes only the session with that token', () => {
+    const s1 = makeFakeSession();
+    const s2 = makeFakeSession();
+    queued.push(s1, s2);
+    acquireSession({ origin: HTTPS });
+    acquireSession({ origin: 'https://other.test:8443' });
+    closeSessionByToken(sessionToken(getSessionKey({ origin: HTTPS })));
+    expect(s1.close).toHaveBeenCalled();
+    expect(s2.close).not.toHaveBeenCalled();
+    expect(hasLiveSession({ origin: 'https://other.test:8443' })).toBe(true);
   });
 });

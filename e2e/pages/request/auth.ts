@@ -103,6 +103,12 @@ export const selectApiKeyAuth = async (page: Page) => {
 export const authEditorByTestId = (page: Page, testId: string) =>
   page.getByTestId(testId).locator('.CodeMirror').first();
 
+/** Reads the current text of an auth field, found by its test id. */
+export const readAuthEditor = async (page: Page, testId: string): Promise<string> => {
+  const editor = authEditorByTestId(page, testId);
+  return editor.evaluate((el: any) => el.CodeMirror?.getValue() ?? '');
+};
+
 /** Reads the OAuth2 "Header Prefix" value shown when the token is added to the headers. */
 export const readTokenHeaderPrefix = async (page: Page): Promise<string> => {
   const editor = authEditorByTestId(page, 'token-header-prefix');

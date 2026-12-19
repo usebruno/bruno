@@ -118,6 +118,7 @@ export const buildSidebarLocators = (page: Page) => {
     },
     dragHandle: () => page.getByTestId('sidebar-drag-handle'),
     dragHandleTooltip: () => page.getByTestId('sidebar-drag-handle-tooltip-title'),
+    dragHandleTooltipShortcutKeys: () => page.getByTestId('sidebar-drag-handle-tooltip-shortcut').locator('.keycap'),
     toggleSidebarButton: () => page.getByTestId('toggle-sidebar-button'),
     sidebarContainer: () => page.getByTestId('sidebar'),
     searchToggle: () => page.getByTestId('sidebar-search-toggle'),
@@ -502,6 +503,16 @@ export const expandCollection = async (page: Page, collectionName: string) => {
     await chevron.waitFor({ state: 'visible', timeout: 5000 });
     const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
     if (!isExpanded) await chevron.click();
+  });
+};
+
+export const collapseCollection = async (page: Page, collectionName: string) => {
+  await test.step(`Collapse collection "${collectionName}"`, async () => {
+    const locators = buildLocators(page);
+    const chevron = locators.sidebar.collectionChevron(collectionName);
+    await chevron.waitFor({ state: 'visible', timeout: 5000 });
+    const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
+    if (isExpanded) await chevron.click();
   });
 };
 

@@ -88,6 +88,13 @@ const Wrapper = styled.div`
     gap: 6px;
     pointer-events: none;
 
+    /* Double-click easter egg target */
+    .bruno-logo {
+      display: flex;
+      pointer-events: auto;
+      -webkit-app-region: no-drag;
+    }
+
     .bruno-text {
       font-size: 13px;
       font-weight: 600;
