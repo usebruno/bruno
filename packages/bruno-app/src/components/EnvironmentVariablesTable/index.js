@@ -5,6 +5,7 @@ import isEqual from 'lodash/isEqual';
 import {
   IconTrash,
   IconAlertCircle,
+  IconAlertTriangle,
   IconChevronDown,
   IconChevronRight,
   IconGripVertical,
@@ -29,6 +30,7 @@ import { Tooltip } from 'react-tooltip';
 import { getAllVariables, getGlobalEnvironmentVariables, getGlobalEnvironmentVariablesMasked } from 'utils/collections';
 import {
   stripEnvVarUid,
+  getDuplicateVariableNames,
   DUPLICATE_SECRET_NAMES_ERROR,
   DUPLICATE_SECRET_NAME_FIELD_ERROR
 } from 'utils/environments';
@@ -43,6 +45,7 @@ import { useReconcileSavedEnvironment } from './useReconcileSavedEnvironment';
 import InheritedVariableRow from './InheritedVariableRow';
 import { AUTOCOMPLETE_TRIGGER } from 'utils/common/constants';
 
+const DUPLICATE_VARIABLE_WARNING = 'Another enabled variable has this name. Rename or disable one to avoid overriding a value.';
 const MIN_H = 35 * 2;
 const MIN_COLUMN_WIDTH = 80;
 const MIN_ROW_HEIGHT = 35;
@@ -591,6 +594,7 @@ const EnvironmentVariablesTable = ({
     return () => clearTimeout(timeoutId);
   }, [formik.values, savedValuesJson, environment.uid, hasDraftForThisEnv, draft?.variables, onDraftChange, onDraftClear]);
 
+  const duplicateVariableNames = useMemo(() => getDuplicateVariableNames(formik.values), [formik.values]);
   const duplicateSecretNames = useMemo(() => getDuplicateSecretNames(formik.values), [formik.values]);
 
   const handleRemoveVar = useCallback(
@@ -1065,6 +1069,8 @@ const EnvironmentVariablesTable = ({
               ? null
               : formik.getFieldMeta(`${actualIndex}.name`).error
                 || (isDuplicateSecret ? DUPLICATE_SECRET_NAME_FIELD_ERROR : null);
+            const showDuplicateWarning
+              = !rowError && !variable.secret && variable.enabled && duplicateVariableNames.has(variable.name);
 
             return (
               <>
@@ -1103,6 +1109,7 @@ const EnvironmentVariablesTable = ({
                         id={`${actualIndex}.name`}
                         name={`${actualIndex}.name`}
                         data-testid="env-var-name-input"
+                        aria-description={showDuplicateWarning ? DUPLICATE_VARIABLE_WARNING : undefined}
                         value={variable.name}
                         placeholder={!variable.name || (typeof variable.name === 'string' && variable.name.trim() === '') ? 'Name' : ''}
                         onChange={(e) => handleNameChange(actualIndex, e)}
@@ -1113,6 +1120,15 @@ const EnvironmentVariablesTable = ({
                         onKeyDown={(e) => handleNameKeyDown(actualIndex, e)}
                       />
                     </div>
+                    {showDuplicateWarning && (
+                      <span
+                        className="duplicate-variable-warning"
+                        data-testid="env-var-duplicate-warning"
+                        title={DUPLICATE_VARIABLE_WARNING}
+                      >
+                        <IconAlertTriangle size={20} aria-hidden="true" />
+                      </span>
+                    )}
                     <ErrorMessage
                       id={`error-${actualIndex}.name-${actualIndex}`}
                       error={rowError}

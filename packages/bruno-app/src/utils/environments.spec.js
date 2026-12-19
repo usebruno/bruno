@@ -3,8 +3,33 @@ jest.mock('nanoid', () => ({
   customAlphabet: () => () => 'aaaaaaaaaaaaaaaaaaaa1'
 }));
 
-import { applyScriptEnvVars, buildEnvVariable, stripEnvVarUid, writesCollidingSecrets, orderEnvironmentsByInheritance, isEnvironmentValidationError, DUPLICATE_SECRET_NAMES_ERROR, generateCopyName } from './environments';
+import { applyScriptEnvVars, buildEnvVariable, stripEnvVarUid, getDuplicateVariableNames, writesCollidingSecrets, orderEnvironmentsByInheritance, isEnvironmentValidationError, DUPLICATE_SECRET_NAMES_ERROR, generateCopyName } from './environments';
 import { invalidVariableNamesError } from './common/variables';
+
+describe('getDuplicateVariableNames', () => {
+  it('detects an enabled duplicate even when its value is empty', () => {
+    const variables = [
+      { name: 'host', value: 'example.com', enabled: true },
+      { name: 'port', value: '443', enabled: true },
+      { name: 'host', value: '', enabled: true }
+    ];
+
+    expect(getDuplicateVariableNames(variables)).toEqual(new Set(['host']));
+  });
+
+  it('ignores disabled rows, secrets and blank names and matches names case-sensitively', () => {
+    const variables = [
+      { name: 'host', enabled: true },
+      { name: 'HOST', enabled: true },
+      { name: 'host', enabled: false },
+      { name: 'host', enabled: true, secret: true },
+      { name: '', enabled: true },
+      { name: '', enabled: true }
+    ];
+
+    expect(getDuplicateVariableNames(variables)).toEqual(new Set());
+  });
+});
 
 describe('buildEnvVariable — dataType preservation for env export/import', () => {
   it('preserves non-string datatypes on non-secret variables', () => {

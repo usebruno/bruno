@@ -143,6 +143,24 @@ export const getScriptModifiedKeys = (scriptVars, baseline, { skipKeys = [] } = 
   return out;
 };
 
+// Match the exact keys used by toVariablesMap. Secrets have separate validation.
+export const getDuplicateVariableNames = (variables) => {
+  const seen = new Set();
+  const duplicates = new Set();
+
+  for (const { name, enabled, secret } of variables) {
+    if (!enabled || secret || !name?.trim()) {
+      continue;
+    }
+    if (seen.has(name)) {
+      duplicates.add(name);
+    }
+    seen.add(name);
+  }
+
+  return duplicates;
+};
+
 export const DUPLICATE_SECRET_NAMES_ERROR = 'Duplicate secret names are not allowed';
 export const DUPLICATE_SECRET_NAME_FIELD_ERROR = 'Secret names must be unique';
 
