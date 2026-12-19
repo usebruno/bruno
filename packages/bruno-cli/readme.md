@@ -109,10 +109,11 @@ Import Options:
 | --env [string]               | Specify environment to run with                                               |
 | --env-var [string]           | Overwrite a single environment variable, multiple usages possible             |
 | -o, --output [string]        | Path to write file results to                                                 |
-| -f, --format [string]        | Format of the file results; available formats are "json" (default) or "junit" |
+| -f, --format [string]        | Report format - json (default), junit, html or markdown                        |
 | --reporter-json [string]     | Path to generate a JSON report                                                |
 | --reporter-junit [string]    | Path to generate a JUnit report                                               |
 | --reporter-html [string]     | Path to generate an HTML report                                               |
+| --reporter-markdown [string] | Path to generate a Markdown report                                            |
 | --insecure                   | Allow insecure server connections                                             |
 | --http-version [string]      | 1.1, 2 or auto (HTTP/2 if supported). Default: collection's, else 1.1         |
 | --tests-only                 | Only run requests that have tests                                             |
@@ -124,6 +125,8 @@ Import Options:
 | --delay [number]             | Add delay to each request                                                     |
 
 `auto` uses HTTP/2 only over HTTPS, for an `http://` server that speaks HTTP/2 (h2c), use `2`. Requests with NTLM auth always use HTTP/1.1.
+
+Use `bru run --reporter-markdown results.md` or `bru run --format markdown --output results.md` to generate a GitHub-readable report. It includes request names, outcomes, HTTP status codes and check counts. It omits URLs, headers, bodies and error messages. Review request names before sharing.
 
 ## Scripting
 
