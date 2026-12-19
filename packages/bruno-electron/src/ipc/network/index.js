@@ -397,6 +397,7 @@ const configureRequest = async (
     // Interpolate key and value as they can be variables before adding to the URL.
     const apiKeyInterpolationOptions = {
       ...interpolationOptions,
+      oauth2CredentialVariables: request.oauth2CredentialVariables,
       onUnresolved: getUnresolvedVariableCollector(request)
     };
     const key = interpolateString(request.apiKeyAuthValueForQueryParams.key, apiKeyInterpolationOptions);
