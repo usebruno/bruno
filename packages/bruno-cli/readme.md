@@ -96,6 +96,7 @@ Import Options:
 | --collection-name, -n     | Name for the imported collection                   |
 | --insecure                | Skip SSL certificate validation when fetching from URLs |
 | --auth-placement          | Where to set the spec's auth: request (default) on each request, collection on the collection for requests to inherit |
+| --base-url-variable       | Name used for the server URL in requests and environments (default `baseUrl`). With `--base-url-variable ordersUrl`, a server URL of `{{ordersUrl}}` uses your existing variable directly. Choose a name distinct from imported auth variables such as `token` for bearer auth. |
 | --request-name-source     | Field used to name requests: summary (default), operationId, description or path. Missing fields fall back in that order |
 
 ## Command Line Options

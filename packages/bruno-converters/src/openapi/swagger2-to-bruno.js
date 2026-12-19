@@ -10,6 +10,8 @@ import { validateSchema, transformItemsInCollection, hydrateSeqInCollection, uui
 import { registerComponentNames, registerReferencePlaceholder } from './schema-composition';
 import {
   ensureUrl,
+  getBaseUrlVariable,
+  checkBaseUrlAuthConflict,
   resetExampleGenerationState,
   BODY_TYPE_HANDLERS,
   getExampleFromSchema,
@@ -283,6 +285,7 @@ const transformSwaggerRequestItem = (request, usedNames = new Set(), options = {
 
   if (securityDef) {
     applyAuth(brunoRequestItem, securityDef, op.security[0][schemeName]);
+    checkBaseUrlAuthConflict(options.baseUrlVariable, brunoRequestItem.request.auth, securityDef);
   }
 
   // Handle response examples from Swagger 2.0 responses
@@ -602,6 +605,7 @@ export const parseSwagger2Collection = (data, options = {}) => {
   };
 
   try {
+    const baseUrlVariable = getBaseUrlVariable(options.baseUrlVariable);
     resetExampleGenerationState();
     const collectionData = resolveRefs(data, data);
     if (!collectionData) {
@@ -614,12 +618,15 @@ export const parseSwagger2Collection = (data, options = {}) => {
     // Build server URLs from host/basePath/schemes (one environment per scheme)
     const serverUrls = buildServerUrls(collectionData);
     serverUrls.forEach((serverUrl, idx) => {
+      if (baseUrlVariable !== 'baseUrl' && serverUrl.includes(`{{${baseUrlVariable}}}`)) {
+        throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with a server variable`);
+      }
       brunoCollection.environments.push({
         uid: uuid(),
         name: serverUrls.length > 1 ? `Environment ${idx + 1}` : 'Environment',
         variables: [{
           uid: uuid(),
-          name: 'baseUrl',
+          name: baseUrlVariable,
           value: serverUrl,
           type: 'text',
           enabled: true,
@@ -651,7 +658,7 @@ export const parseSwagger2Collection = (data, options = {}) => {
               originalPath: path,
               operationObject: { ...operationObject, parameters: mergedParams },
               global: {
-                server: '{{baseUrl}}',
+                server: `{{${baseUrlVariable}}}`,
                 security: securityConfig,
                 consumes: collectionData.consumes,
                 produces: collectionData.produces
@@ -698,7 +705,9 @@ export const parseSwagger2Collection = (data, options = {}) => {
     }
 
     // Collection-level auth
-    const collectionAuth = buildCollectionAuth(collectionAuthScheme ? collectionAuthScheme.scheme : securityConfig.supported[0]);
+    const selectedScheme = collectionAuthScheme ? collectionAuthScheme.scheme : securityConfig.supported[0];
+    const collectionAuth = buildCollectionAuth(selectedScheme);
+    checkBaseUrlAuthConflict(baseUrlVariable, collectionAuth, selectedScheme);
     brunoCollection.root = {
       request: { auth: collectionAuth },
       meta: { name: brunoCollection.name },

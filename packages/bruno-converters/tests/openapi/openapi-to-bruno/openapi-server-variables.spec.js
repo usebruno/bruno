@@ -1,7 +1,112 @@
 import { describe, it, expect } from '@jest/globals';
-import openApiToBruno from '../../../src/openapi/openapi-to-bruno';
+import openApiToBruno, { parseOpenApiCollection } from '../../../src/openapi/openapi-to-bruno';
 
 describe('openapi server variables to environment variables', () => {
+  it('uses the custom base URL variable for both templated servers and operation overrides', () => {
+    const spec = {
+      openapi: '3.0.3',
+      info: { title: 'Orders', version: '1' },
+      servers: [{ url: 'https://{region}.example.com/', variables: { region: { default: 'eu' } } }],
+      paths: {
+        '/orders': { get: { servers: [{ url: 'https://other.example.com' }], responses: { 200: { description: 'OK' } } } }
+      }
+    };
+
+    const collection = openApiToBruno(spec, { baseUrlVariable: 'ordersUrl' });
+    expect(collection.environments[0].variables).toMatchObject([
+      { name: 'ordersUrl', value: 'https://{{region}}.example.com' },
+      { name: 'region', value: 'eu' }
+    ]);
+    const { request } = collection.items[0];
+    expect(request.url).toBe('{{ordersUrl}}/orders');
+    expect(request.vars.req).toMatchObject([{ name: 'ordersUrl', value: 'https://other.example.com' }]);
+  });
+
+  it.each([
+    { url: 'https://{region}.example.com', variables: { region: { default: 'eu' } } },
+    { url: '{{region}}/v1' }
+  ])('rejects a base URL variable that would shadow part of $url', (server) => {
+    const spec = { openapi: '3.0.3', servers: [server], paths: {} };
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'region' })).toThrow(/conflicts with a server variable/);
+  });
+
+  it.each([
+    ['root', { region: { default: '{{ordersUrl}}' } }],
+    ['path', { region: { enum: ['{{ordersUrl}}', 'eu'] } }],
+    ['operation', { region: { default: '{{zone}}' }, zone: { default: 'east-{{ordersUrl}}' } }]
+  ])('rejects cycles through %s server variables back to the generated base URL', (level, variables) => {
+    const path = { get: {} };
+    const spec = { openapi: '3.0.3', paths: { '/orders': path } };
+    const serverOwner = { root: spec, path, operation: path.get }[level];
+    serverOwner.servers = [{ url: 'https://{region}.example.com', variables }];
+
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'ordersUrl' })).toThrow(/conflicts with a server variable/);
+  });
+
+  it('only follows selected values reachable from the server URL', () => {
+    const variables = {
+      region: { default: 'eu', enum: ['{{ordersUrl}}', 'eu'] },
+      other: { default: '{{ordersUrl}}' }
+    };
+    const spec = {
+      openapi: '3.0.3',
+      info: { title: 'Orders', version: '1' },
+      servers: [{ url: 'https://{region}.example.com', variables }],
+      paths: {}
+    };
+
+    const collection = openApiToBruno(spec, { baseUrlVariable: 'ordersUrl' });
+    expect(collection.environments[0].variables).toMatchObject([
+      { name: 'ordersUrl', value: 'https://{{region}}.example.com' },
+      { name: 'region', value: 'eu' },
+      { name: 'other', value: '{{ordersUrl}}' }
+    ]);
+  });
+
+  it('checks inherited server variables unless the request overrides them', () => {
+    const variables = { region: { default: '{{zone}}' } };
+    const spec = {
+      openapi: '3.0.3',
+      servers: [
+        { url: 'https://example.com', variables: { zone: { default: 'eu' } } },
+        { url: 'https://other.example.com', variables: { zone: { default: '{{ordersUrl}}' } } }
+      ],
+      paths: { '/orders': { get: { servers: [{ url: 'https://{region}.example.com', variables }] } } }
+    };
+
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'ordersUrl' })).toThrow(/conflicts with a server variable/);
+    variables.zone = { default: 'us' };
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'ordersUrl' })).not.toThrow();
+
+    // A secret is supplied by the environment, not by the request.
+    variables.zone = { default: '{{zone}}' };
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'ordersUrl' })).toThrow(/conflicts with a server variable/);
+  });
+
+  it('stops at existing cycles that do not involve the generated base URL', () => {
+    const variables = { region: { default: '{{zone}}' }, zone: { default: '{{region}}' } };
+    const spec = { openapi: '3.0.3', servers: [{ url: 'https://{region}.example.com', variables }], paths: {} };
+    const collection = parseOpenApiCollection(spec, { baseUrlVariable: 'ordersUrl' });
+    expect(collection.environments[0].variables).toMatchObject([
+      { name: 'ordersUrl', value: 'https://{{region}}.example.com' },
+      { name: 'region', value: '{{zone}}' },
+      { name: 'zone', value: '{{region}}' }
+    ]);
+  });
+
+  it('does not let the generated environment variable mask a path server override', () => {
+    const spec = {
+      openapi: '3.0.3',
+      servers: [{ url: 'https://example.com' }],
+      paths: { '/orders': { servers: [{ url: '{{ordersUrl}}' }], get: {} } }
+    };
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'ordersUrl' })).toThrow(/conflicts with a server variable/);
+  });
+
+  it.each(['', '{{ordersUrl}}', 'process.env.API', '__proto__'])('rejects an invalid base URL variable %j', (baseUrlVariable) => {
+    expect(() => parseOpenApiCollection({}, { baseUrlVariable })).toThrow(/Invalid base URL variable name/);
+  });
+
   it('should create individual environment variables from server variables', () => {
     const spec = `
 openapi: '3.0.0'

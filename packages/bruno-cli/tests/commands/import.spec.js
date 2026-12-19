@@ -153,6 +153,37 @@ describe('import openapi', () => {
     });
   });
 
+  describe('--base-url-variable', () => {
+    it('uses a matching server placeholder directly without defining it in terms of itself', async () => {
+      const spec = { ...ordersSpec, servers: [{ url: '{{ordersUrl}}' }] };
+      const collection = await importOpenApi(spec, { baseUrlVariable: 'ordersUrl' });
+
+      expect(collection.items[0].request.url).toBe('{{ordersUrl}}/orders');
+      expect(collection.environments[0].variables).toEqual([]);
+    });
+
+    it.each([
+      ['OpenAPI 3', ordersSpec],
+      ['Swagger 2', swaggerOrdersSpec]
+    ])('keeps the request and environment in sync for %s', async (_, spec) => {
+      const collection = await importOpenApi(spec, { baseUrlVariable: 'ordersUrl' });
+
+      expect(collection.items[0].request.url).toBe('{{ordersUrl}}/orders');
+      expect(collection.environments[0].variables).toMatchObject([{ name: 'ordersUrl', value: 'https://example.com' }]);
+    });
+
+    it('registers the option as a string requiring a value', () => {
+      expect(registeredOptions()['base-url-variable']).toMatchObject({ type: 'string', requiresArg: true });
+    });
+
+    it('keeps baseUrl by default', async () => {
+      const collection = await importOpenApi(ordersSpec);
+
+      expect(collection.items[0].request.url).toBe('{{baseUrl}}/orders');
+      expect(collection.environments[0].variables[0].name).toBe('baseUrl');
+    });
+  });
+
   describe('--request-name-source', () => {
     it('registers the flag with the four sources and summary as the default', () => {
       expect(registeredOptions()['request-name-source']).toMatchObject({
@@ -232,6 +263,17 @@ describe('import --output', () => {
   });
 
   const lastError = () => console.error.mock.calls.at(-1)[0];
+
+  it.each(['postman', 'wsdl'])('rejects --base-url-variable for %s imports', async (type) => {
+    await expect(importTo(dir, { type, baseUrlVariable: 'ordersUrl' })).rejects.toThrow('process.exit(1)');
+    expect(lastError()).toContain('--base-url-variable is only supported for openapi');
+  });
+
+  it('rejects a Swagger host that references the generated variable', async () => {
+    fs.writeFileSync(source, JSON.stringify({ swagger: '2.0', host: '{{ordersUrl}}', basePath: '/api', paths: {} }));
+    await expect(importTo(dir, { baseUrlVariable: 'ordersUrl' })).rejects.toThrow('process.exit(1)');
+    expect(lastError()).toContain('conflicts with a server variable');
+  });
 
   it('writes into a subdirectory named after the collection when --output does not exist yet', async () => {
     const output = path.join(dir, 'collections');

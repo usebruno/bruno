@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
-import openApiToBruno from '../../src/openapi/openapi-to-bruno';
+import openApiToBruno, { parseOpenApiCollection } from '../../src/openapi/openapi-to-bruno';
+import { parseSwagger2Collection } from '../../src/openapi/swagger2-to-bruno';
 
 const securitySchemes = {
   bearerAuth: { type: 'http', scheme: 'bearer' },
@@ -34,6 +35,38 @@ const authModes = (collection) => Object.fromEntries(requestsOf(collection).map(
 const placed = (spec, options = {}) => openApiToBruno(spec, { ...options, authPlacement: 'collection' });
 
 describe('openapi-to-bruno collection auth placement', () => {
+  it('rejects a custom base URL variable used by inherited bearer auth', () => {
+    const spec = buildSpec({ security: [{ bearerAuth: [] }], paths: { '/orders': undefined } });
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'token' })).toThrow(/"token" conflicts with an auth variable/);
+  });
+
+  it.each([
+    ['basicAuth', 'password'],
+    ['apiKeyQuery', 'apiKey'],
+    ['oauth', 'oauth_client_secret']
+  ])('checks the operation server against %s placeholders', (scheme, baseUrlVariable) => {
+    const spec = buildSpec({ paths: { '/orders': [{ [scheme]: [] }] } });
+    spec.paths['/orders'].get.servers = [{ url: 'https://orders.example.com' }];
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable, groupBy: 'path' })).toThrow(/conflicts with an auth variable/);
+  });
+
+  it('allows explicit OAuth URLs and protects generated endpoint defaults', () => {
+    const spec = buildSpec({ security: [{ oauth: [] }], paths: { '/orders': undefined } });
+    spec.components.securitySchemes = {
+      oauth: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: '{{ordersUrl}}', scopes: {} } } }
+    };
+    const collection = parseOpenApiCollection(spec, { baseUrlVariable: 'ordersUrl' });
+    expect(collection.root.request.auth.oauth2.accessTokenUrl).toBe('{{ordersUrl}}');
+    expect(() => parseOpenApiCollection(spec, { baseUrlVariable: 'oauth_authorize_url' })).toThrow(/conflicts with an auth variable/);
+  });
+
+  it('allows token as the base URL variable when the bearer scheme is unused', () => {
+    const spec = buildSpec({ security: [{ oauth: [] }], paths: { '/orders': undefined } });
+    const collection = openApiToBruno(spec, { baseUrlVariable: 'token' });
+    expect(collection.items[0].request.url).toBe('{{token}}/orders');
+    expect(collection.root.request.auth.oauth2.accessTokenUrl).toBe('https://auth.example.com/token');
+  });
+
   const mixedSpec = buildSpec({
     security: [{ bearerAuth: [] }],
     paths: {
@@ -210,6 +243,23 @@ describe('openapi-to-bruno collection auth placement for Swagger 2.0 specs', () 
     ...(security !== undefined && { security }),
     securityDefinitions: definitions,
     paths: buildPaths(paths)
+  });
+
+  it('allows explicit Swagger OAuth URLs while protecting generated placeholders', () => {
+    const spec = buildSwaggerSpec({
+      security: [{ oauth: [] }],
+      paths: { '/orders': undefined },
+      definitions: { oauth: { ...securityDefinitions.oauth, tokenUrl: '{{ordersUrl}}' } }
+    });
+    const collection = parseSwagger2Collection(spec, { baseUrlVariable: 'ordersUrl' });
+    expect(collection.root.request.auth.oauth2.accessTokenUrl).toBe('{{ordersUrl}}');
+    expect(() => parseSwagger2Collection(spec, { baseUrlVariable: 'oauth_refresh_url' })).toThrow(/conflicts with an auth variable/);
+  });
+
+  it('rejects a base URL variable used by collection auth or an operation override', () => {
+    const spec = buildSwaggerSpec({ security: [{ basicAuth: [] }], paths: { '/orders': [{ apiKeyHeader: [] }] } });
+    expect(() => parseSwagger2Collection(spec, { baseUrlVariable: 'username' })).toThrow(/conflicts with an auth variable/);
+    expect(() => parseSwagger2Collection(spec, { baseUrlVariable: 'apiKey' })).toThrow(/conflicts with an auth variable/);
   });
 
   const mixedSpec = buildSwaggerSpec({

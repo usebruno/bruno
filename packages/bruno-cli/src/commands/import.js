@@ -73,6 +73,11 @@ const builder = (yargs) => {
       choices: AUTH_PLACEMENTS,
       default: DEFAULT_AUTH_PLACEMENT
     })
+    .option('base-url-variable', {
+      describe: 'Variable name for the server URL, without braces (openapi only, default: baseUrl)',
+      type: 'string',
+      requiresArg: true
+    })
     .option('request-name-source', {
       describe: 'Field used to name the imported requests: "summary", "operationId", "description" or "path". Missing fields fall back in that order (openapi only)',
       type: 'string',
@@ -97,6 +102,7 @@ const builder = (yargs) => {
     .example('$0 import openapi -s api.yml -f ~/Desktop/my-collection.json -n "My API"')
     .example('$0 import openapi --source api.yml --output ~/Desktop/my-collections --group-by path')
     .example('$0 import openapi -s api.yml -o ~/Desktop/my-collections -g tags')
+    .example('$0 import openapi --source api.yml --output my-collections --base-url-variable ordersUrl')
     .example('$0 import openapi --source api.yml --output ~/Desktop/my-collections --request-name-source operationId')
     .example('$0 import openapi --source api.yml --output ~/Desktop/my-collections --auth-placement collection')
     .example('$0 import wsdl --source service.wsdl --output ~/Desktop/soap-collections --collection-name "SOAP Service"')
@@ -379,7 +385,7 @@ const reportImport = (collection, issues) => {
 
 const handler = async (argv) => {
   try {
-    const { type, source, output, collectionFormat, outputFile, collectionName, insecure, groupBy, authPlacement, requestNameSource, preserveScripts, env } = argv;
+    const { type, source, output, collectionFormat, outputFile, collectionName, insecure, groupBy, authPlacement, baseUrlVariable, requestNameSource, preserveScripts, env } = argv;
 
     if (!type || !IMPORT_TYPES.includes(type)) {
       console.error(chalk.red(`Import type must be one of: ${IMPORT_TYPES.join(', ')}`));
@@ -389,6 +395,10 @@ const handler = async (argv) => {
     if (!source) {
       console.error(chalk.red('Source file or URL is required'));
       process.exit(1);
+    }
+
+    if (baseUrlVariable !== undefined && type !== 'openapi') {
+      throw new Error('--base-url-variable is only supported for openapi');
     }
 
     if (type === 'postman' && collectionFormat) {
@@ -435,7 +445,7 @@ const handler = async (argv) => {
       console.log(chalk.yellow('Converting OpenAPI specification to Bruno format...'));
 
       // Convert OpenAPI to Bruno format
-      brunoCollection = openApiToBruno(openApiSpec, { groupBy, authPlacement, requestNameSource });
+      brunoCollection = openApiToBruno(openApiSpec, { groupBy, authPlacement, baseUrlVariable, requestNameSource });
     } else if (type === 'wsdl') {
       console.log(chalk.yellow(`Reading WSDL from ${source}...`));
 

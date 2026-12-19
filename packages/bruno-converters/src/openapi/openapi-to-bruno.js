@@ -9,6 +9,8 @@ import { swagger2ToBruno } from './swagger2-to-bruno';
 import { allowedDefault, resolveSchemaComposition, registerComponentNames, registerReferencePlaceholder } from './schema-composition';
 import {
   ensureUrl,
+  getBaseUrlVariable,
+  checkBaseUrlAuthConflict,
   BODY_TYPE_HANDLERS,
   getExampleFromSchema,
   getExpandableObjectSchema,
@@ -321,10 +323,9 @@ const transformOpenapiRequestItem = (request, usedNames = new Set(), options = {
 
   // If the operation has its own servers, override baseUrl via request vars
   // Only the first server is used; Bruno supports a single baseUrl per request
-  if (request.servers && request.servers.length > 0) {
-    const serverVarPairs = extractServerVars(request.servers[0]);
+  if (request.serverVars) {
     brunoRequestItem.request.vars = {
-      req: serverVarPairs.filter((sv) => !sv.secret).map((sv) => ({
+      req: request.serverVars.filter((sv) => !sv.secret).map((sv) => ({
         uid: uuid(),
         name: sv.name,
         value: sv.value,
@@ -527,6 +528,7 @@ const transformOpenapiRequestItem = (request, usedNames = new Set(), options = {
         autoRefreshToken: true
       };
     }
+    checkBaseUrlAuthConflict(options.baseUrlVariable, brunoRequestItem.request.auth, auth);
   }
 
   if (_operationObject.requestBody) {
@@ -922,33 +924,66 @@ const getDefaultUrl = (serverObject) => {
   return url.endsWith('/') ? url.slice(0, -1) : url;
 };
 
-// Extract { name, value } pairs from an OpenAPI server object.
-// Converts {varName} to {{varName}} for template URLs and includes variable defaults.
 // Placeholders that Bruno fills in itself: process env, secrets providers, OAuth2 credentials and dynamic values
 const RESERVED_VARIABLE_NAME = /^(\$|process(\.|$))/;
 const VARIABLE_NAME = /^[\w-.]+$/;
 
-const extractServerVars = (server) => {
+const serverValues = (vars) => new Map(vars.map(({ name, value }) => [name, value]));
+
+// Follow only the values used by the URL. A default can point back to the generated alias
+// through several other variables, and unrelated variables may already form a cycle.
+const referencesBaseUrl = (url, baseUrlVariable, values, environment) => {
+  const visited = new Set();
+  const pending = [url];
+  while (pending.length) {
+    const value = pending.pop();
+    for (const [, name] of value.matchAll(/\{\{([^{}]+)\}\}/g)) {
+      if (name === baseUrlVariable) return true;
+      if (visited.has(name)) continue;
+      visited.add(name);
+      const next = values.get(name) ?? environment?.get(name);
+      if (next) pending.push(next);
+    }
+  }
+  return false;
+};
+
+// Extract { name, value } pairs from an OpenAPI server object.
+// Converts {varName} to {{varName}} for template URLs and includes variable defaults.
+const extractServerVars = (server, baseUrlVariable, environments = []) => {
   const vars = [];
+  const placeholder = `{{${baseUrlVariable}}}`;
+  const addBaseUrl = (url) => {
+    // A server may already reference the caller's variable. Don't shadow it with a self-reference.
+    if (url === placeholder) return;
+    if (baseUrlVariable !== 'baseUrl') {
+      const values = serverValues(vars.filter((v) => !v.secret));
+      // Request variables override the selected environment, which can be any root server.
+      const hasCycle = (environment) => referencesBaseUrl(url, baseUrlVariable, values, environment);
+      const cyclic = environments.length ? environments.some(hasCycle) : hasCycle();
+      if (cyclic || Object.hasOwn(server.variables || {}, baseUrlVariable)) {
+        throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with a server variable`);
+      }
+    }
+    vars.unshift({ name: baseUrlVariable, value: url });
+  };
+
   if (server.variables && Object.keys(server.variables).length > 0) {
     let baseUrlTemplate = server.url;
     each(server.variables, (variable, variableName) => {
       baseUrlTemplate = baseUrlTemplate.replaceAll(`{${variableName}}`, `{{${variableName}}}`);
-    });
-    baseUrlTemplate = baseUrlTemplate.endsWith('/') ? baseUrlTemplate.slice(0, -1) : baseUrlTemplate;
-    if (baseUrlTemplate !== '{{baseUrl}}') {
-      vars.push({ name: 'baseUrl', value: baseUrlTemplate });
-    }
-    each(server.variables, (variable, variableName) => {
-      let value = variable.default !== undefined ? variable.default : (variable.enum ? variable.enum[0] : '');
+      const value = variable.default !== undefined ? variable.default : (variable.enum ? variable.enum[0] : '');
       // Bruno exports secrets and variables without a value with their own placeholder as the default,
       // so import them as empty secrets
       const isPlaceholder = value === `{{${variableName}}}`;
       if (isPlaceholder && RESERVED_VARIABLE_NAME.test(variableName)) return;
       vars.push({ name: variableName, value: isPlaceholder ? '' : String(value), secret: isPlaceholder });
     });
-  } else {
+    addBaseUrl(baseUrlTemplate.endsWith('/') ? baseUrlTemplate.slice(0, -1) : baseUrlTemplate);
+  } else if (baseUrlVariable === 'baseUrl') {
     vars.push({ name: 'baseUrl', value: getDefaultUrl(server) });
+  } else {
+    addBaseUrl(getDefaultUrl(server));
   }
   return vars;
 };
@@ -1076,6 +1111,7 @@ export const parseOpenApiCollection = (data, options = {}) => {
     environments: []
   };
   try {
+    const baseUrlVariable = getBaseUrlVariable(options.baseUrlVariable);
     resetExampleGenerationState();
     const collectionData = resolveRefs(data);
     if (!collectionData) {
@@ -1112,7 +1148,7 @@ export const parseOpenApiCollection = (data, options = {}) => {
       }
       usedEnvironmentNames.add(environmentName);
 
-      const serverVars = extractServerVars(server);
+      const serverVars = extractServerVars(server, baseUrlVariable);
       const variables = serverVars.map((sv) => ({
         uid: uuid(),
         name: sv.name,
@@ -1129,6 +1165,10 @@ export const parseOpenApiCollection = (data, options = {}) => {
       });
     });
 
+    const environmentValues = baseUrlVariable === 'baseUrl'
+      ? []
+      : brunoCollection.environments.map((env) => serverValues(env.variables));
+    const environmentDefinesBaseUrl = environmentValues.some((values) => values.has(baseUrlVariable));
     let securityConfig = getSecurity(collectionData);
 
     // Merge path-item parameters with operation parameters.
@@ -1159,16 +1199,23 @@ export const parseOpenApiCollection = (data, options = {}) => {
               delete operationObjectCleaned['x-bruno-variants'];
               const mergedParams = mergeParams(pathItemParams, operationObjectCleaned.parameters || []);
 
+              const server = (operationObjectCleaned.servers || pathItemObject.servers)?.[0];
+              const serverVars = server ? extractServerVars(server, baseUrlVariable, environmentValues) : null;
+              // An external placeholder would resolve to the root server instead of overriding it.
+              if (environmentDefinesBaseUrl && serverVars && !serverVars.some((v) => v.name === baseUrlVariable && !v.secret)) {
+                throw new Error(`Base URL variable "${baseUrlVariable}" conflicts with a server variable`);
+              }
+
               requests.push({
                 method: method,
                 path: path.replace(/{([^}]+)}/g, ':$1'), // Replace placeholders enclosed in curly braces with colons
                 originalPath: path, // Keep original path for grouping
                 operationObject: { ...operationObjectCleaned, parameters: mergedParams },
                 global: {
-                  server: '{{baseUrl}}',
+                  server: `{{${baseUrlVariable}}}`,
                   security: securityConfig
                 },
-                servers: operationObjectCleaned.servers || pathItemObject.servers || null
+                serverVars
               });
             });
 
@@ -1179,7 +1226,7 @@ export const parseOpenApiCollection = (data, options = {}) => {
 
     // A secret in a request's own server has no environment of its own, so add it to every environment
     const requestServerSecretNames = uniq(
-      allRequests.flatMap((request) => (request.servers?.[0] ? extractServerVars(request.servers[0]) : []))
+      allRequests.flatMap((request) => request.serverVars || [])
         .filter((serverVar) => serverVar.secret && VARIABLE_NAME.test(serverVar.name))
         .map((serverVar) => serverVar.name)
     );
@@ -1248,7 +1295,9 @@ export const parseOpenApiCollection = (data, options = {}) => {
     }
 
     // Determine collection-level authentication based on global security requirements
-    const collectionAuth = buildCollectionAuth(collectionAuthScheme ? collectionAuthScheme.scheme : securityConfig.supported[0]);
+    const selectedScheme = collectionAuthScheme ? collectionAuthScheme.scheme : securityConfig.supported[0];
+    const collectionAuth = buildCollectionAuth(selectedScheme);
+    checkBaseUrlAuthConflict(baseUrlVariable, collectionAuth, selectedScheme);
 
     brunoCollection.root = {
       request: {
