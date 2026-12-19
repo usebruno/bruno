@@ -9,7 +9,7 @@
     "package.json"
   ],
   "scripts": {
-    "test": "node --experimental-vm-modules $(npx which jest) --testPathIgnorePatterns test.js",
+    "test": "npm run test:ci --",
     "test:ci": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --testPathIgnorePatterns test.js",
     "sandbox:bundle-libraries": "node ./src/sandbox/bundle-libraries.js",
     "generate:script-api": "node ./scripts/generate-script-api.js"
