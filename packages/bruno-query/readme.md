@@ -10,6 +10,13 @@ Deep navigation .. double dots
 ```js
 get(data, '..items.amount')
 ```
+Deep navigation returns an array even for one match. For a response like
+`{"auth":{"token":"abc"}}`, use `res("auth.token")` in post-response Vars
+to get the string for a header. For this example, `res("..token")` returns
+`["abc"]` and `res("..token[0]")` selects the first match. Prefer the direct
+path when you know it. Recursive lookups can throw if a sibling value is
+`null`, for example in `{"auth":{"token":"abc"},"error":null}`.
+
 Array indexing
 ```js
 get(data, '..items[0].amount')
