@@ -1,6 +1,9 @@
+const { cleanupParserWorkers } = require('@usebruno/filestore');
 const { parseBruEnvironment } = require('./environment-import');
 
 describe('parseBruEnvironment', () => {
+  afterAll(() => cleanupParserWorkers());
+
   it('preserves disabled variables, secret placeholders and inheritance', async () => {
     const environment = await parseBruEnvironment(null, `extends: Base
 vars {

@@ -57,7 +57,7 @@ parentPort?.on('message', async (message: WorkerMessage) => {
   try {
     const { taskType, data: messageData } = message;
     const { data, format = DEFAULT_COLLECTION_FORMAT } = messageData;
-    const result = runTask(taskType, data, format);
+    const result = await runTask(taskType, data, format);
     parentPort?.postMessage(result);
   } catch (error: any) {
     console.error('Worker error:', error);
