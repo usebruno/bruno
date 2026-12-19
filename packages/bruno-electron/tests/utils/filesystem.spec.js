@@ -1,7 +1,9 @@
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
+  DEFAULT_GITIGNORE,
   withFileLock,
   removeGitMetadata
 } = require('../../src/utils/filesystem');
@@ -246,4 +248,22 @@ describe('removeGitMetadata', () => {
       fs.rmSync(outside, { recursive: true, force: true });
     }
   });
+});
+
+test('the default gitignore allows .env.example while keeping other dotenv files private', () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-gitignore-'));
+  try {
+    execFileSync('git', ['init', '--quiet'], { cwd });
+    fs.writeFileSync(path.join(cwd, '.gitignore'), DEFAULT_GITIGNORE);
+    for (const name of ['.env', '.env.local', '.env.example', '.env.example.bak']) {
+      fs.writeFileSync(path.join(cwd, name), '');
+    }
+    fs.mkdirSync(path.join(cwd, 'nested', '.env.example'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, 'nested', '.env.example', 'private'), '');
+
+    const files = execFileSync('git', ['ls-files', '--others', '--exclude-per-directory=.gitignore'], { cwd, encoding: 'utf8' });
+    expect(files.trim().split(/\r?\n/)).toEqual(['.env.example', '.gitignore']);
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
 });

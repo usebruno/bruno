@@ -11,6 +11,8 @@ const { sanitizeName, validateName, generateUniqueName } = require('@usebruno/co
 const DEFAULT_GITIGNORE = [
   '# Secrets',
   '.env*',
+  '!.env.example',
+  '.env.example/',
   '',
   '# Dependencies',
   'node_modules',
