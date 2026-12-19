@@ -746,6 +746,72 @@ paths:
     expect(bodyJson.status).toBe('active');
   });
 
+  it('should use schema default values in JSON request body', () => {
+    const openApiSpec = `
+openapi: "3.0.0"
+info:
+  version: "1.0.0"
+  title: "Test"
+servers:
+  - url: "https://api.example.com"
+paths:
+  /subscriptions:
+    post:
+      summary: "Create subscription"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan:
+                  type: string
+                  default: "pro"
+                seats:
+                  type: integer
+                  default: 5
+                autoRenew:
+                  type: boolean
+                  default: true
+                tier:
+                  type: string
+                  enum: [basic, premium]
+                  default: premium
+                note:
+                  type: string
+                  example: "hello"
+                  default: "ignored"
+                settings:
+                  type: object
+                  default: {}
+                  properties:
+                    theme:
+                      type: string
+                items:
+                  type: array
+                  default: []
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+      responses:
+        "201":
+          description: "Created"
+`;
+    const result = openApiToBruno(openApiSpec);
+    const bodyJson = JSON.parse(result.items[0].request.body.json);
+    expect(bodyJson).toEqual({
+      plan: 'pro',
+      seats: 5,
+      autoRenew: true,
+      tier: 'premium',
+      note: 'hello',
+      settings: { theme: '' },
+      items: [{ id: 0 }]
+    });
+  });
+
   it('should use schema example values in main request body (not just examples)', () => {
     const openApiSpec = `
 openapi: "3.0.0"
