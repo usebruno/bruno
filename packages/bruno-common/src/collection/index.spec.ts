@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { resolveCollectionVersion, sortByNameThenSequence } from './index';
+import { resolveCollectionVersion, resolveFolderVariable, sortByNameThenSequence } from './index';
 
 describe('resolveCollectionVersion', () => {
   it('reads version for an OpenCollection (.yml) config', () => {
@@ -90,5 +90,27 @@ describe('sortByNameThenSequence', () => {
       { name: 'c', seq: 20 }
     ]);
     expect(result.map((i) => i.name)).toEqual(['b', 'a', 'c']);
+  });
+});
+
+describe('resolveFolderVariable', () => {
+  it('preserves the type of an exact reference and serializes embedded objects', () => {
+    const parent = { config: { port: 9090 } };
+    expect(resolveFolderVariable('config', '{{config}}', parent)).toEqual({ port: 9090 });
+    expect(resolveFolderVariable('config', 'config={{config}}', parent)).toBe('config={"port":9090}');
+  });
+
+  it('treats names and replacement values literally', () => {
+    const parent = { 'api.base': 'v1/$&' };
+    expect(resolveFolderVariable('api.base', '{{api.base}}/{{api.base}}', parent)).toBe('v1/$&/v1/$&');
+  });
+
+  it('does not expand a parent that still references itself', () => {
+    expect(resolveFolderVariable('url', '{{url}}/child', { url: '{{url}}/parent' })).toBe('{{url}}/child');
+  });
+
+  it('leaves the template unresolved when repeated substitutions would exceed the size limit', () => {
+    const parent = { value: 'x'.repeat(600000) };
+    expect(resolveFolderVariable('value', '{{value}}{{value}}', parent)).toBe('{{value}}{{value}}');
   });
 });

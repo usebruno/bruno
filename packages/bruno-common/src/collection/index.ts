@@ -43,4 +43,31 @@ export const resolveCollectionVersion = (
   return (isOpenCollection ? brunoConfig.version : brunoConfig.collectionVersion) || '';
 };
 
+// Bound repeated substitutions before a nested folder can double its parent's size again.
+const MAX_FOLDER_VARIABLE_LENGTH = 1024 * 1024;
+
+// Resolve only the folder variable's own placeholder before it shadows its parent.
+// Other references must still see environment, request and runtime overrides.
+export const resolveFolderVariable = (
+  name: string,
+  value: unknown,
+  parentVariables: Record<string, unknown>
+): unknown => {
+  if (typeof value !== 'string') return value;
+
+  const token = `{{${name}}}`;
+  if (!value.includes(token) || !Object.prototype.hasOwnProperty.call(parentVariables, name)) return value;
+
+  const inherited = parentVariables[name];
+  if (inherited === undefined) return value;
+  if (value === token) return inherited;
+
+  const replacement = typeof inherited === 'object' ? JSON.stringify(inherited) : String(inherited);
+  if (replacement.includes(token)) return value;
+
+  const parts = value.split(token);
+  const length = value.length + (parts.length - 1) * (replacement.length - token.length);
+  return length > MAX_FOLDER_VARIABLE_LENGTH ? value : parts.join(replacement);
+};
+
 export default sortByNameThenSequence;

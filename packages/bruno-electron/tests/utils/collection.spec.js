@@ -2,8 +2,42 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { runScriptInNodeVm } = require('@usebruno/js');
-const { parseBruFileMeta, wrapAndJoinScripts, mergeScripts, getEffectiveTagsByUid } = require('../../src/utils/collection');
+const { parseBruFileMeta, wrapAndJoinScripts, mergeScripts, mergeVars, getEffectiveTagsByUid } = require('../../src/utils/collection');
 const { executeQuickJsVmAsync } = require('@usebruno/js/src/sandbox/quickjs');
+
+describe('mergeVars', () => {
+  test('expands inherited values before parsing an object template', () => {
+    const collectionVars = [{ name: 'BASE', value: 'http://localhost:9090', enabled: true }];
+    const folderVars = [{ name: 'BASE', value: '["{{BASE}}"]', dataType: 'object', enabled: true }];
+    const collection = { root: { request: { vars: { req: collectionVars } } } };
+    const folder = { type: 'folder', root: { request: { vars: { req: folderVars } } } };
+    const request = { vars: {} };
+
+    mergeVars(collection, request, [folder]);
+
+    expect(request.folderVariables.BASE).toEqual(['http://localhost:9090']);
+    expect(request.vars.req[0].value).toEqual(['http://localhost:9090']);
+  });
+
+  test('extends a collection variable in a folder draft and preserves typed references', () => {
+    const collectionVars = [
+      { name: 'BASE', value: 'http://localhost:9090', enabled: true },
+      { name: 'count', value: '0', dataType: 'number', enabled: true }
+    ];
+    const folderVars = [
+      { name: 'BASE', value: '{{BASE}}/folder', enabled: true },
+      { name: 'count', value: '{{count}}', enabled: true }
+    ];
+    const collection = { root: { request: { vars: { req: collectionVars } } } };
+    const folder = { type: 'folder', draft: { request: { vars: { req: folderVars } } } };
+    const request = { vars: {} };
+
+    mergeVars(collection, request, [folder]);
+
+    expect(request.folderVariables).toEqual({ BASE: 'http://localhost:9090/folder', count: 0 });
+    expect(request.vars.req.map((variable) => variable.value)).toEqual(['http://localhost:9090/folder', 0]);
+  });
+});
 
 describe('parseBruFileMeta', () => {
   test('parses valid meta block correctly', () => {

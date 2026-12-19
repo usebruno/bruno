@@ -10,7 +10,8 @@ import {
   getOwnTags,
   getInheritedTagsFromTreePath,
   getInheritedTagSourcesFromTreePath,
-  mockDataFunctions
+  mockDataFunctions,
+  resolveFolderVariable
 } from '@usebruno/common';
 import { VARIABLE_ADD_SCOPES, AUTOCOMPLETE_SCOPES } from 'utils/common/constants';
 import {
@@ -1552,9 +1553,10 @@ const mergeVars = (collection, requestTreePath = []) => {
       // Check draft first, then fall back to root
       const folderRoot = i.draft || i.root;
       let vars = get(folderRoot, 'request.vars.req', []);
+      const parentVariables = { ...collectionVariables, ...folderVariables };
       vars.forEach((_var) => {
         if (_var.enabled) {
-          folderVariables[_var.name] = _var.value;
+          folderVariables[_var.name] = resolveFolderVariable(_var.name, _var.value, parentVariables);
         }
       });
     } else {
