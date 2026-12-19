@@ -1,0 +1,17 @@
+meta {
+  name: ws-hex-text-request
+  type: ws
+  seq: 7
+}
+
+ws {
+  url: ws://localhost:8081/ws
+  auth: inherit
+}
+
+body:ws {
+  name: message 1
+  content: '''
+    a1b2c3
+  '''
+}
