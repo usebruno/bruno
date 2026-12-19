@@ -14,6 +14,7 @@ const { bindRunRequest, createScopeSetter } = require('./scripted-entries');
 class TestRuntime {
   constructor(props) {
     this.runtime = props?.runtime || 'quickjs';
+    this.appVersion = props?.appVersion;
   }
 
   async runTests(
@@ -54,6 +55,7 @@ class TestRuntime {
       promptVariables,
       certsAndProxyConfig,
       requestUrl: request?.url,
+      appVersion: this.appVersion,
       onUnresolved: getUnresolvedVariableCollector(request)
     });
     const req = new BrunoRequest(request);

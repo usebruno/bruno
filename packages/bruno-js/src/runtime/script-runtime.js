@@ -13,6 +13,7 @@ const { bindRunRequest, createScopeSetter } = require('./scripted-entries');
 class ScriptRuntime {
   constructor(props) {
     this.runtime = props?.runtime || 'quickjs';
+    this.appVersion = props?.appVersion;
   }
 
   // This approach is getting out of hand
@@ -54,6 +55,7 @@ class ScriptRuntime {
       promptVariables,
       certsAndProxyConfig,
       requestUrl: request?.url,
+      appVersion: this.appVersion,
       onUnresolved: getUnresolvedVariableCollector(request)
     });
     const req = new BrunoRequest(request);
@@ -205,6 +207,7 @@ class ScriptRuntime {
       promptVariables,
       certsAndProxyConfig,
       requestUrl: request?.url,
+      appVersion: this.appVersion,
       onUnresolved: getUnresolvedVariableCollector(request)
     });
     const req = new BrunoRequest(request);

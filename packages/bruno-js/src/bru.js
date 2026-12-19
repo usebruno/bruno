@@ -147,6 +147,7 @@ class Bru {
    * @property {object} [options.certsAndProxyConfig.collectionLevelProxy] - Collection-level proxy settings
    * @property {object} [options.certsAndProxyConfig.systemProxyConfig] - System proxy configuration
    * @property {string} [options.requestUrl] - The URL of the current request (used for cookie access)
+   * @property {string} [options.appVersion] - Version of the Bruno app or CLI running the script
    * @property {function(string): void} [options.onUnresolved] - Called with each variable a script reads or interpolates that is not defined
    */
   constructor({
@@ -165,6 +166,7 @@ class Bru {
     promptVariables,
     certsAndProxyConfig,
     requestUrl,
+    appVersion,
     onUnresolved
   }) {
     /** @internal */
@@ -227,6 +229,8 @@ class Bru {
     this.runtime = runtime;
     /** @internal */
     this.requestUrl = requestUrl;
+    /** @internal */
+    this.appVersion = appVersion;
     /**
      * The cookies the current request sends, and `jar()` for the cookies of any URL.
      * @type {CookieList}
@@ -905,6 +909,15 @@ class Bru {
    */
   getCollectionName() {
     return this.collectionName;
+  }
+
+  /**
+   * Get the version of the Bruno app or CLI running the script.
+   * @returns {string | undefined} The version, or `undefined` when the host did not provide one.
+   * @category Runtime
+   */
+  getVersion() {
+    return this.appVersion;
   }
 
   /**

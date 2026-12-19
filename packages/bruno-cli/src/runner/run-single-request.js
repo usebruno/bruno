@@ -22,6 +22,7 @@ const { NtlmClient } = require('axios-ntlm');
 const { addDigestInterceptor, addEdgeGridInterceptor, getHttpHttpsAgents, makeAxiosInstance: makeAxiosInstanceForOauth2, applyOAuth1ToRequest } = require('@usebruno/requests');
 const { getCACertificates, transformProxyConfig, applySentHeadersToRequest, measureResponseTime, resolveHttpVersion, resolveRequestHttpVersion, getCollectionHttpVersion, getHttp2RequestDetails } = require('@usebruno/requests');
 const { getOAuth2Token, getFormattedOauth2Credentials } = require('../utils/oauth2');
+const { CLI_VERSION } = require('../constants');
 const tokenStore = require('../store/tokenStore');
 const { encodeUrl, buildFormUrlEncodedPayload, extractPromptVariables, isFormData, getMediaType, extractBoundaryFromContentType, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
 
@@ -263,7 +264,7 @@ const runSingleRequest = async function (
     const requestScriptFile = get(request, 'script.req');
     const collectionName = collection?.brunoConfig?.name;
     if (requestScriptFile?.length) {
-      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime });
+      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime, appVersion: CLI_VERSION });
       try {
         const result = await scriptRuntime.runRequestScript(requestScriptFile,
           request,
@@ -836,7 +837,7 @@ const runSingleRequest = async function (
     // run post-response vars
     const postResponseVars = get(item, 'request.vars.res');
     if (postResponseVars?.length) {
-      const varsRuntime = new VarsRuntime({ runtime: scriptingConfig?.runtime });
+      const varsRuntime = new VarsRuntime({ runtime: scriptingConfig?.runtime, appVersion: CLI_VERSION });
       const result = varsRuntime.runPostResponseVars(
         postResponseVars,
         request,
@@ -854,7 +855,7 @@ const runSingleRequest = async function (
     // run post response script
     const responseScriptFile = get(request, 'script.res');
     if (responseScriptFile?.length) {
-      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime });
+      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime, appVersion: CLI_VERSION });
       try {
         const result = await scriptRuntime.runResponseScript(
           responseScriptFile,
@@ -918,7 +919,7 @@ const runSingleRequest = async function (
     let assertionResults = [];
     const assertions = get(item, 'request.assertions');
     if (assertions) {
-      const assertRuntime = new AssertRuntime({ runtime: scriptingConfig?.runtime });
+      const assertRuntime = new AssertRuntime({ runtime: scriptingConfig?.runtime, appVersion: CLI_VERSION });
       assertionResults = assertRuntime.runAssertions(
         assertions,
         request,
@@ -933,7 +934,7 @@ const runSingleRequest = async function (
     let testResults = [];
     const testFile = get(request, 'tests');
     if (typeof testFile === 'string') {
-      const testRuntime = new TestRuntime({ runtime: scriptingConfig?.runtime });
+      const testRuntime = new TestRuntime({ runtime: scriptingConfig?.runtime, appVersion: CLI_VERSION });
       try {
         const result = await testRuntime.runTests(
           testFile,

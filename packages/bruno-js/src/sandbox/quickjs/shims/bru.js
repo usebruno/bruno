@@ -30,6 +30,12 @@ const addBruShimToContext = (vm, bru) => {
   vm.setProp(bruObject, 'getCollectionName', getCollectionName);
   getCollectionName.dispose();
 
+  let getVersion = vm.newFunction('getVersion', function () {
+    return marshallToVm(bru.getVersion(), vm);
+  });
+  vm.setProp(bruObject, 'getVersion', getVersion);
+  getVersion.dispose();
+
   let isSafeMode = vm.newFunction('isSafeMode', function () {
     return marshallToVm(bru.isSafeMode(), vm);
   });
