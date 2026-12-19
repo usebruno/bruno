@@ -1,5 +1,36 @@
-const { flattenDataForDotNotation, parseDataFromRequest } = require('../../src/utils/common');
+const { flattenDataForDotNotation, parseDataFromRequest, parseDataFromResponse } = require('../../src/utils/common');
 const FormData = require('form-data');
+
+describe('parseDataFromResponse', () => {
+  test('parses JSON strings without decoding the text a second time', () => {
+    const response = {
+      headers: { 'content-type': 'application/json; charset="iso-8859-1"' },
+      data: '{"name":"café"}'
+    };
+
+    expect(parseDataFromResponse(response).data).toEqual({ name: 'café' });
+  });
+
+  test.each([
+    'text/plain; charset=iso-8859-1',
+    'text/plain; charset="iso-8859-1"',
+    'text/plain; name="report; charset=utf-8"; Charset="iso-8859-1"'
+  ])('decodes Latin-1 and preserves the original bytes for %s', (contentType) => {
+    const bytes = Buffer.from('café', 'latin1');
+    const { data, dataBuffer } = parseDataFromResponse({ headers: { 'content-type': contentType }, data: bytes });
+
+    expect(data).toBe('café');
+    expect(dataBuffer).toEqual(bytes);
+  });
+
+  test.each([undefined, 'invalid', 'text/plain; charset="unknown"', 'text/plain; x-charset=iso-8859-1'])(
+    'falls back to UTF-8 for %s',
+    (contentType) => {
+      const { data } = parseDataFromResponse({ headers: { 'content-type': contentType }, data: Buffer.from('café') });
+      expect(data).toBe('café');
+    }
+  );
+});
 
 describe('utils: flattenDataForDotNotation', () => {
   test('Flatten a simple object with dot notation', () => {
@@ -86,6 +117,18 @@ describe('utils: flattenDataForDotNotation', () => {
 });
 
 describe('utils: parseDataFromRequest', () => {
+  test.each(['iso-8859-1', '"iso-8859-1"'])('preserves request text with charset=%s', (charset) => {
+    const request = {
+      headers: { 'content-type': `text/plain; charset=${charset}` },
+      data: 'café'
+    };
+
+    const { data, dataBuffer } = parseDataFromRequest(request);
+
+    expect(data).toBe(request.data);
+    expect(dataBuffer).toEqual(Buffer.from(request.data));
+  });
+
   test('should format multipart FormData', () => {
     const formData = new FormData();
     formData._boundary = 'boundary123';
