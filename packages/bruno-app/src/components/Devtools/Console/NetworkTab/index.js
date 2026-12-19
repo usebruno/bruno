@@ -195,7 +195,7 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
         {filteredRequests.length === 0 ? (
           <div className="network-empty">
             <IconNetwork size={48} strokeWidth={1} />
-            <p>No network requests</p>
+            <p data-testid="network-empty-message">No network requests</p>
             <span>Requests will appear here as you make API calls</span>
           </div>
         ) : (
