@@ -1,5 +1,6 @@
 const { spawn } = require('child_process');
 const path = require('path');
+const { stripVTControlCharacters } = require('node:util');
 
 // ANSI color codes
 const colors = {
@@ -47,7 +48,7 @@ webProcess.stdout.on('data', (data) => {
 
   // Try to detect the port from rsbuild output
   if (!detectedPort) {
-    const match = output.match(portRegex);
+    const match = stripVTControlCharacters(output).match(portRegex);
     if (match) {
       detectedPort = match[1];
       log.success(`Detected dev server on port ${colors.bright}${detectedPort}${colors.reset}`);
