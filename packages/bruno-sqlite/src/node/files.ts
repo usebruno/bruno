@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { Statements } from './statements';
@@ -19,6 +19,15 @@ export type FileStoreOptions = {
 
 export type FileLocation = FileEntry & {
   path: string | null;
+};
+
+// A file's bytes are read only when asked for: inline ones come with the row, spilled ones from disk.
+export type StoredFile = FileLocation & {
+  read: () => Promise<Uint8Array>;
+};
+
+type FileRow = MetaRow & {
+  data: Uint8Array | null;
 };
 
 const quoted = (identifier: string): string => `"${identifier.replace(/"/g, '""')}"`;
@@ -60,8 +69,9 @@ export class FileStore {
     try {
       if (fileName) {
         this._writing.add(fileName);
-        await mkdir(this.directory, { recursive: true });
-        await writeFile(this.pathFor(fileName), bytes);
+        await mkdir(this.directory, { recursive: true, mode: 0o700 });
+        if (process.platform !== 'win32') await chmod(this.directory, 0o700);
+        await writeFile(this.pathFor(fileName), bytes, { mode: 0o600 });
       }
 
       const result = this._statements.execute('insert_file', {
@@ -99,13 +109,18 @@ export class FileStore {
     return entry;
   }
 
-  async read(id: number): Promise<Uint8Array | null> {
-    const found = this.locate(id);
-    if (found === null) return null;
-    if (found.path !== null) return readFile(found.path);
+  findMany(ids: number[]): Map<number, StoredFile> {
+    const rows = this._statements.execute('get_files', { ids: JSON.stringify(ids) }) as FileRow[];
+    return new Map(rows.map((row) => {
+      const path = row.file_name === null ? null : this.pathFor(row.file_name);
+      const read = async (): Promise<Uint8Array> => (path === null ? toBytes(row.data) : readFile(path));
+      return [row.id, { id: row.id, contentType: row.content_type, size: row.size, inline: path === null, path, read }];
+    }));
+  }
 
-    const row = this._statements.execute('get_file_data', { id }) as { data: Uint8Array | null } | undefined;
-    return row && row.data ? Buffer.from(row.data) : Buffer.alloc(0);
+  async read(id: number): Promise<Uint8Array | null> {
+    const found = this.findMany([id]).get(id);
+    return found ? found.read() : null;
   }
 
   async remove(id: number): Promise<boolean> {

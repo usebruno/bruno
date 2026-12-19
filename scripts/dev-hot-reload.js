@@ -28,6 +28,7 @@ const CONFIG = {
     'packages/bruno-lang/src/',
     'packages/bruno-lang/v2/src/',
     'packages/bruno-js/src/',
+    'packages/bruno-mock-server/src/',
     'packages/bruno-schema/src/'
   ],
   ELECTRON_START_DELAY: 10, // seconds
@@ -174,6 +175,11 @@ function startDevelopment() {
       command: 'npm run watch --workspace=packages/bruno-filestore',
       name: 'filestore',
       prefixColor: '#FA8072'
+    },
+    {
+      command: 'npm run watch --workspace=packages/bruno-io',
+      name: 'io',
+      prefixColor: '#20B2AA'
     },
     {
       command: 'npm run dev:web',

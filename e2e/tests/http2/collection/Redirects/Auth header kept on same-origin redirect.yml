@@ -1,0 +1,28 @@
+info:
+  name: Auth header kept on same-origin redirect
+  type: http
+  seq: 14
+
+http:
+  method: GET
+  url: "{{dual}}/redirect-to?url=/echo"
+  auth:
+    type: bearer
+    token: same-origin-token
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("authorization still present", function () { expect(res.getBody().headers.authorization).to.equal("Bearer same-origin-token"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

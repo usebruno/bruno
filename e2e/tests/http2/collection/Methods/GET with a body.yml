@@ -1,0 +1,32 @@
+info:
+  name: GET with a body
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  body:
+    type: json
+    data: '{"getWithBody": true}'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("GET body arrived intact", function () {
+          expect(res.getBody().body.size).to.equal(21);
+          expect(res.getBody().body.json).to.eql({ getWithBody: true });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FileStore } from '../../src/node/files';
@@ -42,6 +42,21 @@ describe('FileStore', () => {
 
       expect(entry).toMatchObject({ size: INLINE_MAX + 1, inline: false });
       expect(onDisk()).toHaveLength(1);
+    });
+
+    (process.platform === 'win32' ? it.skip : it)('keeps the files directory and spilled files private to the owner', async () => {
+      const { id } = await files.write(Buffer.alloc(INLINE_MAX + 1, 0x61));
+
+      expect(statSync(files.directory).mode & 0o777).toBe(0o700);
+      expect(statSync(files.locate(id)!.path!).mode & 0o777).toBe(0o600);
+    });
+
+    (process.platform === 'win32' ? it.skip : it)('makes an existing files directory private to the owner', async () => {
+      mkdirSync(files.directory, { recursive: true, mode: 0o755 });
+
+      await files.write(Buffer.alloc(INLINE_MAX + 1, 0x61));
+
+      expect(statSync(files.directory).mode & 0o777).toBe(0o700);
     });
 
     it('lets the schema stamp created_at and updated_at in epoch seconds', async () => {
@@ -89,6 +104,29 @@ describe('FileStore', () => {
     it('returns null for an unknown id', async () => {
       expect(await files.read(9999)).toBeNull();
       expect(files.stat(9999)).toBeNull();
+    });
+  });
+
+  describe('findMany', () => {
+    it('finds inline and spilled files in one query and reads each on demand', async () => {
+      const spilledPayload = Buffer.alloc(INLINE_MAX + 1, 0x62);
+      const inline = await files.write('hello', { contentType: 'text/plain' });
+      const spilled = await files.write(spilledPayload);
+      const execute = jest.spyOn(files._statements, 'execute');
+
+      const found = files.findMany([inline.id, spilled.id]);
+
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(found.get(inline.id)).toMatchObject({ size: 5, inline: true, path: null, contentType: 'text/plain' });
+      expect(found.get(spilled.id)).toMatchObject({ size: INLINE_MAX + 1, inline: false });
+      expect(Buffer.from(await found.get(inline.id)!.read()).toString()).toBe('hello');
+      expect(Buffer.from(await found.get(spilled.id)!.read())).toEqual(spilledPayload);
+    });
+
+    it('leaves out ids it does not know', async () => {
+      const { id } = await files.write('hello');
+
+      expect([...files.findMany([id, 9999]).keys()]).toEqual([id]);
     });
   });
 
