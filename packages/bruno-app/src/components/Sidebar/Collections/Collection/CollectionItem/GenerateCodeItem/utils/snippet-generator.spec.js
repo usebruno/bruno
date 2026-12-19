@@ -2056,3 +2056,68 @@ describe('generateSnippet – URL with a query but no path (real httpsnippet tar
     expect(result).toContain('GET /api?x=1&y=2 HTTP/1.1');
   });
 });
+
+describe('generateSnippet - Python requests multipart uploads', () => {
+  const generate = (multipartForm) => generateSnippet({
+    language: { target: 'python', client: 'requests' },
+    collection: { root: { request: { headers: [] } } },
+    item: {
+      uid: 'upload',
+      request: {
+        method: 'POST',
+        url: 'https://example.com/upload',
+        headers: [],
+        params: [],
+        auth: { mode: 'none' },
+        body: { mode: 'multipartForm', multipartForm }
+      }
+    }
+  });
+
+  let mockedHTTPSnippet;
+  beforeAll(() => {
+    mockedHTTPSnippet = require('httpsnippet').HTTPSnippet;
+    require('httpsnippet').HTTPSnippet = jest.requireActual('httpsnippet').HTTPSnippet;
+  });
+
+  afterAll(() => {
+    require('httpsnippet').HTTPSnippet = mockedHTTPSnippet;
+  });
+
+  it('opens the attachment in binary mode without executing lookalike text fields', async () => {
+    const snippet = await generate([
+      { name: 'file', type: 'file', value: 'docs/data.svg', enabled: true },
+      { name: 'caption', type: 'text', value: 'open(\'other.txt\', \'rb\')', enabled: true }
+    ]);
+
+    expect(snippet).toContain('from contextlib import ExitStack');
+    expect(snippet).toContain('with ExitStack() as stack:');
+    expect(snippet).toContain('    response = requests.post(');
+    expect(snippet).toContain('    files = [("file", stack.enter_context(open("docs/data.svg", "rb")))]');
+    expect(snippet).toContain('payload = { "caption": "open(\'other.txt\', \'rb\')" }');
+    expect(snippet).toContain('files=files');
+    expect(snippet).toContain('data=payload');
+  });
+
+  it('leaves text-only multipart requests to HTTPSnippet', async () => {
+    const snippet = await generate([{ name: 'caption', type: 'text', value: 'hello', enabled: true }]);
+
+    expect(snippet).toContain('hello');
+    expect(snippet).toContain('multipart/form-data; boundary=');
+    expect(snippet).not.toContain('files=');
+    expect(snippet).not.toContain('ExitStack');
+  });
+
+  it('preserves repeated fields and escapes file paths and names as Python strings', async () => {
+    const snippet = await generate([
+      { name: 'a"b', type: 'file', value: ['C:\\new\\file.txt', 'a"b.txt'], enabled: true },
+      { name: 'a"b', type: 'file', value: 'it\'s\u2028.txt', enabled: true },
+      { name: 'skip', type: 'file', value: 'skip.txt', enabled: false }
+    ]);
+
+    expect(snippet).toContain('("a\\"b", stack.enter_context(open("C:\\\\new\\\\file.txt", "rb")))');
+    expect(snippet).toContain('("a\\"b", stack.enter_context(open("a\\"b.txt", "rb")))');
+    expect(snippet).toContain('("a\\"b", stack.enter_context(open("it\'s\u2028.txt", "rb")))');
+    expect(snippet).not.toContain('skip.txt');
+  });
+});

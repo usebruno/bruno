@@ -51,6 +51,30 @@ const addCurlAuthFlags = (curlCommand, auth) => {
   return curlCommand;
 };
 
+// HTTPSnippet 3.0.10 quotes open() calls and collapses repeated file keys.
+// Let it generate the request with one placeholder, then render only the
+// files assignment from HAR metadata, never from user-supplied text fields.
+const preparePythonUploads = (postData) => {
+  const files = [];
+  const fields = [];
+  for (const param of postData.params || []) {
+    if (!param.fileName) {
+      fields.push(param);
+      continue;
+    }
+    const paths = Array.isArray(param.fileName) ? param.fileName : [param.fileName];
+    for (const path of paths) {
+      if (typeof path !== 'string' || !path) continue;
+      files.push(`(${JSON.stringify(param.name)}, stack.enter_context(open(${JSON.stringify(path)}, "rb")))`);
+    }
+  }
+
+  if (!files.length) return;
+
+  postData.params = [...fields, { name: 'file', fileName: 'placeholder', value: 'placeholder' }];
+  return `files = [${files.join(', ')}]`;
+};
+
 const generateSnippet = async ({ language, item, collection, shouldInterpolate = false }) => {
   try {
     // Get HTTPSnippet dynamically so mocks can be applied in tests
@@ -99,6 +123,10 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
 
     const isCurl = language.target === 'shell' && language.client === 'curl';
     const isLibcurl = language.target === 'c' && language.client === 'libcurl';
+
+    const pythonFiles = language.target === 'python' && language.client === 'requests' && har.postData?.mimeType === 'multipart/form-data'
+      ? preparePythonUploads(har.postData)
+      : null;
 
     // Generate snippet using HTTPSnippet
     const snippet = new HTTPSnippet({ ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) });
@@ -153,7 +181,18 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     }
 
     // Restore `{{var}}` placeholders that buildHar hashed during processing.
-    return unhash(result);
+    result = unhash(result);
+    if (pythonFiles) {
+      // Keep the files open for the request and close them even if a later open or the request fails.
+      const filesAssignmentIndex = result.indexOf('\nfiles = ');
+      if (filesAssignmentIndex !== -1) {
+        const lines = result.slice(filesAssignmentIndex + 1).split('\n');
+        lines[0] = pythonFiles;
+        const upload = lines.map((line) => line ? `    ${line}` : '').join('\n');
+        return `from contextlib import ExitStack\n${result.slice(0, filesAssignmentIndex)}\nwith ExitStack() as stack:\n${upload}`;
+      }
+    }
+    return result;
   } catch (error) {
     console.error('Error generating code snippet:', error);
     return 'Error generating code snippet';
