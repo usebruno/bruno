@@ -293,7 +293,7 @@ export default function RunnerResults({ collection }) {
             <div className="runner-section-title mt-6">Filters</div>
             <div className="runner-section mt-2 mb-6">
               {/* Tags for the collection run */}
-              <RunnerTags collectionUid={collection.uid} />
+              <RunnerTags collectionUid={collection.uid} allowMultiple />
             </div>
 
             <div className="flex flex-row gap-2">
