@@ -99,7 +99,8 @@ const mergeVars = (collection, request, requestTreePath = []) => {
       const parentVariables = { ...collectionVariables, ...folderVariables };
       vars.forEach((_var) => {
         if (_var.enabled) {
-          const value = resolveFolderVariable(_var.name, resolveTypedValue(_var), parentVariables);
+          const resolved = resolveFolderVariable(_var.name, _var.value, parentVariables);
+          const value = parseValueByDataType(resolved, _var.dataType);
           reqVars.set(_var.name, value);
           folderVariables[_var.name] = value;
         }
