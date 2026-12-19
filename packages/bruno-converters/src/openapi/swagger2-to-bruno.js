@@ -3,9 +3,11 @@
  * Maps Swagger 2.0 specifications directly to Bruno collection format.
  */
 
+import castArray from 'lodash/castArray';
 import each from 'lodash/each';
 import isPlainObject from 'lodash/isPlainObject';
 import xor from 'lodash/xor';
+import { getMediaType } from '@usebruno/common/utils';
 import { validateSchema, transformItemsInCollection, hydrateSeqInCollection, uuid, sanitizeTags } from '../common';
 import { registerComponentNames, registerReferencePlaceholder } from './schema-composition';
 import {
@@ -144,8 +146,8 @@ const inheritsSchemeAuth = (security, collectionAuthScheme) => inheritsCollectio
  */
 const transformSwaggerRequestItem = (request, usedNames = new Set(), options = {}) => {
   const op = request.operationObject;
-  const consumes = op.consumes || request.global.consumes || ['application/json'];
-  const produces = op.produces || request.global.produces || ['application/json'];
+  const consumes = castArray(op.consumes || request.global.consumes || ['application/json']);
+  const produces = castArray(op.produces || request.global.produces || ['application/json']);
 
   // Determine operation name
   const { name: operationName, filename } = getRequestName(request, options.requestNameSource, usedNames);
@@ -234,7 +236,7 @@ const transformSwaggerRequestItem = (request, usedNames = new Set(), options = {
   // Handle body parameter (in: body)
   if (bodyParam && bodyParam.schema) {
     const mimeType = consumes[0] || 'application/json';
-    const normalizedMimeType = mimeType.toLowerCase();
+    const normalizedMimeType = getMediaType(mimeType);
     const handler = BODY_TYPE_HANDLERS.find((h) => h.match(normalizedMimeType));
     if (handler) {
       brunoRequestItem.request.body.mode = handler.mode;
@@ -245,7 +247,7 @@ const transformSwaggerRequestItem = (request, usedNames = new Set(), options = {
   // Handle formData parameters
   if (!bodyParam && formDataParams.length > 0) {
     const hasFileParam = formDataParams.some((p) => p.type === 'file');
-    if (hasFileParam || consumes.includes('multipart/form-data')) {
+    if (hasFileParam || consumes.some((type) => getMediaType(type) === 'multipart/form-data')) {
       brunoRequestItem.request.body.mode = 'multipartForm';
       formDataParams.forEach((param) => {
         const isFile = param.type === 'file';
