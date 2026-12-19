@@ -1,0 +1,34 @@
+openapi: 3.0.3
+info:
+  title: Missing Fields API
+  version: 1.0.0
+servers:
+  - url: https://api.example.com
+paths:
+  /only-operation-id:
+    get:
+      operationId: onlyOperationId
+      responses:
+        '200':
+          description: OK
+  /only-description:
+    get:
+      description: Only a description here.
+      responses:
+        '200':
+          description: OK
+  /only-summary:
+    get:
+      summary: Only a summary
+      responses:
+        '200':
+          description: OK
+  /nothing:
+    get:
+      responses:
+        '200':
+          description: OK
+    post:
+      responses:
+        '201':
+          description: Created

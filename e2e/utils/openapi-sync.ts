@@ -32,6 +32,8 @@ export const expectSyncedWithSpec = (collectionDir: string, syncConfig: any, spe
     groupBy: 'tags',
     authPlacement,
     requestNameSource,
+    autoCheck: true,
+    autoCheckInterval: 5,
     lastSyncDate: expect.any(String),
     specHash: specHashOf(specFile)
   }]);
