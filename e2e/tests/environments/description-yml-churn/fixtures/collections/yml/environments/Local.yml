@@ -1,0 +1,7 @@
+name: Local
+variables:
+  - name: baseUrl
+    value: http://localhost:8081
+    description: API host
+  - name: counter
+    value: '0'
