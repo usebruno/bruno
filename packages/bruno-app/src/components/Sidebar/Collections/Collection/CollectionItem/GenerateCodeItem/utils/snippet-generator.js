@@ -51,6 +51,13 @@ const addCurlAuthFlags = (curlCommand, auth) => {
   return curlCommand;
 };
 
+// HTTPSnippet's Node.js Axios target emits the ESM interop form
+// `require('axios').default`; this generator emits CommonJS code, so use the
+// idiomatic CommonJS import instead (#9207).
+const normalizeNodeAxiosImport = (snippet) => {
+  return snippet.replace(/^const axios = require\('axios'\)\.default;/, 'const axios = require(\'axios\');');
+};
+
 const generateSnippet = async ({ language, item, collection, shouldInterpolate = false }) => {
   try {
     // Get HTTPSnippet dynamically so mocks can be applied in tests
@@ -99,10 +106,15 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
 
     const isCurl = language.target === 'shell' && language.client === 'curl';
     const isLibcurl = language.target === 'c' && language.client === 'libcurl';
+    const isNodeAxios = language.target === 'node' && language.client === 'axios';
 
     // Generate snippet using HTTPSnippet
     const snippet = new HTTPSnippet({ ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) });
     let result = snippet.convert(language.target, language.client);
+
+    if (isNodeAxios) {
+      result = normalizeNodeAxiosImport(result);
+    }
 
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {
