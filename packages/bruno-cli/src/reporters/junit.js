@@ -15,7 +15,7 @@ const makeJUnitOutput = async (results, outputPath) => {
     const preRequestTestCount = result.preRequestTestResults ? result.preRequestTestResults.length : 0;
     const testCount = result.testResults ? result.testResults.length : 0;
     const postResponseTestCount = result.postResponseTestResults ? result.postResponseTestResults.length : 0;
-    const totalTests = assertionTestCount + preRequestTestCount + testCount + postResponseTestCount;
+    const totalTests = assertionTestCount + preRequestTestCount + testCount + postResponseTestCount + (result.error && !result.skipped ? 1 : 0);
     const classname = stripExtension(result.path);
 
     const suite = {
@@ -108,16 +108,15 @@ const makeJUnitOutput = async (results, outputPath) => {
       suite.skipped = [{ '@message': result.skipReason === 'bail' ? 'Request skipped due to bail' : 'Request Skipped' }];
     } else if (result.error) {
       suite['@errors'] = 1;
-      suite['@tests'] = 1;
-      suite.testcase = [
+      suite.testcase.push(
         {
           '@name': 'Test suite has no errors',
           '@status': 'fail',
           '@classname': classname,
-          '@time': result.runDuration.toFixed(3),
+          '@time': (result.runDuration / totalTests).toFixed(3),
           'error': [{ '@type': 'error', '@message': result.error }]
         }
-      ];
+      );
     }
 
     output.testsuites.testsuite.push(suite);
