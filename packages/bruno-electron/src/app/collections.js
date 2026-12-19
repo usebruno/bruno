@@ -1,8 +1,8 @@
-const fs = require('fs');
+const fs = require('fs/promises');
 const path = require('path');
 const { ipcMain } = require('electron');
 const Yup = require('yup');
-const { isDirectory, getCollectionStats, normalizeAndResolvePath } = require('../utils/filesystem');
+const { getCollectionStats, normalizeAndResolvePath } = require('../utils/filesystem');
 const { generateUidBasedOnHash } = require('../utils/common');
 const { transformBrunoConfigAfterRead } = require('../utils/transformBrunoConfig');
 const { parseCollection } = require('@usebruno/filestore');
@@ -41,9 +41,19 @@ const configSchema = Yup.object({
   ).notRequired()
 });
 
+const configExists = async (pathname) => {
+  try {
+    await fs.access(pathname);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw error;
+  }
+};
+
 const readConfigFile = async (pathname) => {
   try {
-    const jsonData = fs.readFileSync(pathname, 'utf8');
+    const jsonData = await fs.readFile(pathname, 'utf8');
     return JSON.parse(jsonData);
   } catch (err) {
     return Promise.reject(new Error(`Unable to parse json in bruno.json in ${pathname}`));
@@ -61,9 +71,9 @@ const validateSchema = async (config) => {
 const getCollectionConfigFile = async (pathname) => {
   // Check for opencollection.yml first
   const ocYmlPath = path.join(pathname, 'opencollection.yml');
-  if (fs.existsSync(ocYmlPath)) {
+  if (await configExists(ocYmlPath)) {
     try {
-      const content = fs.readFileSync(ocYmlPath, 'utf8');
+      const content = await fs.readFile(ocYmlPath, 'utf8');
       const {
         brunoConfig
       } = parseCollection(content, { format: 'yml' });
@@ -76,7 +86,7 @@ const getCollectionConfigFile = async (pathname) => {
 
   // Fall back to bruno.json
   const configFilePath = path.join(pathname, 'bruno.json');
-  if (!fs.existsSync(configFilePath)) {
+  if (!(await configExists(configFilePath))) {
     throw new Error(`The collection is not valid (neither bruno.json nor opencollection.yml found)`);
   }
 
@@ -177,7 +187,8 @@ const openCollectionsByPathname = async (win, watcher, collectionPaths, options 
     }
     seenPaths.add(normalizedPath);
 
-    if (isDirectory(resolvedPath)) {
+    const stats = await fs.stat(resolvedPath).catch(() => null);
+    if (stats?.isDirectory()) {
       const openResult = await openCollection(win, watcher, resolvedPath, options);
       if (openResult?.opened) {
         result.opened.push(openResult.path);
