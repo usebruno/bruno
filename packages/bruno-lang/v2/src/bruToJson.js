@@ -86,9 +86,10 @@ const grammar = ohm.grammar(`Bru {
   pairannotations = annotationentry*
 
   // Dictionary Blocks
-  dictionary = st* "{" st* pairlist? tagend
-  pairlist = optionalnl* pair (~tagend stnl* pair)* (~tagend space)*
-  pair = st* pairannotations st* (quoted_key | key) st* ":" st* value st*
+  dictionary = dictionaryWith<key>
+  dictionaryWith<bareKey> = st* "{" st* pairlist<bareKey>? tagend
+  pairlist<bareKey> = optionalnl* pair<bareKey> (~tagend stnl* pair<bareKey>)* (~tagend space)*
+  pair<bareKey> = st* pairannotations st* (quoted_key | bareKey) st* ":" st* value st*
   disable_char = "~"
   quote_char = "\\""
   esc_char = "\\\\"
@@ -178,7 +179,11 @@ const grammar = ohm.grammar(`Bru {
   bodyws = "body:ws" dictionary
 
   bodyformurlencoded = "body:form-urlencoded" dictionary
-  bodymultipart = "body:multipart-form" dictionary
+  bodymultipart = "body:multipart-form" dictionaryWith<multipartkey>
+  // Only accept simple words here. Quotes and backslashes can change meaning when the writer quotes the name.
+  multipartkey = multipartword (" "+ multipartword)+  -- spaced
+               | key
+  multipartword = (~(quote_char | esc_char) keychar)+
   bodyfile = "body:file" dictionary
 
 
@@ -390,7 +395,7 @@ const sem = grammar.createSemantics().addAttribute('ast', {
       {}
     );
   },
-  dictionary(_1, _2, _3, pairlist, _4) {
+  dictionaryWith(_1, _2, _3, pairlist, _4) {
     return pairlist.ast;
   },
   pairlist(_1, pair, _2, rest, _3) {
@@ -454,6 +459,9 @@ const sem = grammar.createSemantics().addAttribute('ast', {
   quoted_key(disabled, _1, chars, _2) {
     // unquote
     return (disabled ? disabled.sourceString : '') + chars.ast.join('');
+  },
+  multipartkey_spaced(_first, _spaces, _rest) {
+    return this.sourceString;
   },
   key(chars) {
     return chars.sourceString ? chars.sourceString.trim() : '';

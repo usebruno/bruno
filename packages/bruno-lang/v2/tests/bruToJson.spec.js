@@ -377,6 +377,37 @@ vars:pre-request {
     });
   });
 
+  describe('multipart field names', () => {
+    it('reads unquoted multipart field names with spaces and writes them back quoted', () => {
+      const stringify = require('../src/jsonToBru');
+      const parsed = parser(`
+body:multipart-form {
+  data file: @file(test.csv) @contentType(text/csv)
+  ~user  label : draft
+  ~"part: number": 42
+}
+`);
+
+      expect(parsed.body.multipartForm).toEqual([
+        { name: 'data file', value: ['test.csv'], type: 'file', enabled: true, contentType: 'text/csv' },
+        { name: 'user  label', value: 'draft', type: 'text', enabled: false, contentType: '' },
+        { name: 'part: number', value: '42', type: 'text', enabled: false, contentType: '' }
+      ]);
+
+      const saved = stringify(parsed);
+      expect(saved).toContain('"data file": @file(test.csv)');
+      expect(parser(saved)).toEqual(parsed);
+    });
+
+    it('rejects unquoted spaced names that would escape the closing quote on save', () => {
+      expect(() => parser('body:multipart-form {\n  data file\\: draft\n}')).toThrow();
+    });
+
+    it('still requires quotes around names with spaces in ordinary dictionaries', () => {
+      expect(() => parser('headers {\n  invalid header: value\n}')).toThrow();
+    });
+  });
+
   describe('multi-line values', () => {
     it('parses multi-line values in URL, headers, params, and vars', () => {
       const input = `
