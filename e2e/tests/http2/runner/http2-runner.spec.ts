@@ -22,8 +22,12 @@ const initUserDataPath = path.join(__dirname, 'init-user-data');
 const collectionPath = path.join(__dirname, '..', 'collection');
 const PROTOCOL_CHECK_FIXTURE = path.join(__dirname, 'fixtures', 'protocol-check');
 
-// Each mode's environment holds the protocol the testbed should report for it.
-const MODES: HttpVersionPreference[] = ['http1', 'auto', 'http2'];
+// Each environment holds the protocol the testbed should report for its HTTP version.
+const MODES: { environment: string; httpVersion: HttpVersionPreference }[] = [
+  { environment: 'http1', httpVersion: '1.1' },
+  { environment: 'auto', httpVersion: 'auto' },
+  { environment: 'http2', httpVersion: '2' }
+];
 
 // Names of the requests that failed a test or got no response, so a failure says which ones.
 const getFailedRequestNames = async (page: Page) => {
@@ -50,33 +54,33 @@ test.describe.serial('HTTP version against the HTTP/2 testbed', () => {
     await stopTestbed(testbed);
   });
 
-  for (const mode of MODES) {
-    test(`all requests pass with the HTTP version preference set to ${mode}`, async ({ launchElectronApp }) => {
+  for (const { environment, httpVersion } of MODES) {
+    test(`all requests pass with the HTTP version preference set to ${httpVersion}`, async ({ launchElectronApp }) => {
       test.setTimeout(4 * 60 * 1000);
-      const app = await launchElectronApp({ initUserDataPath, templateVars: { httpVersion: mode, collectionPath } });
+      const app = await launchElectronApp({ initUserDataPath, templateVars: { httpVersion, collectionPath } });
       const page = await waitForReadyPage(app);
 
       await setSandboxMode(page, COLLECTION, 'safe');
-      await selectEnvironment(page, mode, 'collection');
+      await selectEnvironment(page, environment, 'collection');
       await runAndExpectAllPassed(page);
     });
   }
 
   test('HTTP version changed in Preferences applies to the next run', async ({ launchElectronApp }) => {
     test.setTimeout(4 * 60 * 1000);
-    const app = await launchElectronApp({ initUserDataPath, templateVars: { httpVersion: 'http1', collectionPath } });
+    const app = await launchElectronApp({ initUserDataPath, templateVars: { httpVersion: '1.1', collectionPath } });
     const page = await waitForReadyPage(app);
 
     await setSandboxMode(page, COLLECTION, 'safe');
     await selectEnvironment(page, 'http2', 'collection');
-    await setHttpVersionPreference(page, 'http2');
+    await setHttpVersionPreference(page, '2');
     await runAndExpectAllPassed(page);
   });
 
   // The collection's HTTP version wins over the app preference.
   const OVERRIDES: { preference: HttpVersionPreference; collection: string; protocol: string }[] = [
     { preference: 'auto', collection: 'HTTP/1.1', protocol: '1.1' },
-    { preference: 'http1', collection: 'HTTP/2', protocol: '2.0' }
+    { preference: '1.1', collection: 'HTTP/2', protocol: '2.0' }
   ];
 
   for (const { preference, collection, protocol } of OVERRIDES) {

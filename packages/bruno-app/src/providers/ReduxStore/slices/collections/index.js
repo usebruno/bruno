@@ -1,6 +1,6 @@
 import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
-import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual } from 'lodash';
+import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual, isEmpty } from 'lodash';
 import { createSlice, current } from '@reduxjs/toolkit';
 import { hexy as hexdump } from 'hexy';
 import {
@@ -260,7 +260,7 @@ const applyDataType = (variable, dataType) => {
   return variable;
 };
 
-const addOauth2TimelineEntry = (collection, { folderUid, itemUid, timestamp, data }) => {
+const addOauth2TimelineEntry = (collection, { folderUid, itemUid, requestUid, timestamp, data }) => {
   if (!collection.timeline) {
     collection.timeline = [];
   }
@@ -270,6 +270,7 @@ const addOauth2TimelineEntry = (collection, { folderUid, itemUid, timestamp, dat
     collectionUid: collection.uid,
     folderUid,
     itemUid,
+    requestUid,
     timestamp,
     data
   });
@@ -441,11 +442,16 @@ export const collectionsSlice = createSlice({
         if (!collection.draft.brunoConfig) {
           collection.draft.brunoConfig = cloneDeep(collection.brunoConfig);
         }
-        // 'inherit' means no collection override, drop the key so it isn't persisted as a value.
+        // requestType 'graphql' edits requestSettings.graphql.httpVersion, anything else requestSettings.http.httpVersion.
+        // 'inherit' means no override (the app preference applies), so the slot is dropped, not persisted.
+        const slot = action.payload.requestType === 'graphql' ? 'graphql' : 'http';
         if (action.payload.httpVersion === 'inherit') {
-          unset(collection, 'draft.brunoConfig.http');
+          unset(collection, `draft.brunoConfig.requestSettings.${slot}`);
+          if (isEmpty(get(collection, 'draft.brunoConfig.requestSettings'))) {
+            unset(collection, 'draft.brunoConfig.requestSettings');
+          }
         } else {
-          set(collection, 'draft.brunoConfig.http.version', action.payload.httpVersion);
+          set(collection, `draft.brunoConfig.requestSettings.${slot}.httpVersion`, action.payload.httpVersion);
         }
       }
     },
@@ -3310,6 +3316,12 @@ export const collectionsSlice = createSlice({
         });
       }
     },
+    collectionAddBatchEvent: (state, action) => {
+      for (const { type, payload } of action.payload.events) {
+        if (type === 'addDir') collectionsSlice.caseReducers.collectionAddDirectoryEvent(state, { payload: { dir: payload } });
+        else if (type === 'addFile') collectionsSlice.caseReducers.collectionAddFileEvent(state, { payload: { file: payload } });
+      }
+    },
     collectionChangeFileEvent: (state, action) => {
       const { file } = action.payload;
       const isCollectionRoot = file.meta.collectionRoot ? true : false;
@@ -3838,13 +3850,6 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, collectionUid);
       if (!collection) return;
       collection.runtimeVariables = { ...(collection.runtimeVariables || {}), [key]: value };
-    },
-    deleteRuntimeVariable: (state, action) => {
-      const { collectionUid, key } = action.payload;
-      const collection = findCollectionByUid(state.collections, collectionUid);
-      if (collection?.runtimeVariables) {
-        delete collection.runtimeVariables[key];
-      }
     },
     updateFolderDocs: (state, action) => {
       const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
@@ -4530,6 +4535,7 @@ export const {
   updateCollectionProtobuf,
   collectionAddFileEvent,
   collectionAddDirectoryEvent,
+  collectionAddBatchEvent,
   collectionChangeFileEvent,
   collectionUnlinkFileEvent,
   collectionUnlinkDirectoryEvent,
@@ -4549,7 +4555,6 @@ export const {
   updateAppCode,
   toggleAppMode,
   appSetRuntimeVariable,
-  deleteRuntimeVariable,
   moveCollection,
   streamDataReceived,
   collectionAddOauth2CredentialsByUrl,

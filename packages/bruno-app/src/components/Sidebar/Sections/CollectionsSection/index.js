@@ -27,7 +27,7 @@ import filter from 'lodash/filter';
 
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
-import IconFolderDown from 'components/Icons/IconFolderDown';
+import IconFolderOpen from 'components/Icons/IconFolderOpen';
 import ToolHint from 'components/ToolHint';
 import RemoveCollections from 'components/Sidebar/Collections/Collection/RemoveCollections/index';
 import CreateCollection from 'components/Sidebar/CreateCollection';
@@ -267,7 +267,7 @@ const CollectionsSection = () => {
       </ToolHint>
 
       <ToolHint
-        text={importShortcut ? `Open or import collection (${importShortcut})` : 'Open or import collection'}
+        text={importShortcut ? `Open or Import collection (${importShortcut})` : 'Open or Import collection'}
         toolhintId="CollectionsHeaderOpenToolhintId"
         place="bottom"
         positionStrategy="fixed"
@@ -275,10 +275,10 @@ const CollectionsSection = () => {
       >
         <ActionIcon
           onClick={() => dispatch(openCollectionModalOnLastPage())}
-          aria-label="Open or import collection"
+          aria-label="Open or Import collection"
           data-testid="collections-header-open"
         >
-          <IconFolderDown size={14} strokeWidth={1.5} aria-hidden="true" />
+          <IconFolderOpen size={14} strokeWidth={1.5} aria-hidden="true" />
         </ActionIcon>
       </ToolHint>
 
@@ -324,7 +324,7 @@ const CollectionsSection = () => {
           }}
           onOpenCollection={() => {
             handleDismissWelcomeModal();
-            dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+            dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
           }}
           onStartRequest={() => {
             handleDismissWelcomeModal();

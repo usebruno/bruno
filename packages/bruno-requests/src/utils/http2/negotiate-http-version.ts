@@ -14,6 +14,8 @@ export type NegotiateHttpVersionParams = {
   proxyUri?: string | null;
   ipv6HostWithZone?: string;
   ttlMs?: number;
+  /** How long the ALPN probe may take; defaults to 10 s. */
+  timeoutMs?: number;
 };
 
 export type HttpVersionDecision = {
@@ -21,6 +23,8 @@ export type HttpVersionDecision = {
   reason: string;
   offered?: string[];
   alpn?: string | null;
+  /** The ALPN probe gave up because the server did not answer in time. */
+  timedOut?: boolean;
 };
 
 type AlpnCacheEntry = {
@@ -51,6 +55,9 @@ const getProbeErrorReason = (error: any): string => {
   return error.message || error.name || 'unknown error';
 };
 
+const isProbeTimeout = (error: any): boolean =>
+  !!error && (error.code === 'ETIMEDOUT' || /timed out/i.test(String(error.message || '')));
+
 export async function negotiateHttpVersion(
   params: NegotiateHttpVersionParams
 ): Promise<HttpVersionDecision> {
@@ -61,7 +68,8 @@ export async function negotiateHttpVersion(
     lookup,
     proxyUri = null,
     ipv6HostWithZone,
-    ttlMs = DEFAULT_ALPN_TTL_MS
+    ttlMs = DEFAULT_ALPN_TTL_MS,
+    timeoutMs = PROBE_TIMEOUT_MS
   } = params;
 
   let parsedUrl: URL;
@@ -87,11 +95,11 @@ export async function negotiateHttpVersion(
   }
 
   if (mode === HttpVersionMode.Http1) {
-    return { httpVersion: 1, reason: 'mode http1' };
+    return { httpVersion: 1, reason: 'mode 1.1' };
   }
 
   if (mode === HttpVersionMode.Http2) {
-    return { httpVersion: 2, reason: 'mode http2 (forced)' };
+    return { httpVersion: 2, reason: 'mode 2 (forced)' };
   }
 
   // In auto mode, negotiate ALPN and cache the result for this origin.
@@ -120,12 +128,13 @@ export async function negotiateHttpVersion(
       mode: HttpVersionMode.Auto,
       lookup,
       ipv6HostWithZone,
-      timeoutMs: PROBE_TIMEOUT_MS
+      timeoutMs
     });
   } catch (error) {
     return {
       httpVersion: 1,
-      reason: `ALPN probe failed (${getProbeErrorReason(error)}); using HTTP/1.1`
+      reason: `ALPN probe failed (${getProbeErrorReason(error)}); using HTTP/1.1`,
+      timedOut: isProbeTimeout(error)
     };
   }
 

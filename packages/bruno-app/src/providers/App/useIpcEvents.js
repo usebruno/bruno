@@ -16,6 +16,7 @@ import {
 } from 'providers/ReduxStore/slices/tabs';
 import {
   brunoConfigUpdateEvent,
+  collectionAddBatchEvent,
   collectionAddDirectoryEvent,
   collectionAddFileEvent,
   collectionChangeFileEvent,
@@ -70,6 +71,9 @@ const useIpcEvents = () => {
       if (window.__IS_DEV__) {
         console.log(type);
         console.log(val);
+      }
+      if (type === 'addBatch') {
+        dispatch(collectionAddBatchEvent({ events: val }));
       }
       if (type === 'addDir') {
         dispatch(
@@ -154,7 +158,7 @@ const useIpcEvents = () => {
     });
 
     const removeOpenCollectionModalListener = ipcRenderer.on('main:open-collection', () => {
-      dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+      dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
     });
 
     const removeRecentCollectionsChangedListener = ipcRenderer.on('main:recent-collections-changed', () => {

@@ -214,7 +214,10 @@ export const test = baseTest.extend<
         dirs.map((dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10 }).catch((e) => e))
       );
     },
-    { scope: 'worker' }
+    // Teardown deletes every temp dir this worker created. On a Windows CI
+    // runner that recursive delete can outlast the default 30s fixture
+    // timeout and fail the job after the tests have passed.
+    { scope: 'worker', timeout: 3 * 60 * 1000 }
   ],
 
   collectionFixturePath: async ({ createTmpDir }, use, testInfo) => {

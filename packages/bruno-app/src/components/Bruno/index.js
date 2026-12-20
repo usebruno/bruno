@@ -1,8 +1,8 @@
 import React from 'react';
 
-const Bruno = ({ width }) => {
+const Bruno = ({ width, santaHat = false }) => {
   return (
-    <svg id="emoji" width={width} viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+    <svg id="emoji" width={width} viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" overflow={santaHat ? 'visible' : undefined}>
       <g id="color">
         <path
           fill="#F4AA41"
@@ -110,6 +110,13 @@ const Bruno = ({ width }) => {
           strokeWidth="2"
         />
       </g>
+      {santaHat && (
+        <g id="santa-hat" stroke="#000000" strokeWidth="2" strokeLinejoin="round">
+          <path fill="#EA5A47" d="M22,13 C24,-2 40,-9 52,0 C57,4 60,9 61,15 C57,11 53,9 49,8 Z" />
+          <rect fill="#FFFFFF" x="17" y="9" width="36" height="8" rx="4" transform="rotate(-10 35 13)" />
+          <circle fill="#FFFFFF" cx="61" cy="16" r="4.5" />
+        </g>
+      )}
     </svg>
   );
 };

@@ -103,6 +103,7 @@ import { sendCollectionOauth2Request as _sendCollectionOauth2Request } from 'uti
 import {
   getGlobalEnvironmentVariables,
   getGlobalEnvironmentName,
+  getGlobalEnvironmentIdentity,
   findCollectionByPathname,
   getReorderedItemsInTargetDirectory,
   resetSequencesInFolder,
@@ -708,6 +709,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
     });
     collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
     collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
+    collectionCopy.globalEnvironment = getGlobalEnvironmentIdentity({ globalEnvironments, activeGlobalEnvironmentUid });
 
     const requestUid = uuid();
     itemCopy.requestUid = requestUid;
@@ -843,6 +845,7 @@ export const runCollectionFolder
       });
       collectionCopy.globalEnvironmentVariables = globalEnvironmentVariables;
       collectionCopy.globalEnvironmentName = getGlobalEnvironmentName({ globalEnvironments, activeGlobalEnvironmentUid });
+      collectionCopy.globalEnvironment = getGlobalEnvironmentIdentity({ globalEnvironments, activeGlobalEnvironmentUid });
 
       const folder = findItemInCollection(collectionCopy, folderUid);
 
@@ -872,7 +875,8 @@ export const runCollectionFolder
           recursive,
           delay,
           tags,
-          selectedRequestUids
+          selectedRequestUids,
+          state.workspaces.activeWorkspaceUid
         )
         .then(resolve)
         .catch((err) => {
@@ -3700,13 +3704,13 @@ export const loadLargeRequest
     };
 
 export const mountCollection
-  = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null }) =>
+  = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null, prioritizedPathname = null }) =>
     (dispatch, getState) => {
       dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounting' }));
       const fileCacheEnabled = getState().app?.preferences?.cache?.file?.enabled;
       const channel = fileCacheEnabled ? 'renderer:mount-collection-v2' : 'renderer:mount-collection';
       return new Promise(async (resolve, reject) => {
-        callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname })
+        callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname })
           .then(async (transientDirPath) => {
             dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounted' }));
             dispatch(addTransientDirectory({ collectionUid, pathname: transientDirPath }));
@@ -3867,16 +3871,24 @@ export const fetchBranchesForRepositoryUrl = (url) => (dispatch, getState) => {
   return ipcRenderer.invoke('renderer:list-remote-branches-for-url', { url });
 };
 
-export const scanForBrunoFiles = (dir) => (dispatch, getState) => {
-  const { ipcRenderer } = window;
-  return new Promise((resolve, reject) => {
-    ipcRenderer
-      .invoke('renderer:scan-for-bruno-files', dir)
-      .then(resolve)
-      .catch((err) => {
-        reject();
-      });
+const UNREADABLE_FOLDER_STATUSES = ['not-found', 'no-access', 'not-a-folder', 'unreadable'];
+
+export const findCollectionsInClonedRepository = (dir) => async () => {
+  const result = await callIpc('renderer:collection-search:find-in-folders', {
+    requestId: uuid(),
+    paths: [dir],
+    wholeRepository: true
   });
+  const rootStatus = result.folders?.[0]?.status;
+  if (UNREADABLE_FOLDER_STATUSES.includes(rootStatus)) {
+    throw new Error(`Unable to read cloned repository (${rootStatus})`);
+  }
+  return {
+    items: result.collections
+      .map(({ path: pathname, name }) => ({ pathname, name }))
+      .sort((a, b) => a.pathname.localeCompare(b.pathname)),
+    skippedItems: [...result.brokenCollectionPaths].sort((a, b) => a.localeCompare(b))
+  };
 };
 
 export const revealItemInSidebar = ({ collectionUid, itemUid, expandTarget = false }) => (dispatch, getState) => {
@@ -4019,7 +4031,7 @@ export const reopenClosedTab = ({ collectionUid } = {}) => async (dispatch) => {
   await dispatch(ensureActiveTabInCurrentWorkspace());
 };
 
-const waitForCollectionInStore = (getState, collectionUid, { timeoutMs = 15000, intervalMs = 50 } = {}) => {
+export const waitForCollectionInStore = (getState, collectionUid, { timeoutMs = 15000, intervalMs = 50 } = {}) => {
   return new Promise((resolve, reject) => {
     const startedAt = Date.now();
     const check = () => {

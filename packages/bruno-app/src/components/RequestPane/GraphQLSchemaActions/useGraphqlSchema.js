@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { buildClientSchema, buildSchema, validateSchema } from 'graphql';
 import { fetchGqlSchema } from 'utils/network';
 import { simpleHash, safeParseJSON } from 'utils/common';
+import { getLocalStorageValue, setLocalStorageValue, removeLocalStorageValue } from 'utils/common/localStorage';
 
 const buildAndValidateSchema = (data) => {
   let schema;
@@ -33,7 +34,7 @@ const useGraphqlSchema = (endpoint, environment, request, collection) => {
   const [schemaSource, setSchemaSource] = useState('');
   const [schema, setSchema] = useState(() => {
     try {
-      const saved = localStorage.getItem(localStorageKey);
+      const saved = getLocalStorageValue(localStorageKey, null);
       if (!saved) {
         return null;
       }
@@ -41,7 +42,7 @@ const useGraphqlSchema = (endpoint, environment, request, collection) => {
       const { schema } = buildAndValidateSchema(parsedData);
       return schema;
     } catch (err) {
-      localStorage.removeItem(localStorageKey);
+      removeLocalStorageValue(localStorageKey);
       console.warn('Failed to load cached GraphQL schema:', err.message);
       return null;
     }
@@ -91,7 +92,7 @@ const useGraphqlSchema = (endpoint, environment, request, collection) => {
       if (data) {
         const { schema, validationErrors } = buildAndValidateSchema(data);
         setSchema(schema);
-        localStorage.setItem(localStorageKey, JSON.stringify(data));
+        setLocalStorageValue(localStorageKey, JSON.stringify(data));
 
         if (validationErrors.length > 0) {
           const errorMessages = validationErrors.map((e) => e.message).join('; ');

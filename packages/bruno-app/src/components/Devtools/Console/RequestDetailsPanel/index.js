@@ -7,7 +7,7 @@ import {
   IconNetwork
 } from '@tabler/icons';
 import { clearSelectedRequest } from 'providers/ReduxStore/slices/logs';
-import useStoredExchange from 'hooks/useStoredExchange';
+import useRequestLog from 'hooks/useRequestLog';
 import QueryResponse from 'components/ResponsePane/QueryResponse/index';
 import LargeResponseWarning from 'components/ResponsePane/LargeResponseWarning';
 import { findItemInCollection } from 'utils/collections/index';
@@ -167,12 +167,13 @@ const RequestDetailsPanel = () => {
   const { selectedRequest } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
   const [activeTab, setActiveTab] = useState('request');
-  const stored = useStoredExchange({ requestUid: selectedRequest?.requestUid, live: true });
+  const stored = useRequestLog({ requestUid: selectedRequest?.requestUid, live: true });
 
   if (!selectedRequest) return null;
 
   const { data } = selectedRequest;
-  const { request, response } = stored.request ? stored : data;
+  const request = stored.request ?? data.request;
+  const response = stored.response ?? data.response;
 
   const collection = collections.find((c) => c.uid === selectedRequest.collectionUid);
 
