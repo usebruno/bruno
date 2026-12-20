@@ -47,6 +47,7 @@ test.describe('Import Postman Collection with OAuth2 token placement', () => {
 
     await test.step('TC-2663: custom header prefix is kept on import', async () => {
       await locators.sidebar.request('Custom Header Prefix').click();
+      await expect(locators.tabs.activeRequestTab()).toContainText('Custom Header Prefix');
       await selectRequestPaneTab(page, 'Auth');
       await expect(oauth2.tokenPlacementLabel()).toHaveText('Headers');
       await expect.poll(() => readTokenHeaderPrefix(page)).toBe('Token');
@@ -54,6 +55,7 @@ test.describe('Import Postman Collection with OAuth2 token placement', () => {
 
     await test.step('TC-2664: missing addTokenTo defaults to Headers with Bearer', async () => {
       await locators.sidebar.request('Default Token Placement').click();
+      await expect(locators.tabs.activeRequestTab()).toContainText('Default Token Placement');
       await selectRequestPaneTab(page, 'Auth');
       await expect(oauth2.tokenPlacementLabel()).toHaveText('Headers');
       await expect(oauth2.tokenQueryParamKeyField()).toHaveCount(0);
