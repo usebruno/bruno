@@ -298,7 +298,7 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
     });
   };
 
-  const generateBody = (body) => {
+  const generateBody = (body, headers) => {
     if (!body || !body.mode) {
       return {
         mode: 'raw',
@@ -307,6 +307,17 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
     }
 
     switch (body.mode) {
+      case 'file': {
+        const selectedFile = Array.isArray(body.file) && body.file.find((file) => file?.selected);
+        const hasContentType = headers.some((header) => !header.disabled && header.key.toLowerCase() === 'content-type');
+        if (selectedFile?.contentType && !hasContentType) {
+          headers.push({ key: 'Content-Type', value: selectedFile.contentType, type: 'default', disabled: false });
+        }
+        return {
+          mode: 'file',
+          file: { src: selectedFile?.filePath || null }
+        };
+      }
       case 'formUrlEncoded':
         return {
           mode: 'urlencoded',
@@ -793,7 +804,7 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
     };
 
     if (itemRequest.body && itemRequest.body.mode !== 'none') {
-      requestObject.body = generateBody(itemRequest.body);
+      requestObject.body = generateBody(itemRequest.body, requestObject.header);
     }
     return requestObject;
   };
@@ -854,7 +865,7 @@ export const brunoToPostman = (collection, { preserveScripts = false } = {}) => 
 
     // Add body if it exists and is not 'none' mode
     if (request.body && request.body.mode !== 'none') {
-      originalRequestObject.body = generateBody(request.body);
+      originalRequestObject.body = generateBody(request.body, originalRequestObject.header);
     }
 
     return originalRequestObject;
