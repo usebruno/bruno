@@ -151,6 +151,36 @@ describe('runtime', () => {
         data: undefined
       };
 
+      describe('bru.runRequest failures in Safe Mode', () => {
+        const getFailureMessage = async (reason) => {
+          const runtime = new ScriptRuntime({ runtime: 'quickjs' });
+          const runRequest = jest.fn().mockRejectedValue(reason);
+          const script = `
+            const result = await bru.runRequest('Foo/Bar');
+            bru.setVar('message', result.message);
+          `;
+          const result = await runtime.runRequestScript(
+            script, { ...baseRequest }, {}, {}, '.', jest.fn(), {}, {}, runRequest
+          );
+          return result.runtimeVariables.message;
+        };
+
+        it('explains a missing file path without exposing the collection root', async () => {
+          const message = await getFailureMessage('bru.runRequest: invalid request path - /private/collection/Foo/Bar.bru');
+          expect(message).toContain('Foo/Bar');
+          expect(message).toContain('file path');
+          expect(message).not.toContain('/private/collection');
+        });
+
+        it('uses a generic message for unrecognized string rejections', async () => {
+          expect(await getFailureMessage('internal details')).toBe('bru.runRequest failed');
+        });
+
+        it('preserves ordinary Error messages', async () => {
+          expect(await getFailureMessage(new Error('Request timed out'))).toBe('Request timed out');
+        });
+      });
+
       it('should have ajv and ajv-formats dependencies available', async () => {
         const script = `
                   const Ajv = require('ajv');

@@ -298,20 +298,19 @@ const addBruShimToContext = (vm, bru) => {
 
   let runRequestHandle = vm.newFunction('runRequest', (args) => {
     const promise = vm.newPromise();
+    const requestPath = vm.dump(args);
     bru
-      .runRequest(vm.dump(args))
+      .runRequest(requestPath)
       .then((response) => {
         promise.resolve(marshallToVm(cleanCircularJson(response), vm));
       })
       .catch((err) => {
-        promise.resolve(
-          marshallToVm(
-            cleanJson({
-              message: err.message
-            }),
-            vm
-          )
-        );
+        // Both CLI and Electron reject missing paths with a string containing the absolute filename.
+        // Show the script's original argument without disclosing the host collection directory.
+        const message = typeof err === 'string' && err.startsWith('bru.runRequest: invalid request path - ')
+          ? `bru.runRequest: invalid request path ${JSON.stringify(requestPath)}. Use a collection-relative file path. A slash means a folder.`
+          : err?.message || 'bru.runRequest failed';
+        promise.resolve(marshallToVm(cleanJson({ message }), vm));
       });
     promise.settled.then(vm.runtime.executePendingJobs);
     return promise.handle;
