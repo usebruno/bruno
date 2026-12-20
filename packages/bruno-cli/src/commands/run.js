@@ -149,6 +149,11 @@ const builder = async (yargs) => {
       describe: 'Overwrite a single environment variable, multiple usages possible',
       type: 'string'
     })
+    .option('pre-request-var', {
+      describe: 'Override an enabled request-level pre-request variable (name=value, repeatable)',
+      type: 'string',
+      requiresArg: true
+    })
     .option('global-env-var', {
       describe: 'Overwrite a single global environment variable, multiple usages possible',
       type: 'string'
@@ -575,6 +580,21 @@ const handler = async function (argv) {
         console.error(chalk.red(`Failed to parse global environment: ${err.message}`));
         process.exit(constants.EXIT_STATUS.ERROR_INVALID_FILE);
       }
+    }
+
+    const { preRequestVar } = argv;
+    if (preRequestVar !== undefined) {
+      const overrides = new Map();
+      const entries = Array.isArray(preRequestVar) ? preRequestVar : [preRequestVar];
+      for (const entry of entries) {
+        const separator = entry.indexOf('=');
+        if (separator < 1 || !entry.slice(0, separator).trim()) {
+          console.error(chalk.red('--pre-request-var expects name=value'));
+          process.exit(constants.EXIT_STATUS.ERROR_INCORRECT_ENV_OVERRIDE);
+        }
+        overrides.set(entry.slice(0, separator), entry.slice(separator + 1));
+      }
+      collection.preRequestVarOverrides = overrides;
     }
 
     if (envVar) {

@@ -164,8 +164,9 @@ const mergeVars = (collection, request, requestTreePath) => {
       const vars = i?.draft ? get(i, 'draft.request.vars.req', []) : get(i, 'request.vars.req', []);
       vars.forEach((_var) => {
         if (_var.enabled) {
-          reqVars.set(_var.name, _var.value);
-          requestVariables[_var.name] = _var.value;
+          const value = collection.preRequestVarOverrides?.get(_var.name) ?? _var.value;
+          reqVars.set(_var.name, value);
+          requestVariables[_var.name] = value;
         }
       });
     }

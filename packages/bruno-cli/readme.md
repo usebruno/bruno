@@ -108,6 +108,7 @@ Import Options:
 | --cacert [string]            | CA certificate to verify peer against                                         |
 | --env [string]               | Specify environment to run with                                               |
 | --env-var [string]           | Overwrite a single environment variable, multiple usages possible             |
+| --pre-request-var name=value | Override an enabled request-level pre-request variable. Repeat for more names. |
 | -o, --output [string]        | Path to write file results to                                                 |
 | -f, --format [string]        | Format of the file results; available formats are "json" (default) or "junit" |
 | --reporter-json [string]     | Path to generate a JSON report                                                |
@@ -125,6 +126,16 @@ Import Options:
 
 `auto` uses HTTP/2 only over HTTPS, for an `http://` server that speaks HTTP/2 (h2c), use `2`. Requests with NTLM auth always use HTTP/1.1.
 
+### Override a pre-request variable
+
+If `notify.bru` declares an enabled `commit` in `vars:pre-request`, you can supply the CI commit SHA for a single run.
+
+```sh
+bru run notify.bru --pre-request-var "commit=$GITHUB_SHA"
+```
+
+When running multiple requests, only those with a matching enabled request variable use the override. Folder, collection and environment variables stay unchanged. The last value for a repeated name wins.
+
 ## Scripting
 
 Bruno cli returns the following exit status codes:
@@ -137,7 +148,7 @@ Bruno cli returns the following exit status codes:
 - `5` -- the specified input file does not exist
 - `6` -- the specified environment does not exist
 - `7` -- the environment override was not a string or object
-- `8` -- an environment override is malformed
+- `8` -- an environment or pre-request variable override is malformed
 - `9` -- an invalid output format was requested
 - `255` -- another error occurred
 
