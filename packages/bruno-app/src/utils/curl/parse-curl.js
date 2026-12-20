@@ -319,22 +319,25 @@ const setFormData = (request, value) => {
 };
 
 /**
- * Parse a single form field
- * Handles text fields, quoted values, and file uploads (@path)
+ * Parse a single form field the way curl reads -F: name=value[;type=...][;filename=...]
+ * Only a value starting with @ (upload) or < (contents as the value) is a file path. Bruno has
+ * no text entry read from a file, so both become file entries.
+ * The value ends at the first ; unless double-quoted (\" and \\ escape inside the quotes), and
+ * the content type runs from type= up to a filename=, headers= or encoder= parameter
  */
 const parseFormField = (field) => {
-  const match = field.match(/^([^=]+)=(?:@?"([^"]*)"|@([^@]*)|([^@]*))?$/);
+  const match = field.match(/^([^=]+)=([@<]?)\s*(?:"((?:[^"\\]|\\.)*)"[^;]*|([^;]*))([\s\S]*)$/);
 
   if (!match) return null;
 
-  const fieldName = match[1];
-  const fieldValue = match[2] || match[3] || match[4] || '';
-  const isFile = field.includes('@');
+  const [, fieldName, filePrefix, quotedValue, unquotedValue, parameters] = match;
+  const contentType = parameters.match(/;\s*type=(.*?)(?=;\s*(?:filename|headers|encoder)=|$)/im)?.[1].trim();
 
   return {
     name: fieldName,
-    value: fieldValue,
-    type: isFile ? 'file' : 'text',
+    value: quotedValue === undefined ? unquotedValue.trimEnd() : quotedValue.replace(/\\(["\\])/g, '$1'),
+    type: filePrefix ? 'file' : 'text',
+    ...(contentType && { contentType }),
     enabled: true
   };
 };
