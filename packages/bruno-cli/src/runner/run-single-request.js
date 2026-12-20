@@ -171,10 +171,13 @@ const runSingleRequest = async function (
     }
   };
 
+  // Declared outside the try so a stopExecution() from the pre-request script is still honored
+  // if preparing the request fails afterwards (e.g. invalid GraphQL variables)
+  let shouldStopRunnerExecution = false;
+
   try {
     let request;
     let nextRequestName;
-    let shouldStopRunnerExecution = false;
     let preRequestTestResults = [];
     let postResponseTestResults = [];
 
@@ -1054,7 +1057,8 @@ const runSingleRequest = async function (
       assertionResults: [],
       testResults: [],
       preRequestTestResults: [],
-      postResponseTestResults: []
+      postResponseTestResults: [],
+      shouldStopRunnerExecution
     };
   }
 };

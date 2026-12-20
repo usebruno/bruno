@@ -173,6 +173,43 @@ describe('runSingleRequest: duration and size fields (issue #7352)', () => {
     expect(result.response.statusText).toBe('request skipped via pre-request script');
   });
 
+  describe('pre-request stopExecution() followed by a request preparation error', () => {
+    const graphqlRequest = (script) => ({
+      method: 'POST',
+      url: 'http://example.com/graphql',
+      headers: {},
+      mode: 'graphql',
+      data: { query: '{ a }', variables: '{ invalid json' },
+      script: { req: script }
+    });
+
+    it('should keep shouldStopRunnerExecution when GraphQL variables fail to parse', async () => {
+      prepareRequest.mockResolvedValue(graphqlRequest('bru.runner.stopExecution();'));
+      ScriptRuntime.mockImplementation(() => ({
+        runRequestScript: jest.fn().mockResolvedValue({ stopExecution: true, results: [] })
+      }));
+
+      const result = await runSingleRequest(...baseArgs);
+
+      expect(result.status).toBe('error');
+      expect(result.error).toContain('Failed to parse GraphQL variables');
+      expect(result.shouldStopRunnerExecution).toBe(true);
+    });
+
+    it('should not stop the run when the script did not call stopExecution()', async () => {
+      prepareRequest.mockResolvedValue(graphqlRequest('// noop'));
+      ScriptRuntime.mockImplementation(() => ({
+        runRequestScript: jest.fn().mockResolvedValue({ results: [] })
+      }));
+
+      const result = await runSingleRequest(...baseArgs);
+
+      expect(result.status).toBe('error');
+      expect(result.error).toContain('Failed to parse GraphQL variables');
+      expect(result.shouldStopRunnerExecution).toBeFalsy();
+    });
+  });
+
   describe('with a response received', () => {
     const ELAPSED_MS = 253;
 
