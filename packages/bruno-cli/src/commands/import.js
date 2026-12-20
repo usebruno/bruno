@@ -73,6 +73,11 @@ const builder = (yargs) => {
       choices: AUTH_PLACEMENTS,
       default: DEFAULT_AUTH_PLACEMENT
     })
+    .option('auth-scheme', {
+      describe: 'Select a standalone scheme by name from the top-level security alternatives for collection auth (openapi only)',
+      type: 'string',
+      requiresArg: true
+    })
     .option('request-name-source', {
       describe: 'Field used to name the imported requests: "summary", "operationId", "description" or "path". Missing fields fall back in that order (openapi only)',
       type: 'string',
@@ -99,6 +104,7 @@ const builder = (yargs) => {
     .example('$0 import openapi -s api.yml -o ~/Desktop/my-collections -g tags')
     .example('$0 import openapi --source api.yml --output ~/Desktop/my-collections --request-name-source operationId')
     .example('$0 import openapi --source api.yml --output ~/Desktop/my-collections --auth-placement collection')
+    .example('$0 import openapi --source api.yml --output my-collections --auth-scheme bearerAuth')
     .example('$0 import wsdl --source service.wsdl --output ~/Desktop/soap-collections --collection-name "SOAP Service"')
     .example('$0 import wsdl -s https://example.com/service.wsdl -o ~/Desktop -n "Remote SOAP Service"')
     .example('$0 import postman --source my-api.postman_collection.json --output ~/Desktop')
@@ -377,9 +383,24 @@ const reportImport = (collection, issues) => {
   return hasImportErrors(issues);
 };
 
+const selectAuthScheme = (spec, name) => {
+  const schemes = String(spec.swagger).startsWith('2') ? spec.securityDefinitions : spec.components?.securitySchemes;
+  const requirements = Array.isArray(spec.security) ? spec.security : [];
+  const selected = requirements.find((requirement) =>
+    requirement && Object.hasOwn(requirement, name) && Object.keys(requirement).length === 1 && Array.isArray(requirement[name])
+  );
+
+  if (typeof name !== 'string' || !name || !selected || !schemes || !Object.hasOwn(schemes, name) || !schemes[name]) {
+    throw new Error(`--auth-scheme "${name}" must name a defined standalone alternative in the top-level security list`);
+  }
+
+  // Narrow only the global alternatives. Explicit operation security still takes precedence.
+  return { ...spec, security: [selected] };
+};
+
 const handler = async (argv) => {
   try {
-    const { type, source, output, collectionFormat, outputFile, collectionName, insecure, groupBy, authPlacement, requestNameSource, preserveScripts, env } = argv;
+    const { type, source, output, collectionFormat, outputFile, collectionName, insecure, groupBy, authPlacement, authScheme, requestNameSource, preserveScripts, env } = argv;
 
     if (!type || !IMPORT_TYPES.includes(type)) {
       console.error(chalk.red(`Import type must be one of: ${IMPORT_TYPES.join(', ')}`));
@@ -389,6 +410,10 @@ const handler = async (argv) => {
     if (!source) {
       console.error(chalk.red('Source file or URL is required'));
       process.exit(1);
+    }
+
+    if (authScheme !== undefined && type !== 'openapi') {
+      throw new Error('--auth-scheme is only supported for openapi imports');
     }
 
     if (type === 'postman' && collectionFormat) {
@@ -434,8 +459,11 @@ const handler = async (argv) => {
 
       console.log(chalk.yellow('Converting OpenAPI specification to Bruno format...'));
 
-      // Convert OpenAPI to Bruno format
-      brunoCollection = openApiToBruno(openApiSpec, { groupBy, authPlacement, requestNameSource });
+      const spec = authScheme === undefined ? openApiSpec : selectAuthScheme(openApiSpec, authScheme);
+      brunoCollection = openApiToBruno(spec, { groupBy, authPlacement, requestNameSource });
+      if (authScheme !== undefined && brunoCollection.root.request.auth.mode === 'none') {
+        throw new Error(`--auth-scheme "${authScheme}" is not supported by the OpenAPI importer`);
+      }
     } else if (type === 'wsdl') {
       console.log(chalk.yellow(`Reading WSDL from ${source}...`));
 

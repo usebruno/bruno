@@ -96,7 +96,16 @@ Import Options:
 | --collection-name, -n     | Name for the imported collection                   |
 | --insecure                | Skip SSL certificate validation when fetching from URLs |
 | --auth-placement          | Where to set the spec's auth: request (default) on each request, collection on the collection for requests to inherit |
+| --auth-scheme             | Select a named, standalone alternative from the top-level `security` list for collection auth (OpenAPI 3 or Swagger 2) |
 | --request-name-source     | Field used to name requests: summary (default), operationId, description or path. Missing fields fall back in that order |
+
+For example, if `security` lists `[{ apiKeyAuth: [] }, { bearerAuth: [] }]`, the importer picks `apiKeyAuth` by default. To use the second alternative, run:
+
+```bash
+bru import openapi --source api.yml --output my-collections --auth-scheme bearerAuth
+```
+
+Operations keep their own security requirements, including `security: []` for public endpoints. A scheme required together with another in the same entry cannot be selected on its own unless it also appears separately. The existing importer maps cookie API keys to headers, so avoid selecting cookie-based schemes.
 
 ## Command Line Options
 

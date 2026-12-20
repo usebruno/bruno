@@ -153,6 +153,85 @@ describe('import openapi', () => {
     });
   });
 
+  describe('--auth-scheme', () => {
+    const apiKey = { type: 'apiKey', in: 'header', name: 'X-API-KEY' };
+    const spec = {
+      ...ordersSpec,
+      security: [{ apiKeyAuth: [] }, { bearerAuth: [] }],
+      components: { securitySchemes: { apiKeyAuth: apiKey, ...ordersSpec.components.securitySchemes } }
+    };
+
+    beforeEach(() => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      console.error.mockRestore();
+    });
+
+    it('keeps the first global alternative by default and selects a named alternative on demand', async () => {
+      expect(registeredOptions()['auth-scheme']).toMatchObject({ type: 'string' });
+      const byDefault = await importOpenApi(spec, {});
+      const selected = await importOpenApi(spec, { authScheme: 'bearerAuth' });
+
+      expect(byDefault.root.request.auth.mode).toBe('apikey');
+      expect(selected.root.request.auth.mode).toBe('bearer');
+      expect(selected.items[0].request.auth.mode).toBe('bearer');
+    });
+
+    it('only inherits matching auth with collection placement and respects operation overrides', async () => {
+      const get = ordersSpec.paths['/orders'].get;
+      const paths = {
+        '/orders': { get },
+        '/default': { get: { responses: get.responses } },
+        '/private': { get: { ...get, security: [{ apiKeyAuth: [] }] } },
+        '/public': { get: { ...get, security: [] } }
+      };
+      const collection = await importOpenApi({ ...spec, paths }, { authScheme: 'bearerAuth', authPlacement: 'collection' });
+
+      expect(collection.root.request.auth.mode).toBe('bearer');
+      expect(Object.fromEntries(collection.items.map(({ request }) => [request.url, request.auth.mode]))).toEqual({
+        '{{baseUrl}}/orders': 'inherit',
+        '{{baseUrl}}/default': 'inherit',
+        '{{baseUrl}}/private': 'apikey',
+        '{{baseUrl}}/public': 'none'
+      });
+    });
+
+    it('selects a Swagger 2.0 security definition by name', async () => {
+      const swagger = {
+        ...swaggerOrdersSpec,
+        securityDefinitions: { ...swaggerOrdersSpec.securityDefinitions, apiKeyAuth: apiKey },
+        security: [{ basicAuth: [] }, { apiKeyAuth: [] }]
+      };
+      const collection = await importOpenApi(swagger, { authScheme: 'apiKeyAuth' });
+
+      expect(collection.root.request.auth.apikey.key).toBe('X-API-KEY');
+      expect(collection.items[0].request.auth.mode).toBe('basic');
+    });
+
+    it.each([
+      ['unknown', spec.security],
+      ['bearerAuth', undefined],
+      ['missingDefinition', [{ missingDefinition: [] }]],
+      ['bearerAuth', [{ apiKeyAuth: [], bearerAuth: [] }]]
+    ])('rejects %s without a defined standalone global alternative (case %#)', async (authScheme, security) => {
+      await expect(importOpenApi({ ...spec, security }, { authScheme })).rejects.toThrow('process.exit(1)');
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('--auth-scheme'));
+    });
+
+    it('fails rather than importing an unsupported choice without auth', async () => {
+      const components = { securitySchemes: { oidc: { type: 'openIdConnect', openIdConnectUrl: 'https://example.com/oidc' } } };
+      await expect(importOpenApi({ ...spec, components, security: [{ oidc: [] }] }, { authScheme: 'oidc' })).rejects.toThrow('process.exit(1)');
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('not supported'));
+    });
+
+    it('rejects the option for non-OpenAPI imports before reading the source', async () => {
+      await expect(handler({ type: 'wsdl', source: 'service.wsdl', output: dir, authScheme: 'basic' })).rejects.toThrow('process.exit(1)');
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('--auth-scheme is only supported for openapi'));
+    });
+  });
+
   describe('--request-name-source', () => {
     it('registers the flag with the four sources and summary as the default', () => {
       expect(registeredOptions()['request-name-source']).toMatchObject({
