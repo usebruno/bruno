@@ -125,7 +125,7 @@ import { resolveInheritedAuth } from 'utils/auth';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
 import { getNeighbourCollectionUid, getWorkspaceTab } from 'utils/tabs';
-import { updateSettingsSelectedTab } from './index';
+import { updateSettingsSelectedTab, setCollectionGitStatus } from './index';
 import { migrationStarted, migrationCancelRequested, migrationEnded } from 'providers/ReduxStore/slices/collection-migration';
 import { flushSnapshotNow } from 'providers/ReduxStore/middlewares/snapshot/middleware';
 import { saveGlobalEnvironment, clearGlobalEnvironmentDraft, _clearScriptGlobalEnvBaseline } from 'providers/ReduxStore/slices/global-environments';
@@ -3713,6 +3713,7 @@ export const mountCollection
         callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname })
           .then(async (transientDirPath) => {
             dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounted' }));
+            dispatch(scheduleCollectionGitStatusRefresh(collectionUid));
             dispatch(addTransientDirectory({ collectionUid, pathname: transientDirPath }));
 
             const collection = getState().collections.collections.find((c) => c.uid === collectionUid);
@@ -4133,4 +4134,48 @@ export const cancelMigrateCollectionToYml = (collectionUid) => (dispatch) => {
   const { ipcRenderer } = window;
   dispatch(migrationCancelRequested());
   return ipcRenderer.invoke('renderer:cancel-migrate-collection-to-yml', collectionUid);
+};
+
+const GIT_STATUS_REFRESH_DELAY_MS = 300;
+const gitStatusRefreshTimers = new Map();
+const gitStatusRequestIds = new Map();
+
+const refreshCollectionGitStatus = (collectionUid) => async (dispatch, getState) => {
+  const collection = findCollectionByUid(getState().collections.collections, collectionUid);
+  if (!collection?.pathname) return;
+
+  const requestId = (gitStatusRequestIds.get(collectionUid) ?? 0) + 1;
+  gitStatusRequestIds.set(collectionUid, requestId);
+  let gitStatus = null;
+  try {
+    gitStatus = await window.ipcRenderer.invoke('renderer:get-collection-git-status', collection.pathname);
+  } catch (err) {
+    gitStatus = null;
+  }
+  // a slower, older `git status` must not overwrite a newer one
+  if (gitStatusRequestIds.get(collectionUid) !== requestId) return;
+
+  const latest = findCollectionByUid(getState().collections.collections, collectionUid);
+  if (latest && !isEqual(latest.gitStatus ?? null, gitStatus)) {
+    dispatch(setCollectionGitStatus({ collectionUid, gitStatus }));
+  }
+};
+
+// File events arrive in bursts (a save, a branch switch), so coalesce them into one `git status` per collection
+export const scheduleCollectionGitStatusRefresh = (collectionUid) => (dispatch) => {
+  clearTimeout(gitStatusRefreshTimers.get(collectionUid));
+  gitStatusRefreshTimers.set(
+    collectionUid,
+    setTimeout(() => {
+      gitStatusRefreshTimers.delete(collectionUid);
+      dispatch(refreshCollectionGitStatus(collectionUid));
+    }, GIT_STATUS_REFRESH_DELAY_MS)
+  );
+};
+
+// Commits and checkouts made outside Bruno change git status without touching collection files
+export const scheduleGitStatusRefreshForMountedCollections = () => (dispatch, getState) => {
+  getState()
+    .collections.collections.filter((collection) => collection.mountStatus === 'mounted')
+    .forEach((collection) => dispatch(scheduleCollectionGitStatusRefresh(collection.uid)));
 };

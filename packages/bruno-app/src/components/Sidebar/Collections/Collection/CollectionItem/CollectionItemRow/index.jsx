@@ -56,7 +56,7 @@ import {
   getTabUidForItem as getTabUidForItemSelector,
   isTabForItemActive as isTabForItemActiveSelector
 } from 'src/selectors/tab';
-import { makeSelectInvalidItemCountForFolder, selectCollectionByUid } from 'src/selectors/collections';
+import { makeSelectInvalidItemCountForFolder, selectCollectionByUid, selectItemGitStatus } from 'src/selectors/collections';
 import {
   canCollectionItemBeDropped,
   determineCollectionItemDrop,
@@ -140,6 +140,8 @@ const CollectionItemRow = ({
   const invalidItemCount = useSelector((state) =>
     isFolder ? selectFolderInvalidItemCount(state, collectionUid, item.items) : 0
   );
+
+  const gitStatus = useSelector((state) => selectItemGitStatus(state, collectionUid, item.pathname, isFolder));
 
   const isCloneable = isFolder || isItemARequest(item) || item.type === 'app';
 
@@ -850,7 +852,11 @@ const CollectionItemRow = ({
 
             <div className="ml-1 flex w-full h-full items-center overflow-hidden">
               <CollectionItemIcon item={item} />
-              <span className="item-name" title={item.name}>
+              <span
+                className={classnames('item-name', gitStatus && `git-status-${gitStatus}`)}
+                title={item.name}
+                data-git-status={gitStatus ?? undefined}
+              >
                 {highlightSearchMatch(item.name, searchText)}
               </span>
               <InvalidFilesBadge count={invalidItemCount} collectionUid={collectionUid} rowUid={item.uid} />

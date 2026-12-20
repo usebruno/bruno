@@ -34,7 +34,7 @@ import {
   streamDataReceived,
   setDotEnvVariables
 } from 'providers/ReduxStore/slices/collections';
-import { collectionAddEnvFileEvent, openCollectionEvent, hydrateCollectionWithUiStateSnapshot, persistActiveEnvironment, collectionVariablesUpdateEvent } from 'providers/ReduxStore/slices/collections/actions';
+import { collectionAddEnvFileEvent, openCollectionEvent, hydrateCollectionWithUiStateSnapshot, persistActiveEnvironment, collectionVariablesUpdateEvent, scheduleCollectionGitStatusRefresh, scheduleGitStatusRefreshForMountedCollections } from 'providers/ReduxStore/slices/collections/actions';
 import {
   workspaceOpenedEvent,
   workspaceConfigUpdatedEvent,
@@ -118,7 +118,15 @@ const useIpcEvents = () => {
       if (type === 'unlinkEnvironmentFile') {
         dispatch(collectionUnlinkEnvFileEvent(val));
       }
+
+      const collectionUid = type === 'addBatch' ? val[0]?.payload?.meta?.collectionUid : val?.meta?.collectionUid;
+      if (collectionUid) {
+        dispatch(scheduleCollectionGitStatusRefresh(collectionUid));
+      }
     };
+
+    const _windowFocused = () => dispatch(scheduleGitStatusRefreshForMountedCollections());
+    window.addEventListener('focus', _windowFocused);
 
     const _apiSpecTreeUpdated = (type, val) => {
       if (window.__IS_DEV__) {
@@ -447,6 +455,7 @@ const useIpcEvents = () => {
     });
 
     return () => {
+      window.removeEventListener('focus', _windowFocused);
       removeCollectionTreeLoadedListener();
       removeCollectionLoadingStateV2Listener();
       removeBrunoConfigUpdateV2Listener();

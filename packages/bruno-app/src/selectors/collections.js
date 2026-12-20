@@ -31,6 +31,27 @@ export const selectCollectionByUid = (state, collectionUid) =>
 const selectCollectionItemsByUid = (state, collectionUid) =>
   selectCollectionByUid(state, collectionUid)?.items;
 
+const isPathInsideFolder = (pathname, folderPathname) =>
+  pathname.startsWith(`${folderPathname}/`) || pathname.startsWith(`${folderPathname}\\`);
+
+/**
+ * Git status of a sidebar row: the file's own status, or for a folder a roll-up of everything under it
+ * (one shared status, otherwise 'modified'; a conflict anywhere wins). Null when unchanged or not in git.
+ */
+export const selectItemGitStatus = (state, collectionUid, pathname, isFolder) => {
+  const gitStatus = selectCollectionByUid(state, collectionUid)?.gitStatus;
+  if (!gitStatus || !pathname) return null;
+  if (!isFolder) return gitStatus[pathname] ?? null;
+
+  const statuses = new Set();
+  for (const [changedPathname, status] of Object.entries(gitStatus)) {
+    if (isPathInsideFolder(changedPathname, pathname)) statuses.add(status);
+  }
+  if (statuses.size === 0) return null;
+  if (statuses.has('conflicted')) return 'conflicted';
+  return statuses.size === 1 ? [...statuses][0] : 'modified';
+};
+
 export const selectCollectionSortOrder = (state) => state.collections.collectionSortOrder;
 
 export const selectSelectedSidebarUids = (state) => state.collections.selectedSidebarUids;
