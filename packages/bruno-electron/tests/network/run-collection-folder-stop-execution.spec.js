@@ -1,3 +1,6 @@
+const path = require('path');
+const os = require('os');
+
 const mockHandlers = {};
 
 jest.mock('electron', () => ({
@@ -25,7 +28,9 @@ jest.mock('electron-store', () => {
 
 const registerNetworkIpc = require('../../src/ipc/network/index');
 
-const makeRequest = (uid, name, seq, script) => ({
+const collectionPathname = path.join(os.tmpdir(), 'stop-execution-collection');
+
+const makeRequest = (uid, name, seq, script, body = { mode: 'none' }) => ({
   uid,
   name,
   seq,
@@ -35,7 +40,7 @@ const makeRequest = (uid, name, seq, script) => ({
     url: 'http://localhost:1/never-called',
     headers: [],
     params: [],
-    body: { mode: 'none' },
+    body,
     auth: { mode: 'none' },
     script: { req: script }
   }
@@ -48,7 +53,7 @@ describe('renderer:run-collection-folder - bru.runner.stopExecution()', () => {
 
     const collection = {
       uid: 'collection-uid',
-      pathname: '/tmp/stop-execution-collection',
+      pathname: collectionPathname,
       brunoConfig: { scripts: {} },
       root: {},
       items: [
@@ -79,7 +84,7 @@ describe('renderer:run-collection-folder - bru.runner.stopExecution()', () => {
 
     const collection = {
       uid: 'collection-uid',
-      pathname: '/tmp/stop-execution-collection',
+      pathname: collectionPathname,
       brunoConfig: { scripts: {} },
       root: {},
       items: [
@@ -99,5 +104,40 @@ describe('renderer:run-collection-folder - bru.runner.stopExecution()', () => {
     const ended = events.filter((e) => e.type === 'testrun-ended');
     expect(ended).toHaveLength(1);
     expect(ended[0]).toMatchObject({ statusText: 'collection run was terminated!' });
+  });
+
+  it('stops the run when the pre-request script calls stopExecution() and request preparation then fails', async () => {
+    const mainWindow = { webContents: { send: jest.fn() } };
+    registerNetworkIpc(mainWindow);
+
+    const collection = {
+      uid: 'collection-uid',
+      pathname: collectionPathname,
+      brunoConfig: { scripts: {} },
+      root: {},
+      items: [
+        makeRequest('req-1', 'Invalid variables', 1, `bru.runner.stopExecution();`, {
+          mode: 'graphql',
+          graphql: { query: '{ ping }', variables: '{ invalid json' }
+        }),
+        makeRequest('req-2', 'Follow-up', 2, `throw new Error('Follow-up pre-request script ran');`)
+      ]
+    };
+
+    await mockHandlers['renderer:run-collection-folder']({}, null, collection, { name: 'Test', variables: [] }, {}, false, 0, undefined, undefined, 'workspace-uid');
+
+    const events = mainWindow.webContents.send.mock.calls
+      .filter(([channel]) => channel === 'main:run-folder-event')
+      .map(([, payload]) => payload);
+
+    const errors = events.filter((e) => e.type === 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0].itemUid).toBe('req-1');
+    expect(errors[0].error).toContain('Failed to parse GraphQL variables');
+    expect(events.some((e) => e.itemUid === 'req-2')).toBe(false);
+    expect(events[events.length - 1]).toMatchObject({
+      type: 'testrun-ended',
+      statusText: 'collection run was terminated!'
+    });
   });
 });
