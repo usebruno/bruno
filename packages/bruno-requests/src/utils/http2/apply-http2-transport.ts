@@ -33,9 +33,21 @@ export type Http2TransportConfig = {
   __brunoRequestTimeout?: number;
 };
 
-const sessionTokenForUrl = (url: URL, tlsOptions: Record<string, unknown>, proxyKey: string | null): string => {
+const sessionTokenForUrl = (
+  url: URL,
+  tlsOptions: Record<string, unknown>,
+  proxyKey: string | null,
+  ipv6HostWithZone?: string
+): string => {
   const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
-  return sessionToken(getSessionKey({ origin: `${url.protocol}//${bracketIpv6(url.hostname)}:${port}`, tlsOptions, proxyUri: proxyKey } as any));
+  return sessionToken(
+    getSessionKey({
+      origin: `${url.protocol}//${bracketIpv6(url.hostname)}:${port}`,
+      tlsOptions,
+      proxyUri: proxyKey,
+      ipv6HostWithZone
+    } as any)
+  );
 };
 
 export type ApplyHttp2TransportParams = {
@@ -215,7 +227,7 @@ const selectHttpVersion = async ({
   timeoutMs: number;
 }): Promise<HttpVersionSelection> => {
   // The server answered h2 with HTTP_1_1_REQUIRED earlier: stay on HTTP/1.1 (direct or proxied).
-  if (mode === HttpVersionMode.Auto && url?.protocol === 'https:' && isHttp1Required(sessionTokenForUrl(url, tlsOptions, proxyKey))) {
+  if (mode === HttpVersionMode.Auto && url?.protocol === 'https:' && isHttp1Required(sessionTokenForUrl(url, tlsOptions, proxyKey, config.__ipv6ZoneInfo?.ipv6HostWithZone))) {
     return { httpVersion: 1, socket: null, reason: `this server refused HTTP/2 earlier with HTTP_1_1_REQUIRED; using HTTP/1.1 for ${Math.round(HTTP1_REQUIRED_TTL_MS / 60000)} min` };
   }
 
@@ -355,7 +367,7 @@ export const applyHttp2Transport = async ({
   ) as unknown;
 
   if (url) {
-    config.__brunoHttp2 = { mode: mode as HttpVersionMode, serverToken: sessionTokenForUrl(url, tlsOptions, proxyKey) };
+    config.__brunoHttp2 = { mode: mode as HttpVersionMode, serverToken: sessionTokenForUrl(url, tlsOptions, proxyKey, config.__ipv6ZoneInfo?.ipv6HostWithZone) };
   }
 
   if (applyBasicAuthHeader(config) && timeline) {
