@@ -31,6 +31,31 @@ describe('Bruno Cookie Jar Wrapper - API Examples', () => {
       expect(cookie.domain).toBe('api.example.com');
     });
 
+    test.each(['http://127.0.0.1:4700', 'http://10.0.0.5', 'http://[::1]:4700'])(
+      'stores script cookies as host-only cookies for %s',
+      async (url) => {
+        await jar.setCookie(url, 'session', 'abc123');
+        await jar.setCookie(url, { key: 'theme', value: 'dark' });
+        await jar.setCookies(url, [{ key: 'lang', value: 'en' }]);
+
+        expect(await jar.getCookie(url, 'session')).toMatchObject({ value: 'abc123', hostOnly: true });
+        expect(cookiesModule.getCookieStringForUrl(url + '/echo').split('; ').sort()).toEqual([
+          'lang=en',
+          'session=abc123',
+          'theme=dark'
+        ]);
+        expect(cookiesModule.getCookieStringForUrl('http://127.0.0.2')).toBe('');
+      }
+    );
+
+    test('keeps domain cookies for DNS hosts and respects explicit parent domains', async () => {
+      await jar.setCookie(testUrl, 'session', 'abc123');
+      await jar.setCookie(testUrl, { key: 'shared', value: 'yes', domain: 'example.com' });
+
+      expect(await jar.getCookie('https://sub.api.example.com', 'session')).toMatchObject({ value: 'abc123' });
+      expect(cookiesModule.getCookieStringForUrl('https://www.example.com')).toBe('shared=yes');
+    });
+
     test('setCookie with cookie object', async () => {
       const cookieObj = {
         key: 'sessionId',
