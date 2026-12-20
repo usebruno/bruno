@@ -1976,6 +1976,17 @@ const registerNetworkIpc = (mainWindow) => {
                 },
                 ...eventData
               });
+              if (stopRunnerExecution) {
+                deleteCancelToken(cancelTokenUid);
+                mainWindow.webContents.send('main:run-folder-event', {
+                  type: 'testrun-ended',
+                  collectionUid,
+                  folderUid,
+                  statusText: 'collection run was terminated!',
+                  runCompletionTime: new Date().toISOString()
+                });
+                break;
+              }
               currentRequestIndex++;
               continue;
             }

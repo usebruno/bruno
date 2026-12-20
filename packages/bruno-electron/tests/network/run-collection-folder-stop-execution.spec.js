@@ -57,7 +57,7 @@ describe('renderer:run-collection-folder - bru.runner.stopExecution()', () => {
       ]
     };
 
-    await mockHandlers['renderer:run-collection-folder']({}, null, collection, { name: 'Test', variables: [] }, {}, false, 0);
+    await mockHandlers['renderer:run-collection-folder']({}, null, collection, { name: 'Test', variables: [] }, {}, false, 0, undefined, undefined, 'workspace-uid');
 
     const events = mainWindow.webContents.send.mock.calls
       .filter(([channel]) => channel === 'main:run-folder-event')
@@ -71,5 +71,33 @@ describe('renderer:run-collection-folder - bru.runner.stopExecution()', () => {
       type: 'testrun-ended',
       statusText: 'collection run was terminated!'
     });
+  });
+
+  it('stops the run when the pre-request script calls stopExecution() and skipRequest()', async () => {
+    const mainWindow = { webContents: { send: jest.fn() } };
+    registerNetworkIpc(mainWindow);
+
+    const collection = {
+      uid: 'collection-uid',
+      pathname: '/tmp/stop-execution-collection',
+      brunoConfig: { scripts: {} },
+      root: {},
+      items: [
+        makeRequest('req-1', 'Validate input', 1, `bru.runner.stopExecution();\nbru.runner.skipRequest();`),
+        makeRequest('req-2', 'Follow-up', 2, `throw new Error('Follow-up pre-request script ran');`)
+      ]
+    };
+
+    await mockHandlers['renderer:run-collection-folder']({}, null, collection, { name: 'Test', variables: [] }, {}, false, 0, undefined, undefined, 'workspace-uid');
+
+    const events = mainWindow.webContents.send.mock.calls
+      .filter(([channel]) => channel === 'main:run-folder-event')
+      .map(([, payload]) => payload);
+
+    expect(events.some((e) => e.type === 'runner-request-skipped' && e.itemUid === 'req-1')).toBe(true);
+    expect(events.some((e) => e.itemUid === 'req-2')).toBe(false);
+    const ended = events.filter((e) => e.type === 'testrun-ended');
+    expect(ended).toHaveLength(1);
+    expect(ended[0]).toMatchObject({ statusText: 'collection run was terminated!' });
   });
 });
