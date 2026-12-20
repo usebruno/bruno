@@ -196,6 +196,25 @@ describe('runSingleRequest: duration and size fields (issue #7352)', () => {
       expect(result.shouldStopRunnerExecution).toBe(true);
     });
 
+    it('should keep and print finished pre-request test results when GraphQL variables fail to parse', async () => {
+      prepareRequest.mockResolvedValue(graphqlRequest('test("pre", () => {});'));
+      const preResults = [{ status: 'pass', description: 'pre-request check' }];
+      ScriptRuntime.mockImplementation(() => ({
+        runRequestScript: jest.fn().mockResolvedValue({ results: preResults })
+      }));
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+
+      try {
+        const result = await runSingleRequest(...baseArgs);
+
+        expect(result.status).toBe('error');
+        expect(result.preRequestTestResults).toEqual(preResults);
+        expect(logSpy.mock.calls.some((args) => String(args[0]).includes('pre-request check'))).toBe(true);
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
+
     it('should not stop the run when the script did not call stopExecution()', async () => {
       prepareRequest.mockResolvedValue(graphqlRequest('// noop'));
       ScriptRuntime.mockImplementation(() => ({

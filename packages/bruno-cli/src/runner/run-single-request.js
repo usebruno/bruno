@@ -174,11 +174,13 @@ const runSingleRequest = async function (
   // Declared outside the try so a stopExecution() from the pre-request script is still honored
   // if preparing the request fails afterwards (e.g. invalid GraphQL variables)
   let shouldStopRunnerExecution = false;
+  // Also declared outside the try so finished pre-request test results are kept (and printed) on that path
+  let request;
+  let preRequestTestResults = [];
+  let preRequestResultsLogged = false;
 
   try {
-    let request;
     let nextRequestName;
-    let preRequestTestResults = [];
     let postResponseTestResults = [];
 
     request = await prepareRequest(item, collection);
@@ -835,6 +837,7 @@ const runSingleRequest = async function (
 
     // Log pre-request test results
     logResults(preRequestTestResults, 'Pre-Request Tests', SCRIPT_TYPES.PRE_REQUEST, request);
+    preRequestResultsLogged = true;
 
     // run post-response vars
     const postResponseVars = get(item, 'request.vars.res');
@@ -1032,6 +1035,9 @@ const runSingleRequest = async function (
     };
   } catch (err) {
     console.log(chalk.red(stripExtension(relativeItemPathname)) + chalk.dim(` (${err.message})`));
+    if (!preRequestResultsLogged) {
+      logResults(preRequestTestResults, 'Pre-Request Tests', SCRIPT_TYPES.PRE_REQUEST, request);
+    }
     return {
       test: {
         filename: relativeItemPathname
@@ -1056,7 +1062,7 @@ const runSingleRequest = async function (
       error: err.message,
       assertionResults: [],
       testResults: [],
-      preRequestTestResults: [],
+      preRequestTestResults,
       postResponseTestResults: [],
       shouldStopRunnerExecution
     };
