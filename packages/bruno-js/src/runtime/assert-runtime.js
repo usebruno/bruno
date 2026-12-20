@@ -465,10 +465,7 @@ class AssertRuntime {
       const rhsExpr = v.value;
       const { operator, value: rhsOperand } = parseAssertionOperator(rhsExpr);
 
-      try {
-        const lhs = evaluateJsExpressionBasedOnRuntime(lhsExpr, context, this.runtime);
-        const rhs = evaluateRhsOperand(rhsOperand, operator, context, this.runtime, onUnresolved);
-
+      const assertValue = (lhs, rhs) => {
         switch (operator) {
           case 'eq':
             expect(lhs).to.equal(rhs);
@@ -558,6 +555,37 @@ class AssertRuntime {
           default:
             expect(lhs).to.equal(rhs);
             break;
+        }
+      };
+
+      try {
+        // Only match body paths. A literal key such as res.body["[*]"] is ordinary JavaScript.
+        const expression = typeof lhsExpr === 'string' ? lhsExpr.trim() : '';
+        const wildcard = /^(res\.body(?:\.[\p{ID_Continue}$]+|\[(?:\d+|"[^"]*"|'[^']*')\])*)\s*\[\*\]/u.exec(expression);
+        if (wildcard && wildcard[0] !== expression) {
+          throw new Error('The [*] wildcard must be at the end of the response body path');
+        }
+        // Let the runtime resolve other valid JS accessors, including escaped quotes in keys.
+        const arrayPath = expression.startsWith('res.body') && expression.endsWith('[*]')
+          ? expression.slice(0, -3).trimEnd()
+          : null;
+        const lhs = evaluateJsExpressionBasedOnRuntime(arrayPath || lhsExpr, context, this.runtime);
+        const rhs = evaluateRhsOperand(rhsOperand, operator, context, this.runtime, onUnresolved);
+
+        if (arrayPath) {
+          if (!Array.isArray(lhs)) {
+            throw new Error(`Expected ${arrayPath} to be an array`);
+          }
+          for (let index = 0; index < lhs.length; index++) {
+            try {
+              assertValue(lhs[index], rhs);
+            } catch {
+              // Chai's message may include the response value or an interpolated secret.
+              throw new Error(`${arrayPath}[${index}] failed ${operator}`);
+            }
+          }
+        } else {
+          assertValue(lhs, rhs);
         }
 
         assertionResults.push({

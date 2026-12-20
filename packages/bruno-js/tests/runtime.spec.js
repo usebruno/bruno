@@ -398,6 +398,71 @@ describe('runtime', () => {
       return assertRuntime.runAssertions(assertions, { ...baseRequest }, response, {}, runtimeVariables, process.env);
     };
 
+    describe.each(['quickjs', 'nodevm'])('array wildcard assertions in %s', (runtime) => {
+      const check = (data, value, name = 'res.body[*]') => {
+        return runAssertions([{ name, value, enabled: true }], makeResponse(data), runtime);
+      };
+
+      it('returns one result when every element passes, including an empty array', () => {
+        for (const data of [[], ['abc'], ['abc', 'def']]) {
+          const results = check(data, 'isString');
+          expect(results).toHaveLength(1);
+          expect(results[0]).toMatchObject({ lhsExpr: 'res.body[*]', operator: 'isString', status: 'pass' });
+        }
+      });
+
+      it('reports the first failing index and keeps evaluating subsequent assertions', () => {
+        const results = runAssertions([
+          { name: 'res.body[*]', value: 'isString', enabled: true },
+          { name: 'res.body', value: 'length 3', enabled: true }
+        ], makeResponse(['abc', 123, null]), runtime);
+
+        expect(results).toHaveLength(2);
+        expect(results[0]).toMatchObject({ status: 'fail', error: expect.stringContaining('res.body[1]') });
+        expect(results[1].status).toBe('pass');
+      });
+
+      it('applies comparisons to elements of a nested array', () => {
+        const data = { scores: [10, 4] };
+        expect(check(data, 'gt 3', 'res.body.scores[*]')[0].status).toBe('pass');
+        expect(check(data, 'gt 5', 'res.body.scores[*]')[0].status).toBe('fail');
+      });
+
+      it('rejects non-arrays even when the value matches the operator', () => {
+        expect(check('abc', 'isString')[0].status).toBe('fail');
+        expect(check({}, 'isDefined', 'res.body.missing[*]')[0].status).toBe('fail');
+      });
+
+      it('checks non-empty strings at an indexed path', () => {
+        const results = check([['abc', '']], 'isNotEmpty', 'res.body[0][*]');
+        expect(results[0]).toMatchObject({ status: 'fail', error: expect.stringContaining('res.body[0][1]') });
+      });
+
+      it('fails explicitly for a non-terminal wildcard', () => {
+        const results = check([{ id: 1 }], 'isDefined', 'res.body[*].id');
+        expect(results[0]).toMatchObject({ status: 'fail', error: expect.stringContaining('end of the response body path') });
+      });
+
+      it('checks quoted and Unicode property names in both runtimes', () => {
+        const data = { 'foo-bar': [''], 'é': [null], 'a"b': [''] };
+        expect(check(data, 'isNotEmpty', 'res.body["foo-bar"][*]')[0].error).toContain('res.body["foo-bar"][0]');
+        expect(check(data, 'isNotEmpty', 'res.body.é [*]')[0].error).toContain('res.body.é[0]');
+        expect(check(data, 'isNotEmpty', 'res.body["a\\"b"][*]')[0].status).toBe('fail');
+      });
+
+      it('keeps response and interpolated values out of failure messages', () => {
+        const results = runAssertions(
+          [{ name: 'res.body[*]', value: 'eq {{token}}', enabled: true }],
+          makeResponse(['actual-value']), runtime, { token: 'expected-value' }
+        );
+        expect(results[0].error).toBe('res.body[0] failed eq');
+      });
+
+      it('leaves literal keys containing wildcard text alone', () => {
+        expect(check({ '[*]': 'abc' }, 'isString', 'res.body["[*]"]')[0].status).toBe('pass');
+      });
+    });
+
     // Ensures each QuickJS evaluation gets a fresh context
     describe('quickjs context isolation across iterations', () => {
       const ITERATION_COUNT = 350;

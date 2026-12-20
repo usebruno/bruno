@@ -2,6 +2,21 @@
 
 Provides the script, test, vars and assert runtimes.
 
+## Assert every array element
+
+Use a final `[*]` on a response body path to apply an assertion to every element. For example, to check that each tag is a non-empty string:
+
+```bru
+assert {
+  res.body.tags[*]: isString
+  res.body.tags[*]: isNotEmpty
+}
+```
+
+Each assertion produces one result and reports the first failing index. An empty array passes. Add `res.body.tags: isNotEmpty` if you require at least one tag. A missing or non-array target fails.
+
+The wildcard works on `res.body` and paths with dot properties, quoted keys or numeric indices, such as `res.body.groups[0].tags[*]`. Only a single trailing wildcard is supported.
+
 ### Publish to Npm Registry
 ```bash
 npm publish --access=public
