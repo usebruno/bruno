@@ -276,23 +276,27 @@ const buttonToMenuItemMap: Record<string, string> = {
 
 // Click a response action - handles both visible buttons and menu items
 export const clickResponseAction = async (page: Page, actionTestId: string) => {
-  const actionButton = page.getByTestId(actionTestId).first();
-  if (await actionButton.isVisible()) {
-    await actionButton.click();
-  } else {
-    // Open the menu dropdown (wait for response pane to fully render)
-    const menu = page.getByTestId('response-actions-menu');
-    await menu.waitFor({ state: 'visible', timeout: 15000 });
-    await menu.click();
-
-    // Click the corresponding menu item
-    const menuItemId = buttonToMenuItemMap[actionTestId];
-    if (menuItemId) {
-      await page.getByTestId(`response-actions-menu-${menuItemId}`).click();
-    } else {
-      throw new Error(`Unknown action testId: ${actionTestId}. Add mapping to buttonToMenuItemMap.`);
-    }
+  const toolbarButton = page
+    .locator('.response-pane-actions-wrapper .actions-buttons')
+    .getByTestId(actionTestId);
+  if (await toolbarButton.isVisible()) {
+    await toolbarButton.click();
+    return;
   }
+
+  // Open the menu dropdown (wait for response pane to fully render)
+  const menu = page.getByTestId('response-actions-menu');
+  await menu.waitFor({ state: 'visible', timeout: 15000 });
+  await menu.click();
+
+  const menuItemId = buttonToMenuItemMap[actionTestId];
+  if (!menuItemId) {
+    throw new Error(`Unknown action testId: ${actionTestId}. Add mapping to buttonToMenuItemMap.`);
+  }
+
+  const menuItem = page.getByTestId(`response-actions-menu-${menuItemId}`);
+  await menuItem.waitFor({ state: 'visible', timeout: 15000 });
+  await menuItem.click();
 };
 
 /**

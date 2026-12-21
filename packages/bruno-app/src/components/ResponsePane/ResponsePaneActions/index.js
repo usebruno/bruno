@@ -71,10 +71,7 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
       shortcut: getKeybindingDisplayText('exportRequestSnapshot'),
       leftSection: IconCamera,
       get disabled() {
-        const hasResponse = !!item?.response && !item?.response?.stream?.running;
-        const canUseSnapshot = hasResponse && typeof window !== 'undefined'
-          && typeof window.ipcRenderer?.invoke === 'function';
-        return !canUseSnapshot;
+        return snapshotButtonRef.current?.isDisabled ?? true;
       },
       onClick: () => snapshotButtonRef.current?.click()
     },
@@ -124,10 +121,7 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
       shortcut: getKeybindingDisplayText('exportRequestSnapshot'),
       leftSection: IconCamera,
       get disabled() {
-        const hasResponse = !!item?.response && !item?.response?.stream?.running;
-        const canUseSnapshot = hasResponse && typeof window !== 'undefined'
-          && typeof window.ipcRenderer?.invoke === 'function';
-        return !canUseSnapshot;
+        return snapshotButtonRef.current?.isDisabled ?? true;
       },
       onClick: () => snapshotButtonRef.current?.click()
     },

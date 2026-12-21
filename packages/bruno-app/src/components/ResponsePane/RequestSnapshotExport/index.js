@@ -38,7 +38,8 @@ const RequestSnapshotExport = forwardRef(({ item }, ref) => {
   const isDisabled = !canUseSnapshot || exporting;
 
   const openOverlay = useCallback(() => {
-    if (isDisabled) {
+    const hasResp = !!item?.response && !item.response?.stream?.running;
+    if (!hasResp || exporting || !isElectron()) {
       return;
     }
     const bounds = getViewportBounds();
@@ -47,15 +48,19 @@ const RequestSnapshotExport = forwardRef(({ item }, ref) => {
     const initialRect = stored ? clampRect(stored, bounds) : defaultRect;
     setOverlayRects({ initialRect, defaultRect });
     setOverlayOpen(true);
-  }, [isDisabled]);
+  }, [exporting, item]);
+
+  const handleClick = useCallback(() => {
+    openOverlay();
+  }, [openOverlay]);
 
   useImperativeHandle(ref, () => ({
-    click: openOverlay,
+    click: () => elementRef.current?.click(),
     get isDisabled() {
       const hasResp = !!item?.response && !item.response?.stream?.running;
       return !hasResp || exporting || !isElectron();
     }
-  }), [exporting, item, openOverlay]);
+  }), [exporting, item]);
 
   const runExport = useCallback(async (rect) => {
     if (!hasResponse || exporting || !isElectron()) {
@@ -133,7 +138,7 @@ const RequestSnapshotExport = forwardRef(({ item }, ref) => {
     <>
       <div
         ref={elementRef}
-        onClick={() => openOverlay()}
+        onClick={handleClick}
         title={shortcutText ? `Export request snapshot (${shortcutText})` : 'Export request snapshot'}
         aria-disabled={isDisabled}
         className={classnames({
