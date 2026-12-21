@@ -8,7 +8,7 @@ import {
   buildOpenCollectionModalLocators,
   clickOutsideOpenCollectionModal,
   closeOpenCollectionModal,
-  pressOpenCollectionShortcut,
+  pressOpenOrImportShortcut,
   showOpenCollectionModal
 } from '../../../pages/open-collection-modal/shell';
 
@@ -129,17 +129,19 @@ test.describe('Open collection modal reopens on the last page', () => {
     });
   });
 
-  test('reopens on Import after the import shortcut opened it', async ({ pageWithUserData: page }) => {
+  test('reopens on the page the open or import shortcut showed', async ({ pageWithUserData: page }) => {
     const { sidebar } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
-    await test.step('Leave the modal on Recents', async () => {
-      await showOpenCollectionModal(page, 'recents');
+    await test.step('Leave the modal on Import', async () => {
+      await showOpenCollectionModal(page, 'import');
       await closeOpenCollectionModal(page);
     });
 
-    await test.step('Open Import with the import shortcut and close the modal', async () => {
-      await pressOpenCollectionShortcut(page, 'import');
+    await pressOpenOrImportShortcut(page);
+
+    await test.step('Verify the shortcut opened Import and close the modal', async () => {
+      await expect(openCollectionModal.pageView('import')).toBeVisible();
       await closeOpenCollectionModal(page);
     });
 
