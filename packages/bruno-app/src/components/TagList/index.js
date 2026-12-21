@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import kebabCase from 'lodash/kebabCase';
-import { IconX, IconTag, IconFolder, IconChevronRight, IconChevronDown } from '@tabler/icons';
+import { IconX, IconTag, IconChevronRight, IconChevronDown } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
 import SingleLineEditor from 'components/SingleLineEditor/index';
 import ToolHint from 'components/ToolHint/index';
@@ -105,7 +105,7 @@ const TagList = ({ tagsHintList = [], handleAddTag, tags, handleRemoveTag, onSav
               <IconChevronRight size={14} strokeWidth={2} aria-hidden="true" />
             )}
             <span>
-              {inheritedTags.length} Inherited from parent
+              Inherited tags ({inheritedTags.length})
             </span>
           </button>
           {showInheritedTags && (
@@ -118,7 +118,7 @@ const TagList = ({ tagsHintList = [], handleAddTag, tags, handleRemoveTag, onSav
                     className="tag-item inherited"
                     dataTestId="inherited-tag"
                   >
-                    <IconFolder size={12} className="tag-icon" aria-hidden="true" />
+                    <IconTag size={12} className="tag-icon" aria-hidden="true" />
                     <span className="tag-text">{tag}</span>
                   </ToolHint>
                 </li>
