@@ -3713,13 +3713,34 @@ export const loadLargeRequest
       });
     };
 
+const pendingMounts = new Map();
+
+const waitForCollectionMounted = (collectionUid) => {
+  const { ipcRenderer } = window;
+  let unsubscribe = () => {};
+  const mounted = new Promise((resolve, reject) => {
+    unsubscribe = ipcRenderer.on('main:collection-mounted', (payload) => {
+      if (payload?.collectionUid !== collectionUid) return;
+      unsubscribe();
+      if (payload.error) {
+        reject(new Error(payload.error));
+        return;
+      }
+      resolve();
+    });
+  });
+  return { mounted, unsubscribe };
+};
+
 export const mountCollection
   = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null, prioritizedPathname = null }) =>
     (dispatch, getState) => {
       dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounting' }));
       const fileCacheEnabled = getState().app?.preferences?.cache?.file?.enabled;
       const channel = fileCacheEnabled ? 'renderer:mount-collection-v2' : 'renderer:mount-collection';
-      return new Promise(async (resolve, reject) => {
+      const { mounted, unsubscribe } = waitForCollectionMounted(collectionUid);
+      mounted.catch(() => {});
+      const mount = new Promise(async (resolve, reject) => {
         callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname })
           .then(async (transientDirPath) => {
             dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounted' }));
@@ -3747,6 +3768,15 @@ export const mountCollection
             reject(err);
           });
       });
+      pendingMounts.set(collectionUid, { mount, mounted });
+      const clearPendingMount = () => {
+        if (pendingMounts.get(collectionUid)?.mount === mount) pendingMounts.delete(collectionUid);
+      };
+      mount.then(clearPendingMount, () => {
+        unsubscribe();
+        clearPendingMount();
+      });
+      return mount;
     };
 
 let latestMountActionId = 0;
@@ -3755,46 +3785,30 @@ export const dropPendingMountAction = () => {
   latestMountActionId += 1;
 };
 
-const waitForCollectionMounted = (collectionUid) => {
-  const { ipcRenderer } = window;
-  let unsubscribe = () => {};
-  const mounted = new Promise((resolve, reject) => {
-    unsubscribe = ipcRenderer.on('main:collection-mounted', (payload) => {
-      if (payload?.collectionUid !== collectionUid) return;
-      unsubscribe();
-      if (payload.error) {
-        reject(new Error(payload.error));
-        return;
-      }
-      resolve();
-    });
-  });
-  return { mounted, unsubscribe };
-};
-
 export const runWithMountedCollections = (collectionUids, action, mountOptions = {}) => (dispatch, getState) => {
   const actionId = ++latestMountActionId;
   const getCollection = (collectionUid) => findCollectionByUid(getState().collections.collections, collectionUid);
-  const isCollectionReady = (collection) => collection?.mountStatus === 'mounted' && !collection.isLoading;
+  const isCollectionLoaded = (collection) => collection?.mountStatus === 'mounted' && !collection.isLoading;
+  const isCollectionReady = (collection) => isCollectionLoaded(collection) && !pendingMounts.has(collection.uid);
 
   const mountAndWait = (collectionUid) => {
     const collection = getCollection(collectionUid);
     if (!collection) return Promise.reject(new Error('Collection not found'));
     if (isCollectionReady(collection)) return Promise.resolve();
+    if (isCollectionLoaded(collection)) return pendingMounts.get(collectionUid).mount;
 
-    const { mounted, unsubscribe } = waitForCollectionMounted(collectionUid);
-    if (collection.mountStatus !== 'unmounted') return mounted;
+    if (collection.mountStatus === 'unmounted') {
+      dispatch(mountCollection({
+        collectionUid,
+        collectionPathname: collection.pathname,
+        brunoConfig: collection.brunoConfig,
+        ...mountOptions
+      }));
+    }
 
-    const mounting = dispatch(mountCollection({
-      collectionUid,
-      collectionPathname: collection.pathname,
-      brunoConfig: collection.brunoConfig,
-      ...mountOptions
-    })).catch((error) => {
-      unsubscribe();
-      throw error;
-    });
-    return Promise.all([mounted, mounting]);
+    const pendingMount = pendingMounts.get(collectionUid);
+    if (pendingMount) return Promise.all([pendingMount.mounted, pendingMount.mount]);
+    return waitForCollectionMounted(collectionUid).mounted;
   };
 
   const collections = collectionUids.map(getCollection);
