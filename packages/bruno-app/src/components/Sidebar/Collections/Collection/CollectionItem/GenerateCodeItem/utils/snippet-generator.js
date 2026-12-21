@@ -101,8 +101,25 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const isLibcurl = language.target === 'c' && language.client === 'libcurl';
 
     // Generate snippet using HTTPSnippet
-    const snippet = new HTTPSnippet({ ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) });
-    let result = snippet.convert(language.target, language.client);
+    const isCurlFileBody = isCurl && request.body?.mode === 'file';
+    const files = isCurlFileBody ? request.body.file : undefined;
+    const filePath = Array.isArray(files) && files.some((file) => file?.selected)
+      ? har.postData?.params?.[0]?.fileName
+      : undefined;
+    let headers = mergeCookieHeaders(har.headers, isCurl || isLibcurl);
+    let postData = isCurlFileBody ? undefined : har.postData;
+    if (filePath) {
+      headers = headers.filter(({ name }) => name.toLowerCase() !== 'content-type');
+      headers.push({ name: 'Content-Type', value: har.postData.mimeType });
+      // Keep the selected wire Content-Type in the header, but make HTTPSnippet
+      // render the file reference as a raw argument regardless of the file's MIME type.
+      postData = {
+        mimeType: 'application/octet-stream',
+        text: `@${filePath === '-' ? './-' : filePath}`
+      };
+    }
+    const snippet = new HTTPSnippet({ ...har, headers, postData });
+    let result = snippet.convert(language.target, language.client, filePath ? { binary: true } : undefined);
 
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {

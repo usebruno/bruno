@@ -47,7 +47,57 @@ jest.mock('utils/collections/index', () => {
   };
 });
 
+import { parse as parseShell } from 'shell-quote';
 import { generateSnippet } from './snippet-generator';
+
+describe('Shell cURL snippets for file bodies', () => {
+  it.each([
+    ['uses the selected file path and content type', true],
+    ['omits the body when no file is selected', false]
+  ])('%s', async (_description, selected) => {
+    const filePath = 'files/order\'s detail.json';
+    const item = {
+      uid: 'file-upload',
+      request: {
+        method: 'PUT',
+        url: 'https://example.com/orders/import',
+        headers: [{ name: 'content-type', value: 'text/plain', enabled: true }],
+        body: {
+          mode: 'file',
+          file: [
+            { filePath: 'other.txt', contentType: 'text/plain', selected: false },
+            { filePath, contentType: 'application/json', selected }
+          ]
+        },
+        auth: { mode: 'none' }
+      }
+    };
+
+    const snippetModule = require('httpsnippet');
+    const originalHTTPSnippet = snippetModule.HTTPSnippet;
+    snippetModule.HTTPSnippet = jest.requireActual('httpsnippet').HTTPSnippet;
+    try {
+      const result = await generateSnippet({
+        language: { target: 'shell', client: 'curl' },
+        item,
+        collection: { root: { request: { headers: [], auth: { mode: 'none' } } } }
+      });
+      const args = parseShell(result.replace(/\\\r?\n/g, ' '));
+      expect(args).not.toContain('--data');
+      if (selected) {
+        const dataIndex = args.indexOf('--data-binary');
+        expect(dataIndex).toBeGreaterThan(0);
+        expect(args[dataIndex + 1]).toBe(`@${filePath}`);
+        expect(args).toContain('Content-Type: application/json');
+        expect(args).not.toContain('content-type: text/plain');
+      } else {
+        expect(args).not.toContain('--data-binary');
+      }
+    } finally {
+      snippetModule.HTTPSnippet = originalHTTPSnippet;
+    }
+  });
+});
 
 describe('Snippet Generator - Simple Tests', () => {
   // Simple test request - easy to understand
