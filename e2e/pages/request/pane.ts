@@ -4,6 +4,7 @@ import {
   Page,
   Locator
 } from '../../playwright';
+import { waitForToastsToClear } from '../app-shell/toast';
 import { selectPaneTab } from '../shared-ui/pane-tabs';
 import { buildQueryParamsLocators } from './params';
 import { buildRequestSendLocators } from './send';
@@ -170,6 +171,7 @@ export const setRequestUrlAndSave = async (page: Page, url: string) => {
   await test.step(`Set request URL: ${url}`, async () => {
     const { request } = buildLocators(page);
     const saveShortcut = process.platform === 'darwin' ? 'Meta+s' : 'Control+s';
+    await waitForToastsToClear(page);
     await request.urlInput().click();
     await page.keyboard.type(url);
     await page.keyboard.press(saveShortcut);
