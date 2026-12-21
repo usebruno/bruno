@@ -61,8 +61,12 @@ export {
   resolveHttpVersion,
   getCollectionHttpVersion,
   resolveRequestHttpVersion,
+  resolveHttpVersionSource,
+  getHttpVersionError,
   isRetryableHttp2Error,
   isReplayableBody,
-  addHttp2RetryInterceptor
+  addHttp2RetryInterceptor,
+  HTTP2_UNSUPPORTED_ERROR_CODES,
+  isHttp2UnsupportedError
 } from './utils/http2';
 export type { CreateHttp2TransportParams, HttpVersionMode, ConnectTlsResult, PooledSession, HttpVersionDecision } from './utils/http2';
