@@ -13,6 +13,7 @@ import { sortWorkspaces, toggleWorkspacePin } from 'utils/workspaces';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { getWorkspaceTab } from 'utils/tabs';
 
+import Bruno from 'components/Bruno';
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
 import IconSidebarToggle from 'components/Icons/IconSidebarToggle';
@@ -24,6 +25,7 @@ import AppMenu from './AppMenu';
 import StyledWrapper from './StyledWrapper';
 import ResponseLayoutToggle from 'components/ResponsePane/ResponseLayoutToggle';
 import { isMacOS, isWindowsOS, isLinuxOS } from 'utils/common/platform';
+import { isChristmasSeason } from 'utils/common/christmas';
 import classNames from 'classnames';
 
 const getOsClass = () => {
@@ -42,6 +44,8 @@ export const getWorkspaceDisplayName = (name) => {
 const AppTitleBar = () => {
   const dispatch = useDispatch();
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const isChristmas = isChristmasSeason();
+  const [showSantaHat, setShowSantaHat] = useState(isChristmas);
   const [isMaximized, setIsMaximized] = useState(false);
   const osClass = getOsClass();
   const isWindows = osClass === 'os-windows';
@@ -283,7 +287,14 @@ const AppTitleBar = () => {
 
         {/* Center section: app name */}
         <div className="titlebar-center">
-          <span className="bruno-text">Poodle</span>
+          {isChristmas ? (
+            <span className="bruno-logo" onDoubleClick={() => setShowSantaHat((prev) => !prev)}>
+              <Bruno width={18} santaHat={showSantaHat} />
+            </span>
+          ) : (
+            <Bruno width={18} />
+          )}
+          <span className="bruno-text">Bruno</span>
         </div>
 
         {/* Right section: Action buttons */}

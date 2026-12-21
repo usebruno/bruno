@@ -2622,6 +2622,8 @@ export const getWorkspaceCollections = ({ collections = [], workspaces = [], act
 
 const hasAnyExampleChanges = (item) => Boolean(item.draft) && !isEqual(item.examples || [], item.draft.examples || []);
 
+export const hasUnsavedRequestChanges = (item) => hasRequestChanges(item) || hasAnyExampleChanges(item);
+
 // Keyed on immutable store items: an edit gives the item a new identity, so an entry can
 // never go stale as long as the predicates below stay pure functions of the item.
 const unsavedItemChangesCache = new WeakMap();
@@ -2632,7 +2634,7 @@ const hasUnsavedItemChanges = (item) => {
   }
 
   if (!unsavedItemChangesCache.has(item)) {
-    unsavedItemChangesCache.set(item, hasRequestChanges(item) || hasAnyExampleChanges(item));
+    unsavedItemChangesCache.set(item, hasUnsavedRequestChanges(item));
   }
 
   return unsavedItemChangesCache.get(item);
@@ -2640,8 +2642,11 @@ const hasUnsavedItemChanges = (item) => {
 
 const hasUnsavedFolderSettings = (item) => item.type === 'folder' && Boolean(item.draft);
 
-const hasUnsavedFileContent = (collection, item) =>
-  Boolean(collection.fileMode) && !item.isTransient && typeof item.draft?.raw === 'string';
+export const hasUnsavedFileContent = (collection, item) =>
+  Boolean(collection.fileMode)
+  && !item.isTransient
+  && typeof item.draft?.raw === 'string'
+  && item.draft.raw !== item.raw;
 
 const getEnvironmentDraft = (collection) => {
   const { environmentUid, variables } = collection.environmentsDraft || {};

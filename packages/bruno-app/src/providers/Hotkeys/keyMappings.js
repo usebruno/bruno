@@ -57,7 +57,7 @@ export const KEY_BINDING_SECTIONS = [
   {
     heading: 'Collections & Environment',
     bindings: {
-      importCollection: { mac: 'command+bind+o', windows: 'ctrl+bind+o', name: 'Import Collection' }, // D
+      importCollection: { mac: 'command+bind+o', windows: 'ctrl+bind+o', name: 'Open or Import Collection' }, // D
       openCollection: { mac: 'command+bind+shift+bind+o', windows: 'ctrl+bind+shift+bind+o', name: 'Open Collection Folder' },
       editEnvironment: { mac: 'command+bind+e', windows: 'ctrl+bind+e', name: 'Edit Environment' }, // D
       switchEnvironment: { mac: 'command+bind+shift+bind+e', windows: 'ctrl+bind+shift+bind+e', name: 'Switch Environment' }, // D

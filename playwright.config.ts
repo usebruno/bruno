@@ -19,6 +19,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: undefined,
   reporter,
+  globalSetup: './e2e/playwright/setup.ts',
 
   use: {
     trace: process.env.CI ? 'on-first-retry' : 'on'
