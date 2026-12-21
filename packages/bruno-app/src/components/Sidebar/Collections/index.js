@@ -12,7 +12,8 @@ import { flattenSidebarTree } from 'utils/collections/flattenSidebarTree';
 import { CollectionItemDragPreview } from './Collection/CollectionItem/CollectionItemDragPreview';
 import useBulkActionsMenu from 'hooks/useBulkActionsMenu';
 import useCollectionsSearch from 'hooks/useCollectionsSearch';
-import { SIDEBAR_ROW_HEIGHT } from 'utils/common/constants';
+import { SIDEBAR_ROW_HEIGHT, SIDEBAR_MOUNTING_TOOLTIP_ID } from 'utils/common/constants';
+import ToolHint from 'components/ToolHint';
 import useSidebarAutoReveal from 'hooks/useSidebarAutoReveal';
 import BulkActionsMenu from 'components/Sidebar/Collections/BulkActionsMenu';
 import { selectCollections, selectCollectionSortOrder, selectSelectedSidebarUids } from 'src/selectors/collections';
@@ -93,7 +94,7 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     () => sidebarEntries.map((entry) => {
       // A collection turns 'mounted' before the watcher has delivered its items, so keep showing
       // the search index's items until loading finishes; switching early empties the list.
-      const isReady = entry.collection?.mountStatus === 'mounted' && !entry.collection.isLoading;
+      const isReady = entry.collection?.mountStatus === 'mounted' && entry.collection.isLoading === false;
       if (entry.kind !== 'loaded' || isReady) return entry;
       const items = itemsByRoot.get(entry.collection.pathname);
       if (items === undefined) return entry;
@@ -241,6 +242,7 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
         />
       </div>
       <CollectionItemDragPreview />
+      <ToolHint tooltipId={SIDEBAR_MOUNTING_TOOLTIP_ID} place="bottom" positionStrategy="fixed" />
       <BulkActionsMenu
         menuProps={menuProps}
         searchResultCollections={searchResultCollections}

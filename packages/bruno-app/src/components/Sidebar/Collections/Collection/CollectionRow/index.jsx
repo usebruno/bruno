@@ -26,7 +26,7 @@ import {
 } from '@tabler/icons';
 import OpenAPISyncIcon from 'components/Icons/OpenAPISync';
 import { toggleCollection, collapseFullCollection, clearSidebarSelection } from 'providers/ReduxStore/slices/collections';
-import { mountCollection, moveCollectionAndPersist, handleMultipleCollectionItemsDrop, pasteItem, showInFolder, saveCollectionSecurityConfig, runWithMountedCollections, dropItemsWithMountedCollections } from 'providers/ReduxStore/slices/collections/actions';
+import { mountCollection, moveCollectionAndPersist, handleMultipleCollectionItemsDrop, pasteItem, showInFolder, saveCollectionSecurityConfig, runWithMountedCollections, dropItemsWithMountedCollections, dropPendingMountAction } from 'providers/ReduxStore/slices/collections/actions';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { addTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
 import { setFocusedSidebarPath } from 'providers/ReduxStore/slices/app';
@@ -40,7 +40,8 @@ import { isPathExternalToBasePath } from 'utils/common/path';
 import { doesCollectionHaveItemsMatchingSearchText } from 'utils/collections/search';
 import { getSortedDraggedItems } from 'utils/collections';
 import { isTabForItemActive } from 'src/selectors/tab';
-import { makeSelectInvalidItemCountForCollection } from 'src/selectors/collections';
+import { makeSelectInvalidItemCountForCollection, selectMountingTooltip } from 'src/selectors/collections';
+import { SIDEBAR_MOUNTING_TOOLTIP_ID } from 'utils/common/constants';
 
 import RenameCollection from '../RenameCollection';
 import StyledWrapper from './StyledWrapper';
@@ -79,6 +80,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
   const isLoading = collection.isLoading || collection.mountStatus === 'mounting';
   const selectInvalidItemCount = useMemo(makeSelectInvalidItemCountForCollection, []);
   const invalidItemCount = useSelector((state) => selectInvalidItemCount(state, collection.uid));
+  const mountingTooltip = useSelector((state) => selectMountingTooltip(state, collection.uid));
   const collectionRef = useRef(null);
 
   const selectIsCollectionFocused = useMemo(() => isTabForItemActive({ itemUid: collection.uid }), [collection.uid]);
@@ -205,6 +207,8 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
     event.preventDefault();
     event.stopPropagation();
 
+    if (mountingTooltip) return;
+
     if (isMultiSelected) {
       openBulkMenu(event);
       return;
@@ -218,6 +222,10 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
   };
 
   const handleCollapseFullCollection = () => {
+    if (hasSearchText) {
+      if (!isSearchCollapsed) toggleSearchCollection(collection.uid);
+      return;
+    }
     dispatch(collapseFullCollection({ collectionUid: collection.uid }));
   };
 
@@ -570,12 +578,19 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
   ];
 
   const menuItemIdsWithoutMount = ['collapse', 'show-in-folder'];
-  const menuItems = hasSearchText
-    ? allMenuItems.map((menuItem) => {
-        if (!menuItem.onClick || menuItemIdsWithoutMount.includes(menuItem.id)) return menuItem;
-        return { ...menuItem, onClick: () => dispatch(runWithMountedCollections([collection.uid], () => menuItem.onClick())) };
-      })
-    : allMenuItems;
+  const menuItems = allMenuItems.map((menuItem) => {
+    if (!menuItem.onClick) return menuItem;
+    if (!hasSearchText || menuItemIdsWithoutMount.includes(menuItem.id)) {
+      return {
+        ...menuItem,
+        onClick: () => {
+          dropPendingMountAction();
+          menuItem.onClick();
+        }
+      };
+    }
+    return { ...menuItem, onClick: () => dispatch(runWithMountedCollections([collection.uid], () => menuItem.onClick())) };
+  });
 
   if (searchText && searchText.length) {
     if (!doesCollectionHaveItemsMatchingSearchText(collection, searchText)) {
@@ -653,10 +668,15 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
                 items={menuItems}
                 placement="bottom-start"
                 appendTo={dropdownContainerRef?.current || document.body}
-                popperOptions={{ strategy: 'fixed' }}
+                popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
                 data-testid="collection-actions"
+                disabled={Boolean(mountingTooltip)}
               >
-                <ActionIcon className="collection-actions">
+                <ActionIcon
+                  className="collection-actions"
+                  data-tooltip-id={mountingTooltip ? SIDEBAR_MOUNTING_TOOLTIP_ID : undefined}
+                  data-tooltip-content={mountingTooltip || undefined}
+                >
                   <IconDots size={18} />
                 </ActionIcon>
               </MenuDropdown>

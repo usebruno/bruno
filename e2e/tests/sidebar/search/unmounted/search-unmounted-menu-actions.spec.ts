@@ -3,9 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { buildSidebarLocators, cloneItem, createRequestViaModal, renameItemTo } from '../../../../pages';
 import { initBruCollection, writeBruFolder, writeBruRequest } from '../../../../utils/data/bru-collection';
-import { CACHE_MODES, launchWithUnmountedCollections } from '../helpers';
-
-const countRequestFiles = (dir: string) => fs.readdirSync(dir).filter((file) => file.endsWith('.bru')).length;
+import { CACHE_MODES, countRequestFiles, launchWithUnmountedCollections } from '../helpers';
 
 for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
   test(`[${cacheMode.label}] runs 3-dot menu actions on search results of unmounted collections`, async ({ launchElectronApp, createTmpDir }) => {
@@ -42,11 +40,13 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
       await test.step('Collection menu "New Request" mounts the collection, then creates the request', async () => {
         await createRequestViaModal(page, 'CollectionA', 'hit-created');
         await expect.poll(() => fs.existsSync(path.join(collectionA, 'hit-created.bru')), { timeout: 20_000 }).toBe(true);
+        await expect(sidebar.itemRow('hit-created')).toBeVisible();
       });
 
       await test.step('Request menu "Clone" mounts the collection, then clones the request', async () => {
         await cloneItem(page, 'hit-b');
         await expect.poll(() => countRequestFiles(collectionB), { timeout: 20_000 }).toBe(2);
+        await expect(sidebar.itemRow('hit-b copy')).toBeVisible();
       });
 
       await test.step('Folder menu "Rename" mounts the collection, then renames the folder', async () => {

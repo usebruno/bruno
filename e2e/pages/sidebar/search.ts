@@ -1,4 +1,4 @@
-import { Locator, Page, test } from '../../playwright';
+import { Locator, Page, expect, test } from '../../playwright';
 import { buildSidebarLocators } from './collection-tree';
 
 /** Locators for the sidebar search results and the search index size in Preferences > Cache. */
@@ -8,9 +8,22 @@ export const buildSearchLocators = (page: Page) => ({
   itemNames: () => page.getByTestId('sidebar-collection-item-row').locator('.item-name'),
   // item rows that are requests: folders carry a chevron
   requestRows: () => page.getByTestId('sidebar-collection-item-row').filter({ hasNot: page.getByTestId('folder-chevron') }),
+  tooltip: (text: string) => page.locator('.react-tooltip').filter({ hasText: text }),
   searchIndexSize: () => page.getByTestId('cache-item-search-index').getByTestId('search-index-size'),
   clearSearchCacheButton: () => page.getByTestId('cache-item-search-index').getByRole('button', { name: 'Clear search cache' })
 });
+
+export const hoverUntilTooltip = async (page: Page, row: Locator, trigger: Locator, text: string) => {
+  await test.step(`Hover until the tooltip "${text}" shows`, async () => {
+    const tooltip = buildSearchLocators(page).tooltip(text);
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await row.hover();
+      await trigger.hover();
+      await expect(tooltip).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+  });
+};
 
 /**
  * Fires the mount IPC for each collection without waiting for it, so a spec can search while the

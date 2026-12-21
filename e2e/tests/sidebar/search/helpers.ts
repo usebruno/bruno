@@ -62,6 +62,18 @@ export const parseMatchCount = (text: string | null) => {
   return digits ? Number(digits[0]) : 0;
 };
 
+export const mountingTooltip = (collectionName: string) => `"${collectionName}" is loading. Actions will be available once it's ready.`;
+
+export const countRequestFiles = (dir: string) => fs.readdirSync(dir).filter((file) => file.endsWith('.bru')).length;
+
+export const buildCollections = (root: string, names: string[], writeItems: (dir: string, name: string) => void) =>
+  Object.fromEntries(names.map((name) => {
+    const dir = path.join(root, name);
+    initBruCollection(dir, name);
+    writeItems(dir, name);
+    return [name, dir];
+  }));
+
 export const writeYmlRequest = (dir: string, name: string, options: { seq: number; url?: string }) => {
   const { seq, url = 'https://echo.usebruno.com' } = options;
   fs.writeFileSync(

@@ -83,6 +83,7 @@ class MountManager {
       existing.brunoConfig = brunoConfig || existing.brunoConfig;
       existing.state = this.#getIndex().entries(existing.collectionPath, { denylist: existing.brunoConfig?.ignore });
       await this.#emitTree(collectionUid, existing);
+      emit.loading(false);
       emit.mounted();
       return existing.tempDirectoryPath;
     }

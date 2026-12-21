@@ -16,6 +16,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
     writeBruRequest(otherFolder, 'unrelated', { seq: 1, url: 'https://api.example/r2' });
     writeBruRequest(collection, 'lookup', { seq: 1, url: 'https://payments.example/lookup' });
     writeBruRequest(collection, 'health', { seq: 2, url: 'https://api.example/health' });
+    writeBruRequest(collection, 'payments-both', { seq: 3, url: 'https://payments.example/both' });
 
     const { app, page } = await launchWithUnmountedCollections({ launchElectronApp, createTmpDir }, 'search-requests-only', cacheMode, [collection]);
     const sidebar = buildSidebarLocators(page);
@@ -23,7 +24,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
     try {
       await sidebar.searchToggle().click();
 
-      await test.step('Lists and counts only requests whose name or url matches', async () => {
+      await test.step('Lists and counts only requests whose name or url matches, counting a name and url match once', async () => {
         await sidebar.searchInput().fill('payments');
         await expect(sidebar.itemRow('payments-refund')).toBeVisible({ timeout: 30_000 });
         await expect(sidebar.itemRow('lookup')).toBeVisible();
@@ -31,7 +32,8 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.itemRow('other-folder')).toHaveCount(0);
         await expect(sidebar.itemRow('unrelated')).toHaveCount(0);
         await expect(sidebar.itemRow('health')).toHaveCount(0);
-        await expect.poll(async () => parseMatchCount(await sidebar.searchMatchCount().textContent())).toBe(2);
+        await expect(sidebar.itemRow('payments-both')).toHaveCount(1);
+        await expect.poll(async () => parseMatchCount(await sidebar.searchMatchCount().textContent())).toBe(3);
       });
 
       await test.step('Highlights the match in request names but not in folder or collection names', async () => {

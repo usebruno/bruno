@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons';
 import { useSelector, useDispatch, useStore } from 'react-redux';
 import { addTab, focusTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
-import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName, runWithMountedCollections, dropItemsWithMountedCollections } from 'providers/ReduxStore/slices/collections/actions';
+import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName, runWithMountedCollections, dropItemsWithMountedCollections, dropPendingMountAction } from 'providers/ReduxStore/slices/collections/actions';
 import { sanitizeName } from 'utils/common/regex';
 import { formatIpcError } from 'utils/common/error';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
@@ -56,7 +56,8 @@ import {
   getTabUidForItem as getTabUidForItemSelector,
   isTabForItemActive as isTabForItemActiveSelector
 } from 'src/selectors/tab';
-import { makeSelectInvalidItemCountForFolder, selectCollectionByUid } from 'src/selectors/collections';
+import { makeSelectInvalidItemCountForFolder, selectCollectionByUid, selectMountingTooltip } from 'src/selectors/collections';
+import { SIDEBAR_MOUNTING_TOOLTIP_ID } from 'utils/common/constants';
 import {
   canCollectionItemBeDropped,
   determineCollectionItemDrop,
@@ -106,6 +107,7 @@ const CollectionItemRow = ({
   const store = useStore();
   const { hasCopiedItems } = useSelector((state) => state.app.clipboard);
   const selectedSidebarUids = useSelector((state) => state.collections.selectedSidebarUids);
+  const mountingTooltip = useSelector((state) => selectMountingTooltip(state, collectionUid));
   const isSelected = selectedSidebarUids.includes(item.uid);
   const isMultiSelected = isSelected && selectedSidebarUids.length > 1;
   const handleSelectionClick = useSidebarSelectionClick({ uid: item.uid, searchText });
@@ -454,6 +456,8 @@ const CollectionItemRow = ({
     e.preventDefault();
     e.stopPropagation();
 
+    if (mountingTooltip) return;
+
     if (isMultiSelected) {
       openBulkMenu(e);
       return;
@@ -618,11 +622,18 @@ const CollectionItemRow = ({
       onClick: () => setDeleteItemModalOpen(true)
     });
 
-    if (!hasSearchText) return items;
-
     const menuItemIdsWithoutMount = ['show-in-folder', 'info'];
     return items.map((menuItem) => {
-      if (!menuItem.onClick || menuItemIdsWithoutMount.includes(menuItem.id)) return menuItem;
+      if (!menuItem.onClick) return menuItem;
+      if (!hasSearchText || menuItemIdsWithoutMount.includes(menuItem.id)) {
+        return {
+          ...menuItem,
+          onClick: () => {
+            dropPendingMountAction();
+            menuItem.onClick();
+          }
+        };
+      }
       return {
         ...menuItem,
         onClick: () => dispatch(runWithMountedCollections([collectionUid], ([collection]) => {
@@ -897,10 +908,15 @@ const CollectionItemRow = ({
                 items={buildMenuItems()}
                 placement="bottom-start"
                 data-testid="collection-item-menu"
-                popperOptions={{ strategy: 'fixed' }}
+                popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
                 appendTo={dropdownContainerRef?.current || document.body}
+                disabled={Boolean(mountingTooltip)}
               >
-                <ActionIcon className="menu-icon">
+                <ActionIcon
+                  className="menu-icon"
+                  data-tooltip-id={mountingTooltip ? SIDEBAR_MOUNTING_TOOLTIP_ID : undefined}
+                  data-tooltip-content={mountingTooltip || undefined}
+                >
                   <IconDots size={18} className="collection-item-menu-icon" />
                 </ActionIcon>
               </MenuDropdown>

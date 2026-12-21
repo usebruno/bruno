@@ -3751,6 +3751,10 @@ export const mountCollection
 
 let latestMountActionId = 0;
 
+export const dropPendingMountAction = () => {
+  latestMountActionId += 1;
+};
+
 const waitForCollectionMounted = (collectionUid) => {
   const { ipcRenderer } = window;
   let unsubscribe = () => {};
