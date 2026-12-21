@@ -53,6 +53,7 @@ export const buildRequestLocators = (page: Page) => ({
     return row.locator('.CodeMirror').nth(1).locator(selector).filter({ hasText: name }).first();
   },
   pane: () => page.getByTestId('request-pane'),
+  varsCount: () => page.getByTestId('request-pane').getByTestId('responsive-tab-vars').getByTestId('request-vars-count'),
   headers: {
     table: () => page.getByTestId('request-headers-table'),
     inheritedSectionToggle: () => page.getByTestId('inherited-headers-section-toggle'),
