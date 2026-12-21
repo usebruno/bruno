@@ -1,6 +1,8 @@
 import {
   DEFAULT_MOCK_SERVER_PORT,
+  findMockServerInstance,
   getAvailableMockServerCloneName,
+  getMockServerInstances,
   getMockServerNameError,
   getMockServerPortError,
   getMockServerPortRangeError,
@@ -217,5 +219,38 @@ describe('mock server name validation', () => {
     expect(getMockServerNameError(null)).toBe('Name is required');
     expect(getMockServerNameError('a'.repeat(256))).toBe('Must be 255 characters or less');
     expect(getMockServerNameError('a'.repeat(255))).toBe('');
+  });
+});
+
+describe('mock server instance collection links', () => {
+  const instance = {
+    uid: 'mock-1',
+    sourceType: 'collection',
+    collectionUid: 'hash-of-backslash-path',
+    collectionPathname: 'C:\\Users\\x\\collections\\dog-api'
+  };
+  const buildState = (collections) => ({
+    mockServer: { instancesByWorkspace: { ws: [instance] } },
+    collections: { collections }
+  });
+
+  it('links an instance to the open collection whose path differs only in separators', () => {
+    const state = buildState([{ uid: 'open-dog-api', pathname: 'C:/Users/x/collections/dog-api' }]);
+
+    expect(getMockServerInstances(state, 'ws')[0].collectionUid).toBe('open-dog-api');
+    expect(getMockServerInstances(state)[0].collectionUid).toBe('open-dog-api');
+    expect(findMockServerInstance(state, 'mock-1').collectionUid).toBe('open-dog-api');
+  });
+
+  it('returns the same instances when no open collection needs relinking', () => {
+    const state = buildState([{ uid: 'other', pathname: 'C:/Users/x/collections/other' }]);
+
+    expect(getMockServerInstances(state, 'ws')).toBe(state.mockServer.instancesByWorkspace.ws);
+  });
+
+  it('returns a stable result for the same instances and collections', () => {
+    const state = buildState([{ uid: 'open-dog-api', pathname: 'C:/Users/x/collections/dog-api' }]);
+
+    expect(getMockServerInstances(state, 'ws')).toBe(getMockServerInstances(state, 'ws'));
   });
 });
