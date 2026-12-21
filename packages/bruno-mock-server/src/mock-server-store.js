@@ -25,10 +25,7 @@ const getMockServerUid = (pathname) => generateUidBasedOnHash(pathname);
 
 const getWorkspacePathFromMockFile = (pathname) => path.dirname(path.dirname(pathname));
 
-const toAbsoluteCollectionPath = (workspacePath, collectionPath) => {
-  const posixPath = collectionPath.replace(/\\/g, '/');
-  return path.isAbsolute(posixPath) ? posixPath : path.resolve(workspacePath, posixPath);
-};
+const toAbsoluteCollectionPath = (workspacePath, collectionPath) => path.resolve(workspacePath, collectionPath.replace(/\\/g, '/'));
 
 const toStoredCollectionPath = (workspacePath, collectionPath) => {
   const relativePath = path.relative(workspacePath, collectionPath);
