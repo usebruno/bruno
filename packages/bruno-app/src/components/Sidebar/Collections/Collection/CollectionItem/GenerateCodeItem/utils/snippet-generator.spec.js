@@ -529,6 +529,40 @@ describe('generateSnippet – header inclusion in output', () => {
   });
 });
 
+describe('generateSnippet – Shell cURL file body', () => {
+  it('uploads the selected file with its explicit content type', async () => {
+    const language = { target: 'shell', client: 'curl' };
+    const collection = {
+      root: { request: { headers: [], auth: { mode: 'none' } } }
+    };
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'PUT',
+        url: 'https://example.com/orders',
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [{ filePath: 'files/order.json', selected: true, contentType: 'application/json' }]
+        }
+      }
+    };
+
+    const originalHTTPSnippet = require('httpsnippet').HTTPSnippet;
+    require('httpsnippet').HTTPSnippet = jest.requireActual('httpsnippet').HTTPSnippet;
+
+    try {
+      const result = await generateSnippet({ language, item, collection, shouldInterpolate: false });
+
+      expect(result).toMatch(/--data-binary\s+(?:'@files\/order\.json'|"@files\/order\.json"|@files\/order\.json)(?=\s|$)/);
+      expect(result).toMatch(/(?:--header|-H)\s+(['"])content-type:\s*application\/json\1/i);
+    } finally {
+      require('httpsnippet').HTTPSnippet = originalHTTPSnippet;
+    }
+  });
+});
+
 describe('generateSnippet – cookie header casing', () => {
   it('renames a `cookie` header to `Cookie` so curl no longer renders it twice', async () => {
     const language = { target: 'shell', client: 'curl' };
