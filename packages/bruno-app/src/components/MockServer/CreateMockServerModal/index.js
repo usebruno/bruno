@@ -276,7 +276,7 @@ const CreateMockServerModal = ({
           const portCheck = await checkMockServerPortAvailable(resolvedPort, configuredInstances, {
             excludeUid: editingInstance?.uid
           });
-          const availabilityError = getMockServerPortError(portCheck, resolvedPort);
+          const availabilityError = getMockServerPortError(portCheck);
           if (availabilityError) {
             setFieldError('port', availabilityError);
             return;
@@ -659,7 +659,7 @@ const CreateMockServerModal = ({
                         const portCheck = await checkMockServerPortAvailable(event.target.value, configuredInstances, {
                           excludeUid: editingInstance?.uid
                         });
-                        formik.setFieldError('port', getMockServerPortError(portCheck, event.target.value) || undefined);
+                        formik.setFieldError('port', getMockServerPortError(portCheck) || undefined);
                       } catch (err) {
                         formik.setFieldError('port', err.message || 'Failed to validate port');
                       }

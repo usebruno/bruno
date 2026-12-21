@@ -56,13 +56,13 @@ const CloneMockServerModal = ({
           const error = getMockServerPortRangeError(value);
           return error ? this.createError({ message: error }) : true;
         })
-        .test('duplicate-port', 'This port is already used by another mock server', (value) => {
+        .test('duplicate-port', function (value) {
           const normalizedPort = Number(value);
-          if (!normalizedPort) {
+          if (!normalizedPort || !isMockServerPortTaken(configuredInstances, normalizedPort)) {
             return true;
           }
 
-          return !isMockServerPortTaken(configuredInstances, normalizedPort);
+          return this.createError({ message: `Port ${normalizedPort} is already used by another mock server.` });
         })
     }),
     onSubmit: async (values, { setFieldError }) => {
@@ -74,7 +74,7 @@ const CloneMockServerModal = ({
       const resolvedPort = Number(values.port);
       try {
         const portCheck = await checkMockServerPortAvailable(resolvedPort, configuredInstances);
-        const availabilityError = getMockServerPortError(portCheck, resolvedPort);
+        const availabilityError = getMockServerPortError(portCheck);
         if (availabilityError) {
           setFieldError('port', availabilityError);
           return;
