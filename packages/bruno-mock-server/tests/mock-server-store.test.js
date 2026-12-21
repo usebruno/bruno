@@ -644,7 +644,7 @@ describe('mock-server-store', () => {
         port: 4020,
         globalDelay: 100,
         sourceType: 'collection',
-        collectionPathname: path.resolve('/Users/x/collections/pets')
+        collectionPathname: path.resolve(workspacePath, '/Users/x/collections/pets')
       }));
 
       const [route] = listMockResponses(location);
