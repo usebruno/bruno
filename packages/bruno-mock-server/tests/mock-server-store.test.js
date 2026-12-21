@@ -84,7 +84,7 @@ describe('mock-server-store', () => {
     });
 
     it('hydrates a collection-sourced server with a derived collectionUid', () => {
-      const collectionPath = '/Users/x/collections/dog-api';
+      const collectionPath = path.resolve('/Users/x/collections/dog-api');
       const instance = createServer({
         sourceType: 'collection',
         collectionPathname: collectionPath
@@ -142,7 +142,7 @@ describe('mock-server-store', () => {
     });
 
     it('keeps the existing collection source when only the uid is provided', () => {
-      const collectionPath = '/Users/x/collections/dog-api';
+      const collectionPath = path.resolve('/Users/x/collections/dog-api');
       const instance = createServer({
         sourceType: 'collection',
         collectionPathname: collectionPath
@@ -644,7 +644,7 @@ describe('mock-server-store', () => {
         port: 4020,
         globalDelay: 100,
         sourceType: 'collection',
-        collectionPathname: '/Users/x/collections/pets'
+        collectionPathname: path.resolve('/Users/x/collections/pets')
       }));
 
       const [route] = listMockResponses(location);
