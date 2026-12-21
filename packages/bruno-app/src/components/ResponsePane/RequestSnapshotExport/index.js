@@ -55,12 +55,12 @@ const RequestSnapshotExport = forwardRef(({ item }, ref) => {
   }, [openOverlay]);
 
   useImperativeHandle(ref, () => ({
-    click: () => elementRef.current?.click(),
+    click: openOverlay,
     get isDisabled() {
       const hasResp = !!item?.response && !item.response?.stream?.running;
       return !hasResp || exporting || !isElectron();
     }
-  }), [exporting, item]);
+  }), [exporting, item, openOverlay]);
 
   const runExport = useCallback(async (rect) => {
     if (!hasResponse || exporting || !isElectron()) {
@@ -147,7 +147,7 @@ const RequestSnapshotExport = forwardRef(({ item }, ref) => {
         data-testid="response-snapshot-btn"
       >
         <StyledWrapper className="flex items-center">
-          <ActionIcon className="p-1" disabled={isDisabled}>
+          <ActionIcon className="p-1" component="div" aria-disabled={isDisabled}>
             <IconCamera size={16} strokeWidth={2} />
           </ActionIcon>
         </StyledWrapper>
