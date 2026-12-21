@@ -20,7 +20,7 @@ test.describe('Response Pane Actions', () => {
 
     await test.step('Create collection and request', async () => {
       await createCollection(page, collectionName, await createTmpDir(collectionName));
-      await createRequest(page, 'copy-test', collectionName, { url: 'https://testbench-sanity.usebruno.com/ping' });
+      await createRequest(page, 'copy-test', collectionName, { url: 'http://localhost:8081/ping' });
     });
 
     await test.step('Send request and wait for response', async () => {
@@ -41,7 +41,7 @@ test.describe('Response Pane Actions', () => {
     await test.step('Create collection and request', async () => {
       await createCollection(page, collectionName, await createTmpDir(collectionName));
       await createRequest(page, 'base64-copy-test', collectionName, {
-        url: 'https://testbench-sanity.usebruno.com/ping'
+        url: 'http://localhost:8081/ping'
       });
     });
 
@@ -70,7 +70,7 @@ test.describe('Response Pane Actions', () => {
 
     await test.step('Create collection and request', async () => {
       await createCollection(page, collectionName, await createTmpDir(collectionName));
-      await createRequest(page, 'snapshot-test', collectionName, { url: 'https://testbench-sanity.usebruno.com/ping' });
+      await createRequest(page, 'snapshot-test', collectionName, { url: 'http://localhost:8081/ping' });
     });
 
     await test.step('Snapshot button is hidden before sending', async () => {
@@ -86,6 +86,8 @@ test.describe('Response Pane Actions', () => {
       // clickResponseAction handles both the button and the menu item.
       await expect(response.snapshotButton()).toBeAttached();
       await clickResponseAction(page, 'response-snapshot-btn');
+      await expect(page.getByTestId('request-snapshot-capture-overlay')).toBeVisible();
+      await page.getByTestId('request-snapshot-capture-confirm').click();
       await expect(toast.byMessage('Request snapshot')).toBeVisible({ timeout: 30000 });
     });
   });

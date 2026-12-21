@@ -333,6 +333,51 @@ app.on('ready', async () => {
     incrementZoomAndPersist(-10);
   });
 
+  ipcMain.handle('renderer:capture-request-screenshot', async (event, { x, y, w, h } = {}) => {
+    const width = w;
+    const height = h;
+    const values = [x, y, width, height];
+    if (!values.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      throw new Error('Invalid capture rect');
+    }
+    if (width < 1 || height < 1) {
+      throw new Error('Capture rect is too small');
+    }
+
+    const contentBounds = mainWindow.getContentBounds();
+    const maxW = contentBounds.width;
+    const maxH = contentBounds.height;
+
+    let cx = Math.max(0, x);
+    let cy = Math.max(0, y);
+    let cw = Math.min(width, maxW - cx);
+    let ch = Math.min(height, maxH - cy);
+
+    if (cx + cw > maxW) {
+      cw = maxW - cx;
+    }
+    if (cy + ch > maxH) {
+      ch = maxH - cy;
+    }
+    if (cw < 1 || ch < 1) {
+      throw new Error('Capture rect is outside the window');
+    }
+
+    const image = await mainWindow.webContents.capturePage({
+      x: Math.round(cx),
+      y: Math.round(cy),
+      width: Math.round(cw),
+      height: Math.round(ch)
+    });
+
+    if (!image || image.isEmpty()) {
+      throw new Error('Screenshot capture returned no image');
+    }
+
+    const png = image.toPNG();
+    return { data: png.toString('base64') };
+  });
+
   // Menu event handlers for zoom (from menu-template.js)
   ipcMain.on('menu:reset-zoom', () => {
     updateZoomLevel(100);

@@ -308,6 +308,7 @@ export const test = baseTest.extend<
             DISABLE_SAMPLE_COLLECTION_IMPORT: 'true',
             PLAYWRIGHT: 'true',
             DISABLE_SINGLE_INSTANCE: 'true',
+            BRUNO_DEV_PORT: process.env.BRUNO_DEV_PORT || '3099',
             ...dotEnv
           }
         });

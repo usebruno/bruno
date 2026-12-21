@@ -5,5 +5,5 @@ Bruno is an API client for building, sending, and inspecting requests in collect
 ## Language
 
 **Request Snapshot**:
-A shareable image of a sent request and its response, containing the method, resolved address, request body if any, status line, and response body. It is generated for sharing, not captured from the screen.
-_Avoid_: Screenshot (implies a literal screen capture), export image
+A shareable PNG of the in-window region the user selects after sending a request—typically the URL bar plus request and response panes. The desktop app captures that rectangle via `webContents.capturePage`, then copies the image to the clipboard and saves it under Downloads.
+_Avoid_: html-to-image card rendering, desktop screen capture (`desktopCapturer`), or full-window screenshots with no selection step.
