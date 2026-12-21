@@ -251,9 +251,9 @@ export const formatResponse = (data, dataBufferString, mode, filter, bufferThres
     return '';
   }
 
-  let bufferSize = 0, rawData = '', isVeryLargeResponse = false;
+  let dataBuffer, bufferSize = 0, rawData = '', isVeryLargeResponse = false;
   try {
-    const dataBuffer = Buffer.from(dataBufferString, 'base64');
+    dataBuffer = Buffer.from(dataBufferString, 'base64');
     bufferSize = dataBuffer.length;
     isVeryLargeResponse = bufferSize > bufferThreshold;
     if (!isVeryLargeResponse) {
@@ -271,8 +271,7 @@ export const formatResponse = (data, dataBufferString, mode, filter, bufferThres
     } catch (error) { }
 
     if (isVeryLargeResponse) {
-      // A string as long as the buffer is the body text itself; a shorter one is a decoded JSON string value
-      const isBodyText = typeof data === 'string' && Buffer.byteLength(data) === bufferSize;
+      const isBodyText = typeof data === 'string' && Buffer.from(data).equals(dataBuffer);
       return isBodyText ? data : safeStringifyJSON(data, false);
     }
 

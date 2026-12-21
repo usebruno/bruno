@@ -92,6 +92,14 @@ describe('formatResponse', () => {
 
       expect(result).toBe(body);
     });
+
+    it('should keep the quotes of a large JSON string value decoded from Latin-1', () => {
+      const data = `${'a'.repeat(101)}éé`;
+      const latin1Buffer = Buffer.from(JSON.stringify(data), 'latin1').toString('base64');
+      const result = formatResponse(data, latin1Buffer, 'application/json', undefined, 100);
+
+      expect(result).toBe(JSON.stringify(data));
+    });
   });
 
   describe('XML mode', () => {
