@@ -55,6 +55,7 @@ export const buildSidebarLocators = (page: Page) => {
     },
     collectionsActionsMenu: () => page.getByTestId('collections-header-actions-menu'),
     closeAllCollectionsButton: () => page.getByTestId('collections-header-actions-menu-close-all'),
+    sortCollectionsMenuItem: () => page.getByTestId('collections-header-actions-menu-sort'),
     saveAllButton: () => page.getByTestId('collections-header-actions-menu-save-all'),
     newCollectionButton: () => page.getByTestId('collections-header-new'),
     openCollectionButton: () => page.getByTestId('collections-header-open'),
@@ -117,10 +118,12 @@ export const buildSidebarLocators = (page: Page) => {
     },
     dragHandle: () => page.getByTestId('sidebar-drag-handle'),
     dragHandleTooltip: () => page.getByTestId('sidebar-drag-handle-tooltip-title'),
+    dragHandleTooltipShortcutKeys: () => page.getByTestId('sidebar-drag-handle-tooltip-shortcut').locator('.keycap'),
     toggleSidebarButton: () => page.getByTestId('toggle-sidebar-button'),
     sidebarContainer: () => page.getByTestId('sidebar'),
     searchToggle: () => page.getByTestId('sidebar-search-toggle'),
     searchInput: () => page.getByTestId('sidebar-search-input'),
+    searchMatchCount: () => page.getByTestId('sidebar-search-match-count'),
     searchClear: () => page.getByTestId('sidebar-search-clear-icon'),
 
     // Modals opened from a sidebar row's "..." menu.
@@ -503,6 +506,70 @@ export const expandCollection = async (page: Page, collectionName: string) => {
   });
 };
 
+export const collapseCollection = async (page: Page, collectionName: string) => {
+  await test.step(`Collapse collection "${collectionName}"`, async () => {
+    const locators = buildLocators(page);
+    const chevron = locators.sidebar.collectionChevron(collectionName);
+    await chevron.waitFor({ state: 'visible', timeout: 5000 });
+    const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
+    if (isExpanded) await chevron.click();
+  });
+};
+
+export type CollectionSortOrder = 'default' | 'alphabetical' | 'reverseAlphabetical';
+
+// The sort item's label names the order a click switches to, so it identifies the current order.
+const SORT_LABEL_WHEN_CURRENT: Record<CollectionSortOrder, string> = {
+  default: 'Sort A-Z',
+  alphabetical: 'Sort Z-A',
+  reverseAlphabetical: 'Clear sort'
+};
+
+export const setCollectionSortOrder = async (page: Page, order: CollectionSortOrder) => {
+  await test.step(`Set collection sort order to "${order}"`, async () => {
+    const { sidebar } = buildLocators(page);
+    const sortItem = sidebar.sortCollectionsMenuItem();
+    const targetLabel = SORT_LABEL_WHEN_CURRENT[order];
+
+    // Three orders in the cycle, so any of them is at most two clicks away.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await sidebar.collectionsActionsMenu().click();
+      await sortItem.waitFor({ state: 'visible' });
+      const label = (await sortItem.innerText()).trim();
+      if (label === targetLabel) {
+        // The trigger toggles the menu, so a second click closes it without changing anything.
+        await sidebar.collectionsActionsMenu().click();
+        await sortItem.waitFor({ state: 'hidden' });
+        return;
+      }
+      await sortItem.click();
+      await sortItem.waitFor({ state: 'hidden' });
+    }
+  });
+};
+
+export const openSidebarSearch = async (page: Page) => {
+  await test.step('Open sidebar search', async () => {
+    const { sidebar } = buildLocators(page);
+    if (!(await sidebar.searchInput().isVisible())) {
+      await sidebar.searchToggle().click();
+    }
+    await sidebar.searchInput().waitFor({ state: 'visible' });
+  });
+};
+
+export const closeSidebarSearch = async (page: Page) => {
+  await test.step('Close sidebar search', async () => {
+    const { sidebar } = buildLocators(page);
+    if (!(await sidebar.searchInput().isVisible())) {
+      return;
+    }
+    await sidebar.searchInput().fill('');
+    await sidebar.searchToggle().click();
+    await sidebar.searchInput().waitFor({ state: 'hidden' });
+  });
+};
+
 /**
 * Navigate to a collection and open a request
 * @param page - The page object
@@ -661,3 +728,30 @@ export const openRequestInFolder = async (page: Page, folderName: string, reques
     await requestRow.click();
   });
 };
+
+/**
+ * Clears the sidebar search index and waits until it is empty, so a search test starts from a
+ * known state.
+ */
+export const getSearchIndexSize = (page: Page) =>
+  page.evaluate(() => window.ipcRenderer.invoke('datastore:search-index:search_index_size'));
+
+export const clearSearchIndex = async (page: Page) => {
+  await test.step('Clear the search index', async () => {
+    await page.evaluate(() => window.ipcRenderer.invoke('datastore:search-index:search_index_clear'));
+    await expect.poll(() => getSearchIndexSize(page)).toBe(0);
+  });
+};
+
+/**
+ * Resolves once the named collection's row shows its loading spinner. Start it before the action
+ * that triggers the mount: a large mount can block the main process, and with it every Playwright
+ * command, until the mount is done — so the spinner is watched for inside the page instead.
+ */
+export const waitForCollectionSpinner = (page: Page, name: string, timeout?: number) =>
+  page.waitForFunction(
+    (collectionName) => [...document.querySelectorAll('[data-testid="sidebar-collection-row"]')]
+      .some((row) => row.textContent?.includes(collectionName) && row.querySelector('.animate-spin')),
+    name,
+    { timeout }
+  );

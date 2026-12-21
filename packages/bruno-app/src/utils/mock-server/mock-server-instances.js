@@ -65,18 +65,52 @@ export const suggestNextMockServerPort = (instances, { excludeUid } = {}) => {
   return port;
 };
 
-export const getMockServerInstances = (state, workspaceUid) => {
-  if (!workspaceUid) {
-    return Object.values(state.mockServer?.instancesByWorkspace || {}).flat();
+const linkedInstancesCache = new WeakMap();
+
+const linkInstancesToOpenCollections = (instances, collections) => {
+  const cached = linkedInstancesCache.get(instances);
+  if (cached?.collections === collections) {
+    return cached.linked;
   }
 
-  return get(state.mockServer?.instancesByWorkspace, workspaceUid, []);
+  let changed = false;
+  const linked = instances.map((instance) => {
+    if (instance.sourceType !== 'collection' || !instance.collectionPathname) {
+      return instance;
+    }
+
+    const collectionPath = normalizePath(instance.collectionPathname);
+    const openCollection = collections.find((collection) => normalizePath(collection.pathname) === collectionPath);
+    if (!openCollection || openCollection.uid === instance.collectionUid) {
+      return instance;
+    }
+
+    changed = true;
+    return { ...instance, collectionUid: openCollection.uid };
+  });
+
+  const result = changed ? linked : instances;
+  linkedInstancesCache.set(instances, { collections, linked: result });
+  return result;
+};
+
+const getLinkedWorkspaceInstances = (state) => {
+  const collections = state.collections?.collections || [];
+  return Object.values(state.mockServer?.instancesByWorkspace || {})
+    .map((instances) => linkInstancesToOpenCollections(instances, collections));
+};
+
+export const getMockServerInstances = (state, workspaceUid) => {
+  if (!workspaceUid) {
+    return getLinkedWorkspaceInstances(state).flat();
+  }
+
+  const instances = get(state.mockServer?.instancesByWorkspace, workspaceUid);
+  return instances ? linkInstancesToOpenCollections(instances, state.collections?.collections || []) : [];
 };
 
 export const findMockServerInstance = (state, mockServerUid) => {
-  const instancesByWorkspace = state.mockServer?.instancesByWorkspace || {};
-
-  for (const instances of Object.values(instancesByWorkspace)) {
+  for (const instances of getLinkedWorkspaceInstances(state)) {
     const instance = instances.find((item) => item.uid === mockServerUid);
     if (instance) {
       return instance;
@@ -406,6 +440,16 @@ export const isMockServerNameTaken = (instances, name, excludeUid = null) => {
   return instances.some((instance) => (
     instance.uid !== excludeUid && instance.name.trim().toLowerCase() === normalized
   ));
+};
+
+export const getAvailableMockServerCloneName = (instances, name) => {
+  const baseName = `${name} copy`;
+  let candidate = baseName;
+  for (let suffix = 2; isMockServerNameTaken(instances, candidate); suffix += 1) {
+    candidate = `${baseName} ${suffix}`;
+  }
+
+  return candidate;
 };
 
 // Mock server names follow collection-name rules: any characters are allowed.

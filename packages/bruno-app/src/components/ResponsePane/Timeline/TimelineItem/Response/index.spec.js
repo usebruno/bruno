@@ -6,9 +6,6 @@ import BodyBlock from '../Common/Body/index';
 import Response from './index';
 
 jest.mock('../Common/Body/index', () => jest.fn(() => null));
-jest.mock('react-redux', () => ({
-  useSelector: (selector) => selector({ app: { preferences: { response: { maxPreviewSizeMB: 5 } } } })
-}));
 jest.mock('../Common/Headers/index', () => () => null);
 
 const theme = {
@@ -27,16 +24,16 @@ const bodyProps = () => BodyBlock.mock.calls.at(-1)[0];
 describe('Timeline Response', () => {
   beforeEach(() => BodyBlock.mockClear());
 
-  it('holds back a body over the max preview size', () => {
-    renderResponse({ response: { status: 200, data: null, dataBuffer: null, size: 5 * 1024 * 1024 + 1 } });
+  it('passes on a body that main held back', () => {
+    renderResponse({ response: { status: 200, data: null, dataBuffer: null, size: 60 * 1024 * 1024, isBodyHeldBack: true } });
 
-    expect(bodyProps().isLoaded).toBe(true);
+    expect(bodyProps().isBodyHeldBack).toBe(true);
   });
 
   it('treats a small empty body as empty', () => {
     renderResponse({ response: { status: 204, data: null, dataBuffer: null, size: 0 } });
 
-    expect(bodyProps().isLoaded).toBe(false);
+    expect(bodyProps().isBodyHeldBack).toBe(false);
   });
 
   it('hands the body this entry\'s response, not the parent item\'s', () => {

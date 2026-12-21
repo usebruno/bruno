@@ -19,7 +19,6 @@ import {
 
 const initialState = {
   isDragging: false,
-  idbConnectionReady: false,
   snapshotReady: false,
   snapshotHydration: {
     workspaceUid: null,
@@ -134,9 +133,6 @@ export const appSlice = createSlice({
   name: 'app',
   initialState,
   reducers: {
-    idbConnectionReady: (state) => {
-      state.idbConnectionReady = true;
-    },
     setSnapshotReady: (state, action) => {
       state.snapshotReady = action.payload;
     },
@@ -299,7 +295,6 @@ export const appSlice = createSlice({
 });
 
 export const {
-  idbConnectionReady,
   setSnapshotReady,
   setSidebarState,
   startSnapshotHydrationSession,

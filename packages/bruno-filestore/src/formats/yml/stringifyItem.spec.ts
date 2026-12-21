@@ -51,3 +51,29 @@ describe('stringifyItem — typed runtime.variables', () => {
     expect(reqVars[4].dataType).toBeUndefined();
   });
 });
+
+describe('stringifyItem — graphql query', () => {
+  it('round-trips a whitespace-only query', () => {
+    const item = {
+      uid: 'i1',
+      type: 'graphql-request',
+      name: 'r',
+      seq: 1,
+      request: {
+        url: 'https://example.com/graphql',
+        method: 'POST',
+        headers: [],
+        params: [],
+        body: { mode: 'graphql', graphql: { query: '\n', variables: '' } },
+        auth: { mode: 'none' },
+        script: { req: null, res: null },
+        tests: null,
+        vars: { req: [], res: [] }
+      }
+    } as any;
+
+    const reparsed = parseItem(stringifyItem(item));
+
+    expect((reparsed.request!.body as any).graphql.query).toBe('\n');
+  });
+});

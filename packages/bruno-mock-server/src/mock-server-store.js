@@ -23,6 +23,19 @@ const getMocksDirPath = (workspacePath) => {
 
 const getMockServerUid = (pathname) => generateUidBasedOnHash(pathname);
 
+const getWorkspacePathFromMockFile = (pathname) => path.dirname(path.dirname(pathname));
+
+const toAbsoluteCollectionPath = (workspacePath, collectionPath) => path.resolve(workspacePath, collectionPath.replace(/\\/g, '/'));
+
+const toStoredCollectionPath = (workspacePath, collectionPath) => {
+  const relativePath = path.relative(workspacePath, collectionPath);
+  if (path.isAbsolute(relativePath) || relativePath.split(path.sep).filter((segment) => segment === '..').length > 2) {
+    return collectionPath.replace(/\\/g, '/');
+  }
+
+  return relativePath.replace(/\\/g, '/') || '.';
+};
+
 const getRouteUidMap = (pathname) => {
   if (!routeUidsByFile.has(pathname)) {
     routeUidsByFile.set(pathname, new Map());
@@ -40,10 +53,33 @@ const resolveRouteUid = (pathname, nameKey) => {
   const uidMap = getRouteUidMap(pathname);
 
   if (!uidMap.has(nameKey)) {
-    uidMap.set(nameKey, generateUidBasedOnHash(`${pathname}::route::${nameKey}`));
+    // A renamed route keeps the uid hashed from its old name; salt so a new route under that old name can't reuse it.
+    const taken = new Set(uidMap.values());
+    let uid = generateUidBasedOnHash(`${pathname}::route::${nameKey}`);
+    for (let salt = 1; taken.has(uid); salt += 1) {
+      uid = generateUidBasedOnHash(`${pathname}::route::${nameKey}::${salt}`);
+    }
+    uidMap.set(nameKey, uid);
   }
 
   return uidMap.get(nameKey);
+};
+
+// Re-points every name→uid entry of a file at the routes as they now stand, so
+// same-named routes keep their uids after one of them is renamed.
+const syncRouteUidMap = (pathname, routes) => {
+  const uidMap = getRouteUidMap(pathname);
+  const occurrences = new Map();
+
+  uidMap.clear();
+  for (const route of routes) {
+    const normalized = (route.name || '').trim().toLowerCase();
+    const occurrence = (occurrences.get(normalized) || 0) + 1;
+    occurrences.set(normalized, occurrence);
+    if (route.uid) {
+      uidMap.set(routeNameKey(route.name, occurrence), route.uid);
+    }
+  }
 };
 
 // Assigns uids to a routes array, keeping uids passed in by callers and
@@ -85,13 +121,25 @@ const readMockServerFile = (pathname) => {
   }
 
   const content = fs.readFileSync(pathname, 'utf8');
-  const data = parseMockServer(content, { format: 'yml' });
+  const { legacyFormat, newerFormatVersion, ...data } = parseMockServer(content, { format: 'yml' });
   data.routes = withRouteUids(pathname, data.routes);
 
   const entry = { pathname, data };
+  if (legacyFormat) {
+    entry.legacyContent = content;
+  }
+
+  if (newerFormatVersion) {
+    entry.newerFormatVersion = newerFormatVersion;
+  }
+
   fileCache.set(pathname, entry);
   return entry;
 };
+
+const getLegacyBackupPathname = (pathname) => (
+  path.join(path.dirname(pathname), '.backup', `${path.parse(pathname).name}.v1.yml`)
+);
 
 const invalidateMockServerFile = (pathname) => {
   fileCache.delete(pathname);
@@ -106,14 +154,32 @@ const removeMockServerFileFromCache = (pathname) => {
 // small, and a debounce would let a pending in-memory write race an external
 // edit (and leave created filenames unreserved on disk).
 const writeMockServerFile = (entry) => {
+  if (entry.newerFormatVersion) {
+    const error = new Error(
+      `This mock server was saved by a newer version of Bruno (format ${entry.newerFormatVersion}). Update Bruno to edit it.`
+    );
+    error.code = 'MOCK_SERVER_READ_ONLY';
+    fileCache.delete(entry.pathname);
+    throw error;
+  }
+
   try {
     ensureDir(path.dirname(entry.pathname));
+
+    const backupPathname = getLegacyBackupPathname(entry.pathname);
+    if (entry.legacyContent !== undefined && !fs.existsSync(backupPathname)) {
+      const backupDir = path.dirname(backupPathname);
+      ensureDir(backupDir);
+      fs.writeFileSync(path.join(backupDir, '.gitignore'), '*\n', 'utf8');
+      fs.writeFileSync(backupPathname, entry.legacyContent, 'utf8');
+    }
     fs.writeFileSync(entry.pathname, stringifyMockServer(entry.data, { format: 'yml' }), 'utf8');
   } catch (err) {
     fileCache.delete(entry.pathname);
     throw err;
   }
 
+  delete entry.legacyContent;
   fileCache.set(entry.pathname, entry);
   return entry.pathname;
 };
@@ -121,14 +187,17 @@ const writeMockServerFile = (entry) => {
 const toInstance = (entry, workspaceUid = null) => {
   const { pathname, data } = entry;
   const source = data.source;
+  const collectionPathname = source?.type === 'collection'
+    ? toAbsoluteCollectionPath(getWorkspacePathFromMockFile(pathname), source.path)
+    : null;
 
   return {
     uid: getMockServerUid(pathname),
     name: data.name || DEFAULT_MOCK_SERVER_NAME,
     port: Number(data.port) || DEFAULT_MOCK_SERVER_PORT,
-    sourceType: source?.type || 'manual',
-    collectionUid: source?.type === 'collection' ? generateUidBasedOnHash(source.path) : null,
-    collectionPathname: source?.type === 'collection' ? source.path : null,
+    sourceType: source?.type === 'collection' || source?.type === 'spec' ? source.type : 'manual',
+    collectionUid: collectionPathname ? generateUidBasedOnHash(collectionPathname) : null,
+    collectionPathname,
     specPath: source?.type === 'spec' ? source.path : null,
     globalDelay: Number(data.delay) || 0,
     workspaceUid,
@@ -188,7 +257,7 @@ const getMockServerFromFile = (pathname, workspaceUid) => {
 
 // The source block needs a path; a renderer instance links collections by uid, so
 // when the pathname is missing keep the file's existing source if it still matches.
-const resolveSource = (instance, existingSource) => {
+const resolveSource = (workspacePath, instance, existingSource) => {
   if (instance.sourceType === 'spec') {
     if (!instance.specPath) {
       throw new Error('API spec path is required.');
@@ -199,18 +268,22 @@ const resolveSource = (instance, existingSource) => {
 
   if (instance.sourceType === 'collection') {
     if (instance.collectionPathname) {
-      return { type: 'collection', path: instance.collectionPathname };
+      return { type: 'collection', path: toStoredCollectionPath(workspacePath, instance.collectionPathname) };
     }
 
     if (
       existingSource?.type === 'collection'
       && instance.collectionUid
-      && generateUidBasedOnHash(existingSource.path) === instance.collectionUid
+      && generateUidBasedOnHash(toAbsoluteCollectionPath(workspacePath, existingSource.path)) === instance.collectionUid
     ) {
       return existingSource;
     }
 
     throw new Error('Collection path is required.');
+  }
+
+  if (existingSource?.type === 'unsupported') {
+    return existingSource;
   }
 
   return null;
@@ -265,7 +338,7 @@ const saveMockServer = (workspacePath, instance) => {
       name: instance.name.trim(),
       port: Number(instance.port) || DEFAULT_MOCK_SERVER_PORT,
       delay: Number(instance.globalDelay) || 0,
-      source: resolveSource(instance, entry.data.source)
+      source: resolveSource(workspacePath, instance, entry.data.source)
     };
   } else {
     entry = {
@@ -274,7 +347,7 @@ const saveMockServer = (workspacePath, instance) => {
         name: instance.name.trim(),
         port: Number(instance.port) || DEFAULT_MOCK_SERVER_PORT,
         delay: Number(instance.globalDelay) || 0,
-        source: resolveSource(instance, null),
+        source: resolveSource(workspacePath, instance, null),
         routes: []
       }
     };
@@ -290,6 +363,16 @@ const deleteMockServer = (location) => {
   removeMockServerFileFromCache(entry.pathname);
   if (fs.existsSync(entry.pathname)) {
     fs.unlinkSync(entry.pathname);
+  }
+  const backupPathname = getLegacyBackupPathname(entry.pathname);
+  try {
+    fs.rmSync(backupPathname, { force: true, maxRetries: 3, retryDelay: 100 });
+    const backupDir = path.dirname(backupPathname);
+    if (fs.existsSync(backupDir) && fs.readdirSync(backupDir).every((name) => name === '.gitignore')) {
+      fs.rmSync(backupDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
+  } catch (err) {
+    console.warn(`[MockServerStore] Could not remove the backup ${backupPathname}: ${err.message}`);
   }
 
   return { mockServerUid: location.mockServerUid };
@@ -351,14 +434,6 @@ const saveMockResponse = (location, response) => {
   let nextResponse;
 
   if (index >= 0) {
-    // A rename keeps the uid — move the name→uid mapping so re-reads of the file
-    // hydrate the renamed route with the same uid this session.
-    if (normalizedName && normalizedName !== currentName) {
-      const uidMap = getRouteUidMap(entry.pathname);
-      uidMap.delete(routeNameKey(routes[index].name, 1));
-      uidMap.set(routeNameKey(response.name, 1), response.uid);
-    }
-
     nextResponse = { ...response };
     routes[index] = nextResponse;
   } else {
@@ -371,6 +446,10 @@ const saveMockResponse = (location, response) => {
 
   entry.data.routes = routes;
   writeMockServerFile(entry);
+
+  if (index >= 0 && normalizedName && normalizedName !== currentName) {
+    syncRouteUidMap(entry.pathname, routes);
+  }
   return nextResponse;
 };
 
@@ -396,7 +475,9 @@ const cloneMockServerResponses = (sourceLocation, targetLocation) => {
 const appendMockResponses = (location, responses = []) => {
   const entry = getEntryByLocation(location);
   const nextRoutes = [...entry.data.routes];
-  const existingKeys = new Set(nextRoutes.map((route) => getMockResponseRouteKey(route)));
+  const existingKeys = new Set(
+    nextRoutes.filter((route) => route.raw === undefined).map((route) => getMockResponseRouteKey(route))
+  );
   const createdIndexes = [];
 
   for (const response of responses) {
