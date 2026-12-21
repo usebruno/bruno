@@ -26,10 +26,12 @@ export type CollectionFormat = 'bru' | 'yml';
  */
 export const closeAllCollections = async (page) => {
   await test.step('Close all collections', async () => {
-    const numberOfCollections = await page.locator('[data-testid="collections"] .collection-name').count();
+    const collectionNames = page.locator('[data-testid="collections"] .collection-name');
 
-    for (let i = 0; i < numberOfCollections; i++) {
-      const firstCollection = page.locator('[data-testid="collections"] .collection-name').first();
+    // The sidebar list is virtualized, so a collection scrolled out of view has no row and an upfront
+    // count can miss it. Keep removing until no row is left.
+    while ((await collectionNames.count()) > 0) {
+      const firstCollection = collectionNames.first();
       await firstCollection.scrollIntoViewIfNeeded();
 
       const removeMenuItem = page.locator('.dropdown-item').getByText('Remove', { exact: true });
