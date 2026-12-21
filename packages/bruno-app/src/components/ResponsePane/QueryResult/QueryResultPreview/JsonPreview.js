@@ -7,7 +7,6 @@ import TextPreview from './TextPreview';
 const JsonPreview = ({ data, displayedTheme, onLinkClick }) => {
   // Helper function to validate and parse JSON data
   const validateJsonData = (data) => {
-    // If data is already an object or array, use it directly
     if ((typeof data === 'object' && data !== null) || typeof data === 'number' || typeof data === 'boolean') {
       return { data, error: null };
     }
@@ -34,7 +33,6 @@ const JsonPreview = ({ data, displayedTheme, onLinkClick }) => {
     return <ErrorBanner errors={[{ title: 'Cannot preview as JSON', message: jsonData.error }]} />;
   }
 
-  // Validate that data can be rendered as JSON tree
   if (jsonData.data === null || typeof jsonData.data !== 'object') {
     return <TextPreview data={JSON.stringify(jsonData.data)} onLinkClick={onLinkClick} />;
   }
