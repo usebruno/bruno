@@ -1,4 +1,5 @@
 import parseMockServer from './parseMockServer';
+import stringifyMockServer from './stringifyMockServer';
 import type { BrunoHttpMockRoute, BrunoUnsupportedMockRoute } from './types';
 
 describe('parseMockServer', () => {
@@ -384,6 +385,30 @@ routes:
 
     expect(mockServer.routes[0]).toEqual({ name: 'Broken body', raw: brokenRoute });
     expect((mockServer.routes[1] as BrunoHttpMockRoute).request.url).toBe('/ok');
+  });
+
+  it.each([
+    ['response data is an object', { request: { method: 'GET', url: '/broken' }, response: { status: 200, body: { type: 'json', data: { id: 1, name: 'Example' } } } }],
+    ['response data is a list', { request: { method: 'GET', url: '/broken' }, response: { status: 200, body: { type: 'json', data: [1, 2] } } }],
+    ['json request data is an object', { request: { method: 'POST', url: '/broken', body: { type: 'json', data: { id: 1 } } }, response: { status: 200 } }]
+  ])('keeps a route whose %s verbatim instead of reading it as text', (_label, http) => {
+    const brokenRoute = { info: { name: 'Broken body', type: 'http' }, http };
+    const validRoute = { info: { name: 'Valid', type: 'http' }, http: { request: { method: 'GET', url: '/ok' }, response: { status: 200, body: { type: 'json', data: '{"id":1,"name":"Example"}' } } } };
+
+    const mockServer = parseMockServer(JSON.stringify({ mockserver: '2.0.0', routes: [brokenRoute, validRoute] }));
+
+    expect(mockServer.routes[0]).toEqual({ name: 'Broken body', raw: brokenRoute });
+    expect((mockServer.routes[1] as BrunoHttpMockRoute).response.body.content).toBe('{"id":1,"name":"Example"}');
+    expect(parseMockServer(stringifyMockServer(mockServer)).routes[0]).toEqual({ name: 'Broken body', raw: brokenRoute });
+  });
+
+  it('reads a scalar response data as text', () => {
+    const [route] = parseMockServer(JSON.stringify({
+      mockserver: '2.0.0',
+      routes: [{ info: { name: 'Number', type: 'http' }, http: { request: { method: 'GET', url: '/n' }, response: { status: 200, body: { type: 'text', data: 42 } } } }]
+    })).routes as BrunoHttpMockRoute[];
+
+    expect(route.response.body.content).toBe('42');
   });
 
   it('reads a form body whose data is a list of entries', () => {
