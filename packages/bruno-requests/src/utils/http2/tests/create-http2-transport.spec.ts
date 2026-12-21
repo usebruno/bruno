@@ -215,7 +215,7 @@ describe('errors from a session that failed to connect (BRU-5219)', () => {
   });
 
   it('explains a protocol error before any response', () => {
-    const message = 'HTTP/2 protocol error before any response. The server probably does not support HTTP/2. Use Auto or HTTP/1.1.';
+    const message = 'The server does not support HTTP/2. Use Auto or HTTP/1.1.';
     // Node cancels a stream it never sent (pending) or errors one already sent, both before headers.
     const pendingStream = errorSeenByAxios(cancelled({ code: 'ERR_HTTP2_ERROR', message: 'Protocol error' }));
     expect(pendingStream).toMatchObject({ code: 'ERR_HTTP2_PROTOCOL_ERROR', message });
