@@ -1,0 +1,41 @@
+{
+  "info": {
+    "name": "Postman Packages External",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Package Request",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const Ajv = pm.require('npm:ajv@8.12.0');",
+              "const cheerio = pm.require('npm:cheerio@1.0.0');",
+              "const { parse } = pm.require('npm:csv-parse@5.5.6');",
+              "const xml2js = pm.require('npm:xml2js@0.6.2');"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://httpbin.org/get",
+          "protocol": "https",
+          "host": [
+            "httpbin",
+            "org"
+          ],
+          "path": [
+            "get"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}
