@@ -31,6 +31,7 @@ import {
   hasUrlCredentials,
   isGitRepositoryUrl,
   isPasteIntoUrlHost,
+  toHttpsRepositoryUrl,
   toSshRepositoryUrl
 } from 'utils/git';
 import { isWindowsOS } from 'utils/common/platform';
@@ -181,6 +182,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
   const canListBranches = (url) =>
     Boolean(collectionRepositoryUrl) || (url !== hostPasteUrl && isGitRepositoryUrl(url) && !hasUrlCredentials(url));
   const activeBranchListing = useBranchListing(formik.values.repositoryUrl.trim(), { canList: canListBranches });
+  const httpsRepositoryUrl = activeBranchListing.sshAccessMissing ? toHttpsRepositoryUrl(formik.values.repositoryUrl) : null;
 
   const handleRepositoryUrlChange = (e) => {
     formik.handleChange(e);
@@ -487,7 +489,15 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   nothingFoundMessage="No branches match your search"
                   data-testid="clone-git-repository-branch-select"
                 />
-                {activeBranchListing.failed && (
+                {activeBranchListing.sshAccessMissing ? (
+                  <div className="text-red-500" data-testid="clone-git-repository-ssh-access-hint">
+                    This SSH link needs SSH access set up on this computer, so branches can&apos;t be listed and the clone will fail.
+                    {' '}
+                    {httpsRepositoryUrl
+                      ? `Use the HTTPS link instead: ${httpsRepositoryUrl}`
+                      : 'Use the repository\'s HTTPS link instead.'}
+                  </div>
+                ) : activeBranchListing.failed && (
                   <div className="text-muted text-xs mt-1">
                     Branches could not be listed for this repository. Cloning will use the default branch.
                   </div>

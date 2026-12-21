@@ -5,6 +5,8 @@ import {
   hasUrlCredentials,
   isGitRepositoryUrl,
   isPasteIntoUrlHost,
+  isSshAccessError,
+  toHttpsRepositoryUrl,
   toSshRepositoryUrl
 } from './index';
 
@@ -228,6 +230,58 @@ describe('toSshRepositoryUrl', () => {
     ['a non-string value', null]
   ])('returns null for %s', (_label, url) => {
     expect(toSshRepositoryUrl(url)).toBeNull();
+  });
+});
+
+describe('toHttpsRepositoryUrl', () => {
+  test.each([
+    ['git@github.com:acme/api.git', 'https://github.com/acme/api.git'],
+    ['git@github.com:usebruno/bruno', 'https://github.com/usebruno/bruno.git'],
+    ['  git@gitlab.com:group/sub/repo.git  ', 'https://gitlab.com/group/sub/repo.git'],
+    ['github.com:usebruno/bruno.git', 'https://github.com/usebruno/bruno.git'],
+    ['ssh://git@github.com/usebruno/bruno.git', 'https://github.com/usebruno/bruno.git'],
+    ['ssh://git@bitbucket.org/team/repo/', 'https://bitbucket.org/team/repo.git']
+  ])('rewrites %s to %s', (sshUrl, httpsUrl) => {
+    expect(toHttpsRepositoryUrl(sshUrl)).toBe(httpsUrl);
+  });
+
+  test.each([
+    ['an ssh:// url on a custom port, whose HTTPS address cannot be guessed', 'ssh://git@git.internal:7999/team/repo.git'],
+    ['an https url', 'https://github.com/usebruno/bruno.git'],
+    ['an scp-style url without a repository path', 'git@github.com:'],
+    ['an ssh:// url without a repository path', 'ssh://git@github.com/'],
+    ['a non-string value', null],
+    ['a host alias from the SSH config', 'git@github-work:acme/api.git'],
+    ['GitHub\'s SSH-only host', 'ssh://git@ssh.github.com/acme/api.git'],
+    ['GitLab\'s SSH-over-443 host', 'git@altssh.gitlab.com:acme/api.git'],
+    ['an Azure DevOps SSH link', 'git@ssh.dev.azure.com:v3/acme/project/api'],
+    ['an older Azure DevOps SSH link', 'git@vs-ssh.visualstudio.com:v3/acme/project/api'],
+    ['a host with # and @ in it', 'git@evil.com#@github.com:acme/api.git'],
+    ['a host with ? in it', 'git@evil.com?github.com:acme/api.git']
+  ])('returns null for %s', (_label, url) => {
+    expect(toHttpsRepositoryUrl(url)).toBeNull();
+  });
+});
+
+describe('isSshAccessError', () => {
+  test.each([
+    ['no SSH key for the host', 'Error invoking remote method \'renderer:list-remote-branches-for-url\': Error: git@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.'],
+    ['an untrusted host key', 'Host key verification failed.\r\nfatal: Could not read from remote repository.'],
+    ['no SSH program on the computer', 'error: cannot run ssh: No such file or directory\nfatal: unable to fork'],
+    ['no key the server accepts', 'git@git.internal: Permission denied (publickey,password).'],
+    ['no shared authentication method', 'Received disconnect from 10.0.0.1 port 22:2: Too many authentication failures\nno supported authentication methods available (server sent: publickey)']
+  ])('is true for %s', (_label, message) => {
+    expect(isSshAccessError(message)).toBe(true);
+  });
+
+  test.each([
+    ['missing HTTPS credentials', 'fatal: could not read Username for \'https://github.com\': terminal prompts disabled'],
+    ['a missing repository', 'remote: Repository not found.\nfatal: repository \'https://github.com/acme/missing.git/\' not found'],
+    ['an unreachable host', 'fatal: unable to access \'http://127.0.0.1:9/missing.git/\': Failed to connect to 127.0.0.1 port 9'],
+    ['a non-string value', undefined],
+    ['a changed host key, which can mean someone is intercepting the connection', '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nIT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\nHost key verification failed.\r\nfatal: Could not read from remote repository.']
+  ])('is false for %s', (_label, message) => {
+    expect(isSshAccessError(message)).toBe(false);
   });
 });
 
