@@ -10,16 +10,16 @@ import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import { IconTrash, IconUpload, IconChevronDown } from '@tabler/icons';
 import path from 'utils/common/path';
-import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
+import { MAX_PREVIEW_SIZE_LIMIT_MB, HttpVersionMode } from '@usebruno/common';
 import { SettingsGroup, CheckboxSetting, SettingsField } from '../SettingsLayout';
 import MenuDropdown from 'ui/MenuDropdown';
 import StatusBadge from 'ui/StatusBadge';
 import InfoTip from 'components/InfoTip';
 
 const HTTP_VERSION_OPTIONS = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'http1', label: 'HTTP/1.1' },
-  { id: 'http2', label: 'HTTP/2' }
+  { id: HttpVersionMode.Auto, label: 'Auto' },
+  { id: HttpVersionMode.Http1, label: 'HTTP/1.1' },
+  { id: HttpVersionMode.Http2, label: 'HTTP/2' }
 ];
 
 const General = () => {
@@ -92,7 +92,7 @@ const General = () => {
         enabled: get(preferences, 'request.keepDefaultCaCertificates.enabled', true)
       },
       timeout: preferences.request.timeout,
-      httpVersion: get(preferences, 'request.httpVersion', 'http1'),
+      httpVersion: get(preferences, 'request.httpVersion', HttpVersionMode.Http1),
       storeCookies: get(preferences, 'request.storeCookies', true),
       sendCookies: get(preferences, 'request.sendCookies', true),
       autoSave: {

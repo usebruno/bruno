@@ -3,7 +3,7 @@ import * as path from 'path';
 import { test, expect, ElectronApplication } from '../../../playwright';
 import { restoreDocumentsPath, stubDocumentsPath } from '../../../utils';
 import { chooseFolders } from '../../../pages/open-collection-modal/choose-folder';
-import { buildOpenCollectionModalLocators, closeOpenCollectionModal } from '../../../pages/open-collection-modal/shell';
+import { buildOpenCollectionModalLocators, closeOpenCollectionModal, pressOpenOrImportShortcut } from '../../../pages/open-collection-modal/shell';
 import {
   addSearchLocation,
   buildLocationsLocators,
@@ -77,11 +77,30 @@ test.describe('My computer locations', () => {
     await showLocations(page);
 
     await test.step('Verify the whole computer switch is off', async () => {
-      await expect(locations.wholeComputerCheckbox()).not.toBeChecked();
+      await expect(locations.wholeComputerSwitch()).not.toBeChecked();
     });
   });
 
-  test('explains in a tooltip which folders Bruno skips', async ({ pageWithUserData: page }) => {
+  test('stays on Locations when the open or import shortcut is pressed there', async ({ pageWithUserData: page }) => {
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const locations = buildLocationsLocators(page);
+
+    await showLocations(page);
+
+    await test.step('Put focus on the whole computer switch', async () => {
+      await locations.wholeComputerSwitch().focus();
+    });
+
+    await pressOpenOrImportShortcut(page, { keepFocus: true });
+
+    await test.step('Verify the modal still shows Locations, with the switch unchanged and focused', async () => {
+      await expect(openCollectionModal.pageView('locations')).toBeVisible();
+      await expect(locations.wholeComputerSwitch()).not.toBeChecked();
+      await expect(locations.wholeComputerSwitch()).toBeFocused();
+    });
+  });
+
+  test('explains in a tooltip which folders Bruno skips, in two rows to the right of the icon', async ({ pageWithUserData: page }) => {
     const locations = buildLocationsLocators(page);
 
     await showLocations(page);
@@ -92,6 +111,14 @@ test.describe('My computer locations', () => {
         await locations.skipsInfoButton().hover();
         await expect(locations.tooltip()).toHaveText(SKIPS_TEXT, { timeout: 1000 });
       }).toPass({ timeout: 10000 });
+    });
+
+    await test.step('Verify the tooltip shows two rows to the right of the icon', async () => {
+      const infoBox = await locations.skipsInfoButton().boundingBox();
+      const tooltipBox = await locations.tooltip().boundingBox();
+
+      expect(tooltipBox!.x).toBeGreaterThanOrEqual(infoBox!.x + infoBox!.width);
+      expect((await locations.tooltip().innerText()).split('\n')).toHaveLength(2);
     });
   });
 

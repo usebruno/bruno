@@ -5,6 +5,8 @@ import {
   Page,
   ElectronApplication
 } from '../playwright';
+import * as fs from 'fs';
+import * as path from 'path';
 import { stubOpenDirectoryDialog } from '../utils/stubs';
 
 const apiSpecsSection = (page: Page) =>
@@ -22,7 +24,10 @@ export const buildApiSpecPanelLocators = (page: Page) => ({
   tabUnsavedMarker: (tabLabel: string) =>
     page.locator('.request-tab').filter({ hasText: tabLabel }).locator('.close-gradient'),
   unsavedChangesDialog: () => page.locator('.bruno-modal').filter({ hasText: 'unsaved changes in the API spec' }),
+  saveIcon: () => page.getByTestId('api-spec-save-icon'),
   saveAndCloseButton: () => page.getByTestId('api-spec-save'),
+  dontSaveButton: () => page.getByTestId('api-spec-discard'),
+  cancelButton: () => page.getByTestId('api-spec-cancel'),
   sidebarRows: () => page.getByTestId('sidebar-api-spec-row'),
   sidebarRow: (name: string | RegExp) => page.getByTestId('sidebar-api-spec-row').filter({ hasText: name }),
   sidebarRowActions: (name: string | RegExp) => page.getByTestId('sidebar-api-spec-row').filter({ hasText: name }).getByTestId('api-spec-actions'),
@@ -96,6 +101,29 @@ export const openApiSpecFromDialog = async (
     await addMenuButton().click();
     await openApiSpecMenuItem().click();
   });
+};
+
+export const openCopiedApiSpecInEditor = async (
+  page: Page,
+  electronApp: ElectronApplication,
+  {
+    sourcePath,
+    destDir,
+    fileName,
+    sidebarName
+  }: {
+    sourcePath: string;
+    destDir: string;
+    fileName: string;
+    sidebarName: string;
+  }
+): Promise<string> => {
+  const specPath = path.join(destDir, fileName);
+  fs.copyFileSync(sourcePath, specPath);
+  await openApiSpecFromDialog(page, electronApp, specPath);
+  await openApiSpecSidebarItem(page, sidebarName);
+  await buildApiSpecPanelLocators(page).specEditor().waitFor();
+  return specPath;
 };
 
 export const createApiSpec = async (
@@ -237,6 +265,12 @@ export const closeOtherTabsFrom = async (page: Page, tabLabel: string): Promise<
 export const pressSaveShortcut = async (page: Page): Promise<void> => {
   await test.step('Press the save shortcut', async () => {
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
+  });
+};
+
+export const clickApiSpecSaveIcon = async (page: Page): Promise<void> => {
+  await test.step('Click the API spec save icon', async () => {
+    await buildApiSpecPanelLocators(page).saveIcon().click();
   });
 };
 
