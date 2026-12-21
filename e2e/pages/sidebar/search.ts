@@ -9,6 +9,7 @@ export const buildSearchLocators = (page: Page) => ({
   // item rows that are requests: folders carry a chevron
   requestRows: () => page.getByTestId('sidebar-collection-item-row').filter({ hasNot: page.getByTestId('folder-chevron') }),
   tooltip: (text: string) => page.locator('.react-tooltip').filter({ hasText: text }),
+  highlightedMatch: (row: Locator) => row.locator('.search-match'),
   searchIndexSize: () => page.getByTestId('cache-item-search-index').getByTestId('search-index-size'),
   clearSearchCacheButton: () => page.getByTestId('cache-item-search-index').getByRole('button', { name: 'Clear search cache' })
 });

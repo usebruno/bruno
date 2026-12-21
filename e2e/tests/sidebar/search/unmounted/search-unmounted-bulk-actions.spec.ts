@@ -51,7 +51,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await dropdown.item('Delete').click();
         const deleteModal = modal.byTitle('Delete Requests');
         await expect(deleteModal).toBeVisible();
-        await expect(deleteModal.getByText('2 requests')).toBeVisible();
+        await expect(modal.text('2 requests')).toBeVisible();
         await modal.button('Delete').click();
 
         await expect.poll(() => ['hit-a1.bru', 'hit-a2.bru'].some((file) => fs.existsSync(path.join(collectionA, file))), { timeout: 20_000 }).toBe(false);

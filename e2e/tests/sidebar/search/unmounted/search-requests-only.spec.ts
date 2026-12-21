@@ -1,6 +1,7 @@
 import { test, expect, closeElectronApp } from '../../../../playwright';
 import path from 'path';
 import { buildSidebarLocators } from '../../../../pages';
+import { buildSearchLocators } from '../../../../pages/sidebar/search';
 import { initBruCollection, writeBruFolder, writeBruRequest } from '../../../../utils/data/bru-collection';
 import { CACHE_MODES, launchWithUnmountedCollections, parseMatchCount } from '../helpers';
 
@@ -20,6 +21,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
 
     const { app, page } = await launchWithUnmountedCollections({ launchElectronApp, createTmpDir }, 'search-requests-only', cacheMode, [collection]);
     const sidebar = buildSidebarLocators(page);
+    const search = buildSearchLocators(page);
 
     try {
       await sidebar.searchToggle().click();
@@ -37,9 +39,9 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
       });
 
       await test.step('Highlights the match in request names but not in folder or collection names', async () => {
-        await expect(sidebar.itemRow('payments-refund').locator('.search-match')).toHaveText('payments');
-        await expect(sidebar.itemRow('payments-folder').locator('.search-match')).toHaveCount(0);
-        await expect(sidebar.collectionRow('PaymentsLedger').locator('.search-match')).toHaveCount(0);
+        await expect(search.highlightedMatch(sidebar.itemRow('payments-refund'))).toHaveText('payments');
+        await expect(search.highlightedMatch(sidebar.itemRow('payments-folder'))).toHaveCount(0);
+        await expect(search.highlightedMatch(sidebar.collectionRow('PaymentsLedger'))).toHaveCount(0);
       });
 
       await test.step('A folder name alone is not a match', async () => {
