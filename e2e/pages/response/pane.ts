@@ -288,7 +288,7 @@ export const clickResponseAction = async (page: Page, actionTestId: string) => {
     // Click the corresponding menu item
     const menuItemId = buttonToMenuItemMap[actionTestId];
     if (menuItemId) {
-      await page.locator(`[role="menuitem"][data-item-id="${menuItemId}"]`).click();
+      await page.getByTestId(`response-actions-menu-${menuItemId}`).click();
     } else {
       throw new Error(`Unknown action testId: ${actionTestId}. Add mapping to buttonToMenuItemMap.`);
     }

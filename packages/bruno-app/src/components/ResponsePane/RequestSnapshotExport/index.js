@@ -51,8 +51,11 @@ const RequestSnapshotExport = forwardRef(({ item }, ref) => {
 
   useImperativeHandle(ref, () => ({
     click: openOverlay,
-    isDisabled
-  }), [isDisabled, openOverlay]);
+    get isDisabled() {
+      const hasResp = !!item?.response && !item.response?.stream?.running;
+      return !hasResp || exporting || !isElectron();
+    }
+  }), [exporting, item, openOverlay]);
 
   const runExport = useCallback(async (rect) => {
     if (!hasResponse || exporting || !isElectron()) {

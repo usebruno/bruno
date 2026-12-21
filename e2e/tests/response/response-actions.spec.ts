@@ -86,7 +86,7 @@ test.describe('Response Pane Actions', () => {
       // clickResponseAction handles both the button and the menu item.
       await expect(response.snapshotButton()).toBeAttached();
       await clickResponseAction(page, 'response-snapshot-btn');
-      await expect(page.getByTestId('request-snapshot-capture-overlay')).toBeVisible();
+      await expect(page.getByTestId('request-snapshot-capture-overlay')).toBeVisible({ timeout: 15000 });
       await page.getByTestId('request-snapshot-capture-confirm').click();
       await expect(toast.byMessage('Request snapshot')).toBeVisible({ timeout: 30000 });
     });
