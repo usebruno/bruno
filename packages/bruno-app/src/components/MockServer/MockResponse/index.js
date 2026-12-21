@@ -447,6 +447,7 @@ const MockResponse = ({ instance, collection, responseUid }) => {
             onSave={handleSave}
             expectedResponseLabel="Expected"
             tryResult={tryResult}
+            minStatusCode={200}
           />
         </section>
       </section>

@@ -70,7 +70,7 @@ const buildLocators = (page: Page) => ({
   tabs: buildRequestTabsLocators(page)
 });
 
-const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientcert', 'http', 'graphql'];
+const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientCert', 'http', 'graphql', 'protobuf'];
 
 /**
  * Open a collection's settings tab by clicking on it in the sidebar
@@ -96,20 +96,19 @@ export const openCollectionSettings = async (page: Page, collectionName: string,
  * Select a tab in the collection settings pane
  * @param page - The page object
  * @param tabName - The tab name key (e.g. 'auth', 'headers', 'overview', 'script', 'vars'), or a
- *   Settings section ('presets', 'proxy', 'clientCert', 'http'), which opens the Settings tab first
+ *   Settings section ('presets', 'proxy', 'clientCert', 'protobuf', 'http', 'graphql'), which opens the Settings tab first
  * @returns void
  */
 export const selectCollectionPaneTab = async (page: Page, tabName: string) => {
   await test.step(`Select collection pane tab "${tabName}"`, async () => {
     const locators = buildLocators(page);
-    const key = tabName.toLowerCase() === 'clientcert' ? 'clientCert' : tabName.toLowerCase();
-    if (COLLECTION_SETTINGS_SECTIONS.includes(tabName.toLowerCase())) {
-      // Presets, Proxy, Client certificates, HTTP and GraphQL live in the Settings tab's sidebar
+    if (COLLECTION_SETTINGS_SECTIONS.includes(tabName)) {
+      // Presets, Proxy, Client certificates, Protobuf, HTTP and GraphQL live in the Settings tab's sidebar
       const settingsTab = locators.paneTabs.collectionSettingsTab('settings');
       await settingsTab.click();
       await expect(settingsTab).toContainClass('active');
     }
-    const tab = locators.paneTabs.collectionSettingsTab(key);
+    const tab = locators.paneTabs.collectionSettingsTab(tabName);
     await tab.click();
     await expect(tab).toContainClass('active');
   });
