@@ -1,7 +1,7 @@
 import cookie from 'cookie';
 import URL from 'url';
 import { parse } from 'shell-quote';
-import { isEmpty } from 'lodash';
+import { isEmpty, trimEnd } from 'lodash';
 import { parseQueryParams } from '@usebruno/common/utils';
 
 /**
@@ -323,19 +323,23 @@ const setFormData = (request, value) => {
  * Only a value starting with @ (upload) or < (contents as the value) is a file path. Bruno has
  * no text entry read from a file, so both become file entries.
  * The value ends at the first ; unless double-quoted (\" and \\ escape inside the quotes), and
- * the content type runs from type= up to a filename=, headers= or encoder= parameter
+ * the content type runs from type= up to a filename=, headers= or encoder= parameter. As in curl,
+ * only ASCII whitespace around the value is dropped
  */
 const parseFormField = (field) => {
-  const match = field.match(/^([^=]+)=([@<]?)\s*(?:"((?:[^"\\]|\\.)*)"[^;]*|([^;]*))([\s\S]*)$/);
+  const match = field.match(/^([^=]+)=([@<]?)[ \t\n\v\f\r]*(?:"((?:[^"\\]|\\.)*)"[^;]*|([^;]*))([\s\S]*)$/);
 
   if (!match) return null;
 
   const [, fieldName, filePrefix, quotedValue, unquotedValue, parameters] = match;
-  const contentType = parameters.match(/;\s*type=(.*?)(?=;\s*(?:filename|headers|encoder)=|$)/im)?.[1].trim();
+  // curl reads a quoted filename=, headers= or encoder= value as one word, so a ;type= inside it is not a parameter
+  const contentType = parameters
+    .replace(/(;\s*(?:filename=|encoder=|headers=[@<]?)\s*)"(?:[^"\\]|\\.)*"/gi, '$1')
+    .match(/;\s*type=(.*?)(?=;\s*(?:filename|headers|encoder)=|$)/im)?.[1].trim();
 
   return {
     name: fieldName,
-    value: quotedValue === undefined ? unquotedValue.trimEnd() : quotedValue.replace(/\\(["\\])/g, '$1'),
+    value: quotedValue === undefined ? trimEnd(unquotedValue, ' \t\n\v\f\r') : quotedValue.replace(/\\(["\\])/g, '$1'),
     type: filePrefix ? 'file' : 'text',
     ...(contentType && { contentType }),
     enabled: true

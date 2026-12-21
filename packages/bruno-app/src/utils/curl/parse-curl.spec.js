@@ -473,6 +473,23 @@ describe('parseCurlCommand', () => {
       ]);
     });
 
+    it('should not read type= inside a quoted filename= or headers= value', () => {
+      const result = parseCurlCommand(`
+        curl -F 'note=hi;filename="x;type=text/html";type=text/plain' \
+             -F 'memo=hello;headers="X-Info: z;type=application/json"' \
+             -F 'doc=@report.txt; FileName="q\\";type=text/html";type=text/csv' \
+             -F 'sheet=@data.csv;headers=@"hdr;type=a.txt";type=text/plain' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: 'hi', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'memo', value: 'hello', type: 'text', enabled: true },
+        { name: 'doc', value: 'report.txt', type: 'file', contentType: 'text/csv', enabled: true },
+        { name: 'sheet', value: 'data.csv', type: 'file', contentType: 'text/plain', enabled: true }
+      ]);
+    });
+
     it('should drop whitespace around a value and match parameter names in any case', () => {
       const result = parseCurlCommand(`
         curl -F 'note=hello ;TYPE=text/plain' \
@@ -485,6 +502,21 @@ describe('parseCurlCommand', () => {
         { name: 'note', value: 'hello', type: 'text', contentType: 'text/plain', enabled: true },
         { name: 'email', value: 'alice@example.com', type: 'text', enabled: true },
         { name: 'avatar', value: 'avatar.png', type: 'file', contentType: 'image/png', enabled: true }
+      ]);
+    });
+
+    it('should keep non-ASCII whitespace around a value', () => {
+      const result = parseCurlCommand(`
+        curl -F $'note=\\u00a0hello\\u00a0' \
+             -F $'memo=\\t\\u3000hi\\u2003 ;type=text/plain' \
+             -F 'doc=@\u00a0nb.txt' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: '\u00a0hello\u00a0', type: 'text', enabled: true },
+        { name: 'memo', value: '\u3000hi\u2003', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'doc', value: '\u00a0nb.txt', type: 'file', enabled: true }
       ]);
     });
 
