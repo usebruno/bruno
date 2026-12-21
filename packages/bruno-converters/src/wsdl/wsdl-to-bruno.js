@@ -1279,9 +1279,14 @@ export const wsdlToBruno = async (wsdlContent, { uri, resolve } = {}) => {
     const collection = parseWSDLCollection(wsdlData);
     // The .bru writer serializes collection.root; without it the collection
     // file loses its meta (name) entirely, unlike every other converter.
+    // The .bru grammar is line-based: a newline inside the name would close
+    // the meta block and let attacker-controlled WSDL text open arbitrary
+    // blocks (CodeRabbit on #10349).
+    const collectionName = collection.name.replace(/[\r\n]+/g, ' ');
+    collection.name = collectionName;
     collection.root = {
       meta: {
-        name: collection.name
+        name: collectionName
       }
     };
     const transformedCollection = transformItemsInCollection(collection);

@@ -618,3 +618,35 @@ describe('collection root and name (#10348)', () => {
     expect(collection.root?.meta?.name).toBe('WSDL Service');
   });
 });
+
+describe('collection name sanitization (#10349)', () => {
+  it('strips line breaks from the collection name', async () => {
+    const hostile = `<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions name="Calc&#10;} script:pre-request { }
+  post { }
+  body: 'injected'
+"
+  targetNamespace="http://example.com/calc"
+  xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+  xmlns:tns="http://example.com/calc">
+  <wsdl:message name="AddRequestMessage"><wsdl:part name="parameters" element="tns:AddRequest"/></wsdl:message>
+  <wsdl:portType name="CalcPortType">
+    <wsdl:operation name="Add"><wsdl:input message="tns:AddRequestMessage"/></wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="CalcBinding" type="tns:CalcPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="Add"><wsdl:input><soap:body use="literal"/></wsdl:input></wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="CalcService">
+    <wsdl:port name="CalcPort" binding="tns:CalcBinding">
+      <soap:address location="http://example.com/calc"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>`;
+    const collection = await wsdlToBruno(hostile);
+    expect(collection.name).not.toMatch(/[\r\n]/);
+    expect(collection.root?.meta?.name).toBe(collection.name);
+  });
+});
