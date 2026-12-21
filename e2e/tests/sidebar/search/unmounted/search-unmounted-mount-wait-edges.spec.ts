@@ -75,7 +75,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.itemRow('other-failcol')).toHaveCount(0);
       });
 
-      await test.step('Outside search, a failed mount from a collection row click shows an error', async () => {
+      await test.step('Outside search, a failed mount from a collection row click shows an error and no items', async () => {
         await sidebar.searchClear().click();
         await failCollectionMounts(app);
         await sidebar.collection('RowCol').click();
@@ -194,7 +194,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.rowMenu('Blocked', 'collection').trigger()).not.toHaveAttribute('aria-disabled');
       });
 
-      await test.step('Info on a request drops the waiting action without mounting', async () => {
+      await test.step('Info on a request of another collection opens its dialog and drops the waiting action', async () => {
         await startWaitingClone('WaitInfo');
         await openItemActionsMenu(page, 'hit-nomount');
         await dropdown.item('Info').click();
@@ -204,7 +204,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expectWaitingCloneDropped('WaitInfo');
       });
 
-      await test.step('Show in folder on a request drops the waiting action without mounting', async () => {
+      await test.step('Show in folder on a request of another collection reveals its file and drops the waiting action', async () => {
         await stubShowItemInFolder(app);
         await startWaitingClone('WaitShow');
         await openItemActionsMenu(page, 'hit-nomount');
@@ -213,7 +213,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expectWaitingCloneDropped('WaitShow');
       });
 
-      await test.step('Collapse on a collection drops the waiting action without mounting', async () => {
+      await test.step('Collapse on another collection drops the waiting action', async () => {
         await startWaitingClone('WaitCollapse');
         await openCollectionActionsMenu(page, 'NoMount');
         await dropdown.item('Collapse').click();

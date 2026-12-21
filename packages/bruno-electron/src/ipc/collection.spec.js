@@ -697,7 +697,7 @@ describe('renderer:mount-collection', () => {
     expect(watcher.addTempDirectoryWatcher).not.toHaveBeenCalled();
   });
 
-  it('leaves the mounted event to the watcher when the mount starts', async () => {
+  it('starts the watchers and sends no mounted event itself when the mount starts', async () => {
     const watcher = { addWatcher: jest.fn(), addTempDirectoryWatcher: jest.fn() };
     registerCollectionsIpc(mainWindow, watcher);
 

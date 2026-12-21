@@ -121,7 +121,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
     const fileIn = (collectionName: string, ...segments: string[]) => fs.existsSync(path.join(collections[collectionName], ...segments));
 
     try {
-      await test.step('Search shows each folder with only its hit', async () => {
+      await test.step('Search shows each matching folder and hides the non-matching requests', async () => {
         await sidebar.searchToggle().click();
         await sidebar.searchInput().fill('hit');
         for (const name of Object.keys(collections)) {

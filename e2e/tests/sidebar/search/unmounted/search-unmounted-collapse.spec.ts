@@ -28,7 +28,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
     const matchCount = async () => parseMatchCount(await sidebar.searchMatchCount().textContent());
 
     try {
-      await test.step('Search shows the folder and collection expanded', async () => {
+      await test.step('Search shows only the matching requests, with the folder and collection expanded and 2 matches counted', async () => {
         await sidebar.searchToggle().click();
         await sidebar.searchInput().fill('hit');
         await expect(sidebar.itemRow('hit-b1')).toBeVisible({ timeout: 30_000 });
@@ -40,7 +40,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect.poll(matchCount).toBe(2);
       });
 
-      await test.step('Folder chevron collapses and expands the folder matches', async () => {
+      await test.step('Folder chevron hides and shows the folder\'s match, and the match count stays 2', async () => {
         await collapseFolder(page, 'grp');
         await expect(sidebar.itemRow('hit-b1')).toHaveCount(0);
         await expect(sidebar.itemRow('hit-b2')).toBeVisible();
@@ -52,7 +52,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(folderChevron).toHaveClass(/rotate-90/);
       });
 
-      await test.step('Collection chevron collapses and expands the collection matches', async () => {
+      await test.step('Collection chevron hides and shows all its matches, and the match count stays 2', async () => {
         await collapseCollection(page, 'CollectionB');
         await expect(sidebar.itemRow('grp')).toHaveCount(0);
         await expect(sidebar.itemRow('hit-b2')).toHaveCount(0);

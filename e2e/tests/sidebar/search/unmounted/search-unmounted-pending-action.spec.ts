@@ -43,7 +43,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         }
       });
 
-      await test.step('Rename on an unmounted collection shows its modal only after the mount finishes', async () => {
+      await test.step('Rename on a request of an unmounted collection opens its modal only after the mount finishes', async () => {
         await holdCollectionMounts(app);
         await openItemActionsMenu(page, 'hit-a');
         await dropdown.item('Rename').click();
@@ -56,7 +56,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(renameModal).toHaveCount(0);
       });
 
-      await test.step('While a collection mounts, its own menus are disabled and explain why, other collections stay usable', async () => {
+      await test.step('While a collection mounts, its menus are disabled with a loading tooltip and open nothing on click or right-click, and other collections\' menus stay enabled', async () => {
         await holdCollectionMounts(app);
         await openItemActionsMenu(page, 'hit-c');
         await dropdown.item('Clone').click();

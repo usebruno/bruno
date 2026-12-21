@@ -41,7 +41,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.itemRow('hit-c')).toBeVisible();
       });
 
-      await test.step('Bulk Delete on two requests mounts the collection, then deletes both', async () => {
+      await test.step('Bulk Delete on two requests mounts the collection, then deletes both and keeps the unselected request', async () => {
         await sidebar.itemRow('hit-a1').click({ modifiers: [SELECT_MODIFIER] });
         await sidebar.itemRow('hit-a2').click({ modifiers: [SELECT_MODIFIER] });
         await expect(sidebar.itemRow('hit-a1')).toHaveAttribute('data-selected', 'true');
@@ -58,7 +58,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         expect(fs.existsSync(path.join(collectionA, 'other-a.bru'))).toBe(true);
       });
 
-      await test.step('Bulk Remove Selected on two unmounted collections removes both from the sidebar', async () => {
+      await test.step('Bulk Remove Selected on two unmounted collections removes both from the sidebar and keeps their files', async () => {
         await sidebar.collection('CollectionB').click({ modifiers: [SELECT_MODIFIER] });
         await sidebar.collection('CollectionC').click({ modifiers: [SELECT_MODIFIER] });
         await expect(sidebar.collectionRow('CollectionB')).toHaveAttribute('data-selected', 'true');

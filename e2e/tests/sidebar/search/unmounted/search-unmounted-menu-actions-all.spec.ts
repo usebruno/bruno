@@ -97,7 +97,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.itemRow('other-rightclickcol')).toHaveCount(0);
       });
 
-      await test.step('Info and Show in folder work without mounting the collection', async () => {
+      await test.step('Info opens its dialog and Show in folder reveals the request file, without mounting the collection', async () => {
         await stubShowItemInFolder(app);
         await holdCollectionMounts(app);
 
@@ -257,7 +257,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.itemRow('other-pastecol')).toHaveCount(0);
       });
 
-      await test.step('Remove mounts the collection, then removes it from the sidebar', async () => {
+      await test.step('Remove mounts the collection, then removes it from the sidebar and keeps its files', async () => {
         await openCollectionActionsMenu(page, 'RemoveCol');
         await dropdown.item('Remove').click();
         await expect(collectionLocators.removeModal()).toBeVisible({ timeout: 20_000 });
@@ -267,7 +267,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         expect(fs.existsSync(path.join(collections.RemoveCol, 'other-removecol.bru'))).toBe(true);
       });
 
-      await test.step('Show in folder and Collapse work without mounting the collection', async () => {
+      await test.step('Show in folder reveals the collection folder, and neither it nor Collapse mounts the collection', async () => {
         await stubShowItemInFolder(app);
         await holdCollectionMounts(app);
 

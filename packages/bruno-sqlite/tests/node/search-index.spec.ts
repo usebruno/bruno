@@ -70,7 +70,7 @@ describe('search_index statements', () => {
     expect(count('%users%', collectionPath)).toBe(2);
   });
 
-  it('does not count apps whose name or url matches', () => {
+  it('does not count an app whose name matches', () => {
     const collectionPath = '/collections/demo';
     upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'a.bru', request_name: 'Get users' });
     upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'b.bru', request_name: 'Users app', request_protocol: 'app' });

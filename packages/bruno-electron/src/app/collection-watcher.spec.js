@@ -146,7 +146,7 @@ describe('CollectionWatcher collection mounted event', () => {
     expect(mountedEvents(win)).toEqual([['main:collection-mounted', { collectionUid }]]);
   });
 
-  it('leaves the mounted event to the mount manager for a collection it mounted', () => {
+  it('sends no mounted event for a collection the mount manager mounted', () => {
     isMounted.mockReturnValue(true);
     const win = { webContents: { send: jest.fn() } };
 

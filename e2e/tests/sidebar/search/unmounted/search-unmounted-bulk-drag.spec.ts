@@ -66,7 +66,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.itemRow('other-range')).toHaveCount(0);
       });
 
-      await test.step('Collapse on a Shift range from one collection row to the next collapses both in search', async () => {
+      await test.step('Collapse on a Shift range from one collection row to the next offers no Delete and collapses both in search', async () => {
         await sidebar.collection('ColB').click({ modifiers: [SELECT_MODIFIER] });
         await sidebar.collection('ColC').click({ modifiers: ['Shift'] });
         await expect(sidebar.collectionRow('ColB')).toHaveAttribute('data-selected', 'true');
@@ -82,7 +82,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.collectionRow('ColB')).toBeVisible();
       });
 
-      await test.step('Remove Selected on a Shift range of collapsed collections removes both', async () => {
+      await test.step('Remove Selected on a Shift range of collapsed collections removes both and keeps their files', async () => {
         await sidebar.collection('ColB').click({ modifiers: [SELECT_MODIFIER] });
         await sidebar.collection('ColC').click({ modifiers: ['Shift'] });
         await expect(sidebar.collectionRow('ColC')).toHaveAttribute('data-selected', 'true');
@@ -148,7 +148,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect(sidebar.itemRow('other-unmounteda')).toHaveCount(0);
       });
 
-      await test.step('Bulk Delete across a mounted and an unmounted collection deletes both selected requests', async () => {
+      await test.step('Bulk Delete across a mounted and an unmounted collection deletes only the selected requests', async () => {
         await deleteSelected(['hit-mountedcol', 'hit-unmountedc']);
         await expect.poll(() => exists(collections.MountedCol, 'hit-mountedcol') || exists(collections.UnmountedC, 'hit-unmountedc'), { timeout: 20_000 }).toBe(false);
         expect(exists(collections.MountedCol, 'other-mountedcol')).toBe(true);
@@ -196,7 +196,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
         await expect.poll(() => orderBySeq(collections.ReorderCol, reorderRequests), { timeout: 20_000 }).toEqual(['hit-r3', 'other-r', 'hit-r2', 'hit-r1']);
       });
 
-      await test.step('Dragging a request of a mounted collection onto an unmounted collection mounts it and moves the file', async () => {
+      await test.step('Dragging a request of a mounted collection onto an unmounted collection mounts it, moves the file and shows the request in search', async () => {
         await sidebar.itemRow('hit-source').dragTo(sidebar.collectionRow('TargetUnmounted'));
         await expect.poll(() => exists(collections.TargetUnmounted, 'hit-source'), { timeout: 20_000 }).toBe(true);
         expect(exists(collections.SourceMounted, 'hit-source')).toBe(false);

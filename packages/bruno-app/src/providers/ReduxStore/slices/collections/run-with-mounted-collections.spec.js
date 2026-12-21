@@ -127,7 +127,7 @@ describe('runWithMountedCollections', () => {
     expect(ipc.listenerCount()).toBe(0);
   });
 
-  it('passes the mount options to the mount', async () => {
+  it('skips restoring tabs when skipTabRestore is passed as a mount option', async () => {
     const ipc = mockIpc();
     const store = buildStore([buildCollection('col-a')]);
 
@@ -157,7 +157,7 @@ describe('runWithMountedCollections', () => {
     expect(ranWith()).toEqual([['col-a']]);
   });
 
-  it('waits for a mounted collection that is still loading', async () => {
+  it('waits for the mounted event of a mounted collection that is still loading, without mounting it again', async () => {
     const ipc = mockIpc();
     const store = buildStore([buildCollection('col-a', { mountStatus: 'mounted', isLoading: true })]);
     const { action, ranWith } = actionTarget();
@@ -177,7 +177,7 @@ describe('runWithMountedCollections', () => {
     expect(ipc.mountInvokeCount()).toBe(0);
   });
 
-  it('runs the action once every collection, mounted or not, is ready', async () => {
+  it('mounts only the unmounted collections and runs the action once all of them are ready', async () => {
     const ipc = mockIpc();
     const store = buildStore([buildCollection('col-a', { mountStatus: 'mounted' }), buildCollection('col-b'), buildCollection('col-c')]);
     const { action, ranWith } = actionTarget();
@@ -232,7 +232,7 @@ describe('runWithMountedCollections', () => {
     expect(waiting.action).not.toHaveBeenCalled();
   });
 
-  it('drops a waiting action after dropPendingMountAction', async () => {
+  it('drops a waiting action after dropPendingMountAction and still finishes the mount', async () => {
     const ipc = mockIpc();
     const store = buildStore([buildCollection('col-a')]);
     const { action } = actionTarget();
@@ -299,7 +299,7 @@ describe('runWithMountedCollections', () => {
     consoleError.mockRestore();
   });
 
-  it('skips the action when a collection is not found', async () => {
+  it('shows an error and skips the action when a collection is not found', async () => {
     mockIpc();
     const store = buildStore([buildCollection('col-a')]);
     const { action } = actionTarget();
