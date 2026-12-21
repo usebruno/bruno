@@ -3,6 +3,7 @@ import URL from 'url';
 import { parse } from 'shell-quote';
 import { isEmpty } from 'lodash';
 import { parseQueryParams } from '@usebruno/common/utils';
+import { findUrlDelimiters } from 'utils/url';
 
 /**
  * Flag definitions - maps flag names to their states and actions
@@ -346,12 +347,20 @@ const isURLOrFragment = (arg) => {
   return isURL(arg) || isURLFragment(arg);
 };
 
+const BRUNO_VARIABLE_PATTERN = /\{\{[^{}]+\}\}/;
+const URL_WITH_PROTOCOL_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//;
+
 /**
  * Check if argument looks like a URL
  */
 const isURL = (arg) => {
   if (typeof arg !== 'string') {
     return false;
+  }
+
+  // url.parse escapes Bruno variables and cannot find a host in http://{{host}}/path
+  if (URL_WITH_PROTOCOL_PATTERN.test(arg) && BRUNO_VARIABLE_PATTERN.test(arg)) {
+    return true;
   }
 
   // First try to parse as a regular URL (with protocol)
@@ -429,6 +438,16 @@ const getUrlString = (url) => {
  * Returns formatted URL, URL without query, and queries
  */
 const parseUrl = (url) => {
+  if (BRUNO_VARIABLE_PATTERN.test(url)) {
+    // url.parse would percent-encode the variables, so keep the URL as written and resolve them when the request is sent
+    const { queryIndex, fragmentIndex } = findUrlDelimiters(url);
+    return {
+      url,
+      urlWithoutQuery: queryIndex < 0 ? url : url.slice(0, queryIndex),
+      queries: queryIndex < 0 ? [] : parseQueryParams(url.slice(queryIndex + 1, fragmentIndex), { stripFragment: false })
+    };
+  }
+
   const parsedUrl = URL.parse(url);
 
   const queries = parseQueryParams(parsedUrl.query, { decode: false });
@@ -453,16 +472,10 @@ const parseUrl = (url) => {
  * Used when -G or --get flag is present to move data from body to URL
  */
 const convertDataToQueryString = (request) => {
-  let url = request.url;
-
-  if (url.indexOf('?') < 0) {
-    url += '?';
-  } else if (!url.endsWith('&')) {
-    url += '&';
-  }
-
-  // append data to url as query string
-  url += request.data;
+  const { queryIndex, fragmentIndex } = findUrlDelimiters(request.url);
+  const urlBeforeFragment = request.url.slice(0, fragmentIndex);
+  const separator = queryIndex < 0 ? '?' : urlBeforeFragment.endsWith('&') ? '' : '&';
+  const url = urlBeforeFragment + separator + request.data + request.url.slice(fragmentIndex);
 
   const { url: formattedUrl, queries } = parseUrl(url);
 

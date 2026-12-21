@@ -1,4 +1,11 @@
 import { collectionsSlice } from './index';
+import curlToJson from 'utils/curl/curl-to-json';
+import { uuid } from 'utils/common';
+
+jest.mock('utils/common', () => ({
+  ...jest.requireActual('utils/common'),
+  uuid: jest.fn()
+}));
 
 const {
   updateVar,
@@ -23,6 +30,28 @@ const makeStateWith = (item) => ({
       items: [item]
     }
   ]
+});
+
+it('preserves a cURL prompt query value through paste and query editing', () => {
+  uuid.mockReturnValueOnce('id-param').mockReturnValueOnce('page-param');
+  const { requestUrlChanged, setQueryParams } = collectionsSlice.actions;
+  const target = { collectionUid: 'col1', itemUid: 'item1' };
+  const initial = makeStateWith({
+    uid: 'item1',
+    type: 'http-request',
+    request: { url: '', params: [] }
+  });
+  const url = curlToJson("curl 'http://{{host}}/x?id={{?Value#}}&page=1#details'").url;
+  const pasted = reducer(initial, requestUrlChanged({ ...target, url }));
+  const { params } = pasted.collections[0].items[0].draft.request;
+
+  expect(params).toMatchObject([
+    { name: 'id', value: '{{?Value#}}' },
+    { name: 'page', value: '1' }
+  ]);
+
+  const edited = reducer(pasted, setQueryParams({ ...target, params: [params[0], { ...params[1], value: '2' }] }));
+  expect(edited.collections[0].items[0].draft.request.url).toContain('?id={{?Value#}}&page=2');
 });
 
 const inputVars = [

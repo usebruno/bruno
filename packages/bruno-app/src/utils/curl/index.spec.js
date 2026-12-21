@@ -20,6 +20,12 @@ describe('getRequestFromCurlCommand', () => {
     expect(Array.isArray(request.body.file)).toBe(true);
     expect(request.body.file[0].filePath).toBe('/path/to/payload.json');
   });
+
+  it('should import a URL with a Bruno variable in the host as written', () => {
+    const request = getRequestFromCurlCommand(`curl 'http://{{host}}/test?page={{page}}'`);
+
+    expect(request.url).toBe('http://{{host}}/test?page={{page}}');
+  });
 });
 
 describe('GraphQL variables imported from a cURL command', () => {

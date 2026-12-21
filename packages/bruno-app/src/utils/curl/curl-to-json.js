@@ -7,6 +7,7 @@
  */
 
 import parseCurlCommand from './parse-curl';
+import { findUrlDelimiters } from 'utils/url';
 import * as querystring from 'query-string';
 import * as jsesc from 'jsesc';
 import { buildQueryString } from '@usebruno/common/utils';
@@ -163,8 +164,10 @@ const curlToJson = (curlCommand) => {
     requestJson.headers = headers;
   }
 
-  if (request.queries) {
-    requestJson.url = requestJson.url + '?' + buildQueryString(request.queries, { encode: false });
+  const { queryIndex, fragmentIndex } = findUrlDelimiters(request.url);
+  if (queryIndex >= 0) {
+    const query = request.queries ? buildQueryString(request.queries, { encode: false }) : '';
+    requestJson.url = request.url.slice(0, queryIndex) + (query ? '?' + query : '') + request.url.slice(fragmentIndex);
   }
 
   if (request.multipartUploads) {
