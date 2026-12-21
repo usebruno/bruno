@@ -62,6 +62,7 @@ You can explore our [paid versions](https://www.usebruno.com/pricing) to see if 
 - [Features](#features)
   - [Run across multiple platforms 🖥️](#run-across-multiple-platforms-%EF%B8%8F)
   - [Collaborate via Git 👩‍💻🧑‍💻](#collaborate-via-git-%E2%80%8D%E2%80%8D)
+- [Bruno for Backstage](#bruno-for-backstage)
 - [Important Links 📌](#important-links-)
 - [Showcase 🎥](#showcase-)
 - [Share Testimonials 📣](#share-testimonials-)
@@ -164,6 +165,12 @@ For variants, tag matrix, environment files, and CI examples (GitHub Actions, Gi
 Or any version control system of your choice
 
 ![bruno](assets/images/version-control.png) <br /><br />
+
+## Bruno for Backstage
+
+The official [Backstage](https://backstage.io) plugin brings your Bruno collections into your developer portal, linked to the APIs they test. Search collections, see owners, preview them, and open them in Bruno in one click.
+
+[Live demo](https://backstage.usebruno.com) · [Documentation](https://docs.usebruno.com/integrations/backstage/overview) · [Repository](https://github.com/usebruno/bruno-backstage-plugin)
 
 ## Important Links 📌
 
