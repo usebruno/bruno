@@ -6,6 +6,7 @@ import { get } from 'lodash';
 import { interpolateUrl, interpolateUrlPathParams, prependDefaultScheme } from 'utils/url/index';
 import { parse } from 'url';
 import { stringify } from 'query-string';
+import { quote } from 'shell-quote';
 
 // Folds any `cookie`/`Cookie` header into a single header.
 const mergeCookieHeaders = (headers, capitalizeCookieHeaderName) => {
@@ -100,9 +101,26 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const isCurl = language.target === 'shell' && language.client === 'curl';
     const isLibcurl = language.target === 'c' && language.client === 'libcurl';
 
+    let headers = mergeCookieHeaders(har.headers, isCurl || isLibcurl);
+    const isShellFileBody = language.target === 'shell' && ['curl', 'httpie', 'wget'].includes(language.client)
+      && request.body?.mode === 'file' && Boolean(har.postData?.text);
+    const isCurlFileBody = isCurl && isShellFileBody;
+    let postData = har.postData;
+    if (isShellFileBody) {
+      const contentType = postData.mimeType;
+      const contentTypeHeader = headers.find((header) => header.name.toLowerCase() === 'content-type');
+      headers = headers.filter((header) => header.name.toLowerCase() !== 'content-type');
+      headers.push({ name: contentTypeHeader?.name || 'Content-Type', value: contentType });
+
+      // Keep HTTPSnippet in raw data mode. HTTPie and wget receive the file argument after conversion.
+      postData = { mimeType: 'application/octet-stream', text: isCurlFileBody ? `@${postData.text}` : '' };
+    }
+
     // Generate snippet using HTTPSnippet
-    const snippet = new HTTPSnippet({ ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) });
-    let result = snippet.convert(language.target, language.client);
+    const snippet = new HTTPSnippet({ ...har, method: isShellFileBody ? har.method.toUpperCase() : har.method, headers, postData });
+    let result = isCurlFileBody
+      ? snippet.convert(language.target, language.client, { binary: true })
+      : snippet.convert(language.target, language.client);
 
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {
@@ -137,18 +155,32 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     }
 
     if (httpSnippetPath !== desiredPath && httpSnippetPath?.length > 1) {
+      // A file path can contain the same text as the encoded URL path.
+      // Restrict the display swap to the URL argument for file uploads.
+      const urlLine = isCurlFileBody ? result.match(/^  --url .*$/m)?.[0] : undefined;
+      let snippetText = urlLine || result;
       if (desiredPath.startsWith('?')) {
         // The URL has a query but no path (`http://host?x=1`), so `stripOrigin` leaves a bare `?x=1`.
         // Where the snippet prints the full URL that is what we want (`http://host?x=1`). Where it
         // prints only the request target (`GET /?x=1`, `path: '/?x=1'`), the target must keep its
         // leading `/`, so the raw query is swapped in behind a `/` there, as for any URL with a path.
-        result = result.replaceAll(httpSnippetPath, (match, offset, text) => {
+        snippetText = snippetText.replaceAll(httpSnippetPath, (match, offset, text) => {
           const prev = text[offset - 1];
           const followsAuthority = prev !== undefined && !/[\s"'`(=,]/.test(prev);
           return followsAuthority ? desiredPath : `/${desiredPath}`;
         });
       } else {
-        result = result.replaceAll(httpSnippetPath, desiredPath);
+        snippetText = snippetText.replaceAll(httpSnippetPath, desiredPath);
+      }
+      result = urlLine ? result.replace(urlLine, () => snippetText) : snippetText;
+    }
+
+    if (isShellFileBody && !isCurlFileBody) {
+      const filePath = quote([har.postData.text]);
+      if (language.client === 'httpie') {
+        result += ` \\\n  < ${filePath}`;
+      } else {
+        result = result.replace(/^wget /, () => `wget --body-file ${filePath} \\\n  `);
       }
     }
 
