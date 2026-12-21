@@ -1196,7 +1196,7 @@ const parseWSDLCollection = (wsdlData) => {
   const collection = {
     uid: generateUID(),
     version: '1',
-    name: wsdlData.name,
+    name: wsdlData.name || 'WSDL Service',
     items: []
   };
 
@@ -1277,6 +1277,13 @@ export const wsdlToBruno = async (wsdlContent, { uri, resolve } = {}) => {
     const wsdlData = parser.parseDefinitions(definitions, schemas);
 
     const collection = parseWSDLCollection(wsdlData);
+    // The .bru writer serializes collection.root; without it the collection
+    // file loses its meta (name) entirely, unlike every other converter.
+    collection.root = {
+      meta: {
+        name: collection.name
+      }
+    };
     const transformedCollection = transformItemsInCollection(collection);
     const hydratedCollection = hydrateSeqInCollection(transformedCollection);
     const validatedCollection = validateSchema(hydratedCollection);
