@@ -128,3 +128,47 @@ describe('form bodies imported from a cURL command', () => {
     expect(request.body.formUrlEncoded.every((p) => typeof p.value === 'string')).toBe(true);
   });
 });
+
+describe('--data-urlencode encoding (#10345)', () => {
+  it('url-encodes the content after the first = instead of treating it as plain -d', () => {
+    const curl = `curl --data-urlencode 'expr=1+1' --data-urlencode 'q=salt & pepper' http://127.0.0.1:4700/calc`;
+
+    const request = getRequestFromCurlCommand(curl);
+
+    expect(request.body.mode).toBe('formUrlEncoded');
+    expect(request.body.formUrlEncoded).toEqual([
+      { name: 'expr', value: '1+1', enabled: true },
+      { name: 'q', value: 'salt & pepper', enabled: true }
+    ]);
+  });
+
+  it('url-encodes data-urlencode values converted to the query string with -G', () => {
+    const curl = `curl -G --data-urlencode 'expr=1+1' --data-urlencode 'q=salt & pepper' http://127.0.0.1:4700/calc`;
+
+    const request = getRequestFromCurlCommand(curl);
+
+    expect(request.url).toBe('http://127.0.0.1:4700/calc?expr=1%2B1&q=salt%20%26%20pepper');
+  });
+
+  it('keeps -d values untouched (already-encoded data)', () => {
+    const curl = `curl -d 'expr=1+1' http://127.0.0.1:4700/calc`;
+
+    const request = getRequestFromCurlCommand(curl);
+
+    expect(request.body.mode).toBe('formUrlEncoded');
+    expect(request.body.formUrlEncoded).toEqual([
+      { name: 'expr', value: '1 1', enabled: true }
+    ]);
+  });
+
+  it('passes @file references through untouched', () => {
+    const curl = `curl --data-urlencode 'name@/tmp/value.txt' http://127.0.0.1:4700/calc`;
+
+    const request = getRequestFromCurlCommand(curl);
+
+    expect(request.body.mode).toBe('formUrlEncoded');
+    expect(request.body.formUrlEncoded).toEqual([
+      { name: 'name@/tmp/value.txt', value: '', enabled: true }
+    ]);
+  });
+});

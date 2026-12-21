@@ -12,7 +12,8 @@ const FLAG_CATEGORIES = {
   // State-returning flags (expect a value after the flag)
   'user-agent': ['-A', '--user-agent'],
   'header': ['-H', '--header'],
-  'data': ['-d', '--data', '--data-ascii', '--data-urlencode'],
+  'data': ['-d', '--data', '--data-ascii'],
+  'data-urlencode': ['--data-urlencode'],
   'json': ['--json'],
   'user': ['-u', '--user'],
   'method': ['-X', '--request'],
@@ -134,6 +135,12 @@ const handleFlagCategory = (category, arg, request) => {
       request.isDataRaw = true;
       return 'data';
 
+    case 'data-urlencode':
+      // curl URL-encodes the content of this flag; marking it here lets the
+      // data handler encode the value before it is appended (#10345).
+      request.pendingDataUrlEncode = true;
+      return 'data';
+
     case 'data-binary':
       request.isDataBinary = true;
       return 'data';
@@ -178,7 +185,7 @@ const handleValue = (value, state, request) => {
   const valueHandlers = {
     'header': () => setHeader(request, value),
     'user-agent': () => setUserAgent(request, value),
-    'data': () => setData(request, value),
+    'data': () => setData(request, request.pendingDataUrlEncode ? encodeDataUrlEncodeValue(value) : value),
     'json': () => setJsonData(request, value),
     'form': () => setFormData(request, value),
     'user': () => setAuth(request, value),
@@ -190,6 +197,9 @@ const handleValue = (value, state, request) => {
   if (handler) {
     handler();
   }
+  // The urlencode mark only applies to the value that follows its own flag;
+  // it must be cleared after the handler runs, since the handler reads it.
+  request.pendingDataUrlEncode = false;
 };
 
 /**
@@ -283,6 +293,23 @@ const setCookie = (request, value) => {
  */
 const setData = (request, value) => {
   request.data = request.data ? request.data + '&' + value : value;
+};
+
+/**
+ * curl's --data-urlencode URL-encodes the content: with `name=content` only
+ * the part after the first `=` is encoded (the name stays as typed); without
+ * an `=` the whole value is the content. `@file` forms reference local files
+ * the importer cannot read, so they pass through untouched.
+ */
+const encodeDataUrlEncodeValue = (value) => {
+  if (value.startsWith('@') || /^[^=]*@/.test(value)) {
+    return value;
+  }
+  const eqIdx = value.indexOf('=');
+  if (eqIdx === -1) {
+    return encodeURIComponent(value);
+  }
+  return value.slice(0, eqIdx + 1) + encodeURIComponent(value.slice(eqIdx + 1));
 };
 
 /**
@@ -513,6 +540,9 @@ const cleanRequest = (request) => {
   if (isEmpty(request.queries)) {
     delete request.queries;
   }
+
+  // Temporary parsing state, not part of the request shape.
+  delete request.pendingDataUrlEncode;
 
   return request;
 };

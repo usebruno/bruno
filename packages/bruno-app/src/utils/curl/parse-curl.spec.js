@@ -910,12 +910,12 @@ describe('parseCurlCommand', () => {
 
       expect(result).toEqual({
         method: 'get',
-        url: 'https://api.example.com/users?test=urlquery&name=John%20Doe&email=john@example.com&hello',
+        url: 'https://api.example.com/users?test=urlquery&name=John%20Doe&email=john%40example.com&hello',
         urlWithoutQuery: 'https://api.example.com/users',
         queries: [
           { name: 'test', value: 'urlquery' },
           { name: 'name', value: 'John%20Doe' },
-          { name: 'email', value: 'john@example.com' },
+          { name: 'email', value: 'john%40example.com' },
           { name: 'hello', value: undefined }
         ]
       });
