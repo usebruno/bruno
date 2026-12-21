@@ -40,9 +40,12 @@ const defaults = () => ({
     isDragging: false,
     clipboard: { hasCopiedItems: false },
     preferences: {},
-    leftSidebarWidth: 222,
-    sidebarCollapsed: false,
     screenWidth: 1280
+  },
+  sidebar: {
+    width: 222,
+    collapsed: false,
+    searchOpen: false
   },
   logs: { isConsoleOpen: false },
   chat: { isOpen: false, isPoppedOut: false }

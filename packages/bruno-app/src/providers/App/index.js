@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { get } from 'lodash';
 import { useDispatch } from 'react-redux';
-import { refreshScreenWidth, hydrateSidebarState } from 'providers/ReduxStore/slices/app';
+import { refreshScreenWidth } from 'providers/ReduxStore/slices/app';
 import ConfirmAppClose from './ConfirmAppClose';
 import YmlMigrationModal from 'components/YmlMigrationModal';
 import useIpcEvents from './useIpcEvents';
@@ -28,7 +28,6 @@ export const AppProvider = (props) => {
 
   useEffect(() => {
     dispatch(refreshScreenWidth());
-    dispatch(hydrateSidebarState());
     // v3.5.0 v4 migration tab state; feature was removed from main.
     removeLocalStorageValue('v4-migration');
   }, []);
