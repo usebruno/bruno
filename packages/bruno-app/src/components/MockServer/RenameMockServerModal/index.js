@@ -62,7 +62,6 @@ const RenameMockServerModal = ({ instance, onClose }) => {
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.focus();
-      inputRef.current.select();
     }
   }, []);
 

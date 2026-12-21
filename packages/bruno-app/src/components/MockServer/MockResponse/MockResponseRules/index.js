@@ -61,6 +61,7 @@ const PathParamKeySelect = ({ value, pathParamNames, disabled, onChange }) => {
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
       aria-label="Path param"
+      className="path-param-select"
       data-testid="mock-response-rule-path-param-select"
     >
       <option value="" disabled>
