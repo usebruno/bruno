@@ -12,7 +12,8 @@ import {
   updateRequestAuthMode,
   updateAuth,
   setFormUrlEncodedParams,
-  setMultipartFormParams
+  setMultipartFormParams,
+  updateItemSettings
 } from 'providers/ReduxStore/slices/collections';
 import { saveRequest, cancelRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { getRequestFromCurlCommand } from 'utils/curl';
@@ -160,6 +161,15 @@ const QueryUrl = ({ item, collection, handleRun }) => {
             variables: request.body.graphql.variables
           }));
         }
+
+      // The imported URL is already encoded; sending must not encode it again.
+      dispatch(
+        updateItemSettings({
+          collectionUid: collection.uid,
+          itemUid: item.uid,
+          settings: { encodeUrl: false }
+        })
+      );
 
         toast.success('GraphQL query imported successfully');
       }
@@ -309,6 +319,16 @@ const QueryUrl = ({ item, collection, handleRun }) => {
           );
         }
       }
+
+      // The imported URL is already encoded (e.g. --data-urlencode values);
+      // sending must not encode it again. Matches the New Request from-cURL import.
+      dispatch(
+        updateItemSettings({
+          collectionUid: collection.uid,
+          itemUid: item.uid,
+          settings: { encodeUrl: false }
+        })
+      );
 
       // Update auth
       if (request.auth) {
