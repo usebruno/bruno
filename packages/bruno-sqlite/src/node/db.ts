@@ -72,8 +72,13 @@ export class DB {
     const available = [...migrations].sort((a, b) => a.sequence - b.sequence);
     const maxSequence = available.length ? available[available.length - 1].sequence : 0;
 
-    this._rollbackObsolete(db, maxSequence);
-    this._applyPending(db, available);
+    db.exec('PRAGMA secure_delete = ON');
+    try {
+      this._rollbackObsolete(db, maxSequence);
+      this._applyPending(db, available);
+    } finally {
+      db.exec('PRAGMA secure_delete = OFF');
+    }
   }
 
   _rollbackObsolete(db: DatabaseSync, maxSequence: number): void {

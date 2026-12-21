@@ -19,6 +19,16 @@ describe('mock-rule-matcher', () => {
     expect(getJsonPathValue('{"id":1}', '$.id')).toBe(1);
   });
 
+  it('reads array indexes in json path keys', () => {
+    const body = { items: [{ id: 7 }, { id: 8, tags: ['a', 'b'] }] };
+
+    expect(getJsonPathValue(body, '$.items[0].id')).toBe(7);
+    expect(getJsonPathValue(body, '$.items[1].tags[1]')).toBe('b');
+    expect(getJsonPathValue([{ id: 3 }], '$[0].id')).toBe(3);
+    expect(getJsonPathValue(body, '$.items[5].id')).toBeUndefined();
+    expect(evaluateCondition({ target: 'body', key: '$.items[0].id', operator: 'eq', value: '7' }, { body })).toBe(true);
+  });
+
   it('evaluates header, query, and body conditions', () => {
     expect(evaluateCondition({
       target: 'header',
@@ -192,6 +202,20 @@ describe('mock-rule-matcher', () => {
     ], context);
 
     expect(selected.exampleName).toBe('premium');
+  });
+
+  it('serves the no-rules response, not a notIn rule, when the field is missing', () => {
+    const candidates = [
+      { exampleName: 'listed', rules: { operator: 'AND', conditions: [{ target: 'body', key: '$.color', operator: 'in', value: 'red,blue' }] } },
+      { exampleName: 'unlisted', rules: { operator: 'AND', conditions: [{ target: 'body', key: '$.color', operator: 'notIn', value: 'red,blue' }] } },
+      { exampleName: 'default', rules: { operator: 'AND', conditions: [] } }
+    ];
+    const select = (body) => selectMatchingResponse(candidates, buildRequestContext({ headers: {}, query: {}, body })).exampleName;
+
+    expect(select({ color: 'red' })).toBe('listed');
+    expect(select({ color: 'green' })).toBe('unlisted');
+    expect(select({})).toBe('default');
+    expect(select(undefined)).toBe('default');
   });
 
   it('returns match trace with per-condition results', () => {

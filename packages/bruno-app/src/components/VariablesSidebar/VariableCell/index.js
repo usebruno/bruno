@@ -67,7 +67,6 @@ const VariableCell = ({
         revealed={revealed}
         onToggleReveal={onToggleReveal}
         onOpenObject={onOpenObject}
-        onClear={isEditable ? () => actions.clearValue(section, row) : undefined}
       />
     </StyledWrapper>
   );

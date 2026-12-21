@@ -175,7 +175,6 @@ export interface BrunoPresets {
   defaultEnvironment?: string;
 }
 
-// an explicit http version; bruno.json leaves the slot out for Inherit
 export type HttpVersionSetting = Exclude<HttpRequestSettings['httpVersion'], 'inherit' | undefined>;
 
 export interface BrunoConfig {

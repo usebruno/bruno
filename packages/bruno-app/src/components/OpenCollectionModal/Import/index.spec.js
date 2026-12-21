@@ -31,12 +31,12 @@ jest.mock('utils/importers/import-sources', () => ({
 const importData = { rawData: { openapi: '3.0.0' }, type: 'openapi' };
 const closedState = openCollectionModalReducer(undefined, { type: 'init' });
 
-const renderPage = ({ preferences = {} } = {}) => {
+const renderPage = () => {
   const store = configureStore({
     reducer: { openCollectionModal: openCollectionModalReducer, app: appReducer },
     preloadedState: {
       openCollectionModal: { ...closedState, isOpen: true, page: OPEN_COLLECTION_PAGE.IMPORT },
-      app: { ...appReducer(undefined, { type: 'init' }), preferences }
+      app: { ...appReducer(undefined, { type: 'init' }), preferences: {} }
     }
   });
   const importFrom = jest.fn((load) => store.dispatch(load));
@@ -82,17 +82,11 @@ describe('Import', () => {
   });
 
   it.each([
-    ['macOS', true, '⌘ O'],
-    ['Windows', false, 'Ctrl+O']
-  ])('shows the %s import shortcut next to select files', (_os, isMac, shortcut) => {
+    ['macOS', true],
+    ['Windows', false]
+  ])('shows no shortcut next to select files on %s', (_os, isMac) => {
     isMacOS.mockReturnValue(isMac);
     renderPage();
-
-    expect(screen.getByTestId('import-page-drop-zone-shortcut').textContent).toBe(shortcut);
-  });
-
-  it('shows no shortcut when keyboard shortcuts are turned off', () => {
-    renderPage({ preferences: { keybindingsEnabled: false } });
 
     expect(screen.queryByTestId('import-page-drop-zone-shortcut')).not.toBeInTheDocument();
   });
