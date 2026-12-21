@@ -183,9 +183,11 @@ export const createCollection = async (
     // signal that the form actually submitted
     await createCollectionModal.waitFor({ state: 'hidden', timeout: 5000 });
     await expect(page.locator('.bruno-modal-backdrop')).toHaveCount(0);
-    // Wait for the collection name to appear in the sidebar before proceeding
-    await page.locator('#sidebar-collection-name').filter({ hasText: collectionName }).waitFor({ state: 'visible', timeout: 5000 });
-    await openCollection(page, collectionName);
+    // Wait for the new collection in the sidebar, then click that row. openCollection is not used here:
+    // it scrolls the virtualized list to the top, which unmounts a new row further down the list.
+    const collectionRow = page.locator('#sidebar-collection-name').filter({ hasText: collectionName });
+    await collectionRow.waitFor({ state: 'visible', timeout: 5000 });
+    await collectionRow.click();
   });
 };
 
