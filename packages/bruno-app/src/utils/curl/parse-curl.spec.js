@@ -490,6 +490,36 @@ describe('parseCurlCommand', () => {
       ]);
     });
 
+    it('should keep a backslash before a newline inside double-quoted values', () => {
+      const result = parseCurlCommand(`
+        curl -F 'note="abc\\\n;def"' \
+             -F 'memo=hi;filename="a\\\n;type=text/html";type=text/plain' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: 'abc\\\n;def', type: 'text', enabled: true },
+        { name: 'memo', value: 'hi', type: 'text', contentType: 'text/plain', enabled: true }
+      ]);
+    });
+
+    it('should let a later type= replace the earlier one after a filename=, headers= or encoder= parameter', () => {
+      const result = parseCurlCommand(`
+        curl -F 'note=hi;type=text/html;filename=note.txt;type=text/plain' \
+             -F 'memo=hello;type=text/html;headers="X-A: 1";type=text/plain' \
+             -F 'doc=@report.txt;type=text/html;encoder=binary;type=text/csv' \
+             -F 'meta=x;type=text/html;type=text/plain' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: 'hi', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'memo', value: 'hello', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'doc', value: 'report.txt', type: 'file', contentType: 'text/csv', enabled: true },
+        { name: 'meta', value: 'x', type: 'text', contentType: 'text/html;type=text/plain', enabled: true }
+      ]);
+    });
+
     it('should drop whitespace around a value and match parameter names in any case', () => {
       const result = parseCurlCommand(`
         curl -F 'note=hello ;TYPE=text/plain' \

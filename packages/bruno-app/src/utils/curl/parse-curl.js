@@ -323,19 +323,20 @@ const setFormData = (request, value) => {
  * Only a value starting with @ (upload) or < (contents as the value) is a file path. Bruno has
  * no text entry read from a file, so both become file entries.
  * The value ends at the first ; unless double-quoted (\" and \\ escape inside the quotes), and
- * the content type runs from type= up to a filename=, headers= or encoder= parameter. As in curl,
- * only ASCII whitespace around the value is dropped
+ * the content type runs from type= up to a filename=, headers= or encoder= parameter, after which
+ * a later type= replaces it. As in curl, only ASCII whitespace around the value is dropped
  */
 const parseFormField = (field) => {
-  const match = field.match(/^([^=]+)=([@<]?)[ \t\n\v\f\r]*(?:"((?:[^"\\]|\\.)*)"[^;]*|([^;]*))([\s\S]*)$/);
+  const match = field.match(/^([^=]+)=([@<]?)[ \t\n\v\f\r]*(?:"((?:[^"\\]|\\[\s\S])*)"[^;]*|([^;]*))([\s\S]*)$/);
 
   if (!match) return null;
 
   const [, fieldName, filePrefix, quotedValue, unquotedValue, parameters] = match;
   // curl reads a quoted filename=, headers= or encoder= value as one word, so a ;type= inside it is not a parameter
-  const contentType = parameters
-    .replace(/(;\s*(?:filename=|encoder=|headers=[@<]?)\s*)"(?:[^"\\]|\\.)*"/gi, '$1')
-    .match(/;\s*type=(.*?)(?=;\s*(?:filename|headers|encoder)=|$)/im)?.[1].trim();
+  const typeMatches = parameters
+    .replace(/(;\s*(?:filename=|encoder=|headers=[@<]?)\s*)"(?:[^"\\]|\\[\s\S])*"/gi, '$1')
+    .matchAll(/;\s*type=(.*?)(?=;\s*(?:filename|headers|encoder)=|$)/gim);
+  const contentType = [...typeMatches].pop()?.[1].trim();
 
   return {
     name: fieldName,
