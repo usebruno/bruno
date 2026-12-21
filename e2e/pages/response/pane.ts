@@ -23,6 +23,8 @@ export const buildResponseLocators = (page: Page) => ({
   copyButton: () => page.locator('button[title="Copy response to clipboard"]'),
   body: () => page.locator('.response-pane'),
   tabContent: () => page.getByTestId('response-tab-content'),
+  headerNames: () => page.getByTestId('response-header-key'),
+  headersSortButton: () => page.getByTestId('response-headers-sort'),
   editorContainer: () => page.locator('.response-pane .editor-container'),
   formatTab: () => page.getByTestId('format-response-tab'),
   formatTabDropdown: () => page.getByTestId('format-response-tab-dropdown'),
