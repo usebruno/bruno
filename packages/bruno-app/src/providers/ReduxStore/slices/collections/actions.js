@@ -126,7 +126,7 @@ import { resolveInheritedAuth } from 'utils/auth';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
 import { getNeighbourCollectionUid, getWorkspaceTab } from 'utils/tabs';
-import { updateSettingsSelectedTab } from './index';
+import { updateSettingsSelectedTab, updateSettingsSection } from './index';
 import { migrationStarted, migrationCancelRequested, migrationEnded } from 'providers/ReduxStore/slices/collection-migration';
 import {
   bulkMigrationStarted,
@@ -3772,7 +3772,7 @@ export const updateActiveConnectionsInStore = (activeConnectionIds) => (dispatch
 };
 
 export const openCollectionSettings
-  = (collectionUid, tabName = 'overview') =>
+  = (collectionUid, tabName = 'overview', section) =>
     (dispatch, getState) => {
       const state = getState();
       const collection = findCollectionByUid(state.collections.collections, collectionUid);
@@ -3786,6 +3786,13 @@ export const openCollectionSettings
           collectionUid: collection.uid,
           tab: tabName
         }));
+
+        if (section) {
+          dispatch(updateSettingsSection({
+            collectionUid: collection.uid,
+            section
+          }));
+        }
 
         dispatch(addTab({
           uid: collection.uid,
