@@ -123,6 +123,41 @@ describe('formatResponse', () => {
     });
   });
 
+  describe('HTML mode', () => {
+    const buildHtmlTable = (rowCount) => {
+      const rows = Array.from({ length: rowCount }, (_, i) => `<tr><td>${i}</td><td><a href="/items/${i}">item ${i}</a></td></tr>`).join('');
+      return `<html><head><title>Report</title></head><body><table>${rows}</table></body></html>`;
+    };
+
+    // xml-parser-xo < 4.1.5 scanned the remaining input on every tag, so this ~2.7 MB document took about
+    // 40 s and froze the response pane (https://github.com/usebruno/bruno/issues/10073); it now takes well
+    // under a second. Formatting is synchronous, so a Jest timeout cannot stop it: the budget is checked
+    // explicitly and is kept far above the expected time to stay stable on slow CI machines.
+    it('formats a multi-megabyte HTML response in full', () => {
+      const rowCount = 40000;
+      const html = buildHtmlTable(rowCount);
+      expect(html.length).toBeGreaterThan(2 * 1024 * 1024);
+
+      const startedAt = Date.now();
+      const result = formatResponse(html, createBase64Buffer(html), 'text/html');
+      const elapsedMs = Date.now() - startedAt;
+
+      expect(elapsedMs).toBeLessThan(10000);
+      expect(result).not.toBe(html);
+      expect(result.match(/<tr>/g)).toHaveLength(rowCount);
+      expect(result).toContain(`<a href="/items/${rowCount - 1}">item ${rowCount - 1}</a>`);
+      expect(result.split('\n').length).toBeGreaterThan(rowCount);
+    });
+
+    it('returns the original HTML when it cannot be formatted', () => {
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${buildHtmlTable(10)}</body></html>`;
+
+      const result = formatResponse(html, createBase64Buffer(html), 'text/html');
+
+      expect(result).toBe(html);
+    });
+  });
+
   describe('other modes', () => {
     it('should handle string data for non-JSON/XML modes', () => {
       const data = 'plain text content';
