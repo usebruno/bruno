@@ -55,8 +55,7 @@ test.describe('Import OpenAPI with auth inheritance', () => {
     const globalBearerOpenApiFile = path.resolve(__dirname, 'fixtures', 'openapi-global-bearer.yml');
 
     await importCollection(page, globalBearerOpenApiFile, await createTmpDir('global-bearer-import-off'), {
-      expectedCollectionName: collectionName,
-      authPlacement: 'request'
+      expectedCollectionName: collectionName
     });
 
     await test.step('Collection auth is Bearer Token', async () => {
@@ -88,8 +87,7 @@ test.describe('Import OpenAPI with auth inheritance', () => {
 
     await importCollection(page, globalBearerOpenApiFile, importDir, {
       expectedCollectionName: collectionName,
-      authPlacement: 'collection',
-      checkForSpecUpdates: false
+      authPlacement: 'collection'
     });
 
     await test.step('Collection auth is Bearer Token', async () => {
