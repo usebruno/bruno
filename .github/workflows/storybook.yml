@@ -2,7 +2,7 @@ name: Publish Storybook
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [test/storybook-pages]
     paths:
       - 'packages/bruno-app/**'
       - 'package-lock.json'
@@ -16,7 +16,7 @@ jobs:
   build:
     name: Build Storybook
     # Pages sites are public, so forks and downstream repos must not publish by default.
-    if: github.repository == 'usebruno/bruno'
+    if: github.repository == 'thakursachin06/bruno-fork'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
