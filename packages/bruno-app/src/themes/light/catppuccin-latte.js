@@ -467,8 +467,9 @@ const catppuccinLatteTheme = {
 
   infoTip: {
     bg: colors.BASE,
-    border: colors.SURFACE1,
-    boxShadow: '0 4px 12px rgba(76, 79, 105, 0.15)'
+    border: colors.CRUST,
+    subtext: colors.SUBTEXT1,
+    boxShadow: '0 2px 8px rgba(76, 79, 105, 0.12)'
   },
 
   statusBar: {
