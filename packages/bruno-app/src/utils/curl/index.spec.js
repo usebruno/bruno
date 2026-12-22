@@ -20,6 +20,29 @@ describe('getRequestFromCurlCommand', () => {
     expect(Array.isArray(request.body.file)).toBe(true);
     expect(request.body.file[0].filePath).toBe('/path/to/payload.json');
   });
+
+  it('should treat --data-binary @file as a file body when the command has no headers', () => {
+    const request = getRequestFromCurlCommand('curl --data-binary @payload.json https://example.com/upload');
+
+    expect(request.body.mode).toBe('file');
+    expect(request.body.formUrlEncoded).toBeNull();
+    expect(request.body.file).toEqual([{ filePath: 'payload.json', selected: true }]);
+  });
+
+  it('should treat --data-binary @file as a file body when no Content-Type header is given', () => {
+    const request = getRequestFromCurlCommand(`curl -H 'X-Request-Id: 1' --data-binary @payload.json https://example.com/upload`);
+
+    expect(request.body.mode).toBe('file');
+    expect(request.body.formUrlEncoded).toBeNull();
+    expect(request.body.file).toEqual([{ filePath: 'payload.json', selected: true }]);
+  });
+
+  it('should keep the content type of a --data-binary @file body whatever the header name casing', () => {
+    const request = getRequestFromCurlCommand(`curl -H 'content-type: application/octet-stream' --data-binary @payload.bin https://example.com/upload`);
+
+    expect(request.body.mode).toBe('file');
+    expect(request.body.file).toEqual([{ filePath: 'payload.bin', contentType: 'application/octet-stream', selected: true }]);
+  });
 });
 
 describe('GraphQL variables imported from a cURL command', () => {

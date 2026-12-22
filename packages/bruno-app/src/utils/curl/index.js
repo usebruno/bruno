@@ -85,7 +85,10 @@ export const getRequestFromCurlCommand = (curlCommand, requestType = 'http-reque
       file: null
     };
 
-    if (parsedBody && contentType && typeof contentType === 'string') {
+    if (requestType === 'http-request' && request.isDataBinary && Array.isArray(parsedBody)) {
+      body.mode = 'file';
+      body.file = parsedBody;
+    } else if (parsedBody && contentType && typeof contentType === 'string') {
       const normalizedContentType = contentType.toLowerCase();
 
       if (requestType === 'graphql-request' && (isJsonLikeContentType(contentType) || normalizedContentType.includes('application/graphql'))) {
@@ -94,9 +97,6 @@ export const getRequestFromCurlCommand = (curlCommand, requestType = 'http-reque
       } else if (normalizedContentType.includes('application/x-ndjson') || normalizedContentType.includes('application/ndjson')) {
         body.mode = 'text';
         body.text = parsedBody;
-      } else if (requestType === 'http-request' && request.isDataBinary && Array.isArray(parsedBody)) {
-        body.mode = 'file';
-        body.file = parsedBody;
       } else if (isJsonLikeContentType(contentType)) {
         body.mode = 'json';
         body.json = prettifyJsonString(parsedBody);

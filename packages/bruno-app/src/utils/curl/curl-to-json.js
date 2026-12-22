@@ -88,10 +88,12 @@ function getFilesString(request) {
       filePath = request.data;
     }
 
+    const contentType = getContentType(request.headers);
+
     data.data = [
       {
         filePath: repr(filePath),
-        contentType: request.headers['Content-Type'],
+        ...(contentType && { contentType }),
         selected: true
       }
     ];
