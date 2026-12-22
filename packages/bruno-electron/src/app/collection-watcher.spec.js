@@ -96,10 +96,16 @@ describe('CollectionWatcher', () => {
     const visibleDir = path.join(watchPath, 'visible', 'somefile.yml');
     const gitDir = path.join(watchPath, '.git', 'config');
     const nodeModulesDir = path.join(watchPath, 'node_modules', 'package', 'index.js');
+    const atomicSaveTemp = path.join(watchPath, '.bruno-save-a1b2c3d4e5f60123456789ab.tmp');
+    const unrelatedTemp = path.join(watchPath, 'request.tmp');
+    const malformedAtomicSaveTemp = path.join(watchPath, '.bruno-save-a1b2c3d4e5f60123456789ab.tmp.bak');
 
     expect(ignored(ignoredDir)).toBe(true);
     expect(ignored(visibleDir)).toBe(false);
     expect(ignored(gitDir)).toBe(true);
     expect(ignored(nodeModulesDir)).toBe(true);
+    expect(ignored(atomicSaveTemp)).toBe(true);
+    expect(ignored(unrelatedTemp)).toBe(false);
+    expect(ignored(malformedAtomicSaveTemp)).toBe(false);
   });
 });

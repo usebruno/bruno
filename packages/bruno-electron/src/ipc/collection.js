@@ -592,11 +592,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
       validatePathIsInsideCollection(pathname);
 
-      // Sync example UIDs cache to maintain consistency when examples are added/deleted/reordered
-      syncExampleUidsCache(pathname, request.examples);
-
       const content = await stringifyRequestViaWorker(request, { format });
       await writeFile(pathname, content);
+      // Sync example UIDs only after the corresponding request has been saved.
+      syncExampleUidsCache(pathname, request.examples);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -664,10 +663,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         validatePathIsInsideCollection(pathname);
 
-        syncExampleUidsCache(pathname, request.examples);
-
         const content = await stringifyRequestViaWorker(request, { format: r.format });
         await writeFile(pathname, content);
+        syncExampleUidsCache(pathname, request.examples);
       }
     } catch (error) {
       return Promise.reject(error);

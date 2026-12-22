@@ -1,4 +1,5 @@
 const path = require('path');
+const crypto = require('crypto');
 const fs = require('fs-extra');
 const fsPromises = require('fs/promises');
 const { dialog } = require('electron');
@@ -568,11 +569,60 @@ const getSafePathToWrite = (filePath) => {
 
 async function safeWriteFile(filePath, data, options) {
   const safePath = getSafePathToWrite(filePath);
+  let fd;
+  let tempPath;
 
   try {
-    const fsExtra = require('fs-extra');
-    fsExtra.outputFileSync(safePath, data, options);
+    // Write through existing symbolic links instead of replacing the link itself.
+    const initialStat = fs.lstatSync(safePath, { throwIfNoEntry: false });
+    const targetPath = initialStat?.isSymbolicLink() ? fs.realpathSync(safePath) : safePath;
+    const existingStat = fs.statSync(targetPath, { throwIfNoEntry: false });
+
+    if (existingStat) {
+      if (!existingStat.isFile() || existingStat.nlink > 1) {
+        throw new Error(`Cannot atomically replace non-regular or hardlinked file: ${targetPath}`);
+      }
+      // A rename can replace a read-only file if its directory is writable.
+      fs.accessSync(targetPath, fs.constants.W_OK);
+    }
+
+    const targetDir = path.dirname(targetPath);
+    fs.ensureDirSync(targetDir);
+
+    // Keep the temporary file on the same filesystem and avoid extending long filenames.
+    const candidate = path.join(targetDir, `.bruno-save-${crypto.randomBytes(12).toString('hex')}.tmp`);
+    fd = fs.openSync(candidate, 'wx', 0o600);
+    tempPath = candidate;
+
+    fs.writeFileSync(fd, data, options);
+
+    // Preserve the existing file's ownership and permissions where supported.
+    if (existingStat && process.platform !== 'win32') {
+      const tempStat = fs.fstatSync(fd);
+      if (tempStat.uid !== existingStat.uid || tempStat.gid !== existingStat.gid) {
+        fs.fchownSync(fd, existingStat.uid, existingStat.gid);
+      }
+    }
+    const mode = existingStat ? existingStat.mode & 0o777 : 0o666 & ~process.umask();
+    fs.fchmodSync(fd, mode);
+    fs.fsyncSync(fd);
+
+    const openedFd = fd;
+    fd = undefined;
+    fs.closeSync(openedFd);
+    fs.renameSync(tempPath, targetPath);
+    tempPath = undefined;
   } catch (err) {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch (_) {}
+    }
+    if (tempPath) {
+      try {
+        fs.unlinkSync(tempPath);
+      } catch (_) {}
+    }
     console.error(`Error writing file at ${safePath}:`, err);
     return Promise.reject(err);
   }

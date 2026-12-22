@@ -1,7 +1,125 @@
-const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory } = require('./filesystem.js');
+const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory, writeFile } = require('./filesystem.js');
 const fs = require('fs-extra');
 const os = require('os');
 const path = require('path');
+
+describe('writeFile', () => {
+  let workDir;
+  let target;
+
+  beforeEach(async () => {
+    workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-write-test-'));
+    target = path.join(workDir, 'request.bru');
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await fs.remove(workDir);
+  });
+
+  it('replaces text and binary contents successfully', async () => {
+    await fs.writeFile(target, 'old request');
+    await writeFile(target, 'updated request');
+    expect(await fs.readFile(target, 'utf8')).toBe('updated request');
+
+    const binary = Buffer.from([0, 1, 255, 42]);
+    await writeFile(target, binary, true);
+    expect(await fs.readFile(target)).toEqual(binary);
+  });
+
+  it('preserves the previous file after a partial temporary write fails and allows retry', async () => {
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+    const originalWriteFileSync = fs.writeFileSync.bind(fs);
+    let injected = false;
+    jest.spyOn(fs, 'writeFileSync').mockImplementation((fd, buffer, ...args) => {
+      if (!injected) {
+        injected = true;
+        originalWriteFileSync(fd, Buffer.from('partial'));
+        const error = new Error('disk full');
+        error.code = 'ENOSPC';
+        throw error;
+      }
+      return originalWriteFileSync(fd, buffer, ...args);
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+
+    jest.restoreAllMocks();
+    await writeFile(target, 'replacement request');
+    expect(await fs.readFile(target, 'utf8')).toBe('replacement request');
+  });
+
+  it('preserves the previous file and removes the temporary file when rename fails', async () => {
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+    jest.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('rename failed'), { code: 'EIO' });
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'EIO' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+
+  it('preserves the previous file and cleans up when syncing fails', async () => {
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+    jest.spyOn(fs, 'fsyncSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('sync failed'), { code: 'EIO' });
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'EIO' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+
+  it('creates parent directories and preserves default permissions for new files', async () => {
+    const nestedTarget = path.join(workDir, 'nested', 'new.bru');
+    await writeFile(nestedTarget, 'new request');
+    expect(await fs.readFile(nestedTarget, 'utf8')).toBe('new request');
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(nestedTarget)).mode & 0o777).toBe(0o666 & ~process.umask());
+    }
+  });
+
+  it('preserves existing file permissions', async () => {
+    if (process.platform === 'win32') return;
+    await fs.writeFile(target, 'old');
+    await fs.chmod(target, 0o640);
+    await writeFile(target, 'updated');
+    expect((await fs.stat(target)).mode & 0o777).toBe(0o640);
+  });
+
+  it('writes through a symbolic link without replacing the link', async () => {
+    if (process.platform === 'win32') return;
+    const realTarget = path.join(workDir, 'real.bru');
+    const linkTarget = path.join(workDir, 'linked.bru');
+    await fs.writeFile(realTarget, 'old');
+    await fs.symlink(realTarget, linkTarget);
+    await writeFile(linkTarget, 'updated');
+    expect(await fs.readFile(realTarget, 'utf8')).toBe('updated');
+    expect((await fs.lstat(linkTarget)).isSymbolicLink()).toBe(true);
+  });
+
+  it('refuses to replace hardlinked files', async () => {
+    if (process.platform === 'win32') return;
+    const hardlink = path.join(workDir, 'hardlink.bru');
+    await fs.writeFile(target, 'old');
+    await fs.link(target, hardlink);
+    await expect(writeFile(target, 'updated')).rejects.toThrow(/hardlinked file/);
+    expect(await fs.readFile(target, 'utf8')).toBe('old');
+    expect(await fs.readFile(hardlink, 'utf8')).toBe('old');
+  });
+
+  it('writes a destination with a long basename using a short temporary name', async () => {
+    const longTarget = path.join(workDir, `${'a'.repeat(220)}.bru`);
+    await writeFile(longTarget, 'long path request');
+    expect(await fs.readFile(longTarget, 'utf8')).toBe('long path request');
+  });
+});
 
 describe('sanitizeName', () => {
   it('should replace invalid characters with hyphens', () => {
