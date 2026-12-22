@@ -3,19 +3,26 @@ jest.mock('electron', () => ({
 }));
 
 jest.mock('../services/sqlite', () => ({ getStatements: jest.fn() }));
-jest.mock('../services/runner-exchange', () => ({ readRunnerExchange: jest.fn(), clearRunnerResponses: jest.fn() }));
-jest.mock('../services/recent-collections', () => ({ list: jest.fn() }));
 jest.mock('../store/preferences', () => ({ getPreferences: () => ({ response: { maxPreviewSizeMB: 10 } }) }));
+jest.mock('../services/request-logs', () => ({
+  requestLogs: {
+    read: jest.fn(),
+    readSummary: jest.fn(),
+    timeline: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
+    network: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
+    runner: { clear: jest.fn(), list: jest.fn(), get: jest.fn() }
+  }
+}));
 
 const { ipcMain } = require('electron');
 const { getStatements } = require('../services/sqlite');
-const { readRunnerExchange, clearRunnerResponses } = require('../services/runner-exchange');
-const recentCollections = require('../services/recent-collections');
-const { registerSqliteIpc } = require('./sqlite');
+const { requestLogs } = require('../services/request-logs');
+const { registerSqliteIpc, notifyIfStored } = require('./sqlite');
 
 describe('registerSqliteIpc', () => {
   let statements;
   let handlers;
+  const mainWindow = { webContents: { send: jest.fn() } };
 
   const invoke = (channel, ...args) => handlers.get(channel)({}, ...args);
 
@@ -23,7 +30,7 @@ describe('registerSqliteIpc', () => {
     ipcMain.handle.mockReset();
     statements = { execute: jest.fn(() => 'result') };
     getStatements.mockReturnValue(statements);
-    registerSqliteIpc();
+    registerSqliteIpc(mainWindow);
     handlers = new Map(ipcMain.handle.mock.calls);
   });
 
@@ -31,15 +38,29 @@ describe('registerSqliteIpc', () => {
     expect([...handlers.keys()]).toEqual([
       'datastore:file-index:file_index_size',
       'datastore:file-index:file_index_clear',
-      'datastore:runner_responses:get_runner_response',
-      'datastore:runner_responses:delete_runner_responses_for_collection',
-      'datastore:recent_collections:list_recent_collections'
+      'datastore:runner_entries:delete_collection_runner_entries',
+      'datastore:request_logs:get_request_log',
+      'datastore:request_logs:get_request_log_summary',
+      'datastore:runner_entries:list_runner_entries',
+      'datastore:runner_entries:get_runner_entry',
+      'datastore:timeline_entries:list_timeline_entries',
+      'datastore:timeline_entries:get_timeline_entry',
+      'datastore:network_entries:list_network_entries',
+      'datastore:network_entries:get_network_entry',
+      'datastore:timeline_entries:delete_item_timeline_entries',
+      'datastore:network_entries:delete_all_network_entries'
     ]);
   });
 
-  it('reads the file index size', () => {
-    expect(invoke('datastore:file-index:file_index_size')).toBe('result');
+  it('reads the file index size as a plain byte count', () => {
+    statements.execute.mockReturnValue({ bytes: 4096 });
+    expect(invoke('datastore:file-index:file_index_size')).toBe(4096);
     expect(statements.execute).toHaveBeenCalledWith('file_index_size');
+  });
+
+  it('returns 0 when the file index size row is missing', () => {
+    statements.execute.mockReturnValue(undefined);
+    expect(invoke('datastore:file-index:file_index_size')).toBe(0);
   });
 
   it('clears the file index', () => {
@@ -48,10 +69,10 @@ describe('registerSqliteIpc', () => {
   });
 
   it('looks the statements up on every call', () => {
-    const replacement = { execute: jest.fn(() => 'replacement') };
+    const replacement = { execute: jest.fn(() => ({ bytes: 128 })) };
     getStatements.mockReturnValue(replacement);
 
-    expect(invoke('datastore:file-index:file_index_size')).toBe('replacement');
+    expect(invoke('datastore:file-index:file_index_size')).toBe(128);
     expect(statements.execute).not.toHaveBeenCalled();
   });
 
@@ -65,87 +86,258 @@ describe('registerSqliteIpc', () => {
     expect(() => invoke('datastore:file-index:file_index_size')).toThrow('The database is unavailable');
   });
 
-  describe('get_runner_response', () => {
-    const channel = 'datastore:runner_responses:get_runner_response';
+  describe('delete_collection_runner_entries', () => {
+    const channel = 'datastore:runner_entries:delete_collection_runner_entries';
 
     beforeEach(() => {
-      readRunnerExchange.mockReset().mockResolvedValue('exchange');
+      requestLogs.runner.clear.mockReset().mockResolvedValue(undefined);
     });
 
-    it('returns the exchange rebuilt from the row and its files', async () => {
-      expect(await invoke(channel, { request_uid: 'run-1', extra: 'ignored' })).toBe('exchange');
-      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 10);
-    });
-
-    it('forwards the max preview size the renderer asks for', async () => {
-      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: 3 });
-      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 3);
-    });
-
-    it('caps the max preview size at 500 MB', async () => {
-      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: 2048 });
-      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 500);
-    });
-
-    it.each([undefined, null, '5', 'abc', 0, -1, NaN, Infinity])('uses the stored preference when the renderer sends %p', async (size) => {
-      await invoke(channel, { request_uid: 'run-1', max_preview_size_mb: size });
-      expect(readRunnerExchange).toHaveBeenCalledWith('run-1', 10);
-    });
-
-    it.each([undefined, {}, { request_uid: '' }, { request_uid: 42 }, { request_uid: { id: 'x' } }])(
-      'rejects %p without touching the database',
-      (params) => {
-        expect(() => invoke(channel, params)).toThrow('request_uid must be a non-empty string');
-        expect(readRunnerExchange).not.toHaveBeenCalled();
-      }
-    );
-  });
-
-  describe('delete_runner_responses_for_collection', () => {
-    const channel = 'datastore:runner_responses:delete_runner_responses_for_collection';
-
-    beforeEach(() => {
-      clearRunnerResponses.mockReset().mockResolvedValue(undefined);
-    });
-
-    it('clears the rows and their files by collection uid only', async () => {
+    it('clears the runner entries of the collection', async () => {
       await invoke(channel, { collection_uid: 'col-1', extra: 'ignored' });
-      expect(clearRunnerResponses).toHaveBeenCalledWith('col-1');
+
+      expect(requestLogs.runner.clear).toHaveBeenCalledWith('col-1');
     });
 
     it.each([undefined, {}, { collection_uid: '' }, { collection_uid: 42 }])(
       'rejects %p without touching the database',
       (params) => {
         expect(() => invoke(channel, params)).toThrow('collection_uid must be a non-empty string');
-        expect(clearRunnerResponses).not.toHaveBeenCalled();
+        expect(requestLogs.runner.clear).not.toHaveBeenCalled();
       }
     );
   });
 
-  describe('list_recent_collections', () => {
-    const channel = 'datastore:recent_collections:list_recent_collections';
+  describe('get_request_log_summary', () => {
+    const channel = 'datastore:request_logs:get_request_log_summary';
 
     beforeEach(() => {
-      recentCollections.list.mockReset();
+      requestLogs.readSummary.mockReset().mockReturnValue('summary');
     });
 
-    it('returns the rows the service lists, ignoring what the window sends', () => {
-      const rows = [
-        { path: '/projects/orders', name: 'Orders API', usedAt: 2, lastEvent: 'opened' },
-        { path: '/projects/users', name: 'Users API', usedAt: 1, lastEvent: 'closed' }
-      ];
-      recentCollections.list.mockReturnValue(rows);
-
-      expect(invoke(channel, { max_rows: 1000 })).toBe(rows);
-      expect(recentCollections.list).toHaveBeenCalledWith();
+    it('reads the summary of one log', () => {
+      expect(invoke(channel, { request_uid: 'req-1', extra: 'ignored' })).toBe('summary');
+      expect(requestLogs.readSummary).toHaveBeenCalledWith('req-1');
     });
 
-    it('surfaces the error when the rows cannot be read', () => {
-      recentCollections.list.mockImplementation(() => {
-        throw new Error('The database is unavailable, cannot run statement "list_recent_collections"');
-      });
-
-      expect(() => invoke(channel)).toThrow('The database is unavailable');
+    it.each([undefined, {}, { request_uid: '' }, { request_uid: 42 }])('rejects %p without touching the database', (params) => {
+      expect(() => invoke(channel, params)).toThrow('request_uid must be a non-empty string');
+      expect(requestLogs.readSummary).not.toHaveBeenCalled();
     });
+  });
+
+  describe('runner entries', () => {
+    const RUN = { workspace_uid: 'ws-1', collection_uid: 'col-1', iteration_index: 0 };
+    const RUN_ARGS = { workspaceUid: 'ws-1', collectionUid: 'col-1', iterationIndex: 0 };
+
+    beforeEach(() => {
+      requestLogs.runner.list.mockReset().mockReturnValue('rows');
+      requestLogs.runner.get.mockReset().mockReturnValue('row');
+    });
+
+    it('lists a page of one run', () => {
+      expect(invoke('datastore:runner_entries:list_runner_entries', { ...RUN, offset: 0, limit: 200, extra: 'ignored' })).toBe('rows');
+      expect(requestLogs.runner.list).toHaveBeenCalledWith({ ...RUN_ARGS, offset: 0, limit: 200 });
+    });
+
+    it('reads one request of a run', () => {
+      expect(invoke('datastore:runner_entries:get_runner_entry', { ...RUN, request_uid: 'run-1' })).toBe('row');
+      expect(requestLogs.runner.get).toHaveBeenCalledWith({ ...RUN_ARGS, requestUid: 'run-1' });
+    });
+
+    it.each([
+      [{ ...RUN, workspace_uid: '' }, 'workspace_uid'],
+      [{ ...RUN, collection_uid: undefined }, 'collection_uid'],
+      [{ ...RUN, iteration_index: undefined }, 'iteration_index'],
+      [{ ...RUN, iteration_index: -1 }, 'iteration_index'],
+      [{ ...RUN, iteration_index: 1.5 }, 'iteration_index']
+    ])('rejects a run of %p without touching the database', (params, name) => {
+      expect(() => invoke('datastore:runner_entries:list_runner_entries', { ...params, offset: 0, limit: 10 })).toThrow(name);
+      expect(() => invoke('datastore:runner_entries:get_runner_entry', { ...params, request_uid: 'run-1' })).toThrow(name);
+      expect(requestLogs.runner.list).not.toHaveBeenCalled();
+      expect(requestLogs.runner.get).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('get_request_log', () => {
+    const channel = 'datastore:request_logs:get_request_log';
+
+    beforeEach(() => {
+      requestLogs.read.mockReset().mockResolvedValue('log');
+    });
+
+    it('returns the log rebuilt from the row and its files', async () => {
+      expect(await invoke(channel, { request_uid: 'req-1', extra: 'ignored' })).toBe('log');
+      expect(requestLogs.read).toHaveBeenCalledWith('req-1', { maxPreviewSizeMB: 10 });
+    });
+
+    it('passes the max preview size the window asks for', async () => {
+      await invoke(channel, { request_uid: 'req-1', max_preview_size_mb: 3 });
+
+      expect(requestLogs.read).toHaveBeenCalledWith('req-1', { maxPreviewSizeMB: 3 });
+    });
+
+    it.each([0, -1, 'big', Infinity])('falls back to the preference for the max preview size %p', async (size) => {
+      await invoke(channel, { request_uid: 'req-1', max_preview_size_mb: size });
+
+      expect(requestLogs.read).toHaveBeenCalledWith('req-1', { maxPreviewSizeMB: 10 });
+    });
+
+    it.each([undefined, {}, { request_uid: '' }, { request_uid: 42 }])(
+      'rejects %p without touching the database',
+      (params) => {
+        expect(() => invoke(channel, params)).toThrow('request_uid must be a non-empty string');
+        expect(requestLogs.read).not.toHaveBeenCalled();
+      }
+    );
+  });
+
+  describe.each([
+    ['timeline', 'datastore:timeline_entries:list_timeline_entries', { collection_uid: 'col-1', item_uid: 'item-1' }, { collectionUid: 'col-1', itemUid: 'item-1' }],
+    ['network', 'datastore:network_entries:list_network_entries', { methods: ['GET'] }, { methods: ['GET'] }]
+  ])('listing %s entries', (view, channel, scope, uids) => {
+    let list;
+
+    beforeEach(() => {
+      list = requestLogs[view].list;
+      list.mockReset().mockReturnValue('rows');
+    });
+
+    it('reads one page of the view', () => {
+      expect(invoke(channel, { ...scope, offset: 40, limit: 20, extra: 'ignored' })).toBe('rows');
+      expect(list).toHaveBeenCalledWith({ ...uids, offset: 40, limit: 20 });
+    });
+
+    it('accepts the first page and the largest page length', () => {
+      invoke(channel, { ...scope, offset: 0, limit: 200 });
+      expect(list).toHaveBeenCalledWith({ ...uids, offset: 0, limit: 200 });
+    });
+
+    it.each([undefined, null, -1, 1.5, '0', 2 ** 53])('rejects the offset %p', (offset) => {
+      expect(() => invoke(channel, { ...scope, offset, limit: 20 })).toThrow('offset must be a non-negative integer');
+      expect(list).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, 0, 201, 1.5, '20'])('rejects the limit %p', (limit) => {
+      expect(() => invoke(channel, { ...scope, offset: 0, limit })).toThrow('limit must be an integer from 1 to 200');
+      expect(list).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ['datastore:timeline_entries:list_timeline_entries', { item_uid: 'item-1' }, 'collection_uid'],
+    ['datastore:timeline_entries:list_timeline_entries', { collection_uid: 'col-1' }, 'item_uid'],
+    ['datastore:timeline_entries:list_timeline_entries', { collection_uid: 'col-1', item_uid: '' }, 'item_uid']
+  ])('rejects a page of %s without a valid scope %p', (channel, scope, name) => {
+    expect(() => invoke(channel, { ...scope, offset: 0, limit: 20 })).toThrow(`${name} must be a non-empty string`);
+  });
+
+  it('reads one entry of the item timeline', () => {
+    requestLogs.timeline.get.mockReset().mockReturnValue('row');
+
+    expect(invoke('datastore:timeline_entries:get_timeline_entry', { collection_uid: 'col-1', item_uid: 'item-1', request_uid: 'req-1' })).toBe('row');
+    expect(requestLogs.timeline.get).toHaveBeenCalledWith({ collectionUid: 'col-1', itemUid: 'item-1', requestUid: 'req-1' });
+  });
+
+  it.each([
+    [{ item_uid: 'item-1', request_uid: 'req-1' }, 'collection_uid'],
+    [{ collection_uid: 'col-1', request_uid: 'req-1' }, 'item_uid'],
+    [{ collection_uid: 'col-1', item_uid: 'item-1', request_uid: '' }, 'request_uid']
+  ])('rejects a timeline entry read of %p', (params, name) => {
+    requestLogs.timeline.get.mockReset();
+
+    expect(() => invoke('datastore:timeline_entries:get_timeline_entry', params)).toThrow(`${name} must be a non-empty string`);
+    expect(requestLogs.timeline.get).not.toHaveBeenCalled();
+  });
+
+  it('reads one network entry of the enabled methods', () => {
+    requestLogs.network.get.mockReset().mockReturnValue('row');
+
+    expect(invoke('datastore:network_entries:get_network_entry', { methods: ['GET'], request_uid: 'req-1' })).toBe('row');
+    expect(requestLogs.network.get).toHaveBeenCalledWith({ methods: ['GET'], requestUid: 'req-1' });
+  });
+
+  it.each([
+    [{ request_uid: 'req-1' }, 'methods must be a list of at most 32 method names'],
+    [{ methods: ['GET'] }, 'request_uid must be a non-empty string']
+  ])('rejects a network entry read of %p', (params, message) => {
+    requestLogs.network.get.mockReset();
+
+    expect(() => invoke('datastore:network_entries:get_network_entry', params)).toThrow(message);
+    expect(requestLogs.network.get).not.toHaveBeenCalled();
+  });
+
+  it('lists network entries with no method enabled', () => {
+    requestLogs.network.list.mockReset().mockReturnValue([]);
+
+    expect(invoke('datastore:network_entries:list_network_entries', { methods: [], offset: 0, limit: 20 })).toEqual([]);
+    expect(requestLogs.network.list).toHaveBeenCalledWith({ methods: [], offset: 0, limit: 20 });
+  });
+
+  it.each([undefined, 'GET', [''], [1], Array(33).fill('GET')])('rejects a page of network entries with the methods %p', (methods) => {
+    requestLogs.network.list.mockReset();
+
+    expect(() => invoke('datastore:network_entries:list_network_entries', { methods, offset: 0, limit: 20 })).toThrow('methods must be a list of at most 32 method names');
+    expect(requestLogs.network.list).not.toHaveBeenCalled();
+  });
+
+  describe.each([
+    ['timeline', 'datastore:timeline_entries:delete_item_timeline_entries', { collection_uid: 'col-1', item_uid: 'item-1' }, ['col-1', 'item-1']],
+    ['network', 'datastore:network_entries:delete_all_network_entries', {}, []]
+  ])('clearing %s entries', (view, channel, scope, args) => {
+    let clear;
+
+    beforeEach(() => {
+      clear = requestLogs[view].clear;
+      clear.mockReset().mockResolvedValue(undefined);
+      mainWindow.webContents.send.mockReset();
+    });
+
+    it('clears the view by its scope only and then notifies the renderer without naming a request', async () => {
+      await invoke(channel, { ...scope, extra: 'ignored' });
+
+      expect(clear).toHaveBeenCalledWith(...args);
+      expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:request-logs-changed', undefined);
+    });
+
+    it('does not notify the renderer when the clear fails', async () => {
+      clear.mockRejectedValue(new Error('disk full'));
+
+      await expect(invoke(channel, scope)).rejects.toThrow('disk full');
+      expect(mainWindow.webContents.send).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ['datastore:timeline_entries:delete_item_timeline_entries', {}, 'collection_uid'],
+    ['datastore:timeline_entries:delete_item_timeline_entries', { collection_uid: 'col-1' }, 'item_uid']
+  ])('rejects a timeline clear on %s without a valid scope %p', (channel, scope, name) => {
+    requestLogs.timeline.clear.mockReset();
+
+    expect(() => invoke(channel, scope)).toThrow(`${name} must be a non-empty string`);
+    expect(requestLogs.timeline.clear).not.toHaveBeenCalled();
+  });
+});
+
+describe('notifyIfStored', () => {
+  const windowWith = (isDestroyed) => ({ isDestroyed: () => isDestroyed, webContents: { send: jest.fn() } });
+
+  it('tells the renderer which request log changed once something was stored', () => {
+    const mainWindow = windowWith(false);
+
+    notifyIfStored(mainWindow, true, { requestUid: 'req-1' });
+
+    expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:request-logs-changed', { requestUid: 'req-1' });
+  });
+
+  it.each([
+    ['nothing was stored', false, false],
+    ['the window is gone', true, true]
+  ])('stays quiet when %s', (_, stored, isDestroyed) => {
+    const mainWindow = windowWith(isDestroyed);
+
+    notifyIfStored(mainWindow, stored, { requestUid: 'req-1' });
+
+    expect(mainWindow.webContents.send).not.toHaveBeenCalled();
   });
 });

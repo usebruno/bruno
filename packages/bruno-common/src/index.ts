@@ -35,7 +35,8 @@ export {
   HTTP_VERSION_MODES,
   HTTP_VERSION_SETTINGS,
   isHttpVersionMode,
-  isHttpVersionSetting
+  isHttpVersionSetting,
+  normalizeHttpVersion
 } from './http-version';
 
 export { buildHar } from './generate-code/har';

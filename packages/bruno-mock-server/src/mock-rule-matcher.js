@@ -23,7 +23,7 @@ const getJsonPathValue = (body, jsonPath) => {
     return parsed;
   }
 
-  return normalizedPath.split('.').filter(Boolean).reduce((current, key) => {
+  return normalizedPath.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).reduce((current, key) => {
     if (current === undefined || current === null) {
       return undefined;
     }
@@ -144,6 +144,10 @@ const isEmptyValue = (actual) => {
 };
 
 const compareValues = (operator, actual, expected) => {
+  if (actual === undefined) {
+    return operator === 'isUndefined';
+  }
+
   const actualText = text(actual);
   const expectedText = text(expected);
   const found = () => (
@@ -221,6 +225,7 @@ const compareValues = (operator, actual, expected) => {
       return Array.isArray(actual);
     case 'isNotNull':
       return actual !== null && actual !== undefined;
+    case 'notEquals':
     case 'not_equals':
       return actualText !== expectedText;
     case 'eq':
@@ -290,8 +295,11 @@ const evaluateConditionDetail = (condition, context) => {
   };
 };
 
+const hasTarget = (condition) => typeof condition?.target === 'string' && condition.target.trim() !== '';
+const activeConditions = (rules) => (rules?.conditions || []).filter(hasTarget);
+
 const matchesRules = (rules, context) => {
-  const conditions = rules?.conditions || [];
+  const conditions = activeConditions(rules);
 
   if (!conditions.length) {
     return true;
@@ -306,7 +314,7 @@ const matchesRules = (rules, context) => {
 };
 
 const evaluateRulesDetail = (rules, context) => {
-  const conditions = rules?.conditions || [];
+  const conditions = activeConditions(rules);
 
   if (!conditions.length) {
     return {
@@ -345,7 +353,7 @@ const buildRequestContext = (req, pathParams = {}) => {
   };
 };
 
-const evaluateResponseCandidates = (candidates, context) => {
+const evaluateCandidateEntries = (entries) => {
   const trace = {
     candidates: [],
     selectedResponseUid: null,
@@ -354,12 +362,12 @@ const evaluateResponseCandidates = (candidates, context) => {
     failureReason: null
   };
 
-  if (!candidates?.length) {
+  if (!entries.length) {
     trace.failureReason = 'no_route';
     return { selected: null, trace };
   }
 
-  const evaluated = candidates.map((candidate) => {
+  const evaluated = entries.map(({ candidate, context }) => {
     const ruleEval = evaluateRulesDetail(candidate.rules, context);
     return {
       candidate,
@@ -397,6 +405,19 @@ const evaluateResponseCandidates = (candidates, context) => {
   return { selected: null, trace };
 };
 
+const evaluateResponseCandidates = (candidates, context) => (
+  evaluateCandidateEntries((candidates || []).map((candidate) => ({ candidate, context })))
+);
+
+// Routes of one shape (/users/:id and /users/:userId) are the same endpoint, so their
+// responses compete together, each evaluated against its own route's param names.
+const evaluateRouteMatches = (routeMatches, req) => evaluateCandidateEntries(
+  routeMatches.flatMap(({ examples, params }) => {
+    const context = buildRequestContext(req, params);
+    return examples.map((candidate) => ({ candidate, context }));
+  })
+);
+
 const selectMatchingResponse = (candidates, context) => (
   evaluateResponseCandidates(candidates, context).selected
 );
@@ -407,6 +428,7 @@ module.exports = {
   evaluateCondition,
   evaluateConditionDetail,
   evaluateResponseCandidates,
+  evaluateRouteMatches,
   evaluateRulesDetail,
   getJsonPathValue,
   matchesRules,

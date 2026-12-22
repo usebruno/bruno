@@ -7,8 +7,8 @@ const { buildScriptedEntry } = require('@usebruno/requests').scripting;
 const qs = require('qs');
 const contentDispositionParser = require('content-disposition');
 const mime = require('mime-types');
-const { ipcMain } = require('electron');
-const { each, get, extend, cloneDeep, merge } = require('lodash');
+const { app, ipcMain } = require('electron');
+const { each, get, extend, cloneDeep, merge, omit } = require('lodash');
 const { NtlmClient } = require('axios-ntlm');
 const { VarsRuntime, AssertRuntime, ScriptRuntime, TestRuntime, formatErrorWithContextV2, trackUnresolvedVariables, getUnresolvedVariableCollector } = require('@usebruno/js');
 const { encodeUrl, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
@@ -20,7 +20,10 @@ const {
   addEdgeGridInterceptor,
   applySentHeadersToRequest,
   measureResponseTime,
-  resolveHttpVersion
+  resolveRequestHttpVersion,
+  getCollectionHttpVersion,
+  resolveHttpVersionSource,
+  getHttpVersionError
 } = require('@usebruno/requests');
 const prepareGqlIntrospectionRequest = require('./prepare-gql-introspection-request');
 const { prepareRequest } = require('./prepare-request');
@@ -46,9 +49,10 @@ const registerGrpcEventHandlers = require('./grpc-event-handlers');
 const { registerWsEventHandlers } = require('./ws-event-handlers');
 const { getCertsAndProxyConfig, buildCertsAndProxyConfig } = require('./cert-utils');
 const { easterEggResponse } = require('../../utils/woof');
-const { createRunnerExchangeEmitters } = require('./runner-exchange');
-const { saveRunnerResponseBody } = require('../../services/runner-exchange');
+const { createRunnerLogEmitters } = require('./runner-log');
 const { buildFormUrlEncodedPayload, isFormData, getMediaType, extractBoundaryFromContentType } = require('@usebruno/common').utils;
+const { requestLogs } = require('../../services/request-logs');
+const { notifyIfStored } = require('../sqlite');
 
 const ERROR_OCCURRED_WHILE_EXECUTING_REQUEST = 'Error occurred while executing the request!';
 
@@ -167,12 +171,18 @@ const configureRequest = async (
   const { promptVariables = {} } = collection;
   let { proxyMode, proxyModeReason, proxyConfig, httpsAgentRequestFields, interpolationOptions } = certsAndProxyConfig;
 
-  // Resolve the HTTP version. collection setting (bruno.json http.version) overrides the app preference.
+  // Resolve the HTTP version. The collection setting overrides the app preference; graphql requests
+  // use the collection's GraphQL setting (requestSettings.graphql.httpVersion), others the HTTP setting.
+  // NTLM always uses HTTP/1.1.
   const brunoConfig = getBrunoConfig(collectionUid, collection);
-  const httpVersionMode = resolveHttpVersion(
-    get(brunoConfig, 'http.version'),
-    preferencesUtil.getHttpVersion()
-  );
+  const collectionHttpVersion = getCollectionHttpVersion(brunoConfig, request.mode);
+  const httpVersionMode = resolveRequestHttpVersion({
+    usesNtlm: Boolean(request.ntlmConfig),
+    collectionHttpVersion,
+    fallback: preferencesUtil.getHttpVersion()
+  });
+  // Kept so a failed request can say which setting chose its HTTP version.
+  request.__brunoHttpVersion = { mode: httpVersionMode, source: resolveHttpVersionSource(collectionHttpVersion) };
 
   const axiosInstance = makeAxiosInstance({
     proxyMode,
@@ -491,7 +501,39 @@ const registerNetworkIpc = (mainWindow) => {
     });
   };
 
-  const { sendRunnerRequestSent, sendRunnerResponseReceived } = createRunnerExchangeEmitters(mainWindow);
+  const { sendRunnerRequestSent, sendRunnerResponseReceived } = createRunnerLogEmitters(mainWindow);
+
+  const logRequestSent = async ({ requestUid, item, workspaceUid, collectionUid, request, collectionEnvironment, globalEnvironment, createdAt }) => {
+    // Opened before the first await, so the response can be stored without waiting for the request.
+    try {
+      const views = ['timeline', 'network'];
+      const opened = requestLogs.open({
+        requestUid,
+        itemType: item.type,
+        request,
+        views,
+        workspaceUid,
+        collectionUid,
+        itemUid: item.uid || requestUid,
+        collectionEnvironment,
+        globalEnvironment,
+        createdAt
+      });
+      if (!opened) return;
+    } catch (error) {
+      console.error('[request] failed to open the request log', requestUid, error);
+      return;
+    }
+    notifyIfStored(mainWindow, await requestLogs.storeRequest(requestUid, request), { requestUid });
+  };
+
+  const logResponseReceived = async ({ requestUid, response, disableParsingResponseJson }) => {
+    notifyIfStored(mainWindow, await requestLogs.storeResponse(requestUid, response, { disableParsingResponseJson }), { requestUid });
+  };
+
+  const logResults = (requestUid, results) => {
+    notifyIfStored(mainWindow, requestLogs.storeResults(requestUid, results), { requestUid });
+  };
 
   const notifyScriptExecution = ({
     channel, // 'main:run-request-event' | 'main:run-folder-event'
@@ -770,15 +812,26 @@ const registerNetworkIpc = (mainWindow) => {
     return scriptResult;
   };
 
-  const runRequest = async ({ item, collection, envVars, processEnvVars, runtimeVariables, runInBackground = false, callerBru = null, parentExecutionMode = null, parentRunnerEventData = null, parentRequestUid = null, parentUnresolvedVariables = null }) => {
+  const runRequest = async ({ item, collection, environment = null, workspaceUid, envVars, processEnvVars, runtimeVariables, runInBackground = false, callerBru = null, parentExecutionMode = null, parentRunnerEventData = null, parentRequestUid = null, parentUnresolvedVariables = null }) => {
     const collectionUid = collection.uid;
     const collectionPath = collection.pathname;
     const cancelTokenUid = uuid();
     // Nested bru.runRequest() invocations have no item.requestUid; inherit the parent's
     // so script-driven variable updates aren't dropped by the renderer's requestUid gate.
     const requestUid = item.requestUid || parentRequestUid || uuid();
+    const requestLogUid = parentRequestUid && !item.requestUid ? uuid() : requestUid;
     let unresolvedVariables = null;
 
+    const logRequestFinished = (response, { disableParsingResponseJson = false } = {}) => {
+      if (runInBackground) return;
+      const { method, url } = (item.draft || item).request || {};
+      const requestFromItem = { method, url, headers: {} };
+      // Opens the log for a request that failed before it was sent. If it was sent, the log is already
+      // open and insert_request_log's ON CONFLICT (request_uid) DO NOTHING keeps the first one.
+      logRequestSent({ requestUid: requestLogUid, item, workspaceUid, collectionUid, request: requestFromItem, collectionEnvironment: environment, globalEnvironment: collection.globalEnvironment, createdAt: Date.now() });
+      const storedResponse = omit(response, ['requestSent', 'cancelTokenUid', 'stream', 'sseChunks']);
+      logResponseReceived({ requestUid: requestLogUid, response: storedResponse, disableParsingResponseJson });
+    };
     const runRequestByItemPathname = async (relativeItemPathname, callerBru) => {
       return new Promise(async (resolve, reject) => {
         const format = getCollectionFormat(collection.pathname);
@@ -828,7 +881,7 @@ const registerNetworkIpc = (mainWindow) => {
           const startedAt = Date.now();
           let res, err;
           try {
-            res = await runRequest({ item: _item, collection, envVars, processEnvVars, runtimeVariables, runInBackground: true, callerBru, parentExecutionMode, parentRunnerEventData, parentRequestUid: requestUid, parentUnresolvedVariables: unresolvedVariables });
+            res = await runRequest({ item: _item, collection, workspaceUid, envVars, processEnvVars, runtimeVariables, runInBackground: true, callerBru, parentExecutionMode, parentRunnerEventData, parentRequestUid: requestUid, parentUnresolvedVariables: unresolvedVariables });
           } catch (e) {
             err = e;
           }
@@ -905,7 +958,13 @@ const registerNetworkIpc = (mainWindow) => {
     });
 
     const abortController = new AbortController();
-    const request = await prepareRequest(item, collection, abortController);
+    let request;
+    try {
+      request = await prepareRequest(item, collection, abortController);
+    } catch (error) {
+      logRequestFinished({ error: error.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST });
+      throw error;
+    }
     if (!runInBackground || parentUnresolvedVariables) {
       unresolvedVariables = trackUnresolvedVariables(request, parentUnresolvedVariables);
     }
@@ -1007,6 +1066,7 @@ const registerNetworkIpc = (mainWindow) => {
       });
 
       if (preRequestError) {
+        logRequestFinished({ error: preRequestError.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST });
         return Promise.reject(preRequestError);
       }
 
@@ -1040,6 +1100,10 @@ const registerNetworkIpc = (mainWindow) => {
         timestamp: Date.now()
       };
 
+      if (!runInBackground) {
+        logRequestSent({ requestUid: requestLogUid, item, workspaceUid, collectionUid, request: requestSent, collectionEnvironment: environment, globalEnvironment: collection.globalEnvironment, createdAt: Date.now() });
+      }
+
       !runInBackground && mainWindow.webContents.send('main:run-request-event', {
         type: 'request-sent',
         requestSent,
@@ -1056,6 +1120,7 @@ const registerNetworkIpc = (mainWindow) => {
           collectionUid,
           credentialsId: request?.oauth2Credentials?.credentialsId,
           ...(request?.oauth2Credentials?.folderUid ? { folderUid: request.oauth2Credentials.folderUid } : { itemUid: item.uid }),
+          requestUid: requestLogUid,
           debugInfo: request?.oauth2Credentials?.debugInfo,
           // When invoked via bru.runRequest from inside the Runner, route the oauth2 timeline
           // entry onto the outer runner item instead of leaking into collection.timeline.
@@ -1099,12 +1164,14 @@ const registerNetworkIpc = (mainWindow) => {
         if (axios.isCancel(error)) {
           // we are not rejecting the promise here and instead returning a response object with `error` which is handled in the `send-http-request` invocation
           // timeline prop won't be accessible in the usual way in the renderer process if we reject the promise
-          return {
+          const cancelledResponse = {
             statusText: 'REQUEST_CANCELLED',
             isCancel: true,
             error: 'REQUEST_CANCELLED',
             timeline: error.timeline
           };
+          logRequestFinished(cancelledResponse);
+          return cancelledResponse;
         }
         if (error?.response) {
           response = error.response;
@@ -1122,11 +1189,14 @@ const registerNetworkIpc = (mainWindow) => {
           // if it's not a network error, don't continue
           // we are not rejecting the promise here and instead returning a response object with `error` which is handled in the `send-http-request` invocation
           // timeline prop won't be accessible in the usual way in the renderer process if we reject the promise
-          return {
+          const failedResponse = {
             statusText: error.statusText,
             error: error.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST,
+            httpVersionError: getHttpVersionError(request.__brunoHttpVersion, error),
             timeline: error.timeline
           };
+          logRequestFinished(failedResponse);
+          return failedResponse;
         }
       }
 
@@ -1218,6 +1288,7 @@ const registerNetworkIpc = (mainWindow) => {
             runtimeVariables,
             processEnvVars);
 
+          !runInBackground && logResults(requestLogUid, { assertions: results });
           !runInBackground && mainWindow.webContents.send('main:run-request-event', {
             type: 'assertion-results',
             results: results,
@@ -1267,6 +1338,7 @@ const registerNetworkIpc = (mainWindow) => {
 
           testResults = appendScriptErrorResult('test', testResults, testError);
 
+          !runInBackground && logResults(requestLogUid, { tests: testResults.results });
           !runInBackground && mainWindow.webContents.send('main:run-request-event', {
             type: 'test-results',
             results: testResults.results,
@@ -1308,6 +1380,17 @@ const registerNetworkIpc = (mainWindow) => {
           } catch (error) {
             console.error('Error rebuilding response body from SSE chunks:', error);
           }
+          logRequestFinished({
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+            data: response.data,
+            dataBuffer: response.dataBuffer.toString('base64'),
+            size: Buffer.byteLength(response.dataBuffer),
+            duration: response.responseTime,
+            url: response.request ? response.request.protocol + '//' + response.request.host + response.request.path : null,
+            timeline: response.timeline
+          }, { disableParsingResponseJson: Boolean(request.__brunoDisableParsingResponseJson) });
           runPostScripts()
             .finally(reportUnresolvedVariables)
             .catch((error) => {
@@ -1318,7 +1401,7 @@ const registerNetworkIpc = (mainWindow) => {
         await runPostScripts();
       }
 
-      return {
+      const result = {
         status: response.status,
         statusText: response.statusText,
         httpVersion: response.httpVersion || response?.request?.res?.httpVersion || '1.1',
@@ -1334,17 +1417,44 @@ const registerNetworkIpc = (mainWindow) => {
         timeline: response.timeline,
         requestSent
       };
+      // A stream's response is stored once it closes and its body is rebuilt.
+      if (!isResponseStream) {
+        logRequestFinished(result, { disableParsingResponseJson: Boolean(request.__brunoDisableParsingResponseJson) });
+      }
+      return result;
     } catch (error) {
       deleteCancelToken(cancelTokenUid);
+      // A failed authorization has no credentials for `main:credentials-update`, but the hops it made
+      // before failing explain the failure, so they still reach the timeline.
+      if (request.oauth2 && error?.debugInfo) {
+        if (parentRunnerEventData) {
+          mainWindow.webContents.send('main:run-folder-event', {
+            type: 'oauth2-debug',
+            ...parentRunnerEventData,
+            debugInfo: error.debugInfo
+          });
+        } else {
+          mainWindow.webContents.send('main:oauth2-authorization-failed', {
+            collectionUid,
+            folderUid: request.oauth2Credentials?.folderUid,
+            itemUid: item.uid,
+            timestamp: Date.now(),
+            debugInfo: error.debugInfo
+          });
+        }
+      }
 
       // we are not rejecting the promise here and instead returning a response object with `error` which is handled in the `send-http-request` invocation
       // timeline prop won't be accessible in the usual way in the renderer process if we reject the promise
-      return {
+      const errorResponse = {
         status: error?.status,
         error: error?.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST,
+        httpVersionError: getHttpVersionError(request.__brunoHttpVersion, error),
         timeline: error?.timeline,
         requestSent
       };
+      logRequestFinished(errorResponse);
+      return errorResponse;
     } finally {
       reportUnresolvedVariables();
     }
@@ -1395,12 +1505,24 @@ const registerNetworkIpc = (mainWindow) => {
   };
 
   // handler for sending http request
-  ipcMain.handle('send-http-request', async (event, item, collection, environment, runtimeVariables) => {
+  ipcMain.handle('send-http-request', async (event, item, collection, environment, runtimeVariables, workspaceUid) => {
+    if (typeof workspaceUid !== 'string' || !workspaceUid) {
+      return { error: 'A request needs a workspace' };
+    }
     let seq = 0;
     const collectionUid = collection.uid;
     const envVars = getEnvVars(environment);
     const processEnvVars = getProcessEnvVars(collectionUid);
-    const response = await runRequest({ item, collection, envVars, processEnvVars, runtimeVariables, runInBackground: false });
+    const response = await runRequest({
+      item,
+      collection,
+      environment,
+      workspaceUid,
+      envVars,
+      processEnvVars,
+      runtimeVariables,
+      runInBackground: false
+    });
     if (response.stream) {
       const stream = response.stream;
       response.stream = { running: response.status >= 200 && response.status < 300 };
@@ -1466,7 +1588,10 @@ const registerNetworkIpc = (mainWindow) => {
   ipcMain.handle('fetch-gql-schema', fetchGqlSchemaHandler);
 
   ipcMain.handle(
-    'renderer:run-collection-folder', async (event, folder, collection, environment, runtimeVariables, recursive, delay, tags, selectedRequestUids) => {
+    'renderer:run-collection-folder', async (event, folder, collection, environment, runtimeVariables, recursive, delay, tags, selectedRequestUids, workspaceUid) => {
+      if (typeof workspaceUid !== 'string' || !workspaceUid) {
+        throw new Error('A run needs a workspace');
+      }
       const collectionUid = collection.uid;
       const collectionPath = collection.pathname;
       const folderUid = folder ? folder.uid : null;
@@ -1876,7 +2001,15 @@ const registerNetworkIpc = (mainWindow) => {
             // todo:
             // i have no clue why electron can't send the request object
             // without safeParseJSON(safeStringifyJSON(request.data))
-            await sendRunnerRequestSent({ requestUid, requestSent, eventData });
+            await sendRunnerRequestSent({
+              requestUid,
+              itemType: item.type,
+              requestSent,
+              eventData,
+              workspaceUid,
+              collectionEnvironment: environment,
+              globalEnvironment: collection.globalEnvironment
+            });
 
             currentAbortController = new AbortController();
             request.signal = currentAbortController.signal;
@@ -2092,6 +2225,7 @@ const registerNetworkIpc = (mainWindow) => {
                 processEnvVars
               );
 
+              logResults(requestUid, { assertions: results });
               mainWindow.webContents.send('main:run-folder-event', {
                 type: 'assertion-results',
                 assertionResults: results,
@@ -2149,6 +2283,7 @@ const registerNetworkIpc = (mainWindow) => {
                 stopRunnerExecution = true;
               }
 
+              logResults(requestUid, { tests: testResults.results });
               mainWindow.webContents.send('main:run-folder-event', {
                 type: 'test-results',
                 testResults: testResults.results,
@@ -2172,10 +2307,19 @@ const registerNetworkIpc = (mainWindow) => {
               mainWindow.webContents.send('main:cookies-update', safeParseJSON(safeStringifyJSON(domainsWithCookiesTest)));
             }
           } catch (error) {
+            // The hops made before a failed authorization explain the failure.
+            if (request.oauth2 && error?.debugInfo) {
+              mainWindow.webContents.send('main:run-folder-event', {
+                type: 'oauth2-debug',
+                ...eventData,
+                debugInfo: error.debugInfo
+              });
+            }
+
             mainWindow.webContents.send('main:run-folder-event', {
               type: 'error',
               error: error ? error.message : 'An error occurred while running the request',
-              responseReceived: {},
+              responseReceived: { httpVersionError: getHttpVersionError(request.__brunoHttpVersion, error) },
               ...eventData
             });
           }
@@ -2282,11 +2426,11 @@ const registerNetworkIpc = (mainWindow) => {
         );
       };
 
-      const dirPath = path.dirname(pathname);
+      const dirPath = pathname ? path.dirname(pathname) : app.getPath('downloads');
       const fileName = determineFileName();
       const filePath = await chooseFileToSave(mainWindow, path.join(dirPath, fileName));
       if (filePath && !response.dataBuffer && typeof response.storedRequestUid === 'string') {
-        await saveRunnerResponseBody(response.storedRequestUid, filePath);
+        await requestLogs.saveResponseBody(response.storedRequestUid, filePath);
         return { success: true, filePath };
       }
       if (filePath) {

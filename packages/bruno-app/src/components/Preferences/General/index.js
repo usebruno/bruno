@@ -10,16 +10,16 @@ import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import { IconTrash, IconUpload, IconChevronDown } from '@tabler/icons';
 import path from 'utils/common/path';
-import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
+import { MAX_PREVIEW_SIZE_LIMIT_MB, HttpVersionMode } from '@usebruno/common';
 import { SettingsGroup, CheckboxSetting, SettingsField } from '../SettingsLayout';
 import MenuDropdown from 'ui/MenuDropdown';
 import StatusBadge from 'ui/StatusBadge';
 import InfoTip from 'components/InfoTip';
 
 const HTTP_VERSION_OPTIONS = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'http1', label: 'HTTP/1.1' },
-  { id: 'http2', label: 'HTTP/2' }
+  { id: HttpVersionMode.Auto, label: 'Auto' },
+  { id: HttpVersionMode.Http1, label: 'HTTP/1.1' },
+  { id: HttpVersionMode.Http2, label: 'HTTP/2' }
 ];
 
 const General = () => {
@@ -40,7 +40,7 @@ const General = () => {
     }),
     storeCookies: Yup.boolean(),
     sendCookies: Yup.boolean(),
-    httpVersion: Yup.string().oneOf(['auto', 'http1', 'http2']),
+    httpVersion: Yup.string(),
     timeout: Yup.mixed()
       .transform((value, originalValue) => {
         return originalValue === '' ? undefined : value;
@@ -92,7 +92,7 @@ const General = () => {
         enabled: get(preferences, 'request.keepDefaultCaCertificates.enabled', true)
       },
       timeout: preferences.request.timeout,
-      httpVersion: get(preferences, 'request.httpVersion', 'auto'),
+      httpVersion: get(preferences, 'request.httpVersion', HttpVersionMode.Http1),
       storeCookies: get(preferences, 'request.storeCookies', true),
       sendCookies: get(preferences, 'request.sendCookies', true),
       autoSave: {
@@ -151,7 +151,10 @@ const General = () => {
           maxPreviewSizeMB: newPreferences.response.maxPreviewSizeMB ?? preferences.response.maxPreviewSizeMB
         }
       }))
-      .catch((err) => console.log(err) && toast.error('Failed to update preferences'));
+      .catch((err) => {
+        console.error(err);
+        toast.error('Failed to update preferences');
+      });
   }, [dispatch, preferences]);
 
   const handleSaveRef = useRef(handleSave);
@@ -242,7 +245,7 @@ const General = () => {
               sameWidth
             >
               <button type="button" className="http-version-trigger textbox" data-testid="general-http-version" id="httpVersion">
-                <span>{HTTP_VERSION_OPTIONS.find((option) => option.id === formik.values.httpVersion)?.label || 'Auto'}</span>
+                <span>{HTTP_VERSION_OPTIONS.find((option) => option.id === formik.values.httpVersion)?.label || 'HTTP/1.1'}</span>
                 <IconChevronDown className="caret" size={16} strokeWidth={1.5} />
               </button>
             </MenuDropdown>

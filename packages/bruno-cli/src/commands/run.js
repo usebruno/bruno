@@ -7,7 +7,7 @@ const { forOwn, cloneDeep } = require('lodash');
 const { getRunnerSummary } = require('@usebruno/common/runner');
 const { exists, stripExtension, isSafeFileName } = require('../utils/filesystem');
 const { runSingleRequest } = require('../runner/run-single-request');
-const { isRequestTagsIncluded, HttpVersionMode, HTTP_VERSION_MODES } = require('@usebruno/common');
+const { isRequestTagsIncluded, HTTP_VERSION_MODES } = require('@usebruno/common');
 const makeJUnitOutput = require('../reporters/junit');
 const makeHtmlOutput = require('../reporters/html');
 const { getOptions } = require('../utils/bru');
@@ -127,7 +127,7 @@ const builder = async (yargs) => {
     .option('disable-cookies', {
       type: 'boolean',
       default: false,
-      description: 'Automatically save and sent cookies with requests'
+      description: 'Disable automatic saving and sending of cookies between requests'
     })
     .option('env', {
       describe: 'Environment variables',
@@ -199,11 +199,7 @@ const builder = async (yargs) => {
     .option('http-version', {
       type: 'string',
       choices: HTTP_VERSION_MODES,
-      description: 'HTTP version for requests: http1 (default), http2 (forced), or auto (negotiate via ALPN, fall back to http1)'
-    })
-    .option('http2', {
-      type: 'boolean',
-      description: 'Shorthand for --http-version http2'
+      description: 'HTTP version for requests: 1.1 (default), 2 (forced), or auto (negotiate via ALPN, fall back to 1.1)'
     })
     .option('tests-only', {
       type: 'boolean',
@@ -273,7 +269,7 @@ const builder = async (yargs) => {
     .example('$0 run request.bru --env-file env.bru', 'Run a request with the environment from env.bru file')
     .example('$0 run folder', 'Run all requests in a folder')
     .example('$0 run folder -r', 'Run all requests in a folder recursively')
-    .example('$0 run request.bru --http2', 'Run a request over HTTP/2 (forced)')
+    .example('$0 run request.bru --http-version 2', 'Run a request over HTTP/2 (forced)')
     .example('$0 run folder --http-version auto', 'Run a folder, negotiating HTTP/2 via ALPN with HTTP/1.1 fallback')
     .example('$0 run request.bru folder', 'Run a request and all requests in a folder')
     .example('$0 run --reporter-skip-all-headers', 'Run all requests in a folder recursively with omitted headers from the reporter output')
@@ -349,7 +345,6 @@ const handler = async function (argv) {
       globalEnvVar,
       insecure,
       httpVersion,
-      http2,
       r: recursive,
       output: outputPath,
       format,
@@ -643,9 +638,7 @@ const handler = async function (argv) {
     if (insecure) {
       options['insecure'] = true;
     }
-    if (http2) {
-      options['httpVersion'] = HttpVersionMode.Http2;
-    } else if (httpVersion) {
+    if (httpVersion) {
       options['httpVersion'] = httpVersion;
     }
     if (disableCookies) {

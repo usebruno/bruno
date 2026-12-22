@@ -32,5 +32,3 @@ export const formatRelativeTime = (timestamp) => {
   const monthAndDay = { month: 'short', day: 'numeric' };
   return date.toLocaleDateString('en-US', date.getFullYear() === now.getFullYear() ? monthAndDay : { ...monthAndDay, year: 'numeric' });
 };
-
-export const describeLastUse = ({ lastEvent, usedAt }) => `${lastEvent === 'closed' ? 'Closed' : 'Opened'} ${formatRelativeTime(usedAt)}`;

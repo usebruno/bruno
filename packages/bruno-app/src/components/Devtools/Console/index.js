@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useSelector, useDispatch } from 'react-redux';
 import ReactJson from 'react-json-view';
@@ -19,11 +19,15 @@ import {
   setActiveTab,
   clearDebugErrors,
   updateNetworkFilter,
-  toggleAllNetworkFilters
+  toggleAllNetworkFilters,
+  clearNetworkRequests
 } from 'providers/ReduxStore/slices/logs';
 
 import { DevToolsFilterDropdown } from './FilterDropdown';
 import LogIcon from './LogIcon';
+import useNetworkEntries from 'hooks/useNetworkEntries';
+import { REQUEST_LOGS_PAGE_LENGTH } from 'utils/request-logs';
+import { storedExchangeToTimelineEntry } from 'utils/timeline';
 import NetworkTab from './NetworkTab';
 import TerminalTab from './TerminalTab';
 import RequestDetailsPanel from './RequestDetailsPanel';
@@ -233,8 +237,25 @@ const ConsoleTab = ({ logs, filters, logCounts, onFilterToggle, onToggleAll, onC
 
 const Console = () => {
   const dispatch = useDispatch();
-  const { logs, filters, activeTab, selectedRequest, selectedError, networkFilters, debugErrors } = useSelector((state) => state.logs);
+  const { logs, filters, activeTab, selectedRequest, selectedError, networkFilters, debugErrors, networkRequestsClearedAt } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
+  const enabledMethods = useMemo(() => Object.keys(networkFilters).filter((method) => networkFilters[method]), [networkFilters]);
+  const { rows: storedRequests, hasMore: hasOlderStoredRequests, loadMore: loadOlderStoredRequests, clear: clearStoredRequests } = useNetworkEntries({
+    methods: enabledMethods,
+    pageLength: REQUEST_LOGS_PAGE_LENGTH,
+    enabled: activeTab === 'network'
+  });
+
+  const allRequests = useMemo(() => {
+    const timelineRequests = collections.flatMap((collection) => (collection.timeline || [])
+      .filter((entry) => entry.type === 'request' && entry.timestamp > networkRequestsClearedAt));
+    return [...(storedRequests || []).map(storedExchangeToTimelineEntry), ...timelineRequests].sort((a, b) => a.timestamp - b.timestamp);
+  }, [storedRequests, collections, networkRequestsClearedAt]);
+
+  const handleClearNetworkRequests = () => {
+    clearStoredRequests().catch((error) => console.error('Failed to clear the network requests', error));
+    dispatch(clearNetworkRequests({ clearedAt: Date.now() }));
+  };
   const [savedDetailsPanelWidth, setSavedDetailsPanelWidth] = usePersistedState({ key: 'devtools-details-panel-width', default: 400 });
   const consoleRef = useRef(null);
   const [consoleWidth, setConsoleWidth] = useState(0);
@@ -268,26 +289,6 @@ const Console = () => {
     counts[log.type] = (counts[log.type] || 0) + 1;
     return counts;
   }, {});
-
-  const allRequests = React.useMemo(() => {
-    const requests = [];
-
-    collections.forEach((collection) => {
-      if (collection.timeline) {
-        collection.timeline
-          .filter((entry) => entry.type === 'request')
-          .forEach((entry) => {
-            requests.push({
-              ...entry,
-              collectionName: collection.name,
-              collectionUid: collection.uid
-            });
-          });
-      }
-    });
-
-    return requests.sort((a, b) => a.timestamp - b.timestamp);
-  }, [collections]);
 
   const filteredLogs = logs.filter((log) => filters[log.type]);
   const filteredRequests = allRequests.filter((request) => {
@@ -347,7 +348,13 @@ const Console = () => {
           />
         );
       case 'network':
-        return <NetworkTab />;
+        return (
+          <NetworkTab
+            requests={allRequests}
+            hasOlderRequests={hasOlderStoredRequests}
+            onLoadOlderRequests={loadOlderStoredRequests}
+          />
+        );
       case 'performance':
         return <Performance />;
       case 'terminal':
@@ -408,6 +415,16 @@ const Console = () => {
                 title="Filter requests by method"
               />
             </div>
+            <div className="action-controls">
+              <button
+                className="control-button"
+                onClick={handleClearNetworkRequests}
+                title="Clear all network requests"
+                data-testid="clear-network-requests"
+              >
+                <IconTrash size={16} strokeWidth={1.5} />
+              </button>
+            </div>
           </div>
         );
       case 'terminal':
@@ -461,6 +478,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'performance' ? 'active' : ''}`}
+            data-testid="performance-tab"
             onClick={() => handleTabChange('performance')}
           >
             <IconDashboard size={16} strokeWidth={1.5} />
@@ -469,6 +487,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'terminal' ? 'active' : ''}`}
+            data-testid="terminal-tab"
             onClick={() => handleTabChange('terminal')}
           >
             <IconTerminal2 size={16} strokeWidth={1.5} />

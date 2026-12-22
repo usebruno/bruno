@@ -1,0 +1,164 @@
+const path = require('node:path');
+const { getStatements } = require('../sqlite');
+const { defaultClassify } = require('../../utils/mount');
+const { resolveConfigFile } = require('../../utils/collection-reader');
+
+const likePattern = (term) => `%${String(term ?? '').replace(/[\\%_]/g, '\\$&')}%`;
+
+class SearchIndex {
+  #execute(name, params) {
+    return getStatements().execute(name, params);
+  }
+
+  #mutate(name, params) {
+    return this.#execute(name, params).changes > 0;
+  }
+
+  upsert(entry) {
+    const {
+      collectionPath,
+      collectionName,
+      folderPath,
+      folderName,
+      requestPath,
+      requestName,
+      requestType,
+      requestUrl,
+      requestProtocol,
+      requestSeq,
+      requestError,
+      mtime,
+      hash
+    } = entry;
+    const now = Date.now();
+
+    return this.#mutate('search_index_upsert_entry', {
+      collection_path: collectionPath,
+      collection_name: collectionName,
+      folder_path: folderPath ?? null,
+      folder_name: folderName ?? null,
+      request_path: requestPath,
+      request_name: requestName,
+      request_type: requestType ?? null,
+      request_url: requestUrl ?? null,
+      request_protocol: requestProtocol ?? null,
+      request_seq: requestSeq ?? null,
+      request_error: requestError ?? null,
+      mtime,
+      hash,
+      created_at: now,
+      updated_at: now
+    });
+  }
+
+  remove(collectionPath, requestPath) {
+    return this.#mutate('search_index_delete_entry', { collection_path: collectionPath, request_path: requestPath });
+  }
+
+  collectionNameFor(collectionPath) {
+    const row = this.#execute('search_index_collection_naming', { collection_path: collectionPath });
+    return row?.collectionName ?? null;
+  }
+
+  upsertMeta({ collectionPath, relativePath, entity, folderPath, name, seq, mtime, hash }) {
+    if (entity === 'folder') {
+      return this.#nameFolder({ collectionPath, folderPath, name, seq, mtime, hash });
+    }
+    return this.#nameCollection({ collectionPath, name, sourcePath: relativePath, mtime, hash });
+  }
+
+  removeMeta(collectionPath, relativePath) {
+    const type = defaultClassify(relativePath)?.type;
+    if (type === 'folder') {
+      const folderPath = path.dirname(relativePath);
+      if (folderPath === '.') return false;
+      return this.#nameFolder({ collectionPath, folderPath, name: null, seq: null, mtime: null, hash: null });
+    }
+    if (type !== 'collection' && type !== 'config') return false;
+    return this.#mutate('search_index_clear_collection_file_version', { collection_path: collectionPath, updated_at: Date.now() });
+  }
+
+  #nameFolder({ collectionPath, folderPath, name, seq, mtime, hash }) {
+    const folderName = name || path.basename(folderPath);
+    const now = Date.now();
+    let changed = this.#mutate('search_index_name_folder', {
+      collection_path: collectionPath,
+      folder_path: folderPath,
+      folder_name: folderName,
+      collection_name: this.collectionNameFor(collectionPath) ?? path.basename(collectionPath),
+      seq: seq ?? null,
+      mtime: mtime ?? null,
+      hash: hash ?? null,
+      created_at: now,
+      updated_at: now
+    });
+    changed = this.#mutate('search_index_apply_folder_name', {
+      collection_path: collectionPath,
+      folder_path: folderPath,
+      folder_name: folderName,
+      updated_at: now
+    }) || changed;
+    return changed;
+  }
+
+  #nameCollection({ collectionPath, name, sourcePath, mtime, hash }) {
+    const sourceType = defaultClassify(sourcePath)?.type;
+    if (sourceType === 'collection' && !name) return false;
+    if (sourceType === 'config' && resolveConfigFile(collectionPath) !== sourcePath) return false;
+
+    const before = this.collectionNameFor(collectionPath);
+    const now = Date.now();
+    let changed = this.#mutate('search_index_name_collection', {
+      collection_path: collectionPath,
+      name: name || null,
+      fallback_name: path.basename(collectionPath),
+      mtime: mtime ?? null,
+      hash: hash ?? null,
+      created_at: now,
+      updated_at: now
+    });
+    const after = this.collectionNameFor(collectionPath);
+    if (after !== before) {
+      changed = this.#mutate('search_index_apply_collection_name', { collection_path: collectionPath, collection_name: after, updated_at: now }) || changed;
+    }
+    return changed;
+  }
+
+  foldersFor(collectionPath) {
+    return this.#execute('search_index_folders_for_collection', { collection_path: collectionPath });
+  }
+
+  entriesFor(collectionPath) {
+    const rows = this.#execute('search_index_entries_metadata', { collection_path: collectionPath });
+    return new Map(rows.map((row) => [row.requestPath, row]));
+  }
+
+  rowsForCollection(collectionPath) {
+    return this.#execute('search_index_rows_for_collection', { collection_path: collectionPath });
+  }
+
+  countRequestsInCollection(term, collectionPath) {
+    const row = this.#execute('search_index_count_requests_in_collection', {
+      like: likePattern(term),
+      collection_path: collectionPath
+    });
+    return Number(row?.total ?? 0);
+  }
+
+  // Bytes of text the index holds (not the size of the shared database file)
+  size() {
+    return Number(this.#execute('search_index_size')?.bytes ?? 0);
+  }
+
+  clear() {
+    this.#execute('search_index_clear');
+  }
+}
+
+let instance = null;
+const getSearchIndex = () => {
+  if (!instance) instance = new SearchIndex();
+  return instance;
+};
+
+module.exports = { getSearchIndex };
