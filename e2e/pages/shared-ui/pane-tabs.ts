@@ -117,10 +117,13 @@ export const selectPaneTab = async (page: Page, paneSelector: string, tabName: s
         await overflowButton.click({ timeout: 2000 });
 
         const dropdownItem = page.locator('.tippy-box .dropdown-item').filter({ hasText: tabName });
-        await dropdownItem.waitFor({ state: 'visible', timeout: 2000 });
-        // The menu can open over the response's HTML preview, a <webview>. A mouse click sent right
-        // after the menu opens can land in the preview, so dispatch it on the item instead.
-        await dropdownItem.dispatchEvent('click', undefined, { timeout: 2000 });
+        // The menu opens over the response's HTML preview, a <webview>, which receives the mouse until
+        // the menu is painted. Like a user, click only once the item reacts to the mouse.
+        await expect.poll(async () => {
+          await dropdownItem.hover({ timeout: 2000 });
+          return dropdownItem.evaluate((el) => el.matches(':hover'));
+        }).toBe(true);
+        await dropdownItem.click({ timeout: 2000 });
         await expect(visibleTab).toContainClass('active', { timeout: 2000 });
         return;
       }
