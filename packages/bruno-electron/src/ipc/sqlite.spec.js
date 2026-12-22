@@ -10,7 +10,8 @@ jest.mock('../services/request-logs', () => ({
     readSummary: jest.fn(),
     timeline: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
     network: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
-    runner: { clear: jest.fn(), list: jest.fn(), get: jest.fn() }
+    runner: { clear: jest.fn(), list: jest.fn(), get: jest.fn() },
+    history: { list: jest.fn(), get: jest.fn(), clear: jest.fn() }
   }
 }));
 
@@ -48,7 +49,10 @@ describe('registerSqliteIpc', () => {
       'datastore:network_entries:list_network_entries',
       'datastore:network_entries:get_network_entry',
       'datastore:timeline_entries:delete_item_timeline_entries',
-      'datastore:network_entries:delete_all_network_entries'
+      'datastore:network_entries:delete_all_network_entries',
+      'datastore:history_entries:list_history_entries',
+      'datastore:history_entries:get_history_entry',
+      'datastore:history_entries:delete_workspace_history_entries'
     ]);
   });
 
@@ -194,7 +198,8 @@ describe('registerSqliteIpc', () => {
 
   describe.each([
     ['timeline', 'datastore:timeline_entries:list_timeline_entries', { collection_uid: 'col-1', item_uid: 'item-1' }, { collectionUid: 'col-1', itemUid: 'item-1' }],
-    ['network', 'datastore:network_entries:list_network_entries', { methods: ['GET'] }, { methods: ['GET'] }]
+    ['network', 'datastore:network_entries:list_network_entries', { methods: ['GET'] }, { methods: ['GET'] }],
+    ['history', 'datastore:history_entries:list_history_entries', { workspace_uid: 'ws-1' }, { workspaceUid: 'ws-1' }]
   ])('listing %s entries', (view, channel, scope, uids) => {
     let list;
 
@@ -283,7 +288,8 @@ describe('registerSqliteIpc', () => {
 
   describe.each([
     ['timeline', 'datastore:timeline_entries:delete_item_timeline_entries', { collection_uid: 'col-1', item_uid: 'item-1' }, ['col-1', 'item-1']],
-    ['network', 'datastore:network_entries:delete_all_network_entries', {}, []]
+    ['network', 'datastore:network_entries:delete_all_network_entries', {}, []],
+    ['history', 'datastore:history_entries:delete_workspace_history_entries', { workspace_uid: 'ws-1' }, ['ws-1']]
   ])('clearing %s entries', (view, channel, scope, args) => {
     let clear;
 
@@ -306,6 +312,22 @@ describe('registerSqliteIpc', () => {
       await expect(invoke(channel, scope)).rejects.toThrow('disk full');
       expect(mainWindow.webContents.send).not.toHaveBeenCalled();
     });
+  });
+
+  it('reads one entry of a workspace history', () => {
+    requestLogs.history.get.mockReset().mockReturnValue('row');
+
+    expect(invoke('datastore:history_entries:get_history_entry', { workspace_uid: 'ws-1', request_uid: 'req-1' })).toBe('row');
+    expect(requestLogs.history.get).toHaveBeenCalledWith({ workspaceUid: 'ws-1', requestUid: 'req-1' });
+  });
+
+  it.each([
+    ['datastore:history_entries:list_history_entries', { offset: 0, limit: 20 }, 'workspace_uid'],
+    ['datastore:history_entries:get_history_entry', { request_uid: 'req-1' }, 'workspace_uid'],
+    ['datastore:history_entries:get_history_entry', { workspace_uid: 'ws-1' }, 'request_uid'],
+    ['datastore:history_entries:delete_workspace_history_entries', {}, 'workspace_uid']
+  ])('rejects %s without a valid %p', (channel, params, name) => {
+    expect(() => invoke(channel, params)).toThrow(`${name} must be a non-empty string`);
   });
 
   it.each([

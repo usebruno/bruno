@@ -510,6 +510,11 @@ const getTreePathFromCollectionToItem = (collection, _item) => {
   return path;
 };
 
+const getItemBreadcrumb = (collection, item) => {
+  const folders = getTreePathFromCollectionToItem(collection, item).slice(0, -1);
+  return [collection.name, ...folders.map((folder) => folder.name)];
+};
+
 const parseBruFileMeta = (data) => {
   try {
     const metaRegex = /meta\s*{\s*([\s\S]*?)\s*}/;
@@ -1014,6 +1019,7 @@ module.exports = {
   mergeAuth,
   wrapAndJoinScripts,
   getTreePathFromCollectionToItem,
+  getItemBreadcrumb,
   getEffectiveTagsByUid,
   flattenItems,
   findItem,

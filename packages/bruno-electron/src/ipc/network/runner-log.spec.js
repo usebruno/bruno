@@ -53,7 +53,7 @@ describe('runner-log', () => {
       expect(requestLogs.open).toHaveBeenCalledWith(expect.objectContaining({
         requestUid: 'run-1',
         itemType: 'http-request',
-        views: ['runner'],
+        views: ['runner', 'history'],
         workspaceUid: 'ws-1',
         collectionUid: 'col-1',
         itemUid: 'item-1'
@@ -72,6 +72,20 @@ describe('runner-log', () => {
       });
 
       expect(requestLogs.open).toHaveBeenCalledWith(expect.objectContaining({ iterationIndex: 2 }));
+    });
+
+    it('passes the item name and path to the history', async () => {
+      await emitters.sendRunnerRequestSent({
+        requestUid: 'run-1',
+        itemType: 'http-request',
+        itemName: 'Get user',
+        itemPath: ['Users API', 'users'],
+        requestSent: REQUEST_SENT,
+        eventData: EVENT_DATA,
+        workspaceUid: 'ws-1'
+      });
+
+      expect(requestLogs.open).toHaveBeenCalledWith(expect.objectContaining({ itemName: 'Get user', itemPath: ['Users API', 'users'] }));
     });
 
     it('passes on whether json parsing was disabled', async () => {

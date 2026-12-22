@@ -126,7 +126,7 @@ describe('request-logs service', () => {
 
     it.each([
       [{ itemType: 'folder' }, 'Cannot log a request of type "folder"'],
-      [{ views: ['history'] }, 'Cannot list a request log in "history"']
+      [{ views: ['archive'] }, 'Cannot list a request log in "archive"']
     ])('rejects %p without storing anything', (options, message) => {
       expect(() => open(options)).toThrow(message);
       expect(logUids()).toEqual([]);
@@ -392,7 +392,7 @@ describe('request-logs service', () => {
     });
 
     it('removes every view of a deleted workspace', async () => {
-      await send({ requestUid: 'req-1', views: ['timeline', 'network', 'runner'] });
+      await send({ requestUid: 'req-1', views: ['timeline', 'network', 'runner', 'history'] });
       await send({ requestUid: 'req-2', workspaceUid: 'ws-2' });
 
       await requestLogs.removeWorkspace('ws-1');
@@ -407,6 +407,41 @@ describe('request-logs service', () => {
       await requestLogs.resetSession();
 
       expect(logUids()).toEqual([]);
+    });
+
+    it('keeps the history when the session views are dropped', async () => {
+      await send({ requestUid: 'req-1', views: ['timeline', 'network', 'history'] });
+      await send({ requestUid: 'run-1', views: ['runner', 'history'] });
+
+      await requestLogs.resetSession();
+
+      expect(logUids()).toEqual(['req-1', 'run-1']);
+      expect(requestLogs.timeline.list({ collectionUid: 'col-1', itemUid: 'item-1', limit: 10, offset: 0 })).toEqual([]);
+      expect(requestLogs.history.list({ workspaceUid: 'ws-1', limit: 10, offset: 0 }).map((row) => row.requestUid).sort()).toEqual(['req-1', 'run-1']);
+    });
+
+    it('lists, reads and clears the history of a whole workspace', async () => {
+      await send({ requestUid: 'req-1', views: ['history'], createdAt: 1 });
+      await send({ requestUid: 'req-2', views: ['history'], collectionUid: 'col-2', createdAt: 2 });
+      await send({ requestUid: 'other-ws', views: ['history'], workspaceUid: 'ws-2' });
+
+      const list = requestLogs.history.list({ workspaceUid: 'ws-1', limit: 10, offset: 0 });
+      expect(list.map((row) => [row.requestUid, row.collectionUid])).toEqual([['req-2', 'col-2'], ['req-1', 'col-1']]);
+      expect(requestLogs.history.get({ workspaceUid: 'ws-1', requestUid: 'req-2' })).toMatchObject({ requestUid: 'req-2', collectionUid: 'col-2' });
+      expect(requestLogs.history.get({ workspaceUid: 'ws-1', requestUid: 'other-ws' })).toBeUndefined();
+
+      await requestLogs.history.clear('ws-1');
+
+      expect(logUids()).toEqual(['other-ws']);
+    });
+
+    it('keeps the item uid, name and path of a history entry', async () => {
+      await send({ requestUid: 'req-1', views: ['history'], itemName: 'Get user', itemPath: ['Users API', 'users'] });
+
+      const entry = requestLogs.history.get({ workspaceUid: 'ws-1', requestUid: 'req-1' });
+
+      expect(entry).toMatchObject({ itemUid: 'item-1', itemName: 'Get user', itemPath: ['Users API', 'users'] });
+      expect(requestLogs.history.list({ workspaceUid: 'ws-1', limit: 10, offset: 0 })[0]).toMatchObject({ itemPath: ['Users API', 'users'] });
     });
 
     it('removes the parts already written when a later part fails to write', async () => {

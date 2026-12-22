@@ -32,12 +32,13 @@ describe('request logs', () => {
   const logId = (requestUid: string) => logIds.get(requestUid) ?? -1;
   const logIdsOf = (...requestUids: string[]) => JSON.stringify(requestUids.map(logId));
 
-  const addEntry = (table: 'timeline' | 'network' | 'runner', requestUid: string, createdAt = 1) =>
+  const addEntry = (table: 'timeline' | 'network' | 'runner' | 'history', requestUid: string, createdAt = 1, collectionUid = 'col-1') =>
     execute(`insert_${table}_entry`, {
       request_log_id: logId(requestUid),
       workspace_uid: 'ws-1',
-      collection_uid: 'col-1',
+      collection_uid: collectionUid,
       item_uid: 'item-1',
+      ...(table === 'history' ? { item_name: 'Get user', item_path: '["Users API","users"]' } : {}),
       ...(table === 'runner' ? { iteration_index: 0 } : {}),
       created_at: createdAt
     });
@@ -122,8 +123,8 @@ describe('request logs', () => {
   });
 
   it.each([
-    ['one collection\'s history, newest first', 'SELECT id FROM history_entries WHERE workspace_uid = ? AND collection_uid = ? ORDER BY created_at DESC LIMIT 10', ['ws-1', 'col-1']],
-    ['a workspace\'s history', 'DELETE FROM history_entries WHERE workspace_uid = ?', ['ws-1']]
+    ['a workspace\'s history, newest first', 'SELECT id FROM history_entries WHERE workspace_uid = ? ORDER BY created_at DESC, id DESC LIMIT 10', ['ws-1']],
+    ['a workspace\'s history to clear', 'DELETE FROM history_entries WHERE workspace_uid = ?', ['ws-1']]
   ])('reads %s through the history index', (_, sql, params) => {
     const plan = (database.db as any)._db
       .prepare(`EXPLAIN QUERY PLAN ${sql}`)
@@ -131,7 +132,7 @@ describe('request logs', () => {
       .map((row: { detail: string }) => row.detail)
       .join(' | ');
 
-    expect(plan).toMatch(/USING (COVERING )?INDEX history_entries_collection_idx/);
+    expect(plan).toMatch(/USING (COVERING )?INDEX history_entries_workspace_idx/);
     expect(plan).not.toContain('SCAN history_entries');
     expect(plan).not.toContain('TEMP B-TREE');
   });
@@ -166,6 +167,45 @@ describe('request logs', () => {
 
     expect(get(['POST'])).toMatchObject({ requestUid: 'post-1', createdAt: 5 });
     expect(get(['GET'])).toBeUndefined();
+  });
+
+  describe('history entries', () => {
+    const WORKSPACE = { workspace_uid: 'ws-1' };
+
+    beforeEach(() => {
+      ['old-1', 'new-1', 'other-collection', 'other-workspace'].forEach((requestUid) => openLog(requestUid));
+      addEntry('history', 'old-1', 1);
+      addEntry('history', 'new-1', 2);
+      addEntry('history', 'other-collection', 3, 'col-2');
+      execute('insert_history_entry', {
+        request_log_id: logId('other-workspace'),
+        workspace_uid: 'ws-2',
+        collection_uid: 'col-1',
+        item_uid: 'item-1',
+        item_name: null,
+        item_path: null,
+        created_at: 4
+      });
+    });
+
+    it('lists the history of every collection in the workspace, newest first', () => {
+      const rows = execute('list_history_entries', { ...WORKSPACE, limit: 10, offset: 0 });
+
+      expect(rows.map((row: any) => [row.requestUid, row.collectionUid])).toEqual([['other-collection', 'col-2'], ['new-1', 'col-1'], ['old-1', 'col-1']]);
+      expect(rows[1]).toMatchObject({ itemUid: 'item-1', itemName: 'Get user', itemPath: '["Users API","users"]', method: 'GET', createdAt: 2 });
+    });
+
+    it('reads one entry of the workspace, and nothing from another workspace', () => {
+      expect(execute('get_history_entry', { ...WORKSPACE, request_uid: 'other-collection' })).toMatchObject({ requestUid: 'other-collection', collectionUid: 'col-2' });
+      expect(execute('get_history_entry', { ...WORKSPACE, request_uid: 'other-workspace' })).toBeUndefined();
+    });
+
+    it('clears one workspace and returns the logs it listed', () => {
+      const removed = execute('delete_workspace_history_entries', WORKSPACE).map((row: any) => row.requestLogId);
+
+      expect(removed.sort()).toEqual([logId('old-1'), logId('new-1'), logId('other-collection')].sort());
+      expect(execute('list_history_entries', { workspace_uid: 'ws-2', limit: 10, offset: 0 })).toHaveLength(1);
+    });
   });
 
   describe('runner entries', () => {
@@ -239,5 +279,55 @@ describe('request logs', () => {
 
     expect(tables).toContain('runner_responses');
     NEW_TABLES.forEach((table) => expect(tables).not.toContain(table));
+  });
+
+  describe('history entry item snapshot', () => {
+    const HISTORY_SNAPSHOT_MIGRATION = 10;
+    const historyColumns = (db: any) => db._db.prepare('PRAGMA table_info(history_entries)').all().map((column: { name: string }) => column.name);
+
+    it('stores the item name and path beside the item uid', () => {
+      const columns = historyColumns(database.db);
+
+      expect(columns).toEqual(expect.arrayContaining(['item_uid', 'item_name', 'item_path']));
+    });
+
+    it('rejects an item path that is not JSON', () => {
+      openLog('req-1');
+
+      expect(() => execute('insert_history_entry', {
+        request_log_id: logId('req-1'),
+        workspace_uid: 'ws-1',
+        collection_uid: 'col-1',
+        item_uid: 'item-1',
+        item_name: 'Get user',
+        item_path: 'Users API/users',
+        created_at: 1
+      })).toThrow(/CHECK constraint failed/);
+    });
+
+    it('drops the item name and path when a build without the snapshot opens the database', () => {
+      const dbPath = join(database.directory, 'rollback.db');
+      new DB(dbPath, migrations).close();
+
+      const older = new DB(dbPath, migrations.filter((migration: { sequence: number }) => migration.sequence < HISTORY_SNAPSHOT_MIGRATION));
+      const columns = historyColumns(older);
+      older.close();
+
+      expect(columns).toContain('item_uid');
+      expect(columns).not.toContain('item_name');
+      expect(columns).not.toContain('item_path');
+    });
+
+    it('swaps the history index back when a build without it opens the database', () => {
+      const dbPath = join(database.directory, 'rollback.db');
+      new DB(dbPath, migrations).close();
+
+      const older = new DB(dbPath, migrations.filter((migration: { sequence: number }) => migration.sequence < HISTORY_SNAPSHOT_MIGRATION));
+      const indexes = (older as any)._db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'history_entries'`).all().map((row: { name: string }) => row.name);
+      older.close();
+
+      expect(indexes).toContain('history_entries_collection_idx');
+      expect(indexes).not.toContain('history_entries_workspace_idx');
+    });
   });
 });

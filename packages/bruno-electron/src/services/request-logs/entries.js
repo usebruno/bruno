@@ -111,4 +111,33 @@ class RunnerEntries extends Entries {
   }
 }
 
-module.exports = { TimelineEntries, NetworkEntries, RunnerEntries, withParsedResults };
+const withParsedItemPath = (row) => row && {
+  ...row,
+  itemPath: row.itemPath ? safeParseJSON(row.itemPath) : null
+};
+
+class HistoryEntries extends Entries {
+  constructor(remove) {
+    super(remove, { insert: 'insert_history_entry', deleteForWorkspace: 'delete_workspace_history_entries' });
+  }
+
+  add({ itemName, itemPath, ...entry }) {
+    super.add(entry, { item_name: itemName ?? null, item_path: itemPath ? JSON.stringify(itemPath) : null });
+  }
+
+  list({ workspaceUid, limit, offset }) {
+    return getStatements()
+      .execute('list_history_entries', { workspace_uid: workspaceUid, limit, offset })
+      .map(withParsedItemPath);
+  }
+
+  get({ workspaceUid, requestUid }) {
+    return withParsedItemPath(getStatements().execute('get_history_entry', { workspace_uid: workspaceUid, request_uid: requestUid }));
+  }
+
+  clear(workspaceUid) {
+    return this.clearWith(() => this.deleteForWorkspace(workspaceUid));
+  }
+}
+
+module.exports = { TimelineEntries, NetworkEntries, RunnerEntries, HistoryEntries, withParsedResults };
