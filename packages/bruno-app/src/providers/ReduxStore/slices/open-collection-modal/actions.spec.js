@@ -334,6 +334,16 @@ describe('open collection modal actions', () => {
       expect(browseDirectories).not.toHaveBeenCalled();
     });
 
+    it('leaves an open modal on the page it shows', () => {
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_SUB_PAGE.LOCATIONS) });
+
+      store.dispatch(openCollectionModalOnLastPage());
+
+      expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_SUB_PAGE.LOCATIONS });
+      expect(callIpc).not.toHaveBeenCalled();
+      expect(browseDirectories).not.toHaveBeenCalled();
+    });
+
     it('opens again on My computer, not its Locations sub page, and scans afresh', () => {
       const store = showPagesAndClose(OPEN_COLLECTION_PAGE.MY_COMPUTER, OPEN_COLLECTION_SUB_PAGE.LOCATIONS);
 

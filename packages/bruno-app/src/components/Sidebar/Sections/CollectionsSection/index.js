@@ -62,9 +62,9 @@ const CollectionsSection = () => {
   const [createCollectionModalOpen, setCreateCollectionModalOpen] = useState(false);
   const [advancedCreateName, setAdvancedCreateName] = useState('');
 
-  // Import collection shortcut
+  // Open or import collection shortcut
   useKeybinding('importCollection', () => {
-    dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
+    dispatch(openCollectionModalOnLastPage());
     return false;
   });
   useKeybinding('openCollection', () => {

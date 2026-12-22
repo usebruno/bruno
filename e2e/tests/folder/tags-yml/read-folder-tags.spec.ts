@@ -73,7 +73,7 @@ test.describe('Folder Tags (YAML) — inheritance display', () => {
     });
 
     await test.step('Inherited tags are summarised and hidden until expanded', async () => {
-      await expect(locators.tags.inheritedToggle()).toContainText('1 Inherited from parent');
+      await expect(locators.tags.inheritedToggle()).toContainText('Inherited tags (1)');
       await expect(locators.tags.inheritedToggle()).toHaveAttribute('aria-expanded', 'false');
       await expect(locators.tags.inheritedList()).toBeHidden();
     });
@@ -109,7 +109,7 @@ test.describe('Folder Tags (YAML) — inheritance display', () => {
     });
 
     await test.step('Both "api" and "v2" arrive by inheritance', async () => {
-      await expect(locators.tags.inheritedToggle()).toContainText('2 Inherited from parent');
+      await expect(locators.tags.inheritedToggle()).toContainText('Inherited tags (2)');
       await locators.tags.inheritedToggle().click();
       await expect(locators.tags.inheritedItems()).toHaveCount(2);
       await expect(locators.tags.inheritedItem('api')).toBeVisible();

@@ -31,7 +31,7 @@ const StyledTooltip = styled(ReactTooltip)`
     font-size: ${(props) => props.theme.font.size.sm};
     font-weight: 400;
     line-height: 1.4;
-    white-space: normal;
+    white-space: pre-line;
     overflow-wrap: break-word;
     color: ${(props) => props.theme.text};
     background-color: ${(props) => props.theme.infoTip.bg};

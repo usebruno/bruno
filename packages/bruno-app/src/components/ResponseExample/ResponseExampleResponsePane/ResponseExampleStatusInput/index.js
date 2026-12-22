@@ -4,12 +4,12 @@ import { updateResponseExampleStatusCode, updateResponseExampleStatusText } from
 import statusCodePhraseMap from 'components/ResponsePane/StatusCode/get-status-code-phrase';
 import StyledWrapper from './StyledWrapper';
 
-const ResponseExampleStatusInput = ({ item, collection, exampleUid, status, statusText }) => {
+const ResponseExampleStatusInput = ({ item, collection, exampleUid, status, statusText, minStatusCode = 100 }) => {
   const dispatch = useDispatch();
   const currentCode = status !== null && status !== '' ? String(status) : '';
 
   const options = useMemo(() => {
-    const entries = Object.entries(statusCodePhraseMap).map(([code, phrase]) => {
+    const entries = Object.entries(statusCodePhraseMap).filter(([code]) => Number(code) >= minStatusCode).map(([code, phrase]) => {
       const isCurrent = currentCode === String(code);
       const label = isCurrent && statusText ? statusText : phrase;
       return {
@@ -19,7 +19,7 @@ const ResponseExampleStatusInput = ({ item, collection, exampleUid, status, stat
       };
     });
 
-    if (currentCode && !statusCodePhraseMap[currentCode]) {
+    if (currentCode && !entries.some((entry) => entry.code === currentCode)) {
       entries.unshift({
         code: currentCode,
         phrase: statusText || '',
@@ -28,7 +28,7 @@ const ResponseExampleStatusInput = ({ item, collection, exampleUid, status, stat
     }
 
     return entries;
-  }, [currentCode, statusText]);
+  }, [currentCode, statusText, minStatusCode]);
 
   const getStatusClass = (code) => {
     const numStatus = parseInt(code, 10);
