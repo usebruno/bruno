@@ -172,7 +172,7 @@ describe('wsResponseReceived — disconnecting', () => {
   });
 });
 
-describe('streamDataReceived', () => {
+describe('streamDataReceived — SSE stream messages', () => {
   const makeStreamItem = () => ({
     uid: 'item1',
     type: 'http-request',
