@@ -1,4 +1,4 @@
-import React, { forwardRef, useRef } from 'react';
+import React, { forwardRef, useCallback, useRef } from 'react';
 import styled from 'styled-components';
 import { IconDots, IconDownload, IconEraser, IconBookmark, IconCopy, IconCamera, IconLayoutColumns, IconLayoutRows } from '@tabler/icons';
 import MenuDropdown from 'ui/MenuDropdown';
@@ -49,6 +49,10 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
   const clearButtonRef = useRef(null);
   const copyButtonRef = useRef(null);
   const snapshotButtonRef = useRef(null);
+  const openSnapshotOverlayRef = useRef(null);
+  const registerSnapshotOpen = useCallback((open) => {
+    openSnapshotOverlayRef.current = open;
+  }, []);
   const layoutToggleButtonRef = useRef(null);
 
   /**
@@ -76,7 +80,7 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
           && typeof window.ipcRenderer?.invoke === 'function';
         return !canUseSnapshot;
       },
-      onClick: () => snapshotButtonRef.current?.click()
+      onClick: () => openSnapshotOverlayRef.current?.()
     },
     {
       id: 'download-response',
@@ -129,7 +133,7 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
           && typeof window.ipcRenderer?.invoke === 'function';
         return !canUseSnapshot;
       },
-      onClick: () => snapshotButtonRef.current?.click()
+      onClick: () => openSnapshotOverlayRef.current?.()
     },
     {
       id: 'save-response',
@@ -195,7 +199,11 @@ const ResponsePaneActions = ({ item, collection, responseSize, selectedFormat, s
           data={data}
           dataBuffer={dataBuffer}
         />
-        <RequestSnapshotExport ref={snapshotButtonRef} item={item} />
+        <RequestSnapshotExport
+          ref={snapshotButtonRef}
+          item={item}
+          registerOpen={registerSnapshotOpen}
+        />
         {item.type !== 'graphql-request' && <ResponseBookmark ref={bookmarkButtonRef} item={item} collection={collection} responseSize={responseSize} />}
         <ResponseDownload ref={downloadButtonRef} item={item} />
         <ResponseClear ref={clearButtonRef} item={item} collection={collection} />

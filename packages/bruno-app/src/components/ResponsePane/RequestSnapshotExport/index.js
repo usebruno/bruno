@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import { saveAs } from 'file-saver';
@@ -25,7 +25,7 @@ const waitForPaint = () => new Promise((resolve) => {
 
 const isElectron = () => typeof window.ipcRenderer?.invoke === 'function';
 
-const RequestSnapshotExport = forwardRef(({ item }, ref) => {
+const RequestSnapshotExport = forwardRef(({ item, registerOpen }, ref) => {
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [overlayRects, setOverlayRects] = useState(null);
   const [exporting, setExporting] = useState(false);
@@ -46,21 +46,27 @@ const RequestSnapshotExport = forwardRef(({ item }, ref) => {
     const defaultRect = computeDefaultRect();
     const stored = loadLastRect();
     const initialRect = stored ? clampRect(stored, bounds) : defaultRect;
-    setOverlayRects({ initialRect, defaultRect });
-    setOverlayOpen(true);
+    flushSync(() => {
+      setOverlayRects({ initialRect, defaultRect });
+      setOverlayOpen(true);
+    });
   }, [exporting, item]);
+
+  useEffect(() => {
+    registerOpen?.(openOverlay);
+  }, [openOverlay, registerOpen]);
 
   const handleClick = useCallback(() => {
     openOverlay();
   }, [openOverlay]);
 
   useImperativeHandle(ref, () => ({
-    click: openOverlay,
+    click: () => elementRef.current?.click(),
     get isDisabled() {
       const hasResp = !!item?.response && !item.response?.stream?.running;
       return !hasResp || exporting || !isElectron();
     }
-  }), [exporting, item, openOverlay]);
+  }), [exporting, item]);
 
   const runExport = useCallback(async (rect) => {
     if (!hasResponse || exporting || !isElectron()) {

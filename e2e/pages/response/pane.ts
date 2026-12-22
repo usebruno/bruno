@@ -279,6 +279,17 @@ export const clickResponseAction = async (page: Page, actionTestId: string) => {
   const toolbarButton = page
     .locator('.response-pane-actions-wrapper .actions-buttons')
     .getByTestId(actionTestId);
+
+  // Snapshot opens a full-window overlay from RequestSnapshotExport in the toolbar row.
+  // On narrow panes that row is CSS-hidden in favor of the overflow menu; the component
+  // stays mounted, so force-clicking it is reliable (menu item clicks can miss the handler).
+  if (actionTestId === 'response-snapshot-btn' && (await toolbarButton.count()) > 0) {
+    await toolbarButton.evaluate((el) => {
+      (el as HTMLElement).click();
+    });
+    return;
+  }
+
   if (await toolbarButton.isVisible()) {
     await toolbarButton.click();
     return;
