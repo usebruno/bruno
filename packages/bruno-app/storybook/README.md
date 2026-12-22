@@ -13,12 +13,6 @@ npm run build-storybook --workspace=packages/bruno-app  # static build -> storyb
 
 Config lives in this folder: `main.js` (framework, addons, stories glob, webpack aliases) and `preview.jsx` (global decorators, the theme toolbar).
 
-The static build needs a generated file. If it reports a missing `script-api-manifest.json`, run `npm run generate:script-api-manifest` from the repo root first.
-
-## Publishing
-
-`.github/workflows/storybook.yml` builds Storybook and publishes it to GitHub Pages. Start it by hand: **Actions → Publish Storybook → Run workflow**, on `main`. The repo's Pages source must be set to **GitHub Actions**, and the job only runs in `usebruno/bruno`.
-
 ## Where stories live
 
 Stories are co-located next to the component they document and picked up by the glob in `main.js`:
