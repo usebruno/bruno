@@ -17,6 +17,9 @@ import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvi
 const LEGACY_VIEW_STATE_KEY_PREFIXES = [
   'persisted::',
   'response-body-scroll-',
+  'response-headers-scroll-',
+  'response-tests-scroll-',
+  'response-pane-errors-closed-',
   'workspace-docs-scroll-',
   'workspace-docs-markdown-scroll-',
   'collection-docs-scroll-',

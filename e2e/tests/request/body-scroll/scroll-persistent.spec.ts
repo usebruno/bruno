@@ -6,6 +6,7 @@ import {
   buildRequestLocators,
   buildRequestTabsLocators,
   closeAllOpenTabs,
+  closeRequestTabDiscardingChanges,
   createCollection,
   createRequest,
   openCollection,
@@ -833,6 +834,52 @@ test.describe('Scroll Position Persistence', () => {
       });
 
       await test.step('Close all tabs with the keyboard shortcut', async () => {
+        await closeAllOpenTabs(page);
+      });
+
+      await test.step('Reopen the request and verify the body starts at the top', async () => {
+        await reopenBodyAndVerifyAtTop(page);
+      });
+    });
+
+    const editBodyToCreateUnsavedChanges = async (page: Page) => {
+      await buildScrollLocators(page).requestEditor().click();
+      await page.keyboard.type(' ');
+      await expect(buildRequestTabsLocators(page).requestTabDraftIndicator('body-json')).toBeVisible();
+    };
+
+    test('should reset the scroll of a request closed with its unsaved changes discarded', async ({ restartApp }) => {
+      const page = await waitForReadyPage(await restartApp());
+
+      await test.step('Scroll the body and verify it is kept while the tab is open', async () => {
+        await scrollBodyAndVerifyKept(page);
+      });
+
+      await test.step('Edit the body so the request has unsaved changes', async () => {
+        await editBodyToCreateUnsavedChanges(page);
+      });
+
+      await test.step('Close the tab and discard the changes', async () => {
+        await closeRequestTabDiscardingChanges(page, 'body-json');
+      });
+
+      await test.step('Reopen the request and verify the body starts at the top', async () => {
+        await reopenBodyAndVerifyAtTop(page);
+      });
+    });
+
+    test('should reset the scroll of every request after closing all tabs and discarding unsaved changes', async ({ restartApp }) => {
+      const page = await waitForReadyPage(await restartApp());
+
+      await test.step('Scroll the body and verify it is kept while the tab is open', async () => {
+        await scrollBodyAndVerifyKept(page);
+      });
+
+      await test.step('Edit the body so the request has unsaved changes', async () => {
+        await editBodyToCreateUnsavedChanges(page);
+      });
+
+      await test.step('Close all tabs and discard the changes', async () => {
         await closeAllOpenTabs(page);
       });
 
