@@ -41,7 +41,7 @@ export const buildLocationsLocators = (page: Page) => {
     rowRemoveButton: (folderPath: string) => row(folderPath).getByTestId('locations-row-remove'),
     removeButtons: () => page.getByTestId('locations-row-remove'),
     addFolderButton: () => page.getByTestId('locations-add-folder'),
-    wholeComputerCheckbox: () => page.getByTestId('locations-search-whole-computer').getByRole('checkbox'),
+    wholeComputerSwitch: () => page.getByTestId('locations-search-whole-computer'),
     skipsInfoButton: () => page.getByTestId('locations-skips-info'),
     tooltip: () => page.getByRole('tooltip')
   };

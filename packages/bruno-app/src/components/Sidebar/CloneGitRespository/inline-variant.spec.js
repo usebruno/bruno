@@ -81,7 +81,7 @@ describe('CloneGitRepository variants', () => {
     renderFlow({ variant: 'inline' });
 
     const url = screen.getByLabelText('Repository URL');
-    expect(url).toHaveAttribute('placeholder', 'https://github.com/org/repo');
+    expect(url).toHaveAttribute('placeholder', 'https://github.com/owner/repo');
     expect(url).not.toHaveClass('textbox');
     expect(url.parentElement).toHaveClass('icon-input-field');
     expect(url.previousElementSibling.tagName).toBe('svg');

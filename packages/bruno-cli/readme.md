@@ -109,11 +109,12 @@ Import Options:
 | --env [string]               | Specify environment to run with                                               |
 | --env-var [string]           | Overwrite a single environment variable, multiple usages possible             |
 | -o, --output [string]        | Path to write file results to                                                 |
-| -f, --format [string]        | Format of the file results; available formats are "json" (default) or "junit" |
+| -f, --format [string]        | Format of the file results: "json" (default), "junit", or "html"              |
 | --reporter-json [string]     | Path to generate a JSON report                                                |
 | --reporter-junit [string]    | Path to generate a JUnit report                                               |
 | --reporter-html [string]     | Path to generate an HTML report                                               |
 | --insecure                   | Allow insecure server connections                                             |
+| --http-version [string]      | 1.1, 2 or auto (HTTP/2 if supported). Default: collection's, else 1.1         |
 | --tests-only                 | Only run requests that have tests                                             |
 | --bail                       | Stop execution after a failure of a request, test, or assertion               |
 | --csv-file-path              | CSV file to run the collection with                                           |
@@ -121,6 +122,8 @@ Import Options:
 | --reporter-skip-headers      | Skip specific headers in the report                                           |
 | --client-cert-config         | Client certificate configuration by passing a JSON file                       |
 | --delay [number]             | Add delay to each request                                                     |
+
+`auto` uses HTTP/2 only over HTTPS, for an `http://` server that speaks HTTP/2 (h2c), use `2`. Requests with NTLM auth always use HTTP/1.1.
 
 ## Scripting
 

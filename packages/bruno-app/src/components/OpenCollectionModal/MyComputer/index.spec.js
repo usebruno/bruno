@@ -57,8 +57,8 @@ const orders = { path: '/Users/me/shop/orders', name: 'Orders', mtime: Date.now(
 const reports = { path: '/Users/me/work/team/reports', name: 'Reports', mtime: 0, locationId: '/Users/me/work/team' };
 
 const recentCollections = [
-  { path: '/Users/me/shop/orders', name: 'Orders', updatedAt: Date.now() - 5 * MINUTE },
-  { path: '/Users/me/work/team/open', name: 'Open One', updatedAt: Date.now() - 2 * HOUR }
+  { path: '/Users/me/shop/orders', name: 'Orders', openedAt: Date.now() - 5 * MINUTE, removedAt: null },
+  { path: '/Users/me/work/team/open', name: 'Open One', openedAt: Date.now() - 2 * HOUR, removedAt: null }
 ];
 
 const openCollectionInRedux = { uid: 'collection-1', pathname: '/Users/me/work/team/open', mountStatus: 'mounted', collapsed: false };
@@ -201,7 +201,7 @@ describe('MyComputer', () => {
       fireEvent.click(screen.getByTestId('my-computer-no-match-choose-folder'));
     });
     expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-    expect(browseDirectories).toHaveBeenCalledTimes(1);
+    expect(browseDirectories).not.toHaveBeenCalled();
   });
 
   it('explains a search that found nothing and offers the other ways to open a collection', async () => {
@@ -219,7 +219,7 @@ describe('MyComputer', () => {
       fireEvent.click(screen.getByTestId('my-computer-open-folder-hint'));
     });
     expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-    expect(browseDirectories).toHaveBeenCalledTimes(1);
+    expect(browseDirectories).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage search locations' }));
     expect(modalState(store).page).toBe(OPEN_COLLECTION_SUB_PAGE.LOCATIONS);
