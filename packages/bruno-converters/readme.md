@@ -16,8 +16,8 @@ npm install @usebruno/converters
 ```javascript
 const { postmanToBruno } = require('@usebruno/converters');
 
-// Convert Postman collection to Bruno collection
-const brunoCollection = postmanToBruno(postmanCollection);
+// Inside an async function:
+const { collection, issues } = await postmanToBruno(postmanCollection);
 ```
 
 ### Convert Postman Environment to Bruno Environment
@@ -63,7 +63,7 @@ const fs = require('fs/promises');
 async function convertPostmanToBruno(inputFile, outputDir) {
   const inputData = await fs.readFile(inputFile, 'utf8');
 
-  const collection = await postmanToBruno(JSON.parse(inputData));
+  const { collection } = await postmanToBruno(JSON.parse(inputData));
   // Writes YAML (OpenCollection) files.
   await writeCollection(collection, outputDir);
 }
