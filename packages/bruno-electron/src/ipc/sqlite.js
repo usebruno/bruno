@@ -102,6 +102,18 @@ const clearItemTimelineEntries = (mainWindow, params) => {
 
 const clearNetworkEntries = (mainWindow) => clearAndNotify(mainWindow, () => requestLogs.network.clear());
 
+const listHistoryEntries = (params) => requestLogs.history.list({ workspaceUid: requireUid(params?.workspace_uid, 'workspace_uid'), ...requirePage(params) });
+
+const readHistoryEntry = (params) => requestLogs.history.get({
+  workspaceUid: requireUid(params?.workspace_uid, 'workspace_uid'),
+  requestUid: requireUid(params?.request_uid, 'request_uid')
+});
+
+const clearWorkspaceHistoryEntries = (mainWindow, params) => {
+  const workspaceUid = requireUid(params?.workspace_uid, 'workspace_uid');
+  return clearAndNotify(mainWindow, () => requestLogs.history.clear(workspaceUid));
+};
+
 const registerSqliteIpc = (mainWindow) => {
   ipcMain.handle('datastore:file-index:file_index_size', () => {
     return Number(getStatements().execute('file_index_size')?.bytes ?? 0);
@@ -122,6 +134,9 @@ const registerSqliteIpc = (mainWindow) => {
   ipcMain.handle('datastore:network_entries:get_network_entry', (_event, params) => readNetworkEntry(params));
   ipcMain.handle('datastore:timeline_entries:delete_item_timeline_entries', (_event, params) => clearItemTimelineEntries(mainWindow, params));
   ipcMain.handle('datastore:network_entries:delete_all_network_entries', () => clearNetworkEntries(mainWindow));
+  ipcMain.handle('datastore:history_entries:list_history_entries', (_event, params) => listHistoryEntries(params));
+  ipcMain.handle('datastore:history_entries:get_history_entry', (_event, params) => readHistoryEntry(params));
+  ipcMain.handle('datastore:history_entries:delete_workspace_history_entries', (_event, params) => clearWorkspaceHistoryEntries(mainWindow, params));
 };
 
 module.exports = {
@@ -138,5 +153,8 @@ module.exports = {
   listNetworkEntries,
   readNetworkEntry,
   clearItemTimelineEntries,
-  clearNetworkEntries
+  clearNetworkEntries,
+  listHistoryEntries,
+  readHistoryEntry,
+  clearWorkspaceHistoryEntries
 };

@@ -2,7 +2,7 @@ const { safeParseJSON, safeStringifyJSON } = require('../../utils/common');
 const { getPreferences } = require('../../store/preferences');
 const { getStatements, transaction, withSecureDelete } = require('../sqlite');
 const parts = require('./parts');
-const { TimelineEntries, NetworkEntries, RunnerEntries, withParsedResults } = require('./entries');
+const { TimelineEntries, NetworkEntries, RunnerEntries, HistoryEntries, withParsedResults } = require('./entries');
 
 const PROTOCOLS = {
   'http-request': 'http',
@@ -11,7 +11,8 @@ const PROTOCOLS = {
   'ws-request': 'ws'
 };
 
-const VIEWS = ['timeline', 'network', 'runner'];
+const SESSION_VIEWS = ['timeline', 'network', 'runner'];
+const VIEWS = [...SESSION_VIEWS, 'history'];
 
 const environmentSnapshot = (environment) => {
   if (!environment) return null;
@@ -24,9 +25,10 @@ class RequestLogs {
     this.timeline = new TimelineEntries(remove);
     this.network = new NetworkEntries(remove);
     this.runner = new RunnerEntries(remove);
+    this.history = new HistoryEntries(remove);
   }
 
-  open({ requestUid, itemType, request, views, workspaceUid, collectionUid, itemUid, iterationIndex, collectionEnvironment, globalEnvironment, createdAt }) {
+  open({ requestUid, itemType, request, views, workspaceUid, collectionUid, itemUid, itemName, itemPath, iterationIndex, collectionEnvironment, globalEnvironment, createdAt }) {
     const protocol = PROTOCOLS[itemType];
     if (!protocol) throw new Error(`Cannot log a request of type "${itemType}"`);
     const unknownView = views.find((view) => !VIEWS.includes(view));
@@ -45,7 +47,7 @@ class RequestLogs {
       });
       if (!log) return;
       opened = true;
-      views.forEach((view) => this[view].add({ requestLogId: log.id, workspaceUid, collectionUid, itemUid, iterationIndex, createdAt }));
+      views.forEach((view) => this[view].add({ requestLogId: log.id, workspaceUid, collectionUid, itemUid, itemName, itemPath, iterationIndex, createdAt }));
     });
     return opened;
   }
@@ -107,7 +109,7 @@ class RequestLogs {
   }
 
   resetSession() {
-    return this.#remove(() => VIEWS.flatMap((view) => this[view].deleteAll()));
+    return this.#remove(() => SESSION_VIEWS.flatMap((view) => this[view].deleteAll()));
   }
 
   #remove(deleteEntries) {
