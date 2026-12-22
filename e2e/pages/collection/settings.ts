@@ -2,7 +2,7 @@ import { test, expect, Page } from '../../playwright';
 import { buildItemActionLocators } from '../sidebar/item-actions';
 import { buildDropdownLocators } from '../shared-ui/dropdown';
 import { buildPaneTabsLocators } from '../shared-ui/pane-tabs';
-import { buildSidebarLocators, revealCollectionsTop } from '../sidebar/collection-tree';
+import { buildSidebarLocators, scrollSidebarListTo } from '../sidebar/collection-tree';
 import { buildRequestTabsLocators } from '../app-shell/tabs';
 import { editCodeMirrorEditor } from '../shared-ui/code-editor';
 
@@ -81,9 +81,9 @@ const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientCert', 'http', 
  */
 export const openCollectionSettings = async (page: Page, collectionName: string, { persist = false } = {}) => {
   await test.step(`Open collection settings for "${collectionName}"`, async () => {
-    await revealCollectionsTop(page);
     const locators = buildLocators(page);
     const collection = locators.sidebar.collection(collectionName);
+    await scrollSidebarListTo(page, collection);
     if (!persist) {
       await collection.click();
     } else {
