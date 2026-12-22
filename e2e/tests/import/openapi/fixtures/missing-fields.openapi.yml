@@ -23,6 +23,27 @@ paths:
       responses:
         '200':
           description: OK
+  /missing-summary:
+    get:
+      operationId: withoutSummary
+      description: Description without summary.
+      responses:
+        '200':
+          description: OK
+  /missing-operation-id:
+    get:
+      summary: Summary without operationId
+      description: Description without operationId.
+      responses:
+        '200':
+          description: OK
+  /missing-description:
+    get:
+      summary: Summary without description
+      operationId: withoutDescription
+      responses:
+        '200':
+          description: OK
   /nothing:
     get:
       responses:

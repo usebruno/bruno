@@ -18,10 +18,32 @@ const ALL_FIELDS_COLLECTION = 'All Fields API';
 const MISSING_FIELDS_COLLECTION = 'Missing Fields API';
 const SYNC_COLLECTION = 'Request Naming API';
 
-const FALLBACK_UNIQUE_NAMES = [
-  'onlyOperationId',
-  'Only a description here',
-  'Only a summary'
+const SINGLE_FIELD_NAMES = ['onlyOperationId', 'Only a description here', 'Only a summary'];
+
+const FALLBACK_CASES = [
+  {
+    source: 'summary',
+    names: [...SINGLE_FIELD_NAMES, 'withoutSummary', 'Summary without operationId', 'Summary without description']
+  },
+  {
+    source: 'operationId',
+    names: [...SINGLE_FIELD_NAMES, 'withoutSummary', 'Summary without operationId', 'withoutDescription']
+  },
+  {
+    source: 'description',
+    names: [...SINGLE_FIELD_NAMES, 'Description without summary', 'Description without operationId', 'Summary without description']
+  },
+  {
+    source: 'path',
+    names: [
+      '/only-operation-id',
+      '/only-description',
+      '/only-summary',
+      '/missing-summary',
+      '/missing-operation-id',
+      '/missing-description'
+    ]
+  }
 ] as const;
 
 test.describe('Import OpenAPI with Naming requests', () => {
@@ -148,56 +170,21 @@ test.describe('Import OpenAPI with Naming requests', () => {
     async ({ page, createTmpDir }) => {
       const { sidebar } = buildCommonLocators(page);
 
-      await importCollection(page, missingFieldsSpec, await createTmpDir('openapi-naming-fallback-summary'), {
-        expectedCollectionName: MISSING_FIELDS_COLLECTION,
-        requestNameSource: 'summary'
-      });
-      await expandCollection(page, MISSING_FIELDS_COLLECTION);
-      await test.step('Verify fallback names with Naming requests set to Summary', async () => {
-        for (const name of FALLBACK_UNIQUE_NAMES) {
-          await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, name)).toBeVisible();
-        }
-        await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, '/nothing')).toHaveCount(2);
-      });
-      await closeAllCollections(page);
+      for (const { source, names } of FALLBACK_CASES) {
+        await importCollection(page, missingFieldsSpec, await createTmpDir(`openapi-naming-fallback-${source}`), {
+          expectedCollectionName: MISSING_FIELDS_COLLECTION,
+          requestNameSource: source
+        });
+        await expandCollection(page, MISSING_FIELDS_COLLECTION);
 
-      await importCollection(page, missingFieldsSpec, await createTmpDir('openapi-naming-fallback-operation-id'), {
-        expectedCollectionName: MISSING_FIELDS_COLLECTION,
-        requestNameSource: 'operationId'
-      });
-      await expandCollection(page, MISSING_FIELDS_COLLECTION);
-      await test.step('Verify fallback names with Naming requests set to operationId', async () => {
-        for (const name of FALLBACK_UNIQUE_NAMES) {
-          await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, name)).toBeVisible();
-        }
-        await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, '/nothing')).toHaveCount(2);
-      });
-      await closeAllCollections(page);
-
-      await importCollection(page, missingFieldsSpec, await createTmpDir('openapi-naming-fallback-description'), {
-        expectedCollectionName: MISSING_FIELDS_COLLECTION,
-        requestNameSource: 'description'
-      });
-      await expandCollection(page, MISSING_FIELDS_COLLECTION);
-      await test.step('Verify fallback names with Naming requests set to Description', async () => {
-        for (const name of FALLBACK_UNIQUE_NAMES) {
-          await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, name)).toBeVisible();
-        }
-        await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, '/nothing')).toHaveCount(2);
-      });
-      await closeAllCollections(page);
-
-      await importCollection(page, missingFieldsSpec, await createTmpDir('openapi-naming-fallback-path'), {
-        expectedCollectionName: MISSING_FIELDS_COLLECTION,
-        requestNameSource: 'path'
-      });
-      await expandCollection(page, MISSING_FIELDS_COLLECTION);
-      await test.step('Verify Path names when fields are missing', async () => {
-        for (const name of ['/only-operation-id', '/only-description', '/only-summary']) {
-          await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, name)).toBeVisible();
-        }
-        await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, '/nothing')).toHaveCount(2);
-      });
+        await test.step(`Verify fallback names with Naming requests set to ${source}`, async () => {
+          for (const name of names) {
+            await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, name)).toBeVisible();
+          }
+          await expect(sidebar.itemsIn(MISSING_FIELDS_COLLECTION, '/nothing')).toHaveCount(2);
+        });
+        await closeAllCollections(page);
+      }
     }
   );
 
