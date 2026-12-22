@@ -190,6 +190,42 @@ export const waitForAppGuestReady = async (page: Page, electronApp: ElectronAppl
 };
 
 /**
+ * Click a button inside the active app guest. Probe apps render their own
+ * buttons in the webview, so host-page locators cannot reach them.
+ */
+const clickActiveAppGuestButton = async (
+  page: Page,
+  electronApp: ElectronApplication,
+  buttonId: string
+) => {
+  await test.step(`Click app guest button "${buttonId}"`, async () => {
+    const clicked = await evalInActiveAppGuest(
+      page,
+      electronApp,
+      `(() => {
+        const button = document.getElementById(${JSON.stringify(buttonId)});
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`
+    );
+    if (clicked !== true) {
+      throw new Error(`App guest button "${buttonId}" was not found`);
+    }
+  });
+};
+
+/** Click the probe app's Send button in the active guest. */
+export const clickActiveAppGuestSend = async (page: Page, electronApp: ElectronApplication) => {
+  await clickActiveAppGuestButton(page, electronApp, 'send');
+};
+
+/** Click the probe app's Set runtime var button in the active guest. */
+export const clickActiveAppGuestSetRuntimeVar = async (page: Page, electronApp: ElectronApplication) => {
+  await clickActiveAppGuestButton(page, electronApp, 'setVar');
+};
+
+/**
  * Create a standalone (collection-level or folder-level) app via the sidebar
  * context menu. Opens the new tab once created.
  * @param page - The page object
