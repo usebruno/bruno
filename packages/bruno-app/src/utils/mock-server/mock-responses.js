@@ -112,24 +112,55 @@ export const syncMockResponsesFromSpec = (existingResponses = [], specResponses 
   })
 );
 
-// Mirrors the main process rule matcher's path semantics: `$.a.b` walks
-// dot-separated object keys.
-const setJsonPathValue = (target, jsonPath, value) => {
-  const segments = String(jsonPath || '').replace(/^\$\.?/, '').split('.').filter(Boolean);
+const MAX_DEMO_ARRAY_SLOTS = 1000;
 
-  if (!segments.length) {
-    return;
-  }
-
-  let current = target;
-  segments.slice(0, -1).forEach((segment) => {
-    if (typeof current[segment] !== 'object' || current[segment] === null) {
-      current[segment] = {};
-    }
-    current = current[segment];
+const toPathSegments = (jsonPath) => String(jsonPath || '')
+  .replace(/^\$\.?/, '')
+  .replace(/\[(\d+)\]/g, '.[$1]')
+  .split('.')
+  .filter(Boolean)
+  .map((segment) => {
+    const [, index] = /^\[(\d+)\]$/.exec(segment) || [];
+    return index === undefined ? { key: segment, isIndex: false } : { key: index, isIndex: true };
   });
 
-  current[segments[segments.length - 1]] = value;
+const isCanonicalIndex = (key) => /^(0|[1-9]\d*)$/.test(key);
+
+const countArraySlots = (value) => {
+  if (!value || typeof value !== 'object') {
+    return 0;
+  }
+
+  const ownSlots = Array.isArray(value) ? value.length : 0;
+  return Object.values(value).reduce((sum, child) => sum + countArraySlots(child), ownSlots);
+};
+
+// Mirrors the main process rule matcher's path semantics: `$.a[0].b` walks
+// dot-separated object keys and [n] array indexes.
+const setJsonPathValue = (target, jsonPath, value) => {
+  const segments = toPathSegments(jsonPath);
+  const draft = cloneDeep(target);
+
+  let current = draft;
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (Array.isArray(current) && !isCanonicalIndex(segment.key)) {
+      return target;
+    }
+
+    if (index === segments.length - 1) {
+      current[segment.key] = value;
+      break;
+    }
+
+    if (typeof current[segment.key] !== 'object' || current[segment.key] === null) {
+      const next = segments[index + 1];
+      current[segment.key] = next.isIndex && isCanonicalIndex(next.key) ? [] : {};
+    }
+    current = current[segment.key];
+  }
+
+  return countArraySlots(draft) > MAX_DEMO_ARRAY_SLOTS ? target : draft;
 };
 
 // Expand common tokens into a literal the matcher will accept.
@@ -317,8 +348,7 @@ export const buildDemoRequestFromRules = (request, rules) => {
   const pathConditions = conditions.filter((condition) => condition.target === 'path' && includeInDemo(condition));
   let body = null;
   if (bodyConditions.length) {
-    const bodyObject = {};
-    bodyConditions.forEach((condition) => setJsonPathValue(bodyObject, condition.key, demoBodyValue(condition)));
+    const bodyObject = bodyConditions.reduce((draft, condition) => setJsonPathValue(draft, condition.key, demoBodyValue(condition)), {});
     body = { mode: 'json', content: JSON.stringify(bodyObject, null, 2) };
     if (body?.mode === 'json' && body?.content) {
       body.json = JSON.parse(body.content);

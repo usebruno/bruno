@@ -1,6 +1,6 @@
 import { expect, test } from '../../playwright';
 import { closeAllCollections } from '../../pages';
-import { buildOpenCollectionModalLocators, closeOpenCollectionModal } from '../../pages/open-collection-modal/shell';
+import { buildOpenCollectionModalLocators, closeOpenCollectionModal, showOpenCollectionModal } from '../../pages/open-collection-modal/shell';
 import {
   altShortcutDisplayText,
   closePreferencesTab,
@@ -26,9 +26,12 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
   });
 
   test.describe('COLLECTIONS & ENVIRONMENTS', () => {
-    test.describe('SHORTCUT: Import Collection', () => {
-      test('default Cmd/Ctrl+O open import collection modal', async ({ pageWithUserData: page }) => {
+    test.describe('SHORTCUT: Open or Import Collection', () => {
+      test('default Cmd/Ctrl+O opens the open collection modal on its last page', async ({ pageWithUserData: page }) => {
         const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+        await showOpenCollectionModal(page, 'import');
+        await closeOpenCollectionModal(page);
 
         await pressShortcut(page, modifier, 'KeyO');
 
@@ -40,8 +43,11 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         await expect(openCollectionModal.root()).toBeHidden();
       });
 
-      test('customized Alt+O open import collection modal', async ({ pageWithUserData: page }) => {
+      test('customized Alt+O opens the open collection modal on its last page', async ({ pageWithUserData: page }) => {
         const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+        await showOpenCollectionModal(page, 'import');
+        await closeOpenCollectionModal(page);
 
         await pressShortcut(page, modifier, 'KeyW');
 

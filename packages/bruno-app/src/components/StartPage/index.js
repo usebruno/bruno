@@ -20,7 +20,7 @@ import {
   IconPlugConnected
 } from '@tabler/icons';
 import Bruno from 'components/Bruno';
-import ToolHint from 'components/ToolHint';
+import Tooltip from 'ui/Tooltip';
 import CreateTransientRequest from 'components/CreateTransientRequest';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import CreateGlobalEnvironment from 'components/WorkspaceHome/WorkspaceEnvironments/CreateEnvironment';
@@ -109,11 +109,11 @@ const StartPage = ({ workspace }) => {
   ].filter(Boolean);
 
   const renderCreateButton = ({ id, icon: Icon, label, onClick }) => (
-    <ToolHint key={id} text={label} toolhintId={`start-page-new-${id}`} place="bottom" positionStrategy="fixed">
+    <Tooltip key={id} content={label} place="bottom">
       <button type="button" className="create-button flex items-center justify-center w-8 h-8" aria-label={label} data-testid={`start-page-new-${id}`} onClick={onClick}>
         <Icon size={18} strokeWidth={1.5} />
       </button>
-    </ToolHint>
+    </Tooltip>
   );
 
   return (

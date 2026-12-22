@@ -114,7 +114,7 @@ const Performance = () => {
   }, [selectedPid, selectedProcess]);
 
   const renderCumulativeView = () => (
-    <div className="system-resources">
+    <div className="system-resources" data-testid="system-resources">
       <h2>System Resources</h2>
       <div className="resource-cards">
         <SystemResourceCard
@@ -161,7 +161,7 @@ const Performance = () => {
       : 0;
 
     return (
-      <div className="system-resources">
+      <div className="system-resources" data-testid="system-resources">
         <h2>System Resources</h2>
         <div className="resource-cards">
           <SystemResourceCard
