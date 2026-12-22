@@ -1,0 +1,60 @@
+name: Publish Storybook
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/bruno-app/**'
+      - 'package-lock.json'
+      - '.github/workflows/storybook.yml'
+
+concurrency:
+  group: storybook-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Storybook
+    # Pages sites are public, so forks and downstream repos must not publish by default.
+    if: github.repository == 'usebruno/bruno'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Node Dependencies
+        uses: ./.github/actions/common/setup-node-deps
+        with:
+          skip-build: 'true'
+
+      # The app's production build config requires this generated file.
+      - name: Generate script API manifest
+        run: npm run generate:script-api-manifest
+
+      - name: Build Storybook
+        run: npm run build-storybook --workspace=packages/bruno-app
+        env:
+          STORYBOOK_DISABLE_TELEMETRY: '1'
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: packages/bruno-app/storybook-static
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
