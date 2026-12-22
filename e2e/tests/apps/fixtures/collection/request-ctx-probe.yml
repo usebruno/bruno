@@ -18,6 +18,7 @@ app:
       var notes = [];
       var listError = '';
       var runError = '';
+      var snapshot = null;
 
       function note(line) {
         notes.push(line);
@@ -26,45 +27,73 @@ app:
 
       function paint() {
         var http = bru.ctx.http;
-        var theme = bru.ctx.theme;
-        var resolved = bru.ctx.variables && bru.ctx.variables.resolved;
         var lines = [
-          'bru.ctx.collection: ' + (typeof bru.ctx.collection) + ' = ' + String(bru.ctx.collection),
-          'bru.ctx.onCollectionChange: ' + (typeof bru.ctx.onCollectionChange) + ' = ' + String(bru.ctx.onCollectionChange),
-          'bru.ctx.listRequests: ' + (typeof bru.ctx.listRequests) + ' = ' + String(bru.ctx.listRequests),
-          'bru.ctx.runRequest: ' + (typeof bru.ctx.runRequest) + ' = ' + String(bru.ctx.runRequest),
+          'bru.ctx.collection: ' + snapshot.collection + ' = ' + snapshot.collectionValue,
+          'bru.ctx.onCollectionChange: ' + snapshot.onCollectionChange + ' = ' + snapshot.onCollectionChangeValue,
+          'bru.ctx.listRequests: ' + snapshot.listRequests + ' = ' + snapshot.listRequestsValue,
+          'bru.ctx.runRequest: ' + snapshot.runRequest + ' = ' + snapshot.runRequestValue,
           listError,
           runError,
-          'http: ' + typeof http,
+          'http: ' + snapshot.http,
           'http.response: ' + (http && http.response ? JSON.stringify({
             status: http.response.status,
             statusText: http.response.statusText
           }) : String(http && http.response)),
-          'http.onResponseChange: ' + typeof (http && http.onResponseChange),
-          'assertions: ' + (Array.isArray(bru.ctx.assertions)
-            ? 'array(' + bru.ctx.assertions.length + ')'
-            : typeof bru.ctx.assertions),
-          'tests: ' + (Array.isArray(bru.ctx.tests)
-            ? 'array(' + bru.ctx.tests.length + ')'
-            : typeof bru.ctx.tests),
-          'onAssertionsChange: ' + typeof bru.ctx.onAssertionsChange,
-          'onTestsChange: ' + typeof bru.ctx.onTestsChange,
-          'submitRequest: ' + typeof bru.ctx.submitRequest,
+          'http.onResponseChange: ' + snapshot.onResponseChange,
+          'assertions: ' + snapshot.assertions,
+          'tests: ' + snapshot.tests,
+          'onAssertionsChange: ' + snapshot.onAssertionsChange,
+          'onTestsChange: ' + snapshot.onTestsChange,
+          'submitRequest: ' + snapshot.submitRequest,
           'onInit ran: yes',
-          'theme: ' + typeof theme,
-          'theme.mode: ' + (theme && theme.mode),
-          'theme.config: ' + typeof (theme && theme.config),
-          'variables.resolved: ' + typeof resolved,
-          'resolved keys: ' + (resolved ? Object.keys(resolved).slice(0, 8).join(', ') : 'n/a'),
-          'runtime.set: ' + typeof (bru.ctx.variables && bru.ctx.variables.runtime && bru.ctx.variables.runtime.set),
-          'log: ' + typeof bru.ctx.log,
-          'onThemeChange: ' + typeof bru.ctx.onThemeChange,
-          'onVariablesChange: ' + typeof bru.ctx.onVariablesChange
+          'theme: ' + snapshot.theme,
+          'theme.mode: ' + snapshot.themeMode,
+          'theme.config: ' + snapshot.themeConfig,
+          'variables.resolved: ' + snapshot.resolved,
+          'resolved keys: ' + snapshot.resolvedKeys,
+          'runtime.set: ' + snapshot.runtimeSet,
+          'log: ' + snapshot.log,
+          'onThemeChange: ' + snapshot.onThemeChange,
+          'onVariablesChange: ' + snapshot.onVariablesChange
         ];
         document.getElementById('out').textContent = lines.concat(notes).join('\n');
       }
 
       bru.ctx.onInit = async () => {
+        var http = bru.ctx.http;
+        var theme = bru.ctx.theme;
+        var resolved = bru.ctx.variables && bru.ctx.variables.resolved;
+        snapshot = {
+          collection: typeof bru.ctx.collection,
+          collectionValue: String(bru.ctx.collection),
+          onCollectionChange: typeof bru.ctx.onCollectionChange,
+          onCollectionChangeValue: String(bru.ctx.onCollectionChange),
+          listRequests: typeof bru.ctx.listRequests,
+          listRequestsValue: String(bru.ctx.listRequests),
+          runRequest: typeof bru.ctx.runRequest,
+          runRequestValue: String(bru.ctx.runRequest),
+          http: typeof http,
+          onResponseChange: typeof (http && http.onResponseChange),
+          assertions: Array.isArray(bru.ctx.assertions)
+            ? 'array(' + bru.ctx.assertions.length + ')'
+            : typeof bru.ctx.assertions,
+          tests: Array.isArray(bru.ctx.tests)
+            ? 'array(' + bru.ctx.tests.length + ')'
+            : typeof bru.ctx.tests,
+          onAssertionsChange: typeof bru.ctx.onAssertionsChange,
+          onTestsChange: typeof bru.ctx.onTestsChange,
+          submitRequest: typeof bru.ctx.submitRequest,
+          theme: typeof theme,
+          themeMode: theme && theme.mode,
+          themeConfig: typeof (theme && theme.config),
+          resolved: typeof resolved,
+          resolvedKeys: resolved ? Object.keys(resolved).slice(0, 8).join(', ') : 'n/a',
+          runtimeSet: typeof (bru.ctx.variables && bru.ctx.variables.runtime && bru.ctx.variables.runtime.set),
+          log: typeof bru.ctx.log,
+          onThemeChange: typeof bru.ctx.onThemeChange,
+          onVariablesChange: typeof bru.ctx.onVariablesChange
+        };
+
         try {
           var reqs = await bru.ctx.listRequests();
           listError = 'listRequests() succeeded: ' + reqs.length;
@@ -89,8 +118,8 @@ app:
         bru.ctx.onTestsChange = function (tests) {
           note('onTestsChange count: ' + (tests && tests.length));
         };
-        bru.ctx.onThemeChange = function (theme) {
-          note('onThemeChange: ' + (theme && theme.mode));
+        bru.ctx.onThemeChange = function (nextTheme) {
+          note('onThemeChange: ' + (nextTheme && nextTheme.mode));
         };
         bru.ctx.onVariablesChange = function (variables) {
           note('onVariablesChange keys: ' + Object.keys(variables || {}).slice(0, 8).join(', '));

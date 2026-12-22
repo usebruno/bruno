@@ -138,7 +138,7 @@ export const selectViewMode = async (page: Page, mode: 'request' | 'app' | 'file
  * polling for a guest should catch and retry.
  */
 export const getAppWebviewSrc = async (page: Page): Promise<string> => {
-  const webview = activeAppView(page).locator('webview');
+  const webview = activeAppPreviewSlot(page).locator('webview');
   await webview.waitFor({ state: 'attached', timeout: 5000 });
   return (await webview.getAttribute('src')) || '';
 };
