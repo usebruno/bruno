@@ -118,7 +118,9 @@ export const selectPaneTab = async (page: Page, paneSelector: string, tabName: s
 
         const dropdownItem = page.locator('.tippy-box .dropdown-item').filter({ hasText: tabName });
         await dropdownItem.waitFor({ state: 'visible', timeout: 2000 });
-        await dropdownItem.click({ force: true, timeout: 2000 });
+        // The menu can open over the response's HTML preview, a <webview>. A mouse click sent right
+        // after the menu opens can land in the preview, so dispatch it on the item instead.
+        await dropdownItem.dispatchEvent('click', undefined, { timeout: 2000 });
         await expect(visibleTab).toContainClass('active', { timeout: 2000 });
         return;
       }
