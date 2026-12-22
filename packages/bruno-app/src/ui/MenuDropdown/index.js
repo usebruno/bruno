@@ -1,6 +1,6 @@
 import React, { forwardRef, useRef, useCallback, useState, useImperativeHandle, useEffect, useMemo } from 'react';
 import classnames from 'classnames';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import SubMenuItem from './SubMenuItem';
 import StyledWrapper from './StyledWrapper';
 
@@ -55,7 +55,7 @@ const getNextIndex = (currentIndex, total, key, noFocus) => {
  * @param {boolean} props.autoFocusFirstOption - Optional flag to auto-focus first option when dropdown opens (default: false)
  * @param {string} props.submenuPlacement - Placement of submenus: 'right' (default) or 'left'. Controls both position and arrow direction.
  * @param {boolean} props.disabled - Optional flag to keep the dropdown from opening and show the trigger as disabled (default: false)
- * @param {Object} props.dropdownProps - Other props passed to underlying Dropdown component
+ * @param {Object} props.dropdownProps - Other props passed to the underlying Popover
  * @param {React.Ref} ref - Optional ref to expose open/close methods
  */
 const MenuDropdown = forwardRef(({
@@ -521,7 +521,7 @@ const MenuDropdown = forwardRef(({
       );
 
   return (
-    <Dropdown
+    <Popover
       onCreate={onDropdownCreate}
       icon={triggerElement}
       placement={placement}
@@ -554,7 +554,7 @@ const MenuDropdown = forwardRef(({
           </>
         )}
       </StyledWrapper>
-    </Dropdown>
+    </Popover>
   );
 });
 

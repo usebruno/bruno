@@ -6,7 +6,7 @@ import { useDispatch } from 'react-redux';
 import { updateRequestProtoPath } from 'providers/ReduxStore/slices/collections';
 import { openCollectionSettings } from 'providers/ReduxStore/slices/collections/actions';
 import toast from 'react-hot-toast';
-import Dropdown from 'components/Dropdown/index';
+import Popover from 'ui/Popover';
 import ToggleSwitch from 'components/ToggleSwitch/index';
 import { TabNavigation, ProtoFilesTab, ImportPathsTab } from '../Tabs';
 import useProtoFileManagement from 'hooks/useProtoFileManagement/index';
@@ -137,7 +137,7 @@ const ProtoFileDropdown = ({
   return (
     <StyledWrapper>
       <div className="proto-file-dropdown">
-        <Dropdown
+        <Popover
           onCreate={onProtoDropdownCreate}
           icon={<ProtoFileDropdownIcon />}
           placement="bottom-end"
@@ -208,7 +208,7 @@ const ProtoFileDropdown = ({
               </div>
             )}
           </div>
-        </Dropdown>
+        </Popover>
       </div>
     </StyledWrapper>
   );

@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, forwardRef } from 'react';
 import find from 'lodash/find';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { IconWorld, IconDatabase, IconCaretDown } from '@tabler/icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
@@ -271,7 +271,7 @@ const EnvironmentSelector = ({ collection, isWorkspace = false }) => {
   return (
     <StyledWrapper width={dropdownWidth}>
       <div className="environment-selector flex align-center cursor-pointer">
-        <Dropdown
+        <Popover
           onCreate={(ref) => (dropdownTippyRef.current = ref)}
           onHidden={() => setSearchText('')}
           icon={<DropdownTrigger collectionEnv={activeCollectionEnvironment} globalEnv={activeGlobalEnvironment} />}
@@ -320,7 +320,7 @@ const EnvironmentSelector = ({ collection, isWorkspace = false }) => {
               onImportClick={handleImportClick}
             />
           </div>
-        </Dropdown>
+        </Popover>
       </div>
 
       {showCreateGlobalModal && (

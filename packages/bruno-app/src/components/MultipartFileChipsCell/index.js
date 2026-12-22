@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { IconUpload, IconX, IconFile, IconChevronDown } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import ToolHint from 'components/ToolHint';
 import path, { normalizePath } from 'utils/common/path';
 import Wrapper, { OverflowList } from './StyledWrapper';
@@ -128,7 +128,7 @@ const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => 
     <Wrapper className="file-value-cell" ref={containerRef}>
       {collapsed ? (
         <>
-          <Dropdown
+          <Popover
             placement="bottom-start"
             appendTo={() => document.body}
             onMount={() => setSummaryOpen(true)}
@@ -148,7 +148,7 @@ const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => 
             )}
           >
             {summaryOpen ? renderOverflowList(files) : null}
-          </Dropdown>
+          </Popover>
 
         </>
       ) : (
@@ -157,7 +157,7 @@ const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => 
             {visible.map((p, i) => renderChip(p, i))}
           </div>
           {overflow.length > 0 && (
-            <Dropdown
+            <Popover
               placement="bottom-end"
               appendTo={() => document.body}
               onMount={() => setMoreOpen(true)}
@@ -175,7 +175,7 @@ const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => 
               )}
             >
               {moreOpen ? renderOverflowList(overflow) : null}
-            </Dropdown>
+            </Popover>
           )}
         </>
       )}

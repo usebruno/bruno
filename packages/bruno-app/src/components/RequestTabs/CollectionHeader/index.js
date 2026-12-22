@@ -40,7 +40,7 @@ import { addTab, focusTab, setTabAppPreview } from 'providers/ReduxStore/slices/
 import { getWorkspaceTab } from 'utils/tabs';
 import { uuid } from 'utils/common';
 import toast from 'react-hot-toast';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import MenuDropdown from 'ui/MenuDropdown';
 import RemoveWorkspace from 'components/ManageWorkspace/DeleteWorkspace';
 import DeleteWorkspaceFolder from './DeleteWorkspaceFolder';
@@ -599,7 +599,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
           ) : (
             <div className="flex flex-row justify-center items-center gap-x-1">
               <DisplayIcon size={18} strokeWidth={1.5} className="cursor-pointer display-icon" onClick={handleDisplayIconClick} />
-              <Dropdown
+              <Popover
                 placement="bottom-start"
                 onCreate={onSwitcherCreate}
                 appendTo={() => document.body}
@@ -660,7 +660,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                     </>
                   )}
                 </div>
-              </Dropdown>
+              </Popover>
             </div>
           )}
         </div>
