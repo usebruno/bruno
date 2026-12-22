@@ -1,16 +1,17 @@
-import React, { useId } from 'react';
+import React from 'react';
 import get from 'lodash/get';
 import { useDispatch, useSelector } from 'react-redux';
 import { Tooltip } from 'react-tooltip';
 import { IconExternalLink } from '@tabler/icons';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { setPreferencesFocusSetting, updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
+import useTooltipId from 'hooks/useTooltipId';
 import StyledWrapper from './StyledWrapper';
 
 const SystemBrowserSetting = ({ collectionUid }) => {
   const dispatch = useDispatch();
   const useSystemBrowser = useSelector((state) => get(state.app.preferences, 'request.oauth2.useSystemBrowser', false));
-  const id = useId();
+  const id = useTooltipId('oauth2-system-browser');
   const checkboxId = `${id}-checkbox`;
   const tooltipId = `${id}-tooltip`;
 
