@@ -14,7 +14,7 @@ import { MAX_PREVIEW_SIZE_LIMIT_MB, HttpVersionMode } from '@usebruno/common';
 import { SettingsGroup, CheckboxSetting, SettingsField } from '../SettingsLayout';
 import MenuDropdown from 'ui/MenuDropdown';
 import StatusBadge from 'ui/StatusBadge';
-import InfoTip from 'components/InfoTip';
+import Help from 'components/Help';
 
 const HTTP_VERSION_OPTIONS = [
   { id: HttpVersionMode.Auto, label: 'Auto' },
@@ -392,11 +392,7 @@ const General = () => {
             label={(
               <span className="inline-flex items-center">
                 Max Preview Size (in MB)
-                <InfoTip
-                  className="tooltip-mod"
-                  content="Higher limits may impact performance and memory usage."
-                  infotipId="max-preview-size-info"
-                />
+                <Help placement="top" className="ml-2">Higher limits may impact performance and memory usage.</Help>
               </span>
             )}
             htmlFor="maxPreviewSizeMB"

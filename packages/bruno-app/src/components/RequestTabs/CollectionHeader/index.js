@@ -46,7 +46,7 @@ import RemoveWorkspace from 'components/ManageWorkspace/DeleteWorkspace';
 import DeleteWorkspaceFolder from './DeleteWorkspaceFolder';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import EnvironmentSelector from 'components/Environments/EnvironmentSelector';
-import ToolHint from 'components/ToolHint';
+import Tooltip from 'ui/Tooltip';
 import JsSandboxMode from 'components/SecuritySettings/JsSandboxMode';
 import ActionIcon from 'ui/ActionIcon';
 import { getRevealInFolderLabel } from 'utils/common/platform';
@@ -670,7 +670,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
             <>
               {appAvailable && (
                 <div className="mode-toggle" data-testid="view-mode-toggle">
-                  <ToolHint text="Request" toolhintId="ViewModeRequestToolhintId" place="bottom">
+                  <Tooltip content="Request" place="bottom">
                     <button
                       type="button"
                       data-testid="view-mode-request"
@@ -683,8 +683,8 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                     >
                       <IconCode size={16} strokeWidth={1.5} />
                     </button>
-                  </ToolHint>
-                  <ToolHint text="App" toolhintId="ViewModeAppToolhintId" place="bottom">
+                  </Tooltip>
+                  <Tooltip content="App" place="bottom">
                     <button
                       type="button"
                       data-testid="view-mode-app"
@@ -697,8 +697,8 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                     >
                       <IconAppWindow size={16} strokeWidth={1.5} />
                     </button>
-                  </ToolHint>
-                  <ToolHint text="File" toolhintId="ViewModeFileToolhintId" place="bottom">
+                  </Tooltip>
+                  <Tooltip content="File" place="bottom">
                     <button
                       type="button"
                       data-testid="view-mode-file"
@@ -711,10 +711,10 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                     >
                       <IconFileCode size={16} strokeWidth={1.5} />
                     </button>
-                  </ToolHint>
+                  </Tooltip>
                 </div>
               )}
-              <ToolHint text="Variables" toolhintId="VariablesSidebarToolhintId" place="bottom">
+              <Tooltip content="Variables" place="bottom">
                 <ActionIcon
                   onClick={() => dispatch(toggleVariablesSidebar())}
                   aria-label="Variables"
@@ -724,9 +724,9 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                 >
                   <IconVariable size={16} strokeWidth={1.5} />
                 </ActionIcon>
-              </ToolHint>
+              </Tooltip>
               {isAiEnabled && (
-                <ToolHint text="AI Assistant" toolhintId="AiAssistantToolhintId" place="bottom">
+                <Tooltip content="AI Assistant" place="bottom">
                   <ActionIcon
                     onClick={() => dispatch(isAiSidebarOpen ? toggleAiSidebar() : showAiSidebar())}
                     aria-label="AI Assistant"
@@ -736,7 +736,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                   >
                     <IconSparkles size={16} strokeWidth={1.5} />
                   </ActionIcon>
-                </ToolHint>
+                </Tooltip>
               )}
               {collection.format === 'bru' && !migratePillDismissed && (
                 <div
@@ -765,9 +765,8 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
               )}
               {/* OpenAPI Sync - standalone only when configured and beta enabled */}
               {hasOpenApiSyncConfigured && (
-                <ToolHint
-                  text={isOpenApiSourcePending ? 'OpenAPI sync source needs review' : !showOpenApiCheckResult ? 'OpenAPI' : hasOpenApiError ? 'OpenAPI Error' : hasOpenApiUpdates ? 'OpenAPI Updates Available' : 'OpenAPI'}
-                  toolhintId="OpenApiSyncToolhintId"
+                <Tooltip
+                  content={isOpenApiSourcePending ? 'OpenAPI sync source needs review' : !showOpenApiCheckResult ? 'OpenAPI' : hasOpenApiError ? 'OpenAPI Error' : hasOpenApiUpdates ? 'OpenAPI Updates Available' : 'OpenAPI'}
                   place="bottom"
                 >
                   <ActionIcon onClick={viewOpenApiSync} aria-label="OpenAPI" size="sm" className="relative">
@@ -780,14 +779,14 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
                       />
                     )}
                   </ActionIcon>
-                </ToolHint>
+                </Tooltip>
               )}
               {/* Runner - always visible */}
-              <ToolHint text="Runner" toolhintId="RunnerToolhintId" place="bottom">
+              <Tooltip content="Runner" place="bottom">
                 <ActionIcon onClick={handleRun} aria-label="Runner" size="sm" data-testid="runner">
                   <IconRun size={16} strokeWidth={1.5} />
                 </ActionIcon>
-              </ToolHint>
+              </Tooltip>
               {/* JS Sandbox Mode - always visible */}
               <JsSandboxMode collection={collection} />
               {/* Overflow menu */}

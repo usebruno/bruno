@@ -1,5 +1,3 @@
-// Public entry for the design-system primitives. Import from here:
-//   import { Button, RadioGroup, SegmentedControl } from 'ui';
 // Prefer this over deep paths, and don't reach into a component's internals.
 export { default as Accordion } from './Accordion';
 export { default as ActionIcon } from './ActionIcon';
@@ -17,3 +15,4 @@ export { default as ResponsiveTabs } from './ResponsiveTabs';
 export { default as SegmentedControl } from './SegmentedControl';
 export { default as StatusBadge } from './StatusBadge';
 export { default as StatusDot } from './StatusDot';
+export { default as Tooltip } from './Tooltip';
