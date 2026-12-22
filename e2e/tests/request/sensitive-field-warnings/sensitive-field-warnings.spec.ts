@@ -26,7 +26,7 @@ import {
   PLAINTEXT_WARNING,
   ENVIRONMENT_FIELD_WARNING,
   requestVariableWarning,
-  expectSensitiveWarning
+  hoverSensitiveWarning
 } from '../../../pages';
 import { addVarsRow } from '../../../pages/request/vars';
 import { AUTH_MODE_LABELS } from '../../../constants';
@@ -60,7 +60,9 @@ test.describe('Sensitive field warnings', () => {
 
       await test.step('The value warns and the key name does not', async () => {
         const { codeMirror } = buildCommonLocators(page);
-        await expectSensitiveWarning(page, 'apikey-value', PLAINTEXT_WARNING);
+        await expect(codeMirror.sensitiveWarning('apikey-value')).toBeVisible();
+        await hoverSensitiveWarning(page, 'apikey-value');
+        await expect(codeMirror.sensitiveTooltip(PLAINTEXT_WARNING)).toBeVisible();
         await expect(codeMirror.sensitiveWarning('apikey-key')).toHaveCount(0);
       });
     }
@@ -107,7 +109,9 @@ test.describe('Sensitive field warnings', () => {
 
     await test.step('Text outside the braces warns', async () => {
       await writeFieldValue(page, 'Value', 'Bearer {{token}}');
-      await expectSensitiveWarning(page, 'apikey-value', PLAINTEXT_WARNING);
+      await expect(codeMirror.sensitiveWarning('apikey-value')).toBeVisible();
+      await hoverSensitiveWarning(page, 'apikey-value');
+      await expect(codeMirror.sensitiveTooltip(PLAINTEXT_WARNING)).toBeVisible();
     });
   });
 
@@ -127,7 +131,9 @@ test.describe('Sensitive field warnings', () => {
     await test.step('Use that variable as the API key value', async () => {
       await openRequest(page, collectionName, 'login');
       await setApiKeyValue(page, '{{token}}');
-      await expectSensitiveWarning(page, 'apikey-value', requestVariableWarning('token'));
+      await expect(codeMirror.sensitiveWarning('apikey-value')).toBeVisible();
+      await hoverSensitiveWarning(page, 'apikey-value');
+      await expect(codeMirror.sensitiveTooltip(requestVariableWarning('token'))).toBeVisible();
     });
 
     await test.step('The Pre Request row shows the same warning', async () => {
@@ -160,7 +166,9 @@ test.describe('Sensitive field warnings', () => {
     await test.step('The API key field warns about the environment variable', async () => {
       await openRequest(page, collectionName, 'login');
       await setApiKeyValue(page, '{{token}}');
-      await expectSensitiveWarning(page, 'apikey-value', ENVIRONMENT_FIELD_WARNING);
+      await expect(codeMirror.sensitiveWarning('apikey-value')).toBeVisible();
+      await hoverSensitiveWarning(page, 'apikey-value');
+      await expect(codeMirror.sensitiveTooltip(ENVIRONMENT_FIELD_WARNING)).toBeVisible();
     });
 
     await test.step('The environment row is flagged and the collection row is not', async () => {

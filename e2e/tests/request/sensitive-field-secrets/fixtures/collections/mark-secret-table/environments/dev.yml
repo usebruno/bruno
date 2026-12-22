@@ -1,6 +1,0 @@
-name: dev
-variables:
-  - name: token
-    value: plain-env-token
-  - name: tableToken
-    value: plain-table-token

@@ -12,8 +12,8 @@ import {
   writeFieldValue,
   ENVIRONMENT_FIELD_WARNING,
   requestVariableWarning,
-  expectSensitiveWarning,
-  expectSecretRowValue,
+  hoverSensitiveWarning,
+  revealSecretRowValue,
   closeAllTabs
 } from '../../../pages';
 
@@ -28,11 +28,15 @@ test.describe('Sensitive field secrets', () => {
     'TC-8435: Verify the warning appears when a sensitive field uses a request variable',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
+      const { codeMirror } = buildCommonLocators(page);
+
       await openRequest(page, 'request-variable', 'login');
       await selectRequestPaneTab(page, 'Auth');
 
       await test.step('Verify that the Token field warns that token is a request variable', async () => {
-        await expectSensitiveWarning(page, BEARER_FIELD, requestVariableWarning('token'));
+        await expect(codeMirror.sensitiveWarning(BEARER_FIELD)).toBeVisible();
+        await hoverSensitiveWarning(page, BEARER_FIELD);
+        await expect(codeMirror.sensitiveTooltip(requestVariableWarning('token'))).toBeVisible();
       });
     }
   );
@@ -62,7 +66,7 @@ test.describe('Sensitive field secrets', () => {
     'TC-8474: Verify a plain value in a sensitive field can be saved as a secret from the warning',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { codeMirror, secretVariableForm: form } = buildCommonLocators(page);
+      const { codeMirror, environment, secretVariableForm: form } = buildCommonLocators(page);
 
       await openRequest(page, 'save-as-secret', 'login');
       await selectEnvironment(page, 'dev');
@@ -85,7 +89,8 @@ test.describe('Sensitive field secrets', () => {
       });
 
       await openEnvironmentConfigTab(page);
-      await expectSecretRowValue(page, 'bearerToken', 'plain-bearer-value');
+      await revealSecretRowValue(page, 'bearerToken');
+      await expect(environment.varRowValueLine('bearerToken')).toHaveText('plain-bearer-value');
     }
   );
 
@@ -93,13 +98,15 @@ test.describe('Sensitive field secrets', () => {
     'TC-8477: Verify Mark as secret moves a referenced environment variable to Secrets without changing the field',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { codeMirror } = buildCommonLocators(page);
+      const { codeMirror, environment } = buildCommonLocators(page);
 
       await openRequest(page, 'mark-as-secret', 'login');
       await selectEnvironment(page, 'dev');
       await selectRequestPaneTab(page, 'Auth');
       await test.step('Verify that the Token field warns about the non-secret environment variable', async () => {
-        await expectSensitiveWarning(page, BEARER_FIELD, ENVIRONMENT_FIELD_WARNING);
+        await expect(codeMirror.sensitiveWarning(BEARER_FIELD)).toBeVisible();
+        await hoverSensitiveWarning(page, BEARER_FIELD);
+        await expect(codeMirror.sensitiveTooltip(ENVIRONMENT_FIELD_WARNING)).toBeVisible();
       });
 
       await clickSensitiveFieldAction(page, codeMirror.sensitiveWarning(BEARER_FIELD), BEARER_FIELD);
@@ -109,7 +116,8 @@ test.describe('Sensitive field secrets', () => {
       });
 
       await openEnvironmentConfigTab(page);
-      await expectSecretRowValue(page, 'token', 'plain-env-token');
+      await revealSecretRowValue(page, 'token');
+      await expect(environment.varRowValueLine('token')).toHaveText('plain-env-token');
     }
   );
 
@@ -119,22 +127,24 @@ test.describe('Sensitive field secrets', () => {
     async ({ pageWithUserData: page }) => {
       const { codeMirror, environment } = buildCommonLocators(page);
 
-      await openRequest(page, 'mark-secret-table', 'login');
+      await openRequest(page, 'mark-as-secret', 'login');
       await selectEnvironment(page, 'dev');
       await openEnvironmentConfigTab(page);
+      await environment.variablesTab().click();
       await clickSensitiveFieldAction(
         page,
-        codeMirror.sensitiveWarningIn(environment.varRow('token'), 'token'),
-        'token'
+        codeMirror.sensitiveWarningIn(environment.varRow('tableToken'), 'tableToken'),
+        'tableToken'
       );
-      await expectSecretRowValue(page, 'token', 'plain-env-token');
+      await revealSecretRowValue(page, 'tableToken');
+      await expect(environment.varRowValueLine('tableToken')).toHaveText('plain-table-token');
 
-      await test.step('Verify that closing and reopening environment settings keeps token under Secrets', async () => {
+      await test.step('Verify that closing and reopening environment settings keeps tableToken under Secrets', async () => {
         await closeEnvironmentPanel(page);
-        await openRequest(page, 'mark-secret-table', 'table-auth');
+        await openRequest(page, 'mark-as-secret', 'table-auth');
         await openEnvironmentConfigTab(page);
         await environment.secretsTab().click();
-        await expect(environment.varRow('token')).toBeVisible();
+        await expect(environment.varRow('tableToken')).toBeVisible();
       });
     }
   );
