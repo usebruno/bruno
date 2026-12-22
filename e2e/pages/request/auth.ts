@@ -3,7 +3,6 @@ import { AUTH_MODE_LABELS } from '../../constants';
 import { selectRequestPaneTab } from './pane';
 import { readField, typeIntoField, writeFieldValue } from '../shared-ui/single-line-editor';
 import { setCodeMirrorValue } from '../shared-ui/code-editor';
-import { readEditorValue } from '../shared-ui/autocomplete';
 import { expandFolder, openRequest } from '../sidebar/collection-tree';
 
 /**
@@ -107,13 +106,6 @@ export const authEditorByTestId = (page: Page, testId: string) =>
 export const readAuthEditor = async (page: Page, testId: string): Promise<string> => {
   const editor = authEditorByTestId(page, testId);
   return editor.evaluate((el: any) => el.CodeMirror?.getValue() ?? '');
-};
-
-/** Reads the OAuth2 "Header Prefix" value shown when the token is added to the headers. */
-export const readTokenHeaderPrefix = async (page: Page): Promise<string> => {
-  const editor = authEditorByTestId(page, 'token-header-prefix');
-  await editor.waitFor({ state: 'visible' });
-  return readEditorValue(editor);
 };
 
 /** Replaces the text of an auth field, found by its test id. */

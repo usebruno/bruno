@@ -5,11 +5,11 @@ import {
   importCollection,
   selectRequestPaneTab,
   buildCommonLocators,
-  readTokenHeaderPrefix
+  readAuthEditor
 } from '../../../pages';
 
 test.describe('Import Postman Collection with OAuth2 token placement', () => {
-  test.afterAll(async ({ page }) => {
+  test.afterEach(async ({ page }) => {
     await closeAllCollections(page);
   });
 
@@ -50,7 +50,8 @@ test.describe('Import Postman Collection with OAuth2 token placement', () => {
       await expect(locators.tabs.activeRequestTab()).toContainText('Custom Header Prefix');
       await selectRequestPaneTab(page, 'Auth');
       await expect(oauth2.tokenPlacementLabel()).toHaveText('Headers');
-      await expect.poll(() => readTokenHeaderPrefix(page)).toBe('Token');
+      await expect(oauth2.tokenQueryParamKeyField()).toHaveCount(0);
+      await expect.poll(() => readAuthEditor(page, 'token-header-prefix')).toBe('Token');
     });
 
     await test.step('TC-2664: missing addTokenTo defaults to Headers with Bearer', async () => {
@@ -59,7 +60,7 @@ test.describe('Import Postman Collection with OAuth2 token placement', () => {
       await selectRequestPaneTab(page, 'Auth');
       await expect(oauth2.tokenPlacementLabel()).toHaveText('Headers');
       await expect(oauth2.tokenQueryParamKeyField()).toHaveCount(0);
-      await expect.poll(() => readTokenHeaderPrefix(page)).toBe('Bearer');
+      await expect.poll(() => readAuthEditor(page, 'token-header-prefix')).toBe('Bearer');
     });
   });
 });
