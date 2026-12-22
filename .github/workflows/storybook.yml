@@ -1,12 +1,6 @@
 name: Publish Storybook
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'packages/bruno-app/**'
-      - 'package-lock.json'
-      - '.github/workflows/storybook.yml'
 
 concurrency:
   group: storybook-pages

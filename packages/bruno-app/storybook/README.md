@@ -17,7 +17,7 @@ The static build needs a generated file. If it reports a missing `script-api-man
 
 ## Publishing
 
-`.github/workflows/storybook.yml` builds Storybook and publishes it to GitHub Pages when a change to `packages/bruno-app` lands on `main`. It can also be started by hand from the Actions tab. The repo's Pages source must be set to **GitHub Actions**, and the job only runs in `usebruno/bruno`.
+`.github/workflows/storybook.yml` builds Storybook and publishes it to GitHub Pages. Start it by hand: **Actions → Publish Storybook → Run workflow**, on `main`. The repo's Pages source must be set to **GitHub Actions**, and the job only runs in `usebruno/bruno`.
 
 ## Where stories live
 
