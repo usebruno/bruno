@@ -198,11 +198,12 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
 
       await test.step('Dragging a request of a mounted collection onto an unmounted collection mounts it, moves the file and shows the request in search', async () => {
         await sidebar.itemRow('hit-source').dragTo(sidebar.collectionRow('TargetUnmounted'));
-        await expect.poll(() => exists(collections.TargetUnmounted, 'hit-source'), { timeout: 20_000 }).toBe(true);
-        expect(exists(collections.SourceMounted, 'hit-source')).toBe(false);
+        await expect.poll(() => exists(collections.SourceMounted, 'hit-source'), { timeout: 20_000 }).toBe(false);
+        expect(exists(collections.TargetUnmounted, 'hit-source')).toBe(true);
         expect(exists(collections.SourceMounted, 'other-source')).toBe(true);
         expect(exists(collections.TargetUnmounted, 'other-target')).toBe(true);
-        await expect(sidebar.itemRow('hit-source')).toBeVisible({ timeout: 20_000 });
+        await expect(sidebar.itemRowIn('TargetUnmounted', 'hit-source')).toBeVisible({ timeout: 20_000 });
+        await expect(sidebar.itemRowIn('SourceMounted', 'hit-source')).toHaveCount(0);
         await expect(sidebar.itemRow('other-target')).toHaveCount(0);
       });
     } finally {
