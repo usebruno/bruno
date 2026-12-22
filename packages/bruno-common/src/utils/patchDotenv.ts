@@ -3,6 +3,8 @@ import { DotenvVariable, serializeDotenvValue } from './jsonToDotenv';
 const LEADING_SPACE = String.raw`(?<leadingSpace>\s*)`;
 const EXPORT_PREFIX = String.raw`(?<exportPrefix>(?:export\s+)?)`;
 const NAME = String.raw`(?<name>[\w.-]+)`;
+// `=` allows spaces on both sides; `:` needs a space after it (`KEY: v`, not `KEY:v` or `KEY :v`).
+// `\s` also matches `\n`, so `KEY:\nOTHER=1` parses as KEY="OTHER=1", same as dotenv.
 const SEPARATOR = String.raw`(?<separator>\s*=\s*?|:\s+?)`;
 const quoted = (q: string) => String.raw`\s*${q}(?:\\${q}|[^${q}])*${q}`;
 const UNQUOTED = String.raw`[^#\r\n]+`;
