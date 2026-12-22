@@ -10,11 +10,11 @@ runs:
   steps:
     - name: Test Package bruno-js
       shell: ${{ inputs.shell }}
-      run: npm run test:ci --workspace=packages/bruno-js
+      run: npm run test --workspace=packages/bruno-js
 
     - name: Test Package bruno-cli
       shell: ${{ inputs.shell }}
-      run: npm run test:ci --workspace=packages/bruno-cli
+      run: npm run test --workspace=packages/bruno-cli
 
     - name: Test Package bruno-query
       shell: ${{ inputs.shell }}
@@ -38,11 +38,11 @@ runs:
 
     - name: Test Package bruno-converters
       shell: ${{ inputs.shell }}
-      run: npm run test:ci --workspace=packages/bruno-converters
+      run: npm run test --workspace=packages/bruno-converters
 
     - name: Test Package bruno-electron
       shell: ${{ inputs.shell }}
-      run: npm run test:ci --workspace=packages/bruno-electron
+      run: npm run test --workspace=packages/bruno-electron
 
     - name: Test Package bruno-mock-server
       shell: ${{ inputs.shell }}
