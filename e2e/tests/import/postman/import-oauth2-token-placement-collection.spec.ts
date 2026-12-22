@@ -31,7 +31,7 @@ test.describe('Import Postman Collection with OAuth2 token placement', () => {
       await selectRequestPaneTab(page, 'Auth');
 
       await expect(oauth2.tokenHeaderPrefixField()).toBeVisible();
-      await expect(oauth2.tokenHeaderPrefixField().locator('.CodeMirror-line')).toHaveText('Bearer');
+      await expect.poll(() => readAuthEditor(page, 'token-header-prefix')).toBe('Bearer');
       await expect(oauth2.tokenQueryParamKeyField()).toHaveCount(0);
     });
 
@@ -41,7 +41,7 @@ test.describe('Import Postman Collection with OAuth2 token placement', () => {
       await selectRequestPaneTab(page, 'Auth');
 
       await expect(oauth2.tokenQueryParamKeyField()).toBeVisible();
-      await expect(oauth2.tokenQueryParamKeyField().locator('.CodeMirror-line')).toHaveText('access_token');
+      await expect.poll(() => readAuthEditor(page, 'token-query-param-key')).toBe('access_token');
       await expect(oauth2.tokenHeaderPrefixField()).toHaveCount(0);
     });
 
