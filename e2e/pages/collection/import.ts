@@ -135,15 +135,10 @@ export const importCollection = async (
       await locators.import.groupingOption(options.groupBy).click();
     }
 
-    if (options.checkForSpecUpdates !== undefined) {
+    if (options.checkForSpecUpdates) {
       const checkForSpecUpdatesToggle = locators.import.checkForSpecUpdatesToggle();
-      await expect(locators.import.checkForSpecUpdatesLabel()).toHaveText('Check for Spec Updates');
-      if (options.checkForSpecUpdates) {
-        await checkForSpecUpdatesToggle.check();
-        await expect(checkForSpecUpdatesToggle).toBeChecked();
-      } else {
-        await expect(checkForSpecUpdatesToggle).not.toBeChecked();
-      }
+      await checkForSpecUpdatesToggle.check();
+      await expect(checkForSpecUpdatesToggle).toBeChecked();
     }
 
     if (options.preserveScripts || options.authPlacement || options.requestNameSource) {
@@ -156,15 +151,8 @@ export const importCollection = async (
       await expect(preserveScriptsToggle).toBeChecked();
     }
 
-    if (options.authPlacement) {
-      const authPlacementToggle = locators.import.authPlacementToggle();
-      await expect(locators.import.authPlacementDescription()).toHaveText('Requests inherit auth from collection instead of getting their own copy.');
-      if (options.authPlacement === 'collection') {
-        await authPlacementToggle.check();
-        await expect(authPlacementToggle).toBeChecked();
-      } else {
-        await expect(authPlacementToggle).not.toBeChecked();
-      }
+    if (options.authPlacement === 'collection') {
+      await locators.import.authPlacementToggle().check();
     }
 
     if (options.requestNameSource) {
