@@ -56,6 +56,7 @@ const {
   getCollectionStats,
   sizeInMB,
   safeWriteFileSync,
+  createSafeFileWriter,
   removePath,
   moveCollectionDirectory,
   getPaths,
@@ -1489,6 +1490,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           return uniqueFilename;
         };
 
+        // a large import writes thousands of files; written in the background so the main process stays responsive
+        const writeImportedFile = createSafeFileWriter();
+
         // Recursive function to parse the collection items and create files/folders
         const parseCollectionItems = async (items = [], currentPath) => {
           const requestFilenames = new Set();
@@ -1497,7 +1501,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), requestFilenames);
               const content = await stringifyRequestViaWorker(item, { format });
               const filePath = path.join(currentPath, sanitizedFilename);
-              safeWriteFileSync(filePath, content);
+              await writeImportedFile(filePath, content);
             }
             if (item.type === 'folder') {
               const sanitizedFolderName = sanitizeName(item?.filename || item?.name);
@@ -1508,7 +1512,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                 const folderFilePath = path.join(folderPath, `folder.${format}`);
                 item.root.meta.seq = item.seq;
                 const folderContent = await stringifyFolder(item.root, { format });
-                safeWriteFileSync(folderFilePath, folderContent);
+                await writeImportedFile(folderFilePath, folderContent);
               }
 
               if (item.items && item.items.length) {
@@ -1519,7 +1523,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
             if (item.type === 'js') {
               const sanitizedFilename = sanitizeName(item?.filename || `${item.name}.js`);
               const filePath = path.join(currentPath, sanitizedFilename);
-              safeWriteFileSync(filePath, item.fileContent);
+              await writeImportedFile(filePath, item.fileContent);
             }
           }));
         };
@@ -1534,7 +1538,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
             const content = await stringifyEnvironment(env, { format });
             const sanitizedEnvFilename = sanitizeName(`${env.name}.${format}`);
             const filePath = path.join(envDirPath, sanitizedEnvFilename);
-            safeWriteFileSync(filePath, content);
+            await writeImportedFile(filePath, content);
           }));
         };
 

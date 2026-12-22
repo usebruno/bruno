@@ -29,9 +29,11 @@ const exists = async (p) => {
   }
 };
 
+// one lstat for a path that isn't a link, as the collection watcher checks every path it sees;
+// a link whose target is missing still doesn't count
 const isSymbolicLink = (filepath) => {
   try {
-    return fs.existsSync(filepath) && fs.lstatSync(filepath).isSymbolicLink();
+    return Boolean(fs.lstatSync(filepath, { throwIfNoEntry: false })?.isSymbolicLink()) && fs.existsSync(filepath);
   } catch (_) {
     return false;
   }
@@ -510,6 +512,10 @@ const withDirLock = async (dirname, fn) => {
   }
 };
 
+// .bru and YAML (OpenCollection) collections are both sized by their files, so large ones of either format
+// load in the background
+const COLLECTION_FILE_EXTENSIONS = new Set(['.bru', '.yml', '.yaml']);
+
 const getCollectionStats = async (directoryPath) => {
   let size = 0;
   let filesCount = 0;
@@ -529,7 +535,7 @@ const getCollectionStats = async (directoryPath) => {
         await calculateStats(fullPath);
       }
 
-      if (path.extname(fullPath) === '.bru') {
+      if (COLLECTION_FILE_EXTENSIONS.has(path.extname(fullPath))) {
         const stats = await fsPromises.stat(fullPath);
         size += stats?.size;
         if (maxFileSize < stats?.size) {
@@ -582,6 +588,34 @@ function safeWriteFileSync(filePath, data) {
   const safePath = getSafePathToWrite(filePath);
   fs.writeFileSync(safePath, data);
 }
+
+// Writes as safeWriteFileSync does, without blocking the main process: for the many files of an import.
+// At most `concurrency` files are open at once, so a large import can't run out of file handles.
+const createSafeFileWriter = (concurrency = 16) => {
+  let active = 0;
+  const waiting = [];
+  const acquire = () => {
+    if (active < concurrency) {
+      active++;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => waiting.push(resolve));
+  };
+  // hands the slot straight to the next writer, if any
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else active--;
+  };
+  return async (filePath, data) => {
+    await acquire();
+    try {
+      await fsPromises.writeFile(getSafePathToWrite(filePath), data);
+    } finally {
+      release();
+    }
+  };
+};
 
 // Recursively removes a source <file/directory>.
 const removePath = async (source) => {
@@ -761,6 +795,7 @@ module.exports = {
   sizeInMB,
   safeWriteFile,
   safeWriteFileSync,
+  createSafeFileWriter,
   removePath,
   isGitMetadataName,
   removeGitMetadata,

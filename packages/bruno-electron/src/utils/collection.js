@@ -1,5 +1,7 @@
 const { get, each, find, isString, filter } = require('lodash');
 const fs = require('fs');
+// loaded once: a require per file cost more than parsing the file's meta when a large collection loads
+const yaml = require('js-yaml');
 const { getRequestUid, getExampleUid } = require('../cache/requestUids');
 const { uuid } = require('./common');
 const { posixifyPath } = require('./filesystem');
@@ -571,7 +573,6 @@ const parseBruFileMeta = (data) => {
 // Parse YML file meta information
 const parseYmlFileMeta = (data) => {
   try {
-    const yaml = require('js-yaml');
     const parsed = yaml.load(data);
 
     if (!parsed || !parsed.info) {

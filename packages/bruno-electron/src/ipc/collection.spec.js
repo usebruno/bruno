@@ -88,6 +88,7 @@ jest.mock('../utils/workspace-config', () => ({
 }));
 
 const fsPromises = require('node:fs').promises;
+const realWriteFile = fsPromises.writeFile;
 jest.spyOn(fsPromises, 'writeFile').mockImplementation(async () => {});
 jest.spyOn(fsPromises, 'readFile').mockImplementation(async () => 'mock-content');
 
@@ -243,9 +244,12 @@ describe('IPC collection handlers', () => {
       userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-user-data-'));
       app.getPath.mockReturnValue(userDataPath);
       importCollectionHandler = ipcMain._getHandler('renderer:import-collection');
+      // an import writes its files with fs.promises
+      fsPromises.writeFile.mockImplementation(realWriteFile);
     });
 
     afterEach(() => {
+      fsPromises.writeFile.mockImplementation(async () => {});
       app.getPath.mockReturnValue(os.tmpdir());
       fs.rmSync(collectionLocation, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
       fs.rmSync(userDataPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
