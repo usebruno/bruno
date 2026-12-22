@@ -1,6 +1,18 @@
 import { DotenvVariable, serializeDotenvValue } from './jsonToDotenv';
 
-const DOTENV_ENTRY_REGEX = /(?:^|^)(\s*)((?:export\s+)?)([\w.-]+)((?:\s*=\s*?|:\s+?))(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/mg;
+const LEADING_SPACE = String.raw`(?<leadingSpace>\s*)`;
+const EXPORT_PREFIX = String.raw`(?<exportPrefix>(?:export\s+)?)`;
+const NAME = String.raw`(?<name>[\w.-]+)`;
+const SEPARATOR = String.raw`(?<separator>\s*=\s*?|:\s+?)`;
+const quoted = (q: string) => String.raw`\s*${q}(?:\\${q}|[^${q}])*${q}`;
+const UNQUOTED = String.raw`[^#\r\n]+`;
+const VALUE = `(?<rawValue>${[quoted('\''), quoted('"'), quoted('`'), UNQUOTED].join('|')})?`;
+const TRAILING = String.raw`\s*(?:#.*)?`;
+
+const DOTENV_ENTRY_REGEX = new RegExp(
+  `^${LEADING_SPACE}${EXPORT_PREFIX}${NAME}${SEPARATOR}${VALUE}${TRAILING}$`,
+  'mg'
+);
 
 const QUOTES = ['\'', '"', '`'];
 
@@ -33,7 +45,7 @@ const findEntries = (content: string): DotenvEntry[] => {
   let match;
 
   while ((match = regex.exec(content)) !== null) {
-    const [, leadingSpace, exportPrefix, name, separator, rawValue = ''] = match;
+    const { leadingSpace, exportPrefix, name, separator, rawValue = '' } = match.groups!;
     const lineStart = match.index + leadingSpace.lastIndexOf('\n') + 1;
     const rawValueStart = match.index + leadingSpace.length + exportPrefix.length + name.length + separator.length;
     const leadingValueSpace = rawValue.length - rawValue.trimStart().length;
