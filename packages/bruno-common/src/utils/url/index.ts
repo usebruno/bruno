@@ -67,6 +67,7 @@ interface QueryParam {
 
 interface BuildQueryStringOptions {
   encode?: boolean;
+  escapeDelimiters?: boolean;
 }
 
 interface ExtractQueryParamsOptions {
@@ -85,17 +86,21 @@ interface ExtractQueryParamsOptions {
 // value even if it's already encoded. Pre-encoded inputs intentionally double-encode
 // (e.g. `%23` → `%2523`) — useful for redirect URLs where the server expects to
 // receive the encoded form after one round of URL-decoding.
-function buildQueryString(paramsArray: QueryParam[], { encode = false }: BuildQueryStringOptions = {}): string {
+function buildQueryString(paramsArray: QueryParam[], { encode = false, escapeDelimiters = false }: BuildQueryStringOptions = {}): string {
+  // Displayed query strings keep templates and existing percent escapes intact.
+  const escapeDelimiter = (part: string) => part.startsWith('{{') ? part : encodeURIComponent(part);
   return paramsArray
     .filter(({ name }) => typeof name === 'string' && name.trim().length > 0)
     .map(({ name, value }) => {
-      const finalName = encode ? encodeURIComponent(name) : name;
+      const finalName = encode ? encodeURIComponent(name)
+        : escapeDelimiters ? name.replace(/\{\{[^}]+\}\}|[&#=]/g, escapeDelimiter) : name;
 
       if (value === undefined) {
         return finalName;
       }
 
-      const finalValue = encode ? encodeURIComponent(value) : value;
+      const finalValue = encode ? encodeURIComponent(value)
+        : escapeDelimiters ? String(value).replace(/\{\{[^}]+\}\}|[&#]/g, escapeDelimiter) : value;
       return `${finalName}=${finalValue}`;
     })
     .join('&');
@@ -227,6 +232,72 @@ const encodeUrl = (url: string): string => {
   return result;
 };
 
+// The URL bar and the Params table store the same query in two forms. Use the
+// table's row boundaries only when its raw serialization still matches the
+// URL suffix. Inline query parameters and script-edited URLs stay URL-driven.
+function splitRequestQuery(url: string, params: QueryParam[], encode: boolean) {
+  const query = buildQueryString(params);
+  const queryStart = url.indexOf('?');
+  if (!query || queryStart === -1) {
+    return { url, fragment: '', params: [] };
+  }
+
+  const fragmentStart = encode ? -1 : url.indexOf('#');
+  const queryEnd = fragmentStart === -1 ? url.length : fragmentStart;
+  // The displayed URL can escape delimiters from the original rows. Recover
+  // those rows so send-time encoding applies to their original values.
+  const escapedQuery = buildQueryString(params, { escapeDelimiters: true });
+  const escapedStart = queryEnd - escapedQuery.length;
+  if (escapedQuery !== query && escapedStart > queryStart
+    && (escapedStart === queryStart + 1 || url[escapedStart - 1] === '&')
+    && url.slice(escapedStart, queryEnd) === escapedQuery) {
+    return { url: url.slice(0, escapedStart), fragment: url.slice(queryEnd), params };
+  }
+
+  // A # inside a structured row is data even with encoding disabled.
+  const start = encode ? url.length - query.length : url.lastIndexOf(query, queryEnd);
+  const end = start + query.length;
+  const followsSeparator = start > queryStart && (start === queryStart + 1 || url[start - 1] === '&');
+  if (!followsSeparator || !url.startsWith(query, start)
+    || (end !== url.length && (encode || url[end] !== '#'))
+    || (!encode && start > queryEnd)) {
+    return { url, fragment: '', params: [] };
+  }
+
+  // A URL bar whose text already parses to these same rows holds no structure
+  // the text lost, so the URL keeps driving it: interpolating the whole URL is
+  // what lets a template there expand into several query fields. Rows win only
+  // when they carry a boundary the text cannot express, as an imported value
+  // with a literal & does.
+  const urlRows = parseQueryParams(url.slice(start, queryEnd), { stripFragment: false });
+  const rowsMatchUrlText = urlRows.length === params.length
+    && urlRows.every((row, index) => row.name === params[index].name && row.value === params[index].value);
+  if (rowsMatchUrlText) {
+    return { url, fragment: '', params: [] };
+  }
+
+  return { url: url.slice(0, start), fragment: url.slice(end), params };
+}
+
+function serializeRequestUrl(url: string, params: QueryParam[], fragment: string, encode: boolean): string {
+  const absoluteUrl = hasExplicitScheme(url) ? url : DEFAULT_SCHEME + url;
+  const base = encode ? encodeUrl(absoluteUrl) : absoluteUrl;
+  if (!params.length) {
+    return base;
+  }
+
+  // OFF preserves existing escapes and literal percent signs. Only escape
+  // delimiters that would otherwise change the structure of the query.
+  const query = encode
+    ? buildQueryString(params, { encode: true })
+    : buildQueryString(params.map(({ name, value }) => ({
+        name: name.replace(/[&#=]/g, encodeURIComponent),
+        value: value === undefined ? undefined : String(value).replace(/[&#]/g, encodeURIComponent)
+      })));
+  const separator = !base.includes('?') ? '?' : (/[?&]$/.test(base) ? '' : '&');
+  return base + separator + query + fragment;
+}
+
 /**
  * Strip the origin (scheme + authority) from a URL, returning the path, query, and fragment.
  * Returns '/' if the URL has no path component.
@@ -337,6 +408,8 @@ export {
   getExplicitScheme,
   hasExplicitScheme,
   encodeUrl,
+  splitRequestQuery,
+  serializeRequestUrl,
   parseQueryParams,
   buildQueryString,
   stripOrigin,

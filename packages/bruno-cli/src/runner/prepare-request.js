@@ -42,6 +42,7 @@ const prepareRequest = async (item = {}, collection = {}) => {
     pathname: item.pathname,
     tags: getEffectiveTags(getOwnTags(item), getInheritedTagsFromTreePath(requestTreePath)),
     pathParams: request.params?.filter((param) => param.type === 'path'),
+    queryParams: request.params?.filter((param) => param.type === 'query' && param.enabled),
     settings: item.settings,
     responseType: 'arraybuffer',
     mode: request.body?.mode

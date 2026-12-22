@@ -1,6 +1,6 @@
 const { interpolate } = require('@usebruno/common');
 const { each, forOwn, cloneDeep } = require('lodash');
-const { isFormData, getMediaType } = require('@usebruno/common').utils;
+const { isFormData, getMediaType, splitRequestQuery, serializeRequestUrl } = require('@usebruno/common').utils;
 const { getUnresolvedVariableCollector } = require('@usebruno/js');
 const { isBinaryRequestBody } = require('../../utils/common');
 
@@ -38,7 +38,7 @@ const getRawQueryString = (url) => {
   return queryIndex !== -1 ? url.slice(queryIndex) : '';
 };
 
-const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, processEnvVars = {}, promptVariables = {}) => {
+const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, processEnvVars = {}, promptVariables = {}, { forSend = false } = {}) => {
   const globalEnvironmentVariables = request?.globalEnvironmentVariables || {};
   const oauth2CredentialVariables = request?.oauth2CredentialVariables || {};
   const collectionVariables = request?.collectionVariables || {};
@@ -87,7 +87,11 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
     });
   };
 
-  request.url = _interpolate(request.url);
+  const encodeUrl = Boolean(request.settings?.encodeUrl);
+  const structuredQuery = forSend && request.queryParams?.length
+    ? splitRequestQuery(request.url, request.queryParams, encodeUrl)
+    : null;
+  request.url = _interpolate(structuredQuery?.url ?? request.url);
   const isGrpcRequest = request.mode === 'grpc';
 
   forOwn(request.headers, (value, key) => {
@@ -238,6 +242,14 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
 
     const trailingSlash = url.pathname.endsWith('/') ? '/' : '';
     request.url = url.origin + urlPathnameInterpolatedWithPathParams + trailingSlash + urlSearchRaw;
+  }
+
+  if (forSend) {
+    const params = structuredQuery?.params.map(({ name, value }) => ({
+      name: _interpolate(name),
+      value: _interpolate(value)
+    })) ?? [];
+    request.url = serializeRequestUrl(request.url, params, _interpolate(structuredQuery?.fragment) ?? '', encodeUrl);
   }
 
   if (request.proxy) {

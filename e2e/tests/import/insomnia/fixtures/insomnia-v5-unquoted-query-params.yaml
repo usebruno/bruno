@@ -25,6 +25,9 @@ collection:
       - name: enabled
         value: true
         disabled: false
+      - name: meal
+        value: fish&chips
+        disabled: false
     settings:
       renderRequestBody: true
       encodeUrl: true

@@ -3,6 +3,8 @@ export {
   getExplicitScheme,
   hasExplicitScheme,
   encodeUrl,
+  splitRequestQuery,
+  serializeRequestUrl,
   parseQueryParams,
   buildQueryString,
   stripOrigin,

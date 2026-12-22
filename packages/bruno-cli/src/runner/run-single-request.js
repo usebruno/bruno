@@ -23,7 +23,7 @@ const { addDigestInterceptor, addEdgeGridInterceptor, getHttpHttpsAgents, makeAx
 const { getCACertificates, transformProxyConfig, applySentHeadersToRequest, measureResponseTime, resolveHttpVersion, resolveRequestHttpVersion, getCollectionHttpVersion, getHttp2RequestDetails } = require('@usebruno/requests');
 const { getOAuth2Token, getFormattedOauth2Credentials } = require('../utils/oauth2');
 const tokenStore = require('../store/tokenStore');
-const { encodeUrl, buildFormUrlEncodedPayload, extractPromptVariables, isFormData, getMediaType, extractBoundaryFromContentType, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
+const { buildFormUrlEncodedPayload, extractPromptVariables, isFormData, getMediaType, extractBoundaryFromContentType, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
 
 const onConsoleLog = (type, args) => {
   console[type](...args);
@@ -378,7 +378,7 @@ const runSingleRequest = async function (
     }
 
     // interpolate variables inside request
-    interpolateVars(request, envVariables, runtimeVariables, processEnvVars);
+    interpolateVars(request, envVariables, runtimeVariables, processEnvVars, { forSend: true });
 
     // if this is a graphql request, parse the variables, only after interpolation
     // https://github.com/usebruno/bruno/issues/884
@@ -388,14 +388,6 @@ const runSingleRequest = async function (
       } catch (err) {
         throw new Error(`Failed to parse GraphQL variables: ${err.message}`);
       }
-    }
-
-    if (!hasExplicitScheme(request.url)) {
-      request.url = `http://${request.url}`;
-    }
-
-    if (request.settings?.encodeUrl) {
-      request.url = encodeUrl(request.url);
     }
 
     const insecure = get(options, 'insecure', false);
