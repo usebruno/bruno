@@ -119,6 +119,140 @@ describe('writeFile', () => {
     await writeFile(longTarget, 'long path request');
     expect(await fs.readFile(longTarget, 'utf8')).toBe('long path request');
   });
+
+  it('falls back to preserving gid when fchownSync throws EPERM for a different uid', async () => {
+    if (process.platform === 'win32') return;
+    await fs.writeFile(target, 'old');
+
+    const originalStatSync = fs.statSync.bind(fs);
+    jest.spyOn(fs, 'statSync').mockImplementation((p, opts) => {
+      const stat = originalStatSync(p, opts);
+      if (p === target && stat) {
+        return {
+          ...stat,
+          isFile: () => true,
+          uid: 1001,
+          gid: 2002
+        };
+      }
+      return stat;
+    });
+
+    const originalFstatSync = fs.fstatSync.bind(fs);
+    jest.spyOn(fs, 'fstatSync').mockImplementation((fd) => {
+      const stat = originalFstatSync(fd);
+      return { ...stat, uid: 1000, gid: 2000 };
+    });
+
+    const fchownCalls = [];
+    jest.spyOn(fs, 'fchownSync').mockImplementation((_fd, uid, gid) => {
+      fchownCalls.push([uid, gid]);
+      if (uid === 1001) {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      }
+    });
+
+    await writeFile(target, 'updated');
+    expect(await fs.readFile(target, 'utf8')).toBe('updated');
+    expect(fchownCalls).toEqual([
+      [1001, 2002],
+      [1000, 2002]
+    ]);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+
+  it('succeeds when fchownSync always throws EPERM or ENOSYS and leaves no temporary files', async () => {
+    if (process.platform === 'win32') return;
+    await fs.writeFile(target, 'old');
+
+    const originalStatSync = fs.statSync.bind(fs);
+    jest.spyOn(fs, 'statSync').mockImplementation((p, opts) => {
+      const stat = originalStatSync(p, opts);
+      if (p === target && stat) {
+        return {
+          ...stat,
+          isFile: () => true,
+          uid: 1001,
+          gid: 2002
+        };
+      }
+      return stat;
+    });
+
+    const originalFstatSync = fs.fstatSync.bind(fs);
+    jest.spyOn(fs, 'fstatSync').mockImplementation((fd) => {
+      const stat = originalFstatSync(fd);
+      return { ...stat, uid: 1000, gid: 2000 };
+    });
+
+    for (const code of ['EPERM', 'ENOSYS']) {
+      jest.spyOn(fs, 'fchownSync').mockImplementation(() => {
+        throw Object.assign(new Error(`fchown ${code}`), { code });
+      });
+
+      await writeFile(target, `updated-${code}`);
+      expect(await fs.readFile(target, 'utf8')).toBe(`updated-${code}`);
+      expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+    }
+  });
+
+  it('rethrows unexpected fchownSync errors, preserves previous content, and cleans up temporary files', async () => {
+    if (process.platform === 'win32') return;
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+
+    const originalStatSync = fs.statSync.bind(fs);
+    jest.spyOn(fs, 'statSync').mockImplementation((p, opts) => {
+      const stat = originalStatSync(p, opts);
+      if (p === target && stat) {
+        return {
+          ...stat,
+          isFile: () => true,
+          uid: 1001,
+          gid: 2002
+        };
+      }
+      return stat;
+    });
+
+    const originalFstatSync = fs.fstatSync.bind(fs);
+    jest.spyOn(fs, 'fstatSync').mockImplementation((fd) => {
+      const stat = originalFstatSync(fd);
+      return { ...stat, uid: 1000, gid: 2000 };
+    });
+
+    jest.spyOn(fs, 'fchownSync').mockImplementation(() => {
+      throw Object.assign(new Error('i/o error'), { code: 'EIO' });
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'EIO' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+
+  it('ignores ENOSYS and ENOTSUP from fchmodSync while rethrowing EIO', async () => {
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+
+    for (const code of ['ENOSYS', 'ENOTSUP']) {
+      jest.spyOn(fs, 'fchmodSync').mockImplementationOnce(() => {
+        throw Object.assign(new Error(`fchmod ${code}`), { code });
+      });
+
+      await writeFile(target, `updated-${code}`);
+      expect(await fs.readFile(target, 'utf8')).toBe(`updated-${code}`);
+      expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+    }
+
+    await fs.writeFile(target, previous);
+    jest.spyOn(fs, 'fchmodSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('fchmod EIO'), { code: 'EIO' });
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'EIO' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
 });
 
 describe('sanitizeName', () => {

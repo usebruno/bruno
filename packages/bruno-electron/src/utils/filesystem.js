@@ -567,6 +567,8 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
+const IGNORABLE_METADATA_ERROR_CODES = new Set(['EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP']);
+
 async function safeWriteFile(filePath, data, options) {
   const safePath = getSafePathToWrite(filePath);
   let fd;
@@ -600,11 +602,32 @@ async function safeWriteFile(filePath, data, options) {
     if (existingStat && process.platform !== 'win32') {
       const tempStat = fs.fstatSync(fd);
       if (tempStat.uid !== existingStat.uid || tempStat.gid !== existingStat.gid) {
-        fs.fchownSync(fd, existingStat.uid, existingStat.gid);
+        try {
+          fs.fchownSync(fd, existingStat.uid, existingStat.gid);
+        } catch (err) {
+          if (!IGNORABLE_METADATA_ERROR_CODES.has(err?.code)) {
+            throw err;
+          }
+          if (err.code === 'EPERM' && tempStat.uid !== existingStat.uid && tempStat.gid !== existingStat.gid) {
+            try {
+              fs.fchownSync(fd, tempStat.uid, existingStat.gid);
+            } catch (gidErr) {
+              if (!IGNORABLE_METADATA_ERROR_CODES.has(gidErr?.code)) {
+                throw gidErr;
+              }
+            }
+          }
+        }
       }
     }
     const mode = existingStat ? existingStat.mode & 0o777 : 0o666 & ~process.umask();
-    fs.fchmodSync(fd, mode);
+    try {
+      fs.fchmodSync(fd, mode);
+    } catch (err) {
+      if (!IGNORABLE_METADATA_ERROR_CODES.has(err?.code)) {
+        throw err;
+      }
+    }
     fs.fsyncSync(fd);
 
     const openedFd = fd;
