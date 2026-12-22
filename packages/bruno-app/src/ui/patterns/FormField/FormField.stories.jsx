@@ -9,6 +9,9 @@ import MenuDropdown from '../../MenuDropdown';
 export default {
   title: 'Patterns/FormField',
   component: FormField,
+  parameters: {
+    docs: { description: { component: 'Lays out a label, description, control and error for one form field. Use it when a screen brings its own control.' } }
+  },
   tags: ['autodocs'],
   argTypes: {
     layout: {
