@@ -630,7 +630,10 @@ describe('generateSnippet – Shell file body', () => {
         auth: { mode: 'none' },
         body: {
           mode: 'file',
-          file: [{ filePath: 'files/order data.png', selected: true, contentType: 'image/png' }]
+          file: [
+            { filePath: 'files/unselected.txt', selected: false, contentType: 'text/plain' },
+            { filePath: 'files/order data.png', selected: true, contentType: 'image/png' }
+          ]
         }
       }
     };
@@ -639,6 +642,7 @@ describe('generateSnippet – Shell file body', () => {
 
     expect(result).toMatch(expectedData);
     expect(result).toMatch(expectedHeader);
+    expect(result).not.toContain('files/unselected.txt');
   });
 
   it.each(['curl', 'httpie', 'wget'])('omits the file body when no file is selected using %s', async (client) => {
@@ -664,6 +668,36 @@ describe('generateSnippet – Shell file body', () => {
     expect(result).toContain(url);
     expect(result).not.toContain(filePath);
     expect(result).not.toMatch(/--(?:data(?:-binary|-raw)?|body-(?:data|file))\b|\s<\s/);
+  });
+
+  describe.each(['curl', 'httpie', 'wget'])('file selection edge cases using %s', (client) => {
+    it.each([
+      ['multiple unselected files', [
+        { filePath: 'files/first.json', selected: false },
+        { filePath: 'files/second.json', selected: false }
+      ]],
+      ['an empty file list', []],
+      ['a missing file list', undefined]
+    ])('omits the body for %s', async (_description, files) => {
+      const url = 'https://example.com/orders';
+      const item = {
+        uid: 'r1',
+        request: {
+          method: 'put',
+          url,
+          headers: [{ name: 'X-Request-ID', value: '123', enabled: true }],
+          auth: { mode: 'none' },
+          body: { mode: 'file', file: files }
+        }
+      };
+
+      const result = await generateSnippet({ language: { target: 'shell', client }, item, collection, shouldInterpolate: false });
+
+      expect(result).toMatch(/(?:--request|--method|http) PUT\b/);
+      expect(result).toContain(url);
+      expect(result).toMatch(/X-Request-ID:\s*123/i);
+      expect(result).not.toMatch(/files\/|--(?:data(?:-binary|-raw)?|body-(?:data|file))\b|\s<\s/);
+    });
   });
 
   it.each(['curl', 'httpie', 'wget'])('generates a valid PUT method for an imported file request using %s', async (client) => {
