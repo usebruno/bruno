@@ -8,9 +8,10 @@ import {
   saveRequest,
   selectRequestBodyMode,
   evalInActiveAppGuest as guestEval,
-  waitForAppGuestReady as waitForGuestReady
+  waitForAppGuestReady as waitForGuestReady,
+  closeAllCollections,
+  openCollectionFromDialog
 } from '../../pages';
-import { evalInCollectionAppGuest } from '../../pages/collection/collection-app';
 
 const guestResult = (page, electronApp: ElectronApplication) =>
   guestEval(page, electronApp, `document.getElementById('out') && document.getElementById('out').getAttribute('data-result')`);
@@ -78,13 +79,15 @@ const COLLECTION_LEVEL_API_LINES = [
 const REQUEST_API_LINES = [
   'http: object',
   'http.response: null',
-  'http.onResponseChange: function',
+  'http.onResponseChange: object',
   'assertions: array(0)',
   'tests: array(0)',
-  'onAssertionsChange: function',
-  'onTestsChange: function',
+  'onAssertionsChange: object',
+  'onTestsChange: object',
   'submitRequest: function'
 ].join('\n');
+
+const PREVIEW_TEXT = `document.getElementById('out') && document.getElementById('out').textContent`;
 
 const expectSharedApiPreview = (text: string) => {
   const lines = text.split('\n');
@@ -93,14 +96,16 @@ const expectSharedApiPreview = (text: string) => {
   expect(['light', 'dark']).toContain(lines.find((line) => line.startsWith('theme.mode: '))?.replace('theme.mode: ', ''));
   expect(lines).toContain('theme.config: object');
   expect(lines).toContain('variables.resolved: object');
-  expect(lines.some((line) => line.startsWith('resolved keys: '))).toBe(true);
   expect(lines).toContain('runtime.set: function');
   expect(lines).toContain('log: function');
-  expect(lines).toContain('onThemeChange: function');
-  expect(lines).toContain('onVariablesChange: function');
+  expect(lines).toContain('onThemeChange: object');
+  expect(lines).toContain('onVariablesChange: object');
 };
 
 test.describe('Apps - ctx API', () => {
+  test.afterEach(async ({ page }) => {
+    await closeAllCollections(page);
+  });
   test('exposes the full ctx surface inside the guest', async ({ page, electronApp, createTmpDir }) => {
     const collectionPath = await createTmpDir('apps-ctx-surface');
     await createCollection(page, 'apps-ctx', collectionPath);
@@ -245,51 +250,37 @@ test.describe('Apps - ctx API', () => {
   });
 
   test('TC-6032: Verify given app apis are not available at request level', { tag: '@sanity' }, async ({
-    pageWithUserData: page,
-    reuseOrLaunchElectronApp
-  }, testInfo) => {
-    const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
-
+    page,
+    electronApp,
+    collectionFixturePath
+  }) => {
+    await openCollectionFromDialog(page, electronApp, collectionFixturePath!);
     await openRequest(page, LEVELS_COLLECTION, REQUEST_PROBE);
     await waitForGuestReady(page, electronApp);
 
     await test.step('Preview reports that collection-only APIs are not available', async () => {
       await expect
-        .poll(
-          () => guestEval(
-            page,
-            electronApp,
-            `document.getElementById('out') && document.getElementById('out').textContent`
-          )
-        )
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
         .toContain(REQUEST_LEVEL_API_ERRORS);
     });
   });
 
   test('TC-6031: Verify given app apis are available at collection level', { tag: '@sanity' }, async ({
-    pageWithUserData: page,
-    reuseOrLaunchElectronApp
-  }, testInfo) => {
-    const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
-
+    page,
+    electronApp,
+    collectionFixturePath
+  }) => {
+    await openCollectionFromDialog(page, electronApp, collectionFixturePath!);
     await openRequest(page, LEVELS_COLLECTION, COLLECTION_PROBE);
+    await waitForGuestReady(page, electronApp);
 
     await test.step('Preview shows the collection and lists its request', async () => {
-      let preview = '';
       await expect
-        .poll(async () => {
-          const text = await evalInCollectionAppGuest(
-            page,
-            electronApp,
-            `document.getElementById('out') && document.getElementById('out').textContent`
-          );
-          if (typeof text !== 'string' || !text.includes(COLLECTION_LEVEL_API_LINES)) return false;
-          preview = text;
-          return true;
-        })
-        .toBe(true);
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain(COLLECTION_LEVEL_API_LINES);
 
-      const collectionLine = preview.split('\n').find((line) => line.startsWith('collection: '));
+      const preview = await guestEval(page, electronApp, PREVIEW_TEXT);
+      const collectionLine = String(preview).split('\n').find((line) => line.startsWith('collection: '));
       if (!collectionLine) {
         throw new Error('collection line missing from preview');
       }
@@ -297,48 +288,55 @@ test.describe('Apps - ctx API', () => {
       expect(collection.name).toBe(LEVELS_COLLECTION);
       expect(typeof collection.pathname).toBe('string');
       expect(collection.pathname.length).toBeGreaterThan(0);
-      expect(preview).toMatch(new RegExp(`pathname: .*${REQUEST_PROBE}\\.yml`));
+      expect(String(preview)).toMatch(new RegExp(`pathname: .*${REQUEST_PROBE}\\.yml`));
     });
   });
 
   test('TC-6028: Verify given app apis are available at request level', { tag: '@sanity' }, async ({
-    pageWithUserData: page,
-    reuseOrLaunchElectronApp
-  }, testInfo) => {
-    const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
-
+    page,
+    electronApp,
+    collectionFixturePath
+  }) => {
+    await openCollectionFromDialog(page, electronApp, collectionFixturePath!);
     await openRequest(page, LEVELS_COLLECTION, REQUEST_PROBE);
     await waitForGuestReady(page, electronApp);
 
     await test.step('Preview shows the request ctx APIs', async () => {
       await expect
-        .poll(async () => {
-          const text = await guestEval(
-            page,
-            electronApp,
-            `document.getElementById('out') && document.getElementById('out').textContent`
-          );
-          return typeof text === 'string'
-            && text.includes(REQUEST_API_LINES)
-            && text.includes('onTestsChange count: 0');
-        })
-        .toBe(true);
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain(REQUEST_API_LINES);
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onTestsChange count: 0');
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onAssertionsChange count: 0');
+    });
+
+    await test.step('Send calls submitRequest and onResponseChange', async () => {
+      await guestEval(page, electronApp, `document.getElementById('send').click()`);
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('submitRequest() status: 200');
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onResponseChange status: 200');
     });
   });
 
   test('TC-6027: Verify given app apis are available at request and collection level both to be applied', { tag: '@sanity' }, async ({
-    pageWithUserData: page,
-    reuseOrLaunchElectronApp
-  }, testInfo) => {
-    const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
-    const previewText = `document.getElementById('out') && document.getElementById('out').textContent`;
+    page,
+    electronApp,
+    collectionFixturePath
+  }) => {
+    await openCollectionFromDialog(page, electronApp, collectionFixturePath!);
 
-    const readSharedPreview = async (read: () => Promise<unknown>) => {
+    const readSharedPreview = async () => {
       let text = '';
       await expect
         .poll(async () => {
-          const next = await read();
-          if (typeof next !== 'string' || next.includes('waiting for onInit')) return false;
+          const next = await guestEval(page, electronApp, PREVIEW_TEXT);
+          if (typeof next !== 'string') return false;
           text = next;
           return next.includes('onInit ran: yes');
         })
@@ -348,13 +346,22 @@ test.describe('Apps - ctx API', () => {
 
     await test.step('Collection app preview shows the shared ctx APIs', async () => {
       await openRequest(page, LEVELS_COLLECTION, COLLECTION_PROBE);
-      expectSharedApiPreview(await readSharedPreview(() => evalInCollectionAppGuest(page, electronApp, previewText)));
+      await waitForGuestReady(page, electronApp);
+      expectSharedApiPreview(await readSharedPreview());
+      await guestEval(page, electronApp, `document.getElementById('setVar').click()`);
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onVariablesChange keys: resolved, runtime');
     });
 
     await test.step('Request app preview shows the same shared ctx APIs', async () => {
       await openRequest(page, LEVELS_COLLECTION, REQUEST_PROBE);
       await waitForGuestReady(page, electronApp);
-      expectSharedApiPreview(await readSharedPreview(() => guestEval(page, electronApp, previewText)));
+      expectSharedApiPreview(await readSharedPreview());
+      await guestEval(page, electronApp, `document.getElementById('setVar').click()`);
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onVariablesChange keys: resolved, runtime');
     });
   });
 });

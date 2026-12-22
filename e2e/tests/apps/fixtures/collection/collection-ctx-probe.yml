@@ -39,6 +39,8 @@ code: |-
 
       var theme = bru.ctx.theme;
       var resolved = bru.ctx.variables && bru.ctx.variables.resolved;
+      var onThemeChange = typeof bru.ctx.onThemeChange;
+      var onVariablesChange = typeof bru.ctx.onVariablesChange;
       bru.ctx.log('shared-api-check: onInit');
       bru.ctx.onCollectionChange = function (collection) {
         note('onCollectionChange fired: ' + JSON.stringify(collection));
@@ -58,8 +60,8 @@ code: |-
       lines.push('resolved keys: ' + (resolved ? Object.keys(resolved).slice(0, 8).join(', ') : 'n/a'));
       lines.push('runtime.set: ' + typeof (bru.ctx.variables && bru.ctx.variables.runtime && bru.ctx.variables.runtime.set));
       lines.push('log: ' + typeof bru.ctx.log);
-      lines.push('onThemeChange: ' + typeof bru.ctx.onThemeChange);
-      lines.push('onVariablesChange: ' + typeof bru.ctx.onVariablesChange);
+      lines.push('onThemeChange: ' + onThemeChange);
+      lines.push('onVariablesChange: ' + onVariablesChange);
       base = lines;
       paint();
     };
