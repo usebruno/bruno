@@ -269,7 +269,7 @@ const PostmanPackageReport = ({ report, collectionPath, onClose }) => {
         )}
 
         {unsupported.length > 0 && !installDone && !installing && (
-          <div className="pkg-section pkg-section-danger">
+          <div className="pkg-section pkg-section-danger" data-testid="postman-package-report-unsupported">
             <div className="pkg-section-head">
               <IconBan size={14} strokeWidth={1.75} />
               <span className="pkg-section-title">Not supported in Bruno</span>
