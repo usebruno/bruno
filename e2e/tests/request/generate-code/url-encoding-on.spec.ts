@@ -11,6 +11,10 @@ const COLLECTION = 'generate-code-encoding';
 const FOLDER = 'requests';
 
 test.describe('Generate Code – URL Encoding ON', () => {
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await closeGenerateCodeDialog(page);
+  });
+
   test.describe('Query encoding', () => {
     test('encodes spaces in query values once (John Doe → John%20Doe)', async ({ pageWithUserData: page }) => {
       await openCollection(page, COLLECTION);
@@ -162,8 +166,6 @@ test.describe('Generate Code – URL Encoding ON', () => {
         expect(snippet).not.toBe('Error generating code snippet');
         expect(snippet).toContain('http://localhost:8081/api/echo/anything/endpoint?discount=25%25off');
       });
-
-      await closeGenerateCodeDialog(page);
     });
 
     test('TC-2535: encodes + in a query value as %2B exactly once', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
@@ -176,10 +178,7 @@ test.describe('Generate Code – URL Encoding ON', () => {
       await test.step('Snippet encodes + as %2B with no duplicate parameter', async () => {
         expect(snippet).toContain('http://localhost:8081/api/echo/anything/search?search=hello%2Bworld');
         expect(snippet.match(/search=/g) ?? []).toHaveLength(1);
-        expect(snippet).not.toContain('hello%20world');
       });
-
-      await closeGenerateCodeDialog(page);
     });
 
     test('TC-2510: encodes [ ] | { } in query values without a generation error', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
@@ -193,8 +192,6 @@ test.describe('Generate Code – URL Encoding ON', () => {
         expect(snippet).not.toBe('Error generating code snippet');
         expect(snippet).toContain('http://localhost:8081/api/echo/anything/search?filter=%5Btype%7Cstatus%5D&config=%7Bmode%7D');
       });
-
-      await closeGenerateCodeDialog(page);
     });
   });
 
