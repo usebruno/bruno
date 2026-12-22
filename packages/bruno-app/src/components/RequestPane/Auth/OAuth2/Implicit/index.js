@@ -192,8 +192,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
           <MenuDropdown
             disabled={readOnly}
             items={[
-              { id: 'access_token', label: 'Access Token', onClick: () => handleChange('tokenSource', 'access_token') },
-              { id: 'id_token', label: 'ID Token', onClick: () => handleChange('tokenSource', 'id_token') }
+              { id: 'access_token', label: 'Access Token', onClick: () => handleChange('tokenSource', 'access_token') }
             ]}
             selectedItemId={tokenSource}
             placement="bottom-end"

@@ -2237,7 +2237,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           globalEnvironmentVariables
         });
 
-        const { credentials, url, credentialsId, debugInfo } = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig });
+        const { credentials, url, credentialsId, debugInfo, error } = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig });
+        if (error) throw new Error(error);
         return { credentials, url, collectionUid, credentialsId, debugInfo };
       }
     } catch (error) {
