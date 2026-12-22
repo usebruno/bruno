@@ -1,5 +1,5 @@
 import { expect, test } from '../../../playwright';
-import { buildCommonLocators, closeAllCollections, revealFolderRow } from '../../../pages';
+import { buildCommonLocators, revealFolderRow } from '../../../pages';
 import { fillAndCreateNewRequest, modifier, pressShortcut } from '../helpers';
 
 const COLLECTION_NAME = 'nested-folders';
@@ -10,14 +10,8 @@ const FOLDER_LEVELS = [
   { folderPath: ['level-1', 'level-2', 'level-3'], requestName: 'from-level-3' }
 ];
 
-test.describe('Shortcut Keys - New Request in nested folders', () => {
-  test.describe.configure({ mode: 'default' });
-
-  test.afterAll(async ({ pageWithUserData: page }) => {
-    await closeAllCollections(page);
-  });
-
-  test('TC-3112: Cmd/Ctrl+N on the collection creates the request at the collection root', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+test.describe('TC-3112: Cmd/Ctrl+N creates a request under the focused collection or folder node', { tag: '@sanity' }, () => {
+  test('creates request at collection root', async ({ pageWithUserData: page }) => {
     const { sidebar } = buildCommonLocators(page);
     const requestName = 'from-collection-root';
 
@@ -38,7 +32,7 @@ test.describe('Shortcut Keys - New Request in nested folders', () => {
   for (const { folderPath, requestName } of FOLDER_LEVELS) {
     const folderName = folderPath[folderPath.length - 1];
 
-    test(`TC-3112: Cmd/Ctrl+N on folder "${folderName}" creates the request in that folder`, { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+    test(`creates request in folder "${folderName}"`, async ({ pageWithUserData: page }) => {
       const { sidebar } = buildCommonLocators(page);
 
       const folderRow = await revealFolderRow(page, COLLECTION_NAME, folderPath);
