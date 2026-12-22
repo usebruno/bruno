@@ -6,8 +6,8 @@ import { loadMigrations } from './lib/sources';
 
 const OUTPUT_FILE = path.join(process.cwd(), 'SCHEMA.md');
 
-type TableRow = { name: string; wr: number };
-type ColumnRow = { name: string; type: string; notnull: number; dflt_value: string | null; pk: number };
+type TableRow = { name: string; wr: number; sql: string };
+type ColumnRow = { name: string; type: string; notnull: number; dflt_value: string | null; pk: number; hidden: number };
 type ForeignKeyRow = { table: string; from: string; to: string | null };
 type IndexRow = { name: string; unique: number; origin: string };
 type IndexColumnRow = { name: string };
@@ -16,6 +16,7 @@ type Table = {
   name: string;
   withoutRowid: boolean;
   columns: ColumnRow[];
+  computed: Map<string, string>;
   foreignKeys: ForeignKeyRow[];
   indexes: { name: string; unique: boolean; columns: string[] }[];
 };
@@ -26,16 +27,20 @@ const cell = (value: string): string => value.replace(/\|/g, '\\|');
 
 const mermaidType = (type: string): string => type.match(/^[A-Za-z_][A-Za-z0-9_]*/)?.[0] ?? 'ANY';
 
+// A column marked computed carries a trailing "-- computed: <how>" comment in its CREATE TABLE line.
+const computedNotes = (sql: string): Map<string, string> =>
+  new Map([...sql.matchAll(/^\s*"?(\w+)"?\s.*--\s*computed:\s*(.+?)\s*$/gm)].map(([, column, how]) => [column, how]));
+
 const isNotNull = (table: Table, column: ColumnRow): boolean =>
   column.notnull === 1 || (table.withoutRowid && column.pk > 0);
 
 const readTables = (db: DatabaseSync): Table[] => {
   const tables = db
-    .prepare(`SELECT name, wr FROM pragma_table_list WHERE schema = 'main' AND type = 'table'
-      AND name NOT LIKE 'sqlite_%' AND name <> '_migrations' ORDER BY name`)
+    .prepare(`SELECT t.name, t.wr, m.sql FROM pragma_table_list t JOIN sqlite_master m ON m.name = t.name AND m.type = 'table'
+      WHERE t.schema = 'main' AND t.type = 'table' AND t.name NOT LIKE 'sqlite_%' AND t.name <> '_migrations' ORDER BY t.name`)
     .all() as TableRow[];
 
-  return tables.map(({ name, wr }) => {
+  return tables.map(({ name, wr, sql }) => {
     const indexes = (db.prepare(`PRAGMA index_list(${quote(name)})`).all() as IndexRow[])
       .filter((index) => index.origin === 'c')
       .map((index) => ({
@@ -48,7 +53,9 @@ const readTables = (db: DatabaseSync): Table[] => {
     return {
       name,
       withoutRowid: wr === 1,
-      columns: db.prepare(`PRAGMA table_info(${quote(name)})`).all() as ColumnRow[],
+      // table_xinfo also lists generated columns (hidden 2 or 3); 1 marks a virtual table's hidden column.
+      columns: (db.prepare(`PRAGMA table_xinfo(${quote(name)})`).all() as ColumnRow[]).filter((column) => column.hidden !== 1),
+      computed: computedNotes(sql),
       foreignKeys: db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).all() as ForeignKeyRow[],
       indexes
     };
@@ -79,13 +86,13 @@ const renderDiagram = (tables: Table[]): string[] => {
 const renderTable = (table: Table): string[] => {
   const lines = [`## \`${table.name}\``, ''];
   if (table.withoutRowid) lines.push('`WITHOUT ROWID`', '');
-  lines.push('| Column | Type | Not null | Default | Key |', '|---|---|---|---|---|');
+  lines.push('| Column | Type | Not null | Default | Key | Source |', '|---|---|---|---|---|---|');
   for (const column of table.columns) {
-    const key = column.pk > 0 ? `PK${table.columns.filter((c) => c.pk > 0).length > 1 ? ` (${column.pk})` : ''}` : '';
+    const key = column.pk > 0 ? `PK${table.columns.filter((c) => c.pk > 0).length > 1 ? ` (${column.pk})` : ''}` : column.hidden > 1 ? 'generated' : '';
     lines.push(
       `| \`${column.name}\` | ${cell(column.type) || '—'} | ${isNotNull(table, column) ? 'yes' : ''} | ${
         column.dflt_value === null ? '' : `\`${cell(column.dflt_value)}\``
-      } | ${key} |`
+      } | ${key} | ${table.computed.has(column.name) ? `computed: ${cell(table.computed.get(column.name)!)}` : ''} |`
     );
   }
   if (table.foreignKeys.length > 0) {

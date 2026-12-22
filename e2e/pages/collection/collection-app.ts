@@ -1,4 +1,5 @@
 import { Page } from '../../playwright';
+import { buildRequestTabsLocators } from '../app-shell/tabs';
 
 /**
  * Collection app editor. The "Migrate to YML" pill, modal and drafts step live in migrate-to-yml.ts.
@@ -24,7 +25,8 @@ export const addCollectionAppCodeFromEmptyState = async (page: Page) => {
 };
 
 /**
- * Sets the active app's code without saving.
+ * Sets the active app's code without saving, and waits for the tab to show the unsaved edit.
+ * The code must differ from what the app already holds.
  */
 export const setCollectionAppCode = async (page: Page, code: string) => {
   const collectionApp = buildCollectionAppLocators(page);
@@ -35,4 +37,7 @@ export const setCollectionAppCode = async (page: Page, code: string) => {
     const cm = (el as any).CodeMirror;
     if (cm) cm.setValue(val);
   }, code);
+  // The edit reaches the tab on its next render, and the save shortcut acts on what the tab
+  // last rendered. Pressing it before that render saves nothing.
+  await buildRequestTabsLocators(page).activeTabDirty().waitFor({ state: 'visible' });
 };

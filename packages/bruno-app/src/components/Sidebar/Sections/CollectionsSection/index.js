@@ -27,8 +27,8 @@ import filter from 'lodash/filter';
 
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
-import IconFolderDown from 'components/Icons/IconFolderDown';
-import ToolHint from 'components/ToolHint';
+import IconFolderOpen from 'components/Icons/IconFolderOpen';
+import Tooltip from 'ui/Tooltip';
 import RemoveCollections from 'components/Sidebar/Collections/Collection/RemoveCollections/index';
 import CreateCollection from 'components/Sidebar/CreateCollection';
 import WelcomeModal from 'components/WelcomeModal';
@@ -62,9 +62,9 @@ const CollectionsSection = () => {
   const [createCollectionModalOpen, setCreateCollectionModalOpen] = useState(false);
   const [advancedCreateName, setAdvancedCreateName] = useState('');
 
-  // Import collection shortcut
+  // Open or import collection shortcut
   useKeybinding('importCollection', () => {
-    dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
+    dispatch(openCollectionModalOnLastPage());
     return false;
   });
   useKeybinding('openCollection', () => {
@@ -246,7 +246,7 @@ const CollectionsSection = () => {
 
   const sectionActions = (
     <>
-      <ToolHint text="Search requests" toolhintId="CollectionsHeaderSearchToolhintId" place="bottom" positionStrategy="fixed" className="flex">
+      <Tooltip content="Search requests" place="bottom" className="flex">
         <ActionIcon
           onClick={handleToggleSearch}
           aria-label="Search requests"
@@ -254,9 +254,9 @@ const CollectionsSection = () => {
         >
           <IconSearch size={14} stroke={1.5} aria-hidden="true" />
         </ActionIcon>
-      </ToolHint>
+      </Tooltip>
 
-      <ToolHint text="New collection" toolhintId="CollectionsHeaderNewToolhintId" place="bottom" positionStrategy="fixed" className="flex">
+      <Tooltip content="New collection" place="bottom" className="flex">
         <ActionIcon
           onClick={() => dispatch(setIsCreatingCollection(true))}
           aria-label="New collection"
@@ -264,13 +264,11 @@ const CollectionsSection = () => {
         >
           <IconPlus size={14} stroke={1.5} aria-hidden="true" />
         </ActionIcon>
-      </ToolHint>
+      </Tooltip>
 
-      <ToolHint
-        text={importShortcut ? `Open or Import collection (${importShortcut})` : 'Open or Import collection'}
-        toolhintId="CollectionsHeaderOpenToolhintId"
+      <Tooltip
+        content={importShortcut ? `Open or Import collection (${importShortcut})` : 'Open or Import collection'}
         place="bottom"
-        positionStrategy="fixed"
         className="flex"
       >
         <ActionIcon
@@ -278,15 +276,13 @@ const CollectionsSection = () => {
           aria-label="Open or Import collection"
           data-testid="collections-header-open"
         >
-          <IconFolderDown size={14} strokeWidth={1.5} aria-hidden="true" />
+          <IconFolderOpen size={14} strokeWidth={1.5} aria-hidden="true" />
         </ActionIcon>
-      </ToolHint>
+      </Tooltip>
 
-      <ToolHint
-        text="More actions"
-        toolhintId="CollectionsHeaderMoreToolhintId"
+      <Tooltip
+        content="More actions"
         place="bottom"
-        positionStrategy="fixed"
         className="flex"
         hidden={actionsMenuOpen}
       >
@@ -301,7 +297,7 @@ const CollectionsSection = () => {
             <IconDotsVertical size={14} stroke={1.5} aria-hidden="true" />
           </ActionIcon>
         </MenuDropdown>
-      </ToolHint>
+      </Tooltip>
 
       {collectionsToClose.length > 0 && (
         <RemoveCollections collectionUids={collectionsToClose} onClose={clearCollectionsToClose} />
