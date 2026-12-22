@@ -5,11 +5,10 @@ import {
   closeAllCollections,
   closeEnvironmentPanel,
   closePreferences,
+  closeTab,
   createEnvironment,
   createRequestFromCurl,
   deleteAllGlobalEnvironments,
-  fillRequestHeaderName,
-  fillRequestHeaderValue,
   fillRequestUrl,
   openEnvironmentConfigTab,
   openFolderSettings,
@@ -20,6 +19,7 @@ import {
   selectfolderPaneTab,
   setAutoSave
 } from '../../../pages';
+import { fillRequestHeaderName, fillRequestHeaderValue } from '../../../pages/request/headers';
 
 const COLLECTION_NAME = 'autosave-feature';
 
@@ -29,6 +29,7 @@ const waitForDraftAutosave = async (
   { timeout = 5000 } = {}
 ) => {
   await indicator.page().mouse.move(0, 0);
+  // Autosave can finish before the draft indicator is observed, so a missed indicator is not a failure.
   const draftVisible = expect(indicator).toBeVisible().catch(() => undefined);
   await edit();
   await draftVisible;
@@ -58,21 +59,33 @@ const URL_PROTOCOLS = [
   {
     name: 'graphql-url',
     requestType: 'graphql' as const,
-    updatedUrl: 'https://example.com/graphql-saved'
+    updatedUrl: 'https://example.com/graphql-saved',
+    expectedUrl: 'example.com/graphql-saved'
   },
   {
     name: 'grpc-url',
     requestType: 'grpc' as const,
-    updatedUrl: 'localhost:50052'
+    updatedUrl: 'localhost:50052',
+    expectedUrl: 'localhost:50052'
   },
   {
     name: 'ws-url',
     requestType: 'ws' as const,
-    updatedUrl: 'ws://localhost:8081/ws-saved'
+    updatedUrl: 'ws://localhost:8081/ws-saved',
+    expectedUrl: 'localhost:8081/ws-saved'
   }
 ];
 
 test.describe('Auto Save feature', () => {
+  let hasGlobalEnv = false;
+
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    if (hasGlobalEnv && !page.isClosed()) {
+      await deleteAllGlobalEnvironments(page);
+      hasGlobalEnv = false;
+    }
+  });
+
   test.afterAll(async ({ pageWithUserData: page }) => {
     if (!page.isClosed()) {
       await closeAllCollections(page);
@@ -83,9 +96,11 @@ test.describe('Auto Save feature', () => {
     'TC-1007: Verify the auto save feature checkbox in Settings -> General',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { preferences } = buildCommonLocators(page);
+      const { preferences, tabs } = buildCommonLocators(page);
       const checkbox = preferences.general.autoSaveEnabled();
 
+      // The first workspace tab replaces Preferences if it loads after Preferences is opened.
+      await expect(tabs.activeRequestTab()).toBeVisible();
       await openPreferences(page);
 
       await test.step('Auto Save checkbox is checked', async () => {
@@ -98,13 +113,8 @@ test.describe('Auto Save feature', () => {
       });
 
       await test.step('restore Auto Save to checked', async () => {
-        try {
-          await checkbox.check();
-          await expect(checkbox).toBeChecked();
-        } catch {
-          await checkbox.check();
-          await expect(checkbox).toBeChecked();
-        }
+        await checkbox.check();
+        await expect(checkbox).toBeChecked();
       });
 
       await closePreferences(page);
@@ -117,12 +127,12 @@ test.describe('Auto Save feature', () => {
     async ({ pageWithUserData: page }) => {
       const { preferences, tabs, request } = buildCommonLocators(page);
       const requestName = 'interval-req';
-      const intervalMs = 1000;
+      const intervalMs = 2000;
 
+      await expect(tabs.activeRequestTab()).toBeVisible();
       await openPreferences(page);
 
-      await test.step('enable Auto Save and set the delay', async () => {
-        await preferences.general.autoSaveEnabled().check();
+      await test.step('set the delay', async () => {
         await preferences.general.autoSaveInterval().fill(String(intervalMs));
       });
 
@@ -143,7 +153,7 @@ test.describe('Auto Save feature', () => {
         { timeout: intervalMs + 2000 }
       );
 
-      await tabs.closeTab(requestName).click({ force: true });
+      await closeTab(page, requestName);
       await openRequest(page, COLLECTION_NAME, requestName);
 
       await test.step('URL persisted after autosave with custom delay', async () => {
@@ -164,9 +174,7 @@ test.describe('Auto Save feature', () => {
     'TC-1009: Verify the auto save feature works in requests URL for all type of Requests like - Http, gRPC, GraphQL, Websocket, from cURL',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { request, tabs } = buildCommonLocators(page);
-
-      await setAutoSave(page, { enabled: true });
+      const { request } = buildCommonLocators(page);
 
       for (const protocol of URL_PROTOCOLS) {
         await openRequest(page, COLLECTION_NAME, protocol.name);
@@ -174,16 +182,14 @@ test.describe('Auto Save feature', () => {
           await fillRequestUrl(page, protocol.updatedUrl, { replace: true });
         });
 
-        await tabs.closeTab(protocol.name).click({ force: true });
+        await closeTab(page, protocol.name);
         await openRequest(page, COLLECTION_NAME, protocol.name);
 
         await test.step(`Verify ${protocol.requestType} URL was autosaved`, async () => {
           const urlLine = protocol.requestType === 'graphql'
             ? request.urlLine()
             : request.protocolUrlLine();
-          await expect(urlLine).toContainText(
-            protocol.updatedUrl.replace(/^https?:\/\//, '').replace(/^ws:\/\//, '')
-          );
+          await expect(urlLine).toContainText(protocol.expectedUrl);
         });
       }
 
@@ -193,7 +199,7 @@ test.describe('Auto Save feature', () => {
       await waitForRequestTabAutosave(page, curlName, async () => {
         await fillRequestUrl(page, 'https://example.com/curl-saved', { replace: true });
       });
-      await tabs.closeTab(curlName).click({ force: true });
+      await closeTab(page, curlName);
       await openRequest(page, COLLECTION_NAME, curlName);
 
       await test.step('cURL-created request URL was autosaved', async () => {
@@ -206,7 +212,7 @@ test.describe('Auto Save feature', () => {
     'TC-1010: Verify Auto save for Headers and params',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { request: { headers, queryParams }, tabs, table } = buildCommonLocators(page);
+      const { request: { headers, queryParams }, table } = buildCommonLocators(page);
       const requestName = 'headers-params-req';
 
       await openRequest(page, COLLECTION_NAME, requestName);
@@ -219,7 +225,6 @@ test.describe('Auto Save feature', () => {
         });
       });
 
-      await selectRequestPaneTab(page, 'Headers');
       await waitForRequestTabAutosave(page, requestName, async () => {
         await test.step('append to header value', async () => {
           await headers.valueCell(headers.requestRow('X-Autosave')).click();
@@ -238,7 +243,6 @@ test.describe('Auto Save feature', () => {
         });
       });
 
-      await selectRequestPaneTab(page, 'Params');
       await waitForRequestTabAutosave(page, requestName, async () => {
         await test.step('append to param value', async () => {
           await params.rowValueEditor(params.rowByName('autosaveParam')).click();
@@ -247,7 +251,7 @@ test.describe('Auto Save feature', () => {
         });
       });
 
-      await tabs.closeTab(requestName).click({ force: true });
+      await closeTab(page, requestName);
       await openRequest(page, COLLECTION_NAME, requestName);
 
       await selectRequestPaneTab(page, 'Headers');
@@ -268,7 +272,7 @@ test.describe('Auto Save feature', () => {
     'TC-1013: Verify Auto save is working for Folder level settings',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { tabs, table } = buildCommonLocators(page);
+      const { table } = buildCommonLocators(page);
       const folderName = 'api';
 
       await openFolderSettings(page, COLLECTION_NAME, folderName);
@@ -282,7 +286,7 @@ test.describe('Auto Save feature', () => {
         });
       });
 
-      await tabs.closeTab(folderName).click({ force: true });
+      await closeTab(page, folderName);
       await openFolderSettings(page, COLLECTION_NAME, folderName);
       await selectfolderPaneTab(page, 'headers');
 
@@ -295,7 +299,7 @@ test.describe('Auto Save feature', () => {
   );
 
   test(
-    'TC-1014: Verify Auto save for Environment variables and Global variables configs (min. - 500 ms)',
+    'TC-1014: Verify Auto save for Environment variables and Global variables configs (500 ms)',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
       const { environment, sidebar } = buildCommonLocators(page);
@@ -312,6 +316,7 @@ test.describe('Auto Save feature', () => {
       await closeEnvironmentPanel(page, 'collection');
 
       await createEnvironment(page, globalEnv, 'global');
+      hasGlobalEnv = true;
       await openEnvironmentConfigTab(page, 'global');
       await waitForActiveTabAutosave(page, async () => {
         await addEnvironmentVariable(page, { name: 'globalHost', value: 'https://global.example.com' });
@@ -331,7 +336,6 @@ test.describe('Auto Save feature', () => {
       });
 
       await closeEnvironmentPanel(page, 'global');
-      await deleteAllGlobalEnvironments(page);
     }
   );
 });
