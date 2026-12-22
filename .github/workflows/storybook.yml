@@ -34,10 +34,14 @@ jobs:
         env:
           STORYBOOK_DISABLE_TELEMETRY: '1'
 
+      # The folder name becomes the last part of the URL: usebruno.github.io/bruno/storybook/
+      - name: Place Storybook under /storybook
+        run: mkdir pages && mv packages/bruno-app/storybook-static pages/storybook
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: packages/bruno-app/storybook-static
+          path: pages
 
   deploy:
     name: Deploy to GitHub Pages
@@ -49,7 +53,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}storybook/
     steps:
       - name: Deploy
         id: deployment
