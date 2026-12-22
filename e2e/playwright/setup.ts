@@ -1,4 +1,4 @@
-import { execFileSync } from 'child_process';
+import { execFileSync } from 'node:child_process';
 import type { FullConfig } from '@playwright/test';
 import { getBuild } from './builds';
 

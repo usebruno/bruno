@@ -1,9 +1,8 @@
-import { execFileSync } from 'child_process';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import { Readable } from 'stream';
-import { pipeline } from 'stream/promises';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { extractFile } from '@electron/asar';
 
 /**
@@ -11,11 +10,12 @@ import { extractFile } from '@electron/asar';
  * "Running Against a Built App". Archives are unpacked into CACHE_DIR and reused by later runs.
  */
 
-const STABLE_REPO = 'usebruno/bruno';
 const NIGHTLY_REPO = 'usebruno/bruno-nightly-builds';
 const NIGHTLY_TAG = /-\d{4}\.\d{2}\.\d{2}$/;
+const RELEASE_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/tag\/([^/?#]+)$/;
 
-const CACHE_DIR = path.join(os.tmpdir(), 'bruno-e2e-builds');
+// In the checkout, not the shared temp folder, where another user or CI job could plant a build
+const CACHE_DIR = path.join(__dirname, '../../node_modules/.cache/bruno-e2e-builds');
 const DELETE_AFTER_UNUSED_MS = 3 * 24 * 60 * 60 * 1000;
 
 export type Build = {
@@ -75,28 +75,26 @@ const github = async (url: string, accept = 'application/vnd.github+json') => {
 };
 
 const findRelease = async (app: string, assetSuffix: string) => {
-  const getRelease = async (repo: string, release: string) => ({
-    repo,
-    release: await (await github(`https://api.github.com/repos/${repo}/releases/${release}`)).json() as Release
-  });
-
-  if (app === 'latest') return getRelease(STABLE_REPO, 'latest');
-
   if (app === 'nightly') {
-    const releases: Release[] = await (await github(`https://api.github.com/repos/${NIGHTLY_REPO}/releases`)).json();
+    const response = await github(`https://api.github.com/repos/${NIGHTLY_REPO}/releases`);
+    const releases: Release[] = await response.json();
     // Newest first; some nightlies have no build for every OS
     const release = releases.find(({ tag_name, assets }) =>
       NIGHTLY_TAG.test(tag_name) && assets.some(({ name }) => name.endsWith(assetSuffix)));
-    if (!release) throw new Error(`No recent nightly has a ${assetSuffix} build`);
+    if (!release) {
+      throw new Error(`No recent nightly has a ${assetSuffix} build`);
+    }
     return { repo: NIGHTLY_REPO, release };
   }
 
-  if (/^v?\d+\.\d+\.\d+(-[\w.]+)?$/.test(app)) {
-    return getRelease(NIGHTLY_TAG.test(app) ? NIGHTLY_REPO : STABLE_REPO, `tags/v${app.replace(/^v/, '')}`);
+  const url = app.match(RELEASE_URL);
+  if (!url) {
+    return null;
   }
-
-  const url = app.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/tag\/([^/?#]+)$/);
-  return url ? getRelease(url[1], `tags/${url[2]}`) : null;
+  const [, repo, tag] = url;
+  const response = await github(`https://api.github.com/repos/${repo}/releases/tags/${tag}`);
+  const release: Release = await response.json();
+  return { repo, release };
 };
 
 /** Returns the unpacked build called `name`, unpacking it first if no earlier run did. */
@@ -104,12 +102,21 @@ const unpackOnce = async (name: string, { executable, unpack }: Platform, getArc
   const buildDir = path.join(CACHE_DIR, name);
   if (!fs.existsSync(buildDir)) {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
-    // Renamed into place once complete, so an interrupted run never leaves a half-unpacked build behind
     const tempDir = fs.mkdtempSync(path.join(CACHE_DIR, 'unpacking-'));
-    const archive = await getArchive(tempDir);
-    unpack(archive, tempDir);
-    if (path.dirname(archive) === tempDir) fs.rmSync(archive);
-    if (!fs.existsSync(buildDir)) fs.renameSync(tempDir, buildDir);
+    try {
+      const archive = await getArchive(tempDir);
+      unpack(archive, tempDir);
+      if (path.dirname(archive) === tempDir) {
+        fs.rmSync(archive);
+      }
+      // Renamed into place once complete, so no run ever sees a half-unpacked build
+      if (!fs.existsSync(buildDir)) {
+        fs.renameSync(tempDir, buildDir);
+      }
+    } finally {
+      // Only still there after a failure, or when another run unpacked the same build first
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   }
   // Marks the build as used now, for deleteUnusedBuilds
   fs.utimesSync(buildDir, new Date(), new Date());
@@ -117,11 +124,15 @@ const unpackOnce = async (name: string, { executable, unpack }: Platform, getArc
 };
 
 const deleteUnusedBuilds = () => {
-  if (!fs.existsSync(CACHE_DIR)) return;
+  if (!fs.existsSync(CACHE_DIR)) {
+    return;
+  }
   for (const name of fs.readdirSync(CACHE_DIR)) {
     const dir = path.join(CACHE_DIR, name);
     try {
-      if (Date.now() - fs.statSync(dir).mtimeMs > DELETE_AFTER_UNUSED_MS) fs.rmSync(dir, { recursive: true });
+      if (Date.now() - fs.statSync(dir).mtimeMs > DELETE_AFTER_UNUSED_MS) {
+        fs.rmSync(dir, { recursive: true });
+      }
     } catch {
       // Another run is deleting it, or has it open; a later run tries again
     }
@@ -143,7 +154,9 @@ export const getBuild = async (app: string): Promise<Build> => {
   if (found) {
     source = `${found.repo}@${found.release.tag_name}`;
     const asset = found.release.assets.find(({ name }) => name.endsWith(platform.assetSuffix));
-    if (!asset) throw new Error(`${source} has no ${platform.assetSuffix} build`);
+    if (!asset) {
+      throw new Error(`${source} has no ${platform.assetSuffix} build`);
+    }
     // GitHub gives a re-uploaded file a new id, so a replaced nightly is downloaded again
     executablePath = await unpackOnce(`${asset.id}`, platform, async (dir) => {
       console.log(`[builds] downloading ${asset.name}`);
@@ -153,8 +166,8 @@ export const getBuild = async (app: string): Promise<Build> => {
       return archive;
     });
   } else if (!fs.existsSync(executablePath)) {
-    throw new Error(`BRUNO_APP: ${app} is not a release or an existing path`);
-  } else if (/\.(zip|AppImage)$/.test(executablePath)) {
+    throw new Error(`BRUNO_APP: ${app} is not "nightly", a GitHub release URL or an existing path`);
+  } else if (executablePath.endsWith(path.extname(platform.assetSuffix))) {
     const archive = executablePath;
     const { size, mtimeMs } = fs.statSync(archive);
     executablePath = await unpackOnce(`local-${size}-${mtimeMs}`, platform, async () => archive);

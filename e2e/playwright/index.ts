@@ -1,5 +1,5 @@
 import { test as baseTest, BrowserContext, ElectronApplication, Page, TestInfo } from '@playwright/test';
-import { merge } from 'lodash-es';
+import { merge, omit } from 'lodash-es';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
@@ -304,6 +304,11 @@ export const test = baseTest.extend<
               JSON.stringify(defaultPreferences, null, 2),
               'utf-8'
             );
+          } else if (builtAppPath) {
+            // A spec's own preferences rarely turn updates off, and an installed build would then update itself
+            const { autoupdate } = defaultPreferences.preferences;
+            const prefs = JSON.parse(await fs.promises.readFile(prefsPath, 'utf-8'));
+            await fs.promises.writeFile(prefsPath, JSON.stringify(merge({}, { preferences: { autoupdate } }, prefs), null, 2), 'utf-8');
           }
         }
 
@@ -322,7 +327,8 @@ export const test = baseTest.extend<
               }
             : { args: [electronAppPath, '--disable-gpu'] }),
           env: {
-            ...process.env,
+            // The tokens are for downloading the build (builds.ts); the app must not see them
+            ...omit(process.env, ['GITHUB_TOKEN', 'GH_TOKEN']),
             ELECTRON_USER_DATA_PATH: userDataPath,
             DISABLE_SAMPLE_COLLECTION_IMPORT: 'true',
             PLAYWRIGHT: 'true',

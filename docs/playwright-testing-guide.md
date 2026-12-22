@@ -210,12 +210,9 @@ By default the suite launches the app from this checkout through the dev server.
 | `BRUNO_APP` | App under test |
 |---|---|
 | unset | this checkout (default) |
-| `latest` | latest stable release on `usebruno/bruno` |
-| `4.4.0` or `v4.4.0` | that stable release |
 | `nightly` | newest build on `usebruno/bruno-nightly-builds` that has a build for your OS |
-| `v4.4.0-2026.12.04` | that nightly |
-| `https://github.com/<owner>/<repo>/releases/tag/<tag>` | any GitHub release, such as an experimental build (a private repo needs `GITHUB_TOKEN`) |
-| a path | a local executable, `.app`, `.zip` or `.AppImage` |
+| `https://github.com/<owner>/<repo>/releases/tag/<tag>` | that release: stable, nightly or experimental (a private repo needs `GITHUB_TOKEN`) |
+| a path | an installed app or a build archive: `Bruno.exe` or `.zip` on Windows, `.app` or `.zip` on macOS, the `bruno` executable or `.AppImage` on Linux. Give the app itself, not a shortcut to it: for the `.deb` that is `/opt/Bruno/bruno`, not `/usr/bin/bruno` |
 
 ```bash
 # Run the sanity specs against the latest nightly (PowerShell: $env:BRUNO_APP="nightly"; npx playwright test ...)
@@ -226,13 +223,14 @@ The report records the app it tested (`app`, `appVersion`, `appPath`) in its met
 
 How it works:
 
-- `e2e/playwright/setup.ts` gets the build once per run through `e2e/playwright/builds.ts`, which downloads the portable build for the current OS and CPU and unpacks it into `bruno-e2e-builds` in the OS temp folder.
+- `e2e/playwright/setup.ts` gets the build once per run through `e2e/playwright/builds.ts`, which downloads the portable build for the current OS and CPU and unpacks it into `node_modules/.cache/bruno-e2e-builds`.
 - Later runs reuse that copy. Builds no run has used for three days are deleted.
 - The fixtures launch it with `--user-data-dir` pointing at the test's temp folder, because a packaged build ignores `ELECTRON_USER_DATA_PATH`. The app only reads its unpacked files, so a cached build starts the same as a fresh one.
 - The dev server is skipped; the `bruno-tests` server still starts, since specs send their requests to it.
-- `GITHUB_TOKEN` (or `GH_TOKEN`), when set, raises GitHub's API rate limit and allows private releases.
+- `GITHUB_TOKEN` (or `GH_TOKEN`), when set, raises GitHub's API rate limit and allows private releases. It is not passed on to the app.
+- The benchmarks (`playwright.benchmark.config.ts`) ignore `BRUNO_APP` and always run the checkout.
 
-Match the specs to the app: check out the commit or tag the build came from before running against it. Specs newer than the app fail for features the app does not have yet. Commits from before `BRUNO_APP` was added ignore it and test the checkout instead. `latest` and `nightly` are conveniences for local runs; CI passes the exact build and commit it is testing.
+Match the specs to the app: check out the commit or tag the build came from before running against it. Specs newer than the app fail for features the app does not have yet. Commits from before `BRUNO_APP` was added ignore it and test the checkout instead. `nightly` is a convenience for local runs; CI passes the exact build and commit it is testing.
 
 ### Advanced Options
 
