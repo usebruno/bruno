@@ -115,16 +115,17 @@ const QueryResult = ({
 
   const detectedContentType = useMemo(() => {
     return detectContentTypeFromBase64(dataBuffer);
-  }, [dataBuffer, isLargeResponse]);
+  }, [dataBuffer]);
 
   const formattedData = useMemo(
     () => {
-      if (isLargeResponse && !showLargeResponse) {
+      // Only the editor tab shows the formatted text; the preview tab renders the raw data.
+      if (selectedTab !== 'editor' || (isLargeResponse && !showLargeResponse)) {
         return '';
       }
       return formatResponse(data, dataBuffer, selectedFormat, filter);
     },
-    [data, dataBuffer, selectedFormat, filter, isLargeResponse, showLargeResponse]
+    [data, dataBuffer, selectedFormat, filter, isLargeResponse, showLargeResponse, selectedTab]
   );
 
   const handleFilterChange = (value) => {
