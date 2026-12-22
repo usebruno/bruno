@@ -1,1378 +1,863 @@
-import { test, expect, Page } from '../../../playwright';
+import path from 'path';
+import { test, expect, Page, Locator, waitForReadyPage, closeElectronApp } from '../../../playwright';
 import {
-  closeAllCollections,
+  buildCommonLocators,
+  buildFileModeLocators,
+  buildRequestLocators,
+  buildRequestTabsLocators,
+  closeAllOpenTabs,
   createCollection,
   createRequest,
+  openCollection,
+  openEnvironmentConfigTab,
+  openEnvironmentInSettings,
+  openRequest,
+  selectCollectionPaneTab,
+  selectCollectionScriptPaneTab,
+  selectFolderScriptPaneTab,
+  selectfolderPaneTab,
   selectRequestPaneTab,
   selectResponsePaneTab,
   selectScriptSubTab,
-  openCollection,
-  openRequest,
   sendRequest,
-  buildCommonLocators
+  setCodeMirrorValue,
+  switchToFileMode
 } from '../../../pages';
 
-// ---------------------------------------------------------------------------
-// Content generators - produce enough content to make each area scrollable
-// ---------------------------------------------------------------------------
-
-const generateLargeJson = () => JSON.stringify(
-  { users: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: `User ${i + 1}`, email: `user${i + 1}@example.com` })) },
-  null, 2
-);
-
-// ---------------------------------------------------------------------------
-// CodeMirror helpers - interact with CM5 instances by CSS selector
-// ---------------------------------------------------------------------------
-
-const getEditorScroll = async (page: Page, selector: string): Promise<number> => {
-  const editor = page.locator(selector).first();
-  return editor.evaluate((el) => {
-    const cm = (el as any).CodeMirror;
-    if (!cm) return 0;
-    const info = cm.getScrollInfo();
-    return info?.top ?? 0;
-  });
-};
-
-const setEditorScroll = async (page: Page, selector: string, scrollTop: number) => {
-  const editor = page.locator(selector).first();
-  // Ensure content is laid out
-  await editor.evaluate((el) => {
-    const cm = (el as any).CodeMirror;
-    cm?.refresh();
-  });
-  // Use mouse wheel to simulate real user scrolling
-  await editor.hover();
-  const box = await editor.boundingBox();
-  if (box) {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    const scrollStep = 200;
-    const steps = Math.ceil(scrollTop / scrollStep);
-    for (let i = 0; i < steps; i++) {
-      await page.mouse.wheel(0, scrollStep);
-      await page.waitForTimeout(50);
-    }
-  }
-  await page.waitForTimeout(300);
-
-  // In Playwright's Electron environment, CM5's internal 'scroll' event may not
-  // fire reliably from mouse.wheel. Emit it manually so the persistence hook's
-  // onScroll handler fires and updates scrollPosRef + debounced localStorage save.
-  await editor.evaluate((el) => {
-    const cm = (el as any).CodeMirror;
-    if (cm && cm.constructor?.signal) {
-      cm.constructor.signal(cm, 'scroll', cm);
-    }
-  });
-  // Wait for debounced save (200ms) to complete
-  await page.waitForTimeout(400);
-};
-
-const setEditorContent = async (page: Page, selector: string, content: string) => {
-  const editor = page.locator(selector).first();
-  await editor.evaluate((el, value) => {
-    const cm = (el as any).CodeMirror;
-    if (!cm) return;
-    cm.setValue(value);
-    cm.refresh();
-  }, content);
-  // Wait for CodeMirror to calculate scroll height for new content
-  await page.waitForTimeout(200);
-};
-
-// ---------------------------------------------------------------------------
-// Body mode helper
-// ---------------------------------------------------------------------------
-
-const selectBodyMode = async (page: Page, mode: string) => {
-  await page.locator('.body-mode-selector').click();
-  await page.locator('.dropdown-item').filter({ hasText: mode }).click();
-  await page.waitForTimeout(100);
-};
-
-// ---------------------------------------------------------------------------
-// Common assertion: scroll position is approximately restored
-// ---------------------------------------------------------------------------
-
-// CodeMirror layout sub-pixel rounding, virtualised list buffers, and remount
-// timing can shift the restored scroll by a small amount even when persistence
-// is working correctly — assert "close to" rather than exact.
-const expectScrollRestored = (restored: number, original: number) => {
-  expect(restored).toBeGreaterThan(0);
-  // 10% tolerance, with a 50px floor so small captured values still pass
-  const tolerance = Math.max(50, original * 0.1);
-  expect(restored).toBeGreaterThan(original - tolerance);
-  expect(restored).toBeLessThan(original + tolerance);
-};
-
-// For virtualised tables: assert the first-visible row index is near the expected
-// row, tolerating TableVirtuoso's buffer drift (±a few rows).
-const expectRowNear = (actual: number, expected: number, tolerance: number = 5) => {
-  expect(actual).toBeGreaterThan(expected - tolerance);
-  expect(actual).toBeLessThan(expected + tolerance);
-};
-
-// Under parallel workers the scroll → virtuoso re-window → render cycle can take
-// far longer than the default; give windowing assertions headroom so they don't
-// flake on a busy CI machine.
+const COLLECTION = 'scroll-fixtures';
+const FOLDER = 'test-folder';
 const WINDOW_SETTLE_MS = 10_000;
 
-// Tests share an Electron worker, so localStorage carries scroll values from one
-// test into the next under the same `persisted::<tabUid>::<key>` namespace —
-// breaking the "initial scroll is 0" assertion. Wipe just the scroll-persistence
-// keys at the start of each test that exercises the fixture collection.
-const clearPersistedScrollState = async (page: Page) => {
-  await page.evaluate(() => {
-    try {
-      Object.keys(localStorage)
-        .filter((k) => k.startsWith('persisted::'))
-        .forEach((k) => localStorage.removeItem(k));
-    } catch {}
+type Open = (page: Page, createTmpDir: (tag?: string) => Promise<string>) => Promise<void>;
+
+const buildScrollLocators = (page: Page) => {
+  const { codeMirror, paneTabs, docs, response, timeline } = buildCommonLocators(page);
+  const editorScroller = (editor: Locator) => editor.locator('.CodeMirror-scroll');
+  return {
+    requestEditor: () => editorScroller(codeMirror.within(page.getByTestId('request-pane'))),
+    responseEditor: () => editorScroller(codeMirror.within(page.getByTestId('response-pane'))),
+    editorByTestId: (testId: string) => editorScroller(codeMirror.byTestId(testId)),
+    folderEditor: () => editorScroller(codeMirror.within(paneTabs.folderSettingsContent())),
+    collectionEditor: () => editorScroller(codeMirror.within(paneTabs.collectionSettingsContent())),
+    fileModeEditor: () => editorScroller(buildFileModeLocators(page).editor()),
+    timelineEntryEditor: () => editorScroller(codeMirror.within(page.getByTestId('timeline-detail'))),
+    requestPane: () => page.getByTestId('flex-boundary').first(),
+    folderPane: () => paneTabs.folderSettingsContent().first(),
+    collectionPane: () => paneTabs.collectionSettingsContent().first(),
+    responseTab: () => response.tabContent(),
+    timeline: () => timeline.container().locator('..'),
+    docs: () => docs.richTextContent(),
+    tableRows: (tableId: string) => page.getByTestId(tableId).locator('table > tbody > tr[data-index]')
+  };
+};
+
+const getScrollTop = (scroller: Locator) => scroller.evaluate((element) => element.scrollTop);
+
+const scrollTo = (scroller: Locator, top: number) =>
+  scroller.evaluate((element, target) => new Promise<number>((resolve) => {
+    element.addEventListener('scroll', () => resolve(element.scrollTop), { once: true });
+    element.scrollTop = target;
+  }), top);
+
+const getFirstRowIndex = async (rows: Locator) => Number(await rows.first().getAttribute('data-index'));
+
+const scrollTableTo = async (scroller: Locator, rows: Locator, fraction: number) => {
+  await expect(async () => {
+    await scroller.evaluate((element, position) => { element.scrollTop = element.scrollHeight * position; }, fraction);
+    expect(await getFirstRowIndex(rows)).toBeGreaterThan(20);
+  }).toPass({ timeout: WINDOW_SETTLE_MS });
+  return getFirstRowIndex(rows);
+};
+
+const tolerance = (expected: number) => Math.max(50, expected * 0.1);
+
+const expectScrollNear = (actual: number, expected: number) => {
+  expect(Math.abs(actual - expected)).toBeLessThan(tolerance(expected));
+};
+
+const expectScrollRestored = async (scroller: Locator, expected: number) => {
+  expectScrollNear(await getScrollTop(scroller), expected);
+};
+
+const expectScrollEventuallyRestored = async (scroller: Locator, expected: number) => {
+  await expect.poll(async () => Math.abs((await getScrollTop(scroller)) - expected), { timeout: WINDOW_SETTLE_MS })
+    .toBeLessThan(tolerance(expected));
+};
+
+const expectRowRestored = async (rows: Locator, expected: number) => {
+  await expect.poll(async () => Math.abs((await getFirstRowIndex(rows)) - expected), { timeout: WINDOW_SETTLE_MS })
+    .toBeLessThan(5);
+};
+
+const openRequestTab = (request: string, tab: string) => async (page: Page) => {
+  await openCollection(page, COLLECTION);
+  await openRequest(page, COLLECTION, request);
+  await selectRequestPaneTab(page, tab);
+};
+
+const openFolderTab = (tab: string) => async (page: Page) => {
+  await openCollection(page, COLLECTION);
+  await buildCommonLocators(page).sidebar.folder(FOLDER).click();
+  await selectfolderPaneTab(page, tab);
+};
+
+const openCollectionTab = (tab: string) => async (page: Page) => {
+  const { sidebar, actions, dropdown } = buildCommonLocators(page);
+  await openCollection(page, COLLECTION);
+  await sidebar.collection(COLLECTION).hover();
+  await actions.collectionActions(COLLECTION).click();
+  await dropdown.item('Settings').click();
+  await selectCollectionPaneTab(page, tab);
+};
+
+const openDocsInMarkdown = (openDocs: (page: Page) => Promise<void>) => async (page: Page) => {
+  const { docs } = buildCommonLocators(page);
+  await openDocs(page);
+  await docs.collectionDocsEditToggle().click();
+  await docs.modeSwitchMarkdown().click();
+};
+
+const openFolderScript = (subTab: 'pre-request' | 'post-response') => async (page: Page) => {
+  await openFolderTab('script')(page);
+  await selectFolderScriptPaneTab(page, subTab);
+};
+
+const sendTimelineEcho = async (page: Page) => {
+  await openCollection(page, COLLECTION);
+  await openRequest(page, COLLECTION, 'timeline-echo');
+  await sendRequest(page, 200);
+};
+
+type ScrollArea = {
+  name: string;
+  open: Open;
+  scroller: (page: Page) => Locator;
+  distance: number;
+  away: string;
+  switchAway: (page: Page) => Promise<void>;
+  switchBack: (page: Page) => Promise<void>;
+  restoresAfterRender?: boolean;
+};
+
+const testScrollIsKept = (area: ScrollArea) => {
+  test(`should keep the ${area.name} scroll after switching to ${area.away} and back`, async ({ restartApp, createTmpDir }) => {
+    const page = await waitForReadyPage(await restartApp());
+    const scroller = area.scroller(page);
+    let saved: number;
+
+    await test.step(`Open the ${area.name} and verify it starts at the top`, async () => {
+      await area.open(page, createTmpDir);
+      await expect(scroller).toBeVisible();
+      expect(await getScrollTop(scroller)).toBe(0);
+    });
+
+    await test.step(`Scroll the ${area.name} down by ${area.distance}px`, async () => {
+      saved = await scrollTo(scroller, area.distance);
+      expectScrollNear(saved, area.distance);
+    });
+
+    await test.step(`Switch to ${area.away} and back`, async () => {
+      await area.switchAway(page);
+      await area.switchBack(page);
+    });
+
+    await test.step(`Verify the ${area.name} scroll is restored`, async () => {
+      if (area.restoresAfterRender) {
+        await expectScrollEventuallyRestored(scroller, saved);
+      } else {
+        await expectScrollRestored(scroller, saved);
+      }
+    });
   });
 };
 
-// Scrolls a virtualised Vars/EditableTable to the bottom and verifies the last row
-// renders its actual data (name + value) on screen — i.e. virtualisation mounts the
-// right row with content, not a blank/placeholder cell. The last row is the most
-// fragile to window (it sits next to the trailing empty "add" row).
+type TableArea = {
+  name: string;
+  open: Open;
+  scroller: (page: Page) => Locator;
+  tableId: string;
+  away: string;
+  switchAway: (page: Page) => Promise<void>;
+  switchBack: (page: Page) => Promise<void>;
+};
+
+const testTableScrollIsKept = (area: TableArea) => {
+  test(`should keep the ${area.name} table scroll after switching to ${area.away} and back`, async ({ restartApp, createTmpDir }) => {
+    const page = await waitForReadyPage(await restartApp());
+    const scroller = area.scroller(page);
+    const rows = buildScrollLocators(page).tableRows(area.tableId);
+    let savedRow: number;
+
+    await test.step(`Open the ${area.name} table and verify it starts at the first row`, async () => {
+      await area.open(page, createTmpDir);
+      await expect(rows.first()).toBeVisible();
+      expect(await getScrollTop(scroller)).toBe(0);
+      expect(await getFirstRowIndex(rows)).toBe(0);
+    });
+
+    await test.step(`Scroll the ${area.name} table to the middle`, async () => {
+      savedRow = await scrollTableTo(scroller, rows, 0.5);
+    });
+
+    await test.step(`Switch to ${area.away} and back`, async () => {
+      await area.switchAway(page);
+      await area.switchBack(page);
+    });
+
+    await test.step(`Verify the ${area.name} table shows the same rows again`, async () => {
+      await expectRowRestored(rows, savedRow);
+    });
+  });
+};
+
+const toRequestTab = (tab: string) => (page: Page) => selectRequestPaneTab(page, tab);
+const toResponseTab = (tab: string) => (page: Page) => selectResponsePaneTab(page, tab);
+const toFolderTab = (tab: string) => (page: Page) => selectfolderPaneTab(page, tab);
+const toCollectionTab = (tab: string) => (page: Page) => selectCollectionPaneTab(page, tab);
+
 const assertVarsTableRendersAfterScroll = async (
   page: Page,
-  { tableId, scrollContainer, namePrefix, lastVarIndex }: {
-    tableId: string;
-    scrollContainer: string;
-    namePrefix: string;
-    lastVarIndex: number;
-  }
+  { tableId, scroller, namePrefix, lastVarIndex }: { tableId: string; scroller: Locator; namePrefix: string; lastVarIndex: number }
 ) => {
-  const table = page.getByTestId(tableId);
-  const container = page.locator(scrollContainer).first();
-  const lastRow = table.locator(`table > tbody > tr[data-row-name="${namePrefix}_var_${lastVarIndex}"]`);
+  const lastRow = page.getByTestId(tableId).locator(`table > tbody > tr[data-row-name="${namePrefix}_var_${lastVarIndex}"]`);
 
-  // Re-scroll inside the retry: under parallel load the list may not be fully sized
-  // on the first scroll, so a one-shot scroll can stop short of the bottom.
   await expect(async () => {
-    await container.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; });
     await expect(lastRow).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: WINDOW_SETTLE_MS });
 
-  // <prefix>_var_N sits at data-index N-1; the row shows the matching value on
-  // screen, proving its data rendered (not a blank/off-screen cell) after scroll.
   await expect(lastRow).toHaveAttribute('data-index', String(lastVarIndex - 1));
   await expect(lastRow.getByTestId('column-value')).toContainText(`${namePrefix}-${lastVarIndex}`);
   await expect(lastRow).toBeInViewport();
 };
 
-// ===========================================================================
-//  REQUEST PANE - scroll persistence
-// ===========================================================================
-
 test.describe('Scroll Position Persistence', () => {
-  test.beforeEach(async ({ page }) => {
-    await closeAllCollections(page);
-  });
-
-  test.afterAll(async ({ page }) => {
-    await closeAllCollections(page);
-  });
-  // -------------------------------------------------------------------------
-  //  Request Pane
-  // -------------------------------------------------------------------------
-
   test.describe('Request Pane', () => {
-    test.beforeEach(async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      await clearPersistedScrollState(page);
+    for (const { request, name, away } of [
+      { request: 'body-json', name: 'JSON body editor', away: 'Headers' },
+      { request: 'body-xml', name: 'XML body editor', away: 'Params' },
+      { request: 'body-text', name: 'text body editor', away: 'Headers' },
+      { request: 'body-sparql', name: 'SPARQL body editor', away: 'Headers' }
+    ]) {
+      testScrollIsKept({
+        name,
+        open: openRequestTab(request, 'Body'),
+        scroller: (page) => buildScrollLocators(page).requestEditor(),
+        distance: 1500,
+        away,
+        switchAway: toRequestTab(away),
+        switchBack: toRequestTab('Body')
+      });
+    }
+
+    testScrollIsKept({
+      name: 'request tests editor',
+      open: openRequestTab('tests', 'Tests'),
+      scroller: (page) => buildScrollLocators(page).editorByTestId('test-script-editor'),
+      distance: 1500,
+      away: 'Vars',
+      switchAway: toRequestTab('Vars'),
+      switchBack: toRequestTab('Tests')
     });
 
-    test.afterAll(async ({ page }) => {
-      await closeAllCollections(page);
+    testScrollIsKept({
+      name: 'req-a body editor',
+      open: openRequestTab('req-a', 'Body'),
+      scroller: (page) => buildScrollLocators(page).requestEditor(),
+      distance: 1500,
+      away: 'another request (req-b)',
+      switchAway: (page) => openRequest(page, COLLECTION, 'req-b'),
+      switchBack: async (page) => {
+        await openRequest(page, COLLECTION, 'req-a');
+        await selectRequestPaneTab(page, 'Body');
+      }
     });
 
-    test('Body (JSON) - scroll persists across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-
-      await test.step('Setup', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'body-json');
+    testScrollIsKept({
+      name: 'file body list',
+      open: async (page) => {
+        await openRequestTab('body-file', 'Body')(page);
+        await expect(buildRequestLocators(page).fileBodyTable()).toBeVisible();
+      },
+      scroller: (page) => buildScrollLocators(page).requestPane(),
+      distance: 300,
+      away: 'Headers',
+      switchAway: toRequestTab('Headers'),
+      switchBack: async (page) => {
         await selectRequestPaneTab(page, 'Body');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expect(initial).toBe(0);
-      });
-
-      let saved: number;
-
-      await test.step('Switch to Headers then back to Body', async () => {
-        await selectRequestPaneTab(page, 'Headers');
-        await selectRequestPaneTab(page, 'Body');
-        await setEditorScroll(page, '.request-pane .CodeMirror', 1500);
-      });
-
-      await test.step('Scroll down and capture position', async () => {
-        saved = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to Headers then back to Body', async () => {
-        await selectRequestPaneTab(page, 'Headers');
-
-        await selectRequestPaneTab(page, 'Body');
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const checkNewPosition = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expectScrollRestored(checkNewPosition, saved);
-      });
+        await expect(buildRequestLocators(page).fileBodyTable()).toBeVisible();
+      },
+      restoresAfterRender: true
     });
 
-    test('Body (XML) - scroll persists across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-
-      await test.step('Setup', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'body-xml');
-        await selectRequestPaneTab(page, 'Body');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expect(initial).toBe(0);
-      });
-
-      let saved: number;
-
-      await test.step('Initialize hook via tab switch, then scroll', async () => {
-        await selectRequestPaneTab(page, 'Params');
-
-        await selectRequestPaneTab(page, 'Body');
-
-        await setEditorScroll(page, '.request-pane .CodeMirror', 1500);
-      });
-
-      await test.step('Capture scroll position', async () => {
-        saved = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to Params then back to Body', async () => {
-        await selectRequestPaneTab(page, 'Params');
-
-        await selectRequestPaneTab(page, 'Body');
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Script - pre-request and post-response scroll persists across sub-tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const PRE_SELECTOR = '[data-testid="pre-request-script-editor"] .CodeMirror';
-      const POST_SELECTOR = '[data-testid="post-response-script-editor"] .CodeMirror';
-
-      let preReqSaved: number;
-      let postResSaved: number;
-
-      // --- Pre-request: add content, init hook, scroll, verify ---
-
-      await test.step('Open script request and switch to pre-request', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'script');
-        await selectRequestPaneTab(page, 'Script');
-        await selectScriptSubTab(page, 'pre-request');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, PRE_SELECTOR);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Init pre-request hook: switch to Headers and back', async () => {
-        await selectRequestPaneTab(page, 'Headers');
-
-        await selectRequestPaneTab(page, 'Script');
-      });
-
-      await test.step('Scroll pre-request editor', async () => {
-        await selectScriptSubTab(page, 'pre-request');
-
-        await setEditorScroll(page, PRE_SELECTOR, 1500);
-        preReqSaved = await getEditorScroll(page, PRE_SELECTOR);
-        expectScrollRestored(preReqSaved, 1500);
-      });
-
-      await test.step('Verify pre-request: switch to Headers and back', async () => {
-        await selectRequestPaneTab(page, 'Headers');
-
-        await selectScriptSubTab(page, 'post-response');
-
-        await selectScriptSubTab(page, 'pre-request');
-
-        const restored = await getEditorScroll(page, PRE_SELECTOR);
-        expectScrollRestored(restored, preReqSaved);
-      });
-
-      // --- Post-response: add content, init hook, scroll, verify ---
-
-      await test.step('Switch to post-response', async () => {
-        await selectScriptSubTab(page, 'post-response');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, POST_SELECTOR);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Init post-response hook: switch to Headers and back', async () => {
-        await selectRequestPaneTab(page, 'Headers');
-
-        await selectRequestPaneTab(page, 'Script');
-
-        await selectScriptSubTab(page, 'post-response');
-      });
-
-      await test.step('Scroll post-response editor', async () => {
-        await setEditorScroll(page, POST_SELECTOR, 1500);
-        postResSaved = await getEditorScroll(page, POST_SELECTOR);
-        expectScrollRestored(postResSaved, 1500);
-      });
-
-      await test.step('Verify post-response: switch to Headers and back', async () => {
-        await selectRequestPaneTab(page, 'Headers');
-
-        await selectRequestPaneTab(page, 'Script');
-
-        await selectScriptSubTab(page, 'post-response');
-
-        const restored = await getEditorScroll(page, POST_SELECTOR);
-        expectScrollRestored(restored, postResSaved);
-      });
-
-      // --- Final check: both persist across pre/post sub-tab switch ---
-
-      await test.step('Verify pre-request still persisted after post-response check', async () => {
-        await selectScriptSubTab(page, 'pre-request');
-
-        const restored = await getEditorScroll(page, PRE_SELECTOR);
-        expectScrollRestored(restored, preReqSaved);
-      });
-
-      await test.step('Verify post-response still persisted after pre-request check', async () => {
-        await selectScriptSubTab(page, 'post-response');
-
-        const restored = await getEditorScroll(page, POST_SELECTOR);
-        expectScrollRestored(restored, postResSaved);
-      });
-    });
-
-    test('Tests editor - scroll persists across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-
-      await test.step('Setup', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'tests');
-        await selectRequestPaneTab(page, 'Tests');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '[data-testid="test-script-editor"] .CodeMirror');
-        expect(initial).toBe(0);
-      });
-
-      let saved: number;
-
-      await test.step('Initialize hook via tab switch, then scroll', async () => {
-        await selectRequestPaneTab(page, 'Vars');
-
-        await selectRequestPaneTab(page, 'Tests');
-
-        await setEditorScroll(page, '[data-testid="test-script-editor"] .CodeMirror', 1500);
-      });
-
-      await test.step('Capture scroll position', async () => {
-        saved = await getEditorScroll(page, '[data-testid="test-script-editor"] .CodeMirror');
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to Body then back to Tests', async () => {
-        await selectRequestPaneTab(page, 'Vars');
-        await selectRequestPaneTab(page, 'Tests');
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, '[data-testid="test-script-editor"] .CodeMirror');
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Scroll positions are independent per request', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-
-      await test.step('Open collection', async () => {
-        await openCollection(page, 'scroll-fixtures');
-      });
-
-      let scrollA: number;
-
-      await test.step('Open req-a and navigate to Body', async () => {
-        await openRequest(page, 'scroll-fixtures', 'req-a');
-        await selectRequestPaneTab(page, 'Body');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Initialize hook via tab switch, then scroll', async () => {
-        // Initialize hook
-        await selectRequestPaneTab(page, 'Headers');
-
-        await selectRequestPaneTab(page, 'Body');
-
-        await setEditorScroll(page, '.request-pane .CodeMirror', 1500);
-      });
-
-      await test.step('Capture scroll position', async () => {
-        scrollA = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expectScrollRestored(scrollA, 1500);
-      });
-
-      await test.step('Switch to req-b', async () => {
-        await openRequest(page, 'scroll-fixtures', 'req-b');
-      });
-
-      await test.step('Switch back to req-a and verify scroll', async () => {
-        await openRequest(page, 'scroll-fixtures', 'req-a');
-        await selectRequestPaneTab(page, 'Body');
-
-        const restored = await getEditorScroll(page, '.request-pane .CodeMirror');
-        expectScrollRestored(restored, scrollA);
-      });
-    });
-
-    test('Request Headers - scroll persists with many headers across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const scrollContainer = '.flex-boundary';
-      const firstVisibleRowLocator = () => page.getByTestId('request-headers-table').locator('table > tbody > tr[data-index]').first();
-
-      await test.step('Setup request and navigate to Headers tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'headers-many');
-        await selectRequestPaneTab(page, 'Headers');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const container = page.locator(scrollContainer).first();
-        const initial = await container.evaluate((el) => el.scrollTop);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Scroll to ~middle of table (~row 50)', async () => {
-        const container = page.locator(scrollContainer).first();
-        // Re-scroll inside the retry: under parallel load the virtualised list may
-        // not be fully sized on the first scroll (scrollHeight too small), so a
-        // one-shot scroll lands near the top and never re-adjusts. Re-scrolling each
-        // attempt lets it catch up as the list grows, until row ~50 (±5) leads.
-        await expect(async () => {
-          await container.evaluate((el) => { el.scrollTop = el.scrollHeight / 2; });
-          await expect(firstVisibleRowLocator()).toHaveAttribute('data-index', /^(4[5-9]|5[0-5])$/, { timeout: 1000 });
-        }).toPass({ timeout: WINDOW_SETTLE_MS });
-      });
-
-      await test.step('Switch to Body tab and back to Headers', async () => {
-        await selectRequestPaneTab(page, 'Body');
-        await selectRequestPaneTab(page, 'Headers');
-        const tableRow = page.getByRole('row', { name: 'Name Value' }).getByRole('cell').first();
-        await expect(tableRow).toBeVisible({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored to ~row 50', async () => {
-        const element = firstVisibleRowLocator();
-        // Wait for the remounted table to re-window to the restored position before reading.
-        await expect(element).toHaveAttribute('data-index', /^(4[5-9]|5[0-5])$/, { timeout: WINDOW_SETTLE_MS });
-        const current = parseInt(await element.getAttribute('data-index') as string);
-        expectRowNear(current, 50);
-      });
-    });
-
-    test('Assertions - scroll persists with many assertions across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const scrollContainer = '.flex-boundary';
-      // Match the first row that actually has a data-index attribute. This skips
-      // Virtuoso's optional top-spacer tr (which has no data-index and is only
-      // rendered when scrolled past row 0).
-      const firstVisibleRowLocator = () =>
-        page.getByTestId('assertions-table').locator('table > tbody > tr[data-index]').first();
-
-      await test.step('Setup request and navigate to Assertions tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'assertions-many');
-        await selectRequestPaneTab(page, 'Assert');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const container = page.locator(scrollContainer).first();
-        await container.evaluate((el) => { el.scrollTop = 0; });
-        await expect(firstVisibleRowLocator()).toHaveAttribute('data-index', '0', { timeout: WINDOW_SETTLE_MS });
-        const initial = await container.evaluate((el) => el.scrollTop);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Scroll to ~middle of table (~row 30)', async () => {
-        const container = page.locator(scrollContainer).first();
-        await container.evaluate((el) => { el.scrollTop = el.scrollHeight / 2; });
-
-        const element = firstVisibleRowLocator();
-        await expect(element).toHaveAttribute('data-index', /^(2[5-9]|3[0-5])$/, { timeout: WINDOW_SETTLE_MS });
-      });
-
-      await test.step('Switch to Body tab and back to Assert', async () => {
-        await selectRequestPaneTab(page, 'Body');
-        await selectRequestPaneTab(page, 'Assert');
-        const header = page.getByTestId('assertions-table').locator('table thead tr').first();
-        await expect(header).toBeVisible({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored to ~row 30', async () => {
-        const element = firstVisibleRowLocator();
-        await expect(element).toHaveAttribute('data-index', /^(2[5-9]|3[0-5])$/, { timeout: WINDOW_SETTLE_MS });
-        const current = parseInt(await element.getAttribute('data-index') as string);
-        expectRowNear(current, 30);
-      });
-    });
-
-    test('Request Vars - rows render correctly after scrolling', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-
-      await test.step('Setup request and navigate to Vars tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'vars-many');
-        await selectRequestPaneTab(page, 'Vars');
-      });
-
-      await assertVarsTableRendersAfterScroll(page, {
-        tableId: 'request-vars-req',
-        scrollContainer: '.flex-boundary',
-        namePrefix: 'req',
-        lastVarIndex: 100
-      });
-    });
-
-    test('Docs with code blocks - scroll persists across tab switches', async ({ pageWithUserData: page }) => {
-      const locators = buildCommonLocators(page);
-      const getScroll = async () => locators.docs.richTextContent().evaluate((el) => el.scrollTop);
-
-      await test.step('Open request docs and wait for code blocks to render', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'docs-code-blocks');
+    testScrollIsKept({
+      name: 'request docs with code blocks',
+      open: async (page) => {
+        await openRequestTab('docs-code-blocks', 'Docs')(page);
+        await expect(buildCommonLocators(page).docs.codeBlockPre()).toHaveCount(30);
+      },
+      scroller: (page) => buildScrollLocators(page).docs(),
+      distance: 4000,
+      away: 'Headers',
+      switchAway: toRequestTab('Headers'),
+      switchBack: async (page) => {
         await selectRequestPaneTab(page, 'Docs');
-        await expect(locators.docs.codeBlockPre()).toHaveCount(30);
+        await expect(buildCommonLocators(page).docs.codeBlockPre()).toHaveCount(30);
+      },
+      restoresAfterRender: true
+    });
+
+    testScrollIsKept({
+      name: 'file mode editor',
+      open: async (page) => {
+        await openCollection(page, COLLECTION);
+        await openRequest(page, COLLECTION, 'req-a');
+        await switchToFileMode(page);
+      },
+      scroller: (page) => buildScrollLocators(page).fileModeEditor(),
+      distance: 1500,
+      away: 'another request (req-b)',
+      switchAway: async (page) => {
+        await openRequest(page, COLLECTION, 'req-b');
+        await expect(buildRequestTabsLocators(page).activeRequestTabLabel()).toContainText('req-b');
+      },
+      switchBack: async (page) => {
+        await openRequest(page, COLLECTION, 'req-a');
+        await expect(buildRequestTabsLocators(page).activeRequestTabLabel()).toContainText('req-a');
+        await expect(buildFileModeLocators(page).editor()).toBeVisible();
+      }
+    });
+
+    for (const { request, tab, tableId, name, away } of [
+      { request: 'headers-many', tab: 'Headers', tableId: 'request-headers-table', name: 'request headers', away: 'Body' },
+      { request: 'assertions-many', tab: 'Assert', tableId: 'assertions-table', name: 'assertions', away: 'Body' },
+      { request: 'params-many', tab: 'Params', tableId: 'query-params-table', name: 'query params', away: 'Headers' },
+      { request: 'vars-many', tab: 'Vars', tableId: 'request-vars-req', name: 'request vars', away: 'Headers' },
+      { request: 'body-form-urlencoded', tab: 'Body', tableId: 'form-urlencoded-table', name: 'form-urlencoded body', away: 'Headers' },
+      { request: 'body-multipart', tab: 'Body', tableId: 'multipart-form-table', name: 'multipart form body', away: 'Headers' }
+    ]) {
+      testTableScrollIsKept({
+        name,
+        open: openRequestTab(request, tab),
+        scroller: (page) => buildScrollLocators(page).requestPane(),
+        tableId,
+        away,
+        switchAway: toRequestTab(away),
+        switchBack: toRequestTab(tab)
+      });
+    }
+
+    test('should keep the pre-request and post-response script scroll separately across tab and sub-tab switches', async ({ restartApp }) => {
+      const page = await waitForReadyPage(await restartApp());
+      const scroll = buildScrollLocators(page);
+      const preRequest = scroll.editorByTestId('pre-request-script-editor');
+      const postResponse = scroll.editorByTestId('post-response-script-editor');
+      let preRequestSaved: number;
+      let postResponseSaved: number;
+
+      await test.step('Open the pre-request script and verify it starts at the top', async () => {
+        await openRequestTab('script', 'Script')(page);
+        await selectScriptSubTab(page, 'pre-request');
+        expect(await getScrollTop(preRequest)).toBe(0);
       });
 
-      let saved: number;
-
-      await test.step('Scroll deep into the docs and capture position', async () => {
-        await locators.docs.richTextContent().evaluate((el) => { el.scrollTop = 4000; });
-        // Wait for the debounced save (200ms) to complete.
-        await page.waitForTimeout(400);
-        saved = await getScroll();
-        expectScrollRestored(saved, 4000);
+      await test.step('Scroll the pre-request script down', async () => {
+        preRequestSaved = await scrollTo(preRequest, 1500);
+        expectScrollNear(preRequestSaved, 1500);
       });
 
-      await test.step('Switch to Headers then back to Docs', async () => {
+      await test.step('Switch to Headers, then through post-response back to pre-request, and verify its scroll', async () => {
         await selectRequestPaneTab(page, 'Headers');
-        await selectRequestPaneTab(page, 'Docs');
-        await expect(locators.docs.codeBlockPre()).toHaveCount(30);
+        await selectScriptSubTab(page, 'post-response');
+        await selectScriptSubTab(page, 'pre-request');
+        await expectScrollEventuallyRestored(preRequest, preRequestSaved);
       });
 
-      await test.step('Verify scroll restored', async () => {
-        await expect.poll(getScroll).toBeGreaterThan(saved - Math.max(50, saved * 0.1));
-        expectScrollRestored(await getScroll(), saved);
+      await test.step('Open the post-response script and verify it starts at the top', async () => {
+        await selectScriptSubTab(page, 'post-response');
+        expect(await getScrollTop(postResponse)).toBe(0);
+      });
+
+      await test.step('Scroll the post-response script down', async () => {
+        postResponseSaved = await scrollTo(postResponse, 1500);
+        expectScrollNear(postResponseSaved, 1500);
+      });
+
+      await test.step('Switch to Headers and back to the post-response script, and verify its scroll', async () => {
+        await selectRequestPaneTab(page, 'Headers');
+        await selectRequestPaneTab(page, 'Script');
+        await selectScriptSubTab(page, 'post-response');
+        await expectScrollEventuallyRestored(postResponse, postResponseSaved);
+      });
+
+      await test.step('Switch between the two sub-tabs and verify each keeps its own scroll', async () => {
+        await selectScriptSubTab(page, 'pre-request');
+        await expectScrollEventuallyRestored(preRequest, preRequestSaved);
+        await selectScriptSubTab(page, 'post-response');
+        await expectScrollEventuallyRestored(postResponse, postResponseSaved);
       });
     });
 
-    test('Docs - Markdown mode persists in edit mode across tab switches', async ({ pageWithUserData: page }) => {
-      const locators = buildCommonLocators(page);
+    test('should keep the docs Markdown mode after switching to Headers and back', async ({ restartApp }) => {
+      const page = await waitForReadyPage(await restartApp());
+      const { docs } = buildCommonLocators(page);
 
-      await test.step('Open request docs, enter edit mode and switch to Markdown', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openRequest(page, 'scroll-fixtures', 'docs-code-blocks');
-        await selectRequestPaneTab(page, 'Docs');
-        await locators.docs.editToggle().click();
-        await locators.docs.modeSwitchMarkdown().click();
-        await expect(locators.docs.requestDocsMarkdownEditor()).toBeVisible();
+      await test.step('Open the request docs in edit mode and switch to Markdown', async () => {
+        await openRequestTab('docs-code-blocks', 'Docs')(page);
+        await docs.editToggle().click();
+        await docs.modeSwitchMarkdown().click();
+        await expect(docs.requestDocsMarkdownEditor()).toBeVisible();
       });
 
-      await test.step('Switch to Headers then back to Docs', async () => {
+      await test.step('Switch to Headers and back to Docs', async () => {
         await selectRequestPaneTab(page, 'Headers');
         await selectRequestPaneTab(page, 'Docs');
       });
 
-      await test.step('Verify Markdown mode is still active', async () => {
-        await expect(locators.docs.requestDocsMarkdownEditor()).toBeVisible();
-        await expect(locators.docs.richTextContent()).toBeHidden();
+      await test.step('Verify the Markdown editor is still shown', async () => {
+        await expect(docs.requestDocsMarkdownEditor()).toBeVisible();
+        await expect(docs.richTextContent()).toBeHidden();
       });
     });
   });
-
-  // -------------------------------------------------------------------------
-  //  Response Pane
-  // -------------------------------------------------------------------------
 
   test.describe('Response Pane', () => {
-    test.beforeEach(async ({ page }) => {
-      await closeAllCollections(page);
+    testScrollIsKept({
+      name: 'response body',
+      open: sendTimelineEcho,
+      scroller: (page) => buildScrollLocators(page).responseEditor(),
+      distance: 1500,
+      away: 'response Headers',
+      switchAway: toResponseTab('Headers'),
+      switchBack: toResponseTab('Response')
     });
 
-    test.afterAll(async ({ page }) => {
-      await closeAllCollections(page);
-    });
-
-    test('Response body - scroll persists across response tab switches', async ({ page, createTmpDir }) => {
-      const tmpDir = await createTmpDir('scroll-response');
-      const responseEditor = '.response-pane .CodeMirror';
-
-      await test.step('Create collection, request, set JSON body and send', async () => {
-        await createCollection(page, 'scroll-response', tmpDir);
-        await createRequest(page, 'req-resp', 'scroll-response', { url: 'https://jsonplaceholder.typicode.com/todos' });
-        await selectRequestPaneTab(page, 'Body');
-        await selectBodyMode(page, 'JSON');
-        await setEditorContent(page, '.request-pane .CodeMirror', generateLargeJson());
-        await sendRequest(page, 200);
-      });
-
-      let saved: number;
-
-      await test.step('Initialize hook: switch response tabs', async () => {
-        await selectResponsePaneTab(page, 'Response');
-        await selectResponsePaneTab(page, 'Headers');
-        await selectResponsePaneTab(page, 'Response');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, responseEditor);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Scroll response editor and capture position', async () => {
-        await setEditorScroll(page, responseEditor, 1500);
-        saved = await getEditorScroll(page, responseEditor);
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to Headers tab and back', async () => {
-        await selectResponsePaneTab(page, 'Headers');
-
-        await selectResponsePaneTab(page, 'Response');
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, responseEditor);
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Response headers - scroll persists across response tab switches', async ({ page, createTmpDir }) => {
-      const tmpDir = await createTmpDir('scroll-response-headers');
-      const headersContainer = '.response-tab-content';
-
-      await test.step('Create collection, request and send to get response headers', async () => {
-        await createCollection(page, 'scroll-response-headers', tmpDir);
+    testScrollIsKept({
+      name: 'response headers',
+      open: async (page, createTmpDir) => {
+        await createCollection(page, 'scroll-response-headers', await createTmpDir('scroll-response-headers'));
         await createRequest(page, 'req-resp-headers', 'scroll-response-headers', { url: 'https://jsonplaceholder.typicode.com/todos' });
         await sendRequest(page, 200);
-      });
-
-      let saved: number;
-
-      await test.step('Initialize hook: switch response tabs', async () => {
         await selectResponsePaneTab(page, 'Headers');
-
-        await selectResponsePaneTab(page, 'Response');
-
-        await selectResponsePaneTab(page, 'Headers');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const container = page.locator(headersContainer).first();
-        const initial = await container.evaluate((el) => el.scrollTop);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Scroll response headers and capture position', async () => {
-        const container = page.locator(headersContainer).first();
-        await container.evaluate((el) => { el.scrollTop = 200; });
-
-        saved = await container.evaluate((el) => el.scrollTop);
-        expectScrollRestored(saved, 200);
-      });
-
-      await test.step('Switch to Response tab and back to Headers', async () => {
-        await selectResponsePaneTab(page, 'Response');
-
-        await selectResponsePaneTab(page, 'Headers');
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const container = page.locator(headersContainer).first();
-        const restored = await container.evaluate((el) => el.scrollTop);
-        expectScrollRestored(restored, saved);
-      });
+      },
+      scroller: (page) => buildScrollLocators(page).responseTab(),
+      distance: 200,
+      away: 'Response',
+      switchAway: toResponseTab('Response'),
+      switchBack: toResponseTab('Headers')
     });
 
-    test('Response timeline - scroll persists across response tab switches', async ({ page, createTmpDir }) => {
-      const tmpDir = await createTmpDir('scroll-response-timeline');
-      const timelineScroller = '.timeline-container';
-
-      await test.step('Create collection and request', async () => {
-        await createCollection(page, 'scroll-response-timeline', tmpDir);
+    testScrollIsKept({
+      name: 'response timeline',
+      open: async (page, createTmpDir) => {
+        const sendButton = buildRequestLocators(page).sendButton();
+        await createCollection(page, 'scroll-response-timeline', await createTmpDir('scroll-response-timeline'));
         await createRequest(page, 'req-timeline', 'scroll-response-timeline', { url: 'http://localhost:8081/ping' });
-      });
-
-      await test.step('Send and cancel requests to generate timeline entries', async () => {
-        const sendBtn = page.getByTestId('send-arrow-icon');
-        for (let i = 0; i < 25; i++) {
-          await sendBtn.click({ timeout: 2000 });
-          // Immediately cancel - we just need the timeline entry, not the response
-          await sendBtn.click({ timeout: 2000 });
+        for (let attempt = 0; attempt < 25; attempt++) {
+          await sendButton.click();
+          await sendButton.click();
         }
-      });
-
-      let saved: number;
-
-      await test.step('Switch to Timeline tab', async () => {
         await selectResponsePaneTab(page, 'Timeline');
-      });
+      },
+      scroller: (page) => buildScrollLocators(page).timeline(),
+      distance: 500,
+      away: 'Response',
+      switchAway: toResponseTab('Response'),
+      switchBack: toResponseTab('Timeline')
+    });
 
-      await test.step('Initialize hook: switch tabs', async () => {
-        await selectResponsePaneTab(page, 'Response');
-
+    testScrollIsKept({
+      name: 'timeline entry body',
+      open: async (page) => {
+        const { timeline } = buildCommonLocators(page);
+        await sendTimelineEcho(page);
         await selectResponsePaneTab(page, 'Timeline');
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const container = page.locator(timelineScroller).first().locator('..');
-        const initial = await container.evaluate((el) => el.scrollTop);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Scroll timeline and capture position', async () => {
-        // Timeline StyledWrapper is the parent of .timeline-container
-        const container = page.locator(timelineScroller).first();
-        const scrollParent = container.locator('..');
-        await scrollParent.evaluate((el) => { el.scrollTop = 500; });
-
-        saved = await scrollParent.evaluate((el) => el.scrollTop);
-        expectScrollRestored(saved, 500);
-      });
-
-      await test.step('Switch to Response tab and back to Timeline', async () => {
-        await selectResponsePaneTab(page, 'Response');
-
-        await selectResponsePaneTab(page, 'Timeline');
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const container = page.locator(timelineScroller).first();
-        const scrollParent = container.locator('..');
-        const restored = await scrollParent.evaluate((el) => el.scrollTop);
-        expectScrollRestored(restored, saved);
-      });
+        await timeline.itemHeader(timeline.items().first()).click();
+      },
+      scroller: (page) => buildScrollLocators(page).timelineEntryEditor(),
+      distance: 600,
+      away: 'Response',
+      switchAway: toResponseTab('Response'),
+      switchBack: toResponseTab('Timeline'),
+      restoresAfterRender: true
     });
   });
-
-  // -------------------------------------------------------------------------
-  //  Folder Settings
-  // -------------------------------------------------------------------------
 
   test.describe('Folder Settings', () => {
-    test.beforeEach(async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      await clearPersistedScrollState(page);
+    testScrollIsKept({
+      name: 'folder tests editor',
+      open: openFolderTab('test'),
+      scroller: (page) => buildScrollLocators(page).editorByTestId('folder-tests-editor'),
+      distance: 1500,
+      away: 'folder headers',
+      switchAway: toFolderTab('headers'),
+      switchBack: toFolderTab('test')
     });
 
-    test.afterAll(async ({ page }) => {
-      await closeAllCollections(page);
+    testScrollIsKept({
+      name: 'folder docs Markdown editor',
+      open: openDocsInMarkdown(openFolderTab('docs')),
+      scroller: (page) => buildScrollLocators(page).folderEditor(),
+      distance: 1500,
+      away: 'folder headers',
+      switchAway: toFolderTab('headers'),
+      switchBack: async (page) => {
+        await selectfolderPaneTab(page, 'docs');
+        await buildCommonLocators(page).docs.modeSwitchMarkdown().click();
+      }
     });
 
-    test('Folder Script - scroll persists across sub-tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-
-      await test.step('Setup folder', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await locators.sidebar.folder('test-folder').click({ timeout: 2000 });
+    for (const subTab of ['pre-request', 'post-response'] as const) {
+      testScrollIsKept({
+        name: `folder ${subTab} script`,
+        open: openFolderScript(subTab),
+        scroller: (page) => buildScrollLocators(page).editorByTestId(`folder-${subTab}-script-editor`),
+        distance: 1500,
+        away: 'folder headers',
+        switchAway: toFolderTab('headers'),
+        switchBack: async (page) => {
+          await selectfolderPaneTab(page, 'script');
+          await selectFolderScriptPaneTab(page, subTab);
+        },
+        restoresAfterRender: true
       });
+    }
 
-      await test.step('Navigate to Script tab pre-request', async () => {
-        await locators.paneTabs.folderSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
+    testScrollIsKept({
+      name: 'folder pre-request script',
+      open: openFolderScript('pre-request'),
+      scroller: (page) => buildScrollLocators(page).editorByTestId('folder-pre-request-script-editor'),
+      distance: 400,
+      away: 'the post-response sub-tab',
+      switchAway: (page) => selectFolderScriptPaneTab(page, 'post-response'),
+      switchBack: (page) => selectFolderScriptPaneTab(page, 'pre-request'),
+      restoresAfterRender: true
+    });
+
+    for (const { tab, tableId } of [
+      { tab: 'headers', tableId: 'folder-headers' },
+      { tab: 'vars', tableId: 'folder-vars-req' }
+    ]) {
+      testTableScrollIsKept({
+        name: `folder ${tab}`,
+        open: openFolderTab(tab),
+        scroller: (page) => buildScrollLocators(page).folderPane(),
+        tableId,
+        away: 'folder script',
+        switchAway: toFolderTab('script'),
+        switchBack: toFolderTab(tab)
       });
+    }
 
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '.CodeMirror');
-        expect(initial).toBe(0);
-      });
-
+    test('should keep the folder docs rich text scroll after switching to headers and back', async ({ restartApp }) => {
+      const page = await waitForReadyPage(await restartApp());
+      const { docs, codeMirror, paneTabs } = buildCommonLocators(page);
+      const richText = buildScrollLocators(page).docs();
+      const longContent = Array.from({ length: 80 }, (_, index) => `## Heading ${index + 1}\n\nSome paragraph content for line ${index + 1}.`).join('\n\n');
       let saved: number;
 
-      await test.step('Initialize hook via tab switch, then scroll', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
-        await setEditorScroll(page, '.CodeMirror', 400);
+      await test.step('Open the folder docs in edit mode', async () => {
+        await openFolderTab('docs')(page);
+        await docs.folderDocsEditToggle().click();
+        await expect(richText).toBeVisible();
       });
 
-      await test.step('Capture scroll position', async () => {
-        saved = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(saved, 400);
+      await test.step('Replace the docs with long Markdown and return to rich text', async () => {
+        await docs.modeSwitchMarkdown().click();
+        await setCodeMirrorValue(codeMirror.within(paneTabs.folderSettingsContent()), longContent);
+        await docs.modeSwitchDocs().click();
+        await expect.poll(() => richText.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(600);
       });
 
-      await test.step('Switch to post-response and back', async () => {
-        await page.getByTestId('tab-trigger-post-response').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
+      await test.step('Scroll the rich text editor down from the top', async () => {
+        await richText.evaluate((element) => { element.scrollTop = 0; });
+        saved = await scrollTo(richText, 600);
+        expectScrollNear(saved, 600);
       });
 
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Folder Tests - scroll persists across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-
-      await test.step('Open folder and navigate to Tests tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await locators.sidebar.folder('test-folder').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('test').click({ timeout: 2000 });
+      await test.step('Switch to headers and back to docs', async () => {
+        await selectfolderPaneTab(page, 'headers');
+        await selectfolderPaneTab(page, 'docs');
       });
 
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '.CodeMirror');
-        expect(initial).toBe(0);
-      });
-
-      let saved: number;
-
-      await test.step('Initialize hook via tab switch, then scroll', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('test').click({ timeout: 2000 });
-        await setEditorScroll(page, '.CodeMirror', 1500);
-      });
-
-      await test.step('Capture scroll position', async () => {
-        saved = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to headers and back', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('test').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Folder Docs - scroll persists in edit mode across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-      // Docs opens edit mode in WYSIWYG (Rich Text) by default; CodeMirror only
-      // mounts once Markdown mode is explicitly selected. The Docs pane also
-      // remounts on every folder-settings tab switch, resetting back to Rich
-      // Text, so the toggle has to be re-clicked after each switch back.
-      const markdownToggle = () => page.locator('.docs-mode-switch button').filter({ hasText: 'Markdown' });
-
-      await test.step('Open folder and navigate to Docs tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await locators.sidebar.folder('test-folder').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('docs').click({ timeout: 2000 });
-      });
-
-      await test.step('Click Edit and switch to Markdown mode', async () => {
-        const editToggle = page.getByTestId('settings-tab-bar').getByTestId('docs-edit-toggle');
-        await editToggle.click({ timeout: 2000 });
-        await markdownToggle().click({ timeout: 2000 });
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '.CodeMirror');
-        expect(initial).toBe(0);
-      });
-
-      let saved: number;
-
-      await test.step('Initialize hook via tab switch, then scroll', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('docs').click({ timeout: 2000 });
-        await markdownToggle().click({ timeout: 2000 });
-        await setEditorScroll(page, '.CodeMirror', 1500);
-      });
-
-      await test.step('Capture scroll position', async () => {
-        saved = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to headers and back to docs edit mode', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('docs').click({ timeout: 2000 });
-        await markdownToggle().click({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Folder Docs - scroll persists in rich text (WYSIWYG) edit mode across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-      const richTextContent = () => page.locator('.rich-text-editor-content').first();
-      const markdownToggle = () => page.locator('.docs-mode-switch button').filter({ hasText: 'Markdown' });
-      const richTextToggle = () => page.locator('.docs-mode-switch button').filter({ hasText: 'Rich Text' });
-
-      const getScroll = async () => richTextContent().evaluate((el) => el.scrollTop);
-      const setScroll = async (value: number) => {
-        await richTextContent().evaluate((el, v) => { el.scrollTop = v; }, value);
-        // Wait for the debounced save (200ms) to complete.
-        await page.waitForTimeout(400);
-      };
-
-      await test.step('Open folder, navigate to Docs, and enter edit mode', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await locators.sidebar.folder('test-folder').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('docs').click({ timeout: 2000 });
-        await page.getByTestId('settings-tab-bar').getByTestId('docs-edit-toggle').click({ timeout: 2000 });
-      });
-
-      await test.step('Reset to a known scroll baseline', async () => {
-        // test-folder's docs fixture already has ~80 sections of content, so
-        // the rich-text view is tall enough to scroll from the moment it
-        // mounts. Whether it lands at exactly 0 on mount depends on leftover
-        // persisted state / mount timing when run alongside other specs, so
-        // force a known baseline here instead of asserting on the natural
-        // mount position.
-        await richTextContent().evaluate((el) => { el.scrollTop = 0; });
-        const initial = await getScroll();
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Add enough long content to make the rich text view scrollable', async () => {
-        await markdownToggle().click({ timeout: 2000 });
-        const longContent = Array.from(
-          { length: 80 },
-          (_, i) => `## Heading ${i + 1}\n\nSome paragraph content for line ${i + 1}.`
-        ).join('\n\n');
-        await setEditorContent(page, '.CodeMirror', longContent);
-        // Switching back also drops us into Rich Text mode, matching the
-        // WYSIWYG-by-default behavior a fresh entry into edit mode gets.
-        await richTextToggle().click({ timeout: 2000 });
-        await page.waitForTimeout(200);
-      });
-
-      let saved: number;
-
-      await test.step('Scroll the rich text (WYSIWYG) editor and capture position', async () => {
-        // The content swap above (markdown -> rich text) can leave the
-        // container's scrollTop at a nonzero offset on its own (ProseMirror
-        // reflow / browser scroll-anchoring) — reset to a known baseline
-        // before scrolling so we're testing our own persistence, not that.
-        await richTextContent().evaluate((el) => { el.scrollTop = 0; });
-        await setScroll(600);
-        saved = await getScroll();
-        expect(saved).toBeGreaterThan(0);
-      });
-
-      await test.step('Switch to Headers then back to Docs (still in rich text edit mode)', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('docs').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getScroll();
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Folder Script pre-request - scroll persists across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-      const PRE_SELECTOR = '[data-testid="folder-pre-request-script-editor"] .CodeMirror';
-
-      let saved: number;
-
-      await test.step('Open folder and navigate to pre-request', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await locators.sidebar.folder('test-folder').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, PRE_SELECTOR);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Init hook: switch tabs', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('script').click({ timeout: 2000 });
-      });
-
-      await test.step('Scroll pre-request editor', async () => {
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
-        await setEditorScroll(page, PRE_SELECTOR, 1500);
-        saved = await getEditorScroll(page, PRE_SELECTOR);
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to headers and back', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, PRE_SELECTOR);
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Folder Script post-response - scroll persists across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-      const POST_SELECTOR = '[data-testid="folder-post-response-script-editor"] .CodeMirror';
-
-      let saved: number;
-
-      await test.step('Open folder and navigate to post-response', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await locators.sidebar.folder('test-folder').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-post-response').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, POST_SELECTOR);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Init hook: switch tabs', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-post-response').click({ timeout: 2000 });
-      });
-
-      await test.step('Scroll post-response editor', async () => {
-        await setEditorScroll(page, POST_SELECTOR, 1500);
-        saved = await getEditorScroll(page, POST_SELECTOR);
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to headers and back', async () => {
-        await locators.paneTabs.folderSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-post-response').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, POST_SELECTOR);
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Folder Vars - rows render correctly after scrolling', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-
-      await test.step('Open folder settings and navigate to Vars tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await locators.sidebar.folder('test-folder').click({ timeout: 2000 });
-        await locators.paneTabs.folderSettingsTab('vars').click({ timeout: 2000 });
-      });
-
-      await assertVarsTableRendersAfterScroll(page, {
-        tableId: 'folder-vars-req',
-        scrollContainer: '.folder-settings-content',
-        namePrefix: 'fold',
-        lastVarIndex: 100
+      await test.step('Verify the rich text scroll is restored', async () => {
+        await expectScrollRestored(richText, saved);
       });
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  Collection Settings
-  // -------------------------------------------------------------------------
-
   test.describe('Collection Settings', () => {
-    test.beforeEach(async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      await clearPersistedScrollState(page);
+    testScrollIsKept({
+      name: 'collection tests editor',
+      open: openCollectionTab('tests'),
+      scroller: (page) => buildScrollLocators(page).collectionEditor(),
+      distance: 1500,
+      away: 'collection headers',
+      switchAway: toCollectionTab('headers'),
+      switchBack: toCollectionTab('tests')
     });
 
-    test.afterAll(async ({ page }) => {
-      await closeAllCollections(page);
+    testScrollIsKept({
+      name: 'collection docs Markdown editor',
+      open: openDocsInMarkdown(openCollectionTab('overview')),
+      scroller: (page) => buildScrollLocators(page).collectionEditor(),
+      distance: 1500,
+      away: 'collection headers',
+      switchAway: toCollectionTab('headers'),
+      switchBack: async (page) => {
+        await selectCollectionPaneTab(page, 'overview');
+        await buildCommonLocators(page).docs.modeSwitchMarkdown().click();
+      }
     });
 
-    // Helper to open collection settings
-    const openCollectionSettings = async (page: Page, collName: string) => {
-      const locators = buildCommonLocators(page);
-      await locators.sidebar.collection(collName).hover();
-      await locators.actions.collectionActions(collName).click({ timeout: 2000 });
-      await locators.dropdown.item('Settings').click({ timeout: 2000 });
+    for (const { tab, tableId } of [
+      { tab: 'headers', tableId: 'collection-headers' },
+      { tab: 'vars', tableId: 'collection-vars-req' }
+    ]) {
+      testTableScrollIsKept({
+        name: `collection ${tab}`,
+        open: openCollectionTab(tab),
+        scroller: (page) => buildScrollLocators(page).collectionPane(),
+        tableId,
+        away: 'collection script',
+        switchAway: toCollectionTab('script'),
+        switchBack: toCollectionTab(tab)
+      });
+    }
+
+    test('should keep the collection pre-request and post-response script scroll separately', async ({ restartApp }) => {
+      const page = await waitForReadyPage(await restartApp());
+      const scroll = buildScrollLocators(page);
+      const preRequest = scroll.editorByTestId('collection-pre-request-script-editor');
+      const postResponse = scroll.editorByTestId('collection-post-response-script-editor');
+      const returnToScript = async (subTab: 'pre-request' | 'post-response') => {
+        await selectCollectionPaneTab(page, 'headers');
+        await selectCollectionPaneTab(page, 'script');
+        await selectCollectionScriptPaneTab(page, subTab);
+      };
+      let preRequestSaved: number;
+      let postResponseSaved: number;
+
+      await test.step('Open the collection pre-request script and verify it starts at the top', async () => {
+        await openCollectionTab('script')(page);
+        await selectCollectionScriptPaneTab(page, 'pre-request');
+        expect(await getScrollTop(preRequest)).toBe(0);
+      });
+
+      await test.step('Scroll the pre-request script, switch to headers and back, and verify its scroll', async () => {
+        preRequestSaved = await scrollTo(preRequest, 1500);
+        expectScrollNear(preRequestSaved, 1500);
+        await returnToScript('pre-request');
+        await expectScrollRestored(preRequest, preRequestSaved);
+      });
+
+      await test.step('Open the post-response script and verify it starts at the top', async () => {
+        await selectCollectionScriptPaneTab(page, 'post-response');
+        expect(await getScrollTop(postResponse)).toBe(0);
+      });
+
+      await test.step('Scroll the post-response script, switch to headers and back, and verify its scroll', async () => {
+        postResponseSaved = await scrollTo(postResponse, 1500);
+        expectScrollNear(postResponseSaved, 1500);
+        await returnToScript('post-response');
+        await expectScrollRestored(postResponse, postResponseSaved);
+      });
+
+      await test.step('Switch between the two sub-tabs and verify each keeps its own scroll', async () => {
+        await selectCollectionScriptPaneTab(page, 'pre-request');
+        await expectScrollEventuallyRestored(preRequest, preRequestSaved);
+        await selectCollectionScriptPaneTab(page, 'post-response');
+        await expectScrollEventuallyRestored(postResponse, postResponseSaved);
+      });
+    });
+  });
+
+  test.describe('Vars tables', () => {
+    for (const { level, open, tableId, namePrefix, scroller } of [
+      { level: 'request', open: openRequestTab('vars-many', 'Vars'), tableId: 'request-vars-req', namePrefix: 'req', scroller: 'requestPane' as const },
+      { level: 'folder', open: openFolderTab('vars'), tableId: 'folder-vars-req', namePrefix: 'fold', scroller: 'folderPane' as const },
+      { level: 'collection', open: openCollectionTab('vars'), tableId: 'collection-vars-req', namePrefix: 'coll', scroller: 'collectionPane' as const }
+    ]) {
+      test(`should render the last ${level} variable with its value after scrolling to the bottom`, async ({ restartApp }) => {
+        const page = await waitForReadyPage(await restartApp());
+
+        await test.step(`Open the ${level} vars table`, async () => {
+          await open(page);
+        });
+
+        await test.step('Scroll to the bottom and verify the last row shows its name and value', async () => {
+          await assertVarsTableRendersAfterScroll(page, {
+            tableId,
+            scroller: buildScrollLocators(page)[scroller](),
+            namePrefix,
+            lastVarIndex: 100
+          });
+        });
+      });
+    }
+  });
+
+  test.describe('Environments', () => {
+    for (const { scope, firstEnvironment, secondEnvironment } of [
+      { scope: 'collection' as const, firstEnvironment: 'env-01', secondEnvironment: 'env-02' },
+      { scope: 'global' as const, firstEnvironment: 'global-env-01', secondEnvironment: 'global-env-02' }
+    ]) {
+      const openEnvironmentSettings = async (page: Page) => {
+        await openCollection(page, COLLECTION);
+        await openEnvironmentConfigTab(page, scope);
+      };
+
+      test(`should keep the scroll of each ${scope} environment separately when switching between them`, async ({ restartApp }) => {
+        const page = await waitForReadyPage(await restartApp());
+        const { environment } = buildCommonLocators(page);
+        const scroller = environment.variablesScroller();
+        const rows = environment.varRows();
+        const switchToEnvironment = async (name: string) => {
+          await openEnvironmentInSettings(page, name, scope);
+          await expect(rows.first()).toBeVisible();
+        };
+        const expectAtTop = async () => {
+          await expect.poll(() => getScrollTop(scroller)).toBe(0);
+          expect(await getFirstRowIndex(rows)).toBe(0);
+        };
+        let firstSavedRow: number;
+        let secondSavedRow: number;
+
+        await test.step(`Open ${firstEnvironment} and verify it starts at the top`, async () => {
+          await openEnvironmentSettings(page);
+          await switchToEnvironment(firstEnvironment);
+          await expectAtTop();
+        });
+
+        await test.step(`Scroll ${firstEnvironment} to the middle`, async () => {
+          firstSavedRow = await scrollTableTo(scroller, rows, 0.5);
+        });
+
+        await test.step(`Open ${secondEnvironment}, verify it starts at the top and scroll it further down`, async () => {
+          await switchToEnvironment(secondEnvironment);
+          await expectAtTop();
+          secondSavedRow = await scrollTableTo(scroller, rows, 0.75);
+          expect(Math.abs(secondSavedRow - firstSavedRow)).toBeGreaterThan(10);
+        });
+
+        await test.step(`Switch back to ${firstEnvironment} and verify its scroll is restored`, async () => {
+          await switchToEnvironment(firstEnvironment);
+          await expectRowRestored(rows, firstSavedRow);
+        });
+
+        await test.step(`Switch back to ${secondEnvironment} and verify its scroll is restored`, async () => {
+          await switchToEnvironment(secondEnvironment);
+          await expectRowRestored(rows, secondSavedRow);
+        });
+      });
+
+      test(`should keep the ${scope} environment Variables and Secrets scroll separately`, async ({ restartApp }) => {
+        const page = await waitForReadyPage(await restartApp());
+        const { environment } = buildCommonLocators(page);
+        const scroller = environment.variablesScroller();
+        const rows = environment.varRows();
+        let variablesRow: number;
+        let secretsRow: number;
+
+        await test.step(`Open the Variables tab of ${firstEnvironment} and scroll it to the middle`, async () => {
+          await openEnvironmentSettings(page);
+          await openEnvironmentInSettings(page, firstEnvironment, scope);
+          await expect(rows.first()).toBeVisible();
+          variablesRow = await scrollTableTo(scroller, rows, 0.5);
+        });
+
+        await test.step('Open Secrets, verify it starts at the top and scroll it further down', async () => {
+          await environment.secretsTab().click();
+          await expect.poll(() => getScrollTop(scroller)).toBe(0);
+          secretsRow = await scrollTableTo(scroller, rows, 0.75);
+          expect(Math.abs(secretsRow - variablesRow)).toBeGreaterThan(10);
+        });
+
+        await test.step('Go back to Variables and verify its own scroll is restored', async () => {
+          await environment.variablesTab().click();
+          await expectRowRestored(rows, variablesRow);
+        });
+
+        await test.step('Go back to Secrets and verify its own scroll is restored', async () => {
+          await environment.secretsTab().click();
+          await expectRowRestored(rows, secretsRow);
+        });
+      });
+    }
+  });
+
+  test.describe('Clearing', () => {
+    const scrollBodyAndVerifyKept = async (page: Page) => {
+      const editor = buildScrollLocators(page).requestEditor();
+      await openRequestTab('body-json', 'Body')(page);
+      const saved = await scrollTo(editor, 1500);
+      expectScrollNear(saved, 1500);
+      await selectRequestPaneTab(page, 'Headers');
+      await selectRequestPaneTab(page, 'Body');
+      await expectScrollRestored(editor, saved);
     };
 
-    test('Collection Script - pre-request and post-response scroll persists', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-      const PRE_SELECTOR = '[data-testid="collection-pre-request-script-editor"] .CodeMirror';
-      const POST_SELECTOR = '[data-testid="collection-post-response-script-editor"] .CodeMirror';
+    const reopenBodyAndVerifyAtTop = async (page: Page) => {
+      const editor = buildScrollLocators(page).requestEditor();
+      await openRequest(page, COLLECTION, 'body-json');
+      await expect(buildRequestTabsLocators(page).activeRequestTabLabel()).toContainText('body-json');
+      await selectRequestPaneTab(page, 'Body');
+      await expect(editor).toBeVisible();
+      expect(await getScrollTop(editor)).toBe(0);
+    };
 
-      let preReqSaved: number;
-      let postResSaved: number;
+    test('should reset the scroll of a request once its tab is closed', async ({ restartApp }) => {
+      const page = await waitForReadyPage(await restartApp());
+      const tabs = buildRequestTabsLocators(page);
 
-      // --- Pre-request ---
-
-      await test.step('Open collection settings and navigate to pre-request', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openCollectionSettings(page, 'scroll-fixtures');
-        await locators.paneTabs.collectionSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
+      await test.step('Scroll the body and verify it is kept while the tab is open', async () => {
+        await scrollBodyAndVerifyKept(page);
       });
 
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, PRE_SELECTOR);
-        expect(initial).toBe(0);
+      await test.step('Close the tab', async () => {
+        await tabs.requestTab('body-json').hover();
+        await tabs.closeTab('body-json').click();
+        await expect(tabs.requestTab('body-json')).toHaveCount(0);
       });
 
-      await test.step('Init pre-request hook: switch tabs', async () => {
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('script').click({ timeout: 2000 });
-      });
-
-      await test.step('Scroll pre-request editor', async () => {
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
-        await setEditorScroll(page, PRE_SELECTOR, 1500);
-        preReqSaved = await getEditorScroll(page, PRE_SELECTOR);
-        expectScrollRestored(preReqSaved, 1500);
-      });
-
-      await test.step('Verify pre-request: switch to headers and back', async () => {
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
-        const restored = await getEditorScroll(page, PRE_SELECTOR);
-        expectScrollRestored(restored, preReqSaved);
-      });
-
-      // --- Post-response ---
-
-      await test.step('Switch to post-response', async () => {
-        await page.getByTestId('tab-trigger-post-response').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, POST_SELECTOR);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Init post-response hook: switch tabs', async () => {
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-post-response').click({ timeout: 2000 });
-      });
-
-      await test.step('Scroll post-response editor', async () => {
-        await setEditorScroll(page, POST_SELECTOR, 1500);
-        postResSaved = await getEditorScroll(page, POST_SELECTOR);
-        expectScrollRestored(postResSaved, 1500);
-      });
-
-      await test.step('Verify post-response: switch to headers and back', async () => {
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('script').click({ timeout: 2000 });
-        await page.getByTestId('tab-trigger-post-response').click({ timeout: 2000 });
-        const restored = await getEditorScroll(page, POST_SELECTOR);
-        expectScrollRestored(restored, postResSaved);
-      });
-
-      // --- Final cross-check ---
-
-      await test.step('Verify pre-request still persisted', async () => {
-        await page.getByTestId('tab-trigger-pre-request').click({ timeout: 2000 });
-        const restored = await getEditorScroll(page, PRE_SELECTOR);
-        expectScrollRestored(restored, preReqSaved);
-      });
-
-      await test.step('Verify post-response still persisted', async () => {
-        await page.getByTestId('tab-trigger-post-response').click({ timeout: 2000 });
-        const restored = await getEditorScroll(page, POST_SELECTOR);
-        expectScrollRestored(restored, postResSaved);
+      await test.step('Reopen the request and verify the body starts at the top', async () => {
+        await reopenBodyAndVerifyAtTop(page);
       });
     });
 
-    test('Collection Tests - scroll persists across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
+    test('should reset the scroll of every request once all tabs are closed', async ({ restartApp }) => {
+      const page = await waitForReadyPage(await restartApp());
 
-      await test.step('Open collection settings and navigate to Tests tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openCollectionSettings(page, 'scroll-fixtures');
-        await locators.paneTabs.collectionSettingsTab('tests').click({ timeout: 2000 });
+      await test.step('Scroll the body and verify it is kept while the tab is open', async () => {
+        await scrollBodyAndVerifyKept(page);
       });
 
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '.CodeMirror');
-        expect(initial).toBe(0);
+      await test.step('Close all tabs with the keyboard shortcut', async () => {
+        await closeAllOpenTabs(page);
       });
 
-      let saved: number;
-
-      await test.step('Init hook via tab switch, then scroll', async () => {
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('tests').click({ timeout: 2000 });
-        await setEditorScroll(page, '.CodeMirror', 1500);
-      });
-
-      await test.step('Capture scroll position', async () => {
-        saved = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to headers and back', async () => {
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('tests').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(restored, saved);
+      await test.step('Reopen the request and verify the body starts at the top', async () => {
+        await reopenBodyAndVerifyAtTop(page);
       });
     });
 
-    test('Collection Docs - scroll persists in edit mode across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-      // Docs opens edit mode in WYSIWYG (Rich Text) by default; CodeMirror only
-      // mounts once Markdown mode is explicitly selected. The Docs pane also
-      // remounts on every collection-settings tab switch, resetting back to
-      // Rich Text, so the toggle has to be re-clicked after each switch back.
-      const markdownToggle = () => page.locator('.docs-mode-switch button').filter({ hasText: 'Markdown' });
+    test('should reset the scroll after the app restarts', async ({ launchElectronApp, createTmpDir }) => {
+      const userDataPath = await createTmpDir('scroll-restart');
+      const firstApp = await launchElectronApp({ initUserDataPath: path.join(__dirname, 'init-user-data'), userDataPath });
 
-      await test.step('Open collection settings and navigate to Docs tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openCollectionSettings(page, 'scroll-fixtures');
-        await locators.paneTabs.collectionSettingsTab('overview').click({ timeout: 2000 });
+      await test.step('Scroll the body and verify it is kept within the session', async () => {
+        await scrollBodyAndVerifyKept(await waitForReadyPage(firstApp));
       });
 
-      await test.step('Click Edit and switch to Markdown mode', async () => {
-        // Collection docs has an edit icon button
-        const editBtn = page.getByTestId('settings-tab-bar').getByTestId('docs-edit-toggle');
-        await editBtn.click({ timeout: 2000 });
-        await markdownToggle().click({ timeout: 2000 });
+      await test.step('Restart the app with the same user data', async () => {
+        await closeElectronApp(firstApp);
       });
 
-      await test.step('Verify initial scroll is 0', async () => {
-        const initial = await getEditorScroll(page, '.CodeMirror');
-        expect(initial).toBe(0);
-      });
+      const page = await waitForReadyPage(await launchElectronApp({ userDataPath }));
 
-      let saved: number;
-
-      await test.step('Init hook via tab switch, then scroll', async () => {
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('overview').click({ timeout: 2000 });
-        await markdownToggle().click({ timeout: 2000 });
-        await setEditorScroll(page, '.CodeMirror', 1500);
-      });
-
-      await test.step('Capture scroll position', async () => {
-        saved = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(saved, 1500);
-      });
-
-      await test.step('Switch to headers and back to docs edit mode', async () => {
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('overview').click({ timeout: 2000 });
-        await markdownToggle().click({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored', async () => {
-        const restored = await getEditorScroll(page, '.CodeMirror');
-        expectScrollRestored(restored, saved);
-      });
-    });
-
-    test('Collection Headers - scroll persists with many headers across tab switches', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-      const scrollContainer = '.collection-settings-content';
-      const firstVisibleRowLocator = () => page.getByTestId('collection-headers').locator('table > tbody > tr[data-index]').first();
-
-      await test.step('Open collection settings and navigate to Headers tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openCollectionSettings(page, 'scroll-fixtures');
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-      });
-
-      await test.step('Verify initial scroll is 0', async () => {
-        const container = page.locator(scrollContainer).first();
-        const initial = await container.evaluate((el) => el.scrollTop);
-        expect(initial).toBe(0);
-      });
-
-      await test.step('Scroll to ~middle of table (~row 50)', async () => {
-        const container = page.locator(scrollContainer).first();
-        // Re-scroll inside the retry: under parallel load the virtualised list may
-        // not be fully sized on the first scroll (scrollHeight too small), so a
-        // one-shot scroll lands near the top and never re-adjusts. Re-scrolling each
-        // attempt lets it catch up as the list grows, until row ~50 (±5) leads.
-        await expect(async () => {
-          await container.evaluate((el) => { el.scrollTop = el.scrollHeight / 2; });
-          await expect(firstVisibleRowLocator()).toHaveAttribute('data-index', /^(4[5-9]|5[0-5])$/, { timeout: 1000 });
-        }).toPass({ timeout: WINDOW_SETTLE_MS });
-      });
-
-      await test.step('Switch to script tab and back to headers', async () => {
-        await locators.paneTabs.collectionSettingsTab('script').click({ timeout: 2000 });
-        await locators.paneTabs.collectionSettingsTab('headers').click({ timeout: 2000 });
-        const tableRow = page.getByRole('row', { name: 'Name Value' }).getByRole('cell').first();
-        await expect(tableRow).toBeVisible({ timeout: 2000 });
-      });
-
-      await test.step('Verify scroll restored to ~row 50', async () => {
-        const element = firstVisibleRowLocator();
-        // Wait for the remounted table to re-window to the restored position before reading.
-        await expect(element).toHaveAttribute('data-index', /^(4[5-9]|5[0-5])$/, { timeout: WINDOW_SETTLE_MS });
-        const current = parseInt(await element.getAttribute('data-index') as string);
-        expectRowNear(current, 50);
-      });
-    });
-
-    test('Collection Vars - rows render correctly after scrolling', async ({ pageWithUserData: page }) => {
-      await page.locator('[data-app-state="loaded"]').waitFor({ timeout: 30000 });
-      const locators = buildCommonLocators(page);
-
-      await test.step('Open collection settings and navigate to Vars tab', async () => {
-        await openCollection(page, 'scroll-fixtures');
-        await openCollectionSettings(page, 'scroll-fixtures');
-        await locators.paneTabs.collectionSettingsTab('vars').click({ timeout: 2000 });
-      });
-
-      await assertVarsTableRendersAfterScroll(page, {
-        tableId: 'collection-vars-req',
-        scrollContainer: '.collection-settings-content',
-        namePrefix: 'coll',
-        lastVarIndex: 100
+      await test.step('Reopen the request and verify the body starts at the top', async () => {
+        await openCollection(page, COLLECTION);
+        await reopenBodyAndVerifyAtTop(page);
       });
     });
   });

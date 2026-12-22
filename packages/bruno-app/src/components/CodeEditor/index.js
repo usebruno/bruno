@@ -71,6 +71,7 @@ const buildCodeMirrorOptions = ({
     lineNumbers: !degraded,
     lineWrapping: props.enableLineWrapping ?? true,
     tabSize: TAB_SIZE,
+    undoDepth: 25,
     mode: degraded ? null : (props.mode || 'application/ld+json'),
     brunoVarInfo: !degraded && props.enableBrunoVarInfo !== false ? {
       variables,
@@ -299,7 +300,7 @@ class CodeEditor extends React.Component {
     if (editor) {
       // CM5 was constructed with props.value, so the editor already shows the
       // right content. Read this tab's previously persisted view state from
-      // localStorage and apply it on top — restores folds, cursor, selection,
+      // the view-state store and apply it on top — restores folds, cursor, selection,
       // undo history, and scroll position.
       const docKey = getDocKey(this.props);
       this._currentDocKey = docKey;
@@ -325,7 +326,7 @@ class CodeEditor extends React.Component {
       // makes the persistence feel "delayed" or random, especially across
       // sub-tab switches that don't change the docKey or unmount the editor.
       // Debounced so rapid fold/unfold (e.g. Cmd-Y to fold all) doesn't write
-      // to localStorage on every event.
+      // to the view-state store on every event.
       this._persistViewStateDebounced = debounce(() => {
         if (!this.editor || !this._currentDocKey || this.longLineMode) return;
         writePersistedEditorState({
@@ -528,7 +529,7 @@ class CodeEditor extends React.Component {
 
       if (docKeyChanged) {
         // Path 1 — tab switch.
-        // Snapshot the outgoing tab's view state to localStorage so a future
+        // Snapshot the outgoing tab's view state to the view-state store so a future
         // visit can restore it. Then setValue the incoming content and apply
         // any view state previously persisted for the incoming tab.
         if (this._currentDocKey && !this.longLineMode) {
@@ -607,7 +608,7 @@ class CodeEditor extends React.Component {
         this.props.onScroll(this._lastScrollTop);
       }
 
-      // Snapshot view state to localStorage before tearing down the editor so
+      // Snapshot view state to the view-state store before tearing down the editor so
       // the next mount of a CodeEditor with this docKey can restore folds,
       // cursor, selection, undo history, and scroll position.
       if (this._currentDocKey && !this.longLineMode) {

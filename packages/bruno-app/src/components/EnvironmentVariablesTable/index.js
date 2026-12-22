@@ -243,6 +243,12 @@ const ErrorMessage = React.memo(({ id, error }) => {
 
 const hasVariableName = (variable) => variable.name && variable.name.trim() !== '';
 
+const ScrollPositionTracker = ({ storageKey, scrollerRef, enabled }) => {
+  const [scroll, setScroll] = usePersistedState({ key: storageKey, default: 0 });
+  useTrackScroll({ ref: scrollerRef, onChange: setScroll, initialValue: scroll, enabled });
+  return null;
+};
+
 const EnvironmentVariablesTable = ({
   environment,
   inheritedEnvironmentVariables = [],
@@ -279,15 +285,12 @@ const EnvironmentVariablesTable = ({
   });
   const [hasMeasuredTableListHeight, setHasMeasuredTableListHeight] = useState(false);
 
-  const [scroll, setScroll] = usePersistedState({
-    key: `persisted::${activeTabUid}::collection-envs-scroll-${environment.uid}`,
-    default: 0
-  });
+  const scrollStorageKey = `collection-envs-scroll-${environment.uid}-${variableType}`;
+  const [scroll] = usePersistedState({ key: scrollStorageKey, default: 0 });
   const scrollerRef = useRef(null);
   const [scrollerEl, setScrollerEl] = useState(null);
   scrollerRef.current = scrollerEl;
   const initialTopMostItemIndex = useRef(Math.max(0, Math.floor(scroll / MIN_ROW_HEIGHT))).current;
-  useTrackScroll({ ref: scrollerRef, onChange: setScroll, initialValue: scroll, enabled: !!scrollerEl });
 
   // Use environment UID as part of tableId so each environment has its own column widths
   const tableId = `env-vars-table-${environment.uid}`;
@@ -327,8 +330,8 @@ const EnvironmentVariablesTable = ({
   const [collapsedSections, setCollapsedSections] = useState({ inherited: false, own: false });
   const toggleSection = (section) => setCollapsedSections((prev) => ({ ...prev, [section]: !prev[section] }));
 
-  const variablesSort = useSortCycle({ storageKey: `persisted::${activeTabUid}::env-var-sort::${environment.uid}::variables` });
-  const secretsSort = useSortCycle({ storageKey: `persisted::${activeTabUid}::env-var-sort::${environment.uid}::secrets` });
+  const variablesSort = useSortCycle({ storageKey: `env-var-sort::${environment.uid}::variables` });
+  const secretsSort = useSortCycle({ storageKey: `env-var-sort::${environment.uid}::secrets` });
   const { sortMode, cycleSortMode, SortIcon, sortLabel } = isSecretTab ? secretsSort : variablesSort;
   const dragEnabled = sortMode === 'default' && !isSearchActive;
 
@@ -975,6 +978,7 @@ const EnvironmentVariablesTable = ({
       data-columns-measured={colWidths ? 'true' : 'false'}
       className={`${resizingIdx !== null ? 'is-resizing' : ''} ${hasMeasuredTableListHeight ? '' : 'is-measuring'} has-description-column`.trim()}
     >
+      <ScrollPositionTracker key={variableType} storageKey={scrollStorageKey} scrollerRef={scrollerRef} enabled={!!scrollerEl} />
       {isSearchActive && displayedVariables.length === 0 && inheritedVariableRows.length === 0 ? (
         <div className="no-results" data-testid="env-vars-no-results">
           No results found for &ldquo;{searchQuery.trim()}&rdquo;

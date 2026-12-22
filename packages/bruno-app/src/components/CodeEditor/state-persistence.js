@@ -3,8 +3,8 @@
  *
  * Why this exists:
  * Every tab switch causes CodeMirror's setValue() to wipe folds, cursor,
- * selection, undo history, and scroll position. To preserve them, we serialize
- * the relevant pieces to localStorage under a stable key for each editor and
+ * selection, undo history, and scroll position. To preserve them, we store
+ * the relevant pieces in the view-state store under a stable key for each editor and
  * re-apply them on mount / tab switch. CodeMirror exposes a JSON-serializable
  * representation of its undo stack via getHistory()/setHistory(), which is what
  * makes Cmd-Z continue working across switches.
@@ -16,27 +16,28 @@
  * and history is skipped to avoid an inconsistent undo stack.
  */
 
-import { getLocalStorageValue, setLocalStorageValue, removeLocalStorageValue } from 'utils/common/localStorage';
+import { VIEW_STATE_PREFIX, getViewState, setViewState, deleteViewState } from 'utils/common/viewStateStore';
 
-export const STORAGE_PREFIX = 'persisted::';
 export const DEFAULT_PERSISTENCE_SCOPE = 'global';
 export const STORAGE_SEGMENT = 'codeeditor';
 
 export const getScopedStorageKey = (scope, key) => {
   const resolvedScope = scope || DEFAULT_PERSISTENCE_SCOPE;
-  return `${STORAGE_PREFIX}${resolvedScope}::${STORAGE_SEGMENT}::${key}`;
+  return `${VIEW_STATE_PREFIX}${resolvedScope}::${STORAGE_SEGMENT}::${key}`;
 };
 
-// Identifies which Doc state belongs to a given CodeEditor instance.
-//
-// Callers can pass an explicit `docKey` prop when the auto-derived key would
-// collide — e.g. Pre-Request vs Post-Response script editors share the same
-// item/mode/readOnly and need an extra disambiguator.
-//
-// Auto-derived parts:
-//   id       — distinguishes different tabs (requests or collections)
-//   mode     — distinguishes editors within the same tab (e.g. JSON body vs JS script)
-//   readOnly — distinguishes response viewer (ro) from body editor (rw) when modes match
+/*
+ * Identifies which Doc state belongs to a given CodeEditor instance.
+ *
+ * Callers can pass an explicit `docKey` prop when the auto-derived key would
+ * collide — e.g. Pre-Request vs Post-Response script editors share the same
+ * item/mode/readOnly and need an extra disambiguator.
+ *
+ * Auto-derived parts:
+ *   id       — distinguishes different tabs (requests or collections)
+ *   mode     — distinguishes editors within the same tab (e.g. JSON body vs JS script)
+ *   readOnly — distinguishes response viewer (ro) from body editor (rw) when modes match
+ */
 export const getDocKey = (props) => {
   if (props.docKey) return props.docKey;
   const id = props.item?.uid || props.collection?.uid || 'default';
@@ -45,26 +46,14 @@ export const getDocKey = (props) => {
   return `${id}:${mode}:${readOnly}`;
 };
 
-export const readPersistedEditorState = ({ scope, key }) => {
-  try {
-    const raw = getLocalStorageValue(getScopedStorageKey(scope, key), null);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
+export const readPersistedEditorState = ({ scope, key }) => getViewState(getScopedStorageKey(scope, key)) ?? null;
 
 export const writePersistedEditorState = ({ scope, key, state }) => {
-  try {
-    const storageKey = getScopedStorageKey(scope, key);
-    if (state == null) {
-      removeLocalStorageValue(storageKey);
-    } else {
-      setLocalStorageValue(storageKey, JSON.stringify(state));
-    }
-  } catch {
-    // localStorage may be unavailable or full (Chromium ~10 MB cap). Editor
-    // state is non-critical — content lives in Redux — so silently ignore.
+  const storageKey = getScopedStorageKey(scope, key);
+  if (state == null) {
+    deleteViewState(storageKey);
+  } else {
+    setViewState(storageKey, state);
   }
 };
 
@@ -99,9 +88,11 @@ export const applyEditorState = (editor, state, currentContent) => {
   const doc = editor.getDoc();
   const contentMatches = state.contentLength === (currentContent || '').length;
 
-  // History/cursor/selection only make sense if content didn't drift — applying
-  // a stale undo stack to different content would let Cmd-Z replay edits that
-  // no longer correspond to anything visible.
+  /*
+   * History/cursor/selection only make sense if content didn't drift — applying
+   * a stale undo stack to different content would let Cmd-Z replay edits that
+   * no longer correspond to anything visible.
+   */
   if (contentMatches) {
     if (state.history) {
       try { doc.setHistory(state.history); } catch {}
@@ -113,13 +104,15 @@ export const applyEditorState = (editor, state, currentContent) => {
       try { doc.setSelections(state.selections); } catch {}
     }
   }
-  // Folds are cheap and lenient — try them either way.
-  // Sort innermost-first (line desc): when folds are nested, applying the
-  // inner one before the outer one is safer because brace-fold's findRange
-  // re-scans the line text. With outer-first, deeply nested arrays inside a
-  // folded object can fail to refold (issue specific to JSON arrays where
-  // the helper's lookback can land on the wrong opening character once the
-  // outer block is collapsed).
+  /*
+   * Folds are cheap and lenient — try them either way.
+   * Sort innermost-first (line desc): when folds are nested, applying the
+   * inner one before the outer one is safer because brace-fold's findRange
+   * re-scans the line text. With outer-first, deeply nested arrays inside a
+   * folded object can fail to refold (issue specific to JSON arrays where
+   * the helper's lookback can land on the wrong opening character once the
+   * outer block is collapsed).
+   */
   if (state.folds && state.folds.length) {
     const sorted = [...state.folds].sort(
       (a, b) => b.line - a.line || b.ch - a.ch

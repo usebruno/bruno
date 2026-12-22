@@ -1,0 +1,54 @@
+meta {
+  name: body-file
+  type: http
+  seq: 16
+}
+
+post {
+  url: http://localhost:8081/ping
+  body: file
+  auth: none
+}
+
+body:file {
+  file: @file(files/file-1.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-2.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-3.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-4.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-5.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-6.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-7.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-8.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-9.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-10.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-11.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-12.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-13.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-14.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-15.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-16.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-17.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-18.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-19.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-20.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-21.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-22.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-23.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-24.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-25.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-26.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-27.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-28.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-29.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-30.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-31.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-32.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-33.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-34.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-35.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-36.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-37.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-38.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-39.bin) @contentType(application/octet-stream)
+  ~file: @file(files/file-40.bin) @contentType(application/octet-stream)
+}

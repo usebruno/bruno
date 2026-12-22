@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { get, cloneDeep } from 'lodash';
 import { IconTrash } from '@tabler/icons';
 import { useDispatch } from 'react-redux';
@@ -10,10 +10,15 @@ import FilePickerEditor from 'components/FilePickerEditor/index';
 import SingleLineEditor from 'components/SingleLineEditor/index';
 import MultiLineEditor from 'components/MultiLineEditor';
 import { AUTOCOMPLETE_TRIGGER } from 'utils/common/constants';
+import { usePersistedState } from 'hooks/usePersistedState';
+import { useTrackScroll } from 'hooks/useTrackScroll';
 
 const FileBody = ({ item, collection }) => {
   const dispatch = useDispatch();
   const { storedTheme } = useTheme();
+  const wrapperRef = useRef(null);
+  const [scroll, setScroll] = usePersistedState({ key: `request-body-file-scroll-${item.uid}`, default: 0 });
+  useTrackScroll({ ref: wrapperRef, selector: '.flex-boundary', onChange: setScroll, initialValue: scroll });
   const params = item.draft ? get(item, 'draft.request.body.file') : get(item, 'request.body.file');
 
   const addFile = () => {
@@ -69,7 +74,7 @@ const FileBody = ({ item, collection }) => {
   };
 
   return (
-    <StyledWrapper className="w-full" data-testid="file-body-table">
+    <StyledWrapper className="w-full" data-testid="file-body-table" ref={wrapperRef}>
       <table>
         <thead>
           <tr>

@@ -139,7 +139,6 @@ import {
 import { flushSnapshotNow } from 'providers/ReduxStore/middlewares/snapshot/middleware';
 import { saveGlobalEnvironment, clearGlobalEnvironmentDraft, _clearScriptGlobalEnvBaseline } from 'providers/ReduxStore/slices/global-environments';
 import { getTabToFocusForCurrentWorkspace } from 'providers/ReduxStore/slices/workspaces/getTabToFocusForCurrentWorkspace';
-import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
 import {
   getCollectionEnvironmentPath,
   findCollectionEnvironmentFromSnapshot,
@@ -4010,10 +4009,6 @@ export const closeTabs = ({ tabUids, reopenable }) => async (dispatch, getState)
 
   // Close the tabs first
   await dispatch(_closeTabs({ tabUids, reopenable }));
-
-  // Clear persisted scope AFTER unmount — otherwise useTrackScroll's cleanup flush
-  // would rewrite scroll position to localStorage right after we cleared it.
-  each(tabUids, (tabUid) => clearPersistedScope(tabUid));
 
   dispatch(focusNeighbourOfClosedCollection(closedCollection));
 
