@@ -2,7 +2,7 @@ import React from 'react';
 import Button from 'ui/Button';
 import StyledWrapper from './StyledWrapper';
 
-const SendButton = ({ isLoading = false, disabled = false, onSend, onCancel, testId = 'send-request-btn' }) => {
+const SendButton = ({ isLoading = false, disabled = false, onSend, onCancel, testId = 'send-request-btn', requestUid }) => {
   return (
     <StyledWrapper className="ml-2">
       <Button
@@ -12,6 +12,7 @@ const SendButton = ({ isLoading = false, disabled = false, onSend, onCancel, tes
         color="primary"
         data-testid={testId}
         data-action={isLoading ? 'cancel' : 'send'}
+        data-request-uid={requestUid}
         onClick={isLoading ? onCancel : onSend}
       >
         {isLoading ? 'Cancel' : 'Send'}

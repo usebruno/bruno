@@ -283,7 +283,7 @@ const ResponsePane = ({ item, collection }) => {
           </div>
         </>
       ) : null}
-      <div className="flex items-center response-pane-status" data-testid="response-pane-status">
+      <div className="flex items-center response-pane-status" data-testid="response-pane-status" data-request-uid={response.requestUid}>
         <StatusCode status={response.status} isStreaming={item.response?.stream?.running} />
         {item.response?.stream?.running
           ? <ResponseStopWatch startTimestamp={item.requestSent?.timestamp} />
