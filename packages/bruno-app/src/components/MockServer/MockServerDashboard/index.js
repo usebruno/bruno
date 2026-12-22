@@ -279,11 +279,15 @@ const MockServerDashboard = ({ instance, collection }) => {
       };
     }
 
+    if (!collection) {
+      return { label: 'Collection not available', path: null };
+    }
+
     return {
-      label: collection?.name || 'Collection',
-      path: collection?.pathname || instance.collectionPathname || null
+      label: collection.name || 'Collection',
+      path: collection.pathname || null
     };
-  }, [apiSpecs, collection?.name, collection?.pathname, instance]);
+  }, [apiSpecs, collection, instance]);
 
   return (
     <StyledWrapper className="flex flex-col h-full relative px-4 py-4 overflow-hidden" data-testid="mock-server-dashboard" data-mock-server-uid={mockServerUid}>
