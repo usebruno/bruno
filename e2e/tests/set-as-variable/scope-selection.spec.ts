@@ -47,7 +47,7 @@ const expectScopeBadges = async (page: Page, scopes: readonly Scope[]) => {
 
 const openResponseVariablePopover = async (page: Page) => {
   const { response } = buildCommonLocators(page);
-  const responseLine = response.codeLine().filter({ hasText: '/path/abc123' });
+  const responseLine = response.codeLine('/path/abc123');
   await openSetAsVariablePopover(page, responseLine, 30);
 };
 
@@ -123,11 +123,10 @@ test.describe('Set as variable scope selection', () => {
   });
 
   test('TC-7706: updates the badge for each scope at request, folder and collection level', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
-    const { sidebar, request, table, codeMirror } = buildCommonLocators(page);
-    const headerValueLine = (scope: 'folder' | 'collection') => {
-      const headers = table(`${scope}-headers`);
-      return codeMirror.lines(headers.rowValueEditor(headers.rowByName('X-Scope')));
-    };
+    const { sidebar, request, table } = buildCommonLocators(page);
+    const folderHeaders = table('folder-headers');
+    const collectionHeaders = table('collection-headers');
+    const headerName = 'X-Scope';
 
     await test.step('Choose each scope from a nested request', async () => {
       await expandFolder(page, folderName);
@@ -139,13 +138,13 @@ test.describe('Set as variable scope selection', () => {
     await test.step('Choose each scope from a folder header value', async () => {
       await openFolderSettings(page, collectionName, folderName);
       await selectfolderPaneTab(page, 'headers');
-      await openSetAsVariablePopover(page, headerValueLine('folder'));
+      await openSetAsVariablePopover(page, folderHeaders.rowValueLine(folderHeaders.rowByName(headerName)));
       await expectScopeBadges(page, [...collectionScopes, 'folder']);
     });
 
     await test.step('Choose each scope from a collection header value', async () => {
       await openCollectionHeadersTab(page, collectionName);
-      await openSetAsVariablePopover(page, headerValueLine('collection'));
+      await openSetAsVariablePopover(page, collectionHeaders.rowValueLine(collectionHeaders.rowByName(headerName)));
       await expectScopeBadges(page, collectionScopes);
     });
   });
