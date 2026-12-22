@@ -641,6 +641,31 @@ describe('generateSnippet – Shell file body', () => {
     expect(result).toMatch(expectedHeader);
   });
 
+  it.each(['curl', 'httpie', 'wget'])('omits the file body when no file is selected using %s', async (client) => {
+    const url = 'https://example.com/orders';
+    const filePath = 'files/unselected.json';
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'put',
+        url,
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [{ filePath, selected: false, contentType: 'application/json' }]
+        }
+      }
+    };
+
+    const result = await generateSnippet({ language: { target: 'shell', client }, item, collection });
+
+    expect(result).toMatch(/(?:--request|--method|http) PUT\b/);
+    expect(result).toContain(url);
+    expect(result).not.toContain(filePath);
+    expect(result).not.toMatch(/--(?:data(?:-binary|-raw)?|body-(?:data|file))\b|\s<\s/);
+  });
+
   it.each(['curl', 'httpie', 'wget'])('generates a valid PUT method for an imported file request using %s', async (client) => {
     const item = {
       uid: 'r1',

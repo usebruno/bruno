@@ -59,6 +59,10 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
 
     const variables = getAllVariables(collection, item);
     const request = item.request;
+    const body = request.body;
+    const isShellFileRequest = language.target === 'shell' && ['curl', 'httpie', 'wget'].includes(language.client)
+      && body?.mode === 'file';
+    const hasSelectedFile = Array.isArray(body?.file) && body.file.some((file) => file.selected);
 
     let effectiveAuth = request.auth;
     if (request.auth?.mode === 'inherit') {
@@ -88,7 +92,7 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
         params: request.params,
         pathParams: [],
         headers: mergedHeaders,
-        body: request.body,
+        body: isShellFileRequest && !hasSelectedFile ? undefined : body,
         auth: effectiveAuth,
         settings
       },
@@ -102,8 +106,7 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const isLibcurl = language.target === 'c' && language.client === 'libcurl';
 
     let headers = mergeCookieHeaders(har.headers, isCurl || isLibcurl);
-    const isShellFileBody = language.target === 'shell' && ['curl', 'httpie', 'wget'].includes(language.client)
-      && request.body?.mode === 'file' && Boolean(har.postData?.text);
+    const isShellFileBody = isShellFileRequest && Boolean(har.postData?.text);
     const isCurlFileBody = isCurl && isShellFileBody;
     let postData = har.postData;
     if (isShellFileBody) {
@@ -117,7 +120,7 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     }
 
     // Generate snippet using HTTPSnippet
-    const snippet = new HTTPSnippet({ ...har, method: isShellFileBody ? har.method.toUpperCase() : har.method, headers, postData });
+    const snippet = new HTTPSnippet({ ...har, method: isShellFileRequest ? har.method.toUpperCase() : har.method, headers, postData });
     let result = isCurlFileBody
       ? snippet.convert(language.target, language.client, { binary: true })
       : snippet.convert(language.target, language.client);
