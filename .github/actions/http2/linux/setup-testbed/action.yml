@@ -1,0 +1,17 @@
+name: 'Setup HTTP/2 Testbed - Linux'
+description: 'Generate the certificates and request-body fixtures for the HTTP/2 testbed on Linux'
+runs:
+  using: 'composite'
+  steps:
+    - name: Generate certificates and fixtures
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        cd e2e/tests/http2/server
+
+        echo "generating HTTP/2 testbed certificates"
+        node scripts/generate-certs.js
+
+        echo "generating HTTP/2 testbed fixtures"
+        node scripts/generate-fixtures.js

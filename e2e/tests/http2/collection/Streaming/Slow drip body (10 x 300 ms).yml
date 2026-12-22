@@ -1,0 +1,24 @@
+info:
+  name: Slow drip body (10 x 300 ms)
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{dual}}/drip?chunks=10&interval=300&size=100"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("1000 bytes", function () { expect(String(res.getBody()).length).to.equal(1000); });
+        test("took ≥ 2.7 s", function () { expect(res.getResponseTime()).to.be.at.least(2700); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
