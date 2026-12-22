@@ -82,7 +82,7 @@ const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientCert', 'http', 
 export const openCollectionSettings = async (page: Page, collectionName: string, { persist = false } = {}) => {
   await test.step(`Open collection settings for "${collectionName}"`, async () => {
     const locators = buildLocators(page);
-    const collection = locators.sidebar.collection(collectionName);
+    const collection = locators.sidebar.collectionExact(collectionName);
     await scrollSidebarListTo(page, collection);
     if (!persist) {
       await collection.click();

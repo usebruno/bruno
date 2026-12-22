@@ -75,7 +75,7 @@ export const closeAllCollections = async (page) => {
  */
 export const openCollection = async (page: Page, collectionName: string) => {
   await test.step(`Open collection "${collectionName}"`, async () => {
-    const collectionRow = page.locator('#sidebar-collection-name').filter({ hasText: collectionName });
+    const collectionRow = buildLocators(page).sidebar.collectionExact(collectionName);
     await scrollSidebarListTo(page, collectionRow);
     await collectionRow.click();
   });
