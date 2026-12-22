@@ -9,6 +9,8 @@ import {
   selectRequestBodyMode,
   evalInActiveAppGuest as guestEval,
   waitForAppGuestReady as waitForGuestReady,
+  clickActiveAppGuestSend,
+  clickActiveAppGuestSetRuntimeVar,
   closeAllCollections,
   openCollectionFromDialog
 } from '../../pages';
@@ -314,7 +316,7 @@ test.describe('Apps - ctx API', () => {
     });
 
     await test.step('Send calls submitRequest and onResponseChange', async () => {
-      await guestEval(page, electronApp, `document.getElementById('send').click()`);
+      await clickActiveAppGuestSend(page, electronApp);
       await expect
         .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
         .toContain('submitRequest() status: 200');
@@ -348,7 +350,7 @@ test.describe('Apps - ctx API', () => {
       await openRequest(page, LEVELS_COLLECTION, COLLECTION_PROBE);
       await waitForGuestReady(page, electronApp);
       expectSharedApiPreview(await readSharedPreview());
-      await guestEval(page, electronApp, `document.getElementById('setVar').click()`);
+      await clickActiveAppGuestSetRuntimeVar(page, electronApp);
       await expect
         .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
         .toContain('onVariablesChange keys: resolved, runtime');
@@ -358,7 +360,7 @@ test.describe('Apps - ctx API', () => {
       await openRequest(page, LEVELS_COLLECTION, REQUEST_PROBE);
       await waitForGuestReady(page, electronApp);
       expectSharedApiPreview(await readSharedPreview());
-      await guestEval(page, electronApp, `document.getElementById('setVar').click()`);
+      await clickActiveAppGuestSetRuntimeVar(page, electronApp);
       await expect
         .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
         .toContain('onVariablesChange keys: resolved, runtime');
