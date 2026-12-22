@@ -62,7 +62,7 @@ const ResponseExampleBodyRenderer = ({
       case 'text':
       case 'sparql':
         return (
-          <div className={`min-h-96 ${REQUEST_BODY_EDITOR_CLASS}`}>
+          <div className={`h-full min-h-96 ${REQUEST_BODY_EDITOR_CLASS}`}>
             <CodeEditor
               collection={collection}
               item={item}
