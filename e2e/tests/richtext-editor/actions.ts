@@ -105,6 +105,31 @@ export const pasteIntoRichTextEditor = async (locators: DocsLocators, text: stri
   }, text);
 };
 
+export const editorSelectedText = (page: Page) =>
+  buildCommonLocators(page).docs.proseMirror().evaluate((el: any) => {
+    const { from, to } = el.editor.state.selection;
+    return el.editor.state.doc.textBetween(from, to);
+  });
+
+export const selectWordInLine = async (page: Page, lineText: string, word: string) => {
+  const offset = lineText.indexOf(word);
+  expect(offset, `selectWordInLine: "${word}" not found in "${lineText}"`).toBeGreaterThanOrEqual(0);
+  const lineStartKey = process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home';
+
+  await expect(async () => {
+    if ((await editorSelectedText(page)) !== word) {
+      await page.keyboard.press(lineStartKey);
+      for (let i = 0; i < offset; i++) {
+        await page.keyboard.press('ArrowRight');
+      }
+      for (let i = 0; i < word.length; i++) {
+        await page.keyboard.press('Shift+ArrowRight');
+      }
+    }
+    expect(await editorSelectedText(page)).toBe(word);
+  }).toPass({ timeout: 10000 });
+};
+
 export const clickDocsToolbarBtn = async (locators: DocsLocators, label: string) => {
   const btn = locators.docs.toolbarBtn(label);
   const overflowMenuTrigger = locators.docs.overflowMenuTrigger();

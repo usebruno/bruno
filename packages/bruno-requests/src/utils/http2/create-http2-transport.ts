@@ -68,6 +68,50 @@ const RST_CODE_NAMES: Record<number, string> = {
 };
 
 /**
+ * Error codes set when a request sent over HTTP/2 fails because the server does not support
+ * HTTP/2, or refused it for this request. For each, changing the HTTP version is the fix.
+ */
+export const HTTP2_UNSUPPORTED_ERROR_CODES = [
+  'ERR_HTTP2_NOT_SUPPORTED', // refused h2 during the TLS handshake
+  'ERR_HTTP2_PROTOCOL_ERROR', // protocol error before any response
+  'ERR_H2_NOT_NEGOTIATED', // no h2 through a proxy tunnel
+  'ERR_HTTP2_HTTP_1_1_REQUIRED' // HTTP_1_1_REQUIRED with HTTP/2 forced (http1-required)
+] as const;
+
+export const isHttp2UnsupportedError = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return typeof code === 'string' && (HTTP2_UNSUPPORTED_ERROR_CODES as readonly string[]).includes(code);
+};
+
+const ALPN_REFUSED = /NO_APPLICATION_PROTOCOL|no application protocol/i;
+const HTTP2_NOT_SUPPORTED_MESSAGE = 'The server does not support HTTP/2. Use Auto or HTTP/1.1.';
+
+const isProtocolError = (err: any): boolean => err?.code === 'ERR_HTTP2_ERROR' && err.message === 'Protocol error';
+
+// beforeResponse: no response headers yet, so a protocol error means the server likely doesn't speak HTTP/2.
+export const clarifyHttp2Error = (err: any, beforeResponse = false): void => {
+  // A stream already sent gets the session's error; one still pending is cancelled with it as the cause.
+  const protocolError = isProtocolError(err) || (err?.code === 'ERR_HTTP2_STREAM_CANCEL' && isProtocolError(err.cause));
+  if (beforeResponse && protocolError) {
+    err.code = 'ERR_HTTP2_PROTOCOL_ERROR';
+    err.message = HTTP2_NOT_SUPPORTED_MESSAGE;
+    return;
+  }
+  if (!err || err.code !== 'ERR_HTTP2_STREAM_CANCEL' || !err.cause) return;
+
+  const cause = err.cause;
+  if (cause.name === 'AbortError' || cause.code === 'ABORT_ERR') return;
+  if (ALPN_REFUSED.test(`${cause.code ?? ''} ${cause.message ?? ''}`)) {
+    err.code = 'ERR_HTTP2_NOT_SUPPORTED';
+    err.message = HTTP2_NOT_SUPPORTED_MESSAGE;
+    return;
+  }
+
+  if (cause.code) err.code = cause.code;
+  if (cause.message) err.message = cause.message;
+};
+
+/**
  * Add the response fields Axios expects from an HTTP/1.1 IncomingMessage.
  */
 const prepareHttp2Response = (
@@ -113,6 +157,8 @@ const handleStreamEvents = (
   let errored = false; // an error was already emitted, so close must not emit another
 
   stream.once('error', (err: any) => {
+    const beforeResponse = !settled; // no response headers and no earlier error yet
+    clarifyHttp2Error(err, beforeResponse);
     settled = true;
     errored = true;
     if (err && err.rstCode == null && stream.rstCode != null) {
@@ -126,9 +172,21 @@ const handleStreamEvents = (
     onResponse(prepareHttp2Response(stream, headers, options));
   });
 
-  // 'end' fires only when END_STREAM is received, i.e. the response body is complete.
+  const emitTruncated = () => {
+    const resetCode = stream.rstCode ?? 0;
+    const suffix = resetCode ? `, RST_STREAM ${RST_CODE_NAMES[resetCode] ?? String(resetCode)}` : '';
+    stream.emit('error', Object.assign(
+      new Error(`HTTP/2 response truncated (stream closed before END_STREAM${suffix})`),
+      { code: 'ERR_HTTP2_RESPONSE_TRUNCATED', rstCode: resetCode }
+    ));
+  };
+
+  // Node can emit 'end' even when a stream is closed before the full response is received.
+  // Emit an error before Axios handles 'end' to prevent returning a partial response as successful.
+  // Treat streams closed with NO_ERROR as complete.
   stream.once('end', () => {
-    endedCleanly = true;
+    endedCleanly = !(stream.closed && stream.rstCode);
+    if (!endedCleanly && responseReceived && !errored) emitTruncated();
   });
 
   stream.once('close', () => {
@@ -153,20 +211,7 @@ const handleStreamEvents = (
     // Emit an error so Axios rejects the truncated response instead of treating it as successful.
     if (errored) return;
 
-    if (responseReceived && !endedCleanly) {
-      const resetCode = stream.rstCode ?? 0;
-      const suffix = resetCode ? `, RST_STREAM ${RST_CODE_NAMES[resetCode] ?? String(resetCode)}` : '';
-
-      const error = Object.assign(
-        new Error(`HTTP/2 response truncated (stream closed before END_STREAM${suffix})`),
-        {
-          code: 'ERR_HTTP2_RESPONSE_TRUNCATED',
-          rstCode: resetCode
-        }
-      );
-
-      stream.emit('error', error);
-    }
+    if (responseReceived && !endedCleanly) emitTruncated();
   });
 };
 

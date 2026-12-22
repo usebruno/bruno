@@ -150,7 +150,7 @@ const decideOutcome = (searchResult, openPathKeys) => {
     if (pathsToOpen.length > 0) {
       return { type: 'open', paths: pathsToOpen, skippedText };
     }
-    return directPaths.length === 1 ? switchTo(directPaths[0], skippedText) : { type: 'already-open', skippedText };
+    return directPaths.length === 1 ? switchTo(directPaths[0], skippedText) : { type: 'already-open', paths: directPaths, skippedText };
   }
 
   return showList({

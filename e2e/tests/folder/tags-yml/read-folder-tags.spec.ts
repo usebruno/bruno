@@ -9,7 +9,7 @@ import {
 const COLLECTION_NAME = 'folder-tags-yml';
 
 /**
- * The yml mirror of `tests/folder/tags`. Folder tags live in `info.tags` of folder.yml rather than
+ * The yml mirror of `e2e/tests/folder/tags`. Folder tags live in `info.tags` of folder.yml rather than
  * `meta.tags` of folder.bru. The tree is identical:
  *
  *   untagged                  -> []
@@ -73,7 +73,7 @@ test.describe('Folder Tags (YAML) — inheritance display', () => {
     });
 
     await test.step('Inherited tags are summarised and hidden until expanded', async () => {
-      await expect(locators.tags.inheritedToggle()).toContainText('1 Inherited from parent');
+      await expect(locators.tags.inheritedToggle()).toContainText('Inherited tags (1)');
       await expect(locators.tags.inheritedToggle()).toHaveAttribute('aria-expanded', 'false');
       await expect(locators.tags.inheritedList()).toBeHidden();
     });
@@ -85,11 +85,11 @@ test.describe('Folder Tags (YAML) — inheritance display', () => {
       await expect(locators.tags.inheritedItems()).toHaveCount(1);
       await expect(locators.tags.inheritedItem('api')).toBeVisible();
 
-      // react-tooltip renders into a portal after a show delay, so re-hover on each poll
+      // The tooltip appears after a show delay, so re-hover on each poll
       // rather than asserting once against a tooltip that may not have appeared yet.
       await expect(async () => {
         await locators.tags.inheritedItem('api').hover();
-        await expect(page.locator('.toolhint')).toContainText('Inherited from folder "api"', { timeout: 2000 });
+        await expect(locators.tooltip('Inherited from folder "api"')).toBeVisible({ timeout: 2000 });
       }).toPass({ timeout: 15000 });
     });
   });
@@ -109,7 +109,7 @@ test.describe('Folder Tags (YAML) — inheritance display', () => {
     });
 
     await test.step('Both "api" and "v2" arrive by inheritance', async () => {
-      await expect(locators.tags.inheritedToggle()).toContainText('2 Inherited from parent');
+      await expect(locators.tags.inheritedToggle()).toContainText('Inherited tags (2)');
       await locators.tags.inheritedToggle().click();
       await expect(locators.tags.inheritedItems()).toHaveCount(2);
       await expect(locators.tags.inheritedItem('api')).toBeVisible();

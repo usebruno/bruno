@@ -1,4 +1,4 @@
-import { Page, test } from '../../playwright';
+import { expect, Page, test } from '../../playwright';
 import { buildTitleBarLocators } from '../app-shell/title-bar';
 import { buildCollectionHeaderLocators } from '../collection/header';
 
@@ -474,6 +474,8 @@ export const openRowContextMenu = async (page: Page, name: string, scope: Enviro
   await test.step(`Right-click "${name}"`, async () => {
     await row(name).click({ button: 'right' });
     await contextMenu().waitFor({ state: 'visible' });
+    // The menu takes focus a frame after it shows, and handles Escape only once it has focus.
+    await expect.poll(() => contextMenu().evaluate((el) => el.contains(document.activeElement))).toBe(true);
   });
 };
 

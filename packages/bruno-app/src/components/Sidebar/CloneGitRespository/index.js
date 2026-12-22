@@ -16,6 +16,8 @@ import SelectionFooter from 'components/SelectionFooter';
 import path, { getRelativePath } from 'utils/common/path';
 import Portal from 'components/Portal';
 import InlineLayout from './InlineLayout';
+import GitRepoHeader from 'components/GitRepoHeader';
+import { tildify } from 'utils/common/home-path';
 import useBranchListing from './useBranchListing';
 import { IconRefresh, IconAlertCircle, IconBrandGit, IconChevronDown } from '@tabler/icons';
 import { uuid } from 'utils/common/index';
@@ -29,6 +31,7 @@ import {
   hasUrlCredentials,
   isGitRepositoryUrl,
   isPasteIntoUrlHost,
+  toHttpsRepositoryUrl,
   toSshRepositoryUrl
 } from 'utils/git';
 import { isWindowsOS } from 'utils/common/platform';
@@ -41,10 +44,11 @@ import SshFallbackPanel from './SshFallbackPanel';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 
-const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange = () => {}, collectionRepositoryUrl = null, initialUrl = '', variant = 'modal' }) => {
+const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange = () => {}, collectionRepositoryUrl = null, initialUrl = '', variant = 'modal', homePath = '' }) => {
   const [collectionPaths, setCollectionPaths] = useState([]);
   const [skippedCollectionPaths, setSkippedCollectionPaths] = useState([]);
   const [selectedCollectionPaths, setSelectedCollectionPaths] = useState([]);
+  const [clonedPath, setClonedPath] = useState('');
   const [processUid, setProcessUid] = useState(uuid());
   const [steps, setSteps] = useState([]);
   const [view, setView] = useState('form');
@@ -80,7 +84,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     if (inputRef?.current) {
       inputRef.current.focus();
     }
-  }, []);
+  }, [view]);
 
   const cloneInProgress = () => {
     setSteps((prev) => [
@@ -178,6 +182,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
   const canListBranches = (url) =>
     Boolean(collectionRepositoryUrl) || (url !== hostPasteUrl && isGitRepositoryUrl(url) && !hasUrlCredentials(url));
   const activeBranchListing = useBranchListing(formik.values.repositoryUrl.trim(), { canList: canListBranches });
+  const httpsRepositoryUrl = activeBranchListing.sshAccessMissing ? toHttpsRepositoryUrl(formik.values.repositoryUrl) : null;
 
   const handleRepositoryUrlChange = (e) => {
     formik.handleChange(e);
@@ -237,6 +242,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
         })
       );
       cloneFinished();
+      setClonedPath(targetPath);
       dispatch(removeGitOperationProgress(processUid));
       await findClonedCollections(targetPath);
     } catch (err) {
@@ -301,8 +307,12 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     setSshFallback(null);
   };
 
+  const isInline = variant === 'inline';
+
+  const showBack = () => isError() || isSshFallbackView;
+
   const renderFooterLeft = () => {
-    if (isError() || isSshFallbackView) {
+    if (showBack() && !isInline) {
       return (
         <Button
           type="button"
@@ -317,7 +327,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     }
     if (isScanCompleted() && collectionPaths.length > 0) {
       return (
-        <SelectionFooter data-testid="clone-git-selected-count">
+        <SelectionFooter $muted={isInline} data-testid="clone-git-selected-count">
           <span>{selectedCollectionPaths.length}</span> of {collectionPaths.length} selected
         </SelectionFooter>
       );
@@ -358,8 +368,6 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
         ? 'Close'
         : 'Open';
 
-  const isInline = variant === 'inline';
-
   const handleInlineEnter = (e) => {
     if (e.key !== 'Enter' || e.defaultPrevented || e.target.tagName !== 'INPUT' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
       return;
@@ -383,7 +391,8 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     confirmDisabled: isConfirmDisabled(),
     hideFooter: isFooterHidden(),
     hideCancel: isError() || (isScanCompleted() && !collectionPaths.length),
-    footerLeft: renderFooterLeft()
+    footerLeft: renderFooterLeft(),
+    ...(isInline && showBack() ? { onBack: handleBackButtonClick } : {})
   };
 
   return (
@@ -421,7 +430,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                             name="repositoryUrl"
                             ref={inputRef}
                             className={classnames({ 'block textbox w-full': !isInline })}
-                            placeholder="https://github.com/org/repo"
+                            placeholder="https://github.com/owner/repo"
                             autoComplete="off"
                             autoCorrect="off"
                             autoCapitalize="off"
@@ -480,7 +489,15 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   nothingFoundMessage="No branches match your search"
                   data-testid="clone-git-repository-branch-select"
                 />
-                {activeBranchListing.failed && (
+                {activeBranchListing.sshAccessMissing ? (
+                  <div className="text-red-500" data-testid="clone-git-repository-ssh-access-hint">
+                    This SSH link needs SSH access set up on this computer, so branches can&apos;t be listed and the clone will fail.
+                    {' '}
+                    {httpsRepositoryUrl
+                      ? `Use the HTTPS link instead: ${httpsRepositoryUrl}`
+                      : 'Use the repository\'s HTTPS link instead.'}
+                  </div>
+                ) : activeBranchListing.failed && (
                   <div className="text-muted text-xs mt-1">
                     Branches could not be listed for this repository. Cloning will use the default branch.
                   </div>
@@ -528,6 +545,18 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
               )}
               {isScanCompleted() && (
                 <div className={classnames('w-full min-w-0 flex flex-col gap-3', { 'flex-1 min-h-0': isInline })} data-testid="clone-git-scan-result">
+                  {isInline && clonedPath && (
+                    <GitRepoHeader
+                      className="mb-1"
+                      icon={<IconBrandGit size={18} strokeWidth={1.75} aria-hidden="true" />}
+                      name={path.basename(clonedPath)}
+                      testIds={{ root: 'clone-git-repo-header', name: 'clone-git-repo-header-name' }}
+                    >
+                      <span className="truncate" title={clonedPath}>
+                        Cloned to <span className="font-mono">{tildify(clonedPath, homePath)}</span>
+                      </span>
+                    </GitRepoHeader>
+                  )}
                   {collectionPaths.length === 0 && (
                     <div className="scan-warning flex items-start gap-2">
                       <IconAlertCircle className="scan-warning-icon" size={18} strokeWidth={1.5} />
@@ -537,7 +566,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   {collectionPaths.length > 0 && (
                     <SelectionList
                       title="Collections"
-                      searchPlaceholder="Search Collections"
+                      searchPlaceholder={isInline ? 'Search collections' : 'Search Collections'}
                       items={collectionPaths}
                       selectedItems={selectedCollectionPaths}
                       onSelectAll={handleSelectAllCollections}
@@ -549,6 +578,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                       rowHeight={60}
                       rowGap={4}
                       fillHeight={isInline}
+                      variant={isInline ? 'inline' : 'default'}
                     />
                   )}
                   <SkippedPathsWarning paths={skippedCollectionPaths} itemNoun="collections" />

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, memo } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { IconDatabase } from '@tabler/icons';
-import ColorBadge from 'components/ColorBadge';
+import ColorBadge from 'ui/ColorBadge';
 
 // Show at most 6 environments at a glance; the list virtualises and scrolls beyond
 // that, so it stays performant even for collections with hundreds of environments

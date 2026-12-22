@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TableVirtuoso } from 'react-virtuoso';
 import { IconTrash, IconAlertCircle, IconGripVertical, IconMinusVertical } from '@tabler/icons';
-import { Tooltip } from 'react-tooltip';
+import Tooltip from 'ui/Tooltip';
 import classnames from 'classnames';
 import { uuid } from 'utils/common';
 import { useMouseRowDrag, DRAG_ROW_KEY_ATTR } from 'hooks/useMouseRowDrag';
@@ -380,11 +380,7 @@ const EditableTable = React.forwardRef(({
           className="text-red-600 cursor-pointer ml-1"
           size={20}
         />
-        <Tooltip
-          className="tooltip-mod"
-          id={`error-${row.uid}-${column.key}`}
-          html={error}
-        />
+        <Tooltip delayShow={0} id={`error-${row.uid}-${column.key}`} content={error} />
       </span>
     ) : null;
 
@@ -473,6 +469,7 @@ const EditableTable = React.forwardRef(({
             {colIndex < columns.length - 1 && (
               <div
                 className={`resize-handle ${resizing === column.key ? 'resizing' : ''}`}
+                data-testid={`${testId}-resize-handle-${column.key}`}
                 style={{ height: tableHeight > 0 ? `${tableHeight}px` : undefined }}
                 onMouseDown={(e) => handleResizeStart(e, column.key)}
                 onClick={(e) => e.stopPropagation()}

@@ -8,6 +8,7 @@ import { buildOpenApiSyncLocators } from './openapi-sync';
 import { buildFileModeLocators } from './shared-ui/file-mode';
 import { buildPreferencesLocators } from './app-shell/preferences';
 import { buildAiPreferencesLocators } from './app-shell/ai-preferences';
+import { buildAiChatLocators } from './app-shell/ai-chat';
 import { buildCodeEditorSearchLocators } from './shared-ui/code-editor-search';
 import { buildCodeEditorHintLocators } from './shared-ui/code-editor-hints';
 import { buildRequestSettingsLocators } from './request/settings';
@@ -63,6 +64,11 @@ import { buildRunnerResultsLocators } from './runner';
 import { buildVarsPanelLocators } from './request/vars';
 
 export const buildCommonLocators = (page: Page) => ({
+  // Open tooltips only: a closing one stays in the DOM at opacity 0, which Playwright counts as visible.
+  tooltip: (text?: string) => {
+    const open = page.getByRole('tooltip').and(page.locator('.react-tooltip__show'));
+    return text ? open.filter({ hasText: text }) : open;
+  },
   titleBar: buildTitleBarLocators(page),
   collectionHeader: buildCollectionHeaderLocators(page),
   collectionApp: buildCollectionAppLocators(page),
@@ -80,6 +86,7 @@ export const buildCommonLocators = (page: Page) => ({
   },
   preferences: buildPreferencesLocators(page),
   ai: buildAiPreferencesLocators(page),
+  aiChat: buildAiChatLocators(page),
   requestSettings: buildRequestSettingsLocators(page),
   unresolvedVariablesInfo: buildUnresolvedVariablesInfoLocators(page),
   websocket: buildWebsocketCommonLocators(page),

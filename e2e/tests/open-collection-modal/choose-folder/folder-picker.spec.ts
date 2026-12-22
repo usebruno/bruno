@@ -29,7 +29,7 @@ test.describe('Choose folder: when the folder picker opens', () => {
       await mockBrowseFiles(app, [path.join(collectionFixturePath!, 'parent')]);
     });
 
-    await pressOpenCollectionShortcut(page, 'choose-folder');
+    await pressOpenCollectionShortcut(page);
 
     await test.step('Verify the picked folder is listed without clicking the choose link', async () => {
       await expect(chooseFolder.rowNames()).toHaveText(['Parent Alpha', 'Parent Beta']);
