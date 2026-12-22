@@ -16,7 +16,7 @@ import Settings from 'components/RequestPane/Settings';
 import AppCodeEditor from 'components/RequestPane/AppCodeEditor';
 import Documentation from 'components/Documentation/index';
 import DocsAction from 'components/Documentation/DocsAction';
-import StatusDot from 'components/StatusDot';
+import StatusDot from 'ui/StatusDot';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import HeightBoundContainer from 'ui/HeightBoundContainer';
 import TabBarAiAssist from '../TabBarAiAssist';

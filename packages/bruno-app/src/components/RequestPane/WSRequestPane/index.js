@@ -2,7 +2,7 @@ import React, { useMemo, useCallback, useRef } from 'react';
 import Documentation from 'components/Documentation/index';
 import DocsAction from 'components/Documentation/DocsAction';
 import RequestHeaders from 'components/RequestPane/RequestHeaders';
-import StatusDot from 'components/StatusDot/index';
+import StatusDot from 'ui/StatusDot';
 import ActionIcon from 'ui/ActionIcon';
 import ToolHint from 'components/ToolHint/index';
 import { IconPlus, IconWand } from '@tabler/icons';

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { IconPlus, IconDownload, IconSettings } from '@tabler/icons';
 import ToolHint from 'components/ToolHint';
-import ColorBadge from 'components/ColorBadge';
+import ColorBadge from 'ui/ColorBadge';
 import SearchInput from 'components/SearchInput';
 
 const EnvironmentListContent = ({
