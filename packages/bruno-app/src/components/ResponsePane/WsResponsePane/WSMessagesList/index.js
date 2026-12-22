@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo, memo } from 'react';
 import classnames from 'classnames';
 import StyledWrapper from './StyledWrapper';
 import { IconExclamationCircle, IconChevronRight, IconInfoCircle, IconChevronDown, IconArrowUpRight, IconArrowDownLeft } from '@tabler/icons';
@@ -53,11 +53,20 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
   const isError = message.type === 'error';
   const isOutgoing = message.type === 'outgoing';
   const messageKey = getMessageKey(message);
-  const format = selectedFormat ?? (isJSON(message.message) ? 'json' : 'raw');
-  const codeMirrorMode = MESSAGE_FORMAT_OPTIONS.find((option) => option.id === format).codeMirrorMode;
+  const format = useMemo(
+    () => (isOpen ? selectedFormat ?? (isJSON(message.message) ? 'json' : 'raw') : null),
+    [isOpen, selectedFormat, message.message]
+  );
+  const codeMirrorMode = isOpen ? MESSAGE_FORMAT_OPTIONS.find((option) => option.id === format).codeMirrorMode : null;
   const selectedTab = isPreview ? 'preview' : 'editor';
-  const contentType = detectContentTypeFromBase64(message.dataBuffer);
-  const editorText = isOpen && !isPreview ? formatMessage(message, format) : '';
+  const contentType = useMemo(
+    () => (isOpen ? detectContentTypeFromBase64(message.dataBuffer) : null),
+    [isOpen, message.dataBuffer]
+  );
+  const editorText = useMemo(
+    () => (isOpen && !isPreview ? formatMessage(message, format) : ''),
+    [isOpen, isPreview, message, format]
+  );
 
   useEffect(() => {
     if (notified.current === true) return;
