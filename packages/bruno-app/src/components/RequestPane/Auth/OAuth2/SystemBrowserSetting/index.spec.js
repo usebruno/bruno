@@ -30,12 +30,11 @@ const renderSetting = ({ useSystemBrowser }) => {
 const checkbox = () => screen.getByRole('checkbox', { name: 'Use system browser for OAuth' });
 
 describe('SystemBrowserSetting', () => {
-  it('shows the global preference read-only and follows changes made in Preferences', async () => {
+  it('shows the global preference disabled and follows changes made in Preferences', async () => {
     const store = renderSetting({ useSystemBrowser: false });
 
     expect(checkbox()).not.toBeChecked();
-    expect(checkbox()).toHaveAttribute('aria-readonly', 'true');
-    expect(checkbox()).not.toBeDisabled();
+    expect(checkbox()).toBeDisabled();
 
     fireEvent.mouseEnter(screen.getByText('Use system browser for OAuth').parentElement);
 

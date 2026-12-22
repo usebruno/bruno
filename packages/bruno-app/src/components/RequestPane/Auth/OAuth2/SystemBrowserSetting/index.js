@@ -27,8 +27,7 @@ const SystemBrowserSetting = ({ collectionUid }) => {
           id={checkboxId}
           type="checkbox"
           checked={Boolean(useSystemBrowser)}
-          readOnly
-          aria-readonly="true"
+          disabled
           data-testid="oauth2-use-system-browser"
         />
         <label htmlFor={checkboxId} className="block select-none">

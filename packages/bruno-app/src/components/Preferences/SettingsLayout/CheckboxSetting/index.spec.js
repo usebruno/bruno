@@ -48,7 +48,28 @@ describe('CheckboxSetting focus request', () => {
     expect(scrollIntoView.mock.contexts[0]).toBe(row);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
     expect(screen.getByLabelText('Use System Browser')).toHaveFocus();
+    expect(row).toHaveClass('setting-focus-flash');
+    expect(settingRow('Store Cookies automatically')).not.toHaveClass('setting-focus-flash');
     expect(store.getState().app.preferencesFocusSetting).toBeNull();
+  });
+
+  it('removes the flash once the animation has played', () => {
+    jest.useFakeTimers();
+    try {
+      renderSettings({
+        preferencesFocusSetting: { settingId: 'oauth2.useSystemBrowser', requestedAt: 1 }
+      });
+
+      expect(settingRow('Use System Browser')).toHaveClass('setting-focus-flash');
+
+      act(() => {
+        jest.advanceTimersByTime(2500);
+      });
+
+      expect(settingRow('Use System Browser')).not.toHaveClass('setting-focus-flash');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('scrolls to the setting again when a new request arrives while Preferences is already open', () => {
