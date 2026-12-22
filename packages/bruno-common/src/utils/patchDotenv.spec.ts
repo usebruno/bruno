@@ -160,6 +160,16 @@ describe('patchDotenv', () => {
     expect(patchDotenv('', [{ name: 'A', value: '1' }, { name: 'B', value: '2' }])).toBe('A=1\nB=2');
   });
 
+  test('it should remove the next line before filling an empty value right above it', () => {
+    expect(patchDotenv('A=\nB=2', [{ name: 'A', value: 'x' }])).toBe('A=x');
+  });
+
+  test('it should rewrite the file when patching would change what dotenv loads', () => {
+    const output = patchDotenv('X=1\nKEY:', [{ name: 'X', value: '1' }, { name: 'NEW', value: 'v' }]);
+    expect(output).toBe('X=1\nNEW=v');
+    expect(parse(output)).toEqual({ X: '1', NEW: 'v' });
+  });
+
   test('it should keep CRLF line endings', () => {
     const content = '# comment\r\nA=1\r\nB=2\r\n';
     const output = patchDotenv(content, [{ name: 'A', value: 'x' }, { name: 'C', value: '3' }]);

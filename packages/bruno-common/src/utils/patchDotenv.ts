@@ -1,4 +1,4 @@
-import { DotenvVariable, serializeDotenvValue } from './jsonToDotenv';
+import { DotenvVariable, jsonToDotenv, serializeDotenvValue } from './jsonToDotenv';
 
 const LEADING_SPACE = String.raw`(?<leadingSpace>\s*)`;
 const EXPORT_PREFIX = String.raw`(?<exportPrefix>(?:export\s+)?)`;
@@ -148,7 +148,7 @@ export const patchDotenv = (content: string, variables: DotenvVariable[]): strin
 
   let patched = normalized;
   edits
-    .sort((a, b) => b.start - a.start)
+    .sort((a, b) => b.start - a.start || b.end - a.end)
     .forEach((edit) => {
       patched = patched.slice(0, edit.start) + edit.replacement + patched.slice(edit.end);
     });
@@ -165,6 +165,12 @@ export const patchDotenv = (content: string, variables: DotenvVariable[]): strin
     } else {
       patched += `\n${addedLines.join('\n')}`;
     }
+  }
+
+  const loadedNames = Object.keys(parseDotenv(patched));
+  const hasSameNames = loadedNames.length === nextValues.size && loadedNames.every((name) => nextValues.has(name));
+  if (!hasSameNames) {
+    return jsonToDotenv(variables);
   }
 
   return eol === '\r\n' ? patched.replace(/\n/g, '\r\n') : patched;
