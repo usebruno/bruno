@@ -6,7 +6,7 @@ import RequestHeaders from 'components/RequestPane/RequestHeaders';
 import GrpcBody from 'components/RequestPane/GrpcBody';
 import GrpcScript from 'components/RequestPane/GrpcScript';
 import GrpcAuth from './GrpcAuth/index';
-import StatusDot from 'components/StatusDot/index';
+import StatusDot from 'ui/StatusDot';
 import HeightBoundContainer from 'ui/HeightBoundContainer';
 import find from 'lodash/find';
 import Documentation from 'components/Documentation/index';
@@ -17,7 +17,6 @@ import StyledWrapper from './StyledWrapper';
 import TabBarAiAssist from '../TabBarAiAssist';
 import { hasEffectiveAuth } from 'utils/auth';
 import { AUTH_MODES_GRPC } from 'utils/common/constants';
-import StatusBadge from 'ui/StatusBadge';
 
 const hasGrpcScriptError = (item) =>
   Boolean(
@@ -115,12 +114,7 @@ const GrpcRequestPane = ({ item, collection, handleRun }) => {
       },
       {
         key: 'script',
-        label: (
-          <span className="flex items-center gap-2">
-            Script
-            <StatusBadge status="info" size="xs">Beta</StatusBadge>
-          </span>
-        ),
+        label: 'Script',
         indicator: hasScript ? <StatusDot type={hasScriptError ? 'error' : 'default'} dataTestId="script" /> : null
       },
       {

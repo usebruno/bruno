@@ -44,6 +44,7 @@ describe('transformDescription', () => {
     [{ content: 'from object', type: 'text/plain' }, 'from object'],
     [{ content: null }, ''],
     [{ content: 42 }, '42'],
+    [{ content: { a: 1 } }, '{"a":1}'],
     [{ type: 'text/plain' }, '']
   ])('converts %p to %p', (description, expected) => {
     expect(transformDescription(description)).toBe(expected);

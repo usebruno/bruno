@@ -6,6 +6,7 @@ import {
   buildOpenCollectionModalLocators,
   closeOpenCollectionModal,
   pressOpenCollectionShortcut,
+  pressOpenOrImportShortcut,
   showOpenCollectionModal
 } from '../../../pages/open-collection-modal/shell';
 
@@ -22,18 +23,6 @@ test.describe('Open collection modal entry points', () => {
     await restoreDocumentsPath(electronApp);
   });
 
-  test('opens on Import with Cmd/Ctrl+O', async ({ pageWithUserData: page }) => {
-    const openCollectionModal = buildOpenCollectionModalLocators(page);
-
-    await pressOpenCollectionShortcut(page, 'import');
-
-    await test.step('Verify the modal shows Import and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('import')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('Import');
-      await expect(openCollectionModal.menuItem('import')).toHaveAttribute('aria-current', 'page');
-    });
-  });
-
   test('opens on Choose folder with Cmd/Ctrl+Shift+O', async ({ pageWithUserData: page }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
@@ -41,7 +30,7 @@ test.describe('Open collection modal entry points', () => {
       await mockBrowseFiles(electronApp, []);
     });
 
-    await pressOpenCollectionShortcut(page, 'choose-folder');
+    await pressOpenCollectionShortcut(page);
 
     await test.step('Verify the folder picker opened', async () => {
       await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
@@ -54,7 +43,7 @@ test.describe('Open collection modal entry points', () => {
     });
   });
 
-  test('opens on Import with Cmd/Ctrl+O after the modal was last left on Recents', async ({ pageWithUserData: page }) => {
+  test('opens on Recents with Cmd/Ctrl+O after the modal was last left on Recents', async ({ pageWithUserData: page }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
     await test.step('Leave the modal on Recents', async () => {
@@ -62,16 +51,16 @@ test.describe('Open collection modal entry points', () => {
       await closeOpenCollectionModal(page);
     });
 
-    await pressOpenCollectionShortcut(page, 'import');
+    await pressOpenOrImportShortcut(page);
 
-    await test.step('Verify the modal shows Import and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('import')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('Import');
-      await expect(openCollectionModal.menuItem('import')).toHaveAttribute('aria-current', 'page');
+    await test.step('Verify the modal shows Recents and marks it in the menu', async () => {
+      await expect(openCollectionModal.pageView('recents')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Recents');
+      await expect(openCollectionModal.menuItem('recents')).toHaveAttribute('aria-current', 'page');
     });
   });
 
-  test('opens on My computer from Open Collection on the workspace overview', async ({ pageWithUserData: page }) => {
+  test('opens on Choose folder from Open Collection on the workspace overview', async ({ pageWithUserData: page }) => {
     const { titleBar, workspaceOverview } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
@@ -83,10 +72,10 @@ test.describe('Open collection modal entry points', () => {
       await workspaceOverview.quickAction('Open Collection').click();
     });
 
-    await test.step('Verify the modal shows My computer and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('my-computer')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('My computer');
-      await expect(openCollectionModal.menuItem('my-computer')).toHaveAttribute('aria-current', 'page');
+    await test.step('Verify the modal shows Choose folder and marks it in the menu', async () => {
+      await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Choose folder');
+      await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
     });
   });
 
@@ -109,7 +98,7 @@ test.describe('Open collection modal entry points', () => {
     });
   });
 
-  test('opens on My computer from the Open link in the empty sidebar', async ({ pageWithUserData: page }) => {
+  test('opens on Choose folder from the Open link in the empty sidebar', async ({ pageWithUserData: page }) => {
     const { sidebar } = buildCommonLocators(page);
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
@@ -121,48 +110,48 @@ test.describe('Open collection modal entry points', () => {
       await sidebar.noCollectionsOpenLink().click();
     });
 
-    await test.step('Verify the modal shows My computer and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('my-computer')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('My computer');
-      await expect(openCollectionModal.menuItem('my-computer')).toHaveAttribute('aria-current', 'page');
+    await test.step('Verify the modal shows Choose folder and marks it in the menu', async () => {
+      await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Choose folder');
+      await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
     });
   });
 
-  test('opens on My computer from Collection > Open Collection in the application menu', async ({ pageWithUserData: page }) => {
+  test('opens on Choose folder from Collection > Open Collection in the application menu', async ({ pageWithUserData: page }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
     await clickApplicationMenuItem(electronApp, 'Collection', 'Open Collection');
 
-    await test.step('Verify the modal shows My computer and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('my-computer')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('My computer');
-      await expect(openCollectionModal.menuItem('my-computer')).toHaveAttribute('aria-current', 'page');
+    await test.step('Verify the modal shows Choose folder and marks it in the menu', async () => {
+      await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Choose folder');
+      await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
     });
   });
 
-  test('opens on My computer from File > Open Collection in the title bar menu', async ({ pageWithUserData: page }) => {
+  test('opens on Choose folder from File > Open Collection in the title bar menu', async ({ pageWithUserData: page }) => {
     test.skip(process.platform === 'darwin', 'The title bar menu only renders on Windows and Linux');
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
     await clickTitleBarMenuItem(page, 'file', 'open-collection');
 
-    await test.step('Verify the modal shows My computer and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('my-computer')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('My computer');
-      await expect(openCollectionModal.menuItem('my-computer')).toHaveAttribute('aria-current', 'page');
+    await test.step('Verify the modal shows Choose folder and marks it in the menu', async () => {
+      await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Choose folder');
+      await expect(openCollectionModal.menuItem('choose-folder')).toHaveAttribute('aria-current', 'page');
     });
   });
 
-  test('switches the open modal to My computer when the application menu opens a collection', async ({ pageWithUserData: page }) => {
+  test('switches the open modal to Choose folder when the application menu opens a collection', async ({ pageWithUserData: page }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
-    await pressOpenCollectionShortcut(page, 'import');
+    await pressOpenOrImportShortcut(page);
     await clickApplicationMenuItem(electronApp, 'Collection', 'Open Collection');
 
-    await test.step('Verify the same modal now shows My computer', async () => {
+    await test.step('Verify the same modal now shows Choose folder', async () => {
       await expect(openCollectionModal.root()).toHaveCount(1);
-      await expect(openCollectionModal.pageView('my-computer')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('My computer');
+      await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Choose folder');
     });
   });
 });

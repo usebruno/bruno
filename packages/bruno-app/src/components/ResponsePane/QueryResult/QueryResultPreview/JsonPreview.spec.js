@@ -43,4 +43,17 @@ describe('JsonPreview', () => {
 
     expect(onLinkClick).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['a number', '2002', '2002'],
+    ['a boolean', 'true', 'true'],
+    ['null', 'null', 'null'],
+    ['a string', '"hello"', '"hello"'],
+    ['a parsed number', 2002, '2002']
+  ])('should show %s as text', (_, data, expectedText) => {
+    const { getByTestId, queryByText } = render(<JsonPreview data={data} displayedTheme="light" />);
+
+    expect(getByTestId('text-preview-container')).toHaveTextContent(expectedText);
+    expect(queryByText('Cannot preview as JSON')).not.toBeInTheDocument();
+  });
 });

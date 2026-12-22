@@ -534,8 +534,10 @@ const createGruvboxLightTheme = (variant) => {
 
     infoTip: {
       bg: palette.background.MANTLE,
-      border: palette.border.BORDER1,
-      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)'
+      // bg1 is the soft variant's own surface colour, so the border steps up to bg2 to stay visible
+      border: variant === 'soft' ? palette.border.BORDER1 : palette.border.BORDER0,
+      subtext: palette.text.SUBTEXT1,
+      boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)'
     },
 
     statusBar: {

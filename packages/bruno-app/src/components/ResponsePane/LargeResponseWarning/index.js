@@ -10,7 +10,7 @@ import Button from 'ui/Button/index';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 
-const LargeResponseWarning = ({ item, collectionUid, responseSize, showResponse = false, onRevealResponse }) => {
+const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealResponse }) => {
   const { ipcRenderer } = window;
   const dispatch = useDispatch();
   const response = item.response || {};
@@ -56,10 +56,7 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, showResponse 
 
   return (
     <StyledWrapper>
-      <div
-        className={`warning-container${showResponse ? ' warning-container--compact' : ''}`}
-        data-testid="large-response-warning"
-      >
+      <div className="warning-container" data-testid="large-response-warning">
         <div className="warning-icon">
           <IconAlertTriangle size={45} strokeWidth={2} />
         </div>
@@ -87,7 +84,7 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, showResponse 
           color="secondary"
           size="sm"
         >
-          {showResponse ? 'Hide preview' : 'View'}
+          View
         </Button>
         <Button
           icon={<IconDownload size={18} strokeWidth={1.5} />}

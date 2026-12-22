@@ -1,6 +1,6 @@
 const path = require('node:path');
 const yaml = require('js-yaml');
-const { readFileStart } = require('../collection-search/read-file-start');
+const { readFileStart } = require('../../utils/read-file-start');
 
 const NAME_BYTES = 16 * 1024;
 
