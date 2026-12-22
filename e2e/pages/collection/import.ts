@@ -160,7 +160,7 @@ export const importCollection = async (
       const authPlacementToggle = locators.import.authPlacementToggle();
       await expect(locators.import.authPlacementDescription()).toHaveText('Requests inherit auth from collection instead of getting their own copy.');
       if (options.authPlacement === 'collection') {
-        await authPlacementToggle.click();
+        await authPlacementToggle.check();
         await expect(authPlacementToggle).toBeChecked();
       } else {
         await expect(authPlacementToggle).not.toBeChecked();
