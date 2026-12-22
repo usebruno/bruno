@@ -4,7 +4,7 @@ on:
 
 concurrency:
   group: storybook-pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
