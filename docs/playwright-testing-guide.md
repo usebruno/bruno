@@ -227,7 +227,7 @@ How it works:
 - Later runs reuse that copy. Builds no run has used for three days are deleted.
 - The fixtures launch it with `--user-data-dir` pointing at the test's temp folder, because a packaged build ignores `ELECTRON_USER_DATA_PATH`. The app only reads its unpacked files, so a cached build starts the same as a fresh one.
 - The dev server is skipped; the `bruno-tests` server still starts, since specs send their requests to it.
-- `GITHUB_TOKEN` (or `GH_TOKEN`), when set, raises GitHub's API rate limit and allows private releases. It is not passed on to the app.
+- `GITHUB_TOKEN` (or `GH_TOKEN`), when set, raises GitHub's API rate limit and allows private releases. It is removed once read, so the app, the specs and the servers do not get it.
 - The benchmarks (`playwright.benchmark.config.ts`) ignore `BRUNO_APP` and always run the checkout.
 
 Match the specs to the app: check out the commit or tag the build came from before running against it. Specs newer than the app fail for features the app does not have yet. Commits from before `BRUNO_APP` was added ignore it and test the checkout instead. `nightly` is a convenience for local runs; CI passes the exact build and commit it is testing.

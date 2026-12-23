@@ -18,6 +18,11 @@ const RELEASE_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/tag\/([^/
 const CACHE_DIR = path.join(__dirname, '../../node_modules/.cache/bruno-e2e-builds');
 const DELETE_AFTER_UNUSED_MS = 3 * 24 * 60 * 60 * 1000;
 
+// Read once, then removed, so nothing started later (the downloaded build, workers, specs) inherits it
+const GITHUB_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+delete process.env.GITHUB_TOKEN;
+delete process.env.GH_TOKEN;
+
 export type Build = {
   executablePath: string;
   version: string;
@@ -64,12 +69,11 @@ const getPlatform = (): Platform => {
 };
 
 const github = async (url: string, accept = 'application/vnd.github+json') => {
-  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
   const response = await fetch(url, {
-    headers: { Accept: accept, ...(token && { Authorization: `Bearer ${token}` }) }
+    headers: { Accept: accept, ...(GITHUB_TOKEN && { Authorization: `Bearer ${GITHUB_TOKEN}` }) }
   });
   if (!response.ok) {
-    throw new Error(`${url} returned ${response.status}${token ? '' : ' (private repos and rate limits need GITHUB_TOKEN)'}`);
+    throw new Error(`${url} returned ${response.status}${GITHUB_TOKEN ? '' : ' (private repos and rate limits need GITHUB_TOKEN)'}`);
   }
   return response;
 };
