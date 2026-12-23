@@ -669,3 +669,43 @@ describe('IPC collection handlers', () => {
     });
   });
 });
+
+describe('renderer:mount-collection', () => {
+  let collectionPath;
+  let mainWindow;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    collectionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-v1-mount-'));
+    mainWindow = { webContents: { send: jest.fn() } };
+  });
+
+  afterEach(() => {
+    fs.rmSync(collectionPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  });
+
+  const mountedEvents = () => mainWindow.webContents.send.mock.calls.filter(([channel]) => channel === 'main:collection-mounted');
+
+  it('sends the mounted event with the error when the mount fails', async () => {
+    const error = new Error('watch failed');
+    const watcher = { addWatcher: jest.fn(() => { throw error; }), addTempDirectoryWatcher: jest.fn() };
+    registerCollectionsIpc(mainWindow, watcher);
+
+    await expect(ipcMain._getHandler('renderer:mount-collection')({}, { collectionUid: 'col-1', collectionPathname: collectionPath, brunoConfig: {} })).rejects.toBe(error);
+
+    expect(mountedEvents()).toEqual([['main:collection-mounted', { collectionUid: 'col-1', error: 'watch failed' }]]);
+    expect(watcher.addTempDirectoryWatcher).not.toHaveBeenCalled();
+  });
+
+  it('starts the watchers and sends no mounted event itself when the mount starts', async () => {
+    const watcher = { addWatcher: jest.fn(), addTempDirectoryWatcher: jest.fn() };
+    registerCollectionsIpc(mainWindow, watcher);
+
+    const tempDirectoryPath = await ipcMain._getHandler('renderer:mount-collection')({}, { collectionUid: 'col-1', collectionPathname: collectionPath, brunoConfig: {} });
+
+    expect(watcher.addWatcher).toHaveBeenCalledWith(mainWindow, collectionPath, 'col-1', {}, false, false, { workspacePathname: null, prioritizedPathname: null });
+    expect(watcher.addTempDirectoryWatcher).toHaveBeenCalledWith(mainWindow, tempDirectoryPath, 'col-1', collectionPath);
+    expect(mountedEvents()).toEqual([]);
+    fs.rmSync(tempDirectoryPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  });
+});
