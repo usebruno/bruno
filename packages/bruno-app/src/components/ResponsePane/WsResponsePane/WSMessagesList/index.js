@@ -28,7 +28,8 @@ const formatMessage = (message, format) => {
 const EVENT_BADGE_STATUSES = ['success', 'info', 'warning'];
 
 const getEventBadgeStatus = (event) => {
-  if (event === 'error') return 'danger';
+  const normalizedEvent = event.toLowerCase();
+  if (normalizedEvent.includes('error') || normalizedEvent.includes('fail')) return 'danger';
   const charCodeSum = [...event].reduce((sum, char) => sum + char.charCodeAt(0), 0);
   return EVENT_BADGE_STATUSES[charCodeSum % EVENT_BADGE_STATUSES.length];
 };
