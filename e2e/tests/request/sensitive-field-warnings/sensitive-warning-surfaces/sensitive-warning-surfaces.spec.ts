@@ -1,8 +1,7 @@
 import { test, expect } from '../../../../playwright';
 import {
   buildCommonLocators,
-  closeAllTabs,
-  dismissModalIfOpen,
+  closeAllOpenTabs,
   openCollectionSettings,
   openFolderSettings,
   openRequest,
@@ -14,17 +13,15 @@ import {
   writeCollectionProxyField,
   writeFieldValue
 } from '../../../../pages';
-import { AUTH_MODE_LABELS } from '../../../../constants';
+import { AUTH_MODE_LABELS, PLAINTEXT_WARNING } from '../../../../constants';
 
 const COLLECTION_NAME = 'sensitive-warning-surfaces';
 const FOLDER_NAME = 'api';
-const PLAINTEXT_WARNING = 'Store sensitive info as a secret variable or in a .env file';
 const PLAIN_SECRET = 'raw-secret';
 
 test.describe('Sensitive field warnings on folder, protocol, AWS, and proxy', () => {
-  test.afterEach(async ({ page }) => {
-    await dismissModalIfOpen(page);
-    await closeAllTabs(page);
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await closeAllOpenTabs(page);
   });
 
   test('TC-8431: shows the sensitive data warning on the API Key value at folder and collection level', async ({
