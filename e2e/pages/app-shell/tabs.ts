@@ -98,7 +98,7 @@ export const closeTab = async (page: Page, name: string) => {
     await tab.click();
     // A plain click on the tab's close icon is intercepted by the tab label, so use the shortcut.
     await page.keyboard.press('ControlOrMeta+w');
-    await expect(tab).toHaveCount(0);
+    await tab.waitFor({ state: 'detached' });
   });
 };
 

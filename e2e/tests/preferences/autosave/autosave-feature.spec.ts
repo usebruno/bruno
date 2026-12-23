@@ -79,6 +79,13 @@ const URL_PROTOCOLS = [
 test.describe('Auto Save feature', () => {
   let hasGlobalEnv = false;
 
+  test.beforeEach(async ({ pageWithUserData: page }) => {
+    const { tabs } = buildCommonLocators(page);
+    // The first workspace tab replaces Preferences if it loads after Preferences is opened.
+    await expect(tabs.activeRequestTab()).toBeVisible();
+    await setAutoSave(page, { enabled: true, intervalMs: 1000 });
+  });
+
   test.afterEach(async ({ pageWithUserData: page }) => {
     if (hasGlobalEnv && !page.isClosed()) {
       await deleteAllGlobalEnvironments(page);
@@ -96,11 +103,9 @@ test.describe('Auto Save feature', () => {
     'TC-1007: Verify the auto save feature checkbox in Settings -> General',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { preferences, tabs } = buildCommonLocators(page);
+      const { preferences } = buildCommonLocators(page);
       const checkbox = preferences.general.autoSaveEnabled();
 
-      // The first workspace tab replaces Preferences if it loads after Preferences is opened.
-      await expect(tabs.activeRequestTab()).toBeVisible();
       await openPreferences(page);
 
       await test.step('Auto Save checkbox is checked', async () => {
@@ -125,11 +130,10 @@ test.describe('Auto Save feature', () => {
     'TC-1008: Verify whether users are able to modify the time delay in ms',
     { tag: '@sanity' },
     async ({ pageWithUserData: page }) => {
-      const { preferences, tabs, request } = buildCommonLocators(page);
+      const { preferences, request } = buildCommonLocators(page);
       const requestName = 'interval-req';
       const intervalMs = 2000;
 
-      await expect(tabs.activeRequestTab()).toBeVisible();
       await openPreferences(page);
 
       await test.step('set the delay', async () => {
