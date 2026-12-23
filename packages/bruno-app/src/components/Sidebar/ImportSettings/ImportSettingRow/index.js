@@ -4,7 +4,7 @@ import StyledWrapper from './StyledWrapper';
 
 const preventToggle = (event) => event.preventDefault();
 
-const ImportSettingRow = ({ label, description, info, isSwitch = false, disabled = false, className, descriptionTestId, children }) => (
+const ImportSettingRow = ({ label, description, info, isSwitch = false, disabled = false, className, descriptionTestId, infoTestId, children }) => (
   <StyledWrapper
     as={isSwitch ? 'label' : 'div'}
     className={classnames('flex gap-4 items-center justify-between', className, {
@@ -17,7 +17,7 @@ const ImportSettingRow = ({ label, description, info, isSwitch = false, disabled
         {label}
         {info && (
           <div className="pointer-events-auto" onClick={preventToggle}>
-            <Help icon="info" width="260">
+            <Help icon="info" width="260" dataTestId={infoTestId}>
               {info}
             </Help>
           </div>
