@@ -70,6 +70,7 @@ test.describe('Export Postman Collection - Preserve scripts option', () => {
       await expect
         .poll(() => JSON.parse(fs.readFileSync(filePath, 'utf-8')).stale ?? false, { timeout: 5000 })
         .toBe(false);
+      await locators.modal.title('Export to Postman').waitFor({ state: 'hidden' });
     });
 
     const exported = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
@@ -140,6 +141,7 @@ test.describe('Export Postman Collection - Preserve scripts option', () => {
       await expect.poll(() => fs.existsSync(renamedPath), { timeout: 5000 }).toBe(true);
       // The pre-seeded file was not overwritten
       expect(JSON.parse(fs.readFileSync(nodePath.join(outputDir, `${COLLECTION_NAME}.json`), 'utf-8')).stale).toBe(true);
+      await locators.modal.title('Export to Postman').waitFor({ state: 'hidden' });
     });
   });
   test('TC-4477: Verify that Export to Postman displays the "Preserve scripts" checkbox under Advanced Options with correct helper text and unchecked by default', { tag: '@sanity' }, async ({ pageWithUserData: page, createTmpDir }) => {
