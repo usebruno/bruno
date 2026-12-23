@@ -43,7 +43,7 @@ export const closeAllCollections = async (page: Page) => {
 
     // The dialog can close before the last collection is removed, so wait for both
     await confirmButton.waitFor({ state: 'hidden' });
-    await expect(sidebar.noCollectionsMessage()).toBeVisible();
+    await sidebar.noCollectionsMessage().waitFor({ state: 'visible' });
   });
 };
 
