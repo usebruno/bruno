@@ -53,6 +53,55 @@ const requireMethods = (value) => {
   return value;
 };
 
+const HISTORY_PROTOCOLS = ['http', 'graphql', 'grpc', 'ws'];
+const HISTORY_STATUSES = ['1xx', '2xx', '3xx', '4xx', '5xx', 'none'];
+const MAX_SEARCH_LENGTH = 200;
+const MAX_COLLECTION_UIDS = 500;
+
+const optionalList = (value, name, isAllowed, max) => {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > max || !value.every(isAllowed)) {
+    throw new Error(`${name} must be a list of at most ${max} allowed values`);
+  }
+  return value;
+};
+
+const optionalTime = (value, name) => {
+  if (value === undefined || value === null) return null;
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
+  return value;
+};
+
+const optionalSearch = (value) => {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || value.length > MAX_SEARCH_LENGTH) {
+    throw new Error(`search must be a string of at most ${MAX_SEARCH_LENGTH} characters`);
+  }
+  return value;
+};
+
+const isNonEmptyString = (value) => typeof value === 'string' && value !== '';
+
+const requireHistoryFilters = (params) => ({
+  search: optionalSearch(params?.search),
+  methods: optionalList(params?.methods, 'methods', isNonEmptyString, MAX_METHODS),
+  protocols: optionalList(params?.protocols, 'protocols', (value) => HISTORY_PROTOCOLS.includes(value), HISTORY_PROTOCOLS.length),
+  statuses: optionalList(params?.statuses, 'statuses', (value) => HISTORY_STATUSES.includes(value), HISTORY_STATUSES.length),
+  collectionUids: optionalList(params?.collection_uids, 'collection_uids', isNonEmptyString, MAX_COLLECTION_UIDS),
+  createdFrom: optionalTime(params?.created_from, 'created_from'),
+  createdTo: optionalTime(params?.created_to, 'created_to')
+});
+
+const requireHistoryCursor = (params, prefix) => ({
+  createdAt: requireIndex(params?.[`${prefix}_created_at`], `${prefix}_created_at`),
+  entryId: requireIndex(params?.[`${prefix}_entry_id`], `${prefix}_entry_id`)
+});
+
+const optionalHistoryCursor = (params, prefix) => {
+  const isGiven = (name) => params?.[name] !== undefined && params?.[name] !== null;
+  return isGiven(`${prefix}_created_at`) || isGiven(`${prefix}_entry_id`) ? requireHistoryCursor(params, prefix) : undefined;
+};
+
 const requirePage = (params) => ({ offset: requireIndex(params?.offset, 'offset'), limit: requireLimit(params?.limit) });
 
 const requireRun = (params) => ({
@@ -102,10 +151,23 @@ const clearItemTimelineEntries = (mainWindow, params) => {
 
 const clearNetworkEntries = (mainWindow) => clearAndNotify(mainWindow, () => requestLogs.network.clear());
 
-const listHistoryEntries = (params) => requestLogs.history.list({ workspaceUid: requireUid(params?.workspace_uid, 'workspace_uid'), ...requirePage(params) });
+const listHistoryEntries = (params) => requestLogs.history.list({
+  workspaceUid: requireUid(params?.workspace_uid, 'workspace_uid'),
+  filters: requireHistoryFilters(params),
+  before: optionalHistoryCursor(params, 'before'),
+  limit: requireLimit(params?.limit)
+});
+
+const listNewerHistoryEntries = (params) => requestLogs.history.listNewer({
+  workspaceUid: requireUid(params?.workspace_uid, 'workspace_uid'),
+  filters: requireHistoryFilters(params),
+  after: requireHistoryCursor(params, 'after'),
+  limit: requireLimit(params?.limit)
+});
 
 const readHistoryEntry = (params) => requestLogs.history.get({
   workspaceUid: requireUid(params?.workspace_uid, 'workspace_uid'),
+  filters: requireHistoryFilters(params),
   requestUid: requireUid(params?.request_uid, 'request_uid')
 });
 
@@ -135,6 +197,7 @@ const registerSqliteIpc = (mainWindow) => {
   ipcMain.handle('datastore:timeline_entries:delete_item_timeline_entries', (_event, params) => clearItemTimelineEntries(mainWindow, params));
   ipcMain.handle('datastore:network_entries:delete_all_network_entries', () => clearNetworkEntries(mainWindow));
   ipcMain.handle('datastore:history_entries:list_history_entries', (_event, params) => listHistoryEntries(params));
+  ipcMain.handle('datastore:history_entries:list_newer_history_entries', (_event, params) => listNewerHistoryEntries(params));
   ipcMain.handle('datastore:history_entries:get_history_entry', (_event, params) => readHistoryEntry(params));
   ipcMain.handle('datastore:history_entries:delete_workspace_history_entries', (_event, params) => clearWorkspaceHistoryEntries(mainWindow, params));
 };
@@ -155,6 +218,7 @@ module.exports = {
   clearItemTimelineEntries,
   clearNetworkEntries,
   listHistoryEntries,
+  listNewerHistoryEntries,
   readHistoryEntry,
   clearWorkspaceHistoryEntries
 };

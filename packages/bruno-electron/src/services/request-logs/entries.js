@@ -1,4 +1,4 @@
-const { safeParseJSON } = require('../../utils/common');
+const { likePattern, safeParseJSON } = require('../../utils/common');
 const { getStatements } = require('../sqlite');
 
 const withParsedResults = (row) => row && {
@@ -111,6 +111,18 @@ class RunnerEntries extends Entries {
   }
 }
 
+const historyFilterParams = ({ search = null, methods = [], protocols = [], statuses = [], collectionUids = [], createdFrom = null, createdTo = null } = {}) => ({
+  search: search ? likePattern(search) : null,
+  methods: JSON.stringify(methods),
+  protocols: JSON.stringify(protocols),
+  statuses: JSON.stringify(statuses),
+  collection_uids: JSON.stringify(collectionUids),
+  created_from: createdFrom,
+  created_to: createdTo
+});
+
+const NEWEST_HISTORY_CURSOR = { createdAt: Number.MAX_SAFE_INTEGER, entryId: Number.MAX_SAFE_INTEGER };
+
 const withParsedItemPath = (row) => row && {
   ...row,
   itemPath: row.itemPath ? safeParseJSON(row.itemPath) : null
@@ -125,14 +137,33 @@ class HistoryEntries extends Entries {
     super.add(entry, { item_name: itemName ?? null, item_path: itemPath ? JSON.stringify(itemPath) : null });
   }
 
-  list({ workspaceUid, limit, offset }) {
+  list({ workspaceUid, filters, limit, before = NEWEST_HISTORY_CURSOR }) {
     return getStatements()
-      .execute('list_history_entries', { workspace_uid: workspaceUid, limit, offset })
+      .execute('list_history_entries', {
+        workspace_uid: workspaceUid,
+        ...historyFilterParams(filters),
+        before_created_at: before.createdAt,
+        before_entry_id: before.entryId,
+        limit
+      })
       .map(withParsedItemPath);
   }
 
-  get({ workspaceUid, requestUid }) {
-    return withParsedItemPath(getStatements().execute('get_history_entry', { workspace_uid: workspaceUid, request_uid: requestUid }));
+  listNewer({ workspaceUid, filters, limit, after }) {
+    return getStatements()
+      .execute('list_newer_history_entries', {
+        workspace_uid: workspaceUid,
+        ...historyFilterParams(filters),
+        after_created_at: after.createdAt,
+        after_entry_id: after.entryId,
+        limit
+      })
+      .map(withParsedItemPath)
+      .reverse();
+  }
+
+  get({ workspaceUid, filters, requestUid }) {
+    return withParsedItemPath(getStatements().execute('get_history_entry', { workspace_uid: workspaceUid, ...historyFilterParams(filters), request_uid: requestUid }));
   }
 
   clear(workspaceUid) {
