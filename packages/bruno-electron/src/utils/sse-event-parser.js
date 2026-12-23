@@ -15,10 +15,16 @@ const createSseEventParser = () => {
   let isFirstText = true;
   let skipLeadingLineFeed = false;
   let dataLines = [];
+  let eventType = '';
 
   const takeEvent = () => {
-    const event = dataLines.length ? { data: dataLines.join('\n') } : null;
+    let event = null;
+    if (dataLines.length) {
+      event = { data: dataLines.join('\n') };
+      if (eventType) event.event = eventType;
+    }
     dataLines = [];
+    eventType = '';
     return event;
   };
 
@@ -35,6 +41,7 @@ const createSseEventParser = () => {
     const value = colonIndex === -1 ? '' : line.slice(colonIndex + 1).replace(/^ /, '');
 
     if (field === 'data') dataLines.push(value);
+    if (field === 'event') eventType = value;
   };
 
   const readText = (text) => {

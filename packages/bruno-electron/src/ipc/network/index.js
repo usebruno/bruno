@@ -1535,9 +1535,9 @@ const registerNetworkIpc = (mainWindow) => {
           itemUid: item.uid,
           timestamp: Date.now(),
           dataBuffer,
-          messages: events.map(({ data }) => {
+          messages: events.map(({ event, data }) => {
             seq += 1;
-            return { seq, message: data, dataBuffer: Buffer.from(data).toString('base64') };
+            return { seq, event, message: data, dataBuffer: Buffer.from(data).toString('base64') };
           })
         });
       };
