@@ -21,7 +21,7 @@ export type UseTrackScrollOptions = {
 /**
  * Tracks scroll position on a DOM scroll container. Debounces saves at 200ms and flushes on unmount.
  *
- * Compose with usePersistedState for localStorage persistence:
+ * Compose with usePersistedState to keep the position:
  *   const [scroll, setScroll] = usePersistedState({ key: 'my-key', default: 0 });
  *   useTrackScroll({ ref: wrapperRef, selector: '.flex-boundary', onChange: setScroll, initialValue: scroll });
  *

@@ -468,7 +468,7 @@ export const createCookieString = (cookieObj) => () => {
 
 export const completeQuitFlow = () => (dispatch, getState) => {
   const { ipcRenderer } = window;
-  // Wipe all `persisted::*` keys from localStorage before quitting
+  // Wipe all `persisted::*` keys from memory and IndexedDB before quitting
   clearPersistedScope();
   return ipcRenderer.invoke('main:complete-quit-flow');
 };

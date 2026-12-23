@@ -37,7 +37,7 @@ export function usePersistedState<T>(options: Options<T>): [T, Dispatch<SetState
     return options.default ?? undefined;
   });
 
-  // Re-read from localStorage when storageKey changes (e.g. React reuses component instance with different data)
+  // Re-read the stored value when storageKey changes (e.g. React reuses component instance with different data)
   const prevKeyRef = useRef(storageKey);
   useEffect(() => {
     if (prevKeyRef.current === storageKey) return;

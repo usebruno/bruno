@@ -1,9 +1,17 @@
+/*
+ * Stores the `persisted::` values of each tab.
+ *
+ * A tab's values stay in memory while its panel is on screen. When the panel unmounts
+ * (e.g. switching to another tab), they move to IndexedDB. Showing the tab again moves them back.
+ * If IndexedDB is not available, the values simply stay in memory.
+ */
 import { openDB } from 'idb';
 
 const DB_NAME = 'bruno-indexdb-storage';
 const STORE = 'entries';
 const DB_VERSION = 1;
 
+// Keys with this prefix are stored here, every other key goes to localStorage.
 export const INDEXDB_KEY_PREFIX = 'persisted::';
 
 const memory = new Map();
@@ -36,6 +44,7 @@ const getDb = () => {
   return dbPromise;
 };
 
+// Runs IndexedDB tasks one at a time, in order. A failed task does not stop the next ones.
 const enqueue = (task) => {
   queue = queue.then(task).catch((error) => {
     console.warn('Failed to run an IndexedDB task', error);
@@ -79,16 +88,34 @@ const deleteStoredEntries = async (db, prefix) => {
   }
 };
 
+/**
+ * Read a value of a tab whose panel is on screen.
+ * @param {string} key - The full `persisted::` key.
+ * @returns {*} The value, or undefined if it is not set.
+ */
 export const getIndexdbValue = (key) => memory.get(key);
 
+/**
+ * Write a value of a tab whose panel is on screen. It moves to IndexedDB when the panel unmounts.
+ * @param {string} key - The full `persisted::` key.
+ * @param {*} value - The value to store.
+ */
 export const setIndexdbValue = (key, value) => {
   memory.set(key, value);
 };
 
+/**
+ * Remove a value of a tab whose panel is on screen.
+ * @param {string} key - The full `persisted::` key.
+ */
 export const removeIndexdbValue = (key) => {
   memory.delete(key);
 };
 
+/**
+ * Remove every key that starts with the prefix, from memory and IndexedDB.
+ * @param {string} prefix - The key prefix, e.g. `persisted::<tabUid>::`.
+ */
 export const removeIndexdbKeysByPrefix = (prefix) => {
   for (const key of memory.keys()) {
     if (key.startsWith(prefix)) memory.delete(key);
@@ -102,8 +129,18 @@ export const removeIndexdbKeysByPrefix = (prefix) => {
   });
 };
 
+/**
+ * Whether a tab's values are in memory, rather than in IndexedDB.
+ * @param {string} prefix - The tab's prefix, `persisted::<tabUid>::`.
+ * @returns {boolean} True if they are in memory.
+ */
 export const isIndexdbScopeLoaded = (prefix) => !storedPrefixes.has(prefix);
 
+/**
+ * Move a tab's values from IndexedDB back to memory.
+ * @param {string} prefix - The tab's prefix, `persisted::<tabUid>::`.
+ * @returns {Promise<void>} Resolves once loading is done, even if IndexedDB fails.
+ */
 export const loadIndexdbScope = (prefix) =>
   enqueue(async () => {
     if (!storedPrefixes.has(prefix)) return;
@@ -129,14 +166,23 @@ const unloadIndexdbScope = (prefix) =>
       entries.forEach(([key]) => memory.delete(key));
       return;
     }
+    // The write failed, so keep the values in memory and remove anything partly written.
     storedPrefixes.delete(prefix);
     await deleteStoredEntries(db, prefix);
   });
 
+/**
+ * Mark a tab's panel as on screen, so its values stay in memory.
+ * @param {string} prefix - The tab's prefix, `persisted::<tabUid>::`.
+ */
 export const retainIndexdbScope = (prefix) => {
   retainCounts.set(prefix, (retainCounts.get(prefix) || 0) + 1);
 };
 
+/**
+ * Mark a tab's panel as unmounted. Once no panel holds it, its values move to IndexedDB.
+ * @param {string} prefix - The tab's prefix, `persisted::<tabUid>::`.
+ */
 export const releaseIndexdbScope = (prefix) => {
   const count = (retainCounts.get(prefix) || 1) - 1;
   if (count > 0) {
@@ -144,6 +190,7 @@ export const releaseIndexdbScope = (prefix) => {
     return;
   }
   retainCounts.delete(prefix);
+  // Wait a microtask, so a panel that unmounts and mounts again in the same render keeps its values in memory.
   queueMicrotask(() => {
     if (!retainCounts.has(prefix)) unloadIndexdbScope(prefix);
   });
