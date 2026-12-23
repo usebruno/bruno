@@ -170,6 +170,17 @@ describe('patchDotenv', () => {
     expect(parse(output)).toEqual({ X: '1', NEW: 'v' });
   });
 
+  test('it should rewrite the file when patching would load a wrong value for the same name', () => {
+    const output = patchDotenv('A=1\nKEY:', [{ name: 'A', value: '1' }, { name: 'KEY', value: 'v' }]);
+    expect(output).toBe('A=1\nKEY=v');
+    expect(parse(output)).toEqual({ A: '1', KEY: 'v' });
+  });
+
+  test('it should keep comments when a value is wrapped in quotes', () => {
+    expect(patchDotenv('# note\nA=abc\n', [{ name: 'A', value: '"x"' }])).toBe('# note\nA="x"\n');
+    expect(patchDotenv('# note\nA=\'abc\'\n', [{ name: 'A', value: '"x"' }])).toBe('# note\nA=\'"x"\'\n');
+  });
+
   test('it should keep CRLF line endings', () => {
     const content = '# comment\r\nA=1\r\nB=2\r\n';
     const output = patchDotenv(content, [{ name: 'A', value: 'x' }, { name: 'C', value: '3' }]);

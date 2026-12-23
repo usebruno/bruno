@@ -167,10 +167,16 @@ export const patchDotenv = (content: string, variables: DotenvVariable[]): strin
     }
   }
 
-  const loadedNames = Object.keys(parseDotenv(patched));
+  const rewritten = jsonToDotenv(variables);
+  const patchedValues = parseDotenv(patched);
+  const rewrittenValues = parseDotenv(rewritten);
+  const loadedNames = Object.keys(patchedValues);
   const hasSameNames = loadedNames.length === nextValues.size && loadedNames.every((name) => nextValues.has(name));
-  if (!hasSameNames) {
-    return jsonToDotenv(variables);
+  const hasSameValues = loadedNames.every(
+    (name) => patchedValues[name] === nextValues.get(name) || patchedValues[name] === rewrittenValues[name]
+  );
+  if (!hasSameNames || !hasSameValues) {
+    return rewritten;
   }
 
   return eol === '\r\n' ? patched.replace(/\n/g, '\r\n') : patched;
