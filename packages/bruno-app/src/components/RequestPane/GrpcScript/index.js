@@ -7,7 +7,7 @@ import { updateGrpcScript } from 'providers/ReduxStore/slices/collections';
 import { saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { updateScriptPaneTab } from 'providers/ReduxStore/slices/tabs';
 import { Tabs, TabsList, TabsTrigger } from 'components/Tabs';
-import StatusDot from 'components/StatusDot';
+import StatusDot from 'ui/StatusDot';
 import ScriptEditorPane from './ScriptEditorPane';
 
 // Keyed by the in-memory hook name; the set and the order come from GRPC_SCRIPT_KEYS.

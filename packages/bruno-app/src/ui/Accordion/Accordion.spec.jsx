@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from 'styled-components';
 import Accordion from './index';
 
-// Minimal theme with the tokens Accordion's styledWrapper reads.
+// Minimal theme with the tokens Accordion's StyledWrapper reads.
 const theme = {
   input: { border: '#cccccc' },
   plainGrid: { hoverBg: '#f1f1f1' }

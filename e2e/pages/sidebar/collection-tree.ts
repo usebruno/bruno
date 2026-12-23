@@ -53,6 +53,11 @@ export const buildSidebarLocators = (page: Page) => {
     folderRequest: (folderName: string, requestName: string) => {
       return page.locator(`[data-parent-name="${folderName}"]`).locator('.collection-item-name').filter({ hasText: requestName });
     },
+    collectionRootItem: (collectionName: string, name: string): Locator =>
+      page
+        .locator(`[data-collection-id="${collectionSlug(collectionName)}"]:not([data-parent-name])`)
+        .getByTestId('sidebar-collection-item-row')
+        .filter({ has: itemByName(name) }),
     collectionsActionsMenu: () => page.getByTestId('collections-header-actions-menu'),
     closeAllCollectionsButton: () => page.getByTestId('collections-header-actions-menu-close-all'),
     sortCollectionsMenuItem: () => page.getByTestId('collections-header-actions-menu-sort'),
