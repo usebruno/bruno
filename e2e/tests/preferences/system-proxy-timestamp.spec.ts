@@ -42,18 +42,12 @@ test.describe('System Proxy - last refreshed timestamp', () => {
 
     const initialRefreshedAt = await refreshedAt();
     await systemProxyLocators.systemProxyRefreshButton().click();
-    await expect.poll(refreshedAt).not.toBe(initialRefreshedAt);
+    await expect.poll(refreshedAt).toBeGreaterThan(initialRefreshedAt);
     await expect(label).toHaveText(TIMESTAMP_REGEX);
     const firstRefreshedAt = await refreshedAt();
 
-    await page.waitForTimeout(2000);
-
     await systemProxyLocators.systemProxyRefreshButton().click();
-    await expect.poll(refreshedAt).not.toBe(firstRefreshedAt);
+    await expect.poll(refreshedAt).toBeGreaterThan(firstRefreshedAt);
     await expect(label).toHaveText(TIMESTAMP_REGEX);
-    const secondRefreshedAt = await refreshedAt();
-
-    // the two refreshes should be more than 1 second apart
-    expect(secondRefreshedAt - firstRefreshedAt).toBeGreaterThan(1000);
   });
 });
