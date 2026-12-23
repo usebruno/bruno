@@ -1,5 +1,5 @@
-import { interpolate } from '@usebruno/common';
 import { getAllVariables } from 'utils/collections';
+import { interpolateUrl } from 'utils/url';
 
 /**
  * Resolve a gRPC endpoint against the variables in scope.
@@ -11,5 +11,6 @@ import { getAllVariables } from 'utils/collections';
 export const resolveGrpcEndpoint = (url, collection, item) => {
   if (typeof url !== 'string') return null;
   if (!url.trim()) return null;
-  return interpolate(url, getAllVariables(collection, item)).trim() || null;
+
+  return interpolateUrl({ url, variables: getAllVariables(collection, item) }).trim() || null;
 };
