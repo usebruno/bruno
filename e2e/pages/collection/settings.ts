@@ -2,7 +2,7 @@ import { test, expect, Page } from '../../playwright';
 import { buildItemActionLocators } from '../sidebar/item-actions';
 import { buildDropdownLocators } from '../shared-ui/dropdown';
 import { buildPaneTabsLocators } from '../shared-ui/pane-tabs';
-import { buildSidebarLocators, revealCollectionsTop } from '../sidebar/collection-tree';
+import { buildSidebarLocators, scrollSidebarListTo } from '../sidebar/collection-tree';
 import { buildRequestTabsLocators } from '../app-shell/tabs';
 import { editCodeMirrorEditor } from '../shared-ui/code-editor';
 
@@ -27,6 +27,15 @@ export const buildCollectionHttpLocators = (page: Page) => ({
   versionTrigger: () => page.getByTestId('collection-http-version'),
   versionOption: (label: string) => page.locator('.dropdown-item').getByText(label, { exact: true }),
   saveBtn: () => page.getByTestId('collection-requests-save-btn')
+});
+
+/**
+ * Locators for the GraphQL section in collection settings (Settings > GraphQL).
+ */
+export const buildCollectionGraphqlLocators = (page: Page) => ({
+  versionTrigger: () => page.getByTestId('collection-graphql-http-version'),
+  versionOption: (label: string) => page.locator('.dropdown-item').getByText(label, { exact: true }),
+  saveBtn: () => page.getByTestId('collection-graphql-save-btn')
 });
 
 /**
@@ -61,7 +70,7 @@ const buildLocators = (page: Page) => ({
   tabs: buildRequestTabsLocators(page)
 });
 
-const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientcert', 'http'];
+const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientCert', 'http', 'graphql', 'protobuf'];
 
 /**
  * Open a collection's settings tab by clicking on it in the sidebar
@@ -72,9 +81,9 @@ const COLLECTION_SETTINGS_SECTIONS = ['presets', 'proxy', 'clientcert', 'http'];
  */
 export const openCollectionSettings = async (page: Page, collectionName: string, { persist = false } = {}) => {
   await test.step(`Open collection settings for "${collectionName}"`, async () => {
-    await revealCollectionsTop(page);
     const locators = buildLocators(page);
-    const collection = locators.sidebar.collection(collectionName);
+    const collection = locators.sidebar.collectionExact(collectionName);
+    await scrollSidebarListTo(page, collection);
     if (!persist) {
       await collection.click();
     } else {
@@ -87,20 +96,19 @@ export const openCollectionSettings = async (page: Page, collectionName: string,
  * Select a tab in the collection settings pane
  * @param page - The page object
  * @param tabName - The tab name key (e.g. 'auth', 'headers', 'overview', 'script', 'vars'), or a
- *   Settings section ('presets', 'proxy', 'clientCert', 'http'), which opens the Settings tab first
+ *   Settings section ('presets', 'proxy', 'clientCert', 'protobuf', 'http', 'graphql'), which opens the Settings tab first
  * @returns void
  */
 export const selectCollectionPaneTab = async (page: Page, tabName: string) => {
   await test.step(`Select collection pane tab "${tabName}"`, async () => {
     const locators = buildLocators(page);
-    const key = tabName.toLowerCase() === 'clientcert' ? 'clientCert' : tabName.toLowerCase();
-    if (COLLECTION_SETTINGS_SECTIONS.includes(tabName.toLowerCase())) {
-      // Presets, Proxy and Client certificates live in the Settings tab's sidebar
+    if (COLLECTION_SETTINGS_SECTIONS.includes(tabName)) {
+      // Presets, Proxy, Client certificates, Protobuf, HTTP and GraphQL live in the Settings tab's sidebar
       const settingsTab = locators.paneTabs.collectionSettingsTab('settings');
       await settingsTab.click();
       await expect(settingsTab).toContainClass('active');
     }
-    const tab = locators.paneTabs.collectionSettingsTab(key);
+    const tab = locators.paneTabs.collectionSettingsTab(tabName);
     await tab.click();
     await expect(tab).toContainClass('active');
   });

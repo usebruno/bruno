@@ -1,6 +1,15 @@
 import styled from 'styled-components';
 
 const StyledWrapper = styled.div`
+  .form-field.form-field--inline {
+    align-items: start;
+
+    .form-field-text {
+      min-height: 34px;
+      justify-content: center;
+    }
+  }
+
   .inheritable-control {
     display: flex;
     flex-direction: column;

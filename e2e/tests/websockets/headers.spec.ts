@@ -15,7 +15,7 @@ test.describe.serial('headers', () => {
     await locators.runner().click();
 
     // Check if the message has the authorisation header
-    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText(/\"(authorization)\"\:\s+\"Dummy\"/);
-    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText(/\"(x-bruno-collection-var)\"\:\s+\"Variable Value\"/);
+    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText(/"authorization":"Dummy"/);
+    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText(/"x-bruno-collection-var":"Variable Value"/);
   });
 });

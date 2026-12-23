@@ -89,8 +89,7 @@ test.describe.serial('Draft indicator in collection and folder settings', () => 
     await expect(collectionTab.locator('.close-icon')).toBeVisible();
     await expect(collectionTab.locator('.has-changes-icon')).not.toBeVisible();
 
-    // Click on Protobuf tab
-    await page.locator('.tab.protobuf').click();
+    await selectCollectionPaneTab(page, 'protobuf');
 
     // Add a new proto file - handle file picker dialog
     const fileChooserPromise = page.waitForEvent('filechooser');

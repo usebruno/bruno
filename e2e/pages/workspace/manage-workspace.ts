@@ -1,9 +1,10 @@
 import { Page, test } from '../../playwright';
 import { openManageWorkspaces } from '../app-shell/title-bar';
+import { buildDeleteWorkspaceModalLocators } from './delete-workspace-modal';
 import { buildRemoveWorkspaceModalLocators } from './remove-workspace-modal';
 import { buildRenameWorkspaceModalLocators } from './rename-workspace-modal';
 
-type WorkspaceAction = 'open-in-terminal' | 'rename' | 'remove';
+type WorkspaceAction = 'open-in-terminal' | 'rename' | 'remove' | 'delete';
 
 export const buildManageWorkspaceLocators = (page: Page) => {
   const workspaceItem = (workspaceName: string) =>
@@ -27,7 +28,8 @@ export const buildManageWorkspaceLocators = (page: Page) => {
     // Menu items live in a tippy portal, so they can't be scoped to the workspace row.
     actionsMenuItem: (action: WorkspaceAction) => page.getByTestId(`menu-dropdown-${action}`),
     renameModal: buildRenameWorkspaceModalLocators(page),
-    removeModal: buildRemoveWorkspaceModalLocators(page)
+    removeModal: buildRemoveWorkspaceModalLocators(page),
+    deleteModal: buildDeleteWorkspaceModalLocators(page)
   };
 };
 

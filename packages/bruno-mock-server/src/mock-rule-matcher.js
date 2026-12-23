@@ -23,7 +23,7 @@ const getJsonPathValue = (body, jsonPath) => {
     return parsed;
   }
 
-  return normalizedPath.split('.').filter(Boolean).reduce((current, key) => {
+  return normalizedPath.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).reduce((current, key) => {
     if (current === undefined || current === null) {
       return undefined;
     }
@@ -144,6 +144,10 @@ const isEmptyValue = (actual) => {
 };
 
 const compareValues = (operator, actual, expected) => {
+  if (actual === undefined) {
+    return operator === 'isUndefined';
+  }
+
   const actualText = text(actual);
   const expectedText = text(expected);
   const found = () => (
