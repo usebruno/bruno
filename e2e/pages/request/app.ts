@@ -192,8 +192,9 @@ export const waitForAppGuestReady = async (page: Page, electronApp: ElectronAppl
 /**
  * Click a button inside the active app guest. Probe apps render their own
  * buttons in the webview, so host-page locators cannot reach them.
+ * @param buttonId - The fixture button id, for example `send` or `setVar`
  */
-const clickActiveAppGuestButton = async (
+export const clickActiveAppGuestButton = async (
   page: Page,
   electronApp: ElectronApplication,
   buttonId: string
@@ -213,16 +214,6 @@ const clickActiveAppGuestButton = async (
       throw new Error(`App guest button "${buttonId}" was not found`);
     }
   });
-};
-
-/** Click the probe app's Send button in the active guest. */
-export const clickActiveAppGuestSend = async (page: Page, electronApp: ElectronApplication) => {
-  await clickActiveAppGuestButton(page, electronApp, 'send');
-};
-
-/** Click the probe app's Set runtime var button in the active guest. */
-export const clickActiveAppGuestSetRuntimeVar = async (page: Page, electronApp: ElectronApplication) => {
-  await clickActiveAppGuestButton(page, electronApp, 'setVar');
 };
 
 /**

@@ -8,6 +8,18 @@ http:
   url: http://localhost:8081/ping
   auth: inherit
 
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("ping returns 200", function() {
+          expect(res.getStatus()).to.equal(200);
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
 app:
   enabled: true
   code: |-
@@ -50,7 +62,6 @@ app:
           'theme.mode: ' + snapshot.themeMode,
           'theme.config: ' + snapshot.themeConfig,
           'variables.resolved: ' + snapshot.resolved,
-          'resolved keys: ' + snapshot.resolvedKeys,
           'runtime.set: ' + snapshot.runtimeSet,
           'log: ' + snapshot.log,
           'onThemeChange: ' + snapshot.onThemeChange,
@@ -73,25 +84,24 @@ app:
           runRequest: typeof bru.ctx.runRequest,
           runRequestValue: String(bru.ctx.runRequest),
           http: typeof http,
-          onResponseChange: typeof (http && http.onResponseChange),
+          onResponseChange: String(http && http.onResponseChange),
           assertions: Array.isArray(bru.ctx.assertions)
             ? 'array(' + bru.ctx.assertions.length + ')'
             : typeof bru.ctx.assertions,
           tests: Array.isArray(bru.ctx.tests)
             ? 'array(' + bru.ctx.tests.length + ')'
             : typeof bru.ctx.tests,
-          onAssertionsChange: typeof bru.ctx.onAssertionsChange,
-          onTestsChange: typeof bru.ctx.onTestsChange,
+          onAssertionsChange: String(bru.ctx.onAssertionsChange),
+          onTestsChange: String(bru.ctx.onTestsChange),
           submitRequest: typeof bru.ctx.submitRequest,
           theme: typeof theme,
           themeMode: theme && theme.mode,
           themeConfig: typeof (theme && theme.config),
           resolved: typeof resolved,
-          resolvedKeys: resolved ? Object.keys(resolved).slice(0, 8).join(', ') : 'n/a',
           runtimeSet: typeof (bru.ctx.variables && bru.ctx.variables.runtime && bru.ctx.variables.runtime.set),
           log: typeof bru.ctx.log,
-          onThemeChange: typeof bru.ctx.onThemeChange,
-          onVariablesChange: typeof bru.ctx.onVariablesChange
+          onThemeChange: String(bru.ctx.onThemeChange),
+          onVariablesChange: String(bru.ctx.onVariablesChange)
         };
 
         try {
@@ -108,7 +118,6 @@ app:
           runError = 'runRequest() error: ' + (e && e.message ? e.message : e);
         }
 
-        bru.ctx.log('shared-api-check: onInit');
         bru.ctx.http.onResponseChange = function (res) {
           note('onResponseChange status: ' + (res && res.status));
         };
@@ -119,10 +128,11 @@ app:
           note('onTestsChange count: ' + (tests && tests.length));
         };
         bru.ctx.onThemeChange = function (nextTheme) {
-          note('onThemeChange: ' + (nextTheme && nextTheme.mode));
+          note('onThemeChange mode: ' + (nextTheme && nextTheme.mode));
         };
         bru.ctx.onVariablesChange = function (variables) {
-          note('onVariablesChange keys: ' + Object.keys(variables || {}).slice(0, 8).join(', '));
+          var resolved = variables && variables.resolved;
+          note('onVariablesChange appSharedCheck: ' + (resolved && resolved.appSharedCheck));
         };
         paint();
       };
@@ -137,8 +147,6 @@ app:
       };
 
       document.getElementById('setVar').onclick = function () {
-        bru.ctx.variables.runtime.set('appSharedCheck', 'ok-' + Date.now());
-        bru.ctx.log('set appSharedCheck');
-        note('runtime.set called');
+        bru.ctx.variables.runtime.set('appSharedCheck', 'ok-request');
       };
     </script>
