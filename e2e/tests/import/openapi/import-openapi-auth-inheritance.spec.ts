@@ -58,25 +58,19 @@ test.describe('Import OpenAPI with auth inheritance', () => {
       expectedCollectionName: collectionName
     });
 
-    await test.step('Collection auth is Bearer Token', async () => {
-      await openCollectionSettings(page, collectionName);
-      await selectCollectionPaneTab(page, 'auth');
-      await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
-    });
+    await openCollectionSettings(page, collectionName);
+    await selectCollectionPaneTab(page, 'auth');
+    await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
 
-    await test.step('Folder inherits collection Bearer Token', async () => {
-      await openfolder(page, collectionName, 'Pets');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Pets');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
 
-    await test.step('Request inherits collection Bearer Token', async () => {
-      await openInheritedAuth(page, collectionName, 'List pets', BEARER_AUTH.mode, 'Pets');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    });
+    await openInheritedAuth(page, collectionName, 'List pets', BEARER_AUTH.mode, 'Pets');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
   });
 
   test('TC-8576: Verify the folder and requests inherit the collection bearer token when Inherit authentication from collection folder is on and check for spec updates is off during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
@@ -90,30 +84,22 @@ test.describe('Import OpenAPI with auth inheritance', () => {
       authPlacement: 'collection'
     });
 
-    await test.step('Collection auth is Bearer Token', async () => {
-      await openCollectionSettings(page, collectionName);
-      await selectCollectionPaneTab(page, 'auth');
-      await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
-    });
+    await openCollectionSettings(page, collectionName);
+    await selectCollectionPaneTab(page, 'auth');
+    await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
 
-    await test.step('Folder inherits collection Bearer Token', async () => {
-      await openfolder(page, collectionName, 'Pets');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Pets');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
 
-    await test.step('Request inherits collection Bearer Token', async () => {
-      await openInheritedAuth(page, collectionName, 'List pets', BEARER_AUTH.mode, 'Pets');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    });
+    await openInheritedAuth(page, collectionName, 'List pets', BEARER_AUTH.mode, 'Pets');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
 
-    await test.step('opencollection.yml has no authPlacement line', async () => {
-      const yml = fs.readFileSync(path.join(importDir, collectionName, 'opencollection.yml'), 'utf8');
-      expect(yml).not.toMatch(/authPlacement/);
-    });
+    const yml = fs.readFileSync(path.join(importDir, collectionName, 'opencollection.yml'), 'utf8');
+    expect(yml).not.toMatch(/authPlacement/);
   });
 
   test('TC-8577: Verify the folder and requests inherit the collection API Key when Inherit authentication from collection folder is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
@@ -126,25 +112,19 @@ test.describe('Import OpenAPI with auth inheritance', () => {
       authPlacement: 'collection'
     });
 
-    await test.step('Collection auth is API Key', async () => {
-      await openCollectionSettings(page, collectionName);
-      await selectCollectionPaneTab(page, 'auth');
-      await expectAuthState(page, API_KEY_AUTH.mode, API_KEY_AUTH.fields);
-    });
+    await openCollectionSettings(page, collectionName);
+    await selectCollectionPaneTab(page, 'auth');
+    await expectAuthState(page, API_KEY_AUTH.mode, API_KEY_AUTH.fields);
 
-    await test.step('Folder inherits collection API Key', async () => {
-      await openfolder(page, collectionName, 'Pets');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, API_KEY_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(API_KEY_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Pets');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, API_KEY_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(API_KEY_AUTH.mode);
 
-    await test.step('Request inherits collection API Key', async () => {
-      await openInheritedAuth(page, collectionName, 'List pets', API_KEY_AUTH.mode, 'Pets');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, API_KEY_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    });
+    await openInheritedAuth(page, collectionName, 'List pets', API_KEY_AUTH.mode, 'Pets');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, API_KEY_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
   });
 
   test('TC-8578: Verify requests with mixed auth inherit collection-level Bearer auth when Inherit authentication from collection folder is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
@@ -157,55 +137,41 @@ test.describe('Import OpenAPI with auth inheritance', () => {
       authPlacement: 'collection'
     });
 
-    await test.step('Collection auth is Bearer Token', async () => {
-      await openCollectionSettings(page, collectionName);
-      await selectCollectionPaneTab(page, 'auth');
-      await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
-    });
+    await openCollectionSettings(page, collectionName);
+    await selectCollectionPaneTab(page, 'auth');
+    await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
 
-    await test.step('Items Folder inherits collection Bearer Token', async () => {
-      await openfolder(page, collectionName, 'items');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'items');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
 
-    await test.step('Items Request inherits collection Bearer Token', async () => {
-      await openInheritedAuth(page, collectionName, 'List items', BEARER_AUTH.mode, 'items');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    });
+    await openInheritedAuth(page, collectionName, 'List items', BEARER_AUTH.mode, 'items');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
 
-    await test.step('Admin folder inherits collection Bearer Token', async () => {
-      await openfolder(page, collectionName, 'Admin');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Admin');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
 
-    await test.step('Admin Request keeps its own Basic Auth', async () => {
-      await expandFolder(page, 'Admin');
-      await openRequest(page, collectionName, 'Admin status');
-      await selectRequestPaneTab(page, 'Auth');
-      await expectAuthState(page, BASIC_AUTH.mode, BASIC_AUTH.fields);
-    });
+    await expandFolder(page, 'Admin');
+    await openRequest(page, collectionName, 'Admin status');
+    await selectRequestPaneTab(page, 'Auth');
+    await expectAuthState(page, BASIC_AUTH.mode, BASIC_AUTH.fields);
 
-    await test.step('Public folder inherits collection Bearer Token', async () => {
-      await openfolder(page, collectionName, 'Public');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Public');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
 
-    await test.step('Public Request keeps No Auth', async () => {
-      await expandFolder(page, 'Public');
-      await openRequest(page, collectionName, 'Public health');
-      await selectRequestPaneTab(page, 'Auth');
-      await expectAuthState(page, NO_AUTH.mode);
-    });
+    await expandFolder(page, 'Public');
+    await openRequest(page, collectionName, 'Public health');
+    await selectRequestPaneTab(page, 'Auth');
+    await expectAuthState(page, NO_AUTH.mode);
   });
 
   test('TC-8579: Verify mixed request auth is retained when collection auth is not configured and Inherit authentication from collection folder is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
@@ -218,56 +184,42 @@ test.describe('Import OpenAPI with auth inheritance', () => {
       authPlacement: 'collection'
     });
 
-    await test.step('Collection auth is No Auth', async () => {
-      await openCollectionSettings(page, collectionName);
-      await selectCollectionPaneTab(page, 'auth');
-      await expectAuthState(page, NO_AUTH.mode);
-    });
+    await openCollectionSettings(page, collectionName);
+    await selectCollectionPaneTab(page, 'auth');
+    await expectAuthState(page, NO_AUTH.mode);
 
-    await test.step('Items folder inherits collection No Auth', async () => {
-      await openfolder(page, collectionName, 'Items');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Items');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
 
-    await test.step('Items request keeps its own Bearer Token', async () => {
-      await expandFolder(page, 'Items');
-      await openRequest(page, collectionName, 'List items');
-      await selectRequestPaneTab(page, 'Auth');
-      await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
-    });
+    await expandFolder(page, 'Items');
+    await openRequest(page, collectionName, 'List items');
+    await selectRequestPaneTab(page, 'Auth');
+    await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
 
-    await test.step('Admin folder inherits collection No Auth', async () => {
-      await openfolder(page, collectionName, 'Admin');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Admin');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
 
-    await test.step('Admin request keeps its own Basic Auth', async () => {
-      await expandFolder(page, 'Admin');
-      await openRequest(page, collectionName, 'Admin status');
-      await selectRequestPaneTab(page, 'Auth');
-      await expectAuthState(page, BASIC_AUTH.mode, BASIC_AUTH.fields);
-    });
+    await expandFolder(page, 'Admin');
+    await openRequest(page, collectionName, 'Admin status');
+    await selectRequestPaneTab(page, 'Auth');
+    await expectAuthState(page, BASIC_AUTH.mode, BASIC_AUTH.fields);
 
-    await test.step('Public folder inherits collection No Auth', async () => {
-      await openfolder(page, collectionName, 'Public');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Public');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
 
-    await test.step('Public request keeps No Auth', async () => {
-      await expandFolder(page, 'Public');
-      await openRequest(page, collectionName, 'Public health');
-      await selectRequestPaneTab(page, 'Auth');
-      await expectAuthState(page, NO_AUTH.mode);
-    });
+    await expandFolder(page, 'Public');
+    await openRequest(page, collectionName, 'Public health');
+    await selectRequestPaneTab(page, 'Auth');
+    await expectAuthState(page, NO_AUTH.mode);
   });
 
   test('TC-8594: Verify the folder and requests inherit the collection bearer token when Inherit authentication from collection folder is on and check for spec updates is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
@@ -282,29 +234,21 @@ test.describe('Import OpenAPI with auth inheritance', () => {
       checkForSpecUpdates: true
     });
 
-    await test.step('Collection auth is Bearer Token', async () => {
-      await openCollectionSettings(page, collectionName);
-      await selectCollectionPaneTab(page, 'auth');
-      await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
-    });
+    await openCollectionSettings(page, collectionName);
+    await selectCollectionPaneTab(page, 'auth');
+    await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
 
-    await test.step('Folder inherits collection Bearer Token', async () => {
-      await openfolder(page, collectionName, 'Pets');
-      await selectfolderPaneTab(page, 'auth');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
-    });
+    await openfolder(page, collectionName, 'Pets');
+    await selectfolderPaneTab(page, 'auth');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
 
-    await test.step('Request inherits collection Bearer Token', async () => {
-      await openInheritedAuth(page, collectionName, 'List pets', BEARER_AUTH.mode, 'Pets');
-      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    });
+    await openInheritedAuth(page, collectionName, 'List pets', BEARER_AUTH.mode, 'Pets');
+    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
 
-    await test.step('opencollection.yml has authPlacement line', async () => {
-      const yml = fs.readFileSync(path.join(importDir, collectionName, 'opencollection.yml'), 'utf8');
-      expect(yml).toMatch(/authPlacement/);
-    });
+    const yml = fs.readFileSync(path.join(importDir, collectionName, 'opencollection.yml'), 'utf8');
+    expect(yml).toMatch(/authPlacement/);
   });
 });
