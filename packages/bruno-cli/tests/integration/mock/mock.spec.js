@@ -3,19 +3,159 @@ const fs = require('fs');
 const path = require('path');
 const { stripAnsi } = require('../helpers/strip-ansi');
 const { copyFixtureToTmpDir, createTmpDir, removeTmpDir } = require('../helpers/tmp-dir');
-const { FIXTURE_DIR, TEST_TIMEOUT, homeEnv, runMockCli } = require('./mock-helpers');
+const {
+  FIXTURE_DIR,
+  TEST_TIMEOUT,
+  getFreePort,
+  holdPort,
+  homeEnv,
+  releasePort,
+  runMockCli,
+  setMockFilePort,
+  startMock,
+  waitFor
+} = require('./mock-helpers');
 
 const isCaseInsensitiveFilesystem = fs.existsSync(__filename.toUpperCase());
 
 describe('bru mock', () => {
   let workspaceDir;
+  let runningMock;
 
   beforeEach(() => {
     workspaceDir = copyFixtureToTmpDir(FIXTURE_DIR, 'mock');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    if (runningMock) {
+      runningMock.child.kill('SIGKILL');
+      await runningMock.exited;
+      runningMock = null;
+    }
     removeTmpDir(workspaceDir);
+  });
+
+  describe('bru mock run', () => {
+    it('serves matched, rule-matched and missed requests and logs each one', async () => {
+      const port = await getFreePort();
+      setMockFilePort(workspaceDir, port);
+      runningMock = await startMock(['orders-api'], workspaceDir);
+
+      expect(runningMock.port).toBe(port);
+      expect(runningMock.getOutput()).toMatch(/GET\s+│ \/orders\/:id\s+│ Admin order\s+│ 200/);
+
+      const listResponse = await fetch(`${runningMock.baseUrl}/orders`);
+      expect(listResponse.status).toBe(200);
+      expect(await listResponse.json()).toEqual([{ id: 1 }]);
+
+      const adminResponse = await fetch(`${runningMock.baseUrl}/orders/7`, { headers: { 'x-role': 'admin' } });
+      expect(await adminResponse.json()).toEqual({ admin: true });
+
+      expect((await fetch(`${runningMock.baseUrl}/orders/7`)).status).toBe(404);
+      expect((await fetch(`${runningMock.baseUrl}/missing`)).status).toBe(404);
+
+      await waitFor(() => runningMock.getOutput().includes('/missing  404'));
+      const output = runningMock.getOutput();
+      expect(output).toMatch(/GET {2}\/orders {2}200 {2}List orders/);
+      expect(output).toMatch(/GET {2}\/orders\/7 {2}200 {2}Admin order/);
+      expect(output).toMatch(/GET {2}\/orders\/7 {2}404 {2}no response rules matched/);
+      expect(output).toMatch(/GET {2}\/missing {2}404 {2}no route matched/);
+    }, TEST_TIMEOUT);
+
+    (process.platform === 'win32' ? it.skip : it)('stops cleanly on SIGTERM, logging requests still in flight', async () => {
+      const port = await getFreePort();
+      runningMock = await startMock(['orders-api', '-p', String(port), '-d', '300'], workspaceDir);
+
+      const response = await fetch(`${runningMock.baseUrl}/orders`);
+      expect(response.status).toBe(200);
+
+      runningMock.child.kill('SIGTERM');
+      expect(await runningMock.exited).toBe(0);
+      expect(runningMock.getOutput()).toMatch(/GET {2}\/orders {2}200 {2}List orders/);
+      runningMock = null;
+    }, TEST_TIMEOUT);
+
+    it('exits 17 when the configured port is busy', async () => {
+      const port = await getFreePort();
+      setMockFilePort(workspaceDir, port);
+      const blocker = await holdPort(port);
+
+      try {
+        const result = await runMockCli(['mock', 'run', 'orders-api'], workspaceDir);
+        expect(result.code).toBe(17);
+        expect(stripAnsi(result.stderr)).toContain(`Port ${port} is already in use`);
+      } finally {
+        await releasePort(blocker);
+      }
+    }, TEST_TIMEOUT);
+
+    it.each(['', '   '])('rejects --host %p instead of listening on every interface', async (host) => {
+      const result = await runMockCli(['mock', 'run', 'orders-api', '--host', host], workspaceDir);
+      expect(result.code).toBe(255);
+      expect(stripAnsi(result.stderr)).toContain('Invalid host.');
+    }, TEST_TIMEOUT);
+
+    it.each([
+      [['--port', '4001', '--port', '4002'], '--port was given more than once.'],
+      [['--host', '127.0.0.1', '--host', '0.0.0.0'], '--host was given more than once.'],
+      [['--delay', '5', '--delay', '6'], '--delay was given more than once.'],
+      [['-p', '4001', '--port', '4002'], '--port was given more than once.'],
+      [['--port', '0x10'], 'Invalid port "0x10".']
+    ])('rejects %j', async (options, message) => {
+      const result = await runMockCli(['mock', 'run', 'orders-api', ...options], workspaceDir);
+      expect(result.code).toBe(255);
+      expect(stripAnsi(result.stderr)).toContain(message);
+    }, TEST_TIMEOUT);
+
+    it('starts on a free port chosen by the system with --port auto, even when the mock file\'s port is busy', async () => {
+      const port = await getFreePort();
+      setMockFilePort(workspaceDir, port);
+      const blocker = await holdPort(port);
+
+      try {
+        runningMock = await startMock(['orders-api', '--port', 'auto'], workspaceDir);
+        expect(runningMock.port).not.toBe(port);
+        expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
+      } finally {
+        await releasePort(blocker);
+      }
+    }, TEST_TIMEOUT);
+
+    it('falls back from 4000 to a free port when the mock file has no port', async () => {
+      const blocker = await holdPort(4000);
+
+      try {
+        runningMock = await startMock(['no-port'], workspaceDir);
+        expect(runningMock.port).not.toBe(4000);
+        expect(runningMock.getOutput()).toContain(`Port 4000 is in use, using ${runningMock.port}`);
+        expect((await fetch(`${runningMock.baseUrl}/orders`)).status).toBe(200);
+      } finally {
+        await releasePort(blocker);
+      }
+    }, TEST_TIMEOUT);
+
+    it('exits 18 for an unknown mock server', async () => {
+      const result = await runMockCli(['mock', 'run', 'unknown'], workspaceDir);
+      expect(result.code).toBe(18);
+      expect(stripAnsi(result.stderr)).toContain('Mock server "unknown" not found');
+    }, TEST_TIMEOUT);
+
+    it('exits 10 for a mock file that does not parse', async () => {
+      fs.writeFileSync(path.join(workspaceDir, 'mocks', 'broken.yml'), 'info: [\n  bad');
+      const result = await runMockCli(['mock', 'run', 'broken'], workspaceDir);
+      expect(result.code).toBe(10);
+      expect(stripAnsi(result.stderr)).toContain('Invalid mock file');
+    }, TEST_TIMEOUT);
+
+    it('exits 11 outside a workspace', async () => {
+      const outsideDir = createTmpDir('mock-outside');
+      try {
+        const result = await runMockCli(['mock', 'run', 'orders-api'], outsideDir);
+        expect(result.code).toBe(11);
+      } finally {
+        removeTmpDir(outsideDir);
+      }
+    }, TEST_TIMEOUT);
   });
 
   describe('bru mock list', () => {
