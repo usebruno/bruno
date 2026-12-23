@@ -12,6 +12,7 @@ import { isJSON } from 'utils/codemirror/lang-detect';
 import QueryResultPreview from 'components/ResponsePane/QueryResult/QueryResultPreview';
 import QueryResultTypeSelector from 'components/ResponsePane/QueryResult/QueryResultTypeSelector';
 import ResponseCopy from 'components/ResponsePane/ResponseCopy';
+import StatusBadge from 'ui/StatusBadge';
 
 const MESSAGE_FORMAT_OPTIONS = PREVIEW_FORMAT_OPTIONS.filter((option) => option.id !== 'javascript');
 
@@ -22,6 +23,14 @@ const formatMessage = (message, format) => {
     return formatHexView(Buffer.from(message.dataBuffer, 'base64'));
   }
   return formatResponse(message.message, message.dataBuffer, format);
+};
+
+const EVENT_BADGE_STATUSES = ['success', 'info', 'warning'];
+
+const getEventBadgeStatus = (event) => {
+  if (event === 'error') return 'danger';
+  const charCodeSum = [...event].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return EVENT_BADGE_STATUSES[charCodeSum % EVENT_BADGE_STATUSES.length];
 };
 
 const getMessageText = (message) => (typeof message === 'string' ? message : JSON.stringify(message));
@@ -102,6 +111,16 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
           <span className="message-type-icon">
             <TypeIcon type={message.type} />
           </span>
+          {message.event && (
+            <StatusBadge
+              status={getEventBadgeStatus(message.event)}
+              size="md"
+              className="ml-3 shrink-0 max-w-48"
+              data-testid="sse-event-badge"
+            >
+              <span className="truncate">{message.event}</span>
+            </StatusBadge>
+          )}
           <span data-testid="ws-message-content" className="ml-3 text-ellipsis max-w-full overflow-hidden text-nowrap message-content">{getMessageText(message.message)}</span>
         </div>
         <div className="flex shrink-0 gap-2 items-center">
