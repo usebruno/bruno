@@ -41,6 +41,7 @@ export const buildWebsocketCommonLocators = (page: Page) => ({
   streamMessage: {
     row: (pattern: RegExp | string) => streamMessageRow(page, pattern),
     content: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('ws-message-content'),
+    eventBadge: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('sse-event-badge'),
     formatButton: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('format-response-tab'),
     copyButton: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('response-copy-btn'),
     editor: (pattern: RegExp | string) => streamMessageRow(page, pattern).locator('.CodeMirror'),
