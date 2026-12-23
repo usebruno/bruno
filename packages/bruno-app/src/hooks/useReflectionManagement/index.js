@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { debounce } from 'lodash';
-import { interpolate } from '@usebruno/common';
 import { loadGrpcMethodsFromReflection } from 'providers/ReduxStore/slices/collections/actions';
 import useLocalStorage from 'hooks/useLocalStorage/index';
-import { getAllVariables } from 'utils/collections';
+import { resolveGrpcEndpoint } from 'utils/grpc';
 
 const REFLECTION_DEBOUNCE_MS = 3000;
 const REFLECTION_CACHE_KEY = 'bruno.grpc.reflectionCache';
@@ -20,13 +19,6 @@ export default function useReflectionManagement(item, collection) {
   const [reflectionCache, setReflectionCache] = useLocalStorage(REFLECTION_CACHE_KEY, {});
   const [isLoadingMethods, setIsLoadingMethods] = useState(false);
 
-  const resolveUrl = (url) => {
-    if (typeof url !== 'string') return null;
-    if (!url.trim()) return null;
-    const vars = getAllVariables(collection, item);
-    return interpolate(url, vars).trim() || null;
-  };
-
   /**
    * Load gRPC methods from server reflection
    * @param {string} url - The gRPC server URL
@@ -38,7 +30,7 @@ export default function useReflectionManagement(item, collection) {
       return { methods: [], error: new Error('Invalid URL'), resolvedUrl: null };
     }
 
-    const resolvedUrl = resolveUrl(url);
+    const resolvedUrl = resolveGrpcEndpoint(url, collection, item);
     if (!resolvedUrl) {
       return { methods: [], error: null, resolvedUrl, skipped: true };
     }
@@ -77,7 +69,7 @@ export default function useReflectionManagement(item, collection) {
    * @returns {boolean}
    */
   const hasCachedMethods = (url) => {
-    const resolvedUrl = resolveUrl(url);
+    const resolvedUrl = resolveGrpcEndpoint(url, collection, item);
     return !!(resolvedUrl && reflectionCache[resolvedUrl] && reflectionCache[resolvedUrl].length > 0);
   };
 
@@ -87,7 +79,7 @@ export default function useReflectionManagement(item, collection) {
    * @returns {Array}
    */
   const getCachedMethods = (url) => {
-    const resolvedUrl = resolveUrl(url);
+    const resolvedUrl = resolveGrpcEndpoint(url, collection, item);
     return (resolvedUrl && reflectionCache[resolvedUrl]) || [];
   };
 
@@ -96,7 +88,7 @@ export default function useReflectionManagement(item, collection) {
    * @param {string} url - The gRPC server URL
    */
   const clearCacheForUrl = (url) => {
-    const resolvedUrl = resolveUrl(url);
+    const resolvedUrl = resolveGrpcEndpoint(url, collection, item);
     if (!resolvedUrl) return;
     setReflectionCache((prevCache) => {
       const newCache = { ...prevCache };
@@ -131,7 +123,7 @@ export default function useReflectionManagement(item, collection) {
    * @param {(result: {methods, error, fromCache, resolvedUrl, skipped}) => void} onDone
    */
   const scheduleReflection = (url, onDone) => {
-    if (!resolveUrl(url)) {
+    if (!resolveGrpcEndpoint(url, collection, item)) {
       debouncedLoad.cancel();
       return;
     }

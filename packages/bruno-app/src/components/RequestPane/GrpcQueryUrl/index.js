@@ -21,6 +21,7 @@ import {
 } from 'utils/network/index';
 import GrpcurlModal from './GrpcurlModal';
 import { getPropertyFromDraftOrRequest } from 'utils/collections';
+import { resolveGrpcEndpoint } from 'utils/grpc';
 import useReflectionManagement from 'hooks/useReflectionManagement/index';
 import useProtoFileManagement from 'hooks/useProtoFileManagement/index';
 import MethodDropdown from './MethodDropdown';
@@ -219,7 +220,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   };
 
   const handleGrpcurl = async (url) => {
-    if (!url?.trim()) {
+    if (!resolveGrpcEndpoint(url, collection, item)) {
       toast.error(NO_ENDPOINT_MESSAGE);
       return;
     }
