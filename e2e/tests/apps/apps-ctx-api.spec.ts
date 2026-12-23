@@ -9,8 +9,7 @@ import {
   selectRequestBodyMode,
   evalInActiveAppGuest as guestEval,
   waitForAppGuestReady as waitForGuestReady,
-  clickActiveAppGuestSend,
-  clickActiveAppGuestSetRuntimeVar,
+  clickActiveAppGuestButton,
   closeAllCollections,
   openCollectionFromDialog
 } from '../../pages';
@@ -71,7 +70,7 @@ const REQUEST_LEVEL_API_ERRORS = [
 ].join('\n');
 
 const COLLECTION_LEVEL_API_LINES = [
-  'onCollectionChange type: object',
+  'onCollectionChange: null',
   'listRequests type: function',
   'runRequest type: function',
   'listRequests() count: 1',
@@ -81,11 +80,11 @@ const COLLECTION_LEVEL_API_LINES = [
 const REQUEST_API_LINES = [
   'http: object',
   'http.response: null',
-  'http.onResponseChange: object',
+  'http.onResponseChange: null',
   'assertions: array(0)',
   'tests: array(0)',
-  'onAssertionsChange: object',
-  'onTestsChange: object',
+  'onAssertionsChange: null',
+  'onTestsChange: null',
   'submitRequest: function'
 ].join('\n');
 
@@ -100,8 +99,8 @@ const expectSharedApiPreview = (text: string) => {
   expect(lines).toContain('variables.resolved: object');
   expect(lines).toContain('runtime.set: function');
   expect(lines).toContain('log: function');
-  expect(lines).toContain('onThemeChange: object');
-  expect(lines).toContain('onVariablesChange: object');
+  expect(lines).toContain('onThemeChange: null');
+  expect(lines).toContain('onVariablesChange: null');
 };
 
 test.describe('Apps - ctx API', () => {
@@ -291,6 +290,15 @@ test.describe('Apps - ctx API', () => {
       expect(typeof collection.pathname).toBe('string');
       expect(collection.pathname.length).toBeGreaterThan(0);
       expect(String(preview)).toMatch(new RegExp(`pathname: .*${REQUEST_PROBE}\\.yml`));
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('runRequest() status: 200');
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain(`onCollectionChange name: ${LEVELS_COLLECTION}`);
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toMatch(/onThemeChange mode: (light|dark)/);
     });
   });
 
@@ -313,16 +321,25 @@ test.describe('Apps - ctx API', () => {
       await expect
         .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
         .toContain('onAssertionsChange count: 0');
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toMatch(/onThemeChange mode: (light|dark)/);
     });
 
     await test.step('Send calls submitRequest and onResponseChange', async () => {
-      await clickActiveAppGuestSend(page, electronApp);
+      await clickActiveAppGuestButton(page, electronApp, 'send');
       await expect
         .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
         .toContain('submitRequest() status: 200');
       await expect
         .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
         .toContain('onResponseChange status: 200');
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onTestsChange count: 1');
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onAssertionsChange count: 1');
     });
   });
 
@@ -334,36 +351,36 @@ test.describe('Apps - ctx API', () => {
     await openCollectionFromDialog(page, electronApp, collectionFixturePath!);
 
     const readSharedPreview = async () => {
-      let text = '';
       await expect
-        .poll(async () => {
-          const next = await guestEval(page, electronApp, PREVIEW_TEXT);
-          if (typeof next !== 'string') return false;
-          text = next;
-          return next.includes('onInit ran: yes');
-        })
-        .toBe(true);
-      return text;
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onInit ran: yes');
+      return String(await guestEval(page, electronApp, PREVIEW_TEXT));
     };
 
     await test.step('Collection app preview shows the shared ctx APIs', async () => {
       await openRequest(page, LEVELS_COLLECTION, COLLECTION_PROBE);
       await waitForGuestReady(page, electronApp);
       expectSharedApiPreview(await readSharedPreview());
-      await clickActiveAppGuestSetRuntimeVar(page, electronApp);
       await expect
         .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
-        .toContain('onVariablesChange keys: resolved, runtime');
+        .toMatch(/onThemeChange mode: (light|dark)/);
+      await clickActiveAppGuestButton(page, electronApp, 'setVar');
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onVariablesChange appSharedCheck: ok');
     });
 
     await test.step('Request app preview shows the same shared ctx APIs', async () => {
       await openRequest(page, LEVELS_COLLECTION, REQUEST_PROBE);
       await waitForGuestReady(page, electronApp);
       expectSharedApiPreview(await readSharedPreview());
-      await clickActiveAppGuestSetRuntimeVar(page, electronApp);
       await expect
         .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
-        .toContain('onVariablesChange keys: resolved, runtime');
+        .toMatch(/onThemeChange mode: (light|dark)/);
+      await clickActiveAppGuestButton(page, electronApp, 'setVar');
+      await expect
+        .poll(() => guestEval(page, electronApp, PREVIEW_TEXT))
+        .toContain('onVariablesChange appSharedCheck: ok-request');
     });
   });
 });
