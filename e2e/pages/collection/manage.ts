@@ -6,7 +6,7 @@ import {
 } from '../../playwright';
 import { buildDropdownLocators } from '../shared-ui/dropdown';
 import { buildModalLocators } from '../shared-ui/modal';
-import { buildSidebarLocators, openCollectionsMenu, revealCollectionsTop } from '../sidebar/collection-tree';
+import { buildSidebarLocators, openCollectionsMenu, scrollSidebarListTo } from '../sidebar/collection-tree';
 import { buildOpenCollectionModalLocators } from '../open-collection-modal/shell';
 import { chooseFolders } from '../open-collection-modal/choose-folder';
 
@@ -55,8 +55,9 @@ export const closeAllCollections = async (page: Page) => {
  */
 export const openCollection = async (page: Page, collectionName: string) => {
   await test.step(`Open collection "${collectionName}"`, async () => {
-    await revealCollectionsTop(page);
-    await page.locator('#sidebar-collection-name').filter({ hasText: collectionName }).click();
+    const collectionRow = buildLocators(page).sidebar.collectionExact(collectionName);
+    await scrollSidebarListTo(page, collectionRow);
+    await collectionRow.click();
   });
 };
 
@@ -163,8 +164,6 @@ export const createCollection = async (
     // signal that the form actually submitted
     await createCollectionModal.waitFor({ state: 'hidden', timeout: 5000 });
     await expect(page.locator('.bruno-modal-backdrop')).toHaveCount(0);
-    // Wait for the collection name to appear in the sidebar before proceeding
-    await page.locator('#sidebar-collection-name').filter({ hasText: collectionName }).waitFor({ state: 'visible', timeout: 5000 });
     await openCollection(page, collectionName);
   });
 };

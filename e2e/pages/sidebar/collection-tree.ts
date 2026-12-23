@@ -427,15 +427,6 @@ export const saveAllFromCollectionsMenu = async (page: Page) => {
   });
 };
 
-// sidebar is virtualized, opening a request lower in the list scrolls the collection header
-// out of the viewport, and Virtuoso unmounts it once it passes the overscan.
-// Reset the list to the top so the header row is rendered before we locate it.
-export const revealCollectionsTop = async (page: Page) => {
-  const scroller = page.getByTestId('sidebar-collections-scroller');
-  if (!(await scroller.count())) return;
-  await scroller.evaluate((el) => el.scrollTo({ top: 0 }));
-};
-
 export const createCollectionInSaveModal = async (
   page: Page,
   app: ElectronApplication,
@@ -689,13 +680,12 @@ export const openExampleFromSidebar = async (page: Page, requestName: string, ex
 
 /**
  * The collections list is virtualized, so a row outside the viewport is not in
- * DOM. Scroll the request to view.
-
+ * DOM. Scroll the row into view.
  * @param page - The page object
  * @param target - The row, or a control within a row, to scroll to
  * @returns void
  */
-const scrollSidebarListTo = async (page: Page, target: Locator) => {
+export const scrollSidebarListTo = async (page: Page, target: Locator) => {
   const isRendered = () => target.isVisible().catch(() => false);
   if (await isRendered()) return;
 
