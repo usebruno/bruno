@@ -1,10 +1,13 @@
+const fs = require('fs');
 const os = require('os');
+const path = require('path');
 const {
   ALL_INTERFACES_HOSTS,
   AUTOMATIC_PORT,
   DEFAULT_MOCK_SERVER_PORT,
   LOCALHOST_IPV4,
-  mockServer
+  mockServer,
+  invalidateMockServerFile
 } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../../constants');
 const chalk = require('chalk');
@@ -26,6 +29,7 @@ const command = 'run <mock>';
 const desc = 'Start a mock server and log the requests it receives';
 
 const REQUEST_LOG_CHANNEL = 'main:mock-server-request-log-batch';
+const WATCH_DEBOUNCE_MS = 150;
 const STDOUT_FLUSH_TIMEOUT_MS = 2000;
 const MAX_PENDING_OUTPUT_BYTES = 1024 * 1024;
 
@@ -54,11 +58,25 @@ const builder = (yargs) => {
       type: 'string',
       description: 'Path to the workspace (defaults to the nearest folder with a workspace.yml)'
     })
+    .option('watch', {
+      alias: 'w',
+      type: 'boolean',
+      default: false,
+      description: 'Reload the routes when the mock file changes'
+    })
+    .option('verbose', {
+      alias: 'v',
+      type: 'boolean',
+      default: false,
+      description: 'Log each request\'s headers, query, body and which response rules passed or failed, with sensitive values redacted'
+    })
     .example('$0 mock run orders-api', 'Start the orders-api mock server on the port in its file')
     .example('$0 mock run orders-api --port 4001', 'Start on port 4001, failing if it is busy')
     .example('$0 mock run orders-api --port auto', 'Start on any free port')
     .example('$0 mock run orders-api --delay 500', 'Delay every response by 500 ms')
-    .example('$0 mock run orders-api --host 0.0.0.0', 'Accept connections from other machines or containers');
+    .example('$0 mock run orders-api --host 0.0.0.0', 'Accept connections from other machines or containers')
+    .example('$0 mock run orders-api --watch', 'Reload the routes whenever the mock file is saved')
+    .example('$0 mock run orders-api --verbose', 'Also log request headers, query, body and rule results');
 };
 
 const resolvePort = (portOption, configuredPort) => {
@@ -81,6 +99,56 @@ const startOnPort = async (options, { port, fallsBackToAutomaticPort }) => {
 
 const printRouteTable = (routes) => {
   console.log(routes.length ? formatRouteTable(routes) : chalk.yellow('No routes defined; every request will get a 404'));
+};
+
+const watchMockFile = ({ pathname, mockServerUid, workspacePath }) => {
+  const filename = path.basename(pathname);
+  const displayName = stripControlCharacters(filename);
+  let reloadTimer = null;
+
+  const reload = async () => {
+    reloadTimer = null;
+    if (!fs.existsSync(pathname)) {
+      console.warn(chalk.yellow(`${displayName} was removed; keeping the current routes`));
+      return;
+    }
+
+    invalidateMockServerFile(pathname);
+    try {
+      await mockServer.refreshRoutes(mockServerUid, { mockServerUid, workspacePath });
+      console.log(chalk.green(`Reloaded ${displayName}`));
+      printRouteTable(getRouteTable(mockServerUid, workspacePath));
+    } catch (error) {
+      console.warn(chalk.yellow(`Could not reload ${displayName}, keeping the current routes: ${stripControlCharacters(error.message, { keepLineBreaks: true })}`));
+    }
+  };
+
+  let watcher;
+  try {
+    watcher = fs.watch(path.dirname(pathname), (_eventType, changedFile) => {
+      if (changedFile && changedFile.toString() !== filename) {
+        return;
+      }
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(reload, WATCH_DEBOUNCE_MS);
+    });
+  } catch (error) {
+    console.warn(chalk.yellow(`Could not watch ${displayName} (${error.message}); the mock server keeps running without reloading. Restart bru mock run to watch it again.`));
+    return null;
+  }
+
+  watcher.on('error', (error) => {
+    clearTimeout(reloadTimer);
+    watcher.close();
+    console.warn(chalk.yellow(`Stopped watching ${displayName} (${error.message}); the mock server keeps running. Restart bru mock run to watch it again.`));
+  });
+
+  return {
+    close: () => {
+      clearTimeout(reloadTimer);
+      watcher.close();
+    }
+  };
 };
 
 // Writes to a pipe nobody reads never drain, so the wait for them is bounded.
@@ -110,7 +178,7 @@ const createLogWriter = () => {
 
 // Registered before the port is bound so a startup signal is not missed; also needed as Docker PID 1.
 const stopOnSignal = () => {
-  const stopping = { mockServerUid: null, signalled: false };
+  const stopping = { mockServerUid: null, watcher: null, signalled: false };
 
   const shutdown = async (signal) => {
     if (stopping.signalled) {
@@ -119,6 +187,7 @@ const stopOnSignal = () => {
     }
     stopping.signalled = true;
     console.log(chalk.dim('\nStopping mock server...'));
+    stopping.watcher?.close();
     if (stopping.mockServerUid) {
       await mockServer.stop(stopping.mockServerUid);
     }
@@ -155,7 +224,7 @@ const handler = async (argv) => {
   const writeLog = createLogWriter();
   mockServer.setEmitter((channel, data) => {
     if (channel === REQUEST_LOG_CHANNEL) {
-      writeLog(data.entries.map((entry) => formatLogEntry(entry)));
+      writeLog(data.entries.map((entry) => formatLogEntry(entry, { verbose: argv.verbose })));
     }
   });
 
@@ -180,7 +249,8 @@ const handler = async (argv) => {
       specPath: instance.specPath,
       workspacePath,
       host,
-      globalDelay
+      globalDelay,
+      logRequestDetails: argv.verbose
     }, portChoice);
   } catch (error) {
     const exitCode = error.code === 'PORT_IN_USE' ? EXIT_STATUS.ERROR_PORT_IN_USE : EXIT_STATUS.ERROR_GENERIC;
@@ -191,6 +261,9 @@ const handler = async (argv) => {
   if (stopping.signalled) {
     return mockServer.stop(instance.uid);
   }
+
+  const watcher = argv.watch ? watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath }) : null;
+  stopping.watcher = watcher;
 
   if (portChoice.fallsBackToAutomaticPort && port !== DEFAULT_MOCK_SERVER_PORT) {
     console.warn(chalk.yellow(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));
@@ -203,6 +276,9 @@ const handler = async (argv) => {
     console.log(chalk.dim(`Responses delayed by ${globalDelay} ms`));
   }
   printRouteTable(getRouteTable(instance.uid, workspacePath));
+  if (watcher) {
+    console.log(chalk.dim(`Watching ${stripControlCharacters(path.basename(mock.pathname))} for route changes (port and delay changes need a restart)`));
+  }
   console.log(chalk.dim('Press Ctrl+C to stop'));
 };
 
