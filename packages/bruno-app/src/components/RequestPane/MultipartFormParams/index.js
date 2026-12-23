@@ -190,8 +190,17 @@ const MultipartFormParams = ({ item, collection }) => {
 
         return (
           <div className="flex items-center value-cell">
-            <div className="flex-1">
+            <div className="flex-1 multipart-value">
+              {value?.includes('\n') && (
+                <span className="value-preview" aria-hidden="true">{value}</span>
+              )}
               <MultiLineEditor
+                className="value-editor"
+                refreshOnFocus
+                resetHorizontalScrollOnBlur
+                autoHeight
+                containOverscroll
+                maxHeight="48vh"
                 onSave={onSave}
                 theme={storedTheme}
                 value={value || ''}

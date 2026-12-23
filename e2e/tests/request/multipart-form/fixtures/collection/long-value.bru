@@ -1,0 +1,64 @@
+meta {
+  name: long-value
+  type: http
+  seq: 3
+}
+
+post {
+  url: http://localhost:9097/upload
+  body: multipartForm
+  auth: none
+}
+
+body:multipart-form {
+  metadata: '''
+    {
+      "batch": "DEMO-9097",
+      "payments": [
+        {
+          "id": 1,
+          "amount": 125,
+          "currency": "TRY"
+        },
+        {
+          "id": 2,
+          "amount": 250,
+          "currency": "TRY"
+        },
+        {
+          "id": 3,
+          "amount": 375,
+          "currency": "TRY"
+        }
+      ]
+    }
+  ''' @contentType(application/json)
+  files: @file(alpha.txt)
+  a: one
+  s: two
+  ds: three
+  as: four
+  das: five
+  s: '''
+    {
+      "batch": "DEMO-9097",
+      "payments": [
+        {
+          "id": 1,
+          "amount": 125,
+          "currency": "TRY"
+        },
+        {
+          "id": 2,
+          "amount": 250,
+          "currency": "TRY"
+        },
+        {
+          "id": 3,
+          "amount": 375,
+          "currency": "TRY"
+        }
+      ]
+    }
+  ''' @contentType(application/json)
+}
