@@ -1,11 +1,9 @@
 import { test, expect } from '../../playwright';
 import { closeAllCollections, selectEnvironment } from '../../pages';
 
-test.describe('manage protofile', () => {
-  // Tests share the app set up in the hooks below. Serial mode keeps them in one group on one worker,
-  // so afterAll runs once at the end instead of between tests on a reused app.
-  test.describe.configure({ mode: 'serial' });
-
+// Tests share the app set up in the hooks below. Serial mode keeps them in one group on one worker,
+// so afterAll runs once at the end instead of between tests on a reused app.
+test.describe.serial('manage protofile', () => {
   test.beforeAll(async ({ pageWithUserData: page }) => {
     await page.locator('#sidebar-collection-name').filter({ hasText: 'Grpcbin' }).click();
     await selectEnvironment(page, 'GrpcEnv');

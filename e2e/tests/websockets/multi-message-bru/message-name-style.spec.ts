@@ -4,11 +4,9 @@ import { openRequest, closeAllCollections, buildCommonLocators } from '../../../
 const COLLECTION_NAME = 'ws-multi-message';
 const SINGLE_MSG_REQ = 'ws-single-msg';
 
-test.describe('websocket message name styling', () => {
-  // Tests share the app set up in the hooks below. Serial mode keeps them in one group on one worker,
-  // so afterAll runs once at the end instead of between tests on a reused app.
-  test.describe.configure({ mode: 'serial' });
-
+// Tests share the app set up in the hooks below. Serial mode keeps them in one group on one worker,
+// so afterAll runs once at the end instead of between tests on a reused app.
+test.describe.serial('websocket message name styling', () => {
   test.afterAll(async ({ pageWithUserData: page }) => {
     await closeAllCollections(page);
   });
