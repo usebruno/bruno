@@ -6,6 +6,7 @@ const buildCombinedVars = ({
   envVars,
   folderVariables,
   requestVariables,
+  oauth2CredentialVariables,
   runtimeVariables,
   processEnvVars,
   globalEnvVars
@@ -39,6 +40,7 @@ const buildCombinedVars = ({
     ...envVars,
     ...folderVariables,
     ...requestVariables,
+    ...oauth2CredentialVariables,
     ...runtimeVariables,
     process: {
       env: {
