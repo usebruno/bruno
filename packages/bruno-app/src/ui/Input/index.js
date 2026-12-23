@@ -1,5 +1,5 @@
 import React, { forwardRef, useContext, useId } from 'react';
-import Field, { FieldContext } from '../Field';
+import FieldWrapper, { FieldContext } from '../FieldWrapper';
 import StyledWrapper from './StyledWrapper';
 
 const InputControl = forwardRef(
@@ -72,17 +72,10 @@ const InputControl = forwardRef(
 InputControl.displayName = 'InputControl';
 
 /**
- * A single-line input with optional label, description, and error.
+ * A single-line input with an optional label, description and error.
  *
- * Keeps the input mounted when field content changes, preserving focus
- * and cursor position. Without field content, the wrapper doesn't affect layout.
- *
- * When nested inside a Field, inherits its ID, error, and required state.
- * An error string on the Input still displays its own message.
- * Avoid passing a label if the parent Field already has one.
- *
- * className applies to the Field when a label or description is present,
- * and to the input wrapper otherwise.
+ * Always renders a FieldWrapper, so the input keeps focus when an error appears.
+ * className goes to the FieldWrapper if there is a label or description, otherwise to the input box.
  */
 const Input = forwardRef(({ label, description, error, required, className, ...props }, ref) => {
   const hasLabelOrDescription = Boolean(label || description);
@@ -90,7 +83,7 @@ const Input = forwardRef(({ label, description, error, required, className, ...p
   const controlClassName = hasLabelOrDescription ? undefined : className;
 
   return (
-    <Field
+    <FieldWrapper
       label={label}
       description={description}
       error={error}
@@ -98,8 +91,8 @@ const Input = forwardRef(({ label, description, error, required, className, ...p
       htmlFor={props.id}
       className={fieldClassName}
     >
-      <InputControl ref={ref} {...props} className={controlClassName} />
-    </Field>
+      <InputControl ref={ref} {...props} error={error} className={controlClassName} />
+    </FieldWrapper>
   );
 });
 

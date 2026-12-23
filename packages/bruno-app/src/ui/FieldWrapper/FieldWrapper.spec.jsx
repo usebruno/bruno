@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
-import Field from './index';
+import FieldWrapper from './index';
 import Input from '../Input';
 
 const theme = {
@@ -25,13 +25,13 @@ const theme = {
 const renderField = (props = {}) =>
   render(
     <ThemeProvider theme={theme}>
-      <Field {...props}>
+      <FieldWrapper {...props}>
         <Input value="" onChange={() => {}} />
-      </Field>
+      </FieldWrapper>
     </ThemeProvider>
   );
 
-describe('Field', () => {
+describe('FieldWrapper', () => {
   it('labels the control and ties the helper text to it', () => {
     renderField({ label: 'Name', description: 'Shown in the sidebar' });
 

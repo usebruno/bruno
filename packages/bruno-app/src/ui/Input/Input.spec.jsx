@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from 'styled-components';
 import Input from './index';
-import Field from '../Field';
+import FieldWrapper from '../FieldWrapper';
 
 const theme = {
   mode: 'light',
@@ -121,11 +121,11 @@ describe('Input', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Name is required');
   });
 
-  it('shows its own error message inside a caller Field and keeps the outer label', () => {
+  it('shows its own error message inside a caller FieldWrapper and keeps the outer label', () => {
     renderWithTheme(
-      <Field label="Name">
+      <FieldWrapper label="Name">
         <Input value="" onChange={() => {}} error="Name is required" />
-      </Field>
+      </FieldWrapper>
     );
 
     const input = screen.getByLabelText('Name');
@@ -167,7 +167,7 @@ describe('Input', () => {
     expect(input).toHaveAttribute('name', 'port');
   });
 
-  describe('with label props (self-wrapping in a Field)', () => {
+  describe('with label props (self-wrapping in a FieldWrapper)', () => {
     it('renders label, description and wires them to the input', () => {
       renderWithTheme(<Input label="Name" description="Used as the folder name" value="" onChange={() => {}} />);
 
@@ -216,12 +216,12 @@ describe('Input', () => {
     });
   });
 
-  describe('inside a Field', () => {
+  describe('inside a FieldWrapper', () => {
     it('wires the label, helper text and aria-describedby to the input', () => {
       renderWithTheme(
-        <Field label="Name" description="Used as the folder name">
+        <FieldWrapper label="Name" description="Used as the folder name">
           <Input value="" onChange={() => {}} />
-        </Field>
+        </FieldWrapper>
       );
 
       const input = screen.getByLabelText('Name');
@@ -233,9 +233,9 @@ describe('Input', () => {
 
     it('replaces the description with the error and announces it', () => {
       renderWithTheme(
-        <Field label="Name" description="Used as the folder name" error="Name is required">
+        <FieldWrapper label="Name" description="Used as the folder name" error="Name is required">
           <Input value="" onChange={() => {}} />
-        </Field>
+        </FieldWrapper>
       );
 
       expect(screen.queryByText('Used as the folder name')).not.toBeInTheDocument();
@@ -243,11 +243,11 @@ describe('Input', () => {
       expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
     });
 
-    it('lets an explicit error prop on the input win over the Field', () => {
+    it('lets an explicit error prop on the input win over the FieldWrapper', () => {
       renderWithTheme(
-        <Field label="Name" error="Name is required">
+        <FieldWrapper label="Name" error="Name is required">
           <Input value="" onChange={() => {}} error={false} />
-        </Field>
+        </FieldWrapper>
       );
 
       expect(screen.getByRole('textbox')).not.toHaveAttribute('aria-invalid');
@@ -256,9 +256,9 @@ describe('Input', () => {
     it('renders no message when the error is not a string, but still marks the field invalid', () => {
       // Yup hands back an object for a nested schema.
       renderWithTheme(
-        <Field label="Auto save" error={{ interval: 'must be a number' }}>
+        <FieldWrapper label="Auto save" error={{ interval: 'must be a number' }}>
           <Input value="" onChange={() => {}} />
-        </Field>
+        </FieldWrapper>
       );
 
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -268,9 +268,9 @@ describe('Input', () => {
 
     it('marks the control required without polluting the label name', () => {
       renderWithTheme(
-        <Field label="Name" required>
+        <FieldWrapper label="Name" required>
           <Input value="" onChange={() => {}} />
-        </Field>
+        </FieldWrapper>
       );
 
       const input = screen.getByLabelText('Name');
@@ -280,9 +280,9 @@ describe('Input', () => {
 
     it('honours an explicit htmlFor over the generated id', () => {
       renderWithTheme(
-        <Field label="Name" htmlFor="collection-name">
+        <FieldWrapper label="Name" htmlFor="collection-name">
           <Input value="" onChange={() => {}} />
-        </Field>
+        </FieldWrapper>
       );
 
       expect(screen.getByRole('textbox')).toHaveAttribute('id', 'collection-name');
@@ -299,7 +299,7 @@ describe('Input', () => {
     expect(screen.getByPlaceholderText('Fallback')).toBeInTheDocument();
   });
 
-  it('renders standalone, with no Field above it', () => {
+  it('renders standalone, with no FieldWrapper above it', () => {
     renderWithTheme(<Input variant="ghost" value="Content-Type" onChange={() => {}} />);
 
     const input = screen.getByRole('textbox');

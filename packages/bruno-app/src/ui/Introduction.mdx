@@ -15,7 +15,7 @@ cd packages/bruno-app && npm run storybook   # http://localhost:6006
 ## What's here
 
 - `Button` — filled / outline / ghost, five sizes
-- `Input` — single-line text control, with `Field` for the label and helper line
+- `Input` — single-line text control, with a built-in label and helper line
 - `SegmentedControl` — segmented selector built on radios
 
 Other primitives live in `src/ui` without a story yet — read their source until
@@ -24,12 +24,14 @@ they get one.
 ## Using a component
 
 ```jsx
-import Field from 'ui/Field';
 import Input from 'ui/Input';
 
-<Field label="Collection name" error={touched.name && errors.name}>
-  <Input value={name} onChange={(e) => setName(e.target.value)} />
-</Field>
+<Input
+  label="Collection name"
+  error={touched.name && errors.name}
+  value={name}
+  onChange={(e) => setName(e.target.value)}
+/>
 ```
 
 Import each component from its own folder (`ui/Input`, `ui/Button`) and don't reach into

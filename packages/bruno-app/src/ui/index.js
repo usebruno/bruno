@@ -7,7 +7,6 @@ export { default as ColorBadge } from './ColorBadge';
 export { default as ContextMenu } from './ContextMenu';
 export { default as CountBadge } from './CountBadge';
 export { default as ErrorBanner } from './ErrorBanner';
-export { default as Field } from './Field';
 export { default as HeightBoundContainer } from './HeightBoundContainer';
 export { default as Input } from './Input';
 export { default as MaskedInput } from './MaskedInput';

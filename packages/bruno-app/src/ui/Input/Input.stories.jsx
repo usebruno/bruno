@@ -1,269 +1,105 @@
 import React, { useState } from 'react';
-import { IconSearch, IconX } from '@tabler/icons';
+import { IconClock, IconSearch } from '@tabler/icons';
 import Input from './index';
-import Field from '../Field';
 
 export default {
   title: 'Components/Input',
   component: Input,
-  tags: ['autodocs'],
   parameters: {
     layout: 'padded',
     docs: {
-      source: {
-        transform: (code) => code.replace(/\bPlayground\b/g, 'Input')
-      },
       description: {
         component:
-          'A single-line text input. Supports labels, descriptions, validation, icons, and multiple sizes. Use the ghost variant for borderless inputs in table cells.'
+          'A single-line text field with an optional label, description and error. Use MaskedInput for passwords and tokens.'
       }
     }
   },
+  tags: ['autodocs'],
   argTypes: {
+    label: { control: 'text', description: 'Label above the input' },
+    description: { control: 'text', description: 'Helper text below the input. An error message replaces it.' },
+    error: {
+      control: 'text',
+      description: 'A string shows the message below the input. Any other truthy value only marks the input invalid.'
+    },
+    required: { control: 'boolean', description: 'Marks the label and the input as required' },
     variant: {
       control: 'inline-radio',
       options: ['default', 'ghost'],
-      description: 'Use ghost for borderless inputs in table cells.'
+      description: 'Visual style. Use ghost for borderless inputs in table cells.'
     },
     size: {
       control: 'inline-radio',
       options: ['xs', 'sm', 'md', 'lg'],
-      description: 'xs (24px), sm (28px), md (34px, default), lg (40px).'
+      description: 'Height of the input: 24px, 28px, 34px (default) or 40px'
     },
-    type: {
-      control: 'text',
-      description: 'Native HTML input type.'
-    },
-    error: {
-      control: 'boolean',
-      description: 'Shows the error state and sets aria-invalid.'
-    },
-    fullWidth: { control: 'boolean' },
+    type: { control: 'select', options: ['text', 'number', 'email', 'url'], description: 'Native input type' },
+    fullWidth: { control: 'boolean', description: 'Stretch the input to fill its container' },
     disabled: { control: 'boolean' },
     readOnly: { control: 'boolean' },
-    leftSection: {
-      control: false,
-      description: 'Content displayed before the input text.'
-    },
-    rightSection: {
-      control: false,
-      description: 'Content displayed after the input text.'
-    },
-    onChange: {
-      action: 'changed',
-      description: 'Receives the native input event.'
-    }
+    leftSection: { control: false, description: 'Content before the text, such as an icon' },
+    rightSection: { control: false, description: 'Content after the text, such as a unit' },
+    value: { control: false },
+    onChange: { control: false, description: 'Called with the native change event' }
   }
 };
 
-const columnStyle = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '1rem',
-  maxWidth: '320px'
-};
-
-const Playground = ({ value: initialValue = '', onChange, ...props }) => {
-  const [value, setValue] = useState(initialValue);
-
-  const handleChange = (event) => {
-    setValue(event.target.value);
-    onChange?.(event);
-  };
-
-  return <Input {...props} value={value} onChange={handleChange} />;
-};
-
 export const Default = {
-  args: {
-    placeholder: 'Placeholder',
-    fullWidth: true
-  },
-  render: (args) => <Playground {...args} />
+  args: { placeholder: 'Collection name' },
+  render: (args) => {
+    const [value, setValue] = useState('');
+    return <Input {...args} value={value} onChange={(e) => setValue(e.target.value)} />;
+  }
+};
+
+export const Variants = {
+  render: () => (
+    <div className="flex flex-col gap-4 max-w-xs">
+      <Input label="Default" placeholder="Header name" />
+      <Input label="Ghost" description="No border or padding, for table cells" variant="ghost" placeholder="Header name" />
+    </div>
+  )
 };
 
 export const Sizes = {
-  tags: ['!dev'],
   render: () => (
-    <div style={columnStyle}>
-      {[
-        ['xs', 'Extra small'],
-        ['sm', 'Small'],
-        ['md', 'Medium (default)'],
-        ['lg', 'Large']
-      ].map(([size, placeholder]) => (
-        <Input
-          key={size}
-          size={size}
-          fullWidth
-          placeholder={placeholder}
-          value=""
-          onChange={() => {}}
-        />
-      ))}
+    <div className="flex flex-col gap-4 max-w-xs">
+      <Input size="xs" placeholder="Extra small" />
+      <Input size="sm" placeholder="Small" />
+      <Input size="md" placeholder="Medium" />
+      <Input size="lg" placeholder="Large" />
     </div>
   )
 };
 
 export const States = {
-  tags: ['!dev'],
   render: () => (
-    <div style={columnStyle}>
-      <Field label="Label" description="Helper text">
-        <Input
-          fullWidth
-          placeholder="Placeholder"
-          rightSection={<IconX />}
-          value=""
-          onChange={() => {}}
-        />
-      </Field>
-
-      <Field label="Label" description="Helper text">
-        <Input fullWidth placeholder="Placeholder" value="" onChange={() => {}} />
-      </Field>
-
-      <Field label="Label" description="Helper text">
-        <Input fullWidth autoFocus value="Focused" onChange={() => {}} />
-      </Field>
-
-      <Field label="Label" description="Helper text">
-        <Input fullWidth value="Filled" onChange={() => {}} />
-      </Field>
-
-      <Field label="Label" error="Helper text">
-        <Input fullWidth value="Invalid" onChange={() => {}} />
-      </Field>
-
-      <Field label="Label" description="Helper text">
-        <Input fullWidth disabled placeholder="Placeholder" value="" onChange={() => {}} />
-      </Field>
+    <div className="flex flex-col gap-4 max-w-xs">
+      <Input label="Error" error="Name is required" />
+      <Input label="Read only" readOnly defaultValue="orders-api" />
+      <Input label="Disabled" disabled defaultValue="orders-api" />
     </div>
   )
-};
-
-const FieldExample = () => {
-  const [name, setName] = useState('');
-
-  return (
-    <div style={columnStyle}>
-      <Input
-        label="Collection name"
-        description="Used as the folder name on disk"
-        required
-        fullWidth
-        placeholder="e.g. orders-api"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
-
-      <Input
-        label="Collection name"
-        error="Collection name is required"
-        fullWidth
-        value=""
-        onChange={() => {}}
-      />
-    </div>
-  );
 };
 
 export const WithField = {
-  tags: ['!dev'],
-  parameters: {
-    docs: {
-      source: {
-        code: `<Input
-  label="Collection name"
-  description="Used as the folder name on disk"
-  required
-  fullWidth
-  value={name}
-  onChange={(event) => setName(event.target.value)}
-/>`
-      }
-    }
+  args: {
+    label: 'Collection name',
+    description: 'Used as the folder name on disk',
+    required: true
   },
-  render: () => <FieldExample />
+  render: (args) => {
+    const [value, setValue] = useState('');
+    return <Input {...args} value={value} onChange={(e) => setValue(e.target.value)} />;
+  }
 };
 
-export const Sections = {
-  tags: ['!dev'],
+export const WithIcons = {
   render: () => (
-    <div style={columnStyle}>
-      <Input
-        fullWidth
-        placeholder="Search"
-        leftSection={<IconSearch />}
-        value=""
-        onChange={() => {}}
-      />
-
-      <Input
-        fullWidth
-        value="1500"
-        rightSection={<span>ms</span>}
-        onChange={() => {}}
-      />
+    <div className="flex flex-col gap-4 max-w-xs">
+      <Input label="Left icon" leftSection={<IconSearch />} placeholder="Search" />
+      <Input label="Right text" rightSection="ms" defaultValue="1500" />
+      <Input label="Both sides" leftSection={<IconClock />} rightSection="ms" defaultValue="1500" />
     </div>
   )
-};
-
-export const Ghost = {
-  tags: ['!dev'],
-  render: () => (
-    <div style={{ ...columnStyle, maxWidth: '420px' }}>
-      <Input
-        variant="ghost"
-        fullWidth
-        placeholder="Key"
-        value="Content-Type"
-        onChange={() => {}}
-      />
-
-      <Input
-        variant="ghost"
-        fullWidth
-        placeholder="Value"
-        value=""
-        onChange={() => {}}
-      />
-    </div>
-  )
-};
-
-const PortExample = () => {
-  const [port, setPort] = useState('8080');
-
-  return (
-    <Field label="Port" description="Native spinners are hidden by default">
-      <Input
-        type="number"
-        min={1}
-        max={65535}
-        value={port}
-        onChange={(event) => setPort(event.target.value)}
-      />
-    </Field>
-  );
-};
-
-export const NumberInput = {
-  tags: ['!dev'],
-  parameters: {
-    docs: {
-      source: {
-        code: `<Field label="Port">
-  <Input
-    type="number"
-    min={1}
-    max={65535}
-    value={port}
-    onChange={(event) => setPort(event.target.value)}
-  />
-</Field>`
-      }
-    }
-  },
-  render: () => <PortExample />
 };

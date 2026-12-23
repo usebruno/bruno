@@ -2,7 +2,7 @@ import React, { createContext, useContext, useId, useMemo } from 'react';
 import StyledWrapper from './StyledWrapper';
 
 // Carries the generated id, helper-text id, error and required state down to the
-// control. Defaults to null so a control renders fine with no Field around it.
+// control. Defaults to null so a control renders fine with no FieldWrapper around it.
 export const FieldContext = createContext(null);
 
 /**
@@ -11,7 +11,7 @@ export const FieldContext = createContext(null);
  * A string error displays an alert message. Other truthy values only mark
  * the control as invalid, keeping the description visible.
  */
-const Field = ({
+const FieldWrapper = ({
   label,
   description,
   error,
@@ -63,4 +63,4 @@ const Field = ({
   );
 };
 
-export default Field;
+export default FieldWrapper;
