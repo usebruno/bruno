@@ -87,6 +87,22 @@ const clickTabContextMenuItem = async (page: Page, tabLabel: Locator, itemId: st
 };
 
 /**
+ * Close an open request or folder tab by its label, using the Close Tab shortcut.
+ * @param page - The page object
+ * @param name - The label shown on the tab
+ */
+export const closeTab = async (page: Page, name: string) => {
+  await test.step(`Close tab "${name}"`, async () => {
+    const { tabs } = buildLocators(page);
+    const tab = tabs.tabByName(name);
+    await tab.click();
+    // A plain click on the tab's close icon is intercepted by the tab label, so use the shortcut.
+    await page.keyboard.press('ControlOrMeta+w');
+    await tab.waitFor({ state: 'detached' });
+  });
+};
+
+/**
  * Close a request tab that has unsaved changes, discarding them in the confirmation modal.
  * @param page - The page object
  * @param requestName - The name shown on the request tab

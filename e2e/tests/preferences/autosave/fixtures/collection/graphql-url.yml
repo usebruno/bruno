@@ -1,0 +1,9 @@
+info:
+  name: graphql-url
+  type: graphql
+  seq: 2
+
+graphql:
+  method: POST
+  url: https://example.com/graphql
+  auth: inherit
