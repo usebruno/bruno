@@ -139,6 +139,8 @@ Import Options:
 | --reporter-skip-response-body | Omit response bodies from the reporter output (default: false)                |
 | --reporter-skip-body         | Omit both request and response bodies from the reporter output (default: false) |
 
+The body-omission flags only affect the report files. They do not remove response bodies that appear in test results, for example an assertion's `actual` value, so do not use them to redact sensitive data.
+
 `auto` uses HTTP/2 only over HTTPS, for an `http://` server that speaks HTTP/2 (h2c), use `2`. Requests with NTLM auth always use HTTP/1.1.
 
 ## Scripting
