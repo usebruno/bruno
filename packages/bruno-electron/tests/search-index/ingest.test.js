@@ -1,8 +1,28 @@
-const { ingestParsedFile, removeFromSearchIndex } = require('../../src/services/search-index/ingest');
+let mockSearchIndex;
+jest.mock('../../src/services/search-index', () => ({ getSearchIndex: () => mockSearchIndex }));
+
+// as SQLite does, undoes every write of a transaction that throws
+jest.mock('../../src/services/sqlite', () => ({
+  transaction: (callback) => {
+    const before = mockSearchIndex.snapshot();
+    try {
+      callback();
+    } catch (err) {
+      mockSearchIndex.restore(before);
+      throw err;
+    }
+  }
+}));
+
+const { ingestParsedFile, ingestBatch, removeFromSearchIndex } = require('../../src/services/search-index/ingest');
 
 const makeSearchIndex = () => {
-  const rows = new Map();
+  let rows = new Map();
   return {
+    snapshot: () => new Map(rows),
+    restore: (before) => {
+      rows = before;
+    },
     upsert: (entry) => {
       const prior = rows.get(entry.requestPath);
       if (prior && prior.mtime > entry.mtime) return false;
@@ -87,5 +107,27 @@ describe('search-index ingest', () => {
     });
     expect(removeFromSearchIndex({ searchIndex, collectionPath: '/tmp/collection', relativePath: 'req.bru' })).toBe(true);
     expect(searchIndex.get('req.bru')).toBeUndefined();
+  });
+
+  it('keeps the rest of a batch when one of its files cannot be written', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSearchIndex = makeSearchIndex();
+    const { upsert } = mockSearchIndex;
+    mockSearchIndex.upsert = (entry) => {
+      if (entry.requestPath === 'bad.bru') throw new Error('cannot be bound');
+      return upsert(entry);
+    };
+    const parsed = ['one.bru', 'bad.bru', 'two.bru'].map((relativePath) => ({
+      collectionPath: '/tmp/collection',
+      result: { relativePath, mtime: 1n, hash: 'h', data: { name: relativePath, type: 'http-request', request: { method: 'GET', url: '/' } } }
+    }));
+
+    ingestBatch({ parsed });
+
+    expect(mockSearchIndex.get('one.bru').name).toBe('one.bru');
+    expect(mockSearchIndex.get('two.bru').name).toBe('two.bru');
+    expect(mockSearchIndex.get('bad.bru')).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

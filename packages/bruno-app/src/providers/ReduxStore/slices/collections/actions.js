@@ -117,7 +117,7 @@ import {
   getWorkspaceDrafts,
   flattenItems
 } from 'utils/collections/index';
-import { whenTreeLoaded } from 'providers/App/treeLoadQueue';
+import { trackCollection, whenTreeLoaded } from 'providers/App/treeLoadQueue';
 import { sanitizeName } from 'utils/common/regex';
 import { applyScriptEnvVars, getScriptModifiedKeys, writesCollidingSecrets, DUPLICATE_SECRET_NAMES_ERROR, isEnvironmentValidationError } from 'utils/environments';
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';
@@ -3707,12 +3707,15 @@ export const mountCollection
   = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null, prioritizedPathname = null }) =>
     (dispatch, getState) => {
       dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounting' }));
+      // false once the collection is removed, even if it is opened again since
+      const isCurrent = trackCollection(collectionUid);
       const fileCacheEnabled = getState().app?.preferences?.cache?.file?.enabled;
       const channel = fileCacheEnabled ? 'renderer:mount-collection-v2' : 'renderer:mount-collection';
       return new Promise(async (resolve, reject) => {
         callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname })
           .then(async (transientDirPath) => {
-            await whenTreeLoaded(collectionUid);
+            if (isCurrent()) await whenTreeLoaded(collectionUid);
+            if (!isCurrent()) return;
             dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounted' }));
             dispatch(addTransientDirectory({ collectionUid, pathname: transientDirPath }));
 
@@ -3734,7 +3737,9 @@ export const mountCollection
           })
           .then(resolve)
           .catch(() => {
-            dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'unmounted' }));
+            if (isCurrent()) {
+              dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'unmounted' }));
+            }
             reject();
           });
       });

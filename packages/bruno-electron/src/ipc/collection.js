@@ -1462,6 +1462,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
     for (const entry of collections) {
       let coll = entry;
+      // a large import writes thousands of files; written in the background so the main process stays responsive
+      const { write: writeImportedFile, stop: stopWriting } = createSafeFileWriter();
       try {
         coll = withParsedItems(entry);
         // Sending a "started" and "ended" event to renderer to start and stop the spinner.
@@ -1489,9 +1491,6 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           claimedFilenames.add(uniqueFilename.toLowerCase());
           return uniqueFilename;
         };
-
-        // a large import writes thousands of files; written in the background so the main process stays responsive
-        const writeImportedFile = createSafeFileWriter();
 
         // Recursive function to parse the collection items and create files/folders
         const parseCollectionItems = async (items = [], currentPath) => {
@@ -1620,6 +1619,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         // Increment completed imports
         completedImports++;
       } catch (error) {
+        await stopWriting();
         mainWindow.webContents.send('main:collection-import-failed', coll.uid, {
           message: `Error ${error.message}`
         });

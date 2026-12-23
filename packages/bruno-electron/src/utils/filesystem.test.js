@@ -216,6 +216,16 @@ describe('getCollectionStats', () => {
 
     expect(filesCount).toBe(5);
   });
+
+  // junctions, as file links need extra rights on Windows
+  it.each(['.yml', '.yaml', '.bru'])('skips a %s link whose target is missing', async (ext) => {
+    await fs.outputFile(path.join(dir, 'list.yml'), 'info: {}');
+    await fs.symlink(path.join(dir, 'missing'), path.join(dir, `broken${ext}`), 'junction');
+
+    const { filesCount } = await getCollectionStats(dir);
+
+    expect(filesCount).toBe(1);
+  });
 });
 
 describe('isSymbolicLink', () => {
@@ -260,7 +270,7 @@ describe('createSafeFileWriter', () => {
   });
 
   it('writes every file, shortening names that are too long as safeWriteFileSync does', async () => {
-    const write = createSafeFileWriter();
+    const { write } = createSafeFileWriter();
     const longName = `${'a'.repeat(300)}.yml`;
 
     await Promise.all([
@@ -288,7 +298,7 @@ describe('createSafeFileWriter', () => {
       await realWriteFile(...args);
       open--;
     });
-    const write = createSafeFileWriter(3);
+    const { write } = createSafeFileWriter(3);
 
     await Promise.all(Array.from({ length: 20 }, (_, i) => write(path.join(dir, `r${i}.yml`), `${i}`)));
 
@@ -297,7 +307,7 @@ describe('createSafeFileWriter', () => {
   });
 
   it('rejects a failed write and goes on with the others', async () => {
-    const write = createSafeFileWriter(1);
+    const { write } = createSafeFileWriter(1);
 
     const results = await Promise.allSettled([
       write(path.join(dir, 'missing-folder', 'r.yml'), 'x'),
@@ -306,5 +316,52 @@ describe('createSafeFileWriter', () => {
 
     expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
     expect(await fs.readFile(path.join(dir, 'ok.yml'), 'utf8')).toBe('ok');
+  });
+
+  it('writes to one file in the order they were asked for, even after one fails', async () => {
+    const fsPromises = require('fs/promises');
+    const calls = [];
+    jest.spyOn(fsPromises, 'writeFile').mockImplementation(async (filePath, data) => {
+      calls.push(`start ${data}`);
+      // the earlier the write, the longer it takes
+      await new Promise((resolve) => setTimeout(resolve, { first: 30, second: 15, third: 1 }[data]));
+      calls.push(`end ${data}`);
+      if (data === 'first') throw new Error('disk error');
+    });
+    const { write } = createSafeFileWriter();
+
+    const results = await Promise.allSettled([
+      write(path.join(dir, 'a.js'), 'first'),
+      write(path.join(dir, 'a.js'), 'second'),
+      write(path.join(dir, 'A.js'), 'third')
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
+    expect(calls).toEqual(['start first', 'end first', 'start second', 'end second', 'start third', 'end third']);
+  });
+
+  it('finishes the open writes and drops the waiting ones when stopped', async () => {
+    const fsPromises = require('fs/promises');
+    const realWriteFile = fsPromises.writeFile;
+    const { write, stop } = createSafeFileWriter(1);
+    let writes;
+    await new Promise((opened) => {
+      jest.spyOn(fsPromises, 'writeFile').mockImplementation(async (...args) => {
+        opened();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        await realWriteFile(...args);
+      });
+      writes = Promise.allSettled([
+        write(path.join(dir, 'open.yml'), 'open'),
+        write(path.join(dir, 'waiting.yml'), 'waiting')
+      ]);
+    });
+
+    await stop();
+
+    expect(await fs.readdir(dir)).toEqual(['open.yml']);
+    await expect(write(path.join(dir, 'late.yml'), 'late')).rejects.toThrow();
+    expect((await writes).map((result) => result.status)).toEqual(['fulfilled', 'rejected']);
+    expect(await fs.readdir(dir)).toEqual(['open.yml']);
   });
 });

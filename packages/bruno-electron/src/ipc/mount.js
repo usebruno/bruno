@@ -1,13 +1,9 @@
 const { ipcMain, BrowserWindow } = require('electron');
 const { MountManager } = require('../services/mount');
+const { treePayload } = require('../services/mount/tree-payload');
 const { checkpoint, createSpan } = require('../utils/benchmark');
 
 const manager = new MountManager();
-
-// One line per top-level item, after a line with the rest of the tree, so the renderer can parse it in slices.
-const treePayload = (collectionUid, { items = [], ...tree }) => {
-  return [JSON.stringify({ collectionUid, tree }), ...items.map((item) => JSON.stringify(item))].join('\n');
-};
 
 const registerMountIpc = () => {
   ipcMain.handle(

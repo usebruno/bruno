@@ -1,4 +1,4 @@
-import { postToWorker } from './post-to-worker';
+import { createWorker, postToWorker } from './post-to-worker';
 import { validateBatches } from './validate-batches';
 
 // A worker that parsed a spec on file selection and keeps it for the conversion that follows.
@@ -9,9 +9,9 @@ const summaries = new WeakSet();
 
 export const isSpecSummary = (data) => data !== null && typeof data === 'object' && summaries.has(data);
 
-const startWorker = () => new Worker(new URL('./worker.js', import.meta.url));
+const startWorker = () => createWorker(() => new Worker(new URL('./worker.js', import.meta.url)));
 
-const startValidateWorker = () => new Worker(new URL('./validate-worker.js', import.meta.url));
+const startValidateWorker = () => createWorker(() => new Worker(new URL('./validate-worker.js', import.meta.url)));
 
 export const releaseOpenapiWorker = () => {
   session?.worker.terminate();

@@ -536,10 +536,17 @@ const getCollectionStats = async (directoryPath) => {
       }
 
       if (COLLECTION_FILE_EXTENSIONS.has(path.extname(fullPath))) {
-        const stats = await fsPromises.stat(fullPath);
-        size += stats?.size;
-        if (maxFileSize < stats?.size) {
-          maxFileSize = stats?.size;
+        let stats;
+        try {
+          stats = await fsPromises.stat(fullPath);
+        } catch (err) {
+          // a link whose target is missing, or that points to itself, has no file to count
+          if (err.code === 'ENOENT' || err.code === 'ELOOP') return;
+          throw err;
+        }
+        size += stats.size;
+        if (maxFileSize < stats.size) {
+          maxFileSize = stats.size;
         }
         filesCount += 1;
       }
@@ -590,8 +597,11 @@ function safeWriteFileSync(filePath, data) {
 }
 
 // Writes as safeWriteFileSync does, without blocking the main process: for the many files of an import.
-// At most `concurrency` files are open at once, so a large import can't run out of file handles.
+// At most `concurrency` files are open at once, so a large import can't run out of file handles. Writes to the
+// same file run in order, so the last one wins. `stop` drops the writes still waiting and resolves once none is open.
 const createSafeFileWriter = (concurrency = 16) => {
+  const lastWrites = new Map();
+  let stopped = false;
   let active = 0;
   const waiting = [];
   const acquire = () => {
@@ -607,14 +617,33 @@ const createSafeFileWriter = (concurrency = 16) => {
     if (next) next();
     else active--;
   };
-  return async (filePath, data) => {
+  const writeAfter = async (previous, safePath, data) => {
+    await previous?.catch(() => {});
     await acquire();
     try {
-      await fsPromises.writeFile(getSafePathToWrite(filePath), data);
+      if (stopped) throw new Error(`Skipped writing ${safePath}: the writer was stopped`);
+      await fsPromises.writeFile(safePath, data);
     } finally {
       release();
     }
   };
+  const write = async (filePath, data) => {
+    const safePath = getSafePathToWrite(filePath);
+    // names that differ only in case are one file on Windows and macOS
+    const key = safePath.toLowerCase();
+    const current = writeAfter(lastWrites.get(key), safePath, data);
+    lastWrites.set(key, current);
+    try {
+      await current;
+    } finally {
+      if (lastWrites.get(key) === current) lastWrites.delete(key);
+    }
+  };
+  const stop = async () => {
+    stopped = true;
+    await Promise.allSettled([...lastWrites.values()]);
+  };
+  return { write, stop };
 };
 
 // Recursively removes a source <file/directory>.

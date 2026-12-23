@@ -320,6 +320,34 @@ describe('IPC collection handlers', () => {
       expect(fs.existsSync(path.join(collectionLocation, 'Orders API', 'Factures — 2024'))).toBe(true);
     });
 
+    it('keeps the last of two scripts whose names give the same file', async () => {
+      const items = [
+        { uid: 's1', name: 'a:b', type: 'js', fileContent: 'x'.repeat(5 * 1024 * 1024) },
+        { uid: 's2', name: 'a?b', type: 'js', fileContent: 'last' }
+      ];
+
+      await importCollectionHandler({}, { uid: 'orders', name: 'Orders API', environments: [], items }, collectionLocation, { format: 'bru' });
+
+      expect(fs.readFileSync(path.join(collectionLocation, 'Orders API', 'a-b.js'), 'utf8')).toBe('last');
+    });
+
+    it('writes nothing more once it reports that an import failed', async () => {
+      const items = Array.from({ length: 60 }, (_, i) => ({ uid: `s${i}`, name: `s${i}`, type: 'js', fileContent: `${i}` }));
+      fsPromises.writeFile.mockImplementation(async (filePath, data) => {
+        if (path.basename(filePath) === 's0.js') throw new Error('disk error');
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await realWriteFile(filePath, data);
+      });
+      const collectionPath = path.join(collectionLocation, 'Orders API');
+
+      await importCollectionHandler({}, { uid: 'orders', name: 'Orders API', environments: [], items }, collectionLocation, { format: 'bru' });
+      const reported = fs.readdirSync(collectionPath);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      expect(reported.length).toBeLessThan(items.length);
+      expect(fs.readdirSync(collectionPath)).toEqual(reported);
+    });
+
     it('reports a collection whose items cannot be read and imports the rest', async () => {
       const result = await importCollectionHandler({}, [
         { uid: 'broken', name: 'Broken API', environments: [], itemsJson: '{' },
