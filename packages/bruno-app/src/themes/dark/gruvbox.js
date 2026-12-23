@@ -533,9 +533,10 @@ const createGruvboxDarkTheme = (variant) => {
     },
 
     infoTip: {
-      bg: palette.background.MANTLE,
-      border: palette.border.BORDER1,
-      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)'
+      bg: palette.background.SURFACE0,
+      border: palette.border.BORDER2,
+      subtext: palette.text.SUBTEXT1,
+      boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
     },
 
     statusBar: {

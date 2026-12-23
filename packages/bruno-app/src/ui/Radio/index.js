@@ -1,7 +1,7 @@
 import React from 'react';
 import StyledWrapper from './StyledWrapper';
 
-const RadioButton = ({
+const Radio = ({
   checked,
   disabled = false,
   onChange,
@@ -37,4 +37,4 @@ const RadioButton = ({
   );
 };
 
-export default RadioButton;
+export default Radio;

@@ -2,6 +2,7 @@ import path from 'path';
 import { test, expect, closeElectronApp } from '../../../playwright';
 import { buildCommonLocators, createTransientRequestFromPreset } from '../../../pages';
 import { openWorkspaceEnvironmentsTab, SELECT_MODIFIER } from '../../../pages/environment/environment';
+import { goToManageWorkspace, openWorkspaceActionsMenu } from '../../../pages/workspace/manage-workspace';
 import { waitForReadyPage } from '../../../utils';
 
 const initUserDataPath = path.join(__dirname, 'init-user-data');
@@ -56,7 +57,7 @@ test.describe('Closable workspace tabs', () => {
     const wsLocation = await createTmpDir('closable-workspace-tabs-transient');
     const app = await launchElectronApp({ initUserDataPath, templateVars: { wsLocation } });
     const page = await waitForReadyPage(app);
-    const { tabs, startPage, collectionHeader, modal, titleBar, appCrashScreen } = buildCommonLocators(page);
+    const { tabs, startPage, collectionHeader, titleBar, appCrashScreen, manageWorkspace } = buildCommonLocators(page);
     const overviewTab = tabs.workspaceTab('workspaceOverview');
 
     try {
@@ -75,10 +76,12 @@ test.describe('Closable workspace tabs', () => {
       await createTransientRequestFromPreset(page);
 
       await test.step('Closing the workspace returns to the default workspace, not the crash screen', async () => {
-        await collectionHeader.workspaceActionsTrigger().click();
-        await collectionHeader.workspaceActionsItem('remove').click();
-        await expect(modal.byTitle('Remove Workspace')).toBeVisible();
-        await modal.button('Remove').click();
+        const workspaceName = (await titleBar.activeWorkspaceName().innerText()).trim();
+        await goToManageWorkspace(page);
+        await openWorkspaceActionsMenu(page, workspaceName);
+        await manageWorkspace.actionsMenuItem('remove').click();
+        await expect(manageWorkspace.removeModal.modal()).toBeVisible();
+        await manageWorkspace.removeModal.submitButton().click();
 
         await expect(appCrashScreen()).toHaveCount(0);
         await expect(titleBar.activeWorkspaceName()).toHaveText('My Workspace');
