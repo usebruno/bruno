@@ -43,6 +43,26 @@ export const showInheritedHeaders = async (page: Page) => {
   return headers;
 };
 
+export const readStoredInheritedAccordionState = (page: Page) =>
+  page.evaluate(async () => {
+    const request = <T>(idbRequest: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+      idbRequest.onsuccess = () => resolve(idbRequest.result);
+      idbRequest.onerror = () => reject(idbRequest.error);
+    });
+    const db = await request(indexedDB.open('bruno-indexdb-storage'));
+    try {
+      if (!db.objectStoreNames.contains('entries')) return { showKeys: [], expandKeys: [], showValue: null };
+      const store = db.transaction('entries').objectStore('entries');
+      const keys = (await request(store.getAllKeys())).map(String);
+      const showKeys = keys.filter((key) => key.includes('request-show-default-headers-'));
+      const expandKeys = keys.filter((key) => key.includes('request-default-headers-expanded-'));
+      const showValue = showKeys[0] ? await request(store.get(showKeys[0])) : null;
+      return { showKeys, expandKeys, showValue };
+    } finally {
+      db.close();
+    }
+  });
+
 type SettingsHeaderScope = 'collection' | 'folder';
 
 const setSettingsHeadersBulk = async (page: Page, headersText: string, scope: SettingsHeaderScope) => {

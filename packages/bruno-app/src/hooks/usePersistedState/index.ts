@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersistenceScope } from './PersistedScopeProvider';
 import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
-import { VIEW_STATE_PREFIX, getViewState, setViewState } from 'utils/common/viewStateStore';
+import { INDEXDB_KEY_PREFIX, getIndexdbValue, setIndexdbValue } from 'utils/common/indexdbStorage';
 
 type Options<T> = {
   key: string;
@@ -10,14 +10,14 @@ type Options<T> = {
 };
 
 const readPersisted = (storageKey: string): unknown => {
-  if (storageKey.startsWith(VIEW_STATE_PREFIX)) return getViewState(storageKey);
+  if (storageKey.startsWith(INDEXDB_KEY_PREFIX)) return getIndexdbValue(storageKey);
   const raw = getLocalStorageValue(storageKey, null);
   return raw === null ? undefined : JSON.parse(raw);
 };
 
 const writePersisted = (storageKey: string, value: unknown) => {
-  if (storageKey.startsWith(VIEW_STATE_PREFIX)) {
-    setViewState(storageKey, value);
+  if (storageKey.startsWith(INDEXDB_KEY_PREFIX)) {
+    setIndexdbValue(storageKey, value);
   } else {
     setLocalStorageValue(storageKey, JSON.stringify(value));
   }

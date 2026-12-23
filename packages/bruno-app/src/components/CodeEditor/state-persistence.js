@@ -4,7 +4,7 @@
  * Why this exists:
  * Every tab switch causes CodeMirror's setValue() to wipe folds, cursor,
  * selection, undo history, and scroll position. To preserve them, we store
- * the relevant pieces in the view-state store under a stable key for each editor and
+ * the relevant pieces in indexdbStorage under a stable key for each editor and
  * re-apply them on mount / tab switch. CodeMirror exposes a JSON-serializable
  * representation of its undo stack via getHistory()/setHistory(), which is what
  * makes Cmd-Z continue working across switches.
@@ -16,14 +16,14 @@
  * and history is skipped to avoid an inconsistent undo stack.
  */
 
-import { VIEW_STATE_PREFIX, getViewState, setViewState, deleteViewState } from 'utils/common/viewStateStore';
+import { INDEXDB_KEY_PREFIX, getIndexdbValue, setIndexdbValue, removeIndexdbValue } from 'utils/common/indexdbStorage';
 
 export const DEFAULT_PERSISTENCE_SCOPE = 'global';
 export const STORAGE_SEGMENT = 'codeeditor';
 
 export const getScopedStorageKey = (scope, key) => {
   const resolvedScope = scope || DEFAULT_PERSISTENCE_SCOPE;
-  return `${VIEW_STATE_PREFIX}${resolvedScope}::${STORAGE_SEGMENT}::${key}`;
+  return `${INDEXDB_KEY_PREFIX}${resolvedScope}::${STORAGE_SEGMENT}::${key}`;
 };
 
 /*
@@ -46,14 +46,14 @@ export const getDocKey = (props) => {
   return `${id}:${mode}:${readOnly}`;
 };
 
-export const readPersistedEditorState = ({ scope, key }) => getViewState(getScopedStorageKey(scope, key)) ?? null;
+export const readPersistedEditorState = ({ scope, key }) => getIndexdbValue(getScopedStorageKey(scope, key)) ?? null;
 
 export const writePersistedEditorState = ({ scope, key, state }) => {
   const storageKey = getScopedStorageKey(scope, key);
   if (state == null) {
-    deleteViewState(storageKey);
+    removeIndexdbValue(storageKey);
   } else {
-    setViewState(storageKey, state);
+    setIndexdbValue(storageKey, state);
   }
 };
 

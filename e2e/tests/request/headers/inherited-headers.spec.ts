@@ -16,6 +16,7 @@ import {
 import {
   fillRequestHeaderName,
   fillRequestHeaderValue,
+  readStoredInheritedAccordionState,
   seedCollectionHeaders,
   seedFolderHeaders,
   showInheritedHeaders
@@ -189,7 +190,7 @@ test('pins the headers pane to the top when inherited headers are shown or hidde
   });
 });
 
-test('keeps the pre-rename localStorage keys for the inherited accordion', async ({ page, createTmpDir }) => {
+test('keeps the pre-rename IndexedDB keys for the inherited accordion', async ({ page, createTmpDir }) => {
   const collectionName = 'inherited-headers-persist-keys';
   await createCollection(page, collectionName, await createTmpDir(collectionName));
   await createRequest(page, 'request-1', collectionName, { url: 'https://example.com' });
@@ -201,15 +202,11 @@ test('keeps the pre-rename localStorage keys for the inherited accordion', async
     await headers.toggleInherited().click();
     await expect(headers.toggleInherited()).toHaveText('Hide Additional Headers');
 
-    const stored = await page.evaluate(() => {
-      const showKeys = Object.keys(localStorage).filter((key) => key.includes('request-show-default-headers-'));
-      const expandKeys = Object.keys(localStorage).filter((key) => key.includes('request-default-headers-expanded-'));
-      return {
-        showKeys,
-        expandKeys,
-        showValue: showKeys[0] ? JSON.parse(localStorage.getItem(showKeys[0]) || 'null') : null
-      };
-    });
+    await createRequest(page, 'request-2', collectionName, { url: 'https://example.com' });
+    await expect(buildCommonLocators(page).tabs.activeRequestTabLabel()).toContainText('request-2');
+
+    await expect.poll(async () => (await readStoredInheritedAccordionState(page)).showValue).toBe(true);
+    const stored = await readStoredInheritedAccordionState(page);
 
     expect(stored.showKeys.length).toBeGreaterThan(0);
     expect(stored.expandKeys.length).toBeGreaterThan(0);

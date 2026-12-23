@@ -178,8 +178,10 @@ class CodeEditor extends React.Component {
     disableEnhancedFeatures: () => this._disableEnhancedFeatures()
   });
 
-  // Thin wrapper around the pure getDocKey helper from state-persistence.js.
-  // Kept on the class so the rest of the lifecycle code reads naturally.
+  /*
+   * Thin wrapper around the pure getDocKey helper from state-persistence.js.
+   * Kept on the class so the rest of the lifecycle code reads naturally.
+   */
   _getDocKey() {
     return getDocKey(this.props);
   }
@@ -298,10 +300,12 @@ class CodeEditor extends React.Component {
     });
 
     if (editor) {
-      // CM5 was constructed with props.value, so the editor already shows the
-      // right content. Read this tab's previously persisted view state from
-      // the view-state store and apply it on top — restores folds, cursor, selection,
-      // undo history, and scroll position.
+      /*
+       * CM5 was constructed with props.value, so the editor already shows the
+       * right content. Read this tab's previously persisted view state from
+       * indexdbStorage and apply it on top — restores folds, cursor, selection,
+       * undo history, and scroll position.
+       */
       const docKey = getDocKey(this.props);
       this._currentDocKey = docKey;
       this.cachedValue = editor.getValue();
@@ -321,12 +325,14 @@ class CodeEditor extends React.Component {
       editor.on('change', this._onEdit);
       editor.on('contextmenu', this._onContextMenu);
 
-      // Persist view state immediately when the user folds or unfolds — without
-      // this, a fold only gets saved on the next tab switch / unmount. That
-      // makes the persistence feel "delayed" or random, especially across
-      // sub-tab switches that don't change the docKey or unmount the editor.
-      // Debounced so rapid fold/unfold (e.g. Cmd-Y to fold all) doesn't write
-      // to the view-state store on every event.
+      /*
+       * Persist view state immediately when the user folds or unfolds — without
+       * this, a fold only gets saved on the next tab switch / unmount. That
+       * makes the persistence feel "delayed" or random, especially across
+       * sub-tab switches that don't change the docKey or unmount the editor.
+       * Debounced so rapid fold/unfold (e.g. Cmd-Y to fold all) doesn't write
+       * to indexdbStorage on every event.
+       */
       this._persistViewStateDebounced = debounce(() => {
         if (!this.editor || !this._currentDocKey || this.longLineMode) return;
         writePersistedEditorState({
@@ -521,17 +527,21 @@ class CodeEditor extends React.Component {
       CodeMirror.signal(this.editor, 'change', this.editor);
     }
     if (this.editor) {
-      // Two distinct update paths:
-      //   1. Doc key changed → tab switch → snapshot outgoing state, load new content, restore incoming state
-      //   2. Same doc, value changed → external content update → setValue (view state resets)
+      /*
+       * Two distinct update paths:
+       *   1. Doc key changed → tab switch → snapshot outgoing state, load new content, restore incoming state
+       *   2. Same doc, value changed → external content update → setValue (view state resets)
+       */
       const newDocKey = getDocKey(this.props);
       const docKeyChanged = newDocKey !== this._currentDocKey;
 
       if (docKeyChanged) {
-        // Path 1 — tab switch.
-        // Snapshot the outgoing tab's view state to the view-state store so a future
-        // visit can restore it. Then setValue the incoming content and apply
-        // any view state previously persisted for the incoming tab.
+        /*
+         * Path 1 — tab switch.
+         * Snapshot the outgoing tab's view state to indexdbStorage so a future
+         * visit can restore it. Then setValue the incoming content and apply
+         * any view state previously persisted for the incoming tab.
+         */
         if (this._currentDocKey && !this.longLineMode) {
           writePersistedEditorState({
             scope: this.props.persistenceScope,
@@ -542,11 +552,13 @@ class CodeEditor extends React.Component {
         this.cachedValue = String(this?.props?.value ?? '');
         this._reloadEditorValue({ resetOverride: true, incomingDocKey: newDocKey });
       } else if (this.props.value !== prevProps.value && this.props.value !== this.cachedValue) {
-        // Path 2 — same tab, new external value (e.g. a fresh response arrived
-        // while this tab was active). Update content; view state resets because
-        // line positions no longer correspond to anything. Invalidate the
-        // persisted snapshot too, since the saved cursor/folds/history reflect
-        // the prior content.
+        /*
+         * Path 2 — same tab, new external value (e.g. a fresh response arrived
+         * while this tab was active). Update content; view state resets because
+         * line positions no longer correspond to anything. Invalidate the
+         * persisted snapshot too, since the saved cursor/folds/history reflect
+         * the prior content.
+         */
         this.cachedValue = String(this?.props?.value ?? '');
         this._reloadEditorValue({ resetOverride: true, preserveCursor: true, clearPersistedState: true });
       }
@@ -608,9 +620,11 @@ class CodeEditor extends React.Component {
         this.props.onScroll(this._lastScrollTop);
       }
 
-      // Snapshot view state to the view-state store before tearing down the editor so
-      // the next mount of a CodeEditor with this docKey can restore folds,
-      // cursor, selection, undo history, and scroll position.
+      /*
+       * Snapshot view state to indexdbStorage before tearing down the editor so
+       * the next mount of a CodeEditor with this docKey can restore folds,
+       * cursor, selection, undo history, and scroll position.
+       */
       if (this._currentDocKey && !this.longLineMode) {
         writePersistedEditorState({
           scope: this.props.persistenceScope,
@@ -624,8 +638,10 @@ class CodeEditor extends React.Component {
       this.editor.off('change', this._onEdit);
       this.editor.off('contextmenu', this._onContextMenu);
 
-      // Tear down the debounced fold-persistence listener. Cancel any pending
-      // call so it can't fire after we've already snapshotted state above.
+      /*
+       * Tear down the debounced fold-persistence listener. Cancel any pending
+       * call so it can't fire after we've already snapshotted state above.
+       */
       if (this._persistViewStateDebounced) {
         this.editor.off('fold', this._persistViewStateDebounced);
         this.editor.off('unfold', this._persistViewStateDebounced);

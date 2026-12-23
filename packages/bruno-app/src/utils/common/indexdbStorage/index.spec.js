@@ -1,0 +1,153 @@
+import v8 from 'node:v8';
+
+if (typeof global.structuredClone === 'undefined') {
+  global.structuredClone = (value) => v8.deserialize(v8.serialize(value));
+}
+
+require('fake-indexeddb/auto');
+const { IDBFactory } = require('fake-indexeddb');
+const { openDB } = require('idb');
+
+const TAB_A = 'persisted::tab-a::';
+const TAB_B = 'persisted::tab-b::';
+
+let store;
+
+const flushStore = async () => {
+  await Promise.resolve();
+  await store.loadIndexdbScope('persisted::flush::');
+};
+
+const getStoredEntries = async () => {
+  const db = await openDB('bruno-indexdb-storage');
+  const entries = {};
+  if (db.objectStoreNames.contains('entries')) {
+    const keys = await db.getAllKeys('entries');
+    const values = await db.getAll('entries');
+    keys.forEach((key, index) => {
+      entries[key] = values[index];
+    });
+  }
+  db.close();
+  return entries;
+};
+
+beforeEach(() => {
+  global.indexedDB = new IDBFactory();
+  jest.isolateModules(() => {
+    store = require('./index');
+  });
+});
+
+describe('indexdbStorage', () => {
+  it('keeps a retained scope in memory only', async () => {
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}scroll`, 120);
+    await flushStore();
+
+    expect(store.getIndexdbValue(`${TAB_A}scroll`)).toBe(120);
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(true);
+    expect(await getStoredEntries()).toEqual({});
+  });
+
+  it('moves a released scope from memory to IndexedDB', async () => {
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}scroll`, 120);
+    store.setIndexdbValue(`${TAB_B}scroll`, 40);
+    store.releaseIndexdbScope(TAB_A);
+    await flushStore();
+
+    expect(store.getIndexdbValue(`${TAB_A}scroll`)).toBeUndefined();
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(false);
+    expect(await getStoredEntries()).toEqual({ [`${TAB_A}scroll`]: 120 });
+    expect(store.getIndexdbValue(`${TAB_B}scroll`)).toBe(40);
+  });
+
+  it('moves a scope back from IndexedDB to memory on load', async () => {
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}scroll`, 120);
+    store.releaseIndexdbScope(TAB_A);
+    await flushStore();
+    expect(await getStoredEntries()).toEqual({ [`${TAB_A}scroll`]: 120 });
+
+    store.retainIndexdbScope(TAB_A);
+    await store.loadIndexdbScope(TAB_A);
+
+    expect(store.getIndexdbValue(`${TAB_A}scroll`)).toBe(120);
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(true);
+    expect(await getStoredEntries()).toEqual({});
+  });
+
+  it('keeps a scope in memory when it is retained again before the release is processed', async () => {
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}scroll`, 120);
+    store.releaseIndexdbScope(TAB_A);
+    store.retainIndexdbScope(TAB_A);
+    await flushStore();
+
+    expect(store.getIndexdbValue(`${TAB_A}scroll`)).toBe(120);
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(true);
+    expect(await getStoredEntries()).toEqual({});
+  });
+
+  it('loads the values of a scope that is still being moved to IndexedDB', async () => {
+    store.removeIndexdbKeysByPrefix(TAB_B);
+    await flushStore();
+
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}scroll`, 120);
+    store.releaseIndexdbScope(TAB_A);
+    for (let tick = 0; tick < 100 && store.isIndexdbScopeLoaded(TAB_A); tick++) {
+      await Promise.resolve();
+    }
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(false);
+    expect(store.getIndexdbValue(`${TAB_A}scroll`)).toBe(120);
+
+    store.retainIndexdbScope(TAB_A);
+    await store.loadIndexdbScope(TAB_A);
+
+    expect(store.getIndexdbValue(`${TAB_A}scroll`)).toBe(120);
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(true);
+    expect(await getStoredEntries()).toEqual({});
+  });
+
+  it('does not touch IndexedDB for a released scope without entries', async () => {
+    store.retainIndexdbScope(TAB_A);
+    store.releaseIndexdbScope(TAB_A);
+    await flushStore();
+
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(true);
+    expect(await getStoredEntries()).toEqual({});
+  });
+
+  it('deletes a scope from memory and IndexedDB', async () => {
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}scroll`, 120);
+    store.releaseIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_B}scroll`, 40);
+    await flushStore();
+    expect(await getStoredEntries()).toEqual({ [`${TAB_A}scroll`]: 120 });
+
+    store.removeIndexdbKeysByPrefix(TAB_A);
+    store.removeIndexdbKeysByPrefix(TAB_B);
+    await flushStore();
+
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(true);
+    expect(store.getIndexdbValue(`${TAB_B}scroll`)).toBeUndefined();
+    expect(await getStoredEntries()).toEqual({});
+  });
+
+  it('keeps structured values such as CodeMirror history intact through a move', async () => {
+    const editorState = { cursor: { line: 3, ch: 2 }, history: { done: [{ changes: [{ text: ['a'] }] }], undone: [] }, scrollY: 900 };
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}codeeditor::doc`, editorState);
+    store.releaseIndexdbScope(TAB_A);
+    await flushStore();
+    expect(store.getIndexdbValue(`${TAB_A}codeeditor::doc`)).toBeUndefined();
+
+    store.retainIndexdbScope(TAB_A);
+    await store.loadIndexdbScope(TAB_A);
+
+    expect(store.getIndexdbValue(`${TAB_A}codeeditor::doc`)).toEqual(editorState);
+  });
+});

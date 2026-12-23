@@ -3,13 +3,13 @@ import { ReactNode } from 'react';
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { shallowEqual, useSelector } from 'react-redux';
 import {
-  VIEW_STATE_PREFIX,
-  deleteViewStateByPrefix,
-  isViewStateLoaded,
-  loadViewState,
-  releaseViewState,
-  retainViewState
-} from 'utils/common/viewStateStore';
+  INDEXDB_KEY_PREFIX,
+  removeIndexdbKeysByPrefix,
+  isIndexdbScopeLoaded,
+  loadIndexdbScope,
+  releaseIndexdbScope,
+  retainIndexdbScope
+} from 'utils/common/indexdbStorage';
 
 export const ScopedPersistedContext = createContext<string>('');
 
@@ -17,28 +17,28 @@ export function usePersistenceScope(): string {
   return useContext(ScopedPersistedContext);
 }
 
-const getScopePrefix = (scope: string) => `${VIEW_STATE_PREFIX}${scope}::`;
+const getScopePrefix = (scope: string) => `${INDEXDB_KEY_PREFIX}${scope}::`;
 
 export function ScopedPersistenceProvider({ scope, children }: { scope: string; children: ReactNode }) {
   const prefix = scope ? getScopePrefix(scope) : null;
   const [loadedPrefix, setLoadedPrefix] = useState<string | null>(null);
-  const isLoaded = !prefix || loadedPrefix === prefix || isViewStateLoaded(prefix);
+  const isLoaded = !prefix || loadedPrefix === prefix || isIndexdbScopeLoaded(prefix);
 
   useLayoutEffect(() => {
-    if (prefix) retainViewState(prefix);
+    if (prefix) retainIndexdbScope(prefix);
   }, [prefix]);
 
   useEffect(() => {
     if (!prefix) return;
     let isActive = true;
-    if (!isViewStateLoaded(prefix)) {
-      loadViewState(prefix).then(() => {
+    if (!isIndexdbScopeLoaded(prefix)) {
+      loadIndexdbScope(prefix).then(() => {
         if (isActive) setLoadedPrefix(prefix);
       });
     }
     return () => {
       isActive = false;
-      releaseViewState(prefix);
+      releaseIndexdbScope(prefix);
     };
   }, [prefix]);
 
@@ -46,7 +46,7 @@ export function ScopedPersistenceProvider({ scope, children }: { scope: string; 
 }
 
 export function clearPersistedScope(scope?: string) {
-  deleteViewStateByPrefix(scope ? getScopePrefix(scope) : VIEW_STATE_PREFIX);
+  removeIndexdbKeysByPrefix(scope ? getScopePrefix(scope) : INDEXDB_KEY_PREFIX);
 }
 
 const closedTabScopes = new Set<string>();

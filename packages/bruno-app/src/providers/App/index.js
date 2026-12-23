@@ -14,7 +14,7 @@ import { checkpoint, startBenchmarkFlush, stopBenchmarkFlush, flushEvents } from
 import { removeLocalStorageValue, removeLocalStorageKeysByPrefix } from 'utils/common/localStorage';
 import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
 
-const LEGACY_VIEW_STATE_KEY_PREFIXES = [
+const LEGACY_LOCAL_STORAGE_KEY_PREFIXES = [
   'persisted::',
   'response-body-scroll-',
   'response-headers-scroll-',
@@ -30,7 +30,7 @@ const LEGACY_VIEW_STATE_KEY_PREFIXES = [
 
 if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('bruno');
 clearPersistedScope();
-LEGACY_VIEW_STATE_KEY_PREFIXES.forEach((prefix) => removeLocalStorageKeysByPrefix(prefix));
+LEGACY_LOCAL_STORAGE_KEY_PREFIXES.forEach((prefix) => removeLocalStorageKeysByPrefix(prefix));
 
 export const AppContext = React.createContext();
 
