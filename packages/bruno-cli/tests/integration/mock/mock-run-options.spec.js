@@ -47,7 +47,7 @@ describe('bru mock run --watch, --verbose and --delay', () => {
 
     it('reloads the routes when the mock file changes with --watch', async () => {
       const port = await getFreePort();
-      runningMock = await startMock(['orders-api', '--port', String(port), '--watch'], workspaceDir);
+      runningMock = await startMock(['orders-api', '--port', String(port), '-w'], workspaceDir);
       expect(await (await fetch(`${runningMock.baseUrl}/orders`)).json()).toEqual([{ id: 1 }]);
 
       const mockFile = path.join(workspaceDir, 'mocks', 'orders-api.yml');
@@ -86,7 +86,7 @@ describe('bru mock run --watch, --verbose and --delay', () => {
 
     it('explains which response rules passed or failed with --verbose', async () => {
       const port = await getFreePort();
-      runningMock = await startMock(['orders-api', '--port', String(port), '--verbose'], workspaceDir);
+      runningMock = await startMock(['orders-api', '--port', String(port), '-v'], workspaceDir);
 
       await fetch(`${runningMock.baseUrl}/orders/7`, { headers: { 'x-role': 'viewer' } });
       await waitFor(() => runningMock.getOutput().includes('got "viewer"'));

@@ -23,6 +23,7 @@ const builder = (yargs) => {
       description: 'Path to the workspace (defaults to the nearest folder with a workspace.yml)'
     })
     .option('json', {
+      alias: 'j',
       type: 'boolean',
       default: false,
       description: 'Print the mock servers as JSON'

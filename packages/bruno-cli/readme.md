@@ -134,13 +134,13 @@ Mock Server Options:
 
 | Option                            | Details                                                                     |
 | --------------------------------- | --------------------------------------------------------------------------- |
-| --port [number\|auto]             | `bru mock run`: port to listen on, or `auto` for any free port              |
-| --delay [number]                  | `bru mock run`: delay every response by this many milliseconds              |
+| -p, --port [number\|auto]         | `bru mock run`: port to listen on, or `auto` for any free port              |
+| -d, --delay [number]              | `bru mock run`: delay every response by this many milliseconds              |
 | --host [string]                   | `bru mock run`: address to listen on (default `127.0.0.1`; `0.0.0.0` for containers) |
-| --watch                           | `bru mock run`: reload the routes when the mock file changes                |
-| --verbose                         | `bru mock run`: log request headers, query, body and rule results, with sensitive fields redacted |
+| -w, --watch                       | `bru mock run`: reload the routes when the mock file changes                |
+| -v, --verbose                     | `bru mock run`: log request headers, query, body and rule results, with sensitive fields redacted |
 | --workspace-path [string]         | Path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
-| --json                            | Every command except `bru mock run`: print JSON                             |
+| -j, --json                        | Every command except `bru mock run`: print JSON                             |
 
 `<mock>` is a mock server name or the path to its `.yml` file.
 

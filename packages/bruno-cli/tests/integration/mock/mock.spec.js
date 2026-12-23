@@ -64,7 +64,7 @@ describe('bru mock', () => {
 
     (process.platform === 'win32' ? it.skip : it)('stops cleanly on SIGTERM, logging requests still in flight', async () => {
       const port = await getFreePort();
-      runningMock = await startMock(['orders-api', '--port', String(port), '--delay', '300'], workspaceDir);
+      runningMock = await startMock(['orders-api', '-p', String(port), '-d', '300'], workspaceDir);
 
       const response = await fetch(`${runningMock.baseUrl}/orders`);
       expect(response.status).toBe(200);
@@ -99,6 +99,7 @@ describe('bru mock', () => {
       [['--port', '4001', '--port', '4002'], '--port was given more than once.'],
       [['--host', '127.0.0.1', '--host', '0.0.0.0'], '--host was given more than once.'],
       [['--delay', '5', '--delay', '6'], '--delay was given more than once.'],
+      [['-p', '4001', '--port', '4002'], '--port was given more than once.'],
       [['--port', '0x10'], 'Invalid port "0x10".']
     ])('rejects %j', async (options, message) => {
       const result = await runMockCli(['mock', 'run', 'orders-api', ...options], workspaceDir);
@@ -159,7 +160,7 @@ describe('bru mock', () => {
 
   describe('bru mock list', () => {
     it('prints the mock servers as JSON', async () => {
-      const result = await runMockCli(['mock', 'list', '--json'], workspaceDir);
+      const result = await runMockCli(['mock', 'list', '-j'], workspaceDir);
       expect(result.code).toBe(0);
 
       const mocks = JSON.parse(result.stdout);
@@ -242,7 +243,7 @@ describe('bru mock', () => {
     }, TEST_TIMEOUT);
 
     it('prints a mock server and its routes as JSON, found by file path', async () => {
-      const result = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api.yml'), '--json'], workspaceDir);
+      const result = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api.yml'), '-j'], workspaceDir);
       expect(result.code).toBe(0);
 
       const mock = JSON.parse(result.stdout);

@@ -40,10 +40,12 @@ const builder = (yargs) => {
       description: 'Mock server name, or the path to its .yml file'
     })
     .option('port', {
+      alias: 'p',
       type: 'string',
       description: 'Port to listen on, or "auto" for any free port (defaults to the port in the mock file, else 4000, or any free port when 4000 is busy)'
     })
     .option('delay', {
+      alias: 'd',
       type: 'string',
       description: 'Delay every response by this many milliseconds (overrides the mock file)'
     })
@@ -57,11 +59,13 @@ const builder = (yargs) => {
       description: 'Path to the workspace (defaults to the nearest folder with a workspace.yml)'
     })
     .option('watch', {
+      alias: 'w',
       type: 'boolean',
       default: false,
       description: 'Reload the routes when the mock file changes'
     })
     .option('verbose', {
+      alias: 'v',
       type: 'boolean',
       default: false,
       description: 'Log each request\'s headers, query, body and which response rules passed or failed, with sensitive values redacted'
