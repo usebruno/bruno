@@ -6,7 +6,7 @@ import {
 } from '../../playwright';
 import { buildDropdownLocators } from '../shared-ui/dropdown';
 import { buildModalLocators } from '../shared-ui/modal';
-import { buildSidebarLocators, revealCollectionsTop } from '../sidebar/collection-tree';
+import { buildSidebarLocators, openCollectionsMenu, revealCollectionsTop } from '../sidebar/collection-tree';
 import { buildOpenCollectionModalLocators } from '../open-collection-modal/shell';
 import { chooseFolders } from '../open-collection-modal/choose-folder';
 
@@ -20,52 +20,30 @@ const buildLocators = (page: Page) => ({
 export type CollectionFormat = 'bru' | 'yml';
 
 /**
- * Close all collections
+ * Close all collections, discarding any unsaved changes
  * @param page - The page object
  * @returns void
  */
-export const closeAllCollections = async (page) => {
+export const closeAllCollections = async (page: Page) => {
   await test.step('Close all collections', async () => {
-    const collectionNames = page.locator('[data-testid="collections"] .collection-name');
+    const { modal, sidebar } = buildLocators(page);
 
-    // The sidebar list is virtualized, so a collection scrolled out of view has no row and an upfront
-    // count can miss it. Keep removing until no row is left.
-    while ((await collectionNames.count()) > 0) {
-      const firstCollection = collectionNames.first();
-      await firstCollection.scrollIntoViewIfNeeded();
+    // The sidebar shows either the list or the empty message; wait for it before checking which
+    await sidebar.collectionsScroller().or(sidebar.noCollectionsMessage()).waitFor({ state: 'visible' });
+    // "Close all" opens no dialog when there is nothing to close
+    if (await sidebar.noCollectionsMessage().isVisible()) return;
 
-      const removeMenuItem = page.locator('.dropdown-item').getByText('Remove', { exact: true });
-      await expect(async () => {
-        await firstCollection.hover();
-        await firstCollection.locator('.collection-actions .icon').click({ force: true });
-        await expect(removeMenuItem).toBeVisible({ timeout: 2000 });
-      }).toPass({ timeout: 15000 });
-      await removeMenuItem.click();
+    await openCollectionsMenu(page);
+    await sidebar.closeAllCollectionsButton().click();
 
-      // Wait for modal to appear - could be either regular remove or drafts confirmation
-      const removeModal = page.locator('.bruno-modal').filter({ hasText: /Remove Collections?/ });
-      await removeModal.waitFor({ state: 'visible', timeout: 5000 });
+    // With unsaved changes the dialog has a discard button instead of the usual submit button
+    const confirmButton = modal.submitButton().or(modal.button('Discard All and Remove'));
+    await confirmButton.waitFor({ state: 'visible' });
+    await confirmButton.click();
 
-      // Check if it's the drafts confirmation modal (has "Discard All and Remove" button)
-      const hasDiscardButton = await page.getByRole('button', { name: 'Discard All and Remove' }).isVisible().catch(() => false);
-
-      if (hasDiscardButton) {
-        // Drafts modal - the modal animates in and the footer can shift mid-frame,
-        // causing Playwright's "element is stable" actionability check to fail
-        // intermittently on slower machines. Use force to skip the stability check;
-        // visibility is already verified above via waitFor.
-        await page.getByRole('button', { name: 'Discard All and Remove' }).click({ force: true });
-      } else {
-        // Regular modal - click the submit button
-        await page.locator('.bruno-modal-footer .submit').click();
-      }
-
-      // Wait for modal to close
-      await removeModal.waitFor({ state: 'hidden', timeout: 5000 });
-    }
-
-    // Wait until no collections are left open (check sidebar only)
-    await expect(page.getByTestId('collections').locator('.collection-name')).toHaveCount(0);
+    // The dialog can close before the last collection is removed, so wait for both
+    await confirmButton.waitFor({ state: 'hidden' });
+    await expect(sidebar.noCollectionsMessage()).toBeVisible();
   });
 };
 
