@@ -32,8 +32,10 @@ test.describe('grpc reflection on url typing', () => {
     const locators = buildGrpcCommonLocators(page);
     const toasts = await recordToasts(page);
 
-    await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
-    await expect(locators.tabs.activeRequestTab()).toContainText(REQUEST_NAME, { timeout: 30000 });
+    await test.step(`open ${REQUEST_NAME}`, async () => {
+      await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
+      await expect(locators.tabs.activeRequestTab()).toContainText(REQUEST_NAME, { timeout: 30000 });
+    });
 
     await test.step('type the url and let the reflection debounce elapse', async () => {
       await typeGrpcUrl(page, SERVED_URL);
@@ -72,8 +74,10 @@ test.describe('grpc reflection on url typing', () => {
     const locators = buildGrpcCommonLocators(page);
     const toasts = await recordToasts(page);
 
-    await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
-    await expect(locators.tabs.activeRequestTab()).toContainText(REQUEST_NAME, { timeout: 30000 });
+    await test.step(`open ${REQUEST_NAME}`, async () => {
+      await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
+      await expect(locators.tabs.activeRequestTab()).toContainText(REQUEST_NAME, { timeout: 30000 });
+    });
 
     await test.step('load the methods the served url offers', async () => {
       await typeGrpcUrl(page, SERVED_URL);
@@ -105,8 +109,10 @@ test.describe('grpc reflection on url typing', () => {
     const locators = buildGrpcCommonLocators(page);
     const toasts = await recordToasts(page);
 
-    await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
-    await expect(locators.tabs.activeRequestTab()).toContainText(REQUEST_NAME, { timeout: 30000 });
+    await test.step(`open ${REQUEST_NAME}`, async () => {
+      await openRequest(page, COLLECTION_NAME, REQUEST_NAME);
+      await expect(locators.tabs.activeRequestTab()).toContainText(REQUEST_NAME, { timeout: 30000 });
+    });
 
     await test.step('a refresh before anything is typed asks for an endpoint', async () => {
       await locators.method.refresh().click();
