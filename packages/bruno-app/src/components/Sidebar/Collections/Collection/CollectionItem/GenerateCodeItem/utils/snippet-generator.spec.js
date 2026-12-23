@@ -617,7 +617,7 @@ describe('generateSnippet – Shell file body', () => {
     expect(contentTypeHeaders.map((match) => match[2])).toEqual([expectedContentType]);
   });
 
-  it('resolves the selected file against the collection path', async () => {
+  it('keeps collection-relative file paths portable and states the required working directory', async () => {
     const item = {
       uid: 'r1',
       request: {
@@ -639,7 +639,42 @@ describe('generateSnippet – Shell file body', () => {
       shouldInterpolate: false
     });
 
-    expect(result).toContain('--data-binary @/workspace/bruno-collection/files/order.json');
+    expect(result).toContain('# Run this command from the collection directory.');
+    expect(result).toContain('--data-binary @files/order.json');
+    expect(result).not.toContain('/workspace/bruno-collection');
+  });
+
+  it.each(['curl', 'httpie', 'wget'])('interpolates the selected file path for %s', async (client) => {
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'PUT',
+        url: 'https://example.com/orders',
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [{ filePath: '{{fileDir}}/a.png', selected: true, contentType: 'image/png' }]
+        }
+      }
+    };
+    const collectionWithVariables = {
+      ...collection,
+      pathname: '/workspace/bruno-collection',
+      globalEnvironmentVariables: { fileDir: 'uploads' }
+    };
+
+    const result = await generateSnippet({
+      language: { target: 'shell', client },
+      item,
+      collection: collectionWithVariables,
+      shouldInterpolate: true
+    });
+
+    expect(result).toContain('# Run this command from the collection directory.');
+    expect(result).toContain('uploads/a.png');
+    expect(result).not.toContain('/workspace/bruno-collection');
+    expect(result).not.toContain('{{fileDir}}');
   });
 
   it.each([

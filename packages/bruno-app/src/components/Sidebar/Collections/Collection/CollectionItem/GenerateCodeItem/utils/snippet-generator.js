@@ -1,4 +1,4 @@
-import { buildHar } from '@usebruno/common';
+import { buildHar, interpolate } from '@usebruno/common';
 import { stripOrigin } from '@usebruno/common/utils';
 import { getAllVariables, getTreePathFromCollectionToItem, mergeHeaders } from 'utils/collections/index';
 import { resolveInheritedAuth } from 'utils/auth';
@@ -7,7 +7,12 @@ import { interpolateUrl, interpolateUrlPathParams, prependDefaultScheme } from '
 import { parse } from 'url';
 import { stringify } from 'query-string';
 import { quote } from 'shell-quote';
-import { getAbsoluteFilePath } from 'utils/common/path';
+
+const isAbsoluteFilePath = (filePath) => (
+  filePath.startsWith('/')
+  || filePath.startsWith('\\\\')
+  || /^[A-Za-z]:[\\/]/.test(filePath)
+);
 
 // Folds any `cookie`/`Cookie` header into a single header.
 const mergeCookieHeaders = (headers, capitalizeCookieHeaderName) => {
@@ -64,12 +69,15 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const isShellFileRequest = language.target === 'shell' && ['curl', 'httpie', 'wget'].includes(language.client)
       && body?.mode === 'file';
     const hasSelectedFile = Array.isArray(body?.file) && body.file.some((file) => file.selected);
-    const harBody = isShellFileRequest && collection?.pathname && Array.isArray(body.file)
+    const harBody = isShellFileRequest && Array.isArray(body.file)
       ? {
           ...body,
-          file: body.file.map((file) => file.selected && file.filePath
-            ? { ...file, filePath: getAbsoluteFilePath(collection.pathname, file.filePath) }
-            : file)
+          file: body.file.map((file) => {
+            if (!file.selected || !file.filePath) return file;
+
+            const filePath = shouldInterpolate ? interpolate(file.filePath, variables) : file.filePath;
+            return { ...file, filePath };
+          })
         }
       : body;
 
@@ -196,8 +204,15 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
       }
     }
 
-    // Restore `{{var}}` placeholders that buildHar hashed during processing.
-    return unhash(result);
+    // Relative file selections are stored relative to the collection. Keep that
+    // path portable and make the required working directory explicit in the snippet.
+    const hasRelativeSelectedFile = isShellFileRequest && body.file?.some((file) => (
+      file.selected && file.filePath && !isAbsoluteFilePath(shouldInterpolate ? interpolate(file.filePath, variables) : file.filePath)
+    ));
+    const finalResult = unhash(result);
+    return hasRelativeSelectedFile
+      ? `# Run this command from the collection directory.\n${finalResult}`
+      : finalResult;
   } catch (error) {
     console.error('Error generating code snippet:', error);
     return 'Error generating code snippet';
