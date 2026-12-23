@@ -85,7 +85,7 @@ Add a component to `src/ui` only if all of these are true. Otherwise, it belongs
 
 If a component is a mix, split it: keep the Bruno logic in `src/components` and build it from `src/ui` pieces.
 
-Check [Storybook](https://usebruno.github.io/bruno/storybook/) before building a new component, as it may already exist. New `src/ui` components need stories and a unit test; see the [Storybook README](packages/bruno-app/storybook/README.md).
+Check [Storybook](https://storybook.usebruno.com/) before building a new component, as it may already exist. New `src/ui` components need stories and a unit test. See the [Storybook README](packages/bruno-app/storybook/README.md).
 
 ## Development
 
