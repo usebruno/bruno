@@ -13,31 +13,6 @@ const Help = ({ children, width = 200, placement = 'right', icon = 'question', i
   const ResolvedIcon = IconComponent || iconMap[icon] || QuestionCircle;
 
   return (
-    <div className="flex items-center">
-      <span
-        ref={iconRef}
-        className="flex items-center"
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={() => setShowTooltip(false)}
-        data-testid={dataTestId}
-      >
-        <ResolvedIcon size={size} />
-      </span>
-      {showTooltip && position && createPortal(
-        <StyledWrapper
-          className="z-50 rounded-md p-3"
-          data-testid={dataTestId ? `${dataTestId}-tooltip` : undefined}
-          style={{
-            position: 'fixed',
-            ...position,
-            width: `${width}px`
-          }}
-        >
-          {children}
-        </StyledWrapper>,
-        document.body
-      )}
-    </div>
     <Tooltip
       content={children}
       place={placement}
