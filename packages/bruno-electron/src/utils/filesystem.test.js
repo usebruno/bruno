@@ -1,4 +1,4 @@
-const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory } = require('./filesystem.js');
+const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory, isSymbolicLink, getCollectionStats, createSafeFileWriter } = require('./filesystem.js');
 const fs = require('fs-extra');
 const os = require('os');
 const path = require('path');
@@ -189,5 +189,122 @@ describe('moveCollectionDirectory', () => {
 
     // source must remain untouched so the caller can safely retry / roll back
     expect(fs.existsSync(path.join(source, 'bruno.json'))).toBe(true);
+  });
+});
+
+describe('getCollectionStats', () => {
+  let dir;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-stats-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.remove(dir);
+  });
+
+  it('counts the files of .bru and YAML collections', async () => {
+    await fs.outputFile(path.join(dir, 'opencollection.yml'), 'info: {}');
+    await fs.outputFile(path.join(dir, 'users', 'folder.yml'), 'info: {}');
+    await fs.outputFile(path.join(dir, 'users', 'list.yml'), 'info: {}');
+    await fs.outputFile(path.join(dir, 'users', 'get.yaml'), 'info: {}');
+    await fs.outputFile(path.join(dir, 'legacy.bru'), 'meta {}');
+    await fs.outputFile(path.join(dir, 'notes.txt'), 'not a collection file');
+    await fs.outputFile(path.join(dir, 'node_modules', 'pkg', 'skip.yml'), 'info: {}');
+
+    const { filesCount } = await getCollectionStats(dir);
+
+    expect(filesCount).toBe(5);
+  });
+});
+
+describe('isSymbolicLink', () => {
+  let dir;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-link-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.remove(dir);
+  });
+
+  it('is true for a link to a folder that exists', async () => {
+    await fs.mkdirp(path.join(dir, 'target'));
+    await fs.symlink(path.join(dir, 'target'), path.join(dir, 'link'), 'junction');
+
+    expect(isSymbolicLink(path.join(dir, 'link'))).toBe(true);
+  });
+
+  it('is false for a plain folder, a plain file, a missing path and a link whose target is missing', async () => {
+    await fs.outputFile(path.join(dir, 'file.yml'), '');
+    await fs.symlink(path.join(dir, 'missing'), path.join(dir, 'broken'), 'junction');
+
+    expect(isSymbolicLink(dir)).toBe(false);
+    expect(isSymbolicLink(path.join(dir, 'file.yml'))).toBe(false);
+    expect(isSymbolicLink(path.join(dir, 'nothing-here'))).toBe(false);
+    expect(isSymbolicLink(path.join(dir, 'broken'))).toBe(false);
+  });
+});
+
+describe('createSafeFileWriter', () => {
+  let dir;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-writer-test-'));
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await fs.remove(dir);
+  });
+
+  it('writes every file, shortening names that are too long as safeWriteFileSync does', async () => {
+    const write = createSafeFileWriter();
+    const longName = `${'a'.repeat(300)}.yml`;
+
+    await Promise.all([
+      write(path.join(dir, 'one.yml'), 'first'),
+      write(path.join(dir, 'two.yml'), 'second'),
+      write(path.join(dir, longName), 'long')
+    ]);
+
+    expect(await fs.readFile(path.join(dir, 'one.yml'), 'utf8')).toBe('first');
+    expect(await fs.readFile(path.join(dir, 'two.yml'), 'utf8')).toBe('second');
+    const names = await fs.readdir(dir);
+    expect(names).toHaveLength(3);
+    expect(names.every((name) => name.length <= 255)).toBe(true);
+  });
+
+  it('keeps no more than its limit of files open at once', async () => {
+    const fsPromises = require('fs/promises');
+    const realWriteFile = fsPromises.writeFile;
+    let open = 0;
+    let mostOpen = 0;
+    jest.spyOn(fsPromises, 'writeFile').mockImplementation(async (...args) => {
+      open++;
+      mostOpen = Math.max(mostOpen, open);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await realWriteFile(...args);
+      open--;
+    });
+    const write = createSafeFileWriter(3);
+
+    await Promise.all(Array.from({ length: 20 }, (_, i) => write(path.join(dir, `r${i}.yml`), `${i}`)));
+
+    expect(mostOpen).toBe(3);
+    expect(await fs.readdir(dir)).toHaveLength(20);
+  });
+
+  it('rejects a failed write and goes on with the others', async () => {
+    const write = createSafeFileWriter(1);
+
+    const results = await Promise.allSettled([
+      write(path.join(dir, 'missing-folder', 'r.yml'), 'x'),
+      write(path.join(dir, 'ok.yml'), 'ok')
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
+    expect(await fs.readFile(path.join(dir, 'ok.yml'), 'utf8')).toBe('ok');
   });
 });

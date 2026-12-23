@@ -30,7 +30,7 @@ const { transformBrunoConfigAfterRead } = require('../utils/transformBrunoConfig
 const dotEnvWatcher = require('./dotenv-watcher');
 const { checkpoint } = require('../utils/benchmark');
 const parseQueue = require('../services/mount/parse-queue');
-const { stageParsedToSearchIndex, removeFromSearchIndexPath } = require('../services/search-index/watcher-stage');
+const { stageParsedToSearchIndex, removeFromSearchIndexPath, startSearchIndexBatch, endSearchIndexBatch } = require('../services/search-index/watcher-stage');
 
 const MAX_FILE_SIZE = 2.5 * 1024 * 1024;
 const WSL_POLLING_INTERVAL_MS = 2000;
@@ -98,8 +98,9 @@ const sendTreeUpdate = (win, type, payload) => {
   const collectionUid = payload.meta.collectionUid;
   const batch = treeUpdateBatches.get(collectionUid);
   if (batch && batch.win === win && BATCHED_TREE_UPDATE_TYPES.has(type)) {
-    // callers mutate and re-send the same payload object, so snapshot it like an immediate send would
-    batch.events.push({ type, payload: structuredClone(payload) });
+    // callers re-send the same payload object with other top-level fields, so it is copied; a deep copy isn't needed,
+    // as what they change inside it afterwards belongs to an event the next one for the same file replaces
+    batch.events.push({ type, payload: { ...payload } });
     if (batch.events.length >= TREE_UPDATE_BATCH_SIZE) {
       flushTreeUpdates(collectionUid);
     } else if (!batch.timer) {
@@ -125,9 +126,8 @@ const isEnvironmentsFolder = (pathname, collectionPath) => {
   return path.normalize(dirname) === path.normalize(envDirectory);
 };
 
-const isFolderRootFile = (pathname, collectionPath) => {
+const isFolderRootFile = (pathname, collectionPath, format = getCollectionFormat(collectionPath)) => {
   const basename = path.basename(pathname);
-  const format = getCollectionFormat(collectionPath);
 
   if (format === 'yml') {
     return basename === 'folder.yml';
@@ -277,8 +277,6 @@ const unlinkEnvironmentFile = async (win, pathname, collectionUid) => {
 };
 
 const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread, watcher) => {
-  console.log(`watcher add: ${pathname}`);
-
   if (isBrunoConfigFile(pathname, collectionPath)) {
     try {
       const content = fs.readFileSync(pathname, 'utf8');
@@ -357,7 +355,10 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
     return;
   }
 
-  if (isFolderRootFile(pathname, collectionPath)) {
+  // looked up once per file: each lookup checks the disk for the collection's config file
+  const format = getCollectionFormat(collectionPath);
+
+  if (isFolderRootFile(pathname, collectionPath, format)) {
     const file = {
       meta: {
         collectionUid,
@@ -368,7 +369,6 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
     };
 
     try {
-      const format = getCollectionFormat(collectionPath);
       const content = fs.readFileSync(pathname, 'utf8');
       file.data = await parseFolder(content, { format });
       stageToCache(collectionPath, pathname, file.data);
@@ -382,7 +382,6 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
     }
   }
 
-  const format = getCollectionFormat(collectionPath);
   if (hasRequestExtension(pathname, format)) {
     watcher.addFileToProcessing(collectionUid, pathname);
 
@@ -839,6 +838,7 @@ class CollectionWatcher {
     if (!state.isDiscovering && state.pendingFiles.size === 0 && state.isProcessing) {
       state.isProcessing = false;
       endTreeUpdateBatch(collectionUid);
+      endSearchIndexBatch(state.collectionPath);
       win.webContents.send('main:collection-loading-state-updated', {
         collectionUid,
         isLoading: false
@@ -858,6 +858,7 @@ class CollectionWatcher {
     } else {
       // No pending files, collection is fully loaded
       endTreeUpdateBatch(collectionUid);
+      endSearchIndexBatch(state.collectionPath);
       win.webContents.send('main:collection-loading-state-updated', {
         collectionUid,
         isLoading: false
@@ -867,6 +868,7 @@ class CollectionWatcher {
 
   cleanupLoadingState(collectionUid) {
     discardTreeUpdateBatch(collectionUid);
+    endSearchIndexBatch(this.loadingStates[collectionUid]?.collectionPath);
     delete this.loadingStates[collectionUid];
     delete this.prioritizedPathnames[collectionUid];
   }
@@ -885,6 +887,9 @@ class CollectionWatcher {
     }
 
     this.initializeLoadingState(collectionUid);
+    // the search index takes the files found while the collection loads a batch at a time
+    this.loadingStates[collectionUid].collectionPath = watchPath;
+    startSearchIndexBatch(watchPath);
 
     this.startCollectionDiscovery(win, collectionUid);
 

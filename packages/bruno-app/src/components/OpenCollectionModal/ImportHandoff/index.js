@@ -11,6 +11,7 @@ import { importRequestTaken } from 'providers/ReduxStore/slices/open-collection-
 import { closeOpenCollectionModal, loadImportableFiles } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { formatIpcError } from 'utils/common/error';
 import { isDirectory } from 'utils/filesystem';
+import { releaseOpenapiWorker } from 'utils/importers/openapi-collection';
 
 export const ImportHandoffContext = createContext(null);
 
@@ -49,7 +50,10 @@ const ImportHandoff = ({ children }) => {
     }
   }, [importData]);
 
-  const closeImport = () => setImportData(null);
+  const closeImport = () => {
+    setImportData(null);
+    releaseOpenapiWorker();
+  };
 
   const importToLocation = (convertedCollection, collectionLocation, options = {}) => {
     if (isImportingRef.current) {

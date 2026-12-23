@@ -109,7 +109,7 @@ const renderBulkImport = (filesData, { collections = [] } = {}) => {
     }
   });
 
-  render(
+  return render(
     <Provider store={store}>
       <ThemeProvider theme={themes.light}>
         <BulkImportCollectionLocation onClose={jest.fn()} handleSubmit={jest.fn()} importData={{ type: 'multiple', filesData }} />
@@ -576,5 +576,43 @@ describe('BulkImportCollectionLocation OpenCollection files', () => {
     const [collections] = await submitImport();
 
     expect(collections.map((collection) => collection.name)).toEqual(['Postman Collection', 'Orders']);
+  });
+});
+
+describe('BulkImportCollectionLocation while converting', () => {
+  const holdConversion = () => {
+    const pending = [];
+    convertOpenapiToBruno.mockImplementationOnce((spec) => new Promise((resolve) => {
+      pending.push(() => resolve({ uid: 'converted', name: spec.info.title, version: '1', items: [], environments: [] }));
+    }));
+    return pending;
+  };
+
+  it('imports once when Import is clicked again before conversion finishes', async () => {
+    const pending = holdConversion();
+    renderBulkImport([ordersSpec]);
+
+    fireEvent.click(screen.getByText('Import'));
+    await waitFor(() => expect(pending).toHaveLength(1));
+    fireEvent.click(screen.getByText('Import'));
+    pending[0]();
+
+    await waitFor(() => expect(importCollection).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(importCollection).toHaveBeenCalledTimes(1);
+    expect(convertOpenapiToBruno).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not import once the dialog has closed', async () => {
+    const pending = holdConversion();
+    const { unmount } = renderBulkImport([ordersSpec]);
+
+    fireEvent.click(screen.getByText('Import'));
+    await waitFor(() => expect(pending).toHaveLength(1));
+    unmount();
+    pending[0]();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(importCollection).not.toHaveBeenCalled();
   });
 });

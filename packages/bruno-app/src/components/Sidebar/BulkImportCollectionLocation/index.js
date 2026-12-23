@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
@@ -74,13 +74,13 @@ const getCollectionName = (format, rawData) => {
 
 // Convert raw data to Bruno collection format
 // Returns { collection, issues } where issues tracks items that were skipped or degraded
-const convertCollection = async (format, rawData, { groupingType, authPlacement, requestNameSource, filePath }) => {
+const convertCollection = async (format, rawData, { groupingType, authPlacement, requestNameSource, filePath, specText }) => {
   let collection;
   let issues = [];
 
   switch (format) {
     case 'openapi':
-      collection = convertOpenapiToBruno(rawData, { groupBy: groupingType, authPlacement, requestNameSource });
+      collection = await convertOpenapiToBruno(rawData, { groupBy: groupingType, authPlacement, requestNameSource, specText });
       break;
     case 'wsdl':
       collection = await convertWsdlToBruno(rawData, filePath);
@@ -161,6 +161,9 @@ export const BulkImportCollectionLocation = ({
   const [status, setStatus] = useState({});
   const [errorMessages, setErrorMessages] = useState({});
   const [importStarted, setImportStarted] = useState(false);
+  // set when a submit starts converting, so a second submit or a closed dialog cannot import too
+  const isSubmittingRef = useRef(false);
+  const isMountedRef = useRef(true);
   const [environmentStatus, setEnvironmentStatus] = useState({});
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [selectedError, setSelectedError] = useState(null);
@@ -309,6 +312,13 @@ export const BulkImportCollectionLocation = ({
     ));
   };
 
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: {
@@ -321,6 +331,10 @@ export const BulkImportCollectionLocation = ({
         .required('Location is required')
     }),
     onSubmit: async (values) => {
+      if (isSubmittingRef.current) {
+        return;
+      }
+      isSubmittingRef.current = true;
       let filteredCollections = [];
       const selectedItems = importedCollection.filter((col) => selectedCollections.includes(col.uid));
       const rawOpenAPISpecs = {};
@@ -330,7 +344,7 @@ export const BulkImportCollectionLocation = ({
         const collectedIssues = {};
         for (const item of selectedItems) {
           try {
-            const { collection, issues } = await convertCollection(item._fileData.type, item._fileData.data, { groupingType, authPlacement, requestNameSource, filePath: item._fileData.filePath });
+            const { collection, issues } = await convertCollection(item._fileData.type, item._fileData.data, { groupingType, authPlacement, requestNameSource, filePath: item._fileData.filePath, specText: item._fileData.specText });
             if (collection) {
               // Preserve the synthetic UID so status tracking, rename tracking,
               // and UI rendering all use the same key
@@ -380,6 +394,10 @@ export const BulkImportCollectionLocation = ({
       } else if (isBulkImport) {
         // For bulk import, use selected collections directly
         filteredCollections = selectedItems;
+      }
+
+      if (!isMountedRef.current) {
+        return;
       }
 
       const initialStatus = {};

@@ -11,6 +11,7 @@ import {
 } from 'providers/ReduxStore/slices/mock-server/index';
 import { isMockServerLogListening } from 'utils/mock-server/mock-server-log-subscription';
 import { mockServerFileEvent, mockServerFileDeletedEvent } from 'utils/mock-server/mock-server-instances';
+import { loadTreePayload, afterTreeLoads } from 'providers/App/treeLoadQueue';
 import {
   addTab
 } from 'providers/ReduxStore/slices/tabs';
@@ -134,7 +135,15 @@ const useIpcEvents = () => {
     };
     ipcRenderer.invoke('renderer:ready');
 
-    const removeCollectionTreeUpdateListener = ipcRenderer.on('main:collection-tree-updated', _collectionTreeUpdated);
+    // a watcher event must not be overtaken by an older tree still loading for its collection
+    const removeCollectionTreeUpdateListener = ipcRenderer.on('main:collection-tree-updated', (type, val) => {
+      const collectionUid = type === 'addBatch' ? val?.[0]?.payload?.meta?.collectionUid : val?.meta?.collectionUid;
+      if (collectionUid) {
+        afterTreeLoads(collectionUid, () => _collectionTreeUpdated(type, val));
+      } else {
+        _collectionTreeUpdated(type, val);
+      }
+    });
 
     const removeApiSpecTreeUpdateListener = ipcRenderer.on('main:apispec-tree-updated', _apiSpecTreeUpdated);
 
@@ -434,16 +443,16 @@ const useIpcEvents = () => {
     });
     dispatch(syncRunningMockServers());
 
-    const removeCollectionTreeLoadedListener = ipcRenderer.on('main:collection-tree-loaded', ({ collectionUid, tree }) => {
-      dispatch(collectionLoadedFromTree({ collectionUid, tree }));
+    const removeCollectionTreeLoadedListener = ipcRenderer.on('main:collection-tree-loaded', (payload) => {
+      loadTreePayload(payload, (loaded) => dispatch(collectionLoadedFromTree(loaded)));
     });
 
     const removeCollectionLoadingStateV2Listener = ipcRenderer.on('main:collection-loading-state-updated-v2', (val) => {
-      dispatch(updateCollectionLoadingState(val));
+      afterTreeLoads(val.collectionUid, () => dispatch(updateCollectionLoadingState(val)));
     });
 
     const removeBrunoConfigUpdateV2Listener = ipcRenderer.on('main:bruno-config-update-v2', (val) => {
-      dispatch(brunoConfigUpdateEvent(val));
+      afterTreeLoads(val.collectionUid, () => dispatch(brunoConfigUpdateEvent(val)));
     });
 
     return () => {

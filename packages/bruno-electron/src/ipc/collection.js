@@ -56,6 +56,7 @@ const {
   getCollectionStats,
   sizeInMB,
   safeWriteFileSync,
+  createSafeFileWriter,
   removePath,
   moveCollectionDirectory,
   getPaths,
@@ -1439,6 +1440,18 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
+  // Large OpenAPI imports send their requests as JSON, a string or UTF-8 bytes, which is much cheaper to pass through IPC.
+  const withParsedItems = (coll) => {
+    const { itemsJson, ...rest } = coll;
+    if (typeof itemsJson === 'string') {
+      return { ...rest, items: JSON.parse(itemsJson) };
+    }
+    if (itemsJson instanceof Uint8Array) {
+      return { ...rest, items: JSON.parse(Buffer.from(itemsJson.buffer, itemsJson.byteOffset, itemsJson.byteLength).toString('utf8')) };
+    }
+    return coll;
+  };
+
   ipcMain.handle('renderer:import-collection', async (_, collection, collectionLocation, options = {}) => {
     const format = options.format || DEFAULT_COLLECTION_FORMAT;
     const collections = Array.isArray(collection) ? collection : [collection];
@@ -1447,8 +1460,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     const successfulImports = [];
     const openedCollections = [];
 
-    for (const coll of collections) {
+    for (const entry of collections) {
+      let coll = entry;
       try {
+        coll = withParsedItems(entry);
         // Sending a "started" and "ended" event to renderer to start and stop the spinner.
         mainWindow.webContents.send('main:collection-import-started', coll.uid);
 
@@ -1475,6 +1490,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           return uniqueFilename;
         };
 
+        // a large import writes thousands of files; written in the background so the main process stays responsive
+        const writeImportedFile = createSafeFileWriter();
+
         // Recursive function to parse the collection items and create files/folders
         const parseCollectionItems = async (items = [], currentPath) => {
           const requestFilenames = new Set();
@@ -1483,7 +1501,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), requestFilenames);
               const content = await stringifyRequestViaWorker(item, { format });
               const filePath = path.join(currentPath, sanitizedFilename);
-              safeWriteFileSync(filePath, content);
+              await writeImportedFile(filePath, content);
             }
             if (item.type === 'folder') {
               const sanitizedFolderName = sanitizeName(item?.filename || item?.name);
@@ -1494,7 +1512,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                 const folderFilePath = path.join(folderPath, `folder.${format}`);
                 item.root.meta.seq = item.seq;
                 const folderContent = await stringifyFolder(item.root, { format });
-                safeWriteFileSync(folderFilePath, folderContent);
+                await writeImportedFile(folderFilePath, folderContent);
               }
 
               if (item.items && item.items.length) {
@@ -1505,7 +1523,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
             if (item.type === 'js') {
               const sanitizedFilename = sanitizeName(item?.filename || `${item.name}.js`);
               const filePath = path.join(currentPath, sanitizedFilename);
-              safeWriteFileSync(filePath, item.fileContent);
+              await writeImportedFile(filePath, item.fileContent);
             }
           }));
         };
@@ -1520,7 +1538,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
             const content = await stringifyEnvironment(env, { format });
             const sanitizedEnvFilename = sanitizeName(`${env.name}.${format}`);
             const filePath = path.join(envDirPath, sanitizedEnvFilename);
-            safeWriteFileSync(filePath, content);
+            await writeImportedFile(filePath, content);
           }));
         };
 

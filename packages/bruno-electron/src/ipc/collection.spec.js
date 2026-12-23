@@ -88,6 +88,7 @@ jest.mock('../utils/workspace-config', () => ({
 }));
 
 const fsPromises = require('node:fs').promises;
+const realWriteFile = fsPromises.writeFile;
 jest.spyOn(fsPromises, 'writeFile').mockImplementation(async () => {});
 jest.spyOn(fsPromises, 'readFile').mockImplementation(async () => 'mock-content');
 
@@ -243,9 +244,12 @@ describe('IPC collection handlers', () => {
       userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-user-data-'));
       app.getPath.mockReturnValue(userDataPath);
       importCollectionHandler = ipcMain._getHandler('renderer:import-collection');
+      // an import writes its files with fs.promises
+      fsPromises.writeFile.mockImplementation(realWriteFile);
     });
 
     afterEach(() => {
+      fsPromises.writeFile.mockImplementation(async () => {});
       app.getPath.mockReturnValue(os.tmpdir());
       fs.rmSync(collectionLocation, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
       fs.rmSync(userDataPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
@@ -297,6 +301,33 @@ describe('IPC collection handlers', () => {
         { sourceUrl: '../users.yaml', groupBy: 'tags', lastSyncDate: expect.any(String), specHash: specHashOf(usersSpec) }
       ]);
       expect(readSyncConfig('Postman Collection')).toBeUndefined();
+    });
+
+    it('writes the items of a collection sent as a JSON string', async () => {
+      const { items, ...orders } = { uid: 'orders', name: 'Orders API', environments: [], items: [{ uid: 'f1', name: 'Invoices', type: 'folder', items: [] }] };
+
+      await importCollectionHandler({}, { ...orders, itemsJson: JSON.stringify(items) }, collectionLocation, { format: 'bru' });
+
+      expect(fs.existsSync(path.join(collectionLocation, 'Orders API', 'Invoices'))).toBe(true);
+    });
+
+    it('writes the items of a collection sent as UTF-8 JSON bytes', async () => {
+      const items = [{ uid: 'f1', name: 'Factures — 2024', type: 'folder', items: [] }];
+      const bytes = new TextEncoder().encode(JSON.stringify(items));
+
+      await importCollectionHandler({}, { uid: 'orders', name: 'Orders API', environments: [], itemsJson: bytes }, collectionLocation, { format: 'bru' });
+
+      expect(fs.existsSync(path.join(collectionLocation, 'Orders API', 'Factures — 2024'))).toBe(true);
+    });
+
+    it('reports a collection whose items cannot be read and imports the rest', async () => {
+      const result = await importCollectionHandler({}, [
+        { uid: 'broken', name: 'Broken API', environments: [], itemsJson: '{' },
+        { uid: 'users', name: 'Users API', environments: [], items: [] }
+      ], collectionLocation, { format: 'bru' });
+
+      expect(mainWindow.webContents.send).toHaveBeenCalledWith('main:collection-import-failed', 'broken', expect.anything());
+      expect(result.success.items).toEqual([{ path: path.join(collectionLocation, 'Users API'), name: 'Users API' }]);
     });
 
     it('saves a spec passed as an object as JSON', async () => {

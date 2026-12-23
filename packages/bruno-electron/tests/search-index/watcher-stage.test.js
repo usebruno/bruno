@@ -8,9 +8,11 @@ jest.mock('../../src/utils/mount', () => ({
 }));
 
 const mockIngest = jest.fn();
+const mockIngestBatch = jest.fn();
 const mockRemove = jest.fn();
 jest.mock('../../src/services/search-index/ingest', () => ({
   ingestParsedFile: (...args) => mockIngest(...args),
+  ingestBatch: (...args) => mockIngestBatch(...args),
   removeFromSearchIndex: (...args) => mockRemove(...args)
 }));
 
@@ -19,7 +21,12 @@ jest.mock('../../src/services/search-index', () => ({
   getSearchIndex: () => mockSearchIndex
 }));
 
-const { stageParsedToSearchIndex, removeFromSearchIndexPath } = require('../../src/services/search-index/watcher-stage');
+const {
+  stageParsedToSearchIndex,
+  removeFromSearchIndexPath,
+  startSearchIndexBatch,
+  endSearchIndexBatch
+} = require('../../src/services/search-index/watcher-stage');
 
 describe('watcher-stage search index', () => {
   let collectionPath;
@@ -34,6 +41,8 @@ describe('watcher-stage search index', () => {
   });
 
   afterEach(() => {
+    endSearchIndexBatch(collectionPath);
+    jest.useRealTimers();
     fs.rmSync(collectionPath, { recursive: true, force: true });
     fs.statSync.mockRestore?.();
   });
@@ -71,6 +80,65 @@ describe('watcher-stage search index', () => {
       searchIndex: mockSearchIndex,
       collectionPath,
       relativePath: 'req.bru'
+    });
+  });
+
+  describe('while a collection loads', () => {
+    it('holds its writes and ingests them in one batch when loading ends', () => {
+      startSearchIndexBatch(collectionPath);
+      const version = stageParsedToSearchIndex(collectionPath, requestPath, { name: 'Test' });
+      stageParsedToSearchIndex(collectionPath, path.join(collectionPath, 'other.bru'), { name: 'Other' });
+
+      expect(version).toEqual({ mtime: 100n, hash: 'hash-1' });
+      expect(mockIngest).not.toHaveBeenCalled();
+      expect(mockIngestBatch).not.toHaveBeenCalled();
+
+      endSearchIndexBatch(collectionPath);
+
+      expect(mockIngestBatch).toHaveBeenCalledTimes(1);
+      expect(mockIngestBatch.mock.calls[0][0].parsed.map(({ collectionPath: c, result }) => [c, result.relativePath]))
+        .toEqual([[collectionPath, 'req.bru'], [collectionPath, 'other.bru']]);
+    });
+
+    it('ingests a batch of 500 writes without waiting', () => {
+      startSearchIndexBatch(collectionPath);
+      for (let i = 0; i < 500; i++) {
+        stageParsedToSearchIndex(collectionPath, path.join(collectionPath, `r${i}.bru`), { name: `r${i}` });
+      }
+
+      expect(mockIngestBatch).toHaveBeenCalledTimes(1);
+      expect(mockIngestBatch.mock.calls[0][0].parsed).toHaveLength(500);
+    });
+
+    it('ingests held writes after a short wait', () => {
+      jest.useFakeTimers();
+      startSearchIndexBatch(collectionPath);
+      stageParsedToSearchIndex(collectionPath, requestPath, { name: 'Test' });
+
+      jest.advanceTimersByTime(250);
+
+      expect(mockIngestBatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('ingests held writes before a removal', () => {
+      const calls = [];
+      mockIngestBatch.mockImplementation(() => calls.push('ingest'));
+      mockRemove.mockImplementation(() => calls.push('remove'));
+      startSearchIndexBatch(collectionPath);
+
+      stageParsedToSearchIndex(collectionPath, requestPath, { name: 'Test' });
+      removeFromSearchIndexPath(collectionPath, requestPath);
+
+      expect(calls).toEqual(['ingest', 'remove']);
+    });
+
+    it('writes other collections at once', () => {
+      const otherCollection = path.join(os.tmpdir(), 'another-collection');
+      startSearchIndexBatch(otherCollection);
+      stageParsedToSearchIndex(collectionPath, requestPath, { name: 'Test' });
+
+      expect(mockIngest).toHaveBeenCalledTimes(1);
+      endSearchIndexBatch(otherCollection);
     });
   });
 });
