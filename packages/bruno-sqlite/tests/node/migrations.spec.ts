@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Migration } from '../../src/shared/types';
@@ -80,5 +80,39 @@ describe('DB migrations', () => {
     expect(appliedSequences(second)).toEqual([1]);
 
     second.close();
+  });
+
+  describe('secure delete', () => {
+    const SECRET = 'Bearer migration-secret-token';
+    const withSecret: Migration = {
+      sequence: 1,
+      name: 'create-secrets',
+      up: 'CREATE TABLE secrets (value TEXT)',
+      down: 'DROP TABLE secrets'
+    };
+    const dropSecret: Migration = { sequence: 2, name: 'drop-secrets', up: 'DROP TABLE secrets', down: 'CREATE TABLE secrets (value TEXT)' };
+
+    const seedSecrets = (migrations: Migration[]) => {
+      const db = new DB(dbPath, migrations);
+      const insert = db._db.prepare('INSERT INTO secrets (value) VALUES (?)');
+      for (let i = 0; i < 100; i++) insert.run(`${SECRET}-${i}`);
+      db.close();
+    };
+
+    it('overwrites what a migration drops', () => {
+      seedSecrets([withSecret]);
+
+      new DB(dbPath, [withSecret, dropSecret]).close();
+
+      expect(readFileSync(dbPath).toString('latin1')).not.toContain(SECRET);
+    });
+
+    it('overwrites what a rollback drops', () => {
+      seedSecrets([withSecret]);
+
+      new DB(dbPath, []).close();
+
+      expect(readFileSync(dbPath).toString('latin1')).not.toContain(SECRET);
+    });
   });
 });

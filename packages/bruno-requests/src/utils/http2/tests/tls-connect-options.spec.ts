@@ -3,8 +3,8 @@ import { pickTlsFields, buildTlsConnectOptions, ALPN_BY_MODE, stripIpv6Brackets,
 describe('ALPN_BY_MODE', () => {
   it('offers both for auto, h2 for http2, http/1.1 for http1', () => {
     expect(ALPN_BY_MODE['auto']).toEqual(['h2', 'http/1.1']);
-    expect(ALPN_BY_MODE['http2']).toEqual(['h2']);
-    expect(ALPN_BY_MODE['http1']).toEqual(['http/1.1']);
+    expect(ALPN_BY_MODE['2']).toEqual(['h2']);
+    expect(ALPN_BY_MODE['1.1']).toEqual(['http/1.1']);
   });
 });
 
@@ -35,7 +35,7 @@ describe('stripIpv6Brackets', () => {
 
 describe('buildTlsConnectOptions', () => {
   it('sets host/servername/port and defaults rejectUnauthorized to true', () => {
-    const opts = buildTlsConnectOptions({ hostname: 'api.test', port: 8443, mode: 'http2' });
+    const opts = buildTlsConnectOptions({ hostname: 'api.test', port: 8443, mode: '2' });
     expect(opts.host).toBe('api.test');
     expect(opts.servername).toBe('api.test');
     expect(opts.port).toBe(8443);
@@ -43,25 +43,25 @@ describe('buildTlsConnectOptions', () => {
   });
 
   it('uses the bare address for an IPv6 host and omits servername (SNI cannot be an IP)', () => {
-    const opts = buildTlsConnectOptions({ hostname: '[::1]', port: 8443, mode: 'http2' });
+    const opts = buildTlsConnectOptions({ hostname: '[::1]', port: 8443, mode: '2' });
     expect(opts.host).toBe('::1');
     expect(opts).not.toHaveProperty('servername');
   });
 
   it('omits servername for an IPv4 host', () => {
-    const opts = buildTlsConnectOptions({ hostname: '127.0.0.1', port: 8443, mode: 'http2' });
+    const opts = buildTlsConnectOptions({ hostname: '127.0.0.1', port: 8443, mode: '2' });
     expect(opts.host).toBe('127.0.0.1');
     expect(opts).not.toHaveProperty('servername');
   });
 
   it('offers ALPN per mode', () => {
-    expect(buildTlsConnectOptions({ hostname: 'x.test', mode: 'http2' }).ALPNProtocols).toEqual(['h2']);
+    expect(buildTlsConnectOptions({ hostname: 'x.test', mode: '2' }).ALPNProtocols).toEqual(['h2']);
     expect(buildTlsConnectOptions({ hostname: 'x.test', mode: 'auto' }).ALPNProtocols).toEqual(['h2', 'http/1.1']);
-    expect(buildTlsConnectOptions({ hostname: 'x.test', mode: 'http1' }).ALPNProtocols).toEqual(['http/1.1']);
+    expect(buildTlsConnectOptions({ hostname: 'x.test', mode: '1.1' }).ALPNProtocols).toEqual(['http/1.1']);
   });
 
   it('honours an explicit rejectUnauthorized: false', () => {
-    expect(buildTlsConnectOptions({ hostname: 'x.test', mode: 'http2', tlsOptions: { rejectUnauthorized: false } }).rejectUnauthorized).toBe(false);
+    expect(buildTlsConnectOptions({ hostname: 'x.test', mode: '2', tlsOptions: { rejectUnauthorized: false } }).rejectUnauthorized).toBe(false);
   });
 
   it('throws on an unknown mode', () => {
@@ -70,7 +70,7 @@ describe('buildTlsConnectOptions', () => {
 
   it('wraps the lookup so { all: true } callers get an array', () => {
     const raw = ((_h: string, _o: any, cb: any) => cb(null, '::1', 6)) as any;
-    const opts = buildTlsConnectOptions({ hostname: 'x.test', mode: 'http2', lookup: raw });
+    const opts = buildTlsConnectOptions({ hostname: 'x.test', mode: '2', lookup: raw });
     (opts.lookup as any)('x.test', { all: true }, (_e: any, addr: any) => expect(addr).toEqual([{ address: '::1', family: 6 }]));
   });
 });

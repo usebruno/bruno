@@ -342,3 +342,45 @@ export const getBinaryPreviewType = (mime) => {
   }
   return null;
 };
+
+// Raw format options (for byte format types)
+export const RAW_FORMAT_OPTIONS = [
+  { id: 'raw', label: 'Raw', type: 'item', codeMirrorMode: 'text/plain' },
+  { id: 'hex', label: 'Hex', type: 'item', codeMirrorMode: 'text/plain' },
+  { id: 'base64', label: 'Base64', type: 'item', codeMirrorMode: 'text/plain' }
+];
+
+// Preview format options
+export const PREVIEW_FORMAT_OPTIONS = [
+  // Structured formats
+  { id: 'json', label: 'JSON', type: 'item', codeMirrorMode: 'application/ld+json' },
+  { id: 'html', label: 'HTML', type: 'item', codeMirrorMode: 'xml' },
+  { id: 'xml', label: 'XML', type: 'item', codeMirrorMode: 'xml' },
+  { id: 'javascript', label: 'JavaScript', type: 'item', codeMirrorMode: 'javascript' },
+  // Divider
+  { type: 'divider', id: 'divider-structured-raw' },
+  // Raw formats
+  ...RAW_FORMAT_OPTIONS
+];
+
+export const getPreviewMode = (selectedFormat, detectedContentType) => {
+  // Derive preview mode based on selected format
+  if (selectedFormat === 'html') return 'preview-web';
+  if (selectedFormat === 'json') return 'preview-json';
+  if (selectedFormat === 'xml') return 'preview-xml';
+  if (selectedFormat === 'raw') return 'preview-text';
+  if (selectedFormat === 'javascript') return 'preview-web';
+
+  // For base64/hex, check content type to determine binary preview type
+  if (selectedFormat === 'base64' || selectedFormat === 'hex') {
+    if (detectedContentType) {
+      if (detectedContentType.includes('image')) return 'preview-image';
+      if (detectedContentType.includes('pdf')) return 'preview-pdf';
+      if (detectedContentType.includes('audio')) return 'preview-audio';
+      if (detectedContentType.includes('video')) return 'preview-video';
+    }
+    // for all other content types, return preview-text
+    return 'preview-text';
+  }
+  return 'preview-text';
+};
