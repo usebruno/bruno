@@ -28,13 +28,13 @@ export const closeAllCollections = async (page: Page) => {
   await test.step('Close all collections', async () => {
     const { modal, sidebar } = buildLocators(page);
 
-    // The sidebar shows either the list or the empty message; wait for it before checking which
-    await sidebar.collectionsScroller().or(sidebar.noCollectionsMessage()).waitFor({ state: 'visible' });
-    // "Close all" opens no dialog when there is nothing to close
-    if (await sidebar.noCollectionsMessage().isVisible()) return;
-
+    // Opening the menu also expands the Collections section if it is collapsed
     await openCollectionsMenu(page);
     await sidebar.closeAllCollectionsButton().click();
+
+    // With no collections there is no list, and "Close all" opens no dialog
+    await sidebar.collectionsContainer().waitFor({ state: 'visible' });
+    if (!(await sidebar.collectionsScroller().isVisible())) return;
 
     // With unsaved changes the dialog has a discard button instead of the usual submit button
     const confirmButton = modal.submitButton().or(modal.button('Discard All and Remove'));
@@ -43,7 +43,7 @@ export const closeAllCollections = async (page: Page) => {
 
     // The dialog can close before the last collection is removed, so wait for both
     await confirmButton.waitFor({ state: 'hidden' });
-    await sidebar.noCollectionsMessage().waitFor({ state: 'visible' });
+    await sidebar.collectionsScroller().waitFor({ state: 'hidden' });
   });
 };
 
