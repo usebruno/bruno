@@ -61,7 +61,7 @@ const HELP_LINKS = [
   { id: 'github',
     icon: IconBrandGithub,
     label: 'Suggest a feature or report an issue',
-    url: 'https://github.com/usebruno/bruno/issues/new/choose' }
+    url: 'https://link.usebruno.com/issues' }
 ];
 
 const StartPage = ({ workspace }) => {

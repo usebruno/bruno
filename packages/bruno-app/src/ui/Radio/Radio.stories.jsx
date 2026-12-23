@@ -40,4 +40,23 @@ export const Default = {
   }
 };
 
-export const Disabled = { ...Default, args: { disabled: true } };
+export const States = {
+  render: () => {
+    const id = useId();
+    return (
+      <div className="flex flex-col gap-2">
+        {[
+          { label: 'Unchecked', checked: false },
+          { label: 'Checked', checked: true },
+          { label: 'Disabled unchecked', checked: false, disabled: true },
+          { label: 'Disabled checked', checked: true, disabled: true }
+        ].map(({ label, ...state }) => (
+          <div key={label} className="flex items-center gap-2">
+            <Radio {...state} id={`${id}-${label}`} name={`${id}-${label}`} />
+            <label htmlFor={`${id}-${label}`}>{label}</label>
+          </div>
+        ))}
+      </div>
+    );
+  }
+};

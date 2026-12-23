@@ -16,4 +16,13 @@ export default {
 
 export const Default = { args: { color: '#3b82f6' } };
 
-export const Large = { args: { color: '#3b82f6', size: 24 } };
+export const Sizes = {
+  render: (args) => (
+    <div className="flex items-center gap-4">
+      {[8, 10, 16, 24].map((size) => (
+        <ColorBadge key={size} {...args} size={size} />
+      ))}
+    </div>
+  ),
+  args: { color: '#3b82f6' }
+};

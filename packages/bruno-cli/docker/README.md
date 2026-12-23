@@ -163,9 +163,13 @@ jobs:
 
 ### GitLab CI
 
+Clear the image entrypoint so GitLab Runner can start its job shell and run the script.
+
 ```yaml
 api-tests:
-  image: usebruno/cli:latest
+  image:
+    name: usebruno/cli:latest
+    entrypoint: [""]
   script:
     - bru run --output results.xml --format junit
   artifacts:

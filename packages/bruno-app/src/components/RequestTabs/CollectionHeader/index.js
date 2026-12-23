@@ -20,9 +20,7 @@ import {
   IconTransform,
   IconVariable,
   IconHome,
-  IconTerminal2,
-  IconTrash
-} from '@tabler/icons';
+  IconTerminal2 } from '@tabler/icons';
 import IconSparkles from 'components/Icons/IconSparkles';
 import OpenAPISyncIcon from 'components/Icons/OpenAPISync';
 import { renameWorkspaceAction, exportWorkspaceAction, confirmWorkspaceCreation, cancelWorkspaceCreation } from 'providers/ReduxStore/slices/workspaces/actions';
@@ -42,8 +40,6 @@ import { uuid } from 'utils/common';
 import toast from 'react-hot-toast';
 import Popover from 'ui/Popover';
 import MenuDropdown from 'ui/MenuDropdown';
-import RemoveWorkspace from 'components/ManageWorkspace/DeleteWorkspace';
-import DeleteWorkspaceFolder from './DeleteWorkspaceFolder';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import EnvironmentSelector from 'components/Environments/EnvironmentSelector';
 import Tooltip from 'ui/Tooltip';
@@ -115,8 +111,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   const [isRenamingWorkspace, setIsRenamingWorkspace] = useState(false);
   const [workspaceNameInput, setWorkspaceNameInput] = useState('');
   const [workspaceNameError, setWorkspaceNameError] = useState('');
-  const [removeWorkspaceModalOpen, setRemoveWorkspaceModalOpen] = useState(false);
-  const [workspaceToDelete, setWorkspaceToDelete] = useState(null);
   const [createWorkspaceModalOpen, setCreateWorkspaceModalOpen] = useState(false);
   const [showCreateMockServerModal, setShowCreateMockServerModal] = useState(false);
 
@@ -340,14 +334,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     setWorkspaceNameError('');
   };
 
-  const handleRemoveWorkspaceClick = () => {
-    if (currentWorkspace?.type === 'default') {
-      toast.error('Cannot remove the default workspace');
-      return;
-    }
-    setRemoveWorkspaceModalOpen(true);
-  };
-
   const handleShowInFolder = () => {
     const pathname = currentWorkspace?.pathname;
     if (pathname) {
@@ -508,9 +494,7 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
       leftSection: IconTerminal2,
       onClick: () => openDevtoolsAndSwitchToTerminal(dispatch, currentWorkspace.pathname)
     },
-    { id: 'export', label: 'Export', leftSection: IconUpload, onClick: handleExportWorkspace },
-    { id: 'remove', label: 'Remove', leftSection: IconX, onClick: handleRemoveWorkspaceClick },
-    { id: 'delete', label: 'Delete', leftSection: IconTrash, className: 'delete-item', onClick: () => setWorkspaceToDelete(currentWorkspace) }
+    { id: 'export', label: 'Export', leftSection: IconUpload, onClick: handleExportWorkspace }
   ];
 
   const handleDisplayIconClick = (e) => {
@@ -521,17 +505,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
 
   return (
     <StyledWrapper data-testid="collection-header">
-      {removeWorkspaceModalOpen && currentWorkspace?.uid && (
-        <RemoveWorkspace
-          workspace={currentWorkspace}
-          onClose={() => setRemoveWorkspaceModalOpen(false)}
-        />
-      )}
-
-      {workspaceToDelete && (
-        <DeleteWorkspaceFolder workspace={workspaceToDelete} onClose={() => setWorkspaceToDelete(null)} />
-      )}
-
       {createWorkspaceModalOpen && (
         <CreateWorkspace onClose={handleAdvancedCreateClose} />
       )}

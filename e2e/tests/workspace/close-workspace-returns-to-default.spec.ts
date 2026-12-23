@@ -2,6 +2,7 @@ import path from 'path';
 import fs from 'fs';
 import { test, expect, closeElectronApp } from '../../playwright';
 import { createCollection, buildCommonLocators } from '../../pages';
+import { goToManageWorkspace, openWorkspaceActionsMenu } from '../../pages/workspace/manage-workspace';
 import { waitForReadyPage } from '../../utils';
 
 const WORKSPACE_YML_WORKSPACEB = [
@@ -31,7 +32,6 @@ test.describe('Close workspace returns to default workspace', () => {
       const page = await waitForReadyPage(app);
       const locators = buildCommonLocators(page);
       const switcherName = page.getByTestId('workspace-switcher-name');
-      const workspaceActionsTrigger = page.getByTestId('workspace-actions-trigger');
 
       await test.step('Default workspace is "My Workspace" with a collection ColA', async () => {
         await expect(page.getByTestId('workspace-name')).toHaveText('My Workspace', { timeout: 10000 });
@@ -58,12 +58,12 @@ test.describe('Close workspace returns to default workspace', () => {
         await expect(switcherName).toHaveText('WorkspaceB', { timeout: 10000 });
       });
 
-      await test.step('Close WorkspaceB via the workspace-actions ellipsis', async () => {
-        await expect(workspaceActionsTrigger).toBeVisible({ timeout: 10000 });
-        await workspaceActionsTrigger.click();
-        await locators.dropdown.item('Remove').click();
-        await expect(locators.modal.byTitle('Remove Workspace')).toBeVisible({ timeout: 5000 });
-        await locators.modal.button('Remove').click();
+      await test.step('Remove WorkspaceB from Manage Workspace', async () => {
+        await goToManageWorkspace(page);
+        await openWorkspaceActionsMenu(page, 'WorkspaceB');
+        await locators.manageWorkspace.actionsMenuItem('remove').click();
+        await expect(locators.manageWorkspace.removeModal.modal()).toBeVisible();
+        await locators.manageWorkspace.removeModal.submitButton().click();
       });
 
       await test.step('App returns to My Workspace, header reads "My Workspace", and ColA reloads', async () => {
