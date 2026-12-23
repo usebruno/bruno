@@ -117,6 +117,9 @@ export const exportCollectionToPostman = async (
     await locators.modal.button('Export').click();
     const filePath = path.join(outputDir, `${collectionName}.json`);
     await expect.poll(() => fs.existsSync(filePath), { timeout: 5000 }).toBe(true);
+    // The modal closes itself just after the file is written. Clicking its close button in that window
+    // leaves a delayed close pending, which then closes the next Share modal that opens.
+    await locators.modal.title('Export to Postman').waitFor({ state: 'hidden' });
     return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
   });
 };
