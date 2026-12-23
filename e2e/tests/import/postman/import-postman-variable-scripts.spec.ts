@@ -22,7 +22,6 @@ test.describe('Import Postman Collection with global and collection variable scr
     await importCollection(page, postmanFile, importDir, { expectedCollectionName: collectionName });
 
     await test.step('Open the imported request', async () => {
-      await expect(sidebar.request('Global Variables')).toBeVisible();
       await sidebar.request('Global Variables').click();
       await expect(request.pane()).toBeVisible();
     });
@@ -49,7 +48,6 @@ test.describe('Import Postman Collection with global and collection variable scr
     await importCollection(page, postmanFile, importDir, { expectedCollectionName: collectionName });
 
     await test.step('Open the imported request', async () => {
-      await expect(sidebar.request('Collection Variables')).toBeVisible();
       await sidebar.request('Collection Variables').click();
       await expect(request.pane()).toBeVisible();
     });
