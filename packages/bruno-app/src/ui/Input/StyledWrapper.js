@@ -14,10 +14,10 @@ const StyledWrapper = styled.div`
   height: ${(props) => getSize(props).height};
   padding: ${(props) => getSize(props).padding};
   border: 1px solid ${(props) => props.theme.input.border};
-  border-radius: ${(props) => props.theme.border.radius[getSize(props).borderRadius]};
+  border-radius: ${(props) => props.theme.border.radius.sm};
   background-color: ${(props) => props.theme.input.bg};
   color: ${(props) => props.theme.text};
-  font-size: ${(props) => props.theme.font.size[getSize(props).fontSize]};
+  font-size: ${(props) => props.theme.font.size.sm};
   line-height: normal;
   transition: border-color 0.15s ease;
 

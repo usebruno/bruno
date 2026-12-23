@@ -23,8 +23,8 @@ export default {
     },
     size: {
       control: 'inline-radio',
-      options: ['xs', 'sm', 'md', 'lg'],
-      description: 'Height of the input: 24px, 28px, 34px (default) or 40px'
+      options: ['xs', 'sm', 'md'],
+      description: 'Height of the input: 24px, 30px or 34px (default)'
     },
     fullWidth: { control: 'boolean', description: 'Stretch the input to fill its container' },
     disabled: { control: 'boolean', description: 'Disables the input and hides the show/hide button' },

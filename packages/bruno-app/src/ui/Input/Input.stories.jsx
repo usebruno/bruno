@@ -30,8 +30,8 @@ export default {
     },
     size: {
       control: 'inline-radio',
-      options: ['xs', 'sm', 'md', 'lg'],
-      description: 'Height of the input: 24px, 28px, 34px (default) or 40px'
+      options: ['xs', 'sm', 'md'],
+      description: 'Height of the input: 24px, 30px or 34px (default)'
     },
     type: { control: 'select', options: ['text', 'number', 'email', 'url'], description: 'Native input type' },
     fullWidth: { control: 'boolean', description: 'Stretch the input to fill its container' },
@@ -67,7 +67,6 @@ export const Sizes = {
       <Input size="xs" placeholder="Extra small" />
       <Input size="sm" placeholder="Small" />
       <Input size="md" placeholder="Medium" />
-      <Input size="lg" placeholder="Large" />
     </div>
   )
 };
