@@ -118,7 +118,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
               className="ml-3 shrink-0 max-w-48"
               data-testid="sse-event-badge"
             >
-              <span className="truncate">{message.event}</span>
+              <span className="truncate" title={message.event}>{message.event}</span>
             </StatusBadge>
           )}
           <span data-testid="ws-message-content" className="ml-3 text-ellipsis max-w-full overflow-hidden text-nowrap message-content">{getMessageText(message.message)}</span>

@@ -19,6 +19,7 @@ test.describe('SSE event badge', () => {
     await expect(websocket.streamMessage.eventBadge('first')).toHaveText('result');
     await expect(websocket.streamMessage.content('first')).toHaveText('first');
     await expect(websocket.streamMessage.eventBadge('second')).toHaveText('error');
+    await expect(websocket.streamMessage.content('third')).toHaveText('third');
     await expect(websocket.streamMessage.eventBadge('third')).toHaveCount(0);
   });
 });
