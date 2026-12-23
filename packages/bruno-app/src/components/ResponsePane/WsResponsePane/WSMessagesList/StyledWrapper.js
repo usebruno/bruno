@@ -62,14 +62,6 @@ const StyledWrapper = styled.div`
   .CodeMirror-foldgutter, .CodeMirror-linenumbers, .CodeMirror-lint-markers {
     background: ${({ theme }) => theme.bg};
   }
-
-  div[role='tablist'] {
-    color: ${(props) => props.theme.colors.text.muted};
-
-    .active {
-      color: ${(props) => props.theme.colors.text.yellow};
-    }
-  }
 `;
 
 export default StyledWrapper;

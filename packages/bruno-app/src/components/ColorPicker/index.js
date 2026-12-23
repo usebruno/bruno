@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { IconBan, IconBrush } from '@tabler/icons';
 import Dropdown from 'components/Dropdown';
-import ColorBadge from 'components/ColorBadge';
+import ColorBadge from 'ui/ColorBadge';
 import StyledWrapper from './StyledWrapper';
 import { parseToRgb, toColorString } from 'polished';
 import ColorRangePicker from 'components/ColorRange/index';

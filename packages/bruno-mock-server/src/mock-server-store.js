@@ -23,6 +23,19 @@ const getMocksDirPath = (workspacePath) => {
 
 const getMockServerUid = (pathname) => generateUidBasedOnHash(pathname);
 
+const getWorkspacePathFromMockFile = (pathname) => path.dirname(path.dirname(pathname));
+
+const toAbsoluteCollectionPath = (workspacePath, collectionPath) => path.resolve(workspacePath, collectionPath.replace(/\\/g, '/'));
+
+const toStoredCollectionPath = (workspacePath, collectionPath) => {
+  const relativePath = path.relative(workspacePath, collectionPath);
+  if (path.isAbsolute(relativePath) || relativePath.split(path.sep).filter((segment) => segment === '..').length > 2) {
+    return collectionPath.replace(/\\/g, '/');
+  }
+
+  return relativePath.replace(/\\/g, '/') || '.';
+};
+
 const getRouteUidMap = (pathname) => {
   if (!routeUidsByFile.has(pathname)) {
     routeUidsByFile.set(pathname, new Map());
@@ -181,14 +194,17 @@ const writeMockServerFile = (entry) => {
 const toInstance = (entry, workspaceUid = null) => {
   const { pathname, data } = entry;
   const source = data.source;
+  const collectionPathname = source?.type === 'collection'
+    ? toAbsoluteCollectionPath(getWorkspacePathFromMockFile(pathname), source.path)
+    : null;
 
   return {
     uid: getMockServerUid(pathname),
     name: data.name || DEFAULT_MOCK_SERVER_NAME,
     port: Number(data.port) || DEFAULT_MOCK_SERVER_PORT,
     sourceType: source?.type === 'collection' || source?.type === 'spec' ? source.type : 'manual',
-    collectionUid: source?.type === 'collection' ? generateUidBasedOnHash(source.path) : null,
-    collectionPathname: source?.type === 'collection' ? source.path : null,
+    collectionUid: collectionPathname ? generateUidBasedOnHash(collectionPathname) : null,
+    collectionPathname,
     specPath: source?.type === 'spec' ? source.path : null,
     globalDelay: Number(data.delay) || 0,
     workspaceUid,
@@ -249,7 +265,7 @@ const getMockServerFromFile = (pathname, workspaceUid) => {
 
 // The source block needs a path; a renderer instance links collections by uid, so
 // when the pathname is missing keep the file's existing source if it still matches.
-const resolveSource = (instance, existingSource) => {
+const resolveSource = (workspacePath, instance, existingSource) => {
   if (instance.sourceType === 'spec') {
     if (!instance.specPath) {
       throw new Error('API spec path is required.');
@@ -260,13 +276,13 @@ const resolveSource = (instance, existingSource) => {
 
   if (instance.sourceType === 'collection') {
     if (instance.collectionPathname) {
-      return { type: 'collection', path: instance.collectionPathname };
+      return { type: 'collection', path: toStoredCollectionPath(workspacePath, instance.collectionPathname) };
     }
 
     if (
       existingSource?.type === 'collection'
       && instance.collectionUid
-      && generateUidBasedOnHash(existingSource.path) === instance.collectionUid
+      && generateUidBasedOnHash(toAbsoluteCollectionPath(workspacePath, existingSource.path)) === instance.collectionUid
     ) {
       return existingSource;
     }
@@ -330,7 +346,7 @@ const saveMockServer = (workspacePath, instance) => {
       name: instance.name.trim(),
       port: Number(instance.port) || DEFAULT_MOCK_SERVER_PORT,
       delay: Number(instance.globalDelay) || 0,
-      source: resolveSource(instance, entry.data.source)
+      source: resolveSource(workspacePath, instance, entry.data.source)
     };
   } else {
     entry = {
@@ -339,7 +355,7 @@ const saveMockServer = (workspacePath, instance) => {
         name: instance.name.trim(),
         port: Number(instance.port) || DEFAULT_MOCK_SERVER_PORT,
         delay: Number(instance.globalDelay) || 0,
-        source: resolveSource(instance, null),
+        source: resolveSource(workspacePath, instance, null),
         routes: []
       }
     };

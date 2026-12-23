@@ -61,7 +61,7 @@ describe('useBranchListing', () => {
       replies[API_URL].resolve({ branches: ['dev', 'main'], defaultBranch: 'main' });
     });
 
-    expect(result.current).toEqual({ branches: ['dev', 'main'], defaultBranch: 'main', loading: false, failed: false });
+    expect(result.current).toEqual({ branches: ['dev', 'main'], defaultBranch: 'main', loading: false, failed: false, sshAccessMissing: false });
   });
 
   it('shows loading without the old branches while a new URL is still being typed', async () => {
@@ -124,7 +124,7 @@ describe('useBranchListing', () => {
       calls[0].reply.reject(new Error('timed out'));
     });
 
-    expect(result.current).toEqual({ branches: ['main'], defaultBranch: 'main', loading: false, failed: false });
+    expect(result.current).toEqual({ branches: ['main'], defaultBranch: 'main', loading: false, failed: false, sshAccessMissing: false });
   });
 
   it('drops a slower reply for a URL that is no longer current', async () => {
@@ -156,6 +156,22 @@ describe('useBranchListing', () => {
     consoleError.mockRestore();
   });
 
+  it.each([
+    ['an SSH link with no SSH set up', 'git@github.com: Permission denied (publickey).', true],
+    ['any other failure', 'no access', false]
+  ])('marks whether SSH access is missing for %s', async (_label, message, sshAccessMissing) => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderListing(API_URL);
+    await settle();
+
+    await act(async () => {
+      replies[API_URL].reject(new Error(message));
+    });
+
+    expect(result.current).toEqual({ ...EMPTY_BRANCH_LISTING, failed: true, sshAccessMissing });
+    consoleError.mockRestore();
+  });
+
   it('does not list or show loading for a URL it may not list', async () => {
     const { result, rerender } = renderListing('', (url) => url === API_URL);
     rerender({ url: WEB_URL });
@@ -179,6 +195,6 @@ describe('useBranchListing', () => {
       replies[API_URL].resolve({ branches: ['main'], defaultBranch: 'main' });
     });
 
-    expect(result.current).toEqual({ branches: ['main'], defaultBranch: 'main', loading: false, failed: false });
+    expect(result.current).toEqual({ branches: ['main'], defaultBranch: 'main', loading: false, failed: false, sshAccessMissing: false });
   });
 });
