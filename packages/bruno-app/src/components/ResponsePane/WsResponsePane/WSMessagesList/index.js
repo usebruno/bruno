@@ -9,6 +9,7 @@ import { Virtuoso } from 'react-virtuoso';
 import { formatHexView, formatResponse } from 'utils/common';
 import { detectContentTypeFromBase64, PREVIEW_FORMAT_OPTIONS, getPreviewMode } from 'utils/response';
 import { isJSON } from 'utils/codemirror/lang-detect';
+import { getClientCertificateGuidance, getTlsClientCertificateIssue } from 'utils/network/client-certificate-error';
 import QueryResultPreview from 'components/ResponsePane/QueryResult/QueryResultPreview';
 import QueryResultTypeSelector from 'components/ResponsePane/QueryResult/QueryResultTypeSelector';
 import ResponseCopy from 'components/ResponsePane/ResponseCopy';
@@ -83,6 +84,12 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
   }, [message.timestamp]);
 
   const canOpenMessage = !isInfo && !isError;
+  const tlsCertificateIssue = isError ? getTlsClientCertificateIssue(message.message) : null;
+  const guidance = tlsCertificateIssue
+    ? getClientCertificateGuidance({ issue: tlsCertificateIssue, item, collection, preferences })
+    : null;
+  const rawMessageText = getMessageText(message.message);
+  const messageText = guidance ? `${guidance.title}. ${guidance.message}` : rawMessageText;
 
   const handleToggle = () => {
     if (!canOpenMessage) return;
@@ -122,7 +129,13 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
               <span className="truncate" title={message.event}>{message.event}</span>
             </StatusBadge>
           )}
-          <span data-testid="ws-message-content" className="ml-3 text-ellipsis max-w-full overflow-hidden text-nowrap message-content">{getMessageText(message.message)}</span>
+          <span
+            data-testid="ws-message-content"
+            className={classnames('ml-3 max-w-full message-content', guidance ? 'break-words min-w-0' : 'text-ellipsis overflow-hidden text-nowrap')}
+            title={guidance ? rawMessageText : undefined}
+          >
+            {messageText}
+          </span>
         </div>
         <div className="flex shrink-0 gap-2 items-center">
           {isOpen && (

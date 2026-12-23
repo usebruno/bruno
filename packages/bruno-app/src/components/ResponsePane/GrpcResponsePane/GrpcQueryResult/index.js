@@ -47,7 +47,14 @@ const GrpcQueryResult = ({ item, collection }) => {
 
   return (
     <StyledWrapper className="w-full h-full relative flex flex-col mt-2" data-testid="grpc-response-content">
-      {hasError && showErrorMessage && <GrpcError error={errorMessage} onClose={() => setShowErrorMessage(false)} />}
+      {hasError && showErrorMessage && (
+        <GrpcError
+          error={errorMessage}
+          item={item}
+          collection={collection}
+          onClose={() => setShowErrorMessage(false)}
+        />
+      )}
       {hasResponses && (
         <div className={`responses-container ${responsesList.length === 1 ? 'single' : 'multi'}`} data-testid="grpc-responses-container">
           {responsesList.length === 1 ? (
