@@ -60,6 +60,7 @@ import { buildTagsLocators } from './shared-ui/tags';
 import { buildVarInfoPopupLocators } from './variable/tooltip';
 import { buildAiAssistLocators } from './request/script';
 import { buildFilePickerLocators } from './request/body';
+import { buildMultipartFormLocators } from './request/multipart-form';
 import { buildRunnerResultsLocators } from './runner';
 import { buildVarsPanelLocators } from './request/vars';
 
@@ -119,6 +120,7 @@ export const buildCommonLocators = (page: Page) => ({
   codeMirror: buildCodeMirrorLocators(page),
   dataTypeSelector: buildDataTypeSelectorLocators(page),
   filePicker: buildFilePickerLocators(page),
+  multipartForm: buildMultipartFormLocators(page),
   // The variable-info popup shown when hovering a `{{var}}` token in an editor.
   varInfoPopup: buildVarInfoPopupLocators(page),
   auth: buildAuthLocators(page),

@@ -8,7 +8,6 @@ import {
   selectRequestPaneTab,
   buildCommonLocators
 } from '../../../pages';
-import { buildMultipartFormLocators } from '../../../pages/request/multipart-form';
 import type { ElectronApplication, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -85,14 +84,14 @@ test.describe('Multipart Form - Multiple File Upload', () => {
       (global as any).__mockFilePaths = paths;
     }, files);
 
-    const form = buildMultipartFormLocators(page);
-    const rowIndex = (await buildCommonLocators(page).table('multipart-form-table').allRows().count()) - 1;
-    await form.uploadButton(rowIndex).click();
+    const { table, multipartForm } = buildCommonLocators(page);
+    const rowIndex = (await table('multipart-form-table').allRows().count()) - 1;
+    await multipartForm.uploadButton(rowIndex).click();
 
     // The files arrive after a round trip to the main process and land in one update, so once the
     // row shows a chip or the `N files` summary, every file is there. Reading earlier returns no
     // files, or only the overflow ones.
-    await expect(form.selectedFiles(rowIndex)).toBeVisible();
+    await multipartForm.selectedFiles(rowIndex).waitFor({ state: 'visible' });
   };
 
   // Reads all file names currently associated with the row, regardless of
