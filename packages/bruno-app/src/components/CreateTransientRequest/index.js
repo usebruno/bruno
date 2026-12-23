@@ -5,7 +5,7 @@ import Dropdown from 'components/Dropdown';
 import useCreateTransientRequest from 'hooks/useCreateTransientRequest';
 import { PRESET_REQUEST_TYPES as REQUEST_TYPE } from 'utils/common/constants';
 
-const CreateTransientRequest = ({ collectionUid }) => {
+const CreateTransientRequest = ({ collectionUid, iconButtonProps = {} }) => {
   const [dropdownVisible, setDropdownVisible] = useState(false);
   const dropdownTippyRef = useRef();
   const { collection, collectionPresets, createRequest } = useCreateTransientRequest(collectionUid);
@@ -46,7 +46,7 @@ const CreateTransientRequest = ({ collectionUid }) => {
       onClick={handleLeftClick}
       onContextMenu={handleRightClick}
       aria-label="New Transient Request"
-      size="md"
+      {...iconButtonProps}
     >
       <IconPlus size={18} strokeWidth={1.5} />
     </ActionIcon>
