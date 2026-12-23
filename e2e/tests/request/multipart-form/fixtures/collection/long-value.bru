@@ -34,12 +34,12 @@ body:multipart-form {
     }
   ''' @contentType(application/json)
   files: @file(alpha.txt)
-  a: one
-  s: two
-  ds: three
-  as: four
-  das: five
-  s: '''
+  region: Europe
+  mode: draft
+  source: web
+  notify: true
+  locale: en
+  summary: '''
     {
       "batch": "DEMO-9097",
       "payments": [

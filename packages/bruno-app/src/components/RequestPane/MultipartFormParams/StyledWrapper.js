@@ -81,6 +81,7 @@ const Wrapper = styled.div`
       left: anchor(left);
       width: anchor-size(width);
       position-try-fallbacks: flip-block;
+      position-visibility: anchors-visible;
       z-index: 14;
       background: ${(props) => props.theme.bg};
       outline: 1px solid ${(props) => props.theme.colors.text.muted};

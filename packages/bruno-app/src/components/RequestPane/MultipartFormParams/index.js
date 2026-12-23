@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import get from 'lodash/get';
 import toast from 'react-hot-toast';
 import { useDispatch, useSelector } from 'react-redux';
@@ -30,6 +30,19 @@ const MultipartFormParams = ({ item, collection }) => {
   const dispatch = useDispatch();
   const { storedTheme } = useTheme();
   const wrapperRef = useRef(null);
+  // CodeMirror 5 handles horizontal mousewheel events by setting scrollLeft directly,
+  // even with overflow hidden. Keep native table scrolling and the editor's vertical position.
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const skipCollapsedEditor = (event) => {
+      if (event.target.closest('.multipart-value:not(:focus-within)')) {
+        event.stopPropagation();
+      }
+    };
+    wrapper.addEventListener('mousewheel', skipCollapsedEditor, true);
+    return () => wrapper.removeEventListener('mousewheel', skipCollapsedEditor, true);
+  }, []);
+
   const [scroll, setScroll] = usePersistedState({ key: `request-body-multipartForm-scroll-${item.uid}`, default: 0 });
   useTrackScroll({ ref: wrapperRef, selector: '.flex-boundary', onChange: setScroll, initialValue: scroll });
   const tabs = useSelector((state) => state.tabs.tabs);
@@ -190,11 +203,12 @@ const MultipartFormParams = ({ item, collection }) => {
 
         return (
           <div className="flex items-center value-cell">
-            <div className="flex-1 multipart-value">
+            <div className="flex-1 multipart-value" data-testid="multipart-value">
               {value?.includes('\n') && (
-                <span className="value-preview" aria-hidden="true">{value}</span>
+                <span data-testid="multipart-value-preview" className="value-preview" aria-hidden="true">{value}</span>
               )}
               <MultiLineEditor
+                testId="multipart-value-editor"
                 className="value-editor"
                 refreshOnFocus
                 resetHorizontalScrollOnBlur

@@ -1,4 +1,5 @@
 import { test, expect, Page, ElectronApplication } from '../../playwright';
+import { buildCodeMirrorLocators } from '../shared-ui/code-editor';
 import { buildTableLocator } from '../shared-ui/table';
 import { mockBrowseFiles } from './body';
 
@@ -9,7 +10,26 @@ import { mockBrowseFiles } from './body';
 export const buildMultipartFormLocators = (page: Page) => {
   const table = buildTableLocator(page)('multipart-form-table');
 
+  const codeMirror = buildCodeMirrorLocators(page);
+
   return {
+    contentTypeHeader: table.container().getByText('Content-Type', { exact: true }),
+    valueResizeHandle: page.getByTestId('multipart-form-table-resize-handle-value'),
+    textValue: (key: string | number) => {
+      const row = typeof key === 'string' ? table.rowByName(key) : table.row(key);
+      const cell = row.getByTestId('multipart-value');
+      const editor = cell.getByTestId('multipart-value-editor');
+      const mirror = codeMirror.within(editor);
+      return {
+        cell,
+        editor,
+        preview: cell.getByTestId('multipart-value-preview'),
+        scroller: mirror.locator('.CodeMirror-scroll'),
+        horizontalBar: mirror.locator('.CodeMirror-hscrollbar'),
+        verticalBar: mirror.locator('.CodeMirror-vscrollbar'),
+        lastLine: mirror.locator('.CodeMirror-code .CodeMirror-line').last()
+      };
+    },
     uploadButton: (rowIndex: number) => table.row(rowIndex).getByTestId('multipart-file-upload'),
     // .first() keeps toBeVisible strict when several chips are on screen.
     selectedFiles: (rowIndex: number) => {
