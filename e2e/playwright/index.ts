@@ -317,13 +317,7 @@ export const test = baseTest.extend<
           ...(builtAppPath
             ? {
                 executablePath: builtAppPath,
-                args: [
-                  `--user-data-dir=${userDataPath}`,
-                  '--disable-gpu',
-                  // An unpacked AppImage's chrome-sandbox can't be made root-owned without sudo, so Electron would
-                  // refuse to start; CI only fixes the sandbox of the Electron in node_modules
-                  ...(process.platform === 'linux' ? ['--no-sandbox'] : [])
-                ]
+                args: [`--user-data-dir=${userDataPath}`, '--disable-gpu']
               }
             : { args: [electronAppPath, '--disable-gpu'] }),
           env: {
