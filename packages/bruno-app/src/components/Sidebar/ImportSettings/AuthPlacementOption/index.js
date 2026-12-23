@@ -9,7 +9,6 @@ const AuthPlacementOption = ({ value, onChange, disabled = false }) => {
       label="Inherit authentication from collection folder"
       info="When enabled, requests inherit authentication from the collection folder. When disabled, authentication is copied to each request."
       description="Requests inherit auth from collection instead of getting their own copy."
-      descriptionTestId="auth-placement-description"
       disabled={disabled}
       isSwitch
     >
