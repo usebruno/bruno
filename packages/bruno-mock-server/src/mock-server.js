@@ -8,6 +8,7 @@ const {
   AUTOMATIC_PORT,
   DEFAULT_MOCK_SERVER_PORT,
   LOCALHOST_IPV4,
+  MAX_DELAY_MS,
   MAX_LOGGED_BODY_BYTES,
   MOCK_SERVER_HEADER_PREFIX
 } = require('./constants');
@@ -436,7 +437,7 @@ const handleRequest = (mockServerUid, req, res) => {
     return;
   }
 
-  const delay = collection.globalDelay;
+  const delay = Math.min(collection.globalDelay, MAX_DELAY_MS);
 
   const sendResponse = () => {
     const statusCode = selected.response.status || 200;

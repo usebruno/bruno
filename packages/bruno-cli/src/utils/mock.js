@@ -9,14 +9,13 @@ const {
   getMockServerFromFile,
   getMocksDirPath,
   listMockServerFilePaths,
+  MAX_DELAY_MS,
   routeMapToRouteTable
 } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../constants');
 const { findWorkspacePath } = require('./workspace');
 
 const MOCK_FILE_EXTENSION = '.yml';
-// setTimeout fires at once for anything larger.
-const MAX_DELAY_MS = 2147483647;
 
 const createMockCommandError = (message, exitCode) => {
   const error = new Error(message);
@@ -102,11 +101,12 @@ const findListedMockFile = (workspacePath, filename) => {
 
 const resolveMockByPath = (reference, workspacePathOption) => {
   const referencePath = path.resolve(reference);
-  // The workspace comes from the given path, not the link target, so a symlinked mocks folder still resolves.
-  const workspacePath = realpathOrNull(path.dirname(path.dirname(referencePath)));
-  const isInMocksDir = Boolean(workspacePath) && isWorkspacePath(workspacePath)
-    && realpathOrNull(getMocksDirPath(workspacePath)) === realpathOrNull(path.dirname(referencePath));
-  const pathname = isInMocksDir ? findListedMockFile(workspacePath, path.basename(referencePath)) : null;
+  const mocksDir = realpathOrNull(path.dirname(referencePath));
+  // The folder as written covers a symlinked mocks folder; its real path covers a link that points at one.
+  const workspacePath = [path.dirname(path.dirname(referencePath)), path.dirname(mocksDir || '')]
+    .map(realpathOrNull)
+    .find((candidate) => candidate && isWorkspacePath(candidate) && realpathOrNull(getMocksDirPath(candidate)) === mocksDir);
+  const pathname = workspacePath ? findListedMockFile(workspacePath, path.basename(referencePath)) : null;
   if (!pathname) {
     throw createMockCommandError(
       `A mock file must be a ${MOCK_FILE_EXTENSION} file in a workspace's mocks folder: ${referencePath}`,

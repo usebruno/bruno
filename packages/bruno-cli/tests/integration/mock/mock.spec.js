@@ -213,6 +213,21 @@ describe('bru mock', () => {
       }
     }, TEST_TIMEOUT);
 
+    (process.platform === 'win32' ? it.skip : it)('finds a mock by file path through a link to the mocks folder', async () => {
+      const aliasDir = createTmpDir('mock-alias');
+      const alias = path.join(aliasDir, 'alias');
+      fs.symlinkSync(path.join(workspaceDir, 'mocks'), alias);
+
+      try {
+        const byName = await runMockCli(['mock', 'get', 'orders-api', '--json'], workspaceDir);
+        const byAlias = await runMockCli(['mock', 'get', path.join(alias, 'orders-api.yml'), '--json'], workspaceDir);
+        expect(byAlias.code).toBe(0);
+        expect(JSON.parse(byAlias.stdout).name).toBe(JSON.parse(byName.stdout).name);
+      } finally {
+        removeTmpDir(aliasDir);
+      }
+    }, TEST_TIMEOUT);
+
     (isCaseInsensitiveFilesystem ? it : it.skip)('finds a mock by file path when the mocks folder is spelled with different case on disk', async () => {
       fs.renameSync(path.join(workspaceDir, 'mocks'), path.join(workspaceDir, 'mocks-renaming'));
       fs.renameSync(path.join(workspaceDir, 'mocks-renaming'), path.join(workspaceDir, 'Mocks'));

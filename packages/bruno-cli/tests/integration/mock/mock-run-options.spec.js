@@ -84,6 +84,21 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       expect(output).not.toContain('secret-');
     }, TEST_TIMEOUT);
 
+    it('explains which response rules passed or failed with --verbose', async () => {
+      const port = await getFreePort();
+      runningMock = await startMock(['orders-api', '--port', String(port), '--verbose'], workspaceDir);
+
+      await fetch(`${runningMock.baseUrl}/orders/7`, { headers: { 'x-role': 'viewer' } });
+      await waitFor(() => runningMock.getOutput().includes('got "viewer"'));
+      await fetch(`${runningMock.baseUrl}/orders/8`, { headers: { 'x-role': 'admin' } });
+      await waitFor(() => runningMock.getOutput().includes('pass  header x-role equals "admin"'));
+
+      const output = runningMock.getOutput();
+      expect(output).toContain('Admin order  (not matched)');
+      expect(output).toContain('fail  header x-role equals "admin"  got "viewer"');
+      expect(output).toContain('Admin order  (selected)');
+    }, TEST_TIMEOUT);
+
     it('logs only the size of a request body above 64 KB with --verbose', async () => {
       const port = await getFreePort();
       runningMock = await startMock(['orders-api', '--port', String(port), '--verbose'], workspaceDir);

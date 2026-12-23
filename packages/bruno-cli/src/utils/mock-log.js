@@ -97,6 +97,54 @@ const formatRequestDetails = (request) => {
   ];
 };
 
+const formatTraceValue = (value) => {
+  if (value === null || value === undefined) {
+    return '(missing)';
+  }
+  return typeof value === 'string' ? `"${formatLogValue(value)}"` : formatLogValue(value);
+};
+
+// Mirrors the app's request log: each condition, whether it passed and, when not, what the request had.
+const formatCondition = (condition) => {
+  const key = condition.key ? ` ${condition.key}` : '';
+  const expected = condition.expected === null || condition.expected === undefined ? '' : ` ${formatTraceValue(condition.expected)}`;
+  const status = condition.pass ? chalk.green('pass') : chalk.red('fail');
+  const actual = condition.pass ? '' : chalk.dim(`  got ${formatTraceValue(condition.actual)}`);
+  return `${DETAIL_INDENT}  ${status}  ${stripControlCharacters(`${condition.target}${key} ${condition.operator}`)}${expected}${actual}`;
+};
+
+const describeCandidate = (candidate) => {
+  const labels = [];
+  if (candidate.conditions.length > 1) {
+    labels.push(candidate.ruleOperator);
+  }
+  if (candidate.isFallback) {
+    labels.push('fallback');
+  }
+  if (candidate.selected) {
+    labels.push(chalk.green('selected'));
+  } else {
+    labels.push(candidate.matched ? chalk.yellow('matched, not selected') : chalk.red('not matched'));
+  }
+  return labels.join(', ');
+};
+
+// A route whose responses have no conditions always picks its first one, so there is nothing to explain.
+const formatMatchTrace = (trace) => {
+  const candidates = (trace?.candidates || []).map((candidate) => ({ ...candidate, conditions: candidate.conditions || [] }));
+  if (!candidates.some((candidate) => candidate.conditions.length)) {
+    return [];
+  }
+
+  return [
+    chalk.dim('  rules'),
+    ...candidates.flatMap((candidate) => [
+      `${DETAIL_INDENT}${stripControlCharacters(candidate.responseName)}  (${describeCandidate(candidate)})`,
+      ...candidate.conditions.map(formatCondition)
+    ])
+  ];
+};
+
 const formatLogEntry = (entry, { verbose = false } = {}) => {
   const parts = [
     chalk.dim(new Date(entry.timestamp).toTimeString().slice(0, 8)),
@@ -112,7 +160,7 @@ const formatLogEntry = (entry, { verbose = false } = {}) => {
   parts.push(chalk.dim(`${entry.duration}ms`));
 
   const line = parts.filter(Boolean).join('  ');
-  return verbose ? [line, ...formatRequestDetails(entry.request)].join('\n') : line;
+  return verbose ? [line, ...formatRequestDetails(entry.request), ...formatMatchTrace(entry.matchTrace)].join('\n') : line;
 };
 
 module.exports = { formatLogEntry };

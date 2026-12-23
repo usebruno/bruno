@@ -108,9 +108,9 @@ bru mock get orders-api
 bru mock run orders-api
 ```
 
-`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, with sensitive fields such as `Authorization`, tokens and API keys shown as `<redacted>`; a body that is not JSON, or is larger than 64 KB, is shown only by its size.
+`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, and which response rules passed or failed, with sensitive fields such as `Authorization`, tokens and API keys shown as `<redacted>`; a body that is not JSON, or is larger than 64 KB, is shown only by its size.
 
-A mock server names itself in the `Server` header of every response it sends, as `BrunoMock/<name>`. That is how a port conflict can name the mock holding the port even when it is running in another terminal, in the Bruno app or in another container, and it is also a readiness check: `curl -I http://localhost:4000`.
+A mock server names itself in the `Server` header of its responses, as `BrunoMock/<name>`, unless a response sets its own `Server` header. That is how a port conflict can name the mock holding the port even when it is running in another terminal, in the Bruno app or in another container, and it is also a readiness check: `curl -I http://localhost:4000`.
 
 There is no `bru mock stop`. `bru mock run` is a foreground process, so Ctrl+C stops it, closing a terminal tab stops it, `docker stop` stops a container running it, and `kill` stops one you put in the background yourself.
 
@@ -138,7 +138,7 @@ Mock Server Options:
 | --delay [number]                  | `bru mock run`: delay every response by this many milliseconds              |
 | --host [string]                   | `bru mock run`: address to listen on (default `127.0.0.1`; `0.0.0.0` for containers) |
 | --watch                           | `bru mock run`: reload the routes when the mock file changes                |
-| --verbose                         | `bru mock run`: log request headers, query and body, with sensitive fields redacted |
+| --verbose                         | `bru mock run`: log request headers, query, body and rule results, with sensitive fields redacted |
 | --workspace-path [string]         | Path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
 | --json                            | Every command except `bru mock run`: print JSON                             |
 

@@ -64,7 +64,7 @@ const builder = (yargs) => {
     .option('verbose', {
       type: 'boolean',
       default: false,
-      description: 'Log each request\'s headers, query and body, with sensitive values redacted'
+      description: 'Log each request\'s headers, query, body and which response rules passed or failed, with sensitive values redacted'
     })
     .example('$0 mock run orders-api', 'Start the orders-api mock server on the port in its file')
     .example('$0 mock run orders-api --port 4001', 'Start on port 4001, failing if it is busy')
@@ -72,7 +72,7 @@ const builder = (yargs) => {
     .example('$0 mock run orders-api --delay 500', 'Delay every response by 500 ms')
     .example('$0 mock run orders-api --host 0.0.0.0', 'Accept connections from other machines or containers')
     .example('$0 mock run orders-api --watch', 'Reload the routes whenever the mock file is saved')
-    .example('$0 mock run orders-api --verbose', 'Also log request headers, query and body');
+    .example('$0 mock run orders-api --verbose', 'Also log request headers, query, body and rule results');
 };
 
 const resolvePort = (portOption, configuredPort) => {
@@ -172,8 +172,7 @@ const createLogWriter = () => {
   };
 };
 
-// Registered before the port is bound, so a signal arriving during startup is not missed.
-// Handling the signal also matters when `bru` is PID 1 in Docker, which ignores unhandled signals.
+// Registered before the port is bound so a startup signal is not missed; also needed as Docker PID 1.
 const stopOnSignal = () => {
   const stopping = { mockServerUid: null, watcher: null, signalled: false };
 
