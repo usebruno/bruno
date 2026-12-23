@@ -16,4 +16,11 @@ export default {
 
 export const Default = { render: (args) => <span>Auth<StatusDot {...args} /></span> };
 
-export const Error = { ...Default, args: { type: 'error' } };
+export const Variants = {
+  render: () => (
+    <div className="flex gap-6">
+      <span>Content<StatusDot /></span>
+      <span>Error<StatusDot type="error" /></span>
+    </div>
+  )
+};

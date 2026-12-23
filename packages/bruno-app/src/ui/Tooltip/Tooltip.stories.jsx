@@ -1,13 +1,16 @@
 import React from 'react';
-import { ThemeProvider } from 'styled-components';
-import themes from 'themes/index';
 import Tooltip from './index';
 
 export default {
   title: 'Components/Tooltip',
   component: Tooltip,
   parameters: {
-    layout: 'centered'
+    layout: 'centered',
+    docs: {
+      description: {
+        component: 'A short hint shown on hover or focus. Keep anything the user must read or act on out of it.'
+      }
+    }
   },
   tags: ['autodocs'],
   argTypes: {
@@ -23,6 +26,7 @@ export default {
       options: ['top', 'bottom', 'left', 'right', 'top-start', 'top-end', 'bottom-start', 'bottom-end'],
       description: 'Placement relative to the anchor'
     },
+    clickable: { control: 'boolean', description: 'Keeps the tooltip open while the pointer is on it, so links inside can be used' },
     maxWidth: { control: 'text', description: 'CSS max-width (default 240px, rich 320px)' }
   }
 };
@@ -47,44 +51,31 @@ export const Default = {
   }
 };
 
-const VARIANTS = [
-  { variant: 'default', content: 'Save', shortcut: 'Cmd + S' },
-  {
-    variant: 'rich',
-    content: (
-      <>
-        Path variables are added whenever the <code>:name</code> template is used. <a href="#">Learn more</a>
-      </>
-    )
-  }
-];
-
-const VariantRow = ({ themeKey }) => (
-  <div style={{ display: 'flex', gap: 220, padding: '72px 24px 24px' }}>
-    {VARIANTS.map(({ variant, content, shortcut }) => (
-      <Tooltip key={variant} isOpen variant={variant} content={content} shortcut={shortcut} anchorId={`${themeKey}-${variant}`}>
-        <Anchor>{variant}</Anchor>
-      </Tooltip>
-    ))}
-  </div>
+const pathVariablesHint = (
+  <>
+    Path variables are added whenever the <code>:name</code> template is used. <a href="#">Learn more</a>
+  </>
 );
 
 export const Variants = {
-  render: () => <VariantRow themeKey="current" />
+  render: () => (
+    <div className="flex" style={{ gap: 220, padding: '72px 24px 24px' }}>
+      <Tooltip isOpen variant="default" content="Save" shortcut="Cmd + S">
+        <Anchor>default</Anchor>
+      </Tooltip>
+      <Tooltip isOpen variant="rich" content={pathVariablesHint}>
+        <Anchor>rich</Anchor>
+      </Tooltip>
+    </div>
+  )
 };
 
-export const AllThemes = {
-  parameters: { layout: 'padded' },
-  render: () => (
-    <div>
-      {Object.entries(themes).map(([key, theme]) => (
-        <ThemeProvider key={key} theme={theme}>
-          <section style={{ background: theme.bg, color: theme.text }}>
-            <h3 style={{ padding: '12px 24px 0', fontWeight: 600 }}>{key}</h3>
-            <VariantRow themeKey={key} />
-          </section>
-        </ThemeProvider>
-      ))}
-    </div>
+export const Interactive = {
+  args: { variant: 'rich', clickable: true, content: pathVariablesHint },
+  argTypes: { content: { control: false } },
+  render: (args) => (
+    <Tooltip {...args}>
+      <Anchor>Hover me, then the link</Anchor>
+    </Tooltip>
   )
 };

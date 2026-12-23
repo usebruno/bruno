@@ -10,6 +10,7 @@
     "preview": "rsbuild preview",
     "test": "jest",
     "storybook": "storybook dev -p 6006 --config-dir storybook",
+    "prebuild-storybook": "npm --prefix ../.. run generate:script-api-manifest",
     "build-storybook": "storybook build --config-dir storybook"
   },
   "dependencies": {
