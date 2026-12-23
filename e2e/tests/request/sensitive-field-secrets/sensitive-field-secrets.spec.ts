@@ -1,8 +1,11 @@
+import path from 'path';
 import { test, expect } from '../../../playwright';
 import {
   buildCommonLocators,
   clickSensitiveFieldAction,
+  closeAllCollections,
   closeEnvironmentPanel,
+  openCollectionFromDialog,
   openEnvironmentConfigTab,
   openRequest,
   readField,
@@ -10,32 +13,30 @@ import {
   selectEnvironment,
   selectRequestPaneTab,
   writeFieldValue,
-  ENVIRONMENT_FIELD_WARNING,
-  requestVariableWarning,
-  hoverSensitiveWarning,
-  revealSecretRowValue,
-  closeAllTabs
+  revealSecretRowValue
 } from '../../../pages';
+import { ENVIRONMENT_FIELD_WARNING, requestVariableWarning } from '../../../constants';
 
 const BEARER_FIELD = 'bearer-token';
 
 test.describe('Sensitive field secrets', () => {
-  test.afterEach(async ({ pageWithUserData: page }) => {
-    await closeAllTabs(page);
+  test.afterEach(async ({ page }) => {
+    await closeAllCollections(page);
   });
 
   test(
     'TC-8435: Verify the warning appears when a sensitive field uses a request variable',
     { tag: '@sanity' },
-    async ({ pageWithUserData: page }) => {
+    async ({ page, electronApp, collectionFixturePath }) => {
       const { codeMirror } = buildCommonLocators(page);
 
+      await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, 'request-variable'));
       await openRequest(page, 'request-variable', 'login');
       await selectRequestPaneTab(page, 'Auth');
 
       await test.step('Verify that the Token field warns that token is a request variable', async () => {
         await expect(codeMirror.sensitiveWarning(BEARER_FIELD)).toBeVisible();
-        await hoverSensitiveWarning(page, BEARER_FIELD);
+        await codeMirror.sensitiveWarning(BEARER_FIELD).hover();
         await expect(codeMirror.sensitiveTooltip(requestVariableWarning('token'))).toBeVisible();
       });
     }
@@ -44,9 +45,10 @@ test.describe('Sensitive field secrets', () => {
   test(
     'TC-8440: Verify no warning shows when a sensitive field uses a secret environment variable',
     { tag: '@sanity' },
-    async ({ pageWithUserData: page }) => {
+    async ({ page, electronApp, collectionFixturePath }) => {
       const { codeMirror } = buildCommonLocators(page);
 
+      await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, 'secret-environment'));
       await openRequest(page, 'secret-environment', 'login');
       await selectEnvironment(page, 'dev');
       await selectRequestPaneTab(page, 'Auth');
@@ -65,9 +67,10 @@ test.describe('Sensitive field secrets', () => {
   test(
     'TC-8474: Verify a plain value in a sensitive field can be saved as a secret from the warning',
     { tag: '@sanity' },
-    async ({ pageWithUserData: page }) => {
+    async ({ page, electronApp, collectionFixturePath }) => {
       const { codeMirror, environment, secretVariableForm: form } = buildCommonLocators(page);
 
+      await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, 'save-as-secret'));
       await openRequest(page, 'save-as-secret', 'login');
       await selectEnvironment(page, 'dev');
       await selectRequestPaneTab(page, 'Auth');
@@ -97,15 +100,16 @@ test.describe('Sensitive field secrets', () => {
   test(
     'TC-8477: Verify Mark as secret moves a referenced environment variable to Secrets without changing the field',
     { tag: '@sanity' },
-    async ({ pageWithUserData: page }) => {
+    async ({ page, electronApp, collectionFixturePath }) => {
       const { codeMirror, environment } = buildCommonLocators(page);
 
+      await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, 'mark-as-secret'));
       await openRequest(page, 'mark-as-secret', 'login');
       await selectEnvironment(page, 'dev');
       await selectRequestPaneTab(page, 'Auth');
       await test.step('Verify that the Token field warns about the non-secret environment variable', async () => {
         await expect(codeMirror.sensitiveWarning(BEARER_FIELD)).toBeVisible();
-        await hoverSensitiveWarning(page, BEARER_FIELD);
+        await codeMirror.sensitiveWarning(BEARER_FIELD).hover();
         await expect(codeMirror.sensitiveTooltip(ENVIRONMENT_FIELD_WARNING)).toBeVisible();
       });
 
@@ -124,13 +128,13 @@ test.describe('Sensitive field secrets', () => {
   test(
     'TC-8478: Verify Mark as secret in the environment variables table moves the variable to Secrets',
     { tag: '@sanity' },
-    async ({ pageWithUserData: page }) => {
+    async ({ page, electronApp, collectionFixturePath }) => {
       const { codeMirror, environment } = buildCommonLocators(page);
 
+      await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath!, 'mark-as-secret'));
       await openRequest(page, 'mark-as-secret', 'login');
       await selectEnvironment(page, 'dev');
       await openEnvironmentConfigTab(page);
-      await environment.variablesTab().click();
       await clickSensitiveFieldAction(
         page,
         codeMirror.sensitiveWarningIn(environment.varRow('tableToken'), 'tableToken'),

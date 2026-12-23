@@ -22,14 +22,15 @@ import {
   selectfolderPaneTab,
   selectRequestPaneTab,
   writeFieldValue,
-  setApiKeyValue,
-  PLAINTEXT_WARNING,
-  ENVIRONMENT_FIELD_WARNING,
-  requestVariableWarning,
-  hoverSensitiveWarning
+  setApiKeyValue
 } from '../../../pages';
 import { addVarsRow } from '../../../pages/request/vars';
-import { AUTH_MODE_LABELS } from '../../../constants';
+import {
+  AUTH_MODE_LABELS,
+  PLAINTEXT_WARNING,
+  ENVIRONMENT_FIELD_WARNING,
+  requestVariableWarning
+} from '../../../constants';
 
 const ENVIRONMENT_ROW_WARNING = 'This variable is used in sensitive fields. Add it as a secret for security';
 
@@ -61,7 +62,7 @@ test.describe('Sensitive field warnings', () => {
       await test.step('The value warns and the key name does not', async () => {
         const { codeMirror } = buildCommonLocators(page);
         await expect(codeMirror.sensitiveWarning('apikey-value')).toBeVisible();
-        await hoverSensitiveWarning(page, 'apikey-value');
+        await codeMirror.sensitiveWarning('apikey-value').hover();
         await expect(codeMirror.sensitiveTooltip(PLAINTEXT_WARNING)).toBeVisible();
         await expect(codeMirror.sensitiveWarning('apikey-key')).toHaveCount(0);
       });
@@ -110,7 +111,7 @@ test.describe('Sensitive field warnings', () => {
     await test.step('Text outside the braces warns', async () => {
       await writeFieldValue(page, 'Value', 'Bearer {{token}}');
       await expect(codeMirror.sensitiveWarning('apikey-value')).toBeVisible();
-      await hoverSensitiveWarning(page, 'apikey-value');
+      await codeMirror.sensitiveWarning('apikey-value').hover();
       await expect(codeMirror.sensitiveTooltip(PLAINTEXT_WARNING)).toBeVisible();
     });
   });
@@ -132,7 +133,7 @@ test.describe('Sensitive field warnings', () => {
       await openRequest(page, collectionName, 'login');
       await setApiKeyValue(page, '{{token}}');
       await expect(codeMirror.sensitiveWarning('apikey-value')).toBeVisible();
-      await hoverSensitiveWarning(page, 'apikey-value');
+      await codeMirror.sensitiveWarning('apikey-value').hover();
       await expect(codeMirror.sensitiveTooltip(requestVariableWarning('token'))).toBeVisible();
     });
 
@@ -167,7 +168,7 @@ test.describe('Sensitive field warnings', () => {
       await openRequest(page, collectionName, 'login');
       await setApiKeyValue(page, '{{token}}');
       await expect(codeMirror.sensitiveWarning('apikey-value')).toBeVisible();
-      await hoverSensitiveWarning(page, 'apikey-value');
+      await codeMirror.sensitiveWarning('apikey-value').hover();
       await expect(codeMirror.sensitiveTooltip(ENVIRONMENT_FIELD_WARNING)).toBeVisible();
     });
 
