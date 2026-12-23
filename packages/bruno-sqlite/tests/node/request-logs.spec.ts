@@ -169,8 +169,11 @@ describe('request logs', () => {
     expect(get(['GET'])).toBeUndefined();
   });
 
+  const NO_FILTERS = { search: null, methods: '[]', protocols: '[]', statuses: '[]', collection_uids: '[]', created_from: null, created_to: null };
+  const NEWEST = { before_created_at: Number.MAX_SAFE_INTEGER, before_entry_id: Number.MAX_SAFE_INTEGER };
+
   describe('history entries', () => {
-    const WORKSPACE = { workspace_uid: 'ws-1' };
+    const WORKSPACE = { workspace_uid: 'ws-1', ...NO_FILTERS };
 
     beforeEach(() => {
       ['old-1', 'new-1', 'other-collection', 'other-workspace'].forEach((requestUid) => openLog(requestUid));
@@ -189,7 +192,7 @@ describe('request logs', () => {
     });
 
     it('lists the history of every collection in the workspace, newest first', () => {
-      const rows = execute('list_history_entries', { ...WORKSPACE, limit: 10, offset: 0 });
+      const rows = execute('list_history_entries', { ...WORKSPACE, ...NEWEST, limit: 10 });
 
       expect(rows.map((row: any) => [row.requestUid, row.collectionUid])).toEqual([['other-collection', 'col-2'], ['new-1', 'col-1'], ['old-1', 'col-1']]);
       expect(rows[1]).toMatchObject({ itemUid: 'item-1', itemName: 'Get user', itemPath: '["Users API","users"]', method: 'GET', createdAt: 2 });
@@ -201,10 +204,116 @@ describe('request logs', () => {
     });
 
     it('clears one workspace and returns the logs it listed', () => {
-      const removed = execute('delete_workspace_history_entries', WORKSPACE).map((row: any) => row.requestLogId);
+      const removed = execute('delete_workspace_history_entries', { workspace_uid: 'ws-1' }).map((row: any) => row.requestLogId);
 
       expect(removed.sort()).toEqual([logId('old-1'), logId('new-1'), logId('other-collection')].sort());
-      expect(execute('list_history_entries', { workspace_uid: 'ws-2', limit: 10, offset: 0 })).toHaveLength(1);
+      expect(execute('list_history_entries', { workspace_uid: 'ws-2', ...NO_FILTERS, ...NEWEST, limit: 10 })).toHaveLength(1);
+    });
+
+    it('pages older entries from a cursor, ordering ties by entry id', () => {
+      openLog('tie-1');
+      addEntry('history', 'tie-1', 2);
+      const rows = (cursor: Record<string, unknown>, limit = 10) =>
+        execute('list_history_entries', { ...WORKSPACE, ...cursor, limit }).map((row: any) => [row.requestUid, row.createdAt]);
+
+      const first = execute('list_history_entries', { ...WORKSPACE, ...NEWEST, limit: 2 });
+      expect(first.map((row: any) => row.requestUid)).toEqual(['other-collection', 'tie-1']);
+
+      const last = first[1] as any;
+      expect(rows({ before_created_at: last.createdAt, before_entry_id: last.entryId })).toEqual([['new-1', 2], ['old-1', 1]]);
+    });
+
+    it('pages newer entries from a cursor, oldest first', () => {
+      const oldest = execute('list_history_entries', { ...WORKSPACE, ...NEWEST, limit: 10 }).at(-1) as any;
+
+      const rows = execute('list_newer_history_entries', { ...WORKSPACE, after_created_at: oldest.createdAt, after_entry_id: oldest.entryId, limit: 2 });
+
+      expect(rows.map((row: any) => row.requestUid)).toEqual(['new-1', 'other-collection']);
+    });
+
+    it('applies the filters to newer pages', () => {
+      const rows = execute('list_newer_history_entries', { ...WORKSPACE, collection_uids: '["col-2"]', after_created_at: 0, after_entry_id: 0, limit: 10 });
+
+      expect(rows.map((row: any) => row.requestUid)).toEqual(['other-collection']);
+    });
+  });
+
+  describe('history filters', () => {
+    const ENTRIES = [
+      { uid: 'get-users', method: 'GET', url: 'https://api.example.com/users', protocol: 'http', status: 200, collection: 'col-1', name: 'List users', at: 10 },
+      { uid: 'post-order', method: 'POST', url: 'https://api.example.com/orders', protocol: 'http', status: 201, collection: 'col-2', name: 'Create order', at: 20 },
+      { uid: 'gql', method: 'POST', url: 'https://api.example.com/graphql', protocol: 'graphql', status: 500, collection: 'col-1', name: 'Query 50%_off', at: 30 },
+      { uid: 'ws-err', method: 'WS', url: 'wss://ws.example.com', protocol: 'ws', status: null, collection: 'col-2', name: 'Chat', at: 40 },
+      { uid: 'blank-method', method: '', url: 'https://api.example.com/health', protocol: 'http', status: 404, collection: 'col-1', name: 'Health', at: 50 }
+    ];
+
+    beforeEach(() => {
+      for (const entry of ENTRIES) {
+        openLog(entry.uid, entry.protocol, { request_method: entry.method, request_url: entry.url });
+        execute('update_request_log', { request_uid: entry.uid, response_status: entry.status, updated_at: entry.at });
+        execute('insert_history_entry', {
+          request_log_id: logId(entry.uid),
+          workspace_uid: 'ws-1',
+          collection_uid: entry.collection,
+          item_uid: `item-${entry.uid}`,
+          item_name: entry.name,
+          item_path: null,
+          created_at: entry.at
+        });
+      }
+    });
+
+    const list = (filters: Record<string, unknown>) =>
+      execute('list_history_entries', { workspace_uid: 'ws-1', ...NO_FILTERS, ...filters, ...NEWEST, limit: 10 }).map((row: any) => row.requestUid);
+
+    it.each([
+      ['nothing', {}, ['blank-method', 'ws-err', 'gql', 'post-order', 'get-users']],
+      ['a url', { search: '%orders%' }, ['post-order']],
+      ['a request name, ignoring case', { search: '%chat%' }, ['ws-err']],
+      ['a literal % and _', { search: '%50\\%\\_%' }, ['gql']],
+      ['methods, counting a blank method as GET', { methods: '["GET"]' }, ['blank-method', 'get-users']],
+      ['protocols', { protocols: '["graphql","ws"]' }, ['ws-err', 'gql']],
+      ['a status class', { statuses: '["2xx"]' }, ['post-order', 'get-users']],
+      ['several status classes', { statuses: '["4xx","5xx"]' }, ['blank-method', 'gql']],
+      ['no status', { statuses: '["none"]' }, ['ws-err']],
+      ['collections', { collection_uids: '["col-2"]' }, ['ws-err', 'post-order']],
+      ['a date range, from inclusive and to exclusive', { created_from: 20, created_to: 40 }, ['gql', 'post-order']],
+      ['several filters at once', { protocols: '["http"]', statuses: '["2xx"]', collection_uids: '["col-1"]' }, ['get-users']]
+    ])('filters by %s', (_label, filters, expected) => {
+      expect(list(filters)).toEqual(expected);
+    });
+
+    it('returns the protocol of each entry', () => {
+      const rows = execute('list_history_entries', { workspace_uid: 'ws-1', ...NO_FILTERS, protocols: '["graphql"]', ...NEWEST, limit: 10 });
+
+      expect(rows[0]).toMatchObject({ requestUid: 'gql', protocol: 'graphql', status: 500 });
+    });
+
+    it('reads an entry only when it matches the filters', () => {
+      const get = (filters: Record<string, unknown>) => execute('get_history_entry', { workspace_uid: 'ws-1', ...NO_FILTERS, ...filters, request_uid: 'gql' });
+
+      expect(get({ statuses: '["5xx"]' })).toMatchObject({ requestUid: 'gql' });
+      expect(get({ statuses: '["2xx"]' })).toBeUndefined();
+      expect(get({ search: '%orders%' })).toBeUndefined();
+    });
+
+    const planOf = (name: string, params: Record<string, unknown>) => {
+      const { sql } = statements.find((statement) => statement.name === name)!;
+      return (database.db as any)._db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all({ workspace_uid: 'ws-1', ...NO_FILTERS, statuses: '["2xx"]', limit: 10, ...params })
+        .map((row: { detail: string }) => row.detail)
+        .join(' | ');
+    };
+
+    it.each([
+      ['list_history_entries', { before_created_at: 3, before_entry_id: 3 }, '<'],
+      ['list_newer_history_entries', { after_created_at: 1, after_entry_id: 1 }, '>']
+    ])('seeks %s through the history index from its cursor without sorting', (name, cursor, comparison) => {
+      const plan = planOf(name, cursor);
+
+      expect(plan).toMatch(new RegExp(`USING (COVERING )?INDEX history_entries_workspace_idx \\(workspace_uid=\\? AND created_at${comparison}\\?\\)`));
+      expect(plan).not.toContain('TEMP B-TREE');
     });
   });
 
