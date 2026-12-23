@@ -180,6 +180,31 @@ const validatePathIsInsideCollection = (filePath) => {
   }
 };
 
+const getCollectionFileSaveValidator = (pathname) => {
+  if (!fs.lstatSync(pathname, { throwIfNoEntry: false })) {
+    throw new Error(`path: ${pathname} does not exist`);
+  }
+
+  const collectionPath = findCollectionPathByItemPath(pathname);
+  if (!collectionPath) {
+    throw new Error(`Path: ${pathname} should be inside a collection`);
+  }
+
+  // Transient request files live in their own directory even when associated with a collection.
+  const transientBase = transientManager.getDirectoryBase();
+  const root = isTransientPath(pathname)
+    ? path.join(transientBase, path.relative(transientBase, pathname).split(path.sep)[0])
+    : collectionPath;
+  const resolvedRoot = fs.realpathSync.native(root);
+
+  return (targetPath) => {
+    const relative = path.relative(resolvedRoot, targetPath);
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+      throw new Error(`Path: ${targetPath} should be inside a collection`);
+    }
+  };
+};
+
 const resolveEnvironmentFilePath = (collectionPathname, environmentName, format) => {
   validatePathIsInsideCollection(collectionPathname);
 
@@ -586,14 +611,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   // save request
   ipcMain.handle('renderer:save-request', async (event, pathname, request, format) => {
     try {
-      if (!fs.existsSync(pathname)) {
-        throw new Error(`path: ${pathname} does not exist`);
-      }
-
-      validatePathIsInsideCollection(pathname);
-
+      const validateTarget = getCollectionFileSaveValidator(pathname);
       const content = await stringifyRequestViaWorker(request, { format });
-      await writeFile(pathname, content);
+      await writeFile(pathname, content, false, validateTarget);
       // Sync example UIDs only after the corresponding request has been saved.
       syncExampleUidsCache(pathname, request.examples);
     } catch (error) {
@@ -657,14 +677,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         const request = r.item;
         const pathname = r.pathname;
 
-        if (!fs.existsSync(pathname)) {
-          throw new Error(`path: ${pathname} does not exist`);
-        }
-
-        validatePathIsInsideCollection(pathname);
-
+        const validateTarget = getCollectionFileSaveValidator(pathname);
         const content = await stringifyRequestViaWorker(request, { format: r.format });
-        await writeFile(pathname, content);
+        await writeFile(pathname, content, false, validateTarget);
         syncExampleUidsCache(pathname, request.examples);
       }
     } catch (error) {
@@ -674,13 +689,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
   ipcMain.handle('renderer:save-file', async (event, pathname, content) => {
     try {
-      validatePathIsInsideCollection(pathname);
-
-      if (!fs.existsSync(pathname)) {
-        throw new Error(`path: ${pathname} does not exist`);
-      }
-
-      await writeFile(pathname, content);
+      const validateTarget = getCollectionFileSaveValidator(pathname);
+      await writeFile(pathname, content, false, validateTarget);
     } catch (error) {
       return Promise.reject(error);
     }

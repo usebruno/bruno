@@ -111,14 +111,20 @@ describe('IPC collection handlers', () => {
     registerCollectionsIpc(mainWindow, {});
   });
 
-  describe.each(['renderer:save-request', 'renderer:save-multiple-requests'])('%s', (channel) => {
+  describe.each(['renderer:save-request', 'renderer:save-multiple-requests', 'renderer:save-file'])('%s', (channel) => {
     let rootPath;
     let pathname;
     const request = { examples: [{ uid: 'example-uid' }] };
 
-    const save = () => channel === 'renderer:save-request'
-      ? ipcMain._getHandler(channel)({}, pathname, request, 'bru')
-      : ipcMain._getHandler(channel)({}, [{ pathname, item: request, format: 'bru' }]);
+    const savedContent = 'mock-request-stringified';
+    const save = () => {
+      if (channel === 'renderer:save-file') {
+        return ipcMain._getHandler(channel)({}, pathname, savedContent);
+      }
+      return channel === 'renderer:save-request'
+        ? ipcMain._getHandler(channel)({}, pathname, request, 'bru')
+        : ipcMain._getHandler(channel)({}, [{ pathname, item: request, format: 'bru' }]);
+    };
 
     beforeEach(() => {
       rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-save-request-'));
@@ -128,7 +134,7 @@ describe('IPC collection handlers', () => {
     });
 
     afterEach(() => {
-      fs.rmSync(rootPath, { recursive: true, force: true });
+      fs.rmSync(rootPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     });
 
     it('propagates a failed save without updating example UIDs', async () => {
@@ -139,13 +145,80 @@ describe('IPC collection handlers', () => {
       expect(syncExampleUidsCache).not.toHaveBeenCalled();
     });
 
-    it('updates example UIDs after the request has been saved', async () => {
+    it('persists the request and updates example UIDs after structured saves', async () => {
       await save();
 
-      expect(fs.readFileSync(pathname, 'utf8')).toBe('mock-request-stringified');
-      expect(syncExampleUidsCache).toHaveBeenCalledWith(pathname, request.examples);
-      expect(writeFile.mock.invocationCallOrder[0]).toBeLessThan(syncExampleUidsCache.mock.invocationCallOrder[0]);
+      expect(fs.readFileSync(pathname, 'utf8')).toBe(savedContent);
+      if (channel === 'renderer:save-file') {
+        expect(syncExampleUidsCache).not.toHaveBeenCalled();
+      } else {
+        expect(syncExampleUidsCache).toHaveBeenCalledWith(pathname, request.examples);
+        expect(writeFile.mock.invocationCallOrder[0]).toBeLessThan(syncExampleUidsCache.mock.invocationCallOrder[0]);
+      }
     });
+
+    it('saves through a dangling symbolic link inside the collection', async () => {
+      if (process.platform === 'win32') return;
+      const destination = path.join(rootPath, 'missing.bru');
+      fs.unlinkSync(pathname);
+      fs.symlinkSync(destination, pathname);
+
+      await save();
+
+      expect(fs.readFileSync(destination, 'utf8')).toBe(savedContent);
+      expect(fs.lstatSync(pathname).isSymbolicLink()).toBe(true);
+      if (channel !== 'renderer:save-file') {
+        expect(syncExampleUidsCache).toHaveBeenCalledWith(pathname, request.examples);
+      }
+    });
+
+    it('rejects a symbolic link that leaves the collection', async () => {
+      if (process.platform === 'win32') return;
+      const externalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-external-'));
+      try {
+        const destination = path.join(externalDir, 'request.bru');
+        fs.writeFileSync(destination, 'external content');
+        fs.unlinkSync(pathname);
+        fs.symlinkSync(destination, pathname);
+
+        await expect(save()).rejects.toThrow('should be inside a collection');
+        expect(fs.readFileSync(destination, 'utf8')).toBe('external content');
+        expect(syncExampleUidsCache).not.toHaveBeenCalled();
+      } finally {
+        fs.rmSync(externalDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      }
+    });
+  });
+
+  it('confines a collection-associated transient request to its transient directory', async () => {
+    if (process.platform === 'win32') return;
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-save-transient-'));
+    const transientBase = path.join(root, 'transient');
+    const transientDir = path.join(transientBase, 'request');
+    const collection = path.join(root, 'collection');
+    const pathname = path.join(transientDir, 'request.bru');
+    const outside = path.join(collection, 'outside.bru');
+    const { transientManager } = require('../services/transient');
+    const baseSpy = jest.spyOn(transientManager, 'getDirectoryBase').mockReturnValue(transientBase);
+    try {
+      fs.mkdirSync(transientDir, { recursive: true });
+      fs.mkdirSync(collection);
+      fs.writeFileSync(path.join(transientDir, 'metadata.json'), JSON.stringify({ collectionPath: collection }));
+      fs.writeFileSync(pathname, 'old');
+      const save = () => ipcMain._getHandler('renderer:save-file')({}, pathname, 'updated');
+
+      await save();
+      expect(fs.readFileSync(pathname, 'utf8')).toBe('updated');
+
+      fs.unlinkSync(pathname);
+      fs.symlinkSync(outside, pathname);
+      await expect(save()).rejects.toThrow('should be inside a collection');
+      expect(fs.existsSync(outside)).toBe(false);
+      expect(fs.lstatSync(pathname).isSymbolicLink()).toBe(true);
+    } finally {
+      baseSpy.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
   });
 
   describe('renderer:remove-collection', () => {

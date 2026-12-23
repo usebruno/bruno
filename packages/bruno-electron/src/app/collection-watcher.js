@@ -906,7 +906,7 @@ class CollectionWatcher {
         const basename = path.basename(filepath);
 
         // Ignore sibling temporary files used while atomically saving collection files.
-        if (/^\.bruno-save-[a-f0-9]{24}\.tmp$/i.test(basename)) {
+        if (/^\.(?:env-)?bruno-save-[a-f0-9]{24}\.tmp$/i.test(basename)) {
           return true;
         }
 
