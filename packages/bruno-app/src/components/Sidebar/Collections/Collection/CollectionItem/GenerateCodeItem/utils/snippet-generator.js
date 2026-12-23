@@ -7,6 +7,7 @@ import { interpolateUrl, interpolateUrlPathParams, prependDefaultScheme } from '
 import { parse } from 'url';
 import { stringify } from 'query-string';
 import { quote } from 'shell-quote';
+import { getAbsoluteFilePath } from 'utils/common/path';
 
 // Folds any `cookie`/`Cookie` header into a single header.
 const mergeCookieHeaders = (headers, capitalizeCookieHeaderName) => {
@@ -63,6 +64,14 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const isShellFileRequest = language.target === 'shell' && ['curl', 'httpie', 'wget'].includes(language.client)
       && body?.mode === 'file';
     const hasSelectedFile = Array.isArray(body?.file) && body.file.some((file) => file.selected);
+    const harBody = isShellFileRequest && collection?.pathname && Array.isArray(body.file)
+      ? {
+          ...body,
+          file: body.file.map((file) => file.selected && file.filePath
+            ? { ...file, filePath: getAbsoluteFilePath(collection.pathname, file.filePath) }
+            : file)
+        }
+      : body;
 
     let effectiveAuth = request.auth;
     if (request.auth?.mode === 'inherit') {
@@ -92,7 +101,7 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
         params: request.params,
         pathParams: [],
         headers: mergedHeaders,
-        body: isShellFileRequest && !hasSelectedFile ? undefined : body,
+        body: isShellFileRequest && !hasSelectedFile ? undefined : harBody,
         auth: effectiveAuth,
         settings
       },

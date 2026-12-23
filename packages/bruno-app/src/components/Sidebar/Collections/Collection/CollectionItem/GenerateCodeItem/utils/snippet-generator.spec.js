@@ -617,6 +617,31 @@ describe('generateSnippet – Shell file body', () => {
     expect(contentTypeHeaders.map((match) => match[2])).toEqual([expectedContentType]);
   });
 
+  it('resolves the selected file against the collection path', async () => {
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'PUT',
+        url: 'https://example.com/orders',
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [{ filePath: 'files/order.json', selected: true, contentType: 'application/json' }]
+        }
+      }
+    };
+
+    const result = await generateSnippet({
+      language,
+      item,
+      collection: { ...collection, pathname: '/workspace/bruno-collection' },
+      shouldInterpolate: false
+    });
+
+    expect(result).toContain('--data-binary @/workspace/bruno-collection/files/order.json');
+  });
+
   it.each([
     ['httpie', /<\s+'files\/order data\.png'$/, /Content-Type:image\/png/i],
     ['wget', /--body-file\s+'files\/order data\.png'(?=\s|$)/, /--header 'Content-Type: image\/png'/i]
