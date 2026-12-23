@@ -4,19 +4,16 @@ const http = require('http');
 const https = require('https');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
-const { AUTOMATIC_PORT, DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4, MAX_LOGGED_BODY_BYTES } = require('./constants');
+const {
+  AUTOMATIC_PORT,
+  DEFAULT_MOCK_SERVER_PORT,
+  LOCALHOST_IPV4,
+  MAX_LOGGED_BODY_BYTES,
+  MOCK_SERVER_HEADER_PREFIX
+} = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
-const { getMockServerUid, resolveMockServerPathname } = require('./mock-server-store');
-const { PORT_PROBE, isValidPort, probePort } = require('./port-probe');
-const {
-  RUN_ID_HEADER,
-  RUN_PROBE_HEADER,
-  claimRunState,
-  describeRunLocation,
-  listRunStates,
-  removeRunState
-} = require('./mock-run-state');
+const { identifyMockOnPort, isPortListening, isValidPort } = require('./port-probe');
 
 const MAX_LOG_ENTRIES = 500;
 const LOG_FLUSH_MS = 300;
@@ -100,12 +97,7 @@ const findMockServerUidOnPort = (port, mockServerUid = null) => {
   return null;
 };
 
-// Connect probe, not bind. On macOS, bind(127.0.0.1) can succeed while another
-// process already holds *:port (e.g. OrbStack), so a bind check falsely reports free.
-const isPortAvailable = async (port, host) => {
-  const result = await probePort(host, port);
-  return result !== PORT_PROBE.LISTENING;
-};
+const isPortAvailable = async (port, host) => !(await isPortListening(host, port));
 
 const describeOtherProgramConflict = (port) => `Port ${port} is already in use by another program.`;
 
@@ -113,27 +105,10 @@ const describeOtherMockConflict = (port, name) => (
   name ? `Port ${port} is already used by mock server "${name}".` : `Port ${port} is already used by another mock server.`
 );
 
-const describeAlreadyRunning = (state) => (
-  `Mock server "${state.name}" is already running (${describeRunLocation(state)}, port ${state.port}).`
-);
-
-const describePortHolder = (state, port) => (
-  `Port ${port} is already used by mock server "${state.name}" (${describeRunLocation(state)}).`
-);
-
-const findPortHolder = async (port) => (
-  (await listRunStates()).find((state) => state.port === port && state.pid !== process.pid)
-);
-
-const describeSystemPortConflict = async (port, mockServerUid) => {
-  const holder = await findPortHolder(port);
-  if (!holder) {
-    return describeOtherProgramConflict(port);
-  }
-  if (mockServerUid && getMockServerUid(holder.mockFile) === mockServerUid) {
-    return describeAlreadyRunning(holder);
-  }
-  return describePortHolder(holder, port);
+// The holder may be in the app, another terminal or another container, so ask the port who it is.
+const describeSystemPortConflict = async (port, host) => {
+  const holderName = await identifyMockOnPort(host, port);
+  return holderName ? describeOtherMockConflict(port, holderName) : describeOtherProgramConflict(port);
 };
 
 const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPorts = [], host = LOCALHOST_IPV4 } = {}) => {
@@ -159,7 +134,7 @@ const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPo
   }
 
   if (!(await isPortAvailable(normalizedPort, host))) {
-    return { available: false, reason: 'system', message: await describeSystemPortConflict(normalizedPort, mockServerUid) };
+    return { available: false, reason: 'system', message: await describeSystemPortConflict(normalizedPort, host) };
   }
 
   return { available: true, reason: null };
@@ -354,11 +329,9 @@ const logRequest = (collection, mockServerUid, data) => {
     };
   }
 
-  if (collection.retainLog) {
-    collection.requestLog.push(entry);
-    if (collection.requestLog.length > MAX_LOG_ENTRIES) {
-      collection.requestLog.shift();
-    }
+  collection.requestLog.push(entry);
+  if (collection.requestLog.length > MAX_LOG_ENTRIES) {
+    collection.requestLog.shift();
   }
 
   queueLogBroadcast(mockServerUid, entry);
@@ -554,12 +527,10 @@ const recordBodyByteLength = (req, _res, buffer) => {
   req.bodyByteLength = buffer.length;
 };
 
-const answerRunProbe = (runId) => (req, res, next) => {
-  if (req.headers[RUN_PROBE_HEADER] === undefined) {
-    next();
-    return;
-  }
-  res.set(RUN_ID_HEADER, runId).status(204).end();
+// Named on every response, including 404s, so anyone holding a conflicting port can be identified.
+const announceMockServer = (name) => (_req, res, next) => {
+  res.set('Server', `${MOCK_SERVER_HEADER_PREFIX}${encodeURIComponent(name || '')}`);
+  next();
 };
 
 const applyMockMiddleware = (app) => {
@@ -647,30 +618,6 @@ const closeHttpServer = (httpServer) => new Promise((resolve) => {
 
 const MOCK_SERVER_DISABLED_ERROR = 'Mock server might be disabled as a feature';
 
-const findMockFile = (workspacePath, mockServerUid) => {
-  try {
-    return resolveMockServerPathname(workspacePath, mockServerUid);
-  } catch (error) {
-    console.warn(`[MockServer] Could not find the mock file for ${mockServerUid}, so it will not be listed as running: ${error.message}`);
-    return null;
-  }
-};
-
-const claimRunningMockServer = async (fields) => {
-  try {
-    return await claimRunState(fields);
-  } catch (error) {
-    console.warn(`[MockServer] Could not record the running mock server: ${error.message}`);
-    return null;
-  }
-};
-
-const createAlreadyRunningError = (holder) => {
-  const error = new Error(describeAlreadyRunning(holder));
-  error.code = 'ALREADY_RUNNING';
-  return error;
-};
-
 const start = async ({
   mockServerUid,
   serverName,
@@ -683,9 +630,7 @@ const start = async ({
   port = DEFAULT_MOCK_SERVER_PORT,
   host = LOCALHOST_IPV4,
   globalDelay = 0,
-  logRequestDetails = false,
-  retainLog = true,
-  startedBy = null
+  logRequestDetails = false
 }) => {
   if (!isMockServerEnabled()) {
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
@@ -699,8 +644,6 @@ const start = async ({
     await stop(mockServerUid);
   }
 
-  const runStateFile = startedBy ? findMockFile(workspacePath, mockServerUid) : null;
-
   const routeMap = buildRouteMapFromMockResponses({
     mockServerUid,
     sourceType,
@@ -712,9 +655,9 @@ const start = async ({
     ? 0
     : await assertIsolatedPortAvailable(Number(port) || DEFAULT_MOCK_SERVER_PORT, mockServerUid, host);
 
-  const runId = uuidv4();
   const app = express();
-  app.use(answerRunProbe(runId));
+  app.disable('x-powered-by');
+  app.use(announceMockServer(serverName || collectionName));
   applyMockMiddleware(app);
   app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
 
@@ -723,23 +666,6 @@ const start = async ({
   if (!isMockServerEnabled()) {
     await closeHttpServer(httpServer);
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
-  }
-
-  if (runStateFile) {
-    const holder = await claimRunningMockServer({
-      mockFile: runStateFile,
-      workspacePath,
-      name: serverName || collectionName,
-      pid: process.pid,
-      port: resolvedPort,
-      host,
-      startedBy,
-      runId
-    });
-    if (holder) {
-      await closeHttpServer(httpServer);
-      throw createAlreadyRunningError(holder);
-    }
   }
 
   isolatedServers.set(mockServerUid, { httpServer, port: resolvedPort });
@@ -758,9 +684,7 @@ const start = async ({
     sortedRouteKeys: [],
     globalDelay,
     logRequestDetails,
-    retainLog,
     specPath,
-    runStateFile,
     requestLog: []
   };
   setCollectionRouteMap(collectionState, routeMap);
@@ -805,10 +729,6 @@ const stop = async (mockServerUid) => {
   }
   isolatedServers.delete(mockServerUid);
   flushLogBroadcasts();
-
-  if (collection.runStateFile) {
-    removeRunState(collection.runStateFile);
-  }
 
   collections.delete(mockServerUid);
 

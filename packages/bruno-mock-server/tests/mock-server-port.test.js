@@ -10,8 +10,9 @@ const {
   stop
 } = require('../src/mock-server');
 
+// Hangs up on purpose: a socket that is never read never notices the probe go, stalling close().
 const listen = (host) => new Promise((resolve, reject) => {
-  const server = net.createServer();
+  const server = net.createServer((socket) => socket.destroy());
   server.once('error', reject);
   server.listen(0, host, () => resolve(server));
 });

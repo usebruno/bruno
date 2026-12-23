@@ -35,7 +35,8 @@ const exitWithError = (error, { json = false } = {}) => {
     console.error(chalk.red(stripControlCharacters(error.message, { keepLineBreaks: true })));
   }
 
-  process.exit(exitCode);
+  // process.exit() would drop whatever console.error has queued when stderr is a pipe.
+  process.exitCode = exitCode;
 };
 
 const isWorkspacePath = (dirPath) => fs.existsSync(path.join(dirPath, 'workspace.yml'));
@@ -291,7 +292,6 @@ module.exports = {
   createMockCommandError,
   createTable,
   exitWithError,
-  filterByMockName,
   formatMockSource,
   formatMockUrl,
   formatMethod,
@@ -299,9 +299,7 @@ module.exports = {
   formatRouteTable,
   formatStatusCode,
   getMockSource,
-  getPathInside,
   getRouteTable,
-  isMockFilePathReference,
   loadWorkspaceMocks,
   parseDelayOption,
   parseHostOption,

@@ -23,6 +23,7 @@ const {
   stripControlCharacters
 } = require('../../utils/mock');
 const { formatLogEntry } = require('../../utils/mock-log');
+const { onShutdown } = require('../../utils/signals');
 
 const command = 'run <mock>';
 const desc = 'Start a mock server and log the requests it receives';
@@ -146,6 +147,7 @@ const watchMockFile = ({ pathname, mockServerUid, workspacePath }) => {
   };
 };
 
+// Writes to a pipe nobody reads never drain, so the wait for them is bounded.
 const flushStdout = () => new Promise((resolve) => {
   if (!process.stdout.writableLength) {
     resolve();
@@ -170,27 +172,29 @@ const createLogWriter = () => {
   };
 };
 
-const stopOnSignal = (mockServerUid, watcher) => {
-  let stopping = false;
+// Claimed before the port is bound, so a signal arriving during startup is not missed.
+const stopOnSignal = () => {
+  const stopping = { mockServerUid: null, watcher: null, signalled: false };
 
-  const onSignal = async () => {
-    if (stopping) {
+  onShutdown(async () => {
+    if (stopping.signalled) {
       process.exit(0);
     }
-    stopping = true;
+    stopping.signalled = true;
     console.log(chalk.dim('\nStopping mock server...'));
-    watcher?.close();
-    await mockServer.stop(mockServerUid);
+    stopping.watcher?.close();
+    if (stopping.mockServerUid) {
+      await mockServer.stop(stopping.mockServerUid);
+    }
     await flushStdout();
     process.exit(0);
-  };
+  });
 
-  process.on('SIGINT', onSignal);
-  process.on('SIGTERM', onSignal);
-  process.on('SIGHUP', onSignal);
+  return stopping;
 };
 
 const handler = async (argv) => {
+  const stopping = stopOnSignal();
   let mock;
   let host;
   let portChoice;
@@ -206,7 +210,7 @@ const handler = async (argv) => {
     usesDefaultPort = !portOption && !mock.configuredPort;
     globalDelay = delayOption ?? mock.instance.globalDelay;
   } catch (error) {
-    exitWithError(error);
+    return exitWithError(error);
   }
 
   const { instance, workspacePath } = mock;
@@ -218,9 +222,10 @@ const handler = async (argv) => {
     }
   });
 
+  // `bru mock run | head` should end quietly, not with an uncaught exception.
   process.stdout.on('error', (error) => {
     if (error.code !== 'EPIPE') {
-      throw error;
+      process.exitCode = EXIT_STATUS.ERROR_GENERIC;
     }
   });
 
@@ -235,18 +240,20 @@ const handler = async (argv) => {
       workspacePath,
       host,
       globalDelay,
-      logRequestDetails: argv.verbose,
-      retainLog: false,
-      startedBy: 'cli'
+      logRequestDetails: argv.verbose
     }, portChoice);
   } catch (error) {
-    const isInUse = error.code === 'PORT_IN_USE' || error.code === 'ALREADY_RUNNING';
-    const exitCode = isInUse ? EXIT_STATUS.ERROR_PORT_IN_USE : EXIT_STATUS.ERROR_GENERIC;
-    exitWithError(createMockCommandError(error.message, exitCode));
+    const exitCode = error.code === 'PORT_IN_USE' ? EXIT_STATUS.ERROR_PORT_IN_USE : EXIT_STATUS.ERROR_GENERIC;
+    return exitWithError(createMockCommandError(error.message, exitCode));
+  }
+
+  stopping.mockServerUid = instance.uid;
+  if (stopping.signalled) {
+    return mockServer.stop(instance.uid);
   }
 
   const watcher = argv.watch ? watchMockFile({ pathname: mock.pathname, mockServerUid: instance.uid, workspacePath }) : null;
-  stopOnSignal(instance.uid, watcher);
+  stopping.watcher = watcher;
 
   if (usesDefaultPort && port !== DEFAULT_MOCK_SERVER_PORT) {
     console.warn(chalk.yellow(`Port ${DEFAULT_MOCK_SERVER_PORT} is in use, using ${port}`));

@@ -4,15 +4,7 @@ const mockRuleMatcher = require('./mock-rule-matcher');
 const mockResponseRoutes = require('./mock-response-routes');
 const mockSpecRoutes = require('./mock-spec-routes');
 const mockExampleGenerator = require('./mock-example-generator');
-const {
-  RUN_IDENTITY,
-  confirmRunIdentity,
-  getRunState,
-  isProcessAlive,
-  listRunStates,
-  removeRunState,
-  toCanonicalPath
-} = require('./mock-run-state');
+const { identifyMockOnPort } = require('./port-probe');
 const { ALL_INTERFACES_HOSTS, AUTOMATIC_PORT, DEFAULT_MOCK_SERVER_PORT, LOCALHOST_IPV4 } = require('./constants');
 const { REDACTED_VALUE, isSensitiveName } = require('./utils');
 
@@ -23,13 +15,7 @@ module.exports = {
   ...mockResponseRoutes,
   ...mockSpecRoutes,
   ...mockExampleGenerator,
-  RUN_IDENTITY,
-  confirmRunIdentity,
-  getRunState,
-  isProcessAlive,
-  listRunStates,
-  removeRunState,
-  toCanonicalPath,
+  identifyMockOnPort,
   ALL_INTERFACES_HOSTS,
   AUTOMATIC_PORT,
   DEFAULT_MOCK_SERVER_PORT,
