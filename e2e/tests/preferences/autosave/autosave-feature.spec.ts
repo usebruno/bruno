@@ -79,11 +79,13 @@ const URL_PROTOCOLS = [
 test.describe('Auto Save feature', () => {
   let hasGlobalEnv = false;
 
-  test.beforeEach(async ({ pageWithUserData: page }) => {
+  test.beforeEach(async ({ pageWithUserData: page }, testInfo) => {
     const { tabs } = buildCommonLocators(page);
     // The first workspace tab replaces Preferences if it loads after Preferences is opened.
     await expect(tabs.activeRequestTab()).toBeVisible();
-    await setAutoSave(page, { enabled: true, intervalMs: 1000 });
+    if (!testInfo.title.startsWith('TC-1007:')) {
+      await setAutoSave(page, { enabled: true, intervalMs: 1000 });
+    }
   });
 
   test.afterEach(async ({ pageWithUserData: page }) => {
