@@ -58,7 +58,9 @@ test.describe('OpenAPI Naming requests: cleanup, persist, sync, bulk', () => {
       });
       await expandCollection(page, nameCleanupCollection);
 
-      await test.step('Verify shortened long name, blank fallback, and distinct Same name requests', async () => {
+      await test.step('Verify shortened long name, markdown handling, blank fallback, and distinct Same name requests', async () => {
+        await expect(sidebar.itemsIn(nameCleanupCollection, '**Bold** list of _users_')).toBeVisible();
+        await expect(sidebar.itemsIn(nameCleanupCollection, 'Bold list of users')).toBeVisible();
         await expect(sidebar.itemsIn(nameCleanupCollection, longSummaryName)).toBeVisible();
         await expect(sidebar.itemsIn(nameCleanupCollection, 'blankSummary')).toBeVisible();
         await expect(sidebar.itemsIn(nameCleanupCollection, 'Same name')).toHaveCount(2);
@@ -176,6 +178,7 @@ test.describe('OpenAPI Naming requests: cleanup, persist, sync, bulk', () => {
       await test.step('Sync the collection', async () => {
         await openApi.sync.applyButton().click();
         await openApi.sync.confirmSyncButton().click();
+        await expect(openApi.sync.endpointRow('GET:/users/extra')).toHaveCount(0, { timeout: 15000 });
       });
 
       await expandCollection(page, allFieldsCollection);
