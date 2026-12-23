@@ -96,10 +96,12 @@ describe('bru mock run process', () => {
     it('closes the server and says so when stopped after it is serving', async () => {
       const port = await getFreePort();
 
-      const { code, output } = await runUntilSignalled(port, 2500);
+      const { child, exited, getOutput } = await startMock(['orders-api', '--port', String(port)], workspaceDir);
 
-      expect(code).toBe(0);
-      expect(output).toContain('Stopping mock server');
+      child.kill('SIGTERM');
+
+      expect(await exited).toBe(0);
+      expect(getOutput()).toContain('Stopping mock server');
       heldPort = await holdPort(port);
       expect(heldPort).not.toBeNull();
     }, TEST_TIMEOUT);

@@ -15,6 +15,8 @@ const { EXIT_STATUS } = require('../constants');
 const { findWorkspacePath } = require('./workspace');
 
 const MOCK_FILE_EXTENSION = '.yml';
+// setTimeout fires at once for anything larger.
+const MAX_DELAY_MS = 2147483647;
 
 const createMockCommandError = (message, exitCode) => {
   const error = new Error(message);
@@ -100,10 +102,10 @@ const findListedMockFile = (workspacePath, filename) => {
 
 const resolveMockByPath = (reference, workspacePathOption) => {
   const referencePath = path.resolve(reference);
-  const mocksDir = fs.realpathSync.native(path.dirname(referencePath));
-
-  const workspacePath = path.dirname(mocksDir);
-  const isInMocksDir = isWorkspacePath(workspacePath) && realpathOrNull(getMocksDirPath(workspacePath)) === mocksDir;
+  // The workspace comes from the given path, not the link target, so a symlinked mocks folder still resolves.
+  const workspacePath = realpathOrNull(path.dirname(path.dirname(referencePath)));
+  const isInMocksDir = Boolean(workspacePath) && isWorkspacePath(workspacePath)
+    && realpathOrNull(getMocksDirPath(workspacePath)) === realpathOrNull(path.dirname(referencePath));
   const pathname = isInMocksDir ? findListedMockFile(workspacePath, path.basename(referencePath)) : null;
   if (!pathname) {
     throw createMockCommandError(
@@ -264,8 +266,8 @@ const parseDelayOption = (value) => {
     return undefined;
   }
 
-  if (!/^\d+$/.test(value)) {
-    throw createMockCommandError(`Invalid delay "${value}". Use a whole number of milliseconds, 0 or more.`, EXIT_STATUS.ERROR_GENERIC);
+  if (!/^\d+$/.test(value) || Number(value) > MAX_DELAY_MS) {
+    throw createMockCommandError(`Invalid delay "${value}". Use a whole number of milliseconds from 0 to ${MAX_DELAY_MS}.`, EXIT_STATUS.ERROR_GENERIC);
   }
   return Number(value);
 };

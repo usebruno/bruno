@@ -532,9 +532,13 @@ const recordBodyByteLength = (req, _res, buffer) => {
 };
 
 // Named on every response, including 404s, so anyone holding a conflicting port can be identified.
-const announceMockServer = (name) => (_req, res, next) => {
-  res.set('Server', `${MOCK_SERVER_HEADER_PREFIX}${encodeURIComponent(name || '')}`);
-  next();
+const announceMockServer = (name) => {
+  // toWellFormed: encodeURIComponent throws on a lone surrogate, which would fail every request.
+  const serverHeader = `${MOCK_SERVER_HEADER_PREFIX}${encodeURIComponent((name || '').toWellFormed())}`;
+  return (_req, res, next) => {
+    res.set('Server', serverHeader);
+    next();
+  };
 };
 
 const REQUEST_ERROR_MESSAGES = {
@@ -633,7 +637,7 @@ const listenOnPort = (app, port, host) => new Promise((resolve, reject) => {
   const server = app.listen(port, host, () => resolve(server));
   server.once('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      describeSystemPortConflict(port).then((message) => reject(createPortInUseError(message)), reject);
+      describeSystemPortConflict(port, host).then((message) => reject(createPortInUseError(message)), reject);
       return;
     }
     reject(err);

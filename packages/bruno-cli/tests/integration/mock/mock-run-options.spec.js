@@ -63,7 +63,7 @@ describe('bru mock run --watch, --verbose and --delay', () => {
 
       await fetch(`${runningMock.baseUrl}/orders?page=2&api_key=secret-key`, {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer secret-token', 'Content-Type': 'application/json', 'X-Trace': 't1' },
+        headers: { 'Authorization': 'Bearer secret-token', 'Content-Type': 'application/json', 'X-Trace': 't1', 'Referer': 'https://app.test/cb?state=ok&access_token=secret-ref' },
         body: JSON.stringify({ status: 'draft', card: { token: 'secret-card' } })
       });
       await fetch(`${runningMock.baseUrl}/orders`, {
@@ -76,6 +76,7 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       const output = runningMock.getOutput();
       expect(output).toContain('authorization: <redacted>');
       expect(output).toContain('x-trace: t1');
+      expect(output).toContain('referer: https://app.test/cb?state=ok&access_token=<redacted>');
       expect(output).toContain('page: 2');
       expect(output).toContain('api_key: <redacted>');
       expect(output).toContain('{"status":"draft","card":{"token":"<redacted>"}}');
@@ -152,10 +153,10 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace(/(config:\n  port: \d+\n)/, `$1  delay: ${delay}\n`));
     };
 
-    it.each(['-1', '1.5', 'abc'])('rejects --delay %s', async (delay) => {
+    it.each(['-1', '1.5', 'abc', '2147483648'])('rejects --delay %s', async (delay) => {
       const result = await runMockCli(['mock', 'run', 'orders-api', '--delay', delay], workspaceDir);
       expect(result.code).toBe(255);
-      expect(stripAnsi(result.stderr)).toContain('Use a whole number of milliseconds, 0 or more.');
+      expect(stripAnsi(result.stderr)).toContain('Use a whole number of milliseconds from 0 to 2147483647.');
     }, TEST_TIMEOUT);
 
     it('rejects --delay with no value', async () => {

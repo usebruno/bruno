@@ -14,7 +14,23 @@ const describeMiss = (matchTrace) => {
   return 'no route matched';
 };
 
+// Credentials can ride inside URL strings, e.g. a Referer of https://user:pass@host/cb?access_token=...
+const redactUrlCredentials = (text) => {
+  if (!/^[a-z][a-z\d+.-]*:\/\//i.test(text)) {
+    return text;
+  }
+  return text
+    .replace(/^([a-z][a-z\d+.-]*:\/\/)[^/?#@]*@/i, `$1${REDACTED_VALUE}@`)
+    .replace(/([?&])([^=&#]+)=([^&#]*)/g, (match, separator, name) => (
+      isSensitiveName(name) ? `${separator}${name}=${REDACTED_VALUE}` : match
+    ));
+};
+
 const redactValue = (value, depth = 0) => {
+  if (typeof value === 'string') {
+    return redactUrlCredentials(value);
+  }
+
   if (value && typeof value === 'object' && depth >= MAX_REDACT_DEPTH) {
     return TOO_DEEP;
   }
@@ -39,7 +55,7 @@ const redactBodyText = (text) => {
   } catch {
     return `(${text.length} characters of text, not shown)`;
   }
-  return parsed && typeof parsed === 'object' ? JSON.stringify(redactValue(parsed)) : text;
+  return JSON.stringify(redactValue(parsed));
 };
 
 const formatBody = (body) => {
@@ -53,7 +69,7 @@ const formatBody = (body) => {
 };
 
 const formatLogValue = (value) => stripControlCharacters(
-  typeof value === 'string' ? value : JSON.stringify(redactValue(value)) ?? ''
+  typeof value === 'string' ? redactValue(value) : JSON.stringify(redactValue(value)) ?? ''
 );
 
 const formatNamedValues = (label, values) => {

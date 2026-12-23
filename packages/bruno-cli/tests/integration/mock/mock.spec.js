@@ -8,6 +8,7 @@ const {
   TEST_TIMEOUT,
   getFreePort,
   holdPort,
+  homeEnv,
   releasePort,
   runMockCli,
   setMockFilePort,
@@ -183,7 +184,8 @@ describe('bru mock', () => {
       fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace('name: orders-api', 'name: "orders\\e[2J\\e[1;1Hevil"'));
 
       for (const args of [['mock', 'list'], ['mock', 'get', path.join('mocks', 'orders-api.yml')]]) {
-        const result = await runMockCli(args, workspaceDir);
+        // Colour off, so any escape character left in stdout came from the mock name.
+        const result = await runMockCli(args, workspaceDir, { ...homeEnv(path.join(workspaceDir, '.home')), FORCE_COLOR: '0' });
         expect(result.code).toBe(0);
         expect(result.stdout).not.toContain('\u001b');
         expect(result.stdout).toContain('orders[2J[1;1Hevil');

@@ -63,8 +63,6 @@ const identifyMockOnPort = (host, port) => new Promise((resolve) => {
 });
 
 module.exports = {
-  PROBE_TIMEOUT_MS,
-  getProbeHost,
   identifyMockOnPort,
   isPortListening,
   isValidPort
