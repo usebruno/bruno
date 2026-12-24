@@ -34,6 +34,10 @@ const EXIT_STATUS = {
   ERROR_GLOBAL_ENV_REQUIRES_WORKSPACE: 12,
   // The specified global environment was not found
   ERROR_GLOBAL_ENV_NOT_FOUND: 13,
+  // The port a mock server was asked to listen on is already in use
+  ERROR_PORT_IN_USE: 17,
+  // The specified mock server was not found
+  ERROR_MOCK_NOT_FOUND: 18,
   // Everything else
   ERROR_GENERIC: 255
 };
