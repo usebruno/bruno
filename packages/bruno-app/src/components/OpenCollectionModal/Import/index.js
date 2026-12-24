@@ -23,7 +23,7 @@ const ACCEPTED_FILE_TYPES = [
   'application/xml'
 ].join(',');
 
-const IMPORT_DOCS_URL = 'https://docs.usebruno.com/get-started/import-export-data/import-collections';
+const IMPORT_DOCS_URL = 'https://link.usebruno.com/docs/import';
 
 const Import = () => {
   const importFrom = useImportHandoff();

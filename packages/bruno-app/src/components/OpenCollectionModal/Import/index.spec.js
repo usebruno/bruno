@@ -289,6 +289,6 @@ describe('Import', () => {
     expect(screen.queryByRole('button', { name: 'Learn more about importing' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Migrating from other tools?' }));
 
-    expect(window.ipcRenderer.openExternal).toHaveBeenCalledWith('https://docs.usebruno.com/get-started/import-export-data/import-collections');
+    expect(window.ipcRenderer.openExternal).toHaveBeenCalledWith('https://link.usebruno.com/docs/import');
   });
 });

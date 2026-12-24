@@ -58,7 +58,7 @@ export const OPEN_COLLECTION_PAGES = [
     id: OPEN_COLLECTION_PAGE.RECENTS,
     label: 'Recents',
     title: 'Recents',
-    description: 'Collections you recently added to or removed from a workspace',
+    description: 'Collections you added or removed recently',
     icon: IconClock,
     component: Recents
   },

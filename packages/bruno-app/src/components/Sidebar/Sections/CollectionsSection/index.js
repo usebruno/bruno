@@ -256,10 +256,10 @@ const CollectionsSection = () => {
         </ActionIcon>
       </ToolHint>
 
-      <ToolHint text="New collection" toolhintId="CollectionsHeaderNewToolhintId" place="bottom" positionStrategy="fixed" className="flex">
+      <ToolHint text="Create collection" toolhintId="CollectionsHeaderNewToolhintId" place="bottom" positionStrategy="fixed" className="flex">
         <ActionIcon
           onClick={() => dispatch(setIsCreatingCollection(true))}
-          aria-label="New collection"
+          aria-label="Create collection"
           data-testid="collections-header-new"
         >
           <IconPlus size={14} stroke={1.5} aria-hidden="true" />
