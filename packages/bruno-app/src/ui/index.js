@@ -8,6 +8,8 @@ export { default as ContextMenu } from './ContextMenu';
 export { default as CountBadge } from './CountBadge';
 export { default as ErrorBanner } from './ErrorBanner';
 export { default as HeightBoundContainer } from './HeightBoundContainer';
+export { default as Input } from './Input';
+export { default as MaskedInput } from './MaskedInput';
 export { default as MenuDropdown } from './MenuDropdown';
 export { default as MethodBadge } from './MethodBadge';
 export { default as Popover } from './Popover';

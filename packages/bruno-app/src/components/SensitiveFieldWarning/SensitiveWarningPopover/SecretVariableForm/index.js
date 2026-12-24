@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useSelector, useStore } from 'react-redux';
 import { IconX } from '@tabler/icons';
 import ActionIcon from 'ui/ActionIcon';
-import TextInput from 'ui/TextInput';
+import Input from 'ui/Input';
 import MaskedInput from 'ui/MaskedInput';
 import useOnClickOutside from 'hooks/useOnClickOutside';
 import { variableNameRegex } from 'utils/common/regex';
@@ -120,7 +120,7 @@ const SecretVariableForm = ({ collection, sourceLabel, defaultName, defaultValue
         </div>
       </div>
 
-      <TextInput
+      <Input
         id="secret-variable-name"
         label="Name"
         value={name}
