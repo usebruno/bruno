@@ -514,6 +514,12 @@ const Keybindings = () => {
     const def = sectionDefaults?.[action]?.[os];
     if (!def) return;
 
+    const err = validateCombo(action, fromKeysString(def));
+    if (err) {
+      toast.error(err.message);
+      return;
+    }
+
     setErrorByAction((prev) => {
       const next = { ...prev };
       delete next[action];

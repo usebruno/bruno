@@ -13,6 +13,7 @@ const ToggleSwitch = ({ isOn, handleToggle, size = 'm', activeColor, disabled = 
         checked={isOn}
         id={id}
         type="checkbox"
+        className="mousetrap"
         size={size}
         activeColor={activeColor}
         disabled={disabled}
