@@ -1,4 +1,5 @@
 const { customAlphabet } = require('nanoid');
+const { MIMEType } = require('node:util');
 const iconv = require('iconv-lite');
 const { cloneDeep } = require('lodash');
 const { formatMultipartData } = require('./form-data');
@@ -88,18 +89,22 @@ const flattenDataForDotNotation = (data) => {
 };
 
 const parseDataFromResponse = (response, disableParsingResponseJson = false) => {
-  // Parse the charset from content type: https://stackoverflow.com/a/33192813
-  const charsetMatch = /charset=([^()<>@,;:"/[\]?.=\s]*)/i.exec(response.headers['content-type'] || '');
-  // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/exec#using_exec_with_regexp_literals
-  const charsetValue = charsetMatch?.[1];
+  // Keep response decoding in sync with bruno-cli/src/utils/common.js.
   const dataBuffer = Buffer.from(response.data);
-  // Overwrite the original data for backwards compatibility
-  let data;
-  if (iconv.encodingExists(charsetValue)) {
-    data = iconv.decode(dataBuffer, charsetValue);
-  } else {
-    data = iconv.decode(dataBuffer, 'utf-8');
+  let data = response.data;
+  if (typeof data !== 'string') {
+    const contentType = response.headers['content-type'];
+    let charset;
+    if (contentType) {
+      try {
+        charset = new MIMEType(contentType).params.get('charset');
+      } catch {
+        // Fall back to UTF-8 for a malformed Content-Type.
+      }
+    }
+    data = iconv.decode(dataBuffer, iconv.encodingExists(charset) ? charset : 'utf-8');
   }
+
   // Try to parse response to JSON, this can quietly fail
   try {
     // Filter out ZWNBSP character
