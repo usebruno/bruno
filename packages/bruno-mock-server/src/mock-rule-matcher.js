@@ -423,6 +423,7 @@ const selectMatchingResponse = (candidates, context) => (
 );
 
 module.exports = {
+  activeConditions,
   buildRequestContext,
   compareValues,
   evaluateCondition,
