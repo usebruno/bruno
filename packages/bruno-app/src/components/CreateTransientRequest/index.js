@@ -12,7 +12,7 @@ const REQUEST_TYPE_ITEMS = [
   { id: REQUEST_TYPE.WS, label: 'WebSocket', Icon: IconPlugConnected }
 ];
 
-const CreateTransientRequest = ({ collectionUid }) => {
+const CreateTransientRequest = ({ collectionUid, iconButtonProps = {} }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const { collection, collectionPresets, createRequest } = useCreateTransientRequest(collectionUid);
 
@@ -50,7 +50,7 @@ const CreateTransientRequest = ({ collectionUid }) => {
         onClick={() => createRequest(collectionPresets.requestType)}
         onContextMenu={handleRightClick}
         aria-label="New Transient Request"
-        size="md"
+        {...iconButtonProps}
       >
         <IconPlus size={18} strokeWidth={1.5} />
       </ActionIcon>

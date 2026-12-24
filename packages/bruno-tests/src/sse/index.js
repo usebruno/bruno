@@ -101,4 +101,27 @@ router.get('/mixed-formats', (req, res) => {
   req.on('close', () => clearInterval(interval));
 });
 
+// GET /api/sse/named-events - Sends events with and without an event type, then closes.
+router.get('/named-events', (req, res) => {
+  const events = ['event: result\ndata: first', 'event: error\ndata: second', 'data: third'];
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive'
+  });
+
+  let index = 0;
+  const interval = setInterval(() => {
+    res.write(`${events[index]}\n\n`);
+    index += 1;
+    if (index >= events.length) {
+      clearInterval(interval);
+      res.end();
+    }
+  }, 50);
+
+  req.on('close', () => clearInterval(interval));
+});
+
 module.exports = router;

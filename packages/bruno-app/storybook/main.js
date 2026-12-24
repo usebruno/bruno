@@ -5,12 +5,7 @@ const config = {
   framework: {
     name: 'storybook-react-rsbuild',
     options: {}
-  },
-  // Relative asset URLs let the static build run from a sub-path, as GitHub Pages serves it.
-  rsbuildFinal: (rsbuildConfig) => ({
-    ...rsbuildConfig,
-    output: { ...rsbuildConfig.output, assetPrefix: './' }
-  })
+  }
 };
 
 module.exports = config;

@@ -26,7 +26,7 @@ describe('createSseEventParser', () => {
   });
 
   it('joins an event split across chunks', () => {
-    expect(parseAll(['event: sta', 'tus\ndata: {"ok"', ':true}\n', '\n'])).toEqual([{ data: '{"ok":true}' }]);
+    expect(parseAll(['event: sta', 'tus\ndata: {"ok"', ':true}\n', '\n'])).toEqual([{ event: 'status', data: '{"ok":true}' }]);
   });
 
   it('handles CRLF line breaks, including a CRLF split across chunks', () => {
@@ -64,6 +64,25 @@ describe('createSseEventParser', () => {
 
   it('ignores comments and blocks without data', () => {
     expect(parseAll([': keep-alive\n\nevent: empty\n\nid: 1\ndata: real\n\n'])).toEqual([{ data: 'real' }]);
+  });
+
+  it('reads the event type of each event', () => {
+    expect(parseAll(['event: result\ndata: a\n\nevent: heartbeat\ndata: b\n\n'])).toEqual([
+      { event: 'result', data: 'a' },
+      { event: 'heartbeat', data: 'b' }
+    ]);
+  });
+
+  it('leaves out the event type when the event has no event line', () => {
+    expect(parseAll(['event: message\ndata: a\n\ndata: b\n\nevent:\ndata: c\n\n'])).toEqual([
+      { event: 'message', data: 'a' },
+      { data: 'b' },
+      { data: 'c' }
+    ]);
+  });
+
+  it('does not carry the event type of a block without data to the next event', () => {
+    expect(parseAll(['event: ping\n\ndata: a\n\n'])).toEqual([{ data: 'a' }]);
   });
 
   it('strips a leading byte order mark', () => {
