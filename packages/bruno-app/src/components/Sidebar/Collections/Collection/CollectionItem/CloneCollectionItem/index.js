@@ -12,7 +12,7 @@ import { sanitizeName, validateName, validateNameError } from 'utils/common/rege
 import Help from 'components/Help';
 import PathDisplay from 'components/PathDisplay/index';
 import Portal from 'components/Portal';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import StyledWrapper from './StyledWrapper';
 import Button from 'ui/Button';
 
@@ -187,7 +187,7 @@ const CloneCollectionItem = ({ collectionUid, item, onClose }) => {
 
             <div className="flex justify-between items-center mt-8 bruno-modal-footer">
               <div className="flex advanced-options">
-                <Dropdown onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+                <Popover onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                   <div
                     className="dropdown-item"
                     key="show-filesystem-name"
@@ -198,7 +198,7 @@ const CloneCollectionItem = ({ collectionUid, item, onClose }) => {
                   >
                     {showFilesystemName ? 'Hide Filesystem Name' : 'Show Filesystem Name'}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
               <div className="flex justify-end">
                 <Button type="button" color="secondary" variant="ghost" onClick={onClose} className="mr-2">

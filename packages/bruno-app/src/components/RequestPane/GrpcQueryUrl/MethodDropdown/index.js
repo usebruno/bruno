@@ -1,5 +1,5 @@
 import { IconChevronDown } from '@tabler/icons';
-import Dropdown from 'components/Dropdown/index';
+import Popover from 'ui/Popover';
 import {
   IconGrpcBidiStreaming,
   IconGrpcClientStreaming,
@@ -144,7 +144,7 @@ const MethodDropdown = ({
   return (
     <StyledWrapper>
       <div className="method-dropdown-container" data-testid="grpc-methods-dropdown">
-        <Dropdown onCreate={onMethodDropdownCreate} icon={<MethodsDropdownIcon />} placement="bottom-end" style={{ maxWidth: 'unset' }} onShow={handleDropdownShow}>
+        <Popover onCreate={onMethodDropdownCreate} icon={<MethodsDropdownIcon />} placement="bottom-end" style={{ maxWidth: 'unset' }} onShow={handleDropdownShow}>
           <SearchInput
             searchText={searchText}
             setSearchText={setSearchText}
@@ -208,7 +208,7 @@ const MethodDropdown = ({
               </div>
             )}
           </div>
-        </Dropdown>
+        </Popover>
       </div>
     </StyledWrapper>
   );
