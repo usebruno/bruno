@@ -202,6 +202,39 @@ describe('MenuDropdown', () => {
     });
   });
 
+  describe('handle overflow', () => {
+    const getFallbackPlacements = async (props) => {
+      renderMenu({ placement: 'bottom-start', ...props });
+      await user.click(trigger());
+      const { popperInstance } = menu().closest('[data-tippy-root]')._tippy;
+      return popperInstance.state.orderedModifiers.find(({ name }) => name === 'flip').options.fallbackPlacements;
+    };
+
+    it('lets a fixed menu open beside its trigger, after trying below and above', async () => {
+      expect(await getFallbackPlacements({ popperOptions: { strategy: 'fixed' } })).toEqual([
+        'bottom-end',
+        'top-start',
+        'top-end',
+        'right-start',
+        'left-start'
+      ]);
+      expect(menu().closest('[data-tippy-root]')).toHaveStyle({ position: 'fixed' });
+    });
+
+    it('keeps the default placements for a menu bounded by its scroll container', async () => {
+      expect(await getFallbackPlacements()).toBeUndefined();
+    });
+
+    it('lets the caller override the placements', async () => {
+      const popperOptions = {
+        strategy: 'fixed',
+        modifiers: [{ name: 'flip', options: { fallbackPlacements: ['top-start'] } }]
+      };
+
+      expect(await getFallbackPlacements({ popperOptions })).toEqual(['top-start']);
+    });
+  });
+
   it('opens a submenu on hover and closes the whole menu when one of its items is chosen', async () => {
     const onClick = jest.fn();
     renderMenu({ items: [{ id: 'move', label: 'Move to', submenu: [{ id: 'auth', label: 'Auth', onClick }] }] });
