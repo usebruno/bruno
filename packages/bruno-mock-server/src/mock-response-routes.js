@@ -1,5 +1,6 @@
 const { extractMockRoutePath } = require('@usebruno/common').utils;
 const { listMockResponses } = require('./mock-server-store');
+const { activeConditions } = require('./mock-rule-matcher');
 
 const extractRoutePath = extractMockRoutePath;
 
@@ -89,7 +90,8 @@ const routeMapToRouteTable = (routeMap) => {
         status: entry.response.status,
         sourceFile: entry.sourceFile
       })),
-      defaultResponse: responses[0]?.responseName || null
+      // The response served when no rule matches: the first one without conditions, as the matcher picks it.
+      defaultResponseUid: responses.find((entry) => !activeConditions(entry.rules).length)?.responseUid || null
     });
   }
 

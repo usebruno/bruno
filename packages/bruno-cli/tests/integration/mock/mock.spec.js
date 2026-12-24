@@ -252,6 +252,10 @@ describe('bru mock', () => {
       expect(path.isAbsolute(mock.filePath)).toBe(true);
       expect(fs.realpathSync(mock.filePath)).toBe(fs.realpathSync(path.join(workspaceDir, 'mocks', 'orders-api.yml')));
       expect(mock.routes.map(({ method, path: routePath }) => `${method} ${routePath}`)).toEqual(['GET /orders', 'GET /orders/:id']);
+      const [listRoute, adminRoute] = mock.routes;
+      expect(listRoute.defaultResponseUid).toBe(listRoute.responses[0].uid);
+      expect(adminRoute.defaultResponseUid).toBeNull();
+      expect(listRoute).not.toHaveProperty('defaultResponse');
     }, TEST_TIMEOUT);
 
     it('refuses a name shared by two mock files and lists both, while a file path still selects one', async () => {

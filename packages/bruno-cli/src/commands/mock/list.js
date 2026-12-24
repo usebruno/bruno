@@ -61,7 +61,7 @@ const handler = (argv) => {
       return;
     }
 
-    const table = createTable(['Name', 'Port', 'Routes', 'Source', 'File']);
+    const table = createTable(['Name', 'Port', 'Routes', 'Source', 'Path']);
     readableMocks.forEach((mock) => table.push([
       chalk.bold(stripControlCharacters(mock.instance.name)),
       formatPort(mock.configuredPort),
