@@ -3,7 +3,8 @@ import {
   parsePathParams,
   interpolateUrl,
   interpolateUrlPathParams,
-  prependDefaultScheme
+  prependDefaultScheme,
+  getGrpcUrlValidationError
 } from './index';
 
 describe('Url Utils - parsePathParams', () => {
@@ -692,5 +693,43 @@ describe('Url Utils - prependDefaultScheme', () => {
 
   it.each([[''], [undefined], [null]])('passes an empty url through untouched — %s', (url) => {
     expect(prependDefaultScheme(url)).toEqual(url);
+  });
+});
+
+describe('Url Utils - getGrpcUrlValidationError', () => {
+  it.each([
+    ['grpc://localhost:50051'],
+    ['grpcs://example.com:443/pkg'],
+    ['localhost:50051'],
+    ['localhost'],
+    ['[::1]:50051'],
+    ['grpc://user:pass@localhost:50051'],
+    ['unix:///tmp/grpc.sock'],
+    ['unix-abstract:my-socket'],
+    ['\\\\.\\pipe\\grpc'],
+    ['//./pipe/grpc'],
+    ['grpc://localhost:{{port}}'],
+    ['{{host}}'],
+    [''],
+    [undefined]
+  ])('accepts an endpoint the client can dial — %s', (url) => {
+    expect(getGrpcUrlValidationError(url)).toBeNull();
+  });
+
+  it.each([
+    ['grpc://localhost:99999', '99999'],
+    ['grpc://localhost:65536', '65536'],
+    ['grpc://localhost:0', '0'],
+    ['localhost:99999', '99999'],
+    ['grpc://localhost:abc', 'abc'],
+    ['[::1]:70000', '70000']
+  ])('names the out-of-range port — %s', (url, port) => {
+    expect(getGrpcUrlValidationError(url)).toBe(
+      `Invalid gRPC URL: port "${port}" must be a number between 1 and 65535`
+    );
+  });
+
+  it('reports an endpoint that does not parse at all', () => {
+    expect(getGrpcUrlValidationError('grpc://local host:50051')).toBe('Invalid gRPC URL');
   });
 });
