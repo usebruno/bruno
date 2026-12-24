@@ -1,7 +1,8 @@
-import { IconLoader2, IconFile, IconAlertTriangle } from '@tabler/icons';
+import { IconFile, IconAlertTriangle } from '@tabler/icons';
 import { loadLargeRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { useDispatch } from 'react-redux';
 import StyledWrapper from './StyledWrapper';
+import Spinner from 'ui/Spinner';
 
 const RequestNotLoaded = ({ collection, item }) => {
   const dispatch = useDispatch();
@@ -58,7 +59,7 @@ const RequestNotLoaded = ({ collection, item }) => {
               <>
                 <div className="hr mt-4" />
                 <div className="flex items-center gap-2 mt-4">
-                  <IconLoader2 className="animate-spin" size={16} strokeWidth={2} />
+                  <Spinner />
                   <span>Loading...</span>
                 </div>
               </>

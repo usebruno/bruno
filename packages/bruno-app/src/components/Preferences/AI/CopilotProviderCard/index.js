@@ -6,7 +6,6 @@ import {
   IconCopy,
   IconExternalLink,
   IconInfoCircle,
-  IconLoader2,
   IconLogout,
   IconRefresh,
   IconTerminal2,
@@ -16,6 +15,7 @@ import {
 import toast from 'react-hot-toast';
 import ActionIcon from 'ui/ActionIcon';
 import Button from 'ui/Button';
+import Spinner from 'ui/Spinner';
 import { useTheme } from 'providers/Theme';
 import useCopyToClipboard from 'hooks/useCopyToClipboard';
 import { formatIpcError } from 'utils/common/error';
@@ -145,7 +145,7 @@ const CopilotProviderCard = ({
               data-testid="ai-copilot-use-github-cli"
             >
               {busy === 'github-cli'
-                ? <IconLoader2 size={14} className="spin" />
+                ? <Spinner size="sm" />
                 : <IconTerminal2 size={14} strokeWidth={1.5} />}
               <span>Use GitHub CLI</span>
             </button>
@@ -190,7 +190,7 @@ const CopilotProviderCard = ({
             </button>
           </div>
           <div className="copilot-hint inline-flex items-center gap-1.5 text-[11px]">
-            <IconLoader2 size={12} className="spin" />
+            <Spinner size="sm" />
             Waiting for GitHub…
           </div>
         </div>
@@ -220,7 +220,7 @@ const CopilotProviderCard = ({
               disabled={busy !== null}
               data-testid="ai-copilot-refresh-models"
             >
-              <IconRefresh size={15} strokeWidth={1.5} className={busy === 'refresh' ? 'spin' : ''} />
+              <IconRefresh size={15} strokeWidth={1.5} className={busy === 'refresh' ? 'animate-spin' : ''} />
             </ActionIcon>
             <ActionIcon
               label="Sign out"
@@ -229,7 +229,7 @@ const CopilotProviderCard = ({
               colorOnHover={theme.colors.text.danger}
               data-testid="ai-copilot-sign-out"
             >
-              {busy === 'sign-out' ? <IconLoader2 size={15} className="spin" /> : <IconLogout size={15} strokeWidth={1.5} />}
+              {busy === 'sign-out' ? <Spinner size="sm" /> : <IconLogout size={15} strokeWidth={1.5} />}
             </ActionIcon>
           </div>
         </div>

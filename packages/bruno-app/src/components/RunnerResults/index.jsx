@@ -16,6 +16,7 @@ import RunnerFilter from './RunnerFilter';
 import RunConfigurationPanel from './RunConfigurationPanel';
 import Button from 'ui/Button/index';
 import Input from 'ui/Input';
+import Spinner from 'ui/Spinner';
 
 const TOOLBAR_LEVELS = ['compact', 'tiny'];
 
@@ -435,7 +436,7 @@ export default function RunnerResults({ collection }) {
                         {item.displayName}
                       </span>
                       {item.status !== 'error' && item.status !== 'skipped' && item.status !== 'completed' ? (
-                        <IconRefresh className="animate-spin ml-1" size={18} strokeWidth={1.5} />
+                        <Spinner className="ml-1" />
                       ) : item.responseReceived?.status ? (
                         <span className="text-xs link cursor-pointer" data-testid="runner-result-status" onClick={() => setSelectedItem(item)}>
                           <span className="mr-1">{item.responseReceived?.status}</span>

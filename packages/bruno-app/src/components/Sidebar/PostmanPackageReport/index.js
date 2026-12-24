@@ -8,13 +8,13 @@ import {
   IconCircleCheck,
   IconCode,
   IconCopy,
-  IconLoader2,
   IconPackage,
   IconShieldLock,
   IconTerminal2
 } from '@tabler/icons';
 import Modal from 'components/Modal';
 import Button from 'ui/Button';
+import Spinner from 'ui/Spinner';
 import { saveCollectionSecurityConfig } from 'providers/ReduxStore/slices/collections/actions';
 import { findCollectionByPathname } from 'utils/collections';
 import StyledWrapper from './StyledWrapper';
@@ -223,7 +223,7 @@ const PostmanPackageReport = ({ report, collectionPath, onClose }) => {
 
             {installing && (
               <div className="pkg-inline-status pkg-inline-info">
-                <IconLoader2 size={14} strokeWidth={1.75} className="pkg-spin" />
+                <Spinner size="sm" />
                 <span>Installing {needsInstall.length} package{needsInstall.length === 1 ? '' : 's'}…</span>
               </div>
             )}

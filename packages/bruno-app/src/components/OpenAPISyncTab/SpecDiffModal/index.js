@@ -1,8 +1,9 @@
 import { useRef, useEffect, useState } from 'react';
 import { Virtuoso } from 'react-virtuoso';
-import { IconLoader2, IconChevronUp, IconChevronDown } from '@tabler/icons';
+import { IconChevronUp, IconChevronDown } from '@tabler/icons';
 import Modal from 'components/Modal';
 import StatusBadge from 'ui/StatusBadge';
+import Spinner from 'ui/Spinner';
 import { buildRows, wrapIndex } from './buildRows';
 import { createHighlightCache } from './highlightCache';
 import DiffRow from './DiffRow';
@@ -142,7 +143,7 @@ const SpecDiffModal = ({ specDrift, onClose }) => {
                 </div>
                 {isRendering && (
                   <div className="text-diff-loading">
-                    <IconLoader2 className="animate-spin" size={20} strokeWidth={1.5} />
+                    <Spinner size="lg" />
                     <span>Loading diff...</span>
                   </div>
                 )}

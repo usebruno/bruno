@@ -1,9 +1,9 @@
 import classnames from 'classnames';
-import { IconLoader2 } from '@tabler/icons';
 import { useDispatch, useSelector } from 'react-redux';
 import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import StyledWrapper from './StyledWrapper';
+import Spinner from 'ui/Spinner';
 
 const SOURCES_LABEL_ID = 'open-collection-sources-label';
 
@@ -41,7 +41,7 @@ const Sidebar = ({ titleId, pages, activePageId }) => {
         data-testid={`open-collection-menu-item-${id}`}
       >
         {isWorking ? (
-          <IconLoader2 className="animate-spin" size={16} strokeWidth={1.75} aria-hidden="true" data-testid={`open-collection-menu-item-${id}-spinner`} />
+          <Spinner data-testid={`open-collection-menu-item-${id}-spinner`} />
         ) : (
           <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
         )}

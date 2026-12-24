@@ -16,6 +16,7 @@ export { default as Popover } from './Popover';
 export { default as Radio } from './Radio';
 export { default as ResponsiveTabs } from './ResponsiveTabs';
 export { default as SegmentedControl } from './SegmentedControl';
+export { default as Spinner } from './Spinner';
 export { default as StatusBadge } from './StatusBadge';
 export { default as StatusDot } from './StatusDot';
 export { default as Tooltip } from './Tooltip';

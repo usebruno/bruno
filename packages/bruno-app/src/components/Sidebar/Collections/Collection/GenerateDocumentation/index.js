@@ -5,7 +5,7 @@ import * as FileSaver from 'file-saver';
 import jsyaml from 'js-yaml';
 import jsesc from 'jsesc';
 import toast from 'react-hot-toast';
-import { IconBook, IconCheck, IconAlertTriangle, IconLoader2 } from '@tabler/icons';
+import { IconBook, IconCheck, IconAlertTriangle } from '@tabler/icons';
 
 import Modal from 'components/Modal';
 import Portal from 'components/Portal';
@@ -18,6 +18,7 @@ import useCollectionGitRemoteUrl from 'hooks/useCollectionGitRemoteUrl';
 import { transformCollectionToSaveToExportAsFile, findCollectionByUid, areItemsLoading, sortItemsBySidebarOrder, getCollectionItemCounts, getCollectionVersion, getUniqueTagsFromItems } from 'utils/collections/index';
 import { brunoToOpenCollection } from '@usebruno/converters';
 import { generateApiDocsHtml, getApiDocsFileName, filterRequestItemsByTags } from '@usebruno/common';
+import Spinner from 'ui/Spinner';
 
 const FEATURES = [
   'Standalone HTML file - no server required',
@@ -153,7 +154,7 @@ const GenerateDocumentation = ({ onClose, collectionUid }) => {
         <StyledWrapper>
           {isLoading ? (
             <div className="flex items-center justify-center gap-3 py-8">
-              <IconLoader2 size={20} className="animate-spin" aria-hidden="true" />
+              <Spinner size="lg" />
               <span>Loading collection...</span>
             </div>
           ) : (

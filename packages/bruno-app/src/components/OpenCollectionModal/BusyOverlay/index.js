@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { IconLoader2 } from '@tabler/icons';
 import { returnFocusTo } from '../utils/focus';
 import StyledWrapper from './StyledWrapper';
+import Spinner from 'ui/Spinner';
 
 const BusyOverlay = ({ children, onCancel }) => {
   const [previouslyFocused] = useState(() => document.activeElement);
@@ -10,7 +10,7 @@ const BusyOverlay = ({ children, onCancel }) => {
 
   return (
     <StyledWrapper ref={returnFocusOnClose} role="status" data-testid="open-collection-busy">
-      <IconLoader2 size={16} className="animate-spin" aria-hidden="true" />
+      <Spinner />
       <span className="busy-label">{children}</span>
       {onCancel && (
         <button type="button" className="text-link hover:underline" onClick={onCancel} autoFocus data-testid="open-collection-busy-cancel">
