@@ -8,6 +8,7 @@ module.exports = {
   ],
   moduleNameMapper: {
     '\\.(css|less|scss|sass)$': '<rootDir>/jest.cssMock.js',
+    '\\.(png|jpe?g|gif|webp)$': '<rootDir>/jest.fileMock.js',
     '^src/(.*)$': '<rootDir>/src/$1',
     '^assets/(.*)$': '<rootDir>/src/assets/$1',
     '^components/(.*)$': '<rootDir>/src/components/$1',

@@ -16,6 +16,7 @@ import nord from './dark/nord';
 import dracula from './dark/dracula';
 import vscodeDark from './dark/vscode';
 import cyberdreamDark from './dark/cyberdream-dark';
+import candyCaneSnowfall from './dark/candy-cane-snowfall';
 
 const themes = {
   light,
@@ -39,7 +40,8 @@ const themes = {
   'vscode-light': vscodeLight,
   'vscode-dark': vscodeDark,
   'cyberdream-light': cyberdreamLight,
-  'cyberdream-dark': cyberdreamDark
+  'cyberdream-dark': cyberdreamDark,
+  'candy-cane-snowfall': candyCaneSnowfall
 };
 
 // Theme metadata for UI display
@@ -152,6 +154,11 @@ export const themeRegistry = {
   'cyberdream-dark': {
     id: 'cyberdream-dark',
     name: 'Cyberdream Dark',
+    mode: 'dark'
+  },
+  'candy-cane-snowfall': {
+    id: 'candy-cane-snowfall',
+    name: 'Candy Cane Snowfall',
     mode: 'dark'
   }
 };
