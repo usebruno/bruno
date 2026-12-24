@@ -97,36 +97,52 @@ const formatRequestDetails = (request) => {
   ];
 };
 
+const MAX_TRACE_CELL_LENGTH = 40;
+const TRACE_MARKS = {
+  used: chalk.green('✓'),
+  failed: chalk.red('✗'),
+  unused: chalk.dim('·')
+};
+
+const truncate = (text) => (text.length > MAX_TRACE_CELL_LENGTH ? `${text.slice(0, MAX_TRACE_CELL_LENGTH - 1)}…` : text);
+
 const formatTraceValue = (value) => {
   if (value === null || value === undefined) {
-    return '(missing)';
+    return 'nothing';
   }
   return typeof value === 'string' ? `"${formatLogValue(value)}"` : formatLogValue(value);
 };
 
-// Mirrors the app's request log: each condition, whether it passed and, when not, what the request had.
-const formatCondition = (condition) => {
-  const key = condition.key ? ` ${condition.key}` : '';
-  const expected = condition.expected === null || condition.expected === undefined ? '' : ` ${formatTraceValue(condition.expected)}`;
-  const status = condition.pass ? chalk.green('pass') : chalk.red('fail');
-  const actual = condition.pass ? '' : chalk.dim(`  got ${formatTraceValue(condition.actual)}`);
-  return `${DETAIL_INDENT}  ${status}  ${stripControlCharacters(`${condition.target}${key} ${condition.operator}`)}${expected}${actual}`;
+const toConditionCells = (condition) => {
+  const hasExpected = condition.expected !== null && condition.expected !== undefined;
+  const actual = condition.key && isSensitiveName(condition.key) ? REDACTED_VALUE : formatTraceValue(condition.actual);
+  return {
+    field: truncate(stripControlCharacters([condition.target, condition.key].filter(Boolean).join(' '))),
+    check: truncate(stripControlCharacters(hasExpected ? `${condition.operator} ${formatTraceValue(condition.expected)}` : condition.operator)),
+    got: truncate(`got ${actual}`)
+  };
 };
 
-const describeCandidate = (candidate) => {
-  const labels = [];
-  if (candidate.conditions.length > 1) {
-    labels.push(candidate.ruleOperator);
-  }
-  if (candidate.isFallback) {
-    labels.push('fallback');
-  }
+const getCandidateMark = (candidate) => {
   if (candidate.selected) {
-    labels.push(chalk.green('selected'));
-  } else {
-    labels.push(candidate.matched ? chalk.yellow('matched, not selected') : chalk.red('not matched'));
+    return TRACE_MARKS.used;
   }
-  return labels.join(', ');
+  return candidate.matched ? TRACE_MARKS.unused : TRACE_MARKS.failed;
+};
+
+// One row per response, then one per extra condition; columns are padded on plain text so colour codes do not skew them.
+const toTraceRows = (candidate) => {
+  const name = truncate(stripControlCharacters(candidate.responseName));
+  const mark = getCandidateMark(candidate);
+  if (!candidate.conditions.length) {
+    return [{ mark, name, cells: null }];
+  }
+  const joiner = candidate.ruleOperator === 'OR' ? '  or' : '  and';
+  return candidate.conditions.map((condition, index) => ({
+    mark: index === 0 ? mark : ' ',
+    name: index === 0 ? name : joiner,
+    cells: toConditionCells(condition)
+  }));
 };
 
 // A route whose responses have no conditions always picks its first one, so there is nothing to explain.
@@ -136,12 +152,20 @@ const formatMatchTrace = (trace) => {
     return [];
   }
 
+  const rows = candidates.flatMap(toTraceRows);
+  const nameWidth = Math.max(...rows.map((row) => row.name.length));
+  const withCells = rows.filter((row) => row.cells);
+  const fieldWidth = Math.max(...withCells.map((row) => row.cells.field.length));
+  const checkWidth = Math.max(...withCells.map((row) => row.cells.check.length));
+
   return [
     chalk.dim('  rules'),
-    ...candidates.flatMap((candidate) => [
-      `${DETAIL_INDENT}${stripControlCharacters(candidate.responseName)}  (${describeCandidate(candidate)})`,
-      ...candidate.conditions.map(formatCondition)
-    ])
+    ...rows.map(({ mark, name, cells }) => {
+      const columns = cells
+        ? `${cells.field.padEnd(fieldWidth)}   ${cells.check.padEnd(checkWidth)}   ${chalk.dim(cells.got)}`
+        : chalk.dim('no rules');
+      return `${DETAIL_INDENT}${mark}  ${name.padEnd(nameWidth)}   ${columns}`;
+    })
   ];
 };
 

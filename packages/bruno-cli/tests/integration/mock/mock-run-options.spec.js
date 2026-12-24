@@ -91,12 +91,33 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       await fetch(`${runningMock.baseUrl}/orders/7`, { headers: { 'x-role': 'viewer' } });
       await waitFor(() => runningMock.getOutput().includes('got "viewer"'));
       await fetch(`${runningMock.baseUrl}/orders/8`, { headers: { 'x-role': 'admin' } });
-      await waitFor(() => runningMock.getOutput().includes('pass  header x-role equals "admin"'));
+      await waitFor(() => runningMock.getOutput().includes('got "admin"'));
 
       const output = runningMock.getOutput();
-      expect(output).toContain('Admin order  (not matched)');
-      expect(output).toContain('fail  header x-role equals "admin"  got "viewer"');
-      expect(output).toContain('Admin order  (selected)');
+      expect(output).toContain('✗  Admin order   header x-role   equals "admin"   got "viewer"');
+      expect(output).toContain('✓  Admin order   header x-role   equals "admin"   got "admin"');
+    }, TEST_TIMEOUT);
+
+    it('lines up every condition of a response with --verbose and redacts sensitive values the request sent', async () => {
+      const mockFile = path.join(workspaceDir, 'mocks', 'orders-api.yml');
+      fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace(
+        'operation: all\n      conditions:\n',
+        'operation: any\n      conditions:\n        - source: header\n          key: authorization\n          operator: equals\n          value: admin-token\n'
+      ));
+      const port = await getFreePort();
+      runningMock = await startMock(['orders-api', '--port', String(port), '-v'], workspaceDir);
+
+      await fetch(`${runningMock.baseUrl}/orders/7`, { headers: { 'authorization': 'Bearer secret-token', 'x-role': 'viewer' } });
+      await waitFor(() => runningMock.getOutput().includes('got "viewer"'));
+
+      const lines = runningMock.getOutput().split('\n');
+      const first = lines.find((line) => line.includes('header authorization'));
+      const second = lines.find((line) => line.includes('header x-role'));
+      expect(first).toMatch(/✗ +Admin order +header authorization +equals "admin-token" +got <redacted>/);
+      expect(second).toMatch(/^ +or +header x-role +equals "admin" +got "viewer"$/);
+      expect(second.indexOf('header')).toBe(first.indexOf('header'));
+      expect(second.indexOf('got')).toBe(first.indexOf('got'));
+      expect(runningMock.getOutput()).not.toContain('secret-token');
     }, TEST_TIMEOUT);
 
     it('logs only the size of a request body above 64 KB with --verbose', async () => {
