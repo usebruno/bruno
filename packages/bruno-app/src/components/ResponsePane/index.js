@@ -14,6 +14,7 @@ import Timeline from './Timeline';
 import TestResults from './TestResults';
 import TestResultsLabel from './TestResultsLabel';
 import ResponseAlertsSection from './ResponseAlertsSection';
+import ResponseEnvironmentContext from './ResponseEnvironmentContext';
 import ResponseErrorsIcon from './ResponseErrorsIcon';
 import StyledWrapper from './StyledWrapper';
 import ResponsePaneActions from './ResponsePaneActions';
@@ -323,6 +324,9 @@ const ResponsePane = ({ item, collection }) => {
       </div>
       <section className="response-pane-content">
         {isLoading ? <Overlay item={item} collection={collection} /> : null}
+        {!isLoading && item?.response && !responsePaneErrors.isCardFullPane ? (
+          <ResponseEnvironmentContext executionContext={item.response.executionContext} />
+        ) : null}
         {alertsSection}
         <div
           className={classnames('response-tab-content', { hidden: responsePaneErrors.isCardFullPane })}

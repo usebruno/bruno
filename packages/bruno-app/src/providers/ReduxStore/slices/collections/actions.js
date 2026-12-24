@@ -692,6 +692,17 @@ const extractPromptVariablesForRequest = async (item, collection) => {
   });
 };
 
+// Persists only the identity (uid, name) the response context displays; presentation
+// fields such as the global environment color are intentionally not stored on the response.
+const buildExecutionContext = ({ collectionEnvironment, globalEnvironment }) => ({
+  collectionEnvironment: collectionEnvironment
+    ? { uid: collectionEnvironment.uid, name: collectionEnvironment.name }
+    : null,
+  globalEnvironment: globalEnvironment
+    ? { uid: globalEnvironment.uid, name: globalEnvironment.name }
+    : null
+});
+
 export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
   const state = getState();
   const { globalEnvironments, activeGlobalEnvironmentUid } = state.globalEnvironments;
@@ -743,9 +754,10 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
       })
     );
 
+    const activeCollectionEnvironment = findEnvironmentInCollection(collectionCopy, collectionCopy.activeEnvironmentUid);
     const environment = resolveEnvironmentInheritance({
       environments: collectionCopy.environments,
-      targetEnvironment: findEnvironmentInCollection(collectionCopy, collectionCopy.activeEnvironmentUid)
+      targetEnvironment: activeCollectionEnvironment
     });
     const isGrpcRequest = itemCopy.type === 'grpc-request';
     const isWsRequest = itemCopy.type === 'ws-request';
@@ -764,12 +776,18 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
           toast.error(err.message);
         });
     } else {
+      const executionContext = buildExecutionContext({
+        collectionEnvironment: activeCollectionEnvironment,
+        globalEnvironment: collectionCopy.globalEnvironment
+      });
+
       sendNetworkRequest(itemCopy, collectionCopy, environment, collectionCopy.runtimeVariables, state.workspaces.activeWorkspaceUid)
         .then((response) => {
           const { requestSent, ...responseData } = response;
           // Ensure any timestamps in the response are converted to numbers
           const serializedResponse = {
             ...responseData,
+            executionContext,
             timeline: responseData.timeline?.map((entry) => ({
               ...entry,
               timestamp: entry.timestamp instanceof Date ? entry.timestamp.getTime() : entry.timestamp
@@ -802,7 +820,8 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
             isError: true,
             error: err.message ?? 'Something went wrong',
             size: 0,
-            duration: 0
+            duration: 0,
+            executionContext
           };
 
           dispatch(
