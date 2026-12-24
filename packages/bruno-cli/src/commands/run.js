@@ -20,6 +20,12 @@ const { createSkippedFileResults } = require('../utils/run');
 const { sanitizeResultsForReporter } = require('../utils/sanitize-results');
 const { getSystemProxy } = require('@usebruno/requests');
 const { loadEnvironmentFromFile } = require('../utils/environment');
+const {
+  PRINT_RESPONSE_MODES,
+  createResponsePrinter,
+  redirectConsoleToStderr,
+  matchChalkLevelToStderr
+} = require('../utils/print-response');
 const command = 'run [paths...]';
 const desc = 'Run one or more requests/folders';
 
@@ -264,6 +270,15 @@ const builder = async (yargs) => {
       type: 'boolean',
       description: 'Allow verbose output for debugging purposes'
     })
+    .option('print-response', {
+      type: 'boolean',
+      description: 'Print each response body to stdout. All other output goes to stderr'
+    })
+    .option('print-response-mode', {
+      type: 'string',
+      choices: PRINT_RESPONSE_MODES,
+      description: 'What --print-response prints: "body" (default), "headers" or "full". Implies --print-response'
+    })
     .example('$0 run request.bru', 'Run a request')
     .example('$0 run request.bru --env local', 'Run a request with the environment set to local')
     .example('$0 run request.bru --env-file env.bru', 'Run a request with the environment from env.bru file')
@@ -327,10 +342,13 @@ const builder = async (yargs) => {
     .example(
       '$0 run request.bru --global-env production --global-env-var TOKEN=xxx',
       'Run a request, overriding a global environment variable for this run only'
-    );
+    )
+    .example('$0 run request.bru --env dev --print-response | jq .id', 'Run a request and pipe its response body to jq')
+    .example('$0 run request.bru --print-response-mode full', 'Run a request and print its status line, headers and body to stdout');
 };
 
 const handler = async function (argv) {
+  let restoreConsole = null;
   try {
     let {
       paths,
@@ -367,8 +385,19 @@ const handler = async function (argv) {
       delay,
       tags: includeTags,
       excludeTags,
-      verbose
+      verbose,
+      printResponse: shouldPrintResponse,
+      printResponseMode
     } = argv;
+
+    // Keep stdout for the printed responses only, so it can be piped into other tools
+    if (printResponseMode) {
+      shouldPrintResponse = true;
+    }
+    if (shouldPrintResponse) {
+      matchChalkLevelToStderr();
+      restoreConsole = redirectConsoleToStderr();
+    }
     const collectionPath = process.cwd();
 
     const collection = createCollectionJsonFromPathname(collectionPath);
@@ -872,6 +901,9 @@ const handler = async function (argv) {
     let nJumps = 0; // count the number of jumps to avoid infinite loops
     let isFirstRequest = true;
     const isValidDelay = !Number.isNaN(delay) && delay > 0;
+    const responsePrinter = shouldPrintResponse
+      ? createResponsePrinter({ mode: printResponseMode, multiple: requestItems.length > 1 })
+      : null;
     while (currentRequestIndex < requestItems.length) {
       if (!isFirstRequest && isValidDelay && !runAbortSignal.aborted) {
         console.log(chalk.yellow(`Waiting for ${delay}ms or ${(delay / 1000).toFixed(3)}s before next request.`));
@@ -887,7 +919,8 @@ const handler = async function (argv) {
       const { name, pathname } = requestItem;
 
       const start = process.hrtime();
-      const result = await runSingleRequest(
+      // rawResponseBody is only for printing; keep the raw bytes out of the reports
+      const { rawResponseBody, ...result } = await runSingleRequest(
         requestItem,
         collectionPath,
         runtimeVariables,
@@ -902,14 +935,21 @@ const handler = async function (argv) {
         persistPaths,
         runAbortSignal
       );
+      const resultPath = result.test?.filename || path.relative(collectionPath, pathname);
 
       results.push({
         ...result,
         runDuration: process.hrtime(start)[0] + process.hrtime(start)[1] / 1e9,
         suitename: stripExtension(pathname),
         name,
-        path: result.test?.filename || path.relative(collectionPath, pathname)
+        path: resultPath
       });
+
+      // Print before the reporter sanitization below, which may strip the body and headers.
+      // Only top-level runner responses are printed, not those of nested bru.runRequest() calls.
+      if (responsePrinter) {
+        await responsePrinter.print(result, { label: resultPath, rawBody: rawResponseBody });
+      }
 
       sanitizeResultsForReporter(results, {
         skipAllHeaders: reporterSkipAllHeaders,
@@ -940,7 +980,11 @@ const handler = async function (argv) {
           // ran due to bail. These let getRunnerSummary count them as skipped, and the
           // summary table can distinguish them from user-initiated skips via skipReason.
           for (const request of remainingItems) {
-            results.push(createSkippedResult(request, 'bail'));
+            const skippedResult = createSkippedResult(request, 'bail');
+            results.push(skippedResult);
+            if (responsePrinter) {
+              await responsePrinter.print(skippedResult, { label: skippedResult.path });
+            }
           }
 
           haltRun('bail', { haltedAtRequest: name, haltedReason: bailReason, remainingRequests: remainingItems.length });
@@ -962,7 +1006,11 @@ const handler = async function (argv) {
         const remainingItems = requestItems.slice(currentRequestIndex + 1);
 
         for (const request of remainingItems) {
-          results.push(createSkippedResult(request, 'stopExecution'));
+          const skippedResult = createSkippedResult(request, 'stopExecution');
+          results.push(skippedResult);
+          if (responsePrinter) {
+            await responsePrinter.print(skippedResult, { label: skippedResult.path });
+          }
         }
 
         haltRun('stopExecution', {
@@ -992,6 +1040,10 @@ const handler = async function (argv) {
       } else {
         currentRequestIndex++;
       }
+    }
+
+    if (responsePrinter) {
+      await responsePrinter.flush();
     }
 
     const skippedFileResults = createSkippedFileResults(global.brunoSkippedFiles || [], collectionPath);
@@ -1056,6 +1108,8 @@ const handler = async function (argv) {
     console.log('Something went wrong');
     console.error(chalk.red(err.message));
     process.exit(constants.EXIT_STATUS.ERROR_GENERIC);
+  } finally {
+    restoreConsole?.();
   }
 };
 
