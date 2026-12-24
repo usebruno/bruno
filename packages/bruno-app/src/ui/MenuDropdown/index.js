@@ -7,8 +7,12 @@ import StyledWrapper from './StyledWrapper';
 const NAVIGATION_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'];
 const ACTION_KEYS = ['Enter', ' '];
 
-// Slides a menu up or down when it fits neither below nor above its trigger.
-const slideIntoViewModifier = { name: 'preventOverflow', options: { altAxis: true } };
+// When a menu fits neither below nor above its trigger, open it beside the trigger instead.
+// Popper then moves it up or down to keep it in the window, without covering the trigger.
+const openBesideModifier = {
+  name: 'flip',
+  options: { fallbackPlacements: ['bottom-end', 'top-start', 'top-end', 'right-start', 'left-start'] }
+};
 
 const getNextIndex = (currentIndex, total, key, noFocus) => {
   if (key === 'Home') return 0;
@@ -465,11 +469,11 @@ const MenuDropdown = forwardRef(({
     });
   };
 
-  // Slide only fixed menus to avoid hiding items in scrollable containers.
+  // Open only fixed menus beside the trigger to avoid hiding items in scrollable containers.
   // Caller modifiers take precedence over default modifiers.
   const isFixed = popperOptions?.strategy === 'fixed';
   const menuPopperOptions = isFixed
-    ? { ...popperOptions, modifiers: [slideIntoViewModifier, ...(popperOptions.modifiers || [])] }
+    ? { ...popperOptions, modifiers: [openBesideModifier, ...(popperOptions.modifiers || [])] }
     : popperOptions;
 
   const disabledTriggerClassName = disabled ? 'cursor-not-allowed opacity-50' : undefined;

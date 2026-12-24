@@ -203,26 +203,35 @@ describe('MenuDropdown', () => {
   });
 
   describe('handle overflow', () => {
-    const getPreventOverflowOptions = async (props) => {
-      renderMenu(props);
+    const getFallbackPlacements = async (props) => {
+      renderMenu({ placement: 'bottom-start', ...props });
       await user.click(trigger());
       const { popperInstance } = menu().closest('[data-tippy-root]')._tippy;
-      return popperInstance.state.orderedModifiers.find(({ name }) => name === 'preventOverflow').options;
+      return popperInstance.state.orderedModifiers.find(({ name }) => name === 'flip').options.fallbackPlacements;
     };
 
-    it('does not slide a menu that is bounded by its scroll container', async () => {
-      expect(await getPreventOverflowOptions()).not.toHaveProperty('altAxis');
-    });
-
-    it('lets a fixed menu slide over its trigger to stay inside the window', async () => {
-      expect(await getPreventOverflowOptions({ popperOptions: { strategy: 'fixed' } })).toMatchObject({ altAxis: true });
+    it('lets a fixed menu open beside its trigger, after trying below and above', async () => {
+      expect(await getFallbackPlacements({ popperOptions: { strategy: 'fixed' } })).toEqual([
+        'bottom-end',
+        'top-start',
+        'top-end',
+        'right-start',
+        'left-start'
+      ]);
       expect(menu().closest('[data-tippy-root]')).toHaveStyle({ position: 'fixed' });
     });
 
-    it('lets the caller override the default', async () => {
-      const popperOptions = { strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: false } }] };
+    it('keeps the default placements for a menu bounded by its scroll container', async () => {
+      expect(await getFallbackPlacements()).toBeUndefined();
+    });
 
-      expect(await getPreventOverflowOptions({ popperOptions })).toMatchObject({ altAxis: false });
+    it('lets the caller override the placements', async () => {
+      const popperOptions = {
+        strategy: 'fixed',
+        modifiers: [{ name: 'flip', options: { fallbackPlacements: ['top-start'] } }]
+      };
+
+      expect(await getFallbackPlacements({ popperOptions })).toEqual(['top-start']);
     });
   });
 
