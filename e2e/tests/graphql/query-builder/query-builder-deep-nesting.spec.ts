@@ -19,7 +19,11 @@ const LEVEL_PATHS = LEVELS.reduce((paths, level) => [...paths, `${paths[paths.le
 const LEVEL14_PATH = LEVEL_PATHS[LEVEL_PATHS.length - 1];
 const DEEP_QUERY = `query DeepTree { deepTree { id depth name ${LEVELS.map((level) => `${level} { id depth name`).join(' ')} ${'} '.repeat(LEVELS.length)}} }`;
 
-test.describe('GraphQL Query Builder - deep nesting', () => {
+// Both tests share the app set up in beforeAll. Under fullyParallel, Playwright can hand the two
+// tests to one worker as separate batches, each running its own beforeAll/afterAll, and afterAll
+// removes the collection the next beforeAll needs from the reused app. Serial mode keeps them in
+// one batch: set up once, torn down once.
+test.describe.serial('GraphQL Query Builder - deep nesting', () => {
   test.beforeAll(async ({ pageWithUserData: page, reuseOrLaunchElectronApp }, testInfo) => {
     const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
     await openRequest(page, 'graphql-query-builder', 'deep-nesting-echo');
@@ -72,10 +76,11 @@ test.describe('GraphQL Query Builder - deep nesting', () => {
     });
 
     await test.step('Send to echo and verify the response has the same query', async () => {
+      const sentQuery = await getGraphqlQueryEditorValue(page);
       await sendRequest(page, 200);
-      const echoedQuery = await getEchoedGraphqlQuery(page);
-      expect(echoedQuery).toBe(await getGraphqlQueryEditorValue(page));
-      expect(echoedQuery).toMatch(/level14\s*\{\s*id\s+depth\s+name\s*\}/);
+      // The first test's response stays on screen until this request is queued, so wait for this query's echo.
+      await expect.poll(() => getEchoedGraphqlQuery(page)).toBe(sentQuery);
+      expect(sentQuery).toMatch(/level14\s*\{\s*id\s+depth\s+name\s*\}/);
     });
   });
 });
