@@ -78,7 +78,12 @@ describe('collection actions', () => {
       expect(state.workspaces.workspaces[0].collections[0]).toBe(refreshed[2]);
     });
 
-    it('orders overlapping drops from the previous acknowledged save', async () => {
+    it.each([
+      ['unchanged', ['/a', '/b', '/c', '/d'], ['/c', '/d', '/a', '/b']],
+      ['added', ['/e', '/a', '/b', '/c', '/d', '/f'], ['/c', '/d', '/a', '/b', '/e', '/f']],
+      ['removed', ['/a', '/c', '/d'], ['/c', '/d', '/a']],
+      ['first dragged item removed', ['/a', '/b', '/d'], ['/d', '/a', '/b']]
+    ])('orders overlapping drops after a workspace reload (%s)', async (_, paths, expected) => {
       const state = getState();
       const read = () => state;
       const dispatch = (action) => {
@@ -88,12 +93,16 @@ describe('collection actions', () => {
       };
       const first = moveCollectionAndPersist({ draggedItem: c, targetItem: a })(dispatch, read);
       const second = moveCollectionAndPersist({ draggedItem: d, targetItem: a })(dispatch, read);
+      const refreshed = paths.map((path) => ({ path, remote: true }));
+      state.workspaces.workspaces = [{ ...workspace, collections: refreshed }];
       await Promise.all([first, second]);
 
       expect(window.ipcRenderer.invoke).toHaveBeenLastCalledWith(
-        'renderer:reorder-workspace-collections', '/second', ['/c', '/d', '/a', '/b']
+        'renderer:reorder-workspace-collections', '/second', expected
       );
-      expect(state.workspaces.workspaces[0].collections.map((entry) => entry.path)).toEqual(['/c', '/d', '/a', '/b']);
+      const saved = state.workspaces.workspaces[0].collections;
+      expect(saved.map((entry) => entry.path)).toEqual(expected);
+      saved.forEach((entry) => expect(refreshed).toContain(entry));
     });
 
     it('discards queued moves when the workspace is removed during the first save', async () => {

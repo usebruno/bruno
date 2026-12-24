@@ -3487,6 +3487,27 @@ export const importCollectionFromZip = (zipFilePath, collectionLocation) => asyn
 // Two drops can overlap while the first workspace write is still pending.
 const pendingCollectionMoves = new Map();
 
+// Match the workspace writer: keep live entries in saved order, then append new entries.
+const reconcileCollectionOrder = (current, keys, order) => {
+  const originalIndex = new Map(keys.map((key, index) => [key, index]));
+  const retained = new Map();
+  const added = [];
+  let previous = -1;
+  for (const entry of current) {
+    const index = originalIndex.get(getCollectionPathKey(entry.path));
+    if (index === undefined) {
+      added.push(entry);
+    } else if (index <= previous) {
+      // A separate reorder arrived while this write was pending.
+      return;
+    } else {
+      retained.set(index, entry);
+      previous = index;
+    }
+  }
+  return order.filter((index) => retained.has(index)).map((index) => retained.get(index)).concat(added);
+};
+
 const persistCollectionMove = (workspaceUid, workspaceKey, draggedItem, targetItem, dispatch, getState) => {
   const activeWorkspace = getState().workspaces.workspaces.find((w) => w.uid === workspaceUid);
   if (!activeWorkspace?.pathname || getCollectionPathKey(activeWorkspace.pathname) !== workspaceKey || !activeWorkspace.collections?.length) {
@@ -3514,9 +3535,9 @@ const persistCollectionMove = (workspaceUid, workspaceKey, draggedItem, targetIt
       if (!savedWorkspace?.pathname || getCollectionPathKey(savedWorkspace.pathname) !== workspaceKey) {
         return;
       }
-      const current = savedWorkspace.collections;
-      if (current?.length === keys.length && current.every((entry, i) => getCollectionPathKey(entry.path) === keys[i])) {
-        dispatch(updateWorkspace({ uid: activeWorkspace.uid, collections: order.map((index) => current[index]) }));
+      const reordered = reconcileCollectionOrder(savedWorkspace.collections || [], keys, order);
+      if (reordered) {
+        dispatch(updateWorkspace({ uid: activeWorkspace.uid, collections: reordered }));
       }
       const collections = getState().collections.collections;
       const dragged = collections.find((item) => item.uid === draggedItem.uid);
