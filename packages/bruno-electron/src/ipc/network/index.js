@@ -38,7 +38,7 @@ const { chooseFileToSave, writeFile, getCollectionFormat, hasRequestExtension } 
 const { addCookieToJar, getDomainsWithCookies, getCookieStringForUrl } = require('../../utils/cookies');
 const { createFormData } = require('../../utils/form-data');
 const { createSseEventParser } = require('../../utils/sse-event-parser');
-const { findItemInCollectionByPathname, sortFolder, getAllRequestsInFolderRecursively, getEnvVars, getTreePathFromCollectionToItem, getEffectiveTagsByUid, mergeVars, sortByNameThenSequence } = require('../../utils/collection');
+const { findItemInCollectionByPathname, sortFolder, getAllRequestsInFolderRecursively, getEnvVars, getTreePathFromCollectionToItem, getItemBreadcrumb, getEffectiveTagsByUid, mergeVars, sortByNameThenSequence } = require('../../utils/collection');
 const { getOAuth2TokenUsingAuthorizationCode, getOAuth2TokenUsingClientCredentials, getOAuth2TokenUsingPasswordCredentials, getOAuth2TokenUsingImplicitGrant, updateCollectionOauth2Credentials, clearOauth2CredentialsByCredentialsId } = require('../../utils/oauth2');
 const { preferencesUtil } = require('../../store/preferences');
 const { getProcessEnvVars } = require('../../store/process-env');
@@ -504,10 +504,9 @@ const registerNetworkIpc = (mainWindow) => {
 
   const { sendRunnerRequestSent, sendRunnerResponseReceived } = createRunnerLogEmitters(mainWindow);
 
-  const logRequestSent = async ({ requestUid, item, workspaceUid, collectionUid, request, collectionEnvironment, globalEnvironment, createdAt }) => {
+  const logRequestSent = async ({ requestUid, item, itemPath, views, workspaceUid, collectionUid, request, collectionEnvironment, globalEnvironment, createdAt }) => {
     // Opened before the first await, so the response can be stored without waiting for the request.
     try {
-      const views = ['timeline', 'network'];
       const opened = requestLogs.open({
         requestUid,
         itemType: item.type,
@@ -516,6 +515,8 @@ const registerNetworkIpc = (mainWindow) => {
         workspaceUid,
         collectionUid,
         itemUid: item.uid || requestUid,
+        itemName: item.name,
+        itemPath,
         collectionEnvironment,
         globalEnvironment,
         createdAt
@@ -821,15 +822,15 @@ const registerNetworkIpc = (mainWindow) => {
     // so script-driven variable updates aren't dropped by the renderer's requestUid gate.
     const requestUid = item.requestUid || parentRequestUid || uuid();
     const requestLogUid = parentRequestUid && !item.requestUid ? uuid() : requestUid;
+    const requestLogViews = runInBackground ? ['history'] : ['timeline', 'network', 'history'];
     let unresolvedVariables = null;
 
     const logRequestFinished = (response, { disableParsingResponseJson = false } = {}) => {
-      if (runInBackground) return;
       const { method, url } = (item.draft || item).request || {};
       const requestFromItem = { method, url, headers: {} };
       // Opens the log for a request that failed before it was sent. If it was sent, the log is already
       // open and insert_request_log's ON CONFLICT (request_uid) DO NOTHING keeps the first one.
-      logRequestSent({ requestUid: requestLogUid, item, workspaceUid, collectionUid, request: requestFromItem, collectionEnvironment: environment, globalEnvironment: collection.globalEnvironment, createdAt: Date.now() });
+      logRequestSent({ requestUid: requestLogUid, item, itemPath: getItemBreadcrumb(collection, item), views: requestLogViews, workspaceUid, collectionUid, request: requestFromItem, collectionEnvironment: environment, globalEnvironment: collection.globalEnvironment, createdAt: Date.now() });
       const storedResponse = omit(response, ['requestSent', 'cancelTokenUid', 'stream', 'sseChunks']);
       logResponseReceived({ requestUid: requestLogUid, response: storedResponse, disableParsingResponseJson });
     };
@@ -1101,9 +1102,7 @@ const registerNetworkIpc = (mainWindow) => {
         timestamp: Date.now()
       };
 
-      if (!runInBackground) {
-        logRequestSent({ requestUid: requestLogUid, item, workspaceUid, collectionUid, request: requestSent, collectionEnvironment: environment, globalEnvironment: collection.globalEnvironment, createdAt: Date.now() });
-      }
+      logRequestSent({ requestUid: requestLogUid, item, itemPath: getItemBreadcrumb(collection, item), views: requestLogViews, workspaceUid, collectionUid, request: requestSent, collectionEnvironment: environment, globalEnvironment: collection.globalEnvironment, createdAt: Date.now() });
 
       !runInBackground && mainWindow.webContents.send('main:run-request-event', {
         type: 'request-sent',
@@ -1289,7 +1288,7 @@ const registerNetworkIpc = (mainWindow) => {
             runtimeVariables,
             processEnvVars);
 
-          !runInBackground && logResults(requestLogUid, { assertions: results });
+          logResults(requestLogUid, { assertions: results });
           !runInBackground && mainWindow.webContents.send('main:run-request-event', {
             type: 'assertion-results',
             results: results,
@@ -1339,7 +1338,7 @@ const registerNetworkIpc = (mainWindow) => {
 
           testResults = appendScriptErrorResult('test', testResults, testError);
 
-          !runInBackground && logResults(requestLogUid, { tests: testResults.results });
+          logResults(requestLogUid, { tests: testResults.results });
           !runInBackground && mainWindow.webContents.send('main:run-request-event', {
             type: 'test-results',
             results: testResults.results,
@@ -2012,6 +2011,8 @@ const registerNetworkIpc = (mainWindow) => {
             await sendRunnerRequestSent({
               requestUid,
               itemType: item.type,
+              itemName: item.name,
+              itemPath: getItemBreadcrumb(collection, item),
               requestSent,
               eventData,
               workspaceUid,

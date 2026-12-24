@@ -27,7 +27,8 @@ const theme = {
 const mockStore = configureStore({
   reducer: {
     workspaces: (state = { workspaces: [], activeWorkspaceUid: null }) => state,
-    app: (state = { preferences: {}, sidebarCollapsed: false }) => state,
+    app: (state = { preferences: {} }) => state,
+    sidebar: (state = { collapsed: false }) => state,
     logs: (state = { isConsoleOpen: false }) => state
   }
 });

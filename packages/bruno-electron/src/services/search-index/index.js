@@ -2,8 +2,7 @@ const path = require('node:path');
 const { getStatements } = require('../sqlite');
 const { defaultClassify } = require('../../utils/mount');
 const { resolveConfigFile } = require('../../utils/collection-reader');
-
-const likePattern = (term) => `%${String(term ?? '').replace(/[\\%_]/g, '\\$&')}%`;
+const { likePattern } = require('../../utils/common');
 
 class SearchIndex {
   #execute(name, params) {
