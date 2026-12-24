@@ -137,7 +137,7 @@ describe('MyComputer', () => {
     const { store } = renderPage();
 
     expect(screen.getByTestId('my-computer-loading')).toHaveTextContent('Loading…');
-    expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId: currentScanId(store) });
+    expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId: currentScanId(store), includeStoredCollections: true });
   });
 
   it('looks for collections, with the banner showing, until the first ones arrive', async () => {
@@ -146,6 +146,21 @@ describe('MyComputer', () => {
     expect(await screen.findByTestId('my-computer-list-empty')).toHaveTextContent('Looking for collections…');
     expect(screen.getByTestId('my-computer-banner')).toBeInTheDocument();
     expect(screen.getByTestId('my-computer-search')).toHaveFocus();
+  });
+
+  it('lists what the last search found at once, then only what this search finds once it is done', async () => {
+    const asStored = ({ locationId, ...row }) => row;
+    ipcReturns({ scan: () => Promise.resolve({ locations: searchLocations, storedCollections: [billing, payments].map(asStored) }) });
+    const { store } = renderPage();
+    await waitForList();
+
+    expect(rowNames()).toEqual(['Payments', 'Billing']);
+
+    findCollections(store, [orders]);
+    expect(rowNames()).toEqual(['Payments', 'Orders', 'Billing']);
+
+    finishScan(store);
+    expect(rowNames()).toEqual(['Orders']);
   });
 
   it('lists what it finds by folder path, keeping the ones already open in place and looking like the others', async () => {
@@ -275,7 +290,7 @@ describe('MyComputer', () => {
 
     expect(await screen.findByTestId('my-computer-list-empty')).toHaveTextContent('Looking for collections…');
     expect(currentScanId(store)).not.toBe(failedScanId);
-    expect(callIpc).toHaveBeenLastCalledWith(START_SCAN, { scanId: currentScanId(store) });
+    expect(callIpc).toHaveBeenLastCalledWith(START_SCAN, { scanId: currentScanId(store), includeStoredCollections: false });
   });
 
   it('keeps the collections it found when the search fails later', async () => {

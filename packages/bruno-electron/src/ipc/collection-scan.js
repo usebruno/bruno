@@ -4,6 +4,7 @@ const { getPreferences } = require('../store/preferences');
 const { defaultWorkspaceManager } = require('../store/default-workspace');
 const LastOpenedWorkspaces = require('../store/last-opened-workspaces');
 const recentCollections = require('../services/recent-collections');
+const localCollections = require('../services/local-collections');
 const { transientManager } = require('../services/transient');
 const { CollectionScanner } = require('../services/collection-scan');
 const { buildScanLocations } = require('../services/collection-scan/locations');
@@ -43,11 +44,11 @@ const readRecents = () => {
 const readExcludedPaths = () => [transientManager.getRootDirectory()];
 
 const startCollectionScan = async (request) => {
-  const { scanId } = request || {};
+  const { scanId, includeStoredCollections } = request || {};
   if (!isScanId(scanId)) {
     throw new Error('A collection scan needs a scan id');
   }
-  return collectionScanner.start(scanId);
+  return collectionScanner.start(scanId, { includeStoredCollections: includeStoredCollections === true });
 };
 
 const cancelCollectionScan = (request) => {
@@ -67,6 +68,8 @@ const registerCollectionScanIpc = (mainWindow) => {
         mainWindow.webContents.send(channel, payload);
       }
     },
+    saveCollections: localCollections.replace,
+    readStoredCollections: localCollections.list,
     readLocations: readScanLocations,
     readRecents,
     readExcludedPaths,

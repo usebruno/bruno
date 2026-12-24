@@ -105,7 +105,7 @@ describe('MyComputerSubtitle', () => {
 
     fireEvent.click(rescanButton());
 
-    expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId: store.getState().openCollectionModal.myComputer.scanId });
+    expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId: store.getState().openCollectionModal.myComputer.scanId, includeStoredCollections: false });
     expect(status).toHaveTextContent(/^Searching 3 locations…$/);
     expect(status).not.toHaveAttribute('title');
   });
@@ -143,7 +143,7 @@ describe('MyComputerSubtitle', () => {
 
     const { scanId } = store.getState().openCollectionModal.myComputer;
     expect(scanId).not.toBe('scan-1');
-    expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId });
+    expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId, includeStoredCollections: false });
     expect(subtitle()).toHaveTextContent(/^Searching 3 locations…Manage$/);
     expect(rescan).toHaveAttribute('aria-disabled', 'true');
     expect(rescan).toHaveFocus();

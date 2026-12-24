@@ -14,6 +14,7 @@ const { globalEnvironmentsManager } = require('../store/workspace-environments')
 const { globalEnvironmentsStore } = require('../store/global-environments');
 const { resolveLastOpenedWorkspacePaths } = require('../utils/workspace-startup');
 const { removeRecentCollections } = require('../app/recent-collections');
+const localCollections = require('../services/local-collections');
 const { isWorkspaceZip } = require('../utils/workspace-detection');
 const { requestLogs } = require('../services/request-logs');
 const { notifyRequestLogsChanged } = require('./sqlite');
@@ -638,6 +639,7 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
           await fsExtra.remove(collectionPath);
         }
         removeRecentCollections([collectionPath]);
+        localCollections.remove([collectionPath]);
       }
 
       const correctWorkspaceUid = getWorkspaceUid(workspacePath);

@@ -73,6 +73,11 @@ jest.mock('../app/recent-collections', () => ({
   updateRecentCollectionName: jest.fn()
 }));
 
+jest.mock('../services/local-collections', () => ({
+  remove: jest.fn(),
+  updateName: jest.fn()
+}));
+
 jest.mock('./mount', () => ({
   unmount: jest.fn(async () => {}),
   clearCollectionIndex: jest.fn(),
@@ -98,6 +103,7 @@ const { copyPathTo, posixifyPath } = require('../utils/filesystem');
 const { generateUidBasedOnHash } = require('../utils/common');
 const { moveRequestUid } = require('../cache/requestUids');
 const { recordRecentCollectionsOpened, recordRecentCollectionRemoved, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
+const localCollections = require('../services/local-collections');
 const { clearCollectionIndex, moveCollectionIndex } = require('./mount');
 const { addCollectionToWorkspace, isCollectionInAnyOpenWorkspace } = require('../utils/workspace-config');
 
@@ -488,6 +494,16 @@ describe('IPC collection handlers', () => {
       expect(recordRecentCollectionsOpened).not.toHaveBeenCalled();
       expect(removeGoneRecentCollections).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['an open from the Open collection modal', { recordRecent: true }],
+      ['an open without options', undefined],
+      ['a workspace load', { workspacePath: '/workspaces/team', dontSendDisplayErrors: true }]
+    ])('forgets the My computer rows of the folders that are gone on %s', async (_label, options) => {
+      await openMultipleCollectionsHandler({}, [ordersCollection, folderWithoutCollection, deletedFolder], options);
+
+      expect(localCollections.remove).toHaveBeenCalledWith([deletedFolder]);
+    });
   });
 
   describe('renderer:remove-collection', () => {
@@ -594,6 +610,7 @@ describe('IPC collection handlers', () => {
       await ipcMain._getHandler('renderer:rename-collection')({}, 'Orders', ordersCollection);
 
       expect(updateRecentCollectionName).toHaveBeenCalledWith(ordersCollection, 'Orders');
+      expect(localCollections.updateName).toHaveBeenCalledWith(ordersCollection, 'Orders');
     });
 
     it('points the row of a collection it moves into a workspace at the new folder', async () => {
@@ -616,6 +633,7 @@ describe('IPC collection handlers', () => {
       });
 
       expect(updateRecentCollectionPath).toHaveBeenCalledWith(ordersCollection, path.join(workspacePath, 'collections', 'orders'));
+      expect(localCollections.remove).toHaveBeenCalledWith([ordersCollection]);
     });
 
     describe('when the change cannot be saved', () => {
@@ -641,6 +659,7 @@ describe('IPC collection handlers', () => {
         await expect(ipcMain._getHandler('renderer:rename-collection')({}, 'Orders', ordersCollection)).rejects.toThrow('EACCES');
 
         expect(updateRecentCollectionName).not.toHaveBeenCalled();
+        expect(localCollections.updateName).not.toHaveBeenCalled();
       });
 
       it('keeps the row on the old folder when a move into a workspace is rolled back', async () => {
@@ -665,6 +684,7 @@ describe('IPC collection handlers', () => {
 
         expect(fs.existsSync(ordersCollection)).toBe(true);
         expect(updateRecentCollectionPath).not.toHaveBeenCalled();
+        expect(localCollections.remove).not.toHaveBeenCalled();
       });
     });
   });
