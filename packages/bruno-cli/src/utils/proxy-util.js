@@ -72,6 +72,15 @@ const shouldUseProxy = (url, proxyBypass) => {
   });
 };
 
+
+const shouldProxyTargetProtocol = (url, targetProtocols) => {
+  if (!Array.isArray(targetProtocols)) return true;
+  let protocol;
+  try { protocol = new URL(url).protocol.replace(':', ''); } catch { return true; }
+  if (protocol !== 'http' && protocol !== 'https') return true;
+  return targetProtocols.includes(protocol);
+};
+
 async function setupProxyAgents({
   requestConfig,
   proxyMode = 'off',
@@ -96,7 +105,7 @@ async function setupProxyAgents({
   const hostname = parsedRequestUrl.hostname || null;
 
   if (proxyMode === 'on') {
-    const shouldProxy = shouldUseProxy(requestConfig.url, get(proxyConfig, 'bypassProxy', ''));
+    const shouldProxy = shouldUseProxy(requestConfig.url, get(proxyConfig, 'bypassProxy', '')) && shouldProxyTargetProtocol(requestConfig.url, get(proxyConfig, 'targetProtocols'));
     if (shouldProxy) {
       const proxyProtocol = interpolateString(get(proxyConfig, 'protocol'), interpolationOptions);
       const proxyHostname = interpolateString(get(proxyConfig, 'hostname'), interpolationOptions);

@@ -66,7 +66,8 @@ const ProxySettings = ({ close }) => {
         username: Yup.string().max(1024, 'Username must be at most 1024 characters'),
         password: Yup.string().max(1024, 'Password must be at most 1024 characters')
       }).optional(),
-      bypassProxy: Yup.string().optional().max(1024, 'Bypass proxy must be at most 1024 characters')
+      bypassProxy: Yup.string().optional().max(1024, 'Bypass proxy must be at most 1024 characters'),
+      targetProtocols: Yup.array().of(Yup.string().oneOf(['http', 'https'])).min(1, 'Select at least one target protocol').optional()
     }).required()
   });
 
@@ -86,7 +87,8 @@ const ProxySettings = ({ close }) => {
           username: preferences.proxy.config?.auth?.username || '',
           password: preferences.proxy.config?.auth?.password || ''
         },
-        bypassProxy: preferences.proxy.config?.bypassProxy || ''
+        bypassProxy: preferences.proxy.config?.bypassProxy || '',
+        targetProtocols: Array.isArray(preferences.proxy.config?.targetProtocols) ? preferences.proxy.config.targetProtocols : ['http', 'https']
       }
     },
     validationSchema: proxySchema,
@@ -163,6 +165,15 @@ const ProxySettings = ({ close }) => {
 
   const fieldError = (touched, error) => (touched && error ? error : undefined);
   const protocol = formik.values.config.protocol;
+  const targetProtocols = Array.isArray(formik.values.config.targetProtocols) ? formik.values.config.targetProtocols : ['http', 'https'];
+  const handleTargetProtocolChange = (value, checked) => {
+    const next = checked ? [...targetProtocols, value] : targetProtocols.filter((item) => item !== value);
+    if (!next.length) {
+      toast.error('Select at least one target protocol');
+      return;
+    }
+    formik.setFieldValue('config.targetProtocols', ['http', 'https'].filter((item) => next.includes(item)));
+  };
 
   return (
     <StyledWrapper>
@@ -322,6 +333,22 @@ const ProxySettings = ({ close }) => {
                   </FormField>
                 </div>
               </div>
+
+              <FormField label="Target protocols" description="Choose which request protocols go through this proxy. Both can be selected.">
+                <div className="flex items-center gap-4">
+                  {['http', 'https'].map((value) => (
+                    <label key={value} className="flex items-center gap-2">
+                      <Checkbox
+                        id={`config.targetProtocols.${value}`}
+                        checked={targetProtocols.includes(value)}
+                        onChange={(e) => handleTargetProtocolChange(value, e.target.checked)}
+                        data-testid={`preferences-proxy-target-${value}`}
+                      />
+                      <span>{value.toUpperCase()}</span>
+                    </label>
+                  ))}
+                </div>
+              </FormField>
 
               <FormField
                 label="Proxy bypass"
