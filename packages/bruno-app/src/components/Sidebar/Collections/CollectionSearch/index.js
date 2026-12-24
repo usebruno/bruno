@@ -1,5 +1,6 @@
-import { IconSearch, IconX, IconLoader2 } from '@tabler/icons';
+import { IconSearch, IconX } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
+import Spinner from 'ui/Spinner';
 
 const CollectionSearch = ({ searchText, setSearchText, indexing, matchCount }) => {
   return (
@@ -21,12 +22,7 @@ const CollectionSearch = ({ searchText, setSearchText, indexing, matchCount }) =
           onChange={(e) => setSearchText(e.target.value)}
         />
         {searchText !== '' && indexing && (
-          <IconLoader2
-            className="animate-spin indexing-icon"
-            size={18}
-            strokeWidth={1.5}
-            data-testid="sidebar-search-indexing"
-          />
+          <Spinner size="sm" label="Searching" className="indexing-icon" data-testid="sidebar-search-indexing" />
         )}
         {searchText !== '' && (
           <div className="clear-icon" data-testid="sidebar-search-clear-icon" onClick={() => setSearchText('')}>

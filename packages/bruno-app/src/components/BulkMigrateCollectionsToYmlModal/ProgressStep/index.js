@@ -3,10 +3,10 @@ import {
   IconCircleCheck,
   IconCircleDashed,
   IconCircleMinus,
-  IconCircleX,
-  IconLoader2
+  IconCircleX
 } from '@tabler/icons';
 import ListGroup from 'ui/ListGroup';
+import Spinner from 'ui/Spinner';
 import StyledWrapper from './StyledWrapper';
 
 const PHASE_LABELS = {
@@ -23,7 +23,7 @@ const ItemStatusIcon = ({ status }) => {
     case 'failed':
       return <IconCircleX {...iconProps} className="status-icon status-failed" />;
     case 'migrating':
-      return <IconLoader2 {...iconProps} className="status-icon status-migrating animate-spin" />;
+      return <Spinner className="status-icon status-migrating" />;
     case 'cancelled':
       return <IconCircleMinus {...iconProps} className="status-icon" />;
     default:

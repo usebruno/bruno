@@ -683,10 +683,6 @@ const StyledWrapper = styled.div`
     &.success {
       color: ${(props) => props.theme.colors.text.green};
     }
-
-    .spinning {
-      animation: spin 1s linear infinite;
-    }
   }
 
   @keyframes spin {
@@ -838,10 +834,6 @@ const StyledWrapper = styled.div`
       padding: 2rem;
       color: ${(props) => props.theme.colors.text.muted};
       font-size: ${(props) => props.theme.font.size.sm};
-
-      .spinning {
-        animation: spin 1s linear infinite;
-      }
     }
 
     .diff-error {

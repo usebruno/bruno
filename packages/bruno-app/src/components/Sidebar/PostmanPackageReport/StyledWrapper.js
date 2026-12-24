@@ -1,8 +1,4 @@
-import styled, { keyframes } from 'styled-components';
-
-const spin = keyframes`
-  to { transform: rotate(360deg); }
-`;
+import styled from 'styled-components';
 
 const StyledWrapper = styled.div`
   .bruno-modal-card {
@@ -295,10 +291,6 @@ const StyledWrapper = styled.div`
     white-space: pre-wrap;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     width: 100%;
-  }
-
-  .pkg-spin {
-    animation: ${spin} 0.8s linear infinite;
   }
 `;
 
