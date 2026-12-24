@@ -1,91 +1,60 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { IconPlus, IconApi, IconBrandGraphql, IconPlugConnected, IconCode } from '@tabler/icons';
 import ActionIcon from 'ui/ActionIcon/index';
-import Dropdown from 'components/Dropdown';
+import MenuDropdown from 'ui/MenuDropdown';
 import useCreateTransientRequest from 'hooks/useCreateTransientRequest';
 import { PRESET_REQUEST_TYPES as REQUEST_TYPE } from 'utils/common/constants';
 
-const CreateTransientRequest = ({ collectionUid }) => {
-  const [dropdownVisible, setDropdownVisible] = useState(false);
-  const dropdownTippyRef = useRef();
+const REQUEST_TYPE_ITEMS = [
+  { id: REQUEST_TYPE.HTTP, label: 'HTTP', Icon: IconApi },
+  { id: REQUEST_TYPE.GRAPHQL, label: 'GraphQL', Icon: IconBrandGraphql },
+  { id: REQUEST_TYPE.GRPC, label: 'gRPC', Icon: IconCode },
+  { id: REQUEST_TYPE.WS, label: 'WebSocket', Icon: IconPlugConnected }
+];
+
+const CreateTransientRequest = ({ collectionUid, iconButtonProps = {} }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
   const { collection, collectionPresets, createRequest } = useCreateTransientRequest(collectionUid);
-
-  const onDropdownCreate = (ref) => {
-    dropdownTippyRef.current = ref;
-    if (ref) {
-      ref.setProps({
-        onHide: () => {
-          setDropdownVisible(false);
-        }
-      });
-    }
-  };
-
-  const handleItemClick = (type) => {
-    if (dropdownTippyRef.current) {
-      dropdownTippyRef.current.hide();
-    }
-    createRequest(type);
-  };
-
-  const handleLeftClick = () => {
-    handleItemClick(collectionPresets.requestType);
-  };
 
   const handleRightClick = (e) => {
     e.preventDefault();
-    setDropdownVisible(true);
+    setMenuOpen(true);
+  };
+
+  // MenuDropdown toggles on every trigger click, but a left click creates a request and only a
+  // right click opens the menu, so requests to open are ignored here.
+  const handleMenuChange = (opened) => {
+    if (!opened) setMenuOpen(false);
   };
 
   if (!collection) {
     return null;
   }
 
-  const IconButton = (
-    <ActionIcon
-      onClick={handleLeftClick}
-      onContextMenu={handleRightClick}
-      aria-label="New Transient Request"
-      size="lg"
-      style={{ marginBottom: '3px' }}
-    >
-      <IconPlus size={18} strokeWidth={1.5} />
-    </ActionIcon>
-  );
+  const menuItems = REQUEST_TYPE_ITEMS.map(({ id, label, Icon }) => ({
+    id,
+    label,
+    leftSection: <Icon size={16} strokeWidth={2} className="dropdown-icon" aria-hidden="true" />,
+    onClick: () => createRequest(id)
+  }));
 
   return (
-    <Dropdown
-      icon={IconButton}
-      visible={dropdownVisible}
-      onCreate={onDropdownCreate}
-      onClickOutside={() => setDropdownVisible(false)}
+    <MenuDropdown
+      items={menuItems}
+      opened={menuOpen}
+      onChange={handleMenuChange}
       placement="bottom-end"
+      data-testid="new-transient-request"
     >
-      <div className="dropdown-item" onClick={() => handleItemClick(REQUEST_TYPE.HTTP)}>
-        <div className="dropdown-icon">
-          <IconApi size={16} strokeWidth={2} />
-        </div>
-        <div className="dropdown-label">HTTP</div>
-      </div>
-      <div className="dropdown-item" onClick={() => handleItemClick(REQUEST_TYPE.GRAPHQL)}>
-        <div className="dropdown-icon">
-          <IconBrandGraphql size={16} strokeWidth={2} />
-        </div>
-        <div className="dropdown-label">GraphQL</div>
-      </div>
-      <div className="dropdown-item" onClick={() => handleItemClick(REQUEST_TYPE.GRPC)}>
-        <div className="dropdown-icon">
-          <IconCode size={16} strokeWidth={2} />
-        </div>
-        <div className="dropdown-label">gRPC</div>
-      </div>
-      <div className="dropdown-item" onClick={() => handleItemClick(REQUEST_TYPE.WS)}>
-        <div className="dropdown-icon">
-          <IconPlugConnected size={16} strokeWidth={2} />
-        </div>
-        <div className="dropdown-label">WebSocket</div>
-      </div>
-    </Dropdown>
+      <ActionIcon
+        onClick={() => createRequest(collectionPresets.requestType)}
+        onContextMenu={handleRightClick}
+        aria-label="New Transient Request"
+        {...iconButtonProps}
+      >
+        <IconPlus size={18} strokeWidth={1.5} />
+      </ActionIcon>
+    </MenuDropdown>
   );
 };
 

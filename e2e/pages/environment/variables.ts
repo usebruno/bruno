@@ -322,3 +322,11 @@ export const dragEnvironmentColumnDivider = async (page: Page, column: 'name' | 
     await dragTableColumnDivider(page, buildLocators(page).environment.columnResizeHandle(column), deltaX);
   });
 };
+
+export const revealSecretRowValue = async (page: Page, name: string) => {
+  await test.step(`Reveal the value of secret variable "${name}"`, async () => {
+    const { environment } = buildLocators(page);
+    await environment.secretsTab().click();
+    await environment.varRowEyeToggle(name).click();
+  });
+};

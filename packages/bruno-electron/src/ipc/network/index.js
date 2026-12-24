@@ -37,6 +37,7 @@ const { uuid, safeStringifyJSON, safeParseJSON, parseDataFromResponse, parseData
 const { chooseFileToSave, writeFile, getCollectionFormat, hasRequestExtension } = require('../../utils/filesystem');
 const { addCookieToJar, getDomainsWithCookies, getCookieStringForUrl } = require('../../utils/cookies');
 const { createFormData } = require('../../utils/form-data');
+const { createSseEventParser } = require('../../utils/sse-event-parser');
 const { findItemInCollectionByPathname, sortFolder, getAllRequestsInFolderRecursively, getEnvVars, getTreePathFromCollectionToItem, getEffectiveTagsByUid, mergeVars, sortByNameThenSequence } = require('../../utils/collection');
 const { getOAuth2TokenUsingAuthorizationCode, getOAuth2TokenUsingClientCredentials, getOAuth2TokenUsingPasswordCredentials, getOAuth2TokenUsingImplicitGrant, updateCollectionOauth2Credentials, clearOauth2CredentialsByCredentialsId } = require('../../utils/oauth2');
 const { preferencesUtil } = require('../../store/preferences');
@@ -1526,25 +1527,32 @@ const registerNetworkIpc = (mainWindow) => {
     if (response.stream) {
       const stream = response.stream;
       response.stream = { running: response.status >= 200 && response.status < 300 };
+      const sseEventParser = createSseEventParser();
+
+      const sendStreamData = (events, dataBuffer) => {
+        mainWindow.webContents.send('main:http-stream-new-data', {
+          collectionUid,
+          itemUid: item.uid,
+          timestamp: Date.now(),
+          dataBuffer,
+          messages: events.map(({ event, data }) => {
+            seq += 1;
+            return { seq, event, message: data, dataBuffer: Buffer.from(data).toString('base64') };
+          })
+        });
+      };
 
       stream.on('data', (newData) => {
         // Collect the raw chunk so runRequest can rebuild the full body on stream close.
         response.sseChunks?.push(newData);
-        seq += 1;
-
-        const parsed = parseDataFromResponse({ data: newData, headers: {} });
-
-        mainWindow.webContents.send('main:http-stream-new-data', {
-          collectionUid,
-          itemUid: item.uid,
-          seq,
-          timestamp: Date.now(),
-          data: parsed
-        });
+        sendStreamData(sseEventParser.parse(newData), newData);
       });
 
       stream.on('close', () => {
         if (!cancelTokens[response.cancelTokenUid]) return;
+
+        const lastEvents = sseEventParser.end();
+        if (lastEvents.length) sendStreamData(lastEvents);
 
         mainWindow.webContents.send('main:http-stream-end', {
           collectionUid,

@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import toast from 'react-hot-toast';
 import { IconCheck, IconChevronDown, IconCopy } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import Button from 'ui/Button';
 import useCopyToClipboard from 'hooks/useCopyToClipboard';
 import VariableScopeIcon from 'components/VariableScopeIcon';
@@ -118,7 +118,7 @@ const SetAsVariablePopover = ({ selection, onClose }) => {
   };
 
   return (
-    <Dropdown
+    <Popover
       visible={true}
       placement="bottom-start"
       appendTo={document.body}
@@ -229,7 +229,7 @@ const SetAsVariablePopover = ({ selection, onClose }) => {
           </Button>
         </div>
       </StyledWrapper>
-    </Dropdown>
+    </Popover>
   );
 };
 

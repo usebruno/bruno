@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Tooltip } from 'react-tooltip';
 import { IconInfoCircle } from '@tabler/icons';
+import Tooltip from 'ui/Tooltip';
 import FormField from 'ui/patterns/FormField';
 import StyledWrapper from './StyledWrapper';
 
@@ -118,23 +118,26 @@ const InheritableSettingsInput = ({
                   </button>
                   <Tooltip
                     anchorId={statusId}
-                    className="tooltip-mod font-normal"
                     place="bottom"
                     clickable
+                    portal={false}
                     isOpen={isSourceHovered || isSourceFocused}
                     setIsOpen={setIsSourceHovered}
-                  >
-                    Inherited from{' '}
-                    <button
-                      type="button"
-                      className="inheritable-source"
-                      onClick={onSourceClick}
-                      aria-label={sourceLinkLabel}
-                      data-testid={`${id}-source`}
-                    >
-                      {sourceName}
-                    </button>
-                  </Tooltip>
+                    content={(
+                      <>
+                        Inherited from{' '}
+                        <button
+                          type="button"
+                          className="inheritable-source"
+                          onClick={onSourceClick}
+                          aria-label={sourceLinkLabel}
+                          data-testid={`${id}-source`}
+                        >
+                          {sourceName}
+                        </button>
+                      </>
+                    )}
+                  />
                 </span>
               </>
             ) : (
@@ -150,7 +153,7 @@ const InheritableSettingsInput = ({
                   Inherit
                 </button>
                 {inheritTooltip && (
-                  <Tooltip anchorId={`${id}-inherit`} className="tooltip-mod font-normal" place="right" html={inheritTooltip} />
+                  <Tooltip anchorId={`${id}-inherit`} place="right" content={inheritTooltip} />
                 )}
               </>
             )}

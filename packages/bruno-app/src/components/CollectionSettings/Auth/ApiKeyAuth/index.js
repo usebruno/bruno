@@ -1,8 +1,8 @@
-import React, { useRef, forwardRef, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useDispatch } from 'react-redux';
 import get from 'lodash/get';
 import { IconCaretDown } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import MenuDropdown from 'ui/MenuDropdown';
 import { useTheme } from 'providers/Theme';
 import SingleLineEditor from 'components/SingleLineEditor';
 import SensitiveFieldWarning from 'components/SensitiveFieldWarning';
@@ -14,21 +14,10 @@ import { humanizeRequestAPIKeyPlacement } from 'utils/collections';
 const ApiKeyAuth = ({ collection }) => {
   const dispatch = useDispatch();
   const { storedTheme } = useTheme();
-  const dropdownTippyRef = useRef();
-  const onDropdownCreate = (ref) => (dropdownTippyRef.current = ref);
 
   const apikeyAuth = collection.draft?.root ? get(collection, 'draft.root.request.auth.apikey', {}) : get(collection, 'root.request.auth.apikey', {});
 
   const handleSave = () => dispatch(saveCollectionSettings(collection.uid));
-
-  const Icon = forwardRef((props, ref) => {
-    return (
-      <div ref={ref} data-testid="auth-placement-label" className="flex items-center justify-end auth-type-label select-none">
-        {humanizeRequestAPIKeyPlacement(apikeyAuth?.placement)}
-        <IconCaretDown className="caret ml-1 mr-1" size={14} strokeWidth={2} />
-      </div>
-    );
-  });
 
   const handleAuthChange = (property, value) => {
     dispatch(
@@ -55,6 +44,11 @@ const ApiKeyAuth = ({ collection }) => {
       })
     );
   }, [apikeyAuth]);
+
+  const placementItems = [
+    { id: 'header', label: 'Header', onClick: () => handleAuthChange('placement', 'header') },
+    { id: 'queryparams', label: 'Query Params', onClick: () => handleAuthChange('placement', 'queryparams') }
+  ];
 
   return (
     <StyledWrapper className="mt-2 w-full">
@@ -86,26 +80,17 @@ const ApiKeyAuth = ({ collection }) => {
 
       <label className="block mb-1">Add To</label>
       <div data-testid="auth-placement-selector" className="inline-flex items-center cursor-pointer auth-placement-selector w-fit">
-        <Dropdown onCreate={onDropdownCreate} icon={<Icon />} placement="bottom-end">
-          <div
-            className="dropdown-item"
-            onClick={() => {
-              dropdownTippyRef.current.hide();
-              handleAuthChange('placement', 'header');
-            }}
-          >
-            Header
+        <MenuDropdown
+          items={placementItems}
+          selectedItemId={apikeyAuth?.placement}
+          placement="bottom-end"
+          data-testid="auth-placement"
+        >
+          <div data-testid="auth-placement-label" className="flex items-center justify-end auth-type-label select-none">
+            {humanizeRequestAPIKeyPlacement(apikeyAuth?.placement)}
+            <IconCaretDown className="caret ml-1 mr-1" size={14} strokeWidth={2} />
           </div>
-          <div
-            className="dropdown-item"
-            onClick={() => {
-              dropdownTippyRef.current.hide();
-              handleAuthChange('placement', 'queryparams');
-            }}
-          >
-            Query Params
-          </div>
-        </Dropdown>
+        </MenuDropdown>
       </div>
     </StyledWrapper>
   );
