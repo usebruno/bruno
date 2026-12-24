@@ -236,7 +236,7 @@ const primitiveDefaultFor = (schema) => {
 
 /**
  * Gets a default value for a schema based on its type, format, and constraints
- * Prioritizes: explicit example > enum first value > format-specific example > type default
+ * Prioritizes: explicit example > scalar schema default > enum first value > type default
  * @param {Object} schema - The OpenAPI schema object
  * @param {Map} visited - Map to track circular references
  * @returns {*} - The default value for the schema
@@ -249,6 +249,11 @@ const defaultValueFor = (schema, visited) => {
   // Check for explicit example first
   if (schema.example !== undefined) {
     return schema.example;
+  }
+
+  // Only scalar defaults: object and array schemas keep building their shape
+  if (schema.default !== undefined && typeof schema.default !== 'object') {
+    return schema.default;
   }
 
   // Check for enum and use first value
