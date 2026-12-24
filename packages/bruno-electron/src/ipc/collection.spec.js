@@ -62,7 +62,8 @@ jest.mock('@usebruno/filestore', () => ({
   parseRequest: jest.fn(() => ({})),
   stringifyRequest: jest.fn(() => 'mock-content-stringified'),
   stringifyRequestViaWorker: jest.fn(async () => 'mock-request-stringified'),
-  stringifyCollection: jest.fn(async () => 'mock-collection-stringified')
+  stringifyCollection: jest.fn(async () => 'mock-collection-stringified'),
+  stringifyFolder: jest.fn(async (root) => `mock-folder-stringified ${root.meta.name}`)
 }));
 
 jest.mock('../app/recent-collections', () => ({
@@ -413,6 +414,25 @@ describe('IPC collection handlers', () => {
         }], 'yml');
 
         expect(requestFilesIn('pet')).toEqual(['Pet-{petId} (2).yml', 'pet-{petId} (1).yml', 'pet-{petId}.yml']);
+      });
+
+      it('keeps folders whose names sanitize to nothing inside their own directories', async () => {
+        const folderItem = (name, items = []) => ({ uid: name, type: 'folder', name, root: { meta: { name } }, items });
+
+        await importItems([
+          folderItem('Parent', [
+            folderItem('...', [requestItem('Inner', 'GET')]),
+            folderItem('....'),
+            requestItem('Outer', 'GET')
+          ])
+        ], 'yml');
+
+        const readFolderFile = (...folders) => fs.readFileSync(path.join(collectionLocation, 'Requests', ...folders, 'folder.yml'), 'utf8');
+        expect(readFolderFile('Parent')).toBe('mock-folder-stringified Parent');
+        expect(readFolderFile('Parent', 'Untitled Folder')).toBe('mock-folder-stringified ...');
+        expect(readFolderFile('Parent', 'Untitled Folder (1)')).toBe('mock-folder-stringified ....');
+        expect(requestFilesIn('Parent')).toEqual(['Outer.yml', 'folder.yml']);
+        expect(requestFilesIn('Parent', 'Untitled Folder')).toEqual(['Inner.yml', 'folder.yml']);
       });
     });
   });
