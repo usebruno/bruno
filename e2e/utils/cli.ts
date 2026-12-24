@@ -5,9 +5,9 @@ import * as path from 'path';
 const BRU_BIN = path.resolve(__dirname, '../../packages/bruno-cli/bin/bru.js');
 
 // An in-process test server can only keep serving while the CLI runs if the event loop stays free.
-export const runCLIAsync = (cwd: string, args: string): Promise<{ code: number; stdout: string; stderr: string }> =>
+export const runCLIAsync = (cwd: string, args: string, env: Record<string, string> = {}): Promise<{ code: number; stdout: string; stderr: string }> =>
   new Promise((resolve) => {
-    exec(`node "${BRU_BIN}" ${args}`, { cwd, env: { ...process.env, FORCE_COLOR: '0' } }, (error, stdout, stderr) =>
+    exec(`node "${BRU_BIN}" ${args}`, { cwd, env: { ...process.env, FORCE_COLOR: '0', ...env } }, (error, stdout, stderr) =>
       resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout, stderr })
     );
   });
