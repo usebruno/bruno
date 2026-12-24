@@ -25,7 +25,7 @@ const GenerateCollectionFromSpec = ({ apiSpec, onClose }) => {
     if (isGeneratingRef.current) return;
     isGeneratingRef.current = true;
 
-    dispatch(importCollection(convertedCollection, collectionLocation, options))
+    return dispatch(importCollection(convertedCollection, collectionLocation, options))
       .then((importedItem) => {
         if (!importedItem) {
           return reportFailedImport(collectionLocation);
