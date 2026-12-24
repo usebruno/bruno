@@ -398,7 +398,7 @@ export const pickSearchFolder = () => async (dispatch) => {
 export const addFolderResultToSearch = () => async (dispatch, getState) => {
   const { result } = getState().openCollectionModal.chooseFolder;
   if (await dispatch(addSearchFolders(result.folders))) {
-    const text = `Bruno now also searches ${result.folders.map(getFolderName).join(', ')}. Its collections show up in My computer too.`;
+    const text = `Bruno now also searches ${result.folders.map(getFolderName).join(', ')}. Its collections show up in My computer tab too.`;
     dispatch(folderResultAddedToSearch({ resultId: result.id, text }));
   }
 };

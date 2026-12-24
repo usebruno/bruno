@@ -151,7 +151,7 @@ describe('getFolderSearchOutcome with one folder', () => {
       collections: [billing, api],
       folders: ['/work'],
       preselect: [],
-      note: { tone: 'info', text: 'Show this folder in My computer every time?' }
+      note: { tone: 'info', text: 'Show this folder in My computer tab every time?' }
     });
   });
 
@@ -170,7 +170,7 @@ describe('getFolderSearchOutcome with one folder', () => {
       new Set([api.path, billing.path])
     );
 
-    expect(outcome.note.text).toBe('Show this folder in My computer every time?');
+    expect(outcome.note.text).toBe('Show this folder in My computer tab every time?');
   });
 
   it('explains a folder without collections', () => {
@@ -295,7 +295,7 @@ describe('getFolderSearchOutcome with one folder', () => {
     expect(outcome.collections).toEqual([billing]);
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show this folder in My computer every time? 1 collection was skipped because its config can’t be read.'
+      text: 'Show this folder in My computer tab every time? 1 collection was skipped because its config can’t be read.'
     });
   });
 
@@ -308,7 +308,7 @@ describe('getFolderSearchOutcome with one folder', () => {
     expect(outcome.collections).toEqual([api]);
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show this folder in My computer every time? Bruno couldn’t read 1 folder inside it.'
+      text: 'Show this folder in My computer tab every time? Bruno couldn’t read 1 folder inside it.'
     });
   });
 
@@ -332,7 +332,7 @@ describe('getFolderSearchOutcome with one folder', () => {
 
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show this folder in My computer every time? Bruno couldn’t read 2 folders inside it.'
+      text: 'Show this folder in My computer tab every time? Bruno couldn’t read 2 folders inside it.'
     });
   });
 });
@@ -346,7 +346,7 @@ describe('getFolderSearchOutcome with files dropped along with folders', () => {
     );
 
     expect(outcome.note.text).toBe(
-      'Show this folder in My computer every time? 2 dropped files weren’t opened. Use Import file or URL to import them.'
+      'Show this folder in My computer tab every time? 2 dropped files weren’t opened. Use Import file or URL to import them.'
     );
   });
 
@@ -469,7 +469,7 @@ describe('getFolderSearchOutcome with several folders', () => {
       preselect: [orders.path],
       note: {
         tone: 'info',
-        text: 'Show these folders in My computer every time? docs isn’t a collection, so it was skipped.'
+        text: 'Show these folders in My computer tab every time? docs isn’t a collection, so it was skipped.'
       }
     });
   });
@@ -486,7 +486,7 @@ describe('getFolderSearchOutcome with several folders', () => {
 
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show these folders in My computer every time? Bruno couldn’t read 1 folder inside them.'
+      text: 'Show these folders in My computer tab every time? Bruno couldn’t read 1 folder inside them.'
     });
   });
 
@@ -524,7 +524,7 @@ describe('getFolderSearchOutcome with several folders', () => {
       new Set([api.path, billing.path, orders.path])
     );
 
-    expect(outcome.note.text).toBe('Show these folders in My computer every time?');
+    expect(outcome.note.text).toBe('Show these folders in My computer tab every time?');
   });
 
   it('lists a collection once when it was found through two picked folders', () => {
@@ -534,7 +534,7 @@ describe('getFolderSearchOutcome with several folders', () => {
     );
 
     expect(outcome.collections).toEqual([api]);
-    expect(outcome.note.text).toBe('Show these folders in My computer every time?');
+    expect(outcome.note.text).toBe('Show these folders in My computer tab every time?');
   });
 
   it('lists the collections inside a picked workspace with the picked collections, and preselects none of them', () => {
@@ -552,7 +552,7 @@ describe('getFolderSearchOutcome with several folders', () => {
       collections: [api, petstoreOrders],
       folders: ['/work/petstore', api.path],
       preselect: [],
-      note: { tone: 'info', text: 'Show these folders in My computer every time?' }
+      note: { tone: 'info', text: 'Show these folders in My computer tab every time?' }
     });
   });
 
@@ -645,7 +645,7 @@ describe('getFolderSearchOutcome with several folders', () => {
 
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show these folders in My computer every time? Bruno couldn’t read 2 folders inside them.'
+      text: 'Show these folders in My computer tab every time? Bruno couldn’t read 2 folders inside them.'
     });
   });
 

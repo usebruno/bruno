@@ -54,13 +54,13 @@ const foldersNotInSearch = {
   type: 'list',
   collections: [PAYMENTS_COLLECTION],
   folders: ['/work/projects'],
-  note: { tone: 'info', text: 'Show these folders in My computer every time?' }
+  note: { tone: 'info', text: 'Show these folders in My computer tab every time?' }
 };
 
 const foldersAddedToSearch = {
   ...foldersNotInSearch,
   addedToSearch: true,
-  note: { tone: 'info', text: 'Bruno now also searches projects. Its collections show up in My computer too.' }
+  note: { tone: 'info', text: 'Bruno now also searches projects. Its collections show up in My computer tab too.' }
 };
 
 const renderChooseFolderNote = (folderResult) => {

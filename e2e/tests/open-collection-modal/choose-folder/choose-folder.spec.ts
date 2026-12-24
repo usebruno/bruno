@@ -122,7 +122,7 @@ test.describe('Choose folder', () => {
     });
 
     await test.step('Verify the note offers to search the folder from My computer', async () => {
-      await expect(openCollectionModal.note()).toContainText('Show this folder in My computer every time?');
+      await expect(openCollectionModal.note()).toContainText('Show this folder in My computer tab every time?');
       await expect(openCollectionModal.noteActionButton()).toHaveText('Add to search locations');
     });
 
@@ -370,7 +370,7 @@ test.describe('Choose folder', () => {
     ]);
 
     await test.step('Verify the note counts every collection found', async () => {
-      await expect(openCollectionModal.note()).toContainText('Show these folders in My computer every time?');
+      await expect(openCollectionModal.note()).toContainText('Show these folders in My computer tab every time?');
     });
 
     await test.step('Verify only the picked collection folder is ticked', async () => {
@@ -481,7 +481,7 @@ test.describe('Choose folder', () => {
     await pressOpenCollectionShortcut(page);
 
     await test.step('Verify the new pick replaces the list', async () => {
-      await expect(openCollectionModal.note()).toContainText('Show this folder in My computer every time?');
+      await expect(openCollectionModal.note()).toContainText('Show this folder in My computer tab every time?');
       await expect(chooseFolder.rowNames()).toHaveText(['Parent Beta']);
     });
   });

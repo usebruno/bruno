@@ -229,7 +229,7 @@ test.describe('My computer locations', () => {
       });
 
       await test.step('Verify the note says Bruno now searches search-c', async () => {
-        await expect(openCollectionModal.note()).toHaveText('Bruno now also searches search-c. Its collections show up in My computer too.');
+        await expect(openCollectionModal.note()).toHaveText('Bruno now also searches search-c. Its collections show up in My computer tab too.');
       });
 
       await showLocations(page);

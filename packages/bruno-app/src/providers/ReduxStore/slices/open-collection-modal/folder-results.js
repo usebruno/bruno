@@ -119,7 +119,7 @@ const decideOutcome = (searchResult, openPathKeys) => {
       return showMessage('danger', sentences(`${name} isn’t a Bruno collection.`, COLLECTION_FOLDER_HINT, missingText));
     }
 
-    return listFolder('Show this folder in My computer every time?');
+    return listFolder('Show this folder in My computer tab every time?');
   }
 
   if (folders.every((folder) => FOLDER_PROBLEMS[folder.status])) {
@@ -159,7 +159,7 @@ const decideOutcome = (searchResult, openPathKeys) => {
     preselect: folders.some((folder) => folder.status === 'workspace') ? [] : directPaths,
     tone: searchTone,
     text: sentences(
-      'Show these folders in My computer every time?',
+      'Show these folders in My computer tab every time?',
       notCollectionsText,
       brokenText,
       unreadableText,
