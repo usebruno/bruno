@@ -1,5 +1,6 @@
 const { spawn } = require('child_process');
 const path = require('path');
+const { stripVTControlCharacters } = require('node:util');
 
 // ANSI color codes
 const colors = {
@@ -28,9 +29,10 @@ const electronDir = path.join(rootDir, 'packages/bruno-electron');
 
 let electronProcess = null;
 let detectedPort = null;
+let pendingLine = '';
 
-// Regex to match rsbuild's local URL output (e.g., "➜ Local:    http://localhost:3000/")
-const portRegex = /Local:\s+http:\/\/localhost:(\d+)/;
+// A chunk can end halfway through the port. Wait for the URL slash or line ending.
+const portRegex = /Local:[ \t]+http:\/\/localhost:(\d+)(?=\/|[\r\n])/;
 
 console.log(`\n${colors.bright}${colors.yellow}🚀 Starting Bruno development environment...${colors.reset}\n`);
 
@@ -47,12 +49,19 @@ webProcess.stdout.on('data', (data) => {
 
   // Try to detect the port from rsbuild output
   if (!detectedPort) {
-    const match = output.match(portRegex);
-    if (match) {
-      detectedPort = match[1];
-      log.success(`Detected dev server on port ${colors.bright}${detectedPort}${colors.reset}`);
-      startElectron(detectedPort);
+    // Join raw chunks first, as even an ANSI escape sequence can be split.
+    const buffer = pendingLine + output;
+    const match = stripVTControlCharacters(buffer).match(portRegex);
+    if (!match) {
+      const lastBreak = Math.max(buffer.lastIndexOf('\n'), buffer.lastIndexOf('\r'));
+      pendingLine = buffer.slice(lastBreak + 1);
+      return;
     }
+
+    pendingLine = '';
+    detectedPort = match[1];
+    log.success(`Detected dev server on port ${colors.bright}${detectedPort}${colors.reset}`);
+    startElectron(detectedPort);
   }
 });
 
