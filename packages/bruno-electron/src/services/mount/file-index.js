@@ -12,6 +12,15 @@ const {
   walk
 } = require('../../utils/mount');
 
+const withOnDiskCasing = (collectionPath) => {
+  try {
+    const real = fs.realpathSync.native(collectionPath);
+    return real.toLowerCase() === collectionPath.toLowerCase() ? real : collectionPath;
+  } catch (_) {
+    return collectionPath;
+  }
+};
+
 const isMissingDirectory = async (directoryPath) => {
   try {
     const stat = await fs.promises.stat(directoryPath);
@@ -34,7 +43,7 @@ class FileIndex {
 
   async status(collectionPath, options = {}) {
     const root = collectionPath;
-    const metadata = this.#loadMetadata(root);
+    const metadata = this.#loadMetadata(withOnDiskCasing(root));
     const denylist = resolveDenylist(options.denylist);
     const added = [];
     const updated = [];
@@ -78,7 +87,7 @@ class FileIndex {
   }
 
   clearCollection(collectionPath) {
-    this.#statements.execute('file_index_clear_collection', { collection_path: collectionPath });
+    this.#statements.execute('file_index_clear_collection', { collection_path: withOnDiskCasing(collectionPath) });
   }
 
   async pruneMissingCollections() {
@@ -93,6 +102,7 @@ class FileIndex {
   }
 
   moveCollection(fromPath, toPath) {
+    toPath = withOnDiskCasing(toPath);
     if (fromPath === toPath) return;
     const rows = this.#statements.execute('file_index_relative_paths_for_collection', {
       collection_path: fromPath
@@ -114,7 +124,7 @@ class FileIndex {
   entries(collectionPath, options = {}) {
     const denylist = resolveDenylist(options.denylist);
     const rows = this.#statements.execute('file_index_content_for_collection', {
-      collection_path: collectionPath
+      collection_path: withOnDiskCasing(collectionPath)
     });
     const map = new Map();
     for (const row of rows) {
@@ -125,7 +135,7 @@ class FileIndex {
   }
 
   stage(collectionPath, entry) {
-    const root = collectionPath;
+    const root = withOnDiskCasing(collectionPath);
     const { op } = entry;
     const relativePath = entry.relativePath;
 
