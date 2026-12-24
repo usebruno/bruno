@@ -3,6 +3,7 @@ import { merge } from 'lodash-es';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
+import { execFileSync } from 'child_process';
 import { version } from '../../packages/bruno-app/package.json';
 
 const electronAppPath = path.join(__dirname, '../../packages/bruno-electron');
@@ -164,8 +165,15 @@ export async function closeElectronApp(app: ElectronApplication) {
     5000
   );
 
-  if (closed === WITH_TIMEOUT) {
-    try { app.process()?.kill('SIGKILL'); } catch { /* already dead */ }
+  const pid = app.process()?.pid;
+  if (closed === WITH_TIMEOUT && pid) {
+    // Kill the whole process tree, as Playwright's own force-kill does: on Windows `app.process()` is the
+    // cmd.exe that launched the app, so killing it alone would leave the app running; elsewhere it leads
+    // its own process group.
+    try {
+      if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+      else process.kill(-pid, 'SIGKILL');
+    } catch { /* already dead */ }
   }
 }
 
