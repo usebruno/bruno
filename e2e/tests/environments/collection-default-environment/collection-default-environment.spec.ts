@@ -5,15 +5,12 @@ import {
   openRequest,
   sendRequest,
   selectResponsePaneTab,
-  closeAllCollections,
   waitForCollectionMount
 } from '../../../pages';
 
 test.describe('Collection Default Environment', () => {
-  test.afterEach(async ({ pageWithUserData: page }) => {
-    // cleanup: close all collections
-    await closeAllCollections(page);
-  });
+  // Each test asserts first-open behaviour, which a reused app has already been through.
+  test.use({ relaunch: true });
 
   test('applies the configured default environment on first open', async ({ pageWithUserData: page }) => {
     const { environment } = buildCommonLocators(page);
