@@ -95,4 +95,21 @@ ${settings}`);
     expect(code).not.toBe(0);
     expect(stdout + stderr).toMatch(/Invalid timeout/);
   });
+
+  it('preserves req.setTimeout() from a pre-request script when --timeout is not passed', async () => {
+    stageCollection('\nscript:pre-request {\n  req.setTimeout(100);\n}\n');
+
+    const { code, stdout, stderr } = await runCli(['run', 'req.bru', '--noproxy'], tmpDir);
+
+    expect(code).not.toBe(0);
+    expect(stdout + stderr).toMatch(/timeout/i);
+  });
+
+  it('disables req.setTimeout() from a pre-request script with --timeout 0', async () => {
+    stageCollection('\nscript:pre-request {\n  req.setTimeout(100);\n}\n');
+
+    const { code } = await runCli(['run', 'req.bru', '--noproxy', '--timeout', '0'], tmpDir);
+
+    expect(code).toBe(0);
+  });
 });

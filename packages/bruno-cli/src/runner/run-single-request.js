@@ -684,6 +684,7 @@ const runSingleRequest = async function (
       // --timeout overrides the timeout set on the request; 0 disables it.
       // Without the flag, fall back to request settings ('inherit' has no
       // preferences store to resolve from in the CLI, so it means no timeout).
+      // A timeout set by a pre-request script is left untouched unless --timeout 0 is passed explicitly.
       const cliTimeout = get(options, 'timeout');
       const settingsTimeout = request.settings?.timeout;
       const requestTimeout = cliTimeout !== undefined
@@ -691,7 +692,7 @@ const runSingleRequest = async function (
         : (typeof settingsTimeout === 'number' ? settingsTimeout : 0);
       if (requestTimeout > 0) {
         request.timeout = requestTimeout;
-      } else {
+      } else if (cliTimeout === 0) {
         delete request.timeout;
       }
 
