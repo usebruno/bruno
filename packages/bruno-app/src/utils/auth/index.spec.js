@@ -1,4 +1,10 @@
-import { getEffectiveAuthSource, resolveInheritedAuth } from './index';
+import {
+  findMatchingClientCert,
+  getClientCertDomainRegex,
+  getConfiguredClientCertificates,
+  getEffectiveAuthSource,
+  resolveInheritedAuth
+} from './index';
 
 jest.mock('utils/collections/index', () => ({
   // General path finder: walks the collection.items tree until it finds the
@@ -307,5 +313,48 @@ describe('auth-utils.getEffectiveAuthSource', () => {
       uid: 'c1',
       auth: { mode: 'bearer', bearer: { token: 'COLLECTION_LEVEL_TOKEN' } }
     });
+  });
+});
+
+describe('auth-utils client certificate matching', () => {
+  it('builds wildcard domain regexes matching protocols and subdomains', () => {
+    const regex = getClientCertDomainRegex('*.example.com');
+    expect(regex.test('https://api.example.com/path')).toBe(true);
+    expect(regex.test('wss://ws.example.com')).toBe(true);
+    expect(regex.test('https://example.com')).toBe(false);
+    expect(getClientCertDomainRegex('')).toBeNull();
+  });
+
+  it('skips disabled certs and returns the first matching enabled cert', () => {
+    const certs = [
+      { domain: '*.example.com', type: 'cert', disabled: true },
+      { domain: 'api.other.com', type: 'cert' },
+      { domain: '*.example.com', type: 'cert', disabled: false }
+    ];
+
+    expect(findMatchingClientCert('https://api.example.com', certs)).toEqual(certs[2]);
+    expect(findMatchingClientCert('https://api.other.com', certs)).toEqual(certs[1]);
+    expect(findMatchingClientCert('https://missing.test', certs)).toBeNull();
+    expect(findMatchingClientCert('', certs)).toBeNull();
+    expect(findMatchingClientCert('https://api.example.com', [{ domain: ' api.example.com ' }])).toBeNull();
+  });
+
+  it('collects collection draft certificates and global certificates', () => {
+    const collection = {
+      draft: { brunoConfig: { clientCertificates: { certs: [{ domain: 'a.test' }] } } },
+      brunoConfig: { clientCertificates: { certs: [{ domain: 'saved.test' }] } }
+    };
+    const preferences = {
+      request: { clientCertificates: { certs: [{ domain: 'global.test' }] } }
+    };
+
+    expect(getConfiguredClientCertificates(collection, preferences)).toEqual([
+      { domain: 'a.test' },
+      { domain: 'global.test' }
+    ]);
+    expect(getConfiguredClientCertificates({ ...collection, draft: { brunoConfig: {} } }, preferences)).toEqual([
+      { domain: 'global.test' }
+    ]);
+    expect(getConfiguredClientCertificates({}, null)).toEqual([]);
   });
 });

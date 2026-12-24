@@ -32,6 +32,7 @@ test.describe('wss with collection client certificate (disabled, bru)', () => {
       await test.step('Connect and assert the handshake is rejected', async () => {
         await locators.connectionControls.connect().click();
         await expect(locators.errorMessage()).toBeVisible({ timeout: 30000 });
+        await expect(locators.errorMessage()).toContainText('Client certificate required');
         await expect(locators.connectionControls.disconnect()).toHaveCount(0);
       });
     });
