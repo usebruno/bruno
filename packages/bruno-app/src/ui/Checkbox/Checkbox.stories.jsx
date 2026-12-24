@@ -5,7 +5,12 @@ export default {
   title: 'Components/Checkbox',
   component: Checkbox,
   parameters: {
-    layout: 'centered'
+    layout: 'centered',
+    docs: {
+      description: {
+        component: 'Turns one option on or off, or picks several from a list. Controlled: always pass `checked` and `onChange`.'
+      }
+    }
   },
   tags: ['autodocs'],
   argTypes: {
@@ -42,113 +47,72 @@ export default {
   }
 };
 
-const Controlled = (args) => {
-  const [checked, setChecked] = useState(!!args.checked);
-  return <Checkbox {...args} checked={checked} onChange={(e) => setChecked(e.target.checked)} />;
-};
+const noop = () => {};
 
 export const Default = {
-  render: (args) => <Controlled {...args} />,
-  args: {
-    label: 'Accept terms and conditions'
+  args: { label: 'Accept terms and conditions' },
+  render: (args) => {
+    const [checked, setChecked] = useState(false);
+    return <Checkbox {...args} checked={checked} onChange={(e) => setChecked(e.target.checked)} />;
   }
 };
 
 export const Sizes = {
-  tags: ['!dev'],
   render: () => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-      <Checkbox size="sm" checked label="Small" onChange={() => {}} />
-      <Checkbox size="md" checked label="Medium" onChange={() => {}} />
-      <Checkbox size="lg" checked label="Large" onChange={() => {}} />
-      <Checkbox size="xl" checked label="Extra Large" onChange={() => {}} />
+    <div className="flex items-center gap-6">
+      <Checkbox size="sm" checked label="Small" onChange={noop} />
+      <Checkbox size="md" checked label="Medium" onChange={noop} />
+      <Checkbox size="lg" checked label="Large" onChange={noop} />
+      <Checkbox size="xl" checked label="Extra Large" onChange={noop} />
     </div>
   )
 };
 
 export const States = {
-  tags: ['!dev'],
   render: () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <Checkbox label="Unchecked" checked={false} onChange={() => {}} />
-      <Checkbox label="Checked" checked onChange={() => {}} />
-      <Checkbox label="Disabled unchecked" checked={false} disabled onChange={() => {}} />
-      <Checkbox label="Disabled checked" checked disabled onChange={() => {}} />
+    <div className="flex flex-col gap-3">
+      <Checkbox label="Unchecked" onChange={noop} />
+      <Checkbox label="Checked" checked onChange={noop} />
+      <Checkbox label="Indeterminate" indeterminate onChange={noop} />
+      <Checkbox label="Disabled unchecked" disabled onChange={noop} />
+      <Checkbox label="Disabled checked" checked disabled onChange={noop} />
     </div>
   )
 };
 
 export const WithoutLabel = {
-  tags: ['!dev'],
-  args: {
-    checked: true
-  },
-  render: (args) => <Controlled {...args} />
-};
-
-export const Indeterminate = {
-  tags: ['!dev'],
-  render: () => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-      <Checkbox size="sm" indeterminate label="Small" onChange={() => {}} />
-      <Checkbox size="md" indeterminate label="Medium" onChange={() => {}} />
-      <Checkbox size="lg" indeterminate label="Large" onChange={() => {}} />
-      <Checkbox size="xl" indeterminate label="Extra Large" onChange={() => {}} />
-    </div>
-  )
-};
-
-const SelectAllDemo = ({ size, disabled, label = 'Select all' }) => {
-  const [items, setItems] = useState([
-    { id: 1, label: 'Item 1', selected: true },
-    { id: 2, label: 'Item 2', selected: false },
-    { id: 3, label: 'Item 3', selected: false }
-  ]);
-
-  const selectedCount = items.filter((item) => item.selected).length;
-  const allSelected = selectedCount === items.length;
-  const someSelected = selectedCount > 0 && !allSelected;
-
-  const toggleAll = (e) => {
-    const next = e.target.checked;
-    setItems(items.map((item) => ({ ...item, selected: next })));
-  };
-
-  const toggleOne = (id) => {
-    setItems(items.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item)));
-  };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <Checkbox
-        size={size}
-        disabled={disabled}
-        label={label}
-        checked={allSelected}
-        indeterminate={someSelected}
-        onChange={toggleAll}
-      />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '20px' }}>
-        {items.map((item) => (
-          <Checkbox
-            key={item.id}
-            size={size}
-            disabled={disabled}
-            label={item.label}
-            checked={item.selected}
-            onChange={() => toggleOne(item.id)}
-          />
-        ))}
-      </div>
-    </div>
-  );
+  args: { ariaLabel: 'Select row' },
+  render: (args) => {
+    const [checked, setChecked] = useState(true);
+    return <Checkbox {...args} checked={checked} onChange={(e) => setChecked(e.target.checked)} />;
+  }
 };
 
 export const SelectAll = {
-  args: {
-    size: 'md',
-    disabled: false,
-    label: 'Select all'
-  },
-  render: (args) => <SelectAllDemo {...args} />
+  render: () => {
+    const [items, setItems] = useState({ 'Item 1': true, 'Item 2': false, 'Item 3': false });
+    const values = Object.values(items);
+    const allSelected = values.every(Boolean);
+    const toggleAll = (e) => setItems(Object.fromEntries(Object.keys(items).map((name) => [name, e.target.checked])));
+
+    return (
+      <div className="flex flex-col gap-2">
+        <Checkbox
+          label="Select all"
+          checked={allSelected}
+          indeterminate={!allSelected && values.some(Boolean)}
+          onChange={toggleAll}
+        />
+        {Object.entries(items).map(([name, selected]) => (
+          <Checkbox
+            key={name}
+            className="pl-5"
+            label={name}
+            checked={selected}
+            onChange={(e) => setItems({ ...items, [name]: e.target.checked })}
+          />
+        ))}
+      </div>
+    );
+  }
 };

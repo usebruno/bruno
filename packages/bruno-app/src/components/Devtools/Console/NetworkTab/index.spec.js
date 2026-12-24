@@ -10,7 +10,6 @@ const makeRequest = (overrides = {}) => ({
   timestamp: overrides.timestamp ?? 1000,
   collectionUid: overrides.collectionUid ?? 'col-1',
   itemUid: overrides.itemUid ?? 'item-1',
-  collectionName: 'Test Collection',
   data: {
     request: {
       method: overrides.method ?? 'GET',
@@ -33,16 +32,9 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-const renderNetworkTab = (requests = []) => {
+const renderNetworkTab = (requests = [], props = {}) => {
   const store = configureStore({
     reducer: {
-      collections: (state = {
-        collections: [{
-          uid: 'col-1',
-          name: 'Test Collection',
-          timeline: requests
-        }]
-      }) => state,
       logs: (state = {
         networkFilters: ALL_FILTERS,
         selectedRequest: null
@@ -53,7 +45,7 @@ const renderNetworkTab = (requests = []) => {
   return render(
     <Provider store={store}>
       <ThemeProvider>
-        <NetworkTab />
+        <NetworkTab requests={requests} {...props} />
       </ThemeProvider>
     </Provider>
   );
@@ -203,5 +195,58 @@ describe('sort results', () => {
     fireEvent.click(screen.getByTestId('network-header-method'));
     fireEvent.click(screen.getByTestId('network-header-method'));
     expect(getRowMethods()).toEqual(['POST', 'GET', 'DELETE']);
+  });
+});
+
+describe('loading older requests', () => {
+  const newer = [makeRequest({ itemUid: 'b', timestamp: 2000 }), makeRequest({ itemUid: 'c', timestamp: 3000 })];
+
+  const scrollTo = (list, scrollTop) => {
+    list.scrollTop = scrollTop;
+    fireEvent.scroll(list);
+  };
+
+  it('loads older requests when the list is scrolled near the top', () => {
+    const onLoadOlderRequests = jest.fn();
+    const { container } = renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
+    const list = container.querySelector('.requests-list');
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 400 });
+    onLoadOlderRequests.mockClear();
+
+    scrollTo(list, 900);
+    expect(onLoadOlderRequests).not.toHaveBeenCalled();
+
+    scrollTo(list, 150);
+    expect(onLoadOlderRequests).toHaveBeenCalledTimes(1);
+  });
+
+  it('steps off the very top before loading, so the rows in view stay in place', () => {
+    const onLoadOlderRequests = jest.fn();
+    const { container } = renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
+    const list = container.querySelector('.requests-list');
+
+    expect(onLoadOlderRequests).toHaveBeenCalled();
+    expect(list.scrollTop).toBe(1);
+  });
+
+  it('has nothing to load when every request is listed', () => {
+    const onLoadOlderRequests = jest.fn();
+    const { container } = renderNetworkTab(newer, { hasOlderRequests: false, onLoadOlderRequests });
+
+    scrollTo(container.querySelector('.requests-list'), 0);
+
+    expect(onLoadOlderRequests).not.toHaveBeenCalled();
+  });
+
+  it('does not load older requests while a column sort is active', () => {
+    const onLoadOlderRequests = jest.fn();
+    const { container } = renderNetworkTab(newer, { hasOlderRequests: true, onLoadOlderRequests });
+    fireEvent.click(screen.getByTestId('network-header-method'));
+    onLoadOlderRequests.mockClear();
+
+    scrollTo(container.querySelector('.requests-list'), 0);
+
+    expect(onLoadOlderRequests).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,7 @@
 import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
-import { find, map, concat, filter, each, cloneDeep, get, set, pick, isEqual } from 'lodash';
-import { createSlice } from '@reduxjs/toolkit';
-import { hexy as hexdump } from 'hexy';
+import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual, isEmpty } from 'lodash';
+import { createSlice, current } from '@reduxjs/toolkit';
 import {
   areItemsTheSameExceptSeqUpdate,
   collapseAllItemsInCollection,
@@ -13,6 +12,7 @@ import {
   findEnvironmentInCollection,
   findItemInCollection,
   findItemInCollectionByPathname,
+  flattenItems,
   isItemAFolder,
   isItemARequest
 } from 'utils/collections';
@@ -195,6 +195,11 @@ const mergeRequestWithPreservedUids = (existingRequest, newRequest) =>
 const mergeRootWithPreservedUids = (existingRoot, newRoot) =>
   preserveUidsAtPaths(existingRoot, newRoot, ROOT_UID_PATHS);
 
+const removeCopyNameReservations = (collection, shouldRemove) => {
+  if (!collection.copyNameReservations) return;
+  collection.copyNameReservations = collection.copyNameReservations.filter((reservation) => !shouldRemove(reservation));
+};
+
 const initialState = {
   collections: [],
   collectionSortOrder: 'default',
@@ -252,6 +257,39 @@ const applyDataType = (variable, dataType) => {
   }
 
   return variable;
+};
+
+const addOauth2TimelineEntry = (collection, { folderUid, itemUid, requestUid, timestamp, data }) => {
+  if (!collection.timeline) {
+    collection.timeline = [];
+  }
+
+  collection.timeline.push({
+    type: 'oauth2',
+    collectionUid: collection.uid,
+    folderUid,
+    itemUid,
+    requestUid,
+    timestamp,
+    data
+  });
+};
+
+const acknowledgeSavedDraft = (item, savedDraft) => {
+  if (!item || !item.draft || !savedDraft) {
+    return;
+  }
+
+  item.request = savedDraft.request;
+  if (savedDraft.settings) {
+    item.settings = savedDraft.settings;
+  }
+  if (savedDraft.app) {
+    item.app = savedDraft.app;
+  }
+  if (isEqual(current(item.draft), savedDraft)) {
+    item.draft = null;
+  }
 };
 
 export const collectionsSlice = createSlice({
@@ -388,6 +426,41 @@ export const collectionsSlice = createSlice({
 
       if (collection) {
         collection.settingsSelectedTab = tab;
+      }
+    },
+    updateCollectionHttpVersion: (state, action) => {
+      const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
+
+      if (collection) {
+        if (!collection.draft) {
+          collection.draft = {
+            root: cloneDeep(collection.root),
+            brunoConfig: cloneDeep(collection.brunoConfig)
+          };
+        }
+        if (!collection.draft.brunoConfig) {
+          collection.draft.brunoConfig = cloneDeep(collection.brunoConfig);
+        }
+        // requestType 'graphql' edits requestSettings.graphql.httpVersion, anything else requestSettings.http.httpVersion.
+        // 'inherit' means no override (the app preference applies), so the slot is dropped, not persisted.
+        const slot = action.payload.requestType === 'graphql' ? 'graphql' : 'http';
+        if (action.payload.httpVersion === 'inherit') {
+          unset(collection, `draft.brunoConfig.requestSettings.${slot}`);
+          if (isEmpty(get(collection, 'draft.brunoConfig.requestSettings'))) {
+            unset(collection, 'draft.brunoConfig.requestSettings');
+          }
+        } else {
+          set(collection, `draft.brunoConfig.requestSettings.${slot}.httpVersion`, action.payload.httpVersion);
+        }
+      }
+    },
+    updateSettingsSection: (state, action) => {
+      const { collectionUid, section } = action.payload;
+
+      const collection = findCollectionByUid(state.collections, collectionUid);
+
+      if (collection) {
+        collection.settingsSection = section;
       }
     },
     updatedFolderSettingsSelectedTab: (state, action) => {
@@ -684,32 +757,6 @@ export const collectionsSlice = createSlice({
           item.response = action.payload.response;
           item.cancelTokenUid = item.response.stream?.running ? item.cancelTokenUid : null;
           item.requestStartTime = null;
-
-          if (!collection.timeline) {
-            collection.timeline = [];
-          }
-
-          const timelineRequest = action.payload.requestSent || item.requestSent || item.request;
-
-          // Ensure timestamp is a number (milliseconds since epoch)
-          const timestamp = timelineRequest?.timestamp instanceof Date
-            ? timelineRequest.timestamp.getTime()
-            : timelineRequest?.timestamp || Date.now();
-
-          // Append the new timeline entry with numeric timestamp
-          collection.timeline.push({
-            type: 'request',
-            collectionUid: collection.uid,
-            folderUid: null,
-            itemUid: item.uid,
-            requestUid: item.requestUid,
-            timestamp: timestamp,
-            data: {
-              request: timelineRequest,
-              response: action.payload.response,
-              timestamp: timestamp
-            }
-          });
         }
       }
     },
@@ -968,21 +1015,24 @@ export const collectionsSlice = createSlice({
       }
     },
     saveRequest: (state, action) => {
-      const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
+      const { collectionUid, itemUid, savedDraft } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
-        const item = findItemInCollection(collection, action.payload.itemUid);
+        acknowledgeSavedDraft(findItemInCollection(collection, itemUid), savedDraft);
+      }
+    },
+    saveRequests: (state, action) => {
+      const { collectionUid, savedDrafts } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
 
-        if (item && item.draft) {
-          item.request = item.draft.request;
-          if (item.draft.settings) {
-            item.settings = item.draft.settings;
+      if (collection) {
+        const savedDraftsByItemUid = new Map(savedDrafts.map(({ itemUid, savedDraft }) => [itemUid, savedDraft]));
+        flattenItems(collection.items).forEach((item) => {
+          if (savedDraftsByItemUid.has(item.uid)) {
+            acknowledgeSavedDraft(item, savedDraftsByItemUid.get(item.uid));
           }
-          if (item.draft.app) {
-            item.app = item.draft.app;
-          }
-          item.draft = null;
-        }
+        });
       }
     },
     deleteRequestDraft: (state, action) => {
@@ -1192,20 +1242,35 @@ export const collectionsSlice = createSlice({
           let oldPathParams = filter(item?.draft?.request?.params, (p) => p.enabled && p.type === 'path');
           let newPathParams = [];
 
-          // try and connect as much as old params uid's as possible
-          each(urlQueryParams, (urlQueryParam) => {
-            const existingQueryParam = find(
-              enabledQueryParams,
-              (p) => p?.name === urlQueryParam?.name || p?.value === urlQueryParam?.value
-            );
-            urlQueryParam.uid = existingQueryParam?.uid || uuid();
-            urlQueryParam.enabled = true;
-            urlQueryParam.type = 'query';
+          const claimExistingQueryParam = (urlQueryParam, isMatch) => {
+            if (urlQueryParam.uid) {
+              return;
+            }
+
+            const existingQueryParam = find(enabledQueryParams, isMatch);
 
             // once found, remove it - trying our best here to accommodate duplicate query params
             if (existingQueryParam) {
+              urlQueryParam.uid = existingQueryParam.uid;
+              urlQueryParam.description = existingQueryParam.description;
               enabledQueryParams = filter(enabledQueryParams, (p) => p?.uid !== existingQueryParam?.uid);
             }
+          };
+
+          // try and connect as much as old params uid's as possible
+          each(urlQueryParams, (urlQueryParam) => {
+            urlQueryParam.enabled = true;
+            urlQueryParam.type = 'query';
+            claimExistingQueryParam(urlQueryParam, (p) => p?.name === urlQueryParam?.name && p?.value === urlQueryParam?.value);
+          });
+
+          each(urlQueryParams, (urlQueryParam) => {
+            claimExistingQueryParam(urlQueryParam, (p) => p?.name === urlQueryParam?.name);
+          });
+
+          each(urlQueryParams, (urlQueryParam) => {
+            claimExistingQueryParam(urlQueryParam, (p) => p?.value === urlQueryParam?.value);
+            urlQueryParam.uid = urlQueryParam.uid || uuid();
           });
 
           // filter the newest path param and compare with previous data that already inserted
@@ -3076,11 +3141,43 @@ export const collectionsSlice = createSlice({
       delete collection._scriptEnvBaseline;
       delete collection._scriptCollVarBaseline;
     },
+    addCopyNameReservation: (state, action) => {
+      const { collectionUid, reservation } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      collection.copyNameReservations = [...(collection.copyNameReservations || []), reservation];
+    },
+    settleCopyNameReservation: (state, action) => {
+      const { collectionUid, reservationUid, pathname } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      if (findItemInCollectionByPathname(collection, pathname)) {
+        removeCopyNameReservations(collection, (reservation) => reservation.uid === reservationUid);
+        return;
+      }
+
+      const reservation = find(collection.copyNameReservations, { uid: reservationUid });
+      if (reservation) {
+        reservation.pathname = pathname;
+      }
+    },
+    removeCopyNameReservation: (state, action) => {
+      const { collectionUid, reservationUid } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection) return;
+
+      removeCopyNameReservations(collection, (reservation) => reservation.uid === reservationUid);
+    },
     collectionAddFileEvent: (state, action) => {
       const file = action.payload.file;
       const isCollectionRoot = file.meta.collectionRoot ? true : false;
       const isFolderRoot = file.meta.folderRoot ? true : false;
       const collection = findCollectionByUid(state.collections, file.meta.collectionUid);
+      if (collection) {
+        removeCopyNameReservations(collection, (reservation) => reservation.pathname === file.meta.pathname);
+      }
       if (isCollectionRoot) {
         if (collection) {
           collection.root = mergeRootWithPreservedUids(collection.root, file.data);
@@ -3185,6 +3282,8 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, dir.meta.collectionUid);
 
       if (collection) {
+        removeCopyNameReservations(collection, (reservation) => reservation.pathname === dir.meta.pathname);
+
         // Check if this directory is in a temp directory (transient request)
         const tempDirectory = state.tempDirectories?.[dir.meta.collectionUid];
         const isTransientDir = tempDirectory && dir.meta.pathname.startsWith(tempDirectory);
@@ -3229,6 +3328,12 @@ export const collectionsSlice = createSlice({
           }
           currentSubItems = childItem.items;
         });
+      }
+    },
+    collectionAddBatchEvent: (state, action) => {
+      for (const { type, payload } of action.payload.events) {
+        if (type === 'addDir') collectionsSlice.caseReducers.collectionAddDirectoryEvent(state, { payload: { dir: payload } });
+        else if (type === 'addFile') collectionsSlice.caseReducers.collectionAddFileEvent(state, { payload: { file: payload } });
       }
     },
     collectionChangeFileEvent: (state, action) => {
@@ -3481,23 +3586,6 @@ export const collectionsSlice = createSlice({
             if (item.requestState === 'queued') {
               item.requestState = 'sending';
               item.cancelTokenUid = cancelTokenUid;
-            }
-
-            // If response was already received (race condition: responseReceived fired before
-            // request-sent arrived), retroactively update the timeline entry that was created
-            // with the raw item.request fallback so it has the actual sent request data.
-            if (item.requestState === 'received' && Array.isArray(collection.timeline)) {
-              for (let i = collection.timeline.length - 1; i >= 0; i--) {
-                const entry = collection.timeline[i];
-                if (entry.itemUid === item.uid && entry.requestUid === requestUid && entry.type === 'request') {
-                  entry.data.request = requestSent;
-                  if (requestSent.timestamp) {
-                    entry.timestamp = requestSent.timestamp;
-                    entry.data.timestamp = requestSent.timestamp;
-                  }
-                  break;
-                }
-              }
             }
           }
 
@@ -3840,7 +3928,7 @@ export const collectionsSlice = createSlice({
       }
     },
     collectionAddOauth2CredentialsByUrl: (state, action) => {
-      const { collectionUid, folderUid, itemUid, url, credentials, credentialsId, debugInfo, executionMode } = action.payload;
+      const { collectionUid, folderUid, itemUid, requestUid, url, credentials, credentialsId, debugInfo, executionMode } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
       if (!collection) return;
 
@@ -3874,16 +3962,11 @@ export const collectionsSlice = createSlice({
       // skip the shared timeline push so it doesn't leak into the standalone view.
       if (executionMode === 'runner') return;
 
-      if (!collection.timeline) {
-        collection.timeline = [];
-      }
-
       if (debugInfo) {
-        collection.timeline.push({
-          type: 'oauth2',
-          collectionUid,
+        addOauth2TimelineEntry(collection, {
           folderUid,
           itemUid,
+          requestUid,
           timestamp: Date.now(),
           data: {
             collectionUid,
@@ -3896,6 +3979,14 @@ export const collectionsSlice = createSlice({
           }
         });
       }
+    },
+
+    collectionAddOauth2TimelineEntry: (state, action) => {
+      const { collectionUid, folderUid, itemUid, timestamp, debugInfo } = action.payload;
+      const collection = findCollectionByUid(state.collections, collectionUid);
+      if (!collection || !debugInfo) return;
+
+      addOauth2TimelineEntry(collection, { folderUid, itemUid, timestamp, data: { debugInfo: debugInfo.data } });
     },
 
     // Clears a specific credential matching url + collectionUid + credentialsId (used by UI "Clear OAuth2 Cache")
@@ -3947,25 +4038,24 @@ export const collectionsSlice = createSlice({
       }
     },
     streamDataReceived: (state, action) => {
-      const { itemUid, collectionUid, seq, timestamp, data } = action.payload;
+      const { itemUid, collectionUid, timestamp, dataBuffer, messages } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
         const item = findItemInCollection(collection, itemUid);
-        if (data.data) {
-          item.response.data ||= [];
+        item.response.data ||= [];
+        messages.forEach((message) => {
           item.response.data.push({
+            ...message,
             type: 'incoming',
-            seq,
-            message: data.data,
-            messageHexdump: hexdump(data.data),
             timestamp: timestamp || Date.now()
           });
+        });
+        if (dataBuffer) {
+          const chunk = Buffer.from(dataBuffer);
+          item.response.dataBuffer = Buffer.concat([Buffer.from(item.response.dataBuffer), chunk]);
+          item.response.size = chunk.length + (item.response.size || 0);
         }
-        if (data.dataBuffer) {
-          item.response.dataBuffer = Buffer.concat([Buffer.from(item.response.dataBuffer), Buffer.from(data.dataBuffer)]);
-        }
-        item.response.size = data.data?.length + (item.response.size || 0);
       }
     },
     addRequestTag: (state, action) => {
@@ -4314,6 +4404,9 @@ export const collectionsSlice = createSlice({
 });
 
 export const {
+  addCopyNameReservation,
+  settleCopyNameReservation,
+  removeCopyNameReservation,
   createCollection,
   updateCollectionMountStatus,
   updateCollectionLoadingState,
@@ -4326,6 +4419,8 @@ export const {
   sortCollections,
   updateLastAction,
   updateSettingsSelectedTab,
+  updateCollectionHttpVersion,
+  updateSettingsSection,
   updatedFolderSettingsSelectedTab,
   collectionUnlinkEnvFileEvent,
   saveEnvironment,
@@ -4353,6 +4448,7 @@ export const {
   clearTimeline,
   clearRequestTimeline,
   saveRequest,
+  saveRequests,
   deleteRequestDraft,
   saveCollectionDraft,
   saveFolderDraft,
@@ -4452,6 +4548,7 @@ export const {
   updateCollectionProtobuf,
   collectionAddFileEvent,
   collectionAddDirectoryEvent,
+  collectionAddBatchEvent,
   collectionChangeFileEvent,
   collectionUnlinkFileEvent,
   collectionUnlinkDirectoryEvent,
@@ -4474,6 +4571,7 @@ export const {
   moveCollection,
   streamDataReceived,
   collectionAddOauth2CredentialsByUrl,
+  collectionAddOauth2TimelineEntry,
   collectionClearOauth2CredentialsByUrlAndCredentialsId,
   collectionClearOauth2CredentialsByCredentialsId,
   updateFolderAuth,

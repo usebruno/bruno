@@ -15,8 +15,8 @@ docker pull ghcr.io/usebruno/cli:latest
 
 | Variant | Base image | Details |
 |---------|-----------|---------|
-| **Alpine** (default) | `node:24-alpine` | [→ Alpine README](https://github.com/usebruno/bruno/blob/main/packages/bruno-cli/docker/images/alpine/README.md) |
-| **Debian** | `node:24-slim` | [→ Debian README](https://github.com/usebruno/bruno/blob/main/packages/bruno-cli/docker/images/debian/README.md) |
+| **Alpine** (default) | `node:24.22.3-alpine` | [→ Alpine README](https://github.com/usebruno/bruno/blob/main/packages/bruno-cli/docker/images/alpine/README.md) |
+| **Debian** | `node:24.22.3-slim` | [→ Debian README](https://github.com/usebruno/bruno/blob/main/packages/bruno-cli/docker/images/debian/README.md) |
 
 ### Quick choice
 
@@ -163,9 +163,13 @@ jobs:
 
 ### GitLab CI
 
+Clear the image entrypoint so GitLab Runner can start its job shell and run the script.
+
 ```yaml
 api-tests:
-  image: usebruno/cli:latest
+  image:
+    name: usebruno/cli:latest
+    entrypoint: [""]
   script:
     - bru run --output results.xml --format junit
   artifacts:

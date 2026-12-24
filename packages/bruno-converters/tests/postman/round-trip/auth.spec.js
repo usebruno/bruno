@@ -1,8 +1,7 @@
-import fs from 'fs';
-import path from 'path';
 import postmanToBruno from '../../../src/postman/postman-to-bruno';
 import brunoToPostman from '../../../src/postman/bruno-to-postman';
 import { diffAuthNodes } from './compare-auth';
+import { fixtureFiles, formatDiff, readFixture } from './helpers';
 import { DiffKind } from '../../common/diff-kind';
 
 /**
@@ -34,8 +33,6 @@ import { DiffKind } from '../../common/diff-kind';
  * To add coverage: drop another *.postman_collection.json into ./fixtures — it is picked up
  * automatically. New whitelist entries are only needed if it exercises an unmodelled field.
  */
-
-const FIXTURES_DIR = path.join(__dirname, 'fixtures');
 
 const AUTH_TYPES = Object.freeze({
   BASIC: 'basic',
@@ -83,8 +80,6 @@ const AUTH_ROUNDTRIP_WHITELIST = [
   { fixture: '*', node: '*', authType: AUTH_TYPES.OAUTH1, key: 'version', kind: DiffKind.KEY_ONLY_IN_ROUNDTRIP, category: 'normalization', reason: 'Bruno materializes default version=1.0 (== Postman default)' }
 ];
 
-const readJson = (file) => JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, file), 'utf8'));
-
 const matchesField = (w, v) => w === '*' || w === v;
 
 const isWhitelisted = (fixture, diff) =>
@@ -98,28 +93,11 @@ const isWhitelisted = (fixture, diff) =>
       && (!w.grantType || (diff.grantType != null && w.grantType.includes(diff.grantType)))
   );
 
-const fixtureFiles = fs.readdirSync(FIXTURES_DIR).filter((f) => f.endsWith('.postman_collection.json'));
-
-// Readable one-liner for each diff, used in the failure message.
-const formatDiff = (d) => {
-  const loc = `[${d.node}]${d.key ? ` ${d.authType}.${d.key}` : d.authType ? ` (${d.authType})` : ''}`;
-  switch (d.kind) {
-    case DiffKind.KEY_MISSING_IN_ROUNDTRIP:
-      return `${loc} DROPPED on round-trip (original=${JSON.stringify(d.original)})`;
-    case DiffKind.KEY_ONLY_IN_ROUNDTRIP:
-      return `${loc} ADDED on round-trip (roundtrip=${JSON.stringify(d.roundTripped)})`;
-    case DiffKind.VALUE_MISMATCH:
-      return `${loc} CHANGED original=${JSON.stringify(d.original)} roundtrip=${JSON.stringify(d.roundTripped)}`;
-    case DiffKind.TYPE_MISMATCH:
-      return `${loc} TYPE CHANGED original=${JSON.stringify(d.original)} roundtrip=${JSON.stringify(d.roundTripped)}`;
-    default:
-      return `${loc} ${d.kind}`;
-  }
-};
+const formatAuthLocation = (d) => `[${d.node}]${d.key ? ` ${d.authType}.${d.key}` : d.authType ? ` (${d.authType})` : ''}`;
 
 describe('auth round-trip (Postman -> Bruno -> Postman)', () => {
   it.each(fixtureFiles)('preserves the auth subtree of %s', async (fixture) => {
-    const original = readJson(fixture);
+    const original = readFixture(fixture);
     const { collection } = await postmanToBruno(original);
     const roundTripped = brunoToPostman(collection);
 
@@ -129,7 +107,7 @@ describe('auth round-trip (Postman -> Bruno -> Postman)', () => {
     if (unexpected.length) {
       // Surface a human-readable summary alongside Jest's structured dump.
       console.log(`\n[${fixture}] ${unexpected.length} un-whitelisted auth diff(s):`);
-      unexpected.forEach((d) => console.log('  ' + formatDiff(d)));
+      unexpected.forEach((d) => console.log('  ' + formatDiff(d, formatAuthLocation(d))));
     }
 
     expect(unexpected).toEqual([]);

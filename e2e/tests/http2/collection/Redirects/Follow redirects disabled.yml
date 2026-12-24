@@ -1,0 +1,24 @@
+info:
+  name: Follow redirects disabled
+  type: http
+  seq: 18
+
+http:
+  method: GET
+  url: "{{dual}}/redirect/2"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 302", function () { expect(res.getStatus()).to.equal(302); });
+        test("location header returned", function () { expect(res.getHeader("location")).to.equal("/redirect/1"); });
+        test("statusText Found", function () { expect(res.getStatusText()).to.equal("Found"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

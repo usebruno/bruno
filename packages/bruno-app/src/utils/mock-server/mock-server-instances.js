@@ -11,7 +11,6 @@ import {
   stopMockServer,
   upsertMockServerInstance
 } from 'providers/ReduxStore/slices/mock-server/index';
-
 export const DEFAULT_MOCK_SERVER_PORT = 4000;
 export const MOCK_SERVER_PORT_MIN = 1;
 export const MOCK_SERVER_PORT_MAX = 65535;
@@ -66,18 +65,52 @@ export const suggestNextMockServerPort = (instances, { excludeUid } = {}) => {
   return port;
 };
 
-export const getMockServerInstances = (state, workspaceUid) => {
-  if (!workspaceUid) {
-    return Object.values(state.mockServer?.instancesByWorkspace || {}).flat();
+const linkedInstancesCache = new WeakMap();
+
+const linkInstancesToOpenCollections = (instances, collections) => {
+  const cached = linkedInstancesCache.get(instances);
+  if (cached?.collections === collections) {
+    return cached.linked;
   }
 
-  return get(state.mockServer?.instancesByWorkspace, workspaceUid, []);
+  let changed = false;
+  const linked = instances.map((instance) => {
+    if (instance.sourceType !== 'collection' || !instance.collectionPathname) {
+      return instance;
+    }
+
+    const collectionPath = normalizePath(instance.collectionPathname);
+    const openCollection = collections.find((collection) => normalizePath(collection.pathname) === collectionPath);
+    if (!openCollection || openCollection.uid === instance.collectionUid) {
+      return instance;
+    }
+
+    changed = true;
+    return { ...instance, collectionUid: openCollection.uid };
+  });
+
+  const result = changed ? linked : instances;
+  linkedInstancesCache.set(instances, { collections, linked: result });
+  return result;
+};
+
+const getLinkedWorkspaceInstances = (state) => {
+  const collections = state.collections?.collections || [];
+  return Object.values(state.mockServer?.instancesByWorkspace || {})
+    .map((instances) => linkInstancesToOpenCollections(instances, collections));
+};
+
+export const getMockServerInstances = (state, workspaceUid) => {
+  if (!workspaceUid) {
+    return getLinkedWorkspaceInstances(state).flat();
+  }
+
+  const instances = get(state.mockServer?.instancesByWorkspace, workspaceUid);
+  return instances ? linkInstancesToOpenCollections(instances, state.collections?.collections || []) : [];
 };
 
 export const findMockServerInstance = (state, mockServerUid) => {
-  const instancesByWorkspace = state.mockServer?.instancesByWorkspace || {};
-
-  for (const instances of Object.values(instancesByWorkspace)) {
+  for (const instances of getLinkedWorkspaceInstances(state)) {
     const instance = instances.find((item) => item.uid === mockServerUid);
     if (instance) {
       return instance;
@@ -283,28 +316,6 @@ export const resolveInstanceSpec = (instance, apiSpecs) => {
   };
 };
 
-export const resolveTabCollectionUid = ({
-  sourceType,
-  collectionUid,
-  activeWorkspace,
-  workspaceCollections = []
-}) => {
-  if (sourceType === 'collection' && collectionUid) {
-    return collectionUid;
-  }
-
-  if (activeWorkspace?.scratchCollectionUid) {
-    return activeWorkspace.scratchCollectionUid;
-  }
-
-  const firstCollection = workspaceCollections.find((collection) => collection.uid);
-  if (firstCollection?.uid) {
-    return firstCollection.uid;
-  }
-
-  return collectionUid || null;
-};
-
 export const resolveMockServerWorkspacePath = (instance, workspaces = [], activeWorkspace = null) => {
   if (instance?.workspaceUid) {
     const workspace = workspaces.find((item) => item.uid === instance.workspaceUid);
@@ -365,13 +376,51 @@ export const resolveMockServerStartPayload = (instance, { collection, apiSpecs, 
   };
 };
 
-export const openMockServerDashboard = (instance, collectionUid) => (dispatch) => {
+// Inline require: workspaces/actions imports this module.
+const activeScratchCollectionUid = async (dispatch, getState) => {
+  const { workspaces, activeWorkspaceUid } = getState().workspaces;
+  const workspace = workspaces.find((item) => item.uid === activeWorkspaceUid);
+  if (!workspace) {
+    return null;
+  }
+
+  if (workspace.scratchCollectionUid) {
+    return workspace.scratchCollectionUid;
+  }
+
+  const { mountScratchCollection } = require('providers/ReduxStore/slices/workspaces/actions');
+  return (await dispatch(mountScratchCollection(workspace.uid)))?.uid || null;
+};
+
+export const openMockServerDashboard = (instance) => async (dispatch, getState) => {
+  const collectionUid = await activeScratchCollectionUid(dispatch, getState);
+  if (!collectionUid) {
+    return;
+  }
+
   dispatch(addTab({
     uid: instance.uid,
-    collectionUid: collectionUid || instance.collectionUid,
+    collectionUid,
     mockServerUid: instance.uid,
     tabName: instance.name,
     type: 'mock-server'
+  }));
+};
+
+export const openMockResponseTab = (instance, response) => async (dispatch, getState) => {
+  const collectionUid = await activeScratchCollectionUid(dispatch, getState);
+  if (!collectionUid) {
+    return;
+  }
+
+  dispatch(addTab({
+    uid: response.uid,
+    type: 'mock-response',
+    mockServerUid: instance.uid,
+    collectionUid,
+    responseName: response.name,
+    tabName: response.name,
+    preview: false
   }));
 };
 
@@ -391,6 +440,16 @@ export const isMockServerNameTaken = (instances, name, excludeUid = null) => {
   return instances.some((instance) => (
     instance.uid !== excludeUid && instance.name.trim().toLowerCase() === normalized
   ));
+};
+
+export const getAvailableMockServerCloneName = (instances, name) => {
+  const baseName = `${name} copy`;
+  let candidate = baseName;
+  for (let suffix = 2; isMockServerNameTaken(instances, candidate); suffix += 1) {
+    candidate = `${baseName} ${suffix}`;
+  }
+
+  return candidate;
 };
 
 // Mock server names follow collection-name rules: any characters are allowed.

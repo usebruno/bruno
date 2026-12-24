@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { resolveCollectionVersion, sortByNameThenSequence } from './index';
+import { isPathIgnored, resolveCollectionVersion, sortByNameThenSequence } from './index';
 
 describe('resolveCollectionVersion', () => {
   it('reads version for an OpenCollection (.yml) config', () => {
@@ -90,5 +90,48 @@ describe('sortByNameThenSequence', () => {
       { name: 'c', seq: 20 }
     ]);
     expect(result.map((i) => i.name)).toEqual(['b', 'a', 'c']);
+  });
+});
+
+describe('isPathIgnored', () => {
+  it('matches an entry exactly and everything beneath it', () => {
+    expect(isPathIgnored('drafts', ['drafts'])).toBe(true);
+    expect(isPathIgnored('drafts/get-user.yml', ['drafts'])).toBe(true);
+    expect(isPathIgnored('drafts/nested/get-user.yml', ['drafts'])).toBe(true);
+  });
+
+  it('does not match a sibling that only shares the entry as a name prefix', () => {
+    expect(isPathIgnored('drafts-v2/get-user.yml', ['drafts'])).toBe(false);
+    expect(isPathIgnored('drafts.yml', ['drafts'])).toBe(false);
+  });
+
+  it('matches nested entries relative to the collection root only', () => {
+    expect(isPathIgnored('users/legacy/get-user.yml', ['users/legacy'])).toBe(true);
+    expect(isPathIgnored('legacy/get-user.yml', ['users/legacy'])).toBe(false);
+    expect(isPathIgnored('admin/users/legacy/get-user.yml', ['users/legacy'])).toBe(false);
+  });
+
+  it('matches a single ignored file', () => {
+    expect(isPathIgnored('users/get-user.bru', ['users/get-user.bru'])).toBe(true);
+    expect(isPathIgnored('users/list-users.bru', ['users/get-user.bru'])).toBe(false);
+  });
+
+  it('treats backslashes in an entry as separators', () => {
+    expect(isPathIgnored('users/legacy/get-user.yml', ['users\\legacy'])).toBe(true);
+  });
+
+  it('treats backslashes in the path as part of the name', () => {
+    expect(isPathIgnored('users\\legacy', ['users/legacy'])).toBe(false);
+  });
+
+  it('skips empty and non-string entries', () => {
+    expect(isPathIgnored('users/get-user.yml', [''])).toBe(false);
+    expect(isPathIgnored('users/get-user.yml', [null, 42] as unknown as string[])).toBe(false);
+  });
+
+  it('ignores nothing when there is no ignore list', () => {
+    expect(isPathIgnored('users/get-user.yml', undefined)).toBe(false);
+    expect(isPathIgnored('users/get-user.yml', null)).toBe(false);
+    expect(isPathIgnored('users/get-user.yml', [])).toBe(false);
   });
 });

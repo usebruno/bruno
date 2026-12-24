@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector, shallowEqual } from 'react-redux';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
@@ -10,6 +10,7 @@ import {
   cloneMockServerInstancePayload,
   checkMockServerPortAvailable,
   DEFAULT_MOCK_SERVER_PORT,
+  getAvailableMockServerCloneName,
   getMockServerInstances,
   getMockServerNameError,
   getMockServerPortError,
@@ -17,7 +18,6 @@ import {
   isMockServerNameTaken,
   isMockServerPortTaken,
   openMockServerDashboard,
-  resolveTabCollectionUid,
   saveMockServerInstance,
   suggestAvailableMockServerPort
 } from 'utils/mock-server/mock-server-instances';
@@ -25,8 +25,6 @@ import {
 const CloneMockServerModal = ({
   instance,
   workspacePath,
-  workspaceCollections,
-  activeWorkspace,
   onClose
 }) => {
   const dispatch = useDispatch();
@@ -34,11 +32,12 @@ const CloneMockServerModal = ({
   const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
   const configuredInstances = useSelector((state) => getMockServerInstances(state), shallowEqual);
   const existingInstances = useSelector((state) => getMockServerInstances(state, activeWorkspaceUid));
+  const [initialName] = useState(() => getAvailableMockServerCloneName(existingInstances, instance.name));
 
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: {
-      name: `${instance.name} copy`,
+      name: initialName,
       port: DEFAULT_MOCK_SERVER_PORT
     },
     validationSchema: Yup.object({
@@ -111,14 +110,7 @@ const CloneMockServerModal = ({
           workspacePath
         }));
 
-        const tabCollectionUid = resolveTabCollectionUid({
-          sourceType: savedInstance.sourceType,
-          collectionUid: savedInstance.collectionUid,
-          activeWorkspace,
-          workspaceCollections
-        });
-
-        dispatch(openMockServerDashboard(savedInstance, tabCollectionUid));
+        dispatch(openMockServerDashboard(savedInstance));
         toast.success('Mock server cloned');
         onClose();
       } catch (err) {
@@ -221,7 +213,7 @@ const CloneMockServerModal = ({
           </div>
 
           <p className="text-xs opacity-70 mt-4">
-            Clones mock responses and server settings. The clone starts stopped.
+            Clones mock responses and server settings.
           </p>
         </form>
       </Modal>

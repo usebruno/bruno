@@ -9,7 +9,6 @@ import Portal from 'components/Portal';
 import Modal from 'components/Modal';
 import { isElectron } from 'utils/common/platform';
 import { IconX, IconLoader2, IconCheck } from '@tabler/icons';
-import InfoTip from 'components/InfoTip/index';
 import Help from 'components/Help';
 import { addGlobalEnvironment } from 'providers/ReduxStore/slices/global-environments';
 import { addLog } from 'providers/ReduxStore/slices/logs';
@@ -24,6 +23,7 @@ import { postmanToBruno } from 'utils/importers/postman-collection';
 import { convertInsomniaToBruno } from 'utils/importers/insomnia-collection';
 import { convertOpenapiToBruno, isSwagger2Spec, buildOpenApiSyncBrunoConfig } from 'utils/importers/openapi-collection';
 import { processBrunoCollection } from 'utils/importers/bruno-collection';
+import { processOpenCollection } from 'utils/importers/opencollection';
 import { convertWsdlToBruno } from 'utils/importers/wsdl-collection';
 import StyledWrapper from './StyledWrapper';
 import toast from 'react-hot-toast';
@@ -50,7 +50,7 @@ const getCollectionName = (format, rawData) => {
     case 'openapi':
       return rawData.info?.title || 'OpenAPI Collection';
     case 'postman':
-      return rawData.info?.name || rawData.collection?.info?.name || 'Postman Collection';
+      return rawData.info?.name || rawData.collection?.info?.name || rawData.name || 'Postman Collection';
     case 'insomnia':
       // For Insomnia v4 format, name is in the workspace resource
       if (rawData.resources && Array.isArray(rawData.resources)) {
@@ -63,6 +63,8 @@ const getCollectionName = (format, rawData) => {
       return rawData.name || 'Insomnia Collection';
     case 'bruno':
       return rawData.name || 'Bruno Collection';
+    case 'opencollection':
+      return rawData.info?.name || 'OpenCollection';
     case 'wsdl':
       return 'WSDL Collection';
     default:
@@ -94,6 +96,9 @@ const convertCollection = async (format, rawData, { groupingType, authPlacement,
       break;
     case 'bruno':
       collection = await processBrunoCollection(rawData);
+      break;
+    case 'opencollection':
+      collection = await processOpenCollection(rawData);
       break;
     default:
       throw new Error('Unknown collection format');
@@ -838,10 +843,7 @@ export const BulkImportCollectionLocation = ({
                             />
                             <span className="ml-2">
                               Global Environment
-                              <InfoTip
-                                content="Environments will be imported and stored as global, accessible across collections."
-                                infotipId="apply-to-global-infotip"
-                              />
+                              <Help placement="top" className="ml-2">Environments will be imported and stored as global, accessible across collections.</Help>
                             </span>
                           </label>
                           <label className="flex items-center">
@@ -854,10 +856,7 @@ export const BulkImportCollectionLocation = ({
                             />
                             <span className="ml-2">
                               Duplicate Across Collections
-                              <InfoTip
-                                content="Each imported collection will receive its own copy of the environments."
-                                infotipId="apply-to-each-infotip"
-                              />
+                              <Help placement="top" className="ml-2">Each imported collection will receive its own copy of the environments.</Help>
                             </span>
                           </label>
                         </div>

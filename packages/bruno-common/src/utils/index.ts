@@ -52,10 +52,18 @@ export {
 } from './string';
 
 export {
+  simpleHash,
+  generateUidBasedOnHash
+} from './hash';
+
+export {
   sanitizeName,
   validateName,
   validateNameError,
-  generateUniqueName
+  generateUniqueName,
+  stripCopySuffix,
+  nextCopyName,
+  getFilenameWithFormat
 } from './naming';
 
 export {

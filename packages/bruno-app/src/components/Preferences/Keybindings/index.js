@@ -17,7 +17,7 @@ import {
   getKeyBindingOS,
   orderKeysForDisplay
 } from 'providers/Hotkeys/keyMappings.js';
-import { Tooltip } from 'react-tooltip';
+import Tooltip from 'ui/Tooltip';
 import ToggleSwitch from 'components/ToggleSwitch/index';
 import toast from 'react-hot-toast';
 
@@ -768,6 +768,7 @@ const Keybindings = () => {
 
         <div className="section-actions">
           <ToggleSwitch
+            data-testid="keybindings-enabled-toggle"
             isOn={keybindingsEnabled}
             handleToggle={handleToggleKeybindings}
             size="2xs"
@@ -870,10 +871,8 @@ const Keybindings = () => {
                                     id={`kb-editing-error-tooltip-${action}`}
                                     anchorSelect={`#${inputId}`}
                                     place="bottom-start"
-                                    opacity={1}
                                     isOpen={true}
                                     content={errorMessage}
-                                    className="tooltip-mod tooltip-mod--error"
                                   />
                                 )}
                               </div>

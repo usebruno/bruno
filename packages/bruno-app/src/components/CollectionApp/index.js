@@ -171,6 +171,7 @@ const listRequestSummaries = (collection) =>
 
 const CollectionApp = ({ item, collection }) => {
   const dispatch = useDispatch();
+  const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
   const { displayedTheme, theme, themeVariantLight, themeVariantDark } = useTheme();
   const preferences = useSelector((state) => state.app.preferences);
   const [view, setView] = useState('preview');
@@ -247,7 +248,7 @@ const CollectionApp = ({ item, collection }) => {
         ...runtimeOverrides
       };
 
-      const result = await sendNetworkRequest(requestItem, collection, environment, mergedRuntime);
+      const result = await sendNetworkRequest(requestItem, collection, environment, mergedRuntime, activeWorkspaceUid);
 
       if (result?.error) {
         const errorMessage = typeof result.error === 'string'
@@ -275,7 +276,7 @@ const CollectionApp = ({ item, collection }) => {
 
       return projectResponse(result);
     },
-    [collection, environment, dispatch]
+    [collection, environment, activeWorkspaceUid, dispatch]
   );
 
   // pushToGuest is produced by useAppWebview, which itself needs handleGuestMessage —

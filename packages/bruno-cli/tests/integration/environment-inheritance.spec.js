@@ -1,19 +1,15 @@
 const { describe, it, expect, beforeAll, afterAll, afterEach } = require('@jest/globals');
 const fs = require('fs');
 const path = require('path');
-const {
-  echoRequest,
-  startLocalServer,
-  createFixtureSeeder,
-  runCollection,
-  readEnvironment,
-  variableNames
-} = require('./helpers/environments');
+const { echoRequest, startLocalServer } = require('./helpers/local-server');
+const { createFixtureSeeder } = require('./helpers/tmp-dir');
+const { runCollection } = require('./helpers/run-cli');
+const { readEnvironment, variableNames } = require('./helpers/environments');
 
 const WORKSPACE_FIXTURE_DIR = path.resolve(
   __dirname,
   '..', '..', '..', '..',
-  'tests', 'environments', 'environment-inheritance', 'fixtures', 'workspace'
+  'e2e', 'tests', 'environments', 'environment-inheritance', 'fixtures', 'workspace'
 );
 const COLLECTIONS_FIXTURE_DIR = path.join(WORKSPACE_FIXTURE_DIR, 'collections');
 
