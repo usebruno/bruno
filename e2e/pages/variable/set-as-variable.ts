@@ -136,6 +136,51 @@ const openSetAsVariablePopoverAtChar = async (
   return popover;
 };
 
+/** Drag-selects the first occurrence of `text` (on one line) in an editor and opens the form over it. */
+const openSetAsVariablePopoverForText = async (page: Page, editorTestId: string, text: string): Promise<Locator> => {
+  const setAsVariable = buildSetAsVariableLocators(page);
+
+  return test.step(`Highlight "${text}" and open the Set as variable form`, async () => {
+    const editor = page.getByTestId(editorTestId).locator('.CodeMirror').first();
+    await editor.waitFor({ state: 'visible' });
+    // CodeMirror only renders lines in its viewport, so read the document rather than the DOM text.
+    await expect.poll(() => editor.evaluate((el: any) => el.CodeMirror.getValue())).toContain(text);
+
+    const range = await editor.evaluate((el: any, selectedText: string) => {
+      const cm = el.CodeMirror;
+      const index = cm.getValue().indexOf(selectedText);
+      if (index === -1) {
+        throw new Error(`"${selectedText}" is not in the editor`);
+      }
+
+      const from = cm.posFromIndex(index);
+      const to = cm.posFromIndex(index + selectedText.length);
+      cm.scrollIntoView({ from, to });
+
+      const start = cm.charCoords(from, 'window');
+      const end = cm.charCoords(to, 'window');
+      if (start.top !== end.top) {
+        throw new Error(`"${selectedText}" spans more than one visual line`);
+      }
+      return { startX: start.left, endX: end.left, y: (start.top + start.bottom) / 2 };
+    }, text);
+
+    await page.mouse.move(range.startX, range.y);
+    await page.mouse.down();
+    await page.mouse.move(range.endX, range.y, { steps: 5 });
+    await page.mouse.up();
+    await setAsVariable.selectionHighlight(editor).first().waitFor({ state: 'visible' });
+
+    await page.mouse.click((range.startX + range.endX) / 2, range.y, { button: 'right', delay: CONTEXT_MENU_HOLD_MS });
+    await setAsVariable.menu().waitFor({ state: 'visible' });
+    await setAsVariable.menuAction().click();
+
+    const popover = setAsVariable.popover();
+    await popover.waitFor({ state: 'visible' });
+    return popover;
+  });
+};
+
 /** Picks a scope from the collapsed "Add to" list. */
 const selectVariableScope = async (page: Page, scopeType: string) => {
   const setAsVariable = buildSetAsVariableLocators(page);
@@ -152,6 +197,7 @@ export {
   openSetAsVariableMenu,
   openSetAsVariablePopover,
   openSetAsVariablePopoverAtChar,
+  openSetAsVariablePopoverForText,
   selectVariableScope,
   selectWordAndCtrlClick,
   selectWordAndRightClick

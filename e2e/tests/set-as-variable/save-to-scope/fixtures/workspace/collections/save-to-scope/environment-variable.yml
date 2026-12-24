@@ -1,0 +1,15 @@
+info:
+  name: environment-variable
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: http://localhost:8081/api/echo/json
+  body:
+    type: json
+    data: |-
+      {
+        "foo": "bar"
+      }
+  auth: none

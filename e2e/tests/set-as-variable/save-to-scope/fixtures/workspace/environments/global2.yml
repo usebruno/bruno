@@ -1,0 +1,4 @@
+name: global2
+variables:
+  - name: host
+    value: http://localhost:8081
