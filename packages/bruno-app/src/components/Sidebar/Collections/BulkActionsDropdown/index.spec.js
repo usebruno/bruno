@@ -11,6 +11,7 @@ jest.mock('react-redux', () => ({
 
 jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   mountCollection: jest.fn(),
+  dropPendingMountAction: jest.fn(),
   runWithMountedCollections: jest.fn((collectionUids, action, mountOptions) => ({ type: 'test/runWithMountedCollections', collectionUids, action, mountOptions }))
 }));
 

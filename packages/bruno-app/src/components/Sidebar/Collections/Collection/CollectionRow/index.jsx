@@ -40,7 +40,7 @@ import { isPathExternalToBasePath } from 'utils/common/path';
 import { doesCollectionHaveItemsMatchingSearchText } from 'utils/collections/search';
 import { getSortedDraggedItems } from 'utils/collections';
 import { isTabForItemActive } from 'src/selectors/tab';
-import { makeSelectInvalidItemCountForCollection, selectMountingTooltip } from 'src/selectors/collections';
+import { makeSelectInvalidItemCountForCollection, selectMountingTooltip, selectCollectionByUid } from 'src/selectors/collections';
 import { SIDEBAR_MOUNTING_TOOLTIP_ID } from 'utils/common/constants';
 
 import RenameCollection from '../RenameCollection';
@@ -132,7 +132,8 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
   };
 
   const ensureCollectionIsMounted = () => {
-    if (collection.mountStatus === 'mounted' || collection.mountStatus === 'mounting') {
+    const { mountStatus } = selectCollectionByUid(store.getState(), collection.uid) || collection;
+    if (mountStatus === 'mounted' || mountStatus === 'mounting') {
       return;
     }
     dispatch(mountCollection({
@@ -577,7 +578,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
     }
   ];
 
-  const menuItemIdsWithoutMount = ['collapse', 'show-in-folder'];
+  const menuItemIdsWithoutMount = ['collapse', 'show-in-folder', 'remove'];
   const menuItems = allMenuItems.map((menuItem) => {
     if (!menuItem.onClick) return menuItem;
     if (!hasSearchText || menuItemIdsWithoutMount.includes(menuItem.id)) {

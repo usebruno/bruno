@@ -52,6 +52,8 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
       });
 
       await test.step('A collection name alone is not a match', async () => {
+        await sidebar.searchInput().fill('payments');
+        await expect(sidebar.collectionRow('PaymentsLedger')).toBeVisible();
         await sidebar.searchInput().fill('ledger');
         await expect(sidebar.itemRow('payments-refund')).toHaveCount(0);
         await expect(sidebar.collectionRow('PaymentsLedger')).toHaveCount(0);

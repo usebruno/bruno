@@ -7,7 +7,7 @@ import { IconX, IconFoldDown, IconFoldUp, IconTrash } from '@tabler/icons';
 import { collapseCollection, collapseItem, expandCollection, expandItem, clearSidebarSelection } from 'providers/ReduxStore/slices/collections';
 import toast from 'react-hot-toast';
 import { getBulkActionsSelection, isSelectionEntryCollapsed } from 'utils/collections/index';
-import { mountCollection, runWithMountedCollections } from 'providers/ReduxStore/slices/collections/actions';
+import { mountCollection, runWithMountedCollections, dropPendingMountAction } from 'providers/ReduxStore/slices/collections/actions';
 
 const selectBulkActionsSelection = createSelector(
   [
@@ -37,12 +37,14 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
     allCollapsed: isSelectionCollapsed
   } = searchSelection || storeSelection;
   const searchCollapsibleEntries = searchResultCollections && collapsibleEntries.filter((entry) => entry.type !== 'request');
+  const canCollapseSelection = searchCollapsibleEntries ? searchCollapsibleEntries.length > 0 : canCollapse;
   const allCollapsed = searchCollapsibleEntries
     ? searchCollapsibleEntries.length > 0 && searchCollapsibleEntries.every(isSearchEntryCollapsed)
     : isSelectionCollapsed;
 
   const runWithMountedSelection = useCallback((action) => {
     if (!searchResultCollections) {
+      dropPendingMountAction();
       action(effectiveSelection);
       return;
     }
@@ -70,6 +72,7 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
    * @param {boolean} isTargetCollapsed - The target state: true to collapse, false to expand.
    */
   const toggleCollections = useCallback(async (entries, isTargetCollapsed) => {
+    dropPendingMountAction();
     if (searchResultCollections) {
       setSearchEntriesCollapsed(entries, isTargetCollapsed);
       clearAndClose();
@@ -128,7 +131,10 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
           id: 'remove',
           label: 'Remove Selected',
           leftSection: IconX,
-          onClick: () => runWithMountedSelection(closeCollections)
+          onClick: () => {
+            dropPendingMountAction();
+            closeCollections(effectiveSelection);
+          }
         },
         {
           id: 'collapse',
@@ -142,7 +148,7 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
     }
 
     const items = [];
-    if (canCollapse) {
+    if (canCollapseSelection) {
       items.push({
         id: 'collapse',
         label: collapseLabel,
@@ -166,11 +172,12 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
     return items;
   }, [
     isPureCollectionSelection,
-    canCollapse,
+    canCollapseSelection,
     canDelete,
     collapseLabel,
     CollapseIcon,
     closeCollections,
+    effectiveSelection,
     runWithMountedSelection,
     toggleCollections,
     collapsibleEntries,

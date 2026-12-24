@@ -154,28 +154,28 @@ const CollectionItemRow = ({
 
   // Sidebar shortcuts — only active when this sidebar item has keyboard focus
   useKeybinding('cloneItem', () => {
-    handleCloneItem();
+    runItemAction(handleCloneItem);
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('copyItem', () => {
-    handleCopyItem();
+    runItemAction(handleCopyItem);
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('pasteItem', () => {
-    handlePasteItem();
+    runItemAction(handlePasteItem);
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('renameItem', () => {
-    setRenameItemModalOpen(true);
+    runItemAction(() => setRenameItemModalOpen(true));
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('newRequest', () => {
     if (!isFolder) return false;
-    setNewRequestModalOpen(true);
+    runItemAction(() => setNewRequestModalOpen(true));
     return false;
   }, { enabled: isKeyboardFocused && isFolder, deps: [isKeyboardFocused, isFolder] });
 
@@ -422,6 +422,7 @@ const CollectionItemRow = ({
     e.stopPropagation();
     e.preventDefault();
     if (hasSearchText) {
+      dropPendingMountAction();
       toggleSearchFolder(item.uid);
       return;
     }
@@ -467,6 +468,18 @@ const CollectionItemRow = ({
   };
 
   const indents = range(depth);
+
+  const runItemAction = (action, requiresMount = true) => {
+    if (!hasSearchText || !requiresMount) {
+      dropPendingMountAction();
+      action();
+      return;
+    }
+    dispatch(runWithMountedCollections([collectionUid], ([collection]) => {
+      const mountedItem = findItemInCollectionByPathname(collection, item.pathname);
+      if (mountedItem) action(mountedItem);
+    }, { skipTabRestore: true }));
+  };
 
   // Build menu items for MenuDropdown
   const buildMenuItems = () => {
@@ -625,21 +638,9 @@ const CollectionItemRow = ({
     const menuItemIdsWithoutMount = ['show-in-folder', 'info'];
     return items.map((menuItem) => {
       if (!menuItem.onClick) return menuItem;
-      if (!hasSearchText || menuItemIdsWithoutMount.includes(menuItem.id)) {
-        return {
-          ...menuItem,
-          onClick: () => {
-            dropPendingMountAction();
-            menuItem.onClick();
-          }
-        };
-      }
       return {
         ...menuItem,
-        onClick: () => dispatch(runWithMountedCollections([collectionUid], ([collection]) => {
-          const mountedItem = findItemInCollectionByPathname(collection, item.pathname);
-          if (mountedItem) menuItem.onClick(mountedItem);
-        }, { skipTabRestore: true }))
+        onClick: () => runItemAction(menuItem.onClick, !menuItemIdsWithoutMount.includes(menuItem.id))
       };
     });
   };
