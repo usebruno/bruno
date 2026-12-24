@@ -202,6 +202,30 @@ describe('MenuDropdown', () => {
     });
   });
 
+  describe('handle overflow', () => {
+    const getPreventOverflowOptions = async (props) => {
+      renderMenu(props);
+      await user.click(trigger());
+      const { popperInstance } = menu().closest('[data-tippy-root]')._tippy;
+      return popperInstance.state.orderedModifiers.find(({ name }) => name === 'preventOverflow').options;
+    };
+
+    it('does not slide a menu that is bounded by its scroll container', async () => {
+      expect(await getPreventOverflowOptions()).not.toHaveProperty('altAxis');
+    });
+
+    it('lets a fixed menu slide over its trigger to stay inside the window', async () => {
+      expect(await getPreventOverflowOptions({ popperOptions: { strategy: 'fixed' } })).toMatchObject({ altAxis: true });
+      expect(menu().closest('[data-tippy-root]')).toHaveStyle({ position: 'fixed' });
+    });
+
+    it('lets the caller override the default', async () => {
+      const popperOptions = { strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: false } }] };
+
+      expect(await getPreventOverflowOptions({ popperOptions })).toMatchObject({ altAxis: false });
+    });
+  });
+
   it('opens a submenu on hover and closes the whole menu when one of its items is chosen', async () => {
     const onClick = jest.fn();
     renderMenu({ items: [{ id: 'move', label: 'Move to', submenu: [{ id: 'auth', label: 'Auth', onClick }] }] });
