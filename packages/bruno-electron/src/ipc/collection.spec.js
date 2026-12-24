@@ -30,6 +30,7 @@ jest.mock('electron', () => {
 
 jest.mock('../utils/filesystem', () => ({
   ...jest.requireActual('../utils/filesystem'),
+  writeFile: jest.fn(jest.requireActual('../utils/filesystem').writeFile),
   copyPathTo: jest.fn(),
   removePath: jest.fn(),
   getPaths: jest.fn(async (src) => [src]),
@@ -94,9 +95,9 @@ jest.spyOn(fsPromises, 'readFile').mockImplementation(async () => 'mock-content'
 // Load collection.js to register IPC handlers
 const registerCollectionsIpc = require('./collection');
 
-const { copyPathTo, posixifyPath } = require('../utils/filesystem');
+const { copyPathTo, posixifyPath, writeFile } = require('../utils/filesystem');
 const { generateUidBasedOnHash } = require('../utils/common');
-const { moveRequestUid } = require('../cache/requestUids');
+const { moveRequestUid, syncExampleUidsCache } = require('../cache/requestUids');
 const { recordRecentCollectionsOpened, recordRecentCollectionRemoved, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
 const { clearCollectionIndex, moveCollectionIndex } = require('./mount');
 const { addCollectionToWorkspace, isCollectionInAnyOpenWorkspace } = require('../utils/workspace-config');
@@ -108,6 +109,116 @@ describe('IPC collection handlers', () => {
     jest.clearAllMocks();
     mainWindow = { webContents: { send: jest.fn() } };
     registerCollectionsIpc(mainWindow, {});
+  });
+
+  describe.each(['renderer:save-request', 'renderer:save-multiple-requests', 'renderer:save-file'])('%s', (channel) => {
+    let rootPath;
+    let pathname;
+    const request = { examples: [{ uid: 'example-uid' }] };
+
+    const savedContent = 'mock-request-stringified';
+    const save = () => {
+      if (channel === 'renderer:save-file') {
+        return ipcMain._getHandler(channel)({}, pathname, savedContent);
+      }
+      return channel === 'renderer:save-request'
+        ? ipcMain._getHandler(channel)({}, pathname, request, 'bru')
+        : ipcMain._getHandler(channel)({}, [{ pathname, item: request, format: 'bru' }]);
+    };
+
+    beforeEach(() => {
+      rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-save-request-'));
+      pathname = path.join(rootPath, 'request.bru');
+      fs.writeFileSync(pathname, 'previous content');
+      require('../app/collection-watcher').getAllWatcherPaths.mockReturnValueOnce([rootPath]);
+    });
+
+    afterEach(() => {
+      fs.rmSync(rootPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    });
+
+    it('propagates a failed save without updating example UIDs', async () => {
+      const error = Object.assign(new Error('No space left on device'), { code: 'ENOSPC' });
+      writeFile.mockRejectedValueOnce(error);
+
+      await expect(save()).rejects.toBe(error);
+      expect(syncExampleUidsCache).not.toHaveBeenCalled();
+    });
+
+    it('persists the request and updates example UIDs after structured saves', async () => {
+      await save();
+
+      expect(fs.readFileSync(pathname, 'utf8')).toBe(savedContent);
+      if (channel === 'renderer:save-file') {
+        expect(syncExampleUidsCache).not.toHaveBeenCalled();
+      } else {
+        expect(syncExampleUidsCache).toHaveBeenCalledWith(pathname, request.examples);
+        expect(writeFile.mock.invocationCallOrder[0]).toBeLessThan(syncExampleUidsCache.mock.invocationCallOrder[0]);
+      }
+    });
+
+    it('saves through a dangling symbolic link inside the collection', async () => {
+      if (process.platform === 'win32') return;
+      const destination = path.join(rootPath, 'missing.bru');
+      fs.unlinkSync(pathname);
+      fs.symlinkSync(destination, pathname);
+
+      await save();
+
+      expect(fs.readFileSync(destination, 'utf8')).toBe(savedContent);
+      expect(fs.lstatSync(pathname).isSymbolicLink()).toBe(true);
+      if (channel !== 'renderer:save-file') {
+        expect(syncExampleUidsCache).toHaveBeenCalledWith(pathname, request.examples);
+      }
+    });
+
+    it('rejects a symbolic link that leaves the collection', async () => {
+      if (process.platform === 'win32') return;
+      const externalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-external-'));
+      try {
+        const destination = path.join(externalDir, 'request.bru');
+        fs.writeFileSync(destination, 'external content');
+        fs.unlinkSync(pathname);
+        fs.symlinkSync(destination, pathname);
+
+        await expect(save()).rejects.toThrow('should be inside a collection');
+        expect(fs.readFileSync(destination, 'utf8')).toBe('external content');
+        expect(syncExampleUidsCache).not.toHaveBeenCalled();
+      } finally {
+        fs.rmSync(externalDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      }
+    });
+  });
+
+  it('confines a collection-associated transient request to its transient directory', async () => {
+    if (process.platform === 'win32') return;
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-save-transient-'));
+    const transientBase = path.join(root, 'transient');
+    const transientDir = path.join(transientBase, 'request');
+    const collection = path.join(root, 'collection');
+    const pathname = path.join(transientDir, 'request.bru');
+    const outside = path.join(collection, 'outside.bru');
+    const { transientManager } = require('../services/transient');
+    const baseSpy = jest.spyOn(transientManager, 'getDirectoryBase').mockReturnValue(transientBase);
+    try {
+      fs.mkdirSync(transientDir, { recursive: true });
+      fs.mkdirSync(collection);
+      fs.writeFileSync(path.join(transientDir, 'metadata.json'), JSON.stringify({ collectionPath: collection }));
+      fs.writeFileSync(pathname, 'old');
+      const save = () => ipcMain._getHandler('renderer:save-file')({}, pathname, 'updated');
+
+      await save();
+      expect(fs.readFileSync(pathname, 'utf8')).toBe('updated');
+
+      fs.unlinkSync(pathname);
+      fs.symlinkSync(outside, pathname);
+      await expect(save()).rejects.toThrow('should be inside a collection');
+      expect(fs.existsSync(outside)).toBe(false);
+      expect(fs.lstatSync(pathname).isSymbolicLink()).toBe(true);
+    } finally {
+      baseSpy.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
   });
 
   describe('renderer:remove-collection', () => {
@@ -620,23 +731,18 @@ describe('IPC collection handlers', () => {
 
     describe('when the change cannot be saved', () => {
       let consoleError;
-      let outputFileSync;
 
       beforeEach(() => {
         consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-        outputFileSync = jest.spyOn(fsExtra, 'outputFileSync');
       });
 
       afterEach(() => {
         consoleError.mockRestore();
-        outputFileSync.mockRestore();
       });
 
       it('keeps the row name of a collection whose new name cannot be written', async () => {
         const ordersCollection = writeCollection('orders', 'Orders API');
-        outputFileSync.mockImplementationOnce(() => {
-          throw new Error('EACCES: permission denied');
-        });
+        writeFile.mockRejectedValueOnce(new Error('EACCES: permission denied'));
 
         await expect(ipcMain._getHandler('renderer:rename-collection')({}, 'Orders', ordersCollection)).rejects.toThrow('EACCES');
 

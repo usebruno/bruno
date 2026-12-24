@@ -1,7 +1,385 @@
-const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory } = require('./filesystem.js');
+const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory, writeFile, DEFAULT_GITIGNORE, isValidDotEnvFilename } = require('./filesystem.js');
+const { execFileSync } = require('child_process');
 const fs = require('fs-extra');
 const os = require('os');
 const path = require('path');
+
+describe('writeFile', () => {
+  let workDir;
+  let target;
+
+  beforeEach(async () => {
+    workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-write-test-'));
+    target = path.join(workDir, 'request.bru');
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await fs.remove(workDir);
+  });
+
+  it('replaces text and binary contents successfully', async () => {
+    await fs.writeFile(target, 'old request');
+    await writeFile(target, 'updated request');
+    expect(await fs.readFile(target, 'utf8')).toBe('updated request');
+
+    const binary = Buffer.from([0, 1, 255, 42]);
+    await writeFile(target, binary, true);
+    expect(await fs.readFile(target)).toEqual(binary);
+  });
+
+  it('preserves the previous file after a partial temporary write fails and allows retry', async () => {
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+    const originalWriteFileSync = fs.writeFileSync.bind(fs);
+    let injected = false;
+    jest.spyOn(fs, 'writeFileSync').mockImplementation((fd, buffer, ...args) => {
+      if (!injected) {
+        injected = true;
+        originalWriteFileSync(fd, Buffer.from('partial'));
+        const error = new Error('disk full');
+        error.code = 'ENOSPC';
+        throw error;
+      }
+      return originalWriteFileSync(fd, buffer, ...args);
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+
+    jest.restoreAllMocks();
+    await writeFile(target, 'replacement request');
+    expect(await fs.readFile(target, 'utf8')).toBe('replacement request');
+  });
+
+  it('preserves the previous file and removes the temporary file when rename fails', async () => {
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+    jest.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('rename failed'), { code: 'EIO' });
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'EIO' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+
+  it.each(['.env', '.env.local', 'request.bru'])('keeps leftover %s save contents out of Git with the default collection ignore rules', async (filename) => {
+    const git = (...args) => execFileSync('git', args, { cwd: workDir, encoding: 'utf8' });
+    git('init', '--quiet');
+    await fs.writeFile(path.join(workDir, '.gitignore'), DEFAULT_GITIGNORE);
+    const nestedDir = path.join(workDir, 'nested');
+    const destination = path.join(nestedDir, filename);
+    await fs.outputFile(destination, 'original bytes');
+    const renameError = Object.assign(new Error('rename failed'), { code: 'EIO' });
+    jest.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw renameError; });
+    jest.spyOn(fs, 'unlinkSync').mockImplementationOnce(() => { throw new Error('cleanup failed'); });
+
+    await expect(writeFile(destination, 'SECRET=test-value')).rejects.toBe(renameError);
+    expect(await fs.readFile(destination, 'utf8')).toBe('original bytes');
+    const leftovers = (await fs.readdir(nestedDir)).filter((name) => name !== filename);
+    expect(leftovers).toHaveLength(1);
+    const [tempName] = leftovers;
+    expect(tempName).toMatch(/^\.env-bruno-save-[a-f0-9]{24}\.tmp$/);
+    expect(isValidDotEnvFilename(tempName)).toBe(false);
+    expect(await fs.readFile(path.join(nestedDir, tempName), 'utf8')).toBe('SECRET=test-value');
+    const relativePath = `nested/${tempName}`;
+    expect(git('check-ignore', '-v', '--', relativePath)).toMatch(/^\.gitignore:\d+:\.env\*\t/);
+    git('add', '.');
+    expect(git('ls-files', '--', relativePath)).toBe('');
+  });
+
+  it('preserves the previous file and cleans up when syncing fails', async () => {
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+    jest.spyOn(fs, 'fsyncSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('sync failed'), { code: 'EIO' });
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'EIO' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+
+  it('preserves a destination changed by another writer before replacement', async () => {
+    await fs.writeFile(target, 'old');
+    const originalSync = fs.fsyncSync.bind(fs);
+    const updated = path.join(workDir, 'external.bru');
+    jest.spyOn(fs, 'fsyncSync').mockImplementationOnce((fd) => {
+      fs.writeFileSync(updated, 'external update');
+      fs.renameSync(updated, target);
+      return originalSync(fd);
+    });
+
+    await expect(writeFile(target, 'replacement')).rejects.toMatchObject({ code: 'EBUSY' });
+    expect(await fs.readFile(target, 'utf8')).toBe('external update');
+    expect(await fs.readdir(workDir)).toEqual(['request.bru']);
+  });
+
+  it('rejects a file changed before the non-truncating writability probe', async () => {
+    await fs.writeFile(target, 'old');
+    const updated = path.join(workDir, 'external.bru');
+    await fs.writeFile(updated, 'external update');
+    const originalOpen = fs.openSync.bind(fs);
+    jest.spyOn(fs, 'openSync').mockImplementationOnce((pathname, flags) => {
+      if (process.platform !== 'win32') {
+        expect(flags & fs.constants.O_NONBLOCK).toBe(fs.constants.O_NONBLOCK);
+      }
+      fs.renameSync(updated, target);
+      return originalOpen(pathname, flags);
+    });
+
+    await expect(writeFile(target, 'replacement')).rejects.toMatchObject({ code: 'EBUSY' });
+    expect(await fs.readFile(target, 'utf8')).toBe('external update');
+    expect(await fs.readdir(workDir)).toEqual(['request.bru']);
+  });
+
+  it('creates parent directories and preserves default permissions for new files', async () => {
+    const nestedTarget = path.join(workDir, 'nested', 'new.bru');
+    await writeFile(nestedTarget, 'new request');
+    expect(await fs.readFile(nestedTarget, 'utf8')).toBe('new request');
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(nestedTarget)).mode & 0o777).toBe(0o666 & ~process.umask());
+    }
+  });
+
+  it('preserves existing file permissions', async () => {
+    if (process.platform === 'win32') return;
+    await fs.writeFile(target, 'old');
+    await fs.chmod(target, 0o640);
+    await writeFile(target, 'updated');
+    expect((await fs.stat(target)).mode & 0o777).toBe(0o640);
+  });
+
+  it('writes through a symbolic link without replacing the link', async () => {
+    if (process.platform === 'win32') return;
+    const realTarget = path.join(workDir, 'real.bru');
+    const linkTarget = path.join(workDir, 'linked.bru');
+    await fs.writeFile(realTarget, 'old');
+    await fs.symlink(realTarget, linkTarget);
+    await writeFile(linkTarget, 'updated');
+    expect(await fs.readFile(realTarget, 'utf8')).toBe('updated');
+    expect((await fs.lstat(linkTarget)).isSymbolicLink()).toBe(true);
+  });
+
+  it.each(['relative', 'absolute', 'chained'])('creates a missing %s symbolic link target without replacing the link', async (kind) => {
+    if (process.platform === 'win32') return;
+    const linkTarget = path.join(workDir, 'linked.bru');
+    const nextLink = path.join(workDir, 'next.bru');
+    if (kind === 'chained') {
+      await fs.symlink('request.bru', nextLink);
+    }
+    await fs.symlink(kind === 'absolute' ? target : kind === 'chained' ? 'next.bru' : 'request.bru', linkTarget);
+
+    await writeFile(linkTarget, 'updated');
+
+    expect(await fs.readFile(target, 'utf8')).toBe('updated');
+    expect((await fs.lstat(linkTarget)).isSymbolicLink()).toBe(true);
+    if (kind === 'chained') {
+      expect((await fs.lstat(nextLink)).isSymbolicLink()).toBe(true);
+    }
+  });
+
+  it('rejects cyclic symbolic links without replacing either link', async () => {
+    if (process.platform === 'win32') return;
+    const linkTarget = path.join(workDir, 'linked.bru');
+    await fs.symlink('linked.bru', target);
+    await fs.symlink('request.bru', linkTarget);
+
+    await expect(writeFile(target, 'updated')).rejects.toMatchObject({ code: 'ELOOP' });
+    expect(await fs.readlink(target)).toBe('linked.bru');
+    expect(await fs.readlink(linkTarget)).toBe('request.bru');
+  });
+
+  it('resolves a missing link target relative to a symbolic parent directory', async () => {
+    if (process.platform === 'win32') return;
+    const actualDir = path.join(workDir, 'actual');
+    await fs.ensureDir(path.join(actualDir, 'nested'));
+    await fs.symlink(path.join(actualDir, 'nested'), path.join(workDir, 'alias'));
+    const linkTarget = path.join(workDir, 'linked.bru');
+    await fs.symlink(`alias${path.sep}..${path.sep}request.bru`, linkTarget);
+
+    await writeFile(linkTarget, 'updated');
+
+    expect(await fs.readFile(path.join(actualDir, 'request.bru'), 'utf8')).toBe('updated');
+    expect(await fs.pathExists(target)).toBe(false);
+    expect((await fs.lstat(linkTarget)).isSymbolicLink()).toBe(true);
+  });
+
+  it.each([path.sep, `${path.sep}.`])('rejects directory-only link suffix %s without replacing a regular file', async (suffix) => {
+    if (process.platform === 'win32') return;
+    const linkTarget = path.join(workDir, 'linked.bru');
+    await fs.writeFile(target, 'old');
+    await fs.symlink(`request.bru${suffix}`, linkTarget);
+
+    await expect(writeFile(linkTarget, 'updated')).rejects.toMatchObject({ code: 'ENOTDIR' });
+    expect(await fs.readFile(target, 'utf8')).toBe('old');
+    expect((await fs.lstat(linkTarget)).isSymbolicLink()).toBe(true);
+  });
+
+  it('rejects a missing link destination outside the source directory without explicit authorization', async () => {
+    if (process.platform === 'win32') return;
+    const collection = path.join(workDir, 'collection');
+    await fs.ensureDir(collection);
+    const linkTarget = path.join(collection, 'linked.bru');
+    await fs.symlink(target, linkTarget);
+
+    await expect(writeFile(linkTarget, 'updated')).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await fs.pathExists(target)).toBe(false);
+    expect((await fs.lstat(linkTarget)).isSymbolicLink()).toBe(true);
+  });
+
+  it('refuses to replace hardlinked files', async () => {
+    if (process.platform === 'win32') return;
+    const hardlink = path.join(workDir, 'hardlink.bru');
+    await fs.writeFile(target, 'old');
+    await fs.link(target, hardlink);
+    await expect(writeFile(target, 'updated')).rejects.toThrow(/hardlinked file/);
+    expect(await fs.readFile(target, 'utf8')).toBe('old');
+    expect(await fs.readFile(hardlink, 'utf8')).toBe('old');
+  });
+
+  it('writes a destination with a long basename using a short temporary name', async () => {
+    const longTarget = path.join(workDir, `${'a'.repeat(220)}.bru`);
+    await writeFile(longTarget, 'long path request');
+    expect(await fs.readFile(longTarget, 'utf8')).toBe('long path request');
+  });
+
+  it('falls back to preserving gid when fchownSync throws EPERM for a different uid', async () => {
+    if (process.platform === 'win32') return;
+    await fs.writeFile(target, 'old');
+
+    const originalStatSync = fs.statSync.bind(fs);
+    jest.spyOn(fs, 'statSync').mockImplementation((p, opts) => {
+      const stat = originalStatSync(p, opts);
+      if (p === target && stat) {
+        return {
+          ...stat,
+          isFile: () => true,
+          uid: 1001,
+          gid: 2002
+        };
+      }
+      return stat;
+    });
+
+    const originalFstatSync = fs.fstatSync.bind(fs);
+    jest.spyOn(fs, 'fstatSync').mockImplementation((fd) => {
+      const stat = originalFstatSync(fd);
+      return { ...stat, uid: 1000, gid: 2000 };
+    });
+
+    const fchownCalls = [];
+    jest.spyOn(fs, 'fchownSync').mockImplementation((_fd, uid, gid) => {
+      fchownCalls.push([uid, gid]);
+      if (uid === 1001) {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      }
+    });
+
+    await writeFile(target, 'updated');
+    expect(await fs.readFile(target, 'utf8')).toBe('updated');
+    expect(fchownCalls).toEqual([
+      [1001, 2002],
+      [1000, 2002]
+    ]);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+
+  it('succeeds when fchownSync always throws EPERM or ENOSYS and leaves no temporary files', async () => {
+    if (process.platform === 'win32') return;
+    await fs.writeFile(target, 'old');
+
+    const originalStatSync = fs.statSync.bind(fs);
+    jest.spyOn(fs, 'statSync').mockImplementation((p, opts) => {
+      const stat = originalStatSync(p, opts);
+      if (p === target && stat) {
+        return {
+          ...stat,
+          isFile: () => true,
+          uid: 1001,
+          gid: 2002
+        };
+      }
+      return stat;
+    });
+
+    const originalFstatSync = fs.fstatSync.bind(fs);
+    jest.spyOn(fs, 'fstatSync').mockImplementation((fd) => {
+      const stat = originalFstatSync(fd);
+      return { ...stat, uid: 1000, gid: 2000 };
+    });
+
+    for (const code of ['EPERM', 'ENOSYS']) {
+      jest.spyOn(fs, 'fchownSync').mockImplementation(() => {
+        throw Object.assign(new Error(`fchown ${code}`), { code });
+      });
+
+      await writeFile(target, `updated-${code}`);
+      expect(await fs.readFile(target, 'utf8')).toBe(`updated-${code}`);
+      expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+    }
+  });
+
+  it('rethrows unexpected fchownSync errors, preserves previous content, and cleans up temporary files', async () => {
+    if (process.platform === 'win32') return;
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+
+    const originalStatSync = fs.statSync.bind(fs);
+    jest.spyOn(fs, 'statSync').mockImplementation((p, opts) => {
+      const stat = originalStatSync(p, opts);
+      if (p === target && stat) {
+        return {
+          ...stat,
+          isFile: () => true,
+          uid: 1001,
+          gid: 2002
+        };
+      }
+      return stat;
+    });
+
+    const originalFstatSync = fs.fstatSync.bind(fs);
+    jest.spyOn(fs, 'fstatSync').mockImplementation((fd) => {
+      const stat = originalFstatSync(fd);
+      return { ...stat, uid: 1000, gid: 2000 };
+    });
+
+    jest.spyOn(fs, 'fchownSync').mockImplementation(() => {
+      throw Object.assign(new Error('i/o error'), { code: 'EIO' });
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'EIO' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+
+  it('ignores ENOSYS and ENOTSUP from fchmodSync while rethrowing EIO', async () => {
+    const previous = Buffer.from('previous saved request');
+    await fs.writeFile(target, previous);
+
+    for (const code of ['ENOSYS', 'ENOTSUP']) {
+      jest.spyOn(fs, 'fchmodSync').mockImplementationOnce(() => {
+        throw Object.assign(new Error(`fchmod ${code}`), { code });
+      });
+
+      await writeFile(target, `updated-${code}`);
+      expect(await fs.readFile(target, 'utf8')).toBe(`updated-${code}`);
+      expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+    }
+
+    await fs.writeFile(target, previous);
+    jest.spyOn(fs, 'fchmodSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('fchmod EIO'), { code: 'EIO' });
+    });
+
+    await expect(writeFile(target, 'replacement request')).rejects.toMatchObject({ code: 'EIO' });
+    expect(await fs.readFile(target)).toEqual(previous);
+    expect((await fs.readdir(workDir)).sort()).toEqual(['request.bru']);
+  });
+});
 
 describe('sanitizeName', () => {
   it('should replace invalid characters with hyphens', () => {

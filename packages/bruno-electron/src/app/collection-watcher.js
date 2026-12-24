@@ -906,6 +906,11 @@ class CollectionWatcher {
         const relativePath = path.relative(watchPath, normalizedPath);
         const basename = path.basename(filepath);
 
+        // Ignore sibling temporary files used while atomically saving collection files.
+        if (/^\.(?:env-)?bruno-save-[a-f0-9]{24}\.tmp$/i.test(basename)) {
+          return true;
+        }
+
         // Ignore .env files - handled by dotenv-watcher
         if (basename === '.env' || basename.startsWith('.env.')) {
           return true;

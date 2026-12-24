@@ -1,4 +1,5 @@
 const path = require('path');
+const crypto = require('crypto');
 const fs = require('fs-extra');
 const fsPromises = require('fs/promises');
 const { dialog } = require('electron');
@@ -96,11 +97,11 @@ function normalizeWSLPath(pathname) {
   return pathname.replace(/^\/wsl.localhost/, '\\\\wsl.localhost').replace(/\//g, '\\');
 }
 
-const writeFile = async (pathname, content, isBinary = false) => {
+const writeFile = async (pathname, content, isBinary = false, validateTarget) => {
   try {
     await safeWriteFile(pathname, content, {
       encoding: !isBinary ? 'utf-8' : null
-    });
+    }, validateTarget);
   } catch (err) {
     console.error(`Error writing file at ${pathname}:`, err);
     return Promise.reject(err);
@@ -566,13 +567,135 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
-async function safeWriteFile(filePath, data, options) {
+const IGNORABLE_METADATA_ERROR_CODES = new Set(['EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP']);
+
+const resolveWriteTarget = (filePath, validateTarget) => {
+  let targetPath = filePath;
+  const visited = new Set();
+
+  while (fs.lstatSync(targetPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    // Resolve the parent first so relative links are interpreted at their actual location.
+    targetPath = path.join(fs.realpathSync.native(path.dirname(targetPath)), path.basename(targetPath));
+    if (visited.has(targetPath) || visited.size >= 40) {
+      throw Object.assign(new Error(`Cannot resolve symbolic link: ${filePath}`), { code: 'ELOOP' });
+    }
+    visited.add(targetPath);
+    const destination = fs.readlinkSync(targetPath);
+    if (destination.endsWith(path.sep) || (process.platform === 'win32' && destination.endsWith('/'))
+      || ['.', '..'].includes(path.basename(destination))) {
+      throw Object.assign(new Error(`Symbolic link requires a directory target: ${filePath}`), { code: 'ENOTDIR' });
+    }
+    const nextPath = path.isAbsolute(destination) ? destination : `${path.dirname(targetPath)}${path.sep}${destination}`;
+    // A dangling link can create its final target, provided its parent already exists.
+    targetPath = path.join(fs.realpathSync.native(path.dirname(nextPath)), path.basename(nextPath));
+  }
+
+  if (visited.size && !validateTarget && !fs.existsSync(targetPath)) {
+    // Creating a new target outside the original directory requires explicit caller authorization.
+    const sourceDir = fs.realpathSync.native(path.dirname(filePath));
+    const relative = path.relative(sourceDir, targetPath);
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+      throw Object.assign(new Error(`Symbolic link target is outside its directory: ${filePath}`), { code: 'ENOENT' });
+    }
+  }
+  return targetPath;
+};
+
+async function safeWriteFile(filePath, data, options, validateTarget) {
   const safePath = getSafePathToWrite(filePath);
+  let fd;
+  let tempPath;
 
   try {
-    const fsExtra = require('fs-extra');
-    fsExtra.outputFileSync(safePath, data, options);
+    // Write through existing symbolic links instead of replacing the link itself.
+    let targetPath = resolveWriteTarget(safePath, validateTarget);
+    if (validateTarget) {
+      targetPath = path.join(fs.realpathSync.native(path.dirname(targetPath)), path.basename(targetPath));
+      validateTarget(targetPath);
+    }
+    const existingStat = fs.statSync(targetPath, { throwIfNoEntry: false });
+
+    if (existingStat) {
+      if (!existingStat.isFile() || existingStat.nlink > 1) {
+        throw new Error(`Cannot atomically replace non-regular or hardlinked file: ${targetPath}`);
+      }
+      // A rename can replace a read-only file if its directory is writable.
+      const probeFd = fs.openSync(targetPath, fs.constants.O_WRONLY | (fs.constants.O_NONBLOCK || 0));
+      try {
+        const openedStat = fs.fstatSync(probeFd);
+        if (openedStat.dev !== existingStat.dev || openedStat.ino !== existingStat.ino) {
+          throw Object.assign(new Error(`File changed during save: ${targetPath}`), { code: 'EBUSY' });
+        }
+      } finally {
+        fs.closeSync(probeFd);
+      }
+    }
+
+    const targetDir = path.dirname(targetPath);
+    fs.ensureDirSync(targetDir);
+
+    // The collection's .env* Git rule covers this sibling, while dotenv discovery requires .env or .env.<profile>.
+    const candidate = path.join(targetDir, `.env-bruno-save-${crypto.randomBytes(12).toString('hex')}.tmp`);
+    fd = fs.openSync(candidate, 'wx', 0o600);
+    tempPath = candidate;
+
+    fs.writeFileSync(fd, data, options);
+
+    // Preserve the existing file's ownership and permissions where supported.
+    if (existingStat && process.platform !== 'win32') {
+      const tempStat = fs.fstatSync(fd);
+      if (tempStat.uid !== existingStat.uid || tempStat.gid !== existingStat.gid) {
+        try {
+          fs.fchownSync(fd, existingStat.uid, existingStat.gid);
+        } catch (err) {
+          if (!IGNORABLE_METADATA_ERROR_CODES.has(err?.code)) {
+            throw err;
+          }
+          if (err.code === 'EPERM' && tempStat.uid !== existingStat.uid && tempStat.gid !== existingStat.gid) {
+            try {
+              fs.fchownSync(fd, tempStat.uid, existingStat.gid);
+            } catch (gidErr) {
+              if (!IGNORABLE_METADATA_ERROR_CODES.has(gidErr?.code)) {
+                throw gidErr;
+              }
+            }
+          }
+        }
+      }
+    }
+    const mode = existingStat ? existingStat.mode & 0o777 : 0o666 & ~process.umask();
+    try {
+      fs.fchmodSync(fd, mode);
+    } catch (err) {
+      if (!IGNORABLE_METADATA_ERROR_CODES.has(err?.code)) {
+        throw err;
+      }
+    }
+    fs.fsyncSync(fd);
+
+    const openedFd = fd;
+    fd = undefined;
+    fs.closeSync(openedFd);
+    const currentStat = fs.statSync(targetPath, { throwIfNoEntry: false });
+    if (Boolean(currentStat) !== Boolean(existingStat)
+      || fs.lstatSync(targetPath, { throwIfNoEntry: false })?.isSymbolicLink()
+      || (existingStat && (currentStat.dev !== existingStat.dev || currentStat.ino !== existingStat.ino
+        || currentStat.ctimeMs !== existingStat.ctimeMs))) {
+      throw Object.assign(new Error(`File changed during save: ${targetPath}`), { code: 'EBUSY' });
+    }
+    fs.renameSync(tempPath, targetPath);
+    tempPath = undefined;
   } catch (err) {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch (_) {}
+    }
+    if (tempPath) {
+      try {
+        fs.unlinkSync(tempPath);
+      } catch (_) {}
+    }
     console.error(`Error writing file at ${safePath}:`, err);
     return Promise.reject(err);
   }
