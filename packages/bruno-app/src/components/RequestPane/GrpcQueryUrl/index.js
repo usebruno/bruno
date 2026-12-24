@@ -117,8 +117,8 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     if (skipped) {
       if (isManualRefresh) {
         toast.error(NO_ENDPOINT_MESSAGE);
-        setLoadedMethods([]);
       }
+      setLoadedMethods([]);
       return;
     }
 
@@ -194,6 +194,10 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     if (protoFilePath) return;
 
     setIsReflectionMode(true);
+    // A blank endpoint queues no reflection, so nothing else would drop the old server's methods.
+    if (!resolveGrpcEndpoint(finalUrl, collection, item)) {
+      setLoadedMethods([]);
+    }
     // The slot is claimed even for a blank url, which orphans a reflection already in flight.
     reflectionManagement.scheduleReflection(finalUrl, claimLatestReflectionSlot());
   };

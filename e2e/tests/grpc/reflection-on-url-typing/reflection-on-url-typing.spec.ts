@@ -143,15 +143,20 @@ test.describe('grpc reflection on url typing', () => {
       await expect(locators.method.dropdown()).toBeVisible();
     });
 
-    await test.step('clearing the url drops the reflection its keystrokes queued', async () => {
+    await test.step('clearing the url drops the methods the old endpoint left behind', async () => {
       await typeGrpcUrl(page, UNSERVED_URL);
       await typeGrpcUrl(page, '');
+
+      await expect(locators.method.dropdown()).toBeHidden();
+    });
+
+    await test.step('the reflection the cleared keystrokes queued never fires', async () => {
       await page.waitForTimeout(UNSERVED_SETTLE_MS);
 
       expect(await reflectionToasts(toasts)).toStrictEqual([expect.stringMatching(LOADED_FROM_REFLECTION)]);
     });
 
-    await test.step('a refresh with the url cleared drops the methods the old endpoint left behind', async () => {
+    await test.step('a refresh with the url cleared asks for an endpoint and brings nothing back', async () => {
       await locators.method.refresh().click();
 
       await expect.poll(async () => (await noEndpointToasts(toasts)).length).toBe(3);
