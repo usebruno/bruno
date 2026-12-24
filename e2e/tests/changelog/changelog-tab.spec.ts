@@ -9,8 +9,9 @@ const initUserDataFresh = path.join(__dirname, 'init-user-data-fresh');
 const initUserDataExisting = path.join(__dirname, 'init-user-data-existing');
 const initUserDataCurrent = path.join(__dirname, 'init-user-data-current');
 
-// app.getVersion() reads from bruno-electron's package.json — match that here
-const currentVersion = require('../../../packages/bruno-electron/package.json').version;
+// Match app.getVersion(): a build reports its own version (set by playwright/setup.ts), the checkout
+// reads bruno-electron's package.json
+const currentVersion = process.env.BRUNO_APP_VERSION ?? require('../../../packages/bruno-electron/package.json').version;
 
 test.describe('Changelog ("What\'s New") Tab', () => {
   test('should NOT show the changelog tab to brand-new users', async ({ launchElectronApp }) => {

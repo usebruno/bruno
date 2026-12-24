@@ -9,6 +9,9 @@ if (process.env.CI) {
   reporter.push(['blob']);
 }
 
+// The servers start before playwright/setup.ts, which removes the tokens for everything after it
+const withoutTokens = { GITHUB_TOKEN: '', GH_TOKEN: '' };
+
 export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -63,15 +66,18 @@ export default defineConfig({
   ],
 
   webServer: [
-    {
+    // A built app (BRUNO_APP) loads its own UI, so only the checkout needs the dev server
+    ...(process.env.BRUNO_APP ? [] : [{
       command: 'npm run dev:web',
-      stdout: 'pipe',
+      env: withoutTokens,
+      stdout: 'pipe' as const,
       wait: { stdout: /ready\s+built in/i },
       reuseExistingServer: !process.env.CI,
       timeout: 10 * 60 * 1000
-    },
+    }]),
     {
       command: 'npm start --workspace=packages/bruno-tests',
+      env: withoutTokens,
       url: 'http://localhost:8081/ping',
       reuseExistingServer: !process.env.CI,
       timeout: 10 * 60 * 1000

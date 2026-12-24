@@ -1,11 +1,14 @@
 import { test as baseTest, BrowserContext, ElectronApplication, Page, TestInfo } from '@playwright/test';
-import { merge } from 'lodash-es';
+import { merge, omit } from 'lodash-es';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { version } from '../../packages/bruno-app/package.json';
 
 const electronAppPath = path.join(__dirname, '../../packages/bruno-electron');
+
+// Set by setup.ts when BRUNO_APP names a build; unset means launching the checkout
+const builtAppPath = process.env.BRUNO_APP_EXECUTABLE;
 
 const PREFERENCES_FILE = 'preferences.json';
 
@@ -21,10 +24,14 @@ const defaultPreferences = {
     onboarding: {
       hasLaunchedBefore: true,
       hasSeenWelcomeModal: true,
-      lastSeenVersion: version
+      lastSeenVersion: process.env.BRUNO_APP_VERSION ?? version
     },
     ai: {
       enabled: false
+    },
+    // A build under test must not download a newer version and install it when the test closes it
+    autoupdate: {
+      downloadUpdates: false
     },
     openCollection: {
       searchFolders: [],
@@ -297,13 +304,25 @@ export const test = baseTest.extend<
               JSON.stringify(defaultPreferences, null, 2),
               'utf-8'
             );
+          } else if (builtAppPath) {
+            // A spec's own preferences rarely turn updates off, and an installed build would then update itself
+            const { autoupdate } = defaultPreferences.preferences;
+            const prefs = JSON.parse(await fs.promises.readFile(prefsPath, 'utf-8'));
+            await fs.promises.writeFile(prefsPath, JSON.stringify(merge({}, { preferences: { autoupdate } }, prefs), null, 2), 'utf-8');
           }
         }
 
         const app = await playwright._electron.launch({
-          args: [electronAppPath, '--disable-gpu'],
+          // A packaged build ignores ELECTRON_USER_DATA_PATH (dev mode only), so it gets --user-data-dir instead
+          ...(builtAppPath
+            ? {
+                executablePath: builtAppPath,
+                args: [`--user-data-dir=${userDataPath}`, '--disable-gpu']
+              }
+            : { args: [electronAppPath, '--disable-gpu'] }),
           env: {
-            ...process.env,
+            // The tokens are for downloading the build (builds.ts); the app must not see them
+            ...omit(process.env, ['GITHUB_TOKEN', 'GH_TOKEN']),
             ELECTRON_USER_DATA_PATH: userDataPath,
             DISABLE_SAMPLE_COLLECTION_IMPORT: 'true',
             PLAYWRIGHT: 'true',
