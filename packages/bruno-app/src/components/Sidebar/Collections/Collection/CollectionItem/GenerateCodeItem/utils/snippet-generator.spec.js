@@ -529,6 +529,258 @@ describe('generateSnippet – header inclusion in output', () => {
   });
 });
 
+describe('generateSnippet – Shell file body', () => {
+  const language = { target: 'shell', client: 'curl' };
+  const collection = {
+    root: { request: { headers: [], auth: { mode: 'none' } } }
+  };
+  let originalHTTPSnippet;
+
+  beforeEach(() => {
+    originalHTTPSnippet = require('httpsnippet').HTTPSnippet;
+    require('httpsnippet').HTTPSnippet = jest.requireActual('httpsnippet').HTTPSnippet;
+  });
+
+  afterEach(() => {
+    require('httpsnippet').HTTPSnippet = originalHTTPSnippet;
+  });
+
+  it.each([
+    {
+      description: 'uploads the selected file with its explicit content type',
+      files: [{ filePath: 'files/order.json', selected: true, contentType: 'application/json' }],
+      headers: [],
+      expectedData: /--data-binary\s+(?:'@files\/order\.json'|"@files\/order\.json"|@files\/order\.json)(?=\s|$)/,
+      expectedContentType: 'application/json'
+    },
+    {
+      description: 'quotes a selected file path with spaces and uses its content type over conflicting headers',
+      files: [
+        { filePath: 'files/other.txt', selected: false, contentType: 'text/plain' },
+        { filePath: 'files/order data.json', selected: true, contentType: 'application/json' }
+      ],
+      headers: [
+        { name: 'content-type', value: 'text/plain', enabled: true },
+        { name: 'Content-Type', value: 'application/xml', enabled: true }
+      ],
+      expectedData: /--data-binary\s+(['"])@files\/order data\.json\1(?=\s|$)/,
+      expectedContentType: 'application/json'
+    },
+    {
+      description: 'defaults to application/octet-stream for a file with no content type',
+      files: [{ filePath: 'files/payload.bin', selected: true }],
+      headers: [],
+      expectedData: /--data-binary\s+(?:'@files\/payload\.bin'|"@files\/payload\.bin"|@files\/payload\.bin)(?=\s|$)/,
+      expectedContentType: 'application/octet-stream'
+    },
+    {
+      description: 'uploads a file with a multipart content type as raw bytes',
+      files: [{ filePath: 'files/payload.bin', selected: true, contentType: 'multipart/form-data' }],
+      headers: [],
+      expectedData: /--data-binary\s+(?:'@files\/payload\.bin'|"@files\/payload\.bin"|@files\/payload\.bin)(?=\s|$)/,
+      expectedContentType: 'multipart/form-data'
+    },
+    {
+      description: 'uploads a file with a form-urlencoded content type as raw bytes',
+      files: [{ filePath: 'files/payload.bin', selected: true, contentType: 'application/x-www-form-urlencoded' }],
+      headers: [],
+      expectedData: /--data-binary\s+(?:'@files\/payload\.bin'|"@files\/payload\.bin"|@files\/payload\.bin)(?=\s|$)/,
+      expectedContentType: 'application/x-www-form-urlencoded'
+    },
+    {
+      description: 'preserves the file path when it contains the encoded request path',
+      url: 'https://example.com/order data',
+      files: [{ filePath: 'files/order%20data', selected: true, contentType: 'application/json' }],
+      headers: [],
+      expectedData: /--data-binary\s+(?:'@files\/order%20data'|"@files\/order%20data"|@files\/order%20data)(?=\s|$)/,
+      expectedContentType: 'application/json'
+    }
+  ])('$description', async ({ files, headers, expectedData, expectedContentType, url = 'https://example.com/orders' }) => {
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'PUT',
+        url,
+        headers,
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: files
+        }
+      }
+    };
+
+    const result = await generateSnippet({ language, item, collection, shouldInterpolate: false });
+
+    expect(result).toMatch(expectedData);
+    const contentTypeHeaders = [...result.matchAll(/(?:--header|-H)\s+(['"])content-type:\s*([^'"]+)\1/gi)];
+    expect(contentTypeHeaders.map((match) => match[2])).toEqual([expectedContentType]);
+  });
+
+  it('keeps collection-relative file paths portable and states the required working directory', async () => {
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'PUT',
+        url: 'https://example.com/orders',
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [{ filePath: 'files/order.json', selected: true, contentType: 'application/json' }]
+        }
+      }
+    };
+
+    const result = await generateSnippet({
+      language,
+      item,
+      collection: { ...collection, pathname: '/workspace/bruno-collection' },
+      shouldInterpolate: false
+    });
+
+    expect(result).toContain('# Run this command from the collection directory.');
+    expect(result).toContain('--data-binary @files/order.json');
+    expect(result).not.toContain('/workspace/bruno-collection');
+  });
+
+  it.each(['curl', 'httpie', 'wget'])('interpolates the selected file path for %s', async (client) => {
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'PUT',
+        url: 'https://example.com/orders',
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [{ filePath: '{{fileDir}}/a.png', selected: true, contentType: 'image/png' }]
+        }
+      }
+    };
+    const collectionWithVariables = {
+      ...collection,
+      pathname: '/workspace/bruno-collection',
+      globalEnvironmentVariables: { fileDir: 'uploads' }
+    };
+
+    const result = await generateSnippet({
+      language: { target: 'shell', client },
+      item,
+      collection: collectionWithVariables,
+      shouldInterpolate: true
+    });
+
+    expect(result).toContain('# Run this command from the collection directory.');
+    expect(result).toContain('uploads/a.png');
+    expect(result).not.toContain('/workspace/bruno-collection');
+    expect(result).not.toContain('{{fileDir}}');
+  });
+
+  it.each([
+    ['httpie', /<\s+'files\/order data\.png'$/, /Content-Type:image\/png/i],
+    ['wget', /--body-file\s+'files\/order data\.png'(?=\s|$)/, /--header 'Content-Type: image\/png'/i]
+  ])('uploads raw file bytes using %s', async (client, expectedData, expectedHeader) => {
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'PUT',
+        url: 'https://example.com/orders',
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [
+            { filePath: 'files/unselected.txt', selected: false, contentType: 'text/plain' },
+            { filePath: 'files/order data.png', selected: true, contentType: 'image/png' }
+          ]
+        }
+      }
+    };
+
+    const result = await generateSnippet({ language: { target: 'shell', client }, item, collection, shouldInterpolate: false });
+
+    expect(result).toMatch(expectedData);
+    expect(result).toMatch(expectedHeader);
+    expect(result).not.toContain('files/unselected.txt');
+  });
+
+  it.each(['curl', 'httpie', 'wget'])('omits the file body when no file is selected using %s', async (client) => {
+    const url = 'https://example.com/orders';
+    const filePath = 'files/unselected.json';
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'put',
+        url,
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [{ filePath, selected: false, contentType: 'application/json' }]
+        }
+      }
+    };
+
+    const result = await generateSnippet({ language: { target: 'shell', client }, item, collection });
+
+    expect(result).toMatch(/(?:--request|--method|http) PUT\b/);
+    expect(result).toContain(url);
+    expect(result).not.toContain(filePath);
+    expect(result).not.toMatch(/--(?:data(?:-binary|-raw)?|body-(?:data|file))\b|\s<\s/);
+  });
+
+  describe.each(['curl', 'httpie', 'wget'])('file selection edge cases using %s', (client) => {
+    it.each([
+      ['multiple unselected files', [
+        { filePath: 'files/first.json', selected: false },
+        { filePath: 'files/second.json', selected: false }
+      ]],
+      ['an empty file list', []],
+      ['a missing file list', undefined]
+    ])('omits the body for %s', async (_description, files) => {
+      const url = 'https://example.com/orders';
+      const item = {
+        uid: 'r1',
+        request: {
+          method: 'put',
+          url,
+          headers: [{ name: 'X-Request-ID', value: '123', enabled: true }],
+          auth: { mode: 'none' },
+          body: { mode: 'file', file: files }
+        }
+      };
+
+      const result = await generateSnippet({ language: { target: 'shell', client }, item, collection, shouldInterpolate: false });
+
+      expect(result).toMatch(/(?:--request|--method|http) PUT\b/);
+      expect(result).toContain(url);
+      expect(result).toMatch(/X-Request-ID:\s*123/i);
+      expect(result).not.toMatch(/files\/|--(?:data(?:-binary|-raw)?|body-(?:data|file))\b|\s<\s/);
+    });
+  });
+
+  it.each(['curl', 'httpie', 'wget'])('generates a valid PUT method for an imported file request using %s', async (client) => {
+    const item = {
+      uid: 'r1',
+      request: {
+        method: 'put',
+        url: 'https://example.com/orders',
+        headers: [],
+        auth: { mode: 'none' },
+        body: {
+          mode: 'file',
+          file: [{ filePath: 'files/order.png', selected: true, contentType: 'image/png' }]
+        }
+      }
+    };
+
+    const result = await generateSnippet({ language: { target: 'shell', client }, item, collection, shouldInterpolate: false });
+
+    expect(result).toMatch(/(?:--request|--method|http) PUT\b/);
+  });
+});
+
 describe('generateSnippet – cookie header casing', () => {
   it('renames a `cookie` header to `Cookie` so curl no longer renders it twice', async () => {
     const language = { target: 'shell', client: 'curl' };
