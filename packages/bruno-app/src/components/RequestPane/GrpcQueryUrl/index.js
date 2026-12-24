@@ -42,6 +42,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   const saveShortcut = isMac ? 'Cmd + S' : 'Ctrl + S';
   const editorRef = useRef(null);
   const isConnectionActive = useSelector((state) => state.collections.activeConnections.includes(item.uid));
+  const activeGlobalEnvironmentUid = useSelector((state) => state.globalEnvironments.activeGlobalEnvironmentUid);
 
   const [grpcMethods, setGrpcMethods] = useState([]);
   const [selectedGrpcMethod, setSelectedGrpcMethod] = useState({
@@ -311,7 +312,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     }
     setIsReflectionMode(true);
     handleReflection(url);
-  }, [collection.activeEnvironmentUid]);
+  }, [collection.activeEnvironmentUid, activeGlobalEnvironmentUid]);
 
   return (
     <StyledWrapper className="flex items-center relative" data-testid="grpc-query-url-container">
