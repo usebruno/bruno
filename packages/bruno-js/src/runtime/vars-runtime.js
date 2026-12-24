@@ -23,6 +23,7 @@ class VarsRuntime {
   constructor(props) {
     this.runtime = props?.runtime || 'quickjs';
     this.mode = props?.mode || 'developer';
+    this.appVersion = props?.appVersion;
   }
 
   runPostResponseVars(vars, request, response, envVariables, runtimeVariables, collectionPath, processEnvVars) {
@@ -52,6 +53,7 @@ class VarsRuntime {
       promptVariables,
       certsAndProxyConfig,
       requestUrl: request?.url,
+      appVersion: this.appVersion,
       onUnresolved: getUnresolvedVariableCollector(request)
     });
     const req = new BrunoRequest(request);
