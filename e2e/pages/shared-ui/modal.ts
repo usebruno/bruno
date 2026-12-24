@@ -9,6 +9,7 @@ export const buildModalLocators = (page: Page) => ({
     page.locator('.bruno-modal [data-testid="form-error"]').getByText(text),
   tabOptions: () => page.locator('.bruno-modal-header-tabs').locator('.bruno-modal-header-tab'),
   title: (title: string) => page.locator('.bruno-modal-header-title').filter({ hasText: title }),
+  text: (text: string | RegExp) => page.locator('.bruno-modal').getByText(text),
   byTitle: (title: string) => page.locator('.bruno-modal').filter({ has: page.locator('.bruno-modal-header-title').filter({ hasText: title }) }),
   itemNameInput: (root?: Locator) => (root ?? page.locator('.bruno-modal')).locator('#collection-item-name'),
   button: (name: string) => page.locator('.bruno-modal').getByRole('button', { name: name, exact: true }),

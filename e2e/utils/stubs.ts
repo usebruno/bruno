@@ -1,3 +1,4 @@
+import path from 'path';
 import { setTimeout } from 'timers/promises';
 import { ElectronApplication } from '../playwright';
 
@@ -57,3 +58,65 @@ export const restoreDocumentsPath = async (app: ElectronApplication) => {
     }
   });
 };
+
+const MOUNT_SERVICE_PATH = path.resolve(__dirname, '../../packages/bruno-electron/src/services/mount');
+
+type MountStubState = typeof globalThis & {
+  __e2eMountGate?: { promise: Promise<void>; release: () => void };
+  __e2eMountFailure?: string | null;
+  __e2eMountStubInstalled?: boolean;
+};
+
+type MountStubUpdate = { hold?: boolean; failWith?: string | null };
+
+const updateMountStub = async (app: ElectronApplication, update: MountStubUpdate) => {
+  await app.evaluate((_electron, { mountServicePath, hold, failWith }) => {
+    const state = globalThis as MountStubState;
+    if (!state.__e2eMountStubInstalled) {
+      const { MountManager } = (process as unknown as { mainModule: NodeModule }).mainModule.require(mountServicePath);
+      const originalMount = MountManager.prototype.mount;
+      MountManager.prototype.mount = async function (...args: unknown[]) {
+        await state.__e2eMountGate?.promise;
+        if (state.__e2eMountFailure) throw new Error(state.__e2eMountFailure);
+        return originalMount.apply(this, args);
+      };
+      state.__e2eMountStubInstalled = true;
+    }
+    if (hold === true) {
+      let release = () => {};
+      const promise = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      state.__e2eMountGate = { promise, release };
+    }
+    if (hold === false) {
+      const gate = state.__e2eMountGate;
+      delete state.__e2eMountGate;
+      gate?.release();
+    }
+    if (failWith !== undefined) state.__e2eMountFailure = failWith;
+  }, { mountServicePath: MOUNT_SERVICE_PATH, ...update });
+};
+
+export const holdCollectionMounts = (app: ElectronApplication) => updateMountStub(app, { hold: true });
+
+export const releaseCollectionMounts = (app: ElectronApplication) => updateMountStub(app, { hold: false });
+
+export const failCollectionMounts = (app: ElectronApplication) => updateMountStub(app, { failWith: 'Mount failed' });
+
+export const restoreCollectionMounts = (app: ElectronApplication) => updateMountStub(app, { failWith: null });
+
+type ShowInFolderState = typeof globalThis & { __e2eShownInFolder?: string[] };
+
+export const stubShowItemInFolder = async (app: ElectronApplication) => {
+  await app.evaluate(({ shell }) => {
+    const state = globalThis as ShowInFolderState;
+    state.__e2eShownInFolder = [];
+    shell.showItemInFolder = (fullPath: string) => {
+      state.__e2eShownInFolder?.push(fullPath);
+    };
+  });
+};
+
+export const shownInFolderPaths = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as ShowInFolderState).__e2eShownInFolder || []);

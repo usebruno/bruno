@@ -761,8 +761,6 @@ const unlinkDir = async (win, pathname, collectionUid, collectionPath) => {
 };
 
 const onWatcherSetupComplete = (win, watchPath, collectionUid, watcher, workspacePathname = null) => {
-  // Mark discovery as complete
-  watcher.completeCollectionDiscovery(win, collectionUid);
   checkpoint('watcher-initial-scan-complete', { collectionPathname: watchPath, workspacePathname });
 
   const collectionSnapshotState = snapshotManager.getCollection(watchPath, workspacePathname);
@@ -787,6 +785,9 @@ const onWatcherSetupComplete = (win, watchPath, collectionUid, watcher, workspac
 
   flushTreeUpdates(collectionUid);
   win.webContents.send('main:hydrate-app-with-ui-state-snapshot', hydratePayload);
+
+  // Mark discovery as complete
+  watcher.completeCollectionDiscovery(win, collectionUid);
 };
 
 class CollectionWatcher {
@@ -842,6 +843,9 @@ class CollectionWatcher {
         collectionUid,
         isLoading: false
       });
+      if (!require('../ipc/mount').isMounted(collectionUid)) {
+        win.webContents.send('main:collection-mounted', { collectionUid });
+      }
     }
   }
 
@@ -861,6 +865,9 @@ class CollectionWatcher {
         collectionUid,
         isLoading: false
       });
+      if (!require('../ipc/mount').isMounted(collectionUid)) {
+        win.webContents.send('main:collection-mounted', { collectionUid });
+      }
     }
   }
 
