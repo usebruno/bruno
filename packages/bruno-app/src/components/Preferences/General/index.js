@@ -145,6 +145,7 @@ const General = () => {
           interval: newPreferences.autoSave.interval
         },
         general: {
+          ...preferences.general,
           defaultLocation: newPreferences.defaultLocation
         },
         response: {

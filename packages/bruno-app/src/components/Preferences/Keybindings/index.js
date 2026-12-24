@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useTheme } from 'providers/Theme';
 
 import StyledWrapper from './StyledWrapper';
-import { IconReload, IconPencil, IconLock, IconCircleCheck, IconAlertCircle } from '@tabler/icons';
+import { IconReload, IconPencil, IconLock, IconCircleCheck, IconAlertCircle, IconInfoCircle } from '@tabler/icons';
 
 import { savePreferences } from 'providers/ReduxStore/slices/app';
 import {
@@ -153,6 +153,10 @@ const renderKeycaps = (keysArr, os) => {
 // are treated as different shortcuts and can coexist.
 // Only an exact same normalized combo is considered duplicate.
 const comboSignature = (arr) => toKeysString(arr);
+const RECENT_TAB_SHORTCUTS = new Set([
+  comboSignature(['ctrl', 'tab']),
+  comboSignature(['ctrl', 'shift', 'tab'])
+]);
 
 // OS reserved shortcuts in stored-token format.
 // These are blocked because they are usually intercepted by the OS/window manager.
@@ -269,6 +273,8 @@ const Keybindings = () => {
   const os = getKeyBindingOS();
   const displayOS = getKeyBindingDisplayOS();
   const keybindingsEnabled = preferences?.keybindingsEnabled !== false;
+  const recentTabsEnabled = preferences?.general?.cycleTabsInRecentlyUsedOrder === true;
+  const [showRecentTabsInfo, setShowRecentTabsInfo] = useState(false);
 
   const handleToggleKeybindings = () => {
     const updatedPreferences = {
@@ -312,6 +318,22 @@ const Keybindings = () => {
 
     return merged;
   }, [preferences?.keyBindings, sectionDefaults]);
+
+  const handleToggleRecentTabs = (event) => {
+    if (event.target.checked && Object.values(keyBindings).some((binding) =>
+      RECENT_TAB_SHORTCUTS.has(comboSignature(fromKeysString(binding?.[os] || '')))
+    )) {
+      toast.error('Ctrl+Tab or Ctrl+Shift+Tab is already assigned. Change that keybinding before enabling recently used tabs.');
+      return;
+    }
+    dispatch(savePreferences({
+      ...preferences,
+      general: {
+        ...preferences.general,
+        cycleTabsInRecentlyUsedOrder: event.target.checked
+      }
+    })).catch(() => toast.error('Failed to update tab navigation preference'));
+  };
 
   // Build grouped rows for current OS only and skip hidden bindings.
   const groupedKeyMappings = useMemo(() => {
@@ -397,7 +419,7 @@ const Keybindings = () => {
   // - command + shift + f
   // to coexist, because signatures differ.
   const buildUsedSignatures = (excludeAction) => {
-    const used = new Set();
+    const used = new Set(recentTabsEnabled ? RECENT_TAB_SHORTCUTS : []);
 
     for (const [action, binding] of Object.entries(keyBindings)) {
       if (action === excludeAction) continue;
@@ -802,6 +824,70 @@ const Keybindings = () => {
                     <tr className="section-heading-row">
                       <td colSpan={2}>{section.heading}</td>
                     </tr>
+                    {section.heading === 'Tabs' && (
+                      <>
+                        <tr className="recent-tabs-row">
+                          <td colSpan={2}>
+                            <div className="recent-tabs-option">
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  checked={recentTabsEnabled}
+                                  data-testid="recent-tabs-toggle"
+                                  disabled={!keybindingsEnabled}
+                                  onChange={handleToggleRecentTabs}
+                                />
+                                Cycle Recently Used Tabs
+                              </label>
+                              <button
+                                type="button"
+                                id="recent-tabs-info"
+                                data-testid="recent-tabs-info"
+                                className="recent-tabs-info"
+                                aria-label="About recently used tab shortcuts"
+                                aria-describedby={showRecentTabsInfo ? 'recent-tabs-tooltip' : undefined}
+                                disabled={!keybindingsEnabled}
+                                onMouseEnter={() => setShowRecentTabsInfo(true)}
+                                onMouseLeave={() => setShowRecentTabsInfo(false)}
+                                onFocus={() => setShowRecentTabsInfo(true)}
+                                onBlur={() => setShowRecentTabsInfo(false)}
+                                onClick={() => setShowRecentTabsInfo(true)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Escape') setShowRecentTabsInfo(false);
+                                }}
+                              >
+                                <IconInfoCircle size={14} stroke={1.5} aria-hidden="true" />
+                              </button>
+                              <Tooltip
+                                id="recent-tabs-tooltip"
+                                anchorSelect="#recent-tabs-info"
+                                className="tooltip-mod recent-tabs-tooltip"
+                                place="bottom"
+                                positionStrategy="fixed"
+                                isOpen={showRecentTabsInfo && keybindingsEnabled}
+                                content="Cycle through tabs in the active collection in recently used order. Hold Ctrl and press Tab to continue, or Shift+Tab to go backward. Release Ctrl to select the tab. These shortcuts cannot be customized."
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                        <tr className={`recent-tabs-row${!recentTabsEnabled ? ' recent-tabs-disabled' : ''}`} aria-disabled={!recentTabsEnabled || !keybindingsEnabled}>
+                          <td>Cycle Recently Used Tabs Forward</td>
+                          <td>
+                            <div className="recent-tabs-shortcuts">
+                              <span className="shortcut-pills" aria-label="Ctrl+Tab">{renderKeycaps(['ctrl', 'tab'], displayOS)}</span>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr className={`recent-tabs-row${!recentTabsEnabled ? ' recent-tabs-disabled' : ''}`} aria-disabled={!recentTabsEnabled || !keybindingsEnabled}>
+                          <td>Cycle Recently Used Tabs Backward</td>
+                          <td>
+                            <div className="recent-tabs-shortcuts">
+                              <span className="shortcut-pills" aria-label="Ctrl+Shift+Tab">{renderKeycaps(['ctrl', 'shift', 'tab'], displayOS)}</span>
+                            </div>
+                          </td>
+                        </tr>
+                      </>
+                    )}
                     {section.rows.map((row, rowIndex) => {
                       const { action } = row;
                       const isEditing = editingAction === action;
