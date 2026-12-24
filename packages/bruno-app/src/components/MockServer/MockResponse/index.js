@@ -49,7 +49,7 @@ const MockResponse = ({ instance, collection, responseUid }) => {
   const mockServerPort = serverState?.port || instance.port;
   const preferences = useSelector((state) => state.app.preferences);
   const screenWidth = useSelector((state) => state.app.screenWidth);
-  const leftSidebarWidth = useSelector((state) => state.app.leftSidebarWidth);
+  const leftSidebarWidth = useSelector((state) => state.sidebar.width);
   const isVerticalLayout = preferences?.layout?.responsePaneOrientation === 'vertical';
 
   const activeWorkspace = useMemo(() => (

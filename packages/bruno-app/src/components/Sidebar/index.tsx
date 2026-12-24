@@ -3,14 +3,15 @@ import SidebarContent from './SidebarContent';
 import StyledWrapper from './StyledWrapper';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import { useSelector, useDispatch, useStore } from 'react-redux';
+import { updateIsDragging } from 'providers/ReduxStore/slices/app';
 import {
-  updateLeftSidebarWidth,
-  updateIsDragging,
+  setSidebarWidth,
   toggleSidebarSearch,
   toggleSidebarCollapse
-} from 'providers/ReduxStore/slices/app';
-import { setLocalStorageValue, SIDEBAR_WIDTH_KEY, SIDEBAR_COLLAPSED_KEY } from 'utils/common/localStorage';
+} from 'providers/ReduxStore/slices/sidebar';
+import type { SidebarState } from 'providers/ReduxStore/slices/sidebar';
 import CollectionsSection from './Sections/CollectionsSection/index';
 import ApiSpecsSection from './Sections/ApiSpecsSection/index';
 import MockServersSection from './Sections/MockServersSection/index';
@@ -19,6 +20,10 @@ import useKeybinding from 'hooks/useKeybinding';
 import useKeybindingDisplayKeys from 'hooks/useKeybindingDisplayKeys';
 import useClearSidebarSelectionOnEscape from 'hooks/useClearSidebarSelectionOnEscape';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
+
+type SidebarRootState = {
+  sidebar: SidebarState;
+};
 
 const MIN_LEFT_SIDEBAR_WIDTH = 220;
 const MAX_LEFT_SIDEBAR_WIDTH = 600;
@@ -50,13 +55,13 @@ const Sidebar = () => {
 
     return sections;
   }, [isMockServerEnabled]);
-  const leftSidebarWidth = useSelector((state) => state.app.leftSidebarWidth);
-  const sidebarCollapsed = useSelector((state) => state.app.sidebarCollapsed);
+  const leftSidebarWidth = useSelector((state: SidebarRootState) => state.sidebar.width);
+  const sidebarCollapsed = useSelector((state: SidebarRootState) => state.sidebar.collapsed);
   const [asideWidth, setAsideWidth] = useState(leftSidebarWidth);
   const lastWidthRef = useRef(leftSidebarWidth);
 
   const dispatch = useDispatch();
-  const store = useStore();
+  const store = useStore<SidebarRootState>();
   const getKeybindingDisplayKeys = useKeybindingDisplayKeys();
   const [dragging, setDragging] = useState(false);
   const [dragCollapsed, setDragCollapsed] = useState(false);
@@ -79,9 +84,9 @@ const Sidebar = () => {
   const currentWidth = isCollapsed ? 0 : displayWidth;
 
   // Clamp helper keeps width in allowed range
-  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-  const handleMouseMove = (e) => {
+  const handleMouseMove = (e: MouseEvent) => {
     e.preventDefault();
     if (!movedRef.current) {
       // Clicking may fail to open the sidebar if the pointer moves slightly during the click, because the movement is treated as a drag.
@@ -101,23 +106,17 @@ const Sidebar = () => {
     setAsideWidth(nextWidth);
   };
 
-  const handleMouseUp = (e) => {
+  const handleMouseUp = (e: MouseEvent) => {
     e.preventDefault();
     setDragging(false);
     setDragCollapsed(false);
     // A plain click on the collapsed handle re-opens the sidebar
     const shouldCollapse = movedRef.current && e.clientX + 2 < COLLAPSE_THRESHOLD;
-    if (!!store.getState().app.sidebarCollapsed !== shouldCollapse) {
+    if (store.getState().sidebar.collapsed !== shouldCollapse) {
       dispatch(toggleSidebarCollapse());
     }
-    setLocalStorageValue(SIDEBAR_COLLAPSED_KEY, shouldCollapse);
     if (!shouldCollapse) {
-      dispatch(
-        updateLeftSidebarWidth({
-          leftSidebarWidth: lastWidthRef.current
-        })
-      );
-      setLocalStorageValue(SIDEBAR_WIDTH_KEY, lastWidthRef.current);
+      dispatch(setSidebarWidth(lastWidthRef.current));
     }
     dispatch(
       updateIsDragging({
@@ -125,11 +124,11 @@ const Sidebar = () => {
       })
     );
   };
-  const handleDragbarMouseDown = (e) => {
+  const handleDragbarMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     movedRef.current = false;
     dragStartXRef.current = e.clientX;
-    setDragCollapsed(!!sidebarCollapsed);
+    setDragCollapsed(sidebarCollapsed);
     setAsideWidth(leftSidebarWidth);
     lastWidthRef.current = leftSidebarWidth;
     setDragging(true);
@@ -150,10 +149,6 @@ const Sidebar = () => {
       document.removeEventListener('mousemove', handleMouseMove);
     };
   }, [dragging]);
-
-  if (leftSidebarWidth === null || sidebarCollapsed === null) {
-    return null;
-  }
 
   return (
     <SidebarAccordionProvider defaultExpanded={['collections']}>

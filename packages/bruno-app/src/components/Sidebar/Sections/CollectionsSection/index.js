@@ -17,7 +17,8 @@ import {
 
 import { newHttpRequest, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
 import { sortCollections } from 'providers/ReduxStore/slices/collections/index';
-import { savePreferences, setIsCreatingCollection, toggleSidebarSearch } from 'providers/ReduxStore/slices/app';
+import { savePreferences, setIsCreatingCollection } from 'providers/ReduxStore/slices/app';
+import { toggleSidebarSearch } from 'providers/ReduxStore/slices/sidebar';
 import { openCollectionModal, openCollectionModalOnLastPage } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { flattenItems, isItemTransientRequest, getWorkspaceCollections, hasWorkspaceDrafts } from 'utils/collections';
 import { selectCollections, selectCollectionSortOrder, selectActiveWorkspace } from 'src/selectors/collections';
@@ -40,7 +41,7 @@ import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 
 const CollectionsSection = () => {
   const dispatch = useDispatch();
-  const showSearch = useSelector((state) => state.app.showSidebarSearch);
+  const showSearch = useSelector((state) => state.sidebar.searchOpen);
 
   const activeWorkspace = useSelector(selectActiveWorkspace);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);

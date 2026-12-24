@@ -1,11 +1,11 @@
 import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
-import { setIsCreatingCollection, toggleSidebarCollapse } from 'providers/ReduxStore/slices/app';
-import { setLocalStorageValue, SIDEBAR_COLLAPSED_KEY } from 'utils/common/localStorage';
+import { setIsCreatingCollection } from 'providers/ReduxStore/slices/app';
+import { toggleSidebarCollapse } from 'providers/ReduxStore/slices/sidebar';
 
 const useCreateCollectionInWorkspace = (workspace) => {
   const dispatch = useDispatch();
-  const sidebarCollapsed = useSelector((state) => state.app.sidebarCollapsed);
+  const sidebarCollapsed = useSelector((state) => state.sidebar.collapsed);
   const isCreatingCollection = useSelector((state) => state.app.isCreatingCollection);
 
   const createCollection = async () => {
@@ -21,7 +21,6 @@ const useCreateCollectionInWorkspace = (workspace) => {
       await window.ipcRenderer.invoke('renderer:ensure-collections-folder', workspace.pathname);
       if (sidebarCollapsed) {
         dispatch(toggleSidebarCollapse());
-        setLocalStorageValue(SIDEBAR_COLLAPSED_KEY, false);
       }
       dispatch(setIsCreatingCollection(true));
     } catch (error) {
