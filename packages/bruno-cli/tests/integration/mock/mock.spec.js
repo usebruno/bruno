@@ -256,6 +256,7 @@ describe('bru mock', () => {
       expect(listRoute.defaultResponseUid).toBe(listRoute.responses[0].uid);
       expect(adminRoute.defaultResponseUid).toBeNull();
       expect(listRoute).not.toHaveProperty('defaultResponse');
+      expect(listRoute).not.toHaveProperty('responseCount');
     }, TEST_TIMEOUT);
 
     it('refuses a name shared by two mock files and lists both, while a file path still selects one', async () => {

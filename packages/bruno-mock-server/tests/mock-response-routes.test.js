@@ -129,7 +129,6 @@ describe('mock-response-routes', () => {
       {
         method: 'GET',
         path: '/products',
-        responseCount: 1,
         responses: [
           { uid: 'response-1', name: 'List products', status: 200, sourceFile: 'mock-response' }
         ],
@@ -138,7 +137,6 @@ describe('mock-response-routes', () => {
       {
         method: 'POST',
         path: '/auth/login',
-        responseCount: 2,
         responses: [
           { uid: 'response-2', name: 'Unauthorized login', status: 401, sourceFile: 'mock-response' },
           { uid: 'response-3', name: 'Login success', status: 200, sourceFile: 'mock-response' }

@@ -83,7 +83,6 @@ const routeMapToRouteTable = (routeMap) => {
     routes.push({
       method,
       path: pathParts.join(' '),
-      responseCount: responses.length,
       responses: responses.map((entry) => ({
         uid: entry.responseUid,
         name: entry.responseName,
