@@ -24,6 +24,8 @@ import useEnvironmentListSelection from 'components/Environments/Common/Environm
 import useEnvironmentShortcuts from 'components/Environments/Common/EnvironmentSelection/useEnvironmentShortcuts';
 import { isEqual } from 'lodash';
 import { useDispatch, useSelector } from 'react-redux';
+import { usePersistedState } from 'hooks/usePersistedState';
+import { useTrackScroll } from 'hooks/useTrackScroll';
 import {
   addEnvironment,
   renameEnvironment,
@@ -63,6 +65,13 @@ const EnvironmentList = ({
   const [searchText, setSearchText] = useState('');
   const [createRowError, setCreateRowError] = useState('');
   const envListSearchInputRef = useRef(null);
+
+  const envListRef = useRef(null);
+  const [envListScroll, setEnvListScroll] = usePersistedState({
+    key: `collection-env-list-scroll-${collection.uid}`,
+    default: 0
+  });
+  useTrackScroll({ ref: envListRef, selector: '.section-content', onChange: setEnvListScroll, initialValue: envListScroll });
   const [isCreatingInline, setIsCreatingInline] = useState(false);
   const [renamingEnvUid, setRenamingEnvUid] = useState(null);
   const [newEnvName, setNewEnvName] = useState('');
@@ -777,7 +786,7 @@ const EnvironmentList = ({
                   </button>
                 )}
               </div>
-              <div className="environments-list">
+              <div className="environments-list" ref={envListRef}>
                 {filteredEnvironments.map((env) => {
                   const isEnvSelected = selection.isEnvSelected(env.uid);
                   const isEnvMultiSelected = isEnvSelected && selection.selectedEnvUids.length > 1;

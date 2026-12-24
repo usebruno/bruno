@@ -65,14 +65,12 @@ const EnvironmentList = ({
   const [createRowError, setCreateRowError] = useState('');
   const envListSearchInputRef = useRef(null);
 
-  // Scroll persistence for the environments list — key follows the standard
-  // `persisted::<activeTabUid>::<key>` format so clearPersistedScope works.
   const envListRef = useRef(null);
   const [envListScroll, setEnvListScroll] = usePersistedState({
-    key: `persisted::${activeTabUid}::workspace-envs-scroll-${workspace?.uid ?? 'global'}`,
+    key: `workspace-envs-scroll-${workspace?.uid ?? 'global'}`,
     default: 0
   });
-  useTrackScroll({ ref: envListRef, onChange: setEnvListScroll, initialValue: envListScroll });
+  useTrackScroll({ ref: envListRef, selector: '.section-content', onChange: setEnvListScroll, initialValue: envListScroll });
   const [isCreatingInline, setIsCreatingInline] = useState(false);
   const [renamingEnvUid, setRenamingEnvUid] = useState(null);
   const [newEnvName, setNewEnvName] = useState('');

@@ -11,11 +11,26 @@ import useOpenAPISyncPolling from './useOpenAPISyncPolling';
 import useChangelogOnUpdate from './useChangelogOnUpdate';
 import { version } from '../../../package.json';
 import { checkpoint, startBenchmarkFlush, stopBenchmarkFlush, flushEvents } from 'utils/benchmark';
-import { removeLocalStorageValue } from 'utils/common/localStorage';
+import { removeLocalStorageValue, removeLocalStorageKeysByPrefix } from 'utils/common/localStorage';
 import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
+
+const LEGACY_LOCAL_STORAGE_KEY_PREFIXES = [
+  'persisted::',
+  'response-body-scroll-',
+  'response-headers-scroll-',
+  'response-tests-scroll-',
+  'response-pane-errors-closed-',
+  'workspace-docs-scroll-',
+  'workspace-docs-markdown-scroll-',
+  'collection-docs-scroll-',
+  'collection-docs-markdown-scroll-',
+  'timeline-',
+  'env-var-sort::'
+];
 
 if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('bruno');
 clearPersistedScope();
+LEGACY_LOCAL_STORAGE_KEY_PREFIXES.forEach((prefix) => removeLocalStorageKeysByPrefix(prefix));
 
 export const AppContext = React.createContext();
 

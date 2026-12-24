@@ -1,42 +1,26 @@
 /*
- * CodeEditor view-state persistence — extracted for testability.
- *
- * Why this exists:
- * Every tab switch causes CodeMirror's setValue() to wipe folds, cursor,
- * selection, undo history, and scroll position. To preserve them, we serialize
- * the relevant pieces to localStorage under a stable key for each editor and
- * re-apply them on mount / tab switch. CodeMirror exposes a JSON-serializable
- * representation of its undo stack via getHistory()/setHistory(), which is what
- * makes Cmd-Z continue working across switches.
- *
- * Note: we deliberately do NOT persist the content itself — the canonical value
- * lives in Redux (props.value). We only persist the editor's "view" state on
- * top of that content. If content has drifted between save and restore, fold
- * positions are applied leniently (foldCode silently no-ops on invalid lines)
- * and history is skipped to avoid an inconsistent undo stack.
+ * Saves and restores a CodeEditor's folds, cursor, selection, undo history and scroll.
+ * Switching tabs replaces the editor's content, which would lose all of these.
+ * They are stored in indexdbStorage under one key per editor and applied again
+ * when the editor mounts or switches back. The content itself is not stored here.
+ * It comes from Redux (props.value).
  */
 
-import { getLocalStorageValue, setLocalStorageValue, removeLocalStorageValue } from 'utils/common/localStorage';
+import { INDEXDB_KEY_PREFIX, getIndexdbValue, setIndexdbValue, removeIndexdbValue } from 'utils/common/indexdbStorage';
 
-export const STORAGE_PREFIX = 'persisted::';
 export const DEFAULT_PERSISTENCE_SCOPE = 'global';
 export const STORAGE_SEGMENT = 'codeeditor';
 
 export const getScopedStorageKey = (scope, key) => {
   const resolvedScope = scope || DEFAULT_PERSISTENCE_SCOPE;
-  return `${STORAGE_PREFIX}${resolvedScope}::${STORAGE_SEGMENT}::${key}`;
+  return `${INDEXDB_KEY_PREFIX}${resolvedScope}::${STORAGE_SEGMENT}::${key}`;
 };
 
-// Identifies which Doc state belongs to a given CodeEditor instance.
-//
-// Callers can pass an explicit `docKey` prop when the auto-derived key would
-// collide — e.g. Pre-Request vs Post-Response script editors share the same
-// item/mode/readOnly and need an extra disambiguator.
-//
-// Auto-derived parts:
-//   id       — distinguishes different tabs (requests or collections)
-//   mode     — distinguishes editors within the same tab (e.g. JSON body vs JS script)
-//   readOnly — distinguishes response viewer (ro) from body editor (rw) when modes match
+/*
+ * The key an editor's state is saved under: "<item or collection uid>:<mode>:<ro|rw>".
+ * Editors that would get the same key (e.g. pre-request and post-response scripts)
+ * pass their own `docKey` prop instead.
+ */
 export const getDocKey = (props) => {
   if (props.docKey) return props.docKey;
   const id = props.item?.uid || props.collection?.uid || 'default';
@@ -45,26 +29,14 @@ export const getDocKey = (props) => {
   return `${id}:${mode}:${readOnly}`;
 };
 
-export const readPersistedEditorState = ({ scope, key }) => {
-  try {
-    const raw = getLocalStorageValue(getScopedStorageKey(scope, key), null);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
+export const readPersistedEditorState = ({ scope, key }) => getIndexdbValue(getScopedStorageKey(scope, key)) ?? null;
 
 export const writePersistedEditorState = ({ scope, key, state }) => {
-  try {
-    const storageKey = getScopedStorageKey(scope, key);
-    if (state == null) {
-      removeLocalStorageValue(storageKey);
-    } else {
-      setLocalStorageValue(storageKey, JSON.stringify(state));
-    }
-  } catch {
-    // localStorage may be unavailable or full (Chromium ~10 MB cap). Editor
-    // state is non-critical — content lives in Redux — so silently ignore.
+  const storageKey = getScopedStorageKey(scope, key);
+  if (state == null) {
+    removeIndexdbValue(storageKey);
+  } else {
+    setIndexdbValue(storageKey, state);
   }
 };
 
@@ -99,9 +71,10 @@ export const applyEditorState = (editor, state, currentContent) => {
   const doc = editor.getDoc();
   const contentMatches = state.contentLength === (currentContent || '').length;
 
-  // History/cursor/selection only make sense if content didn't drift — applying
-  // a stale undo stack to different content would let Cmd-Z replay edits that
-  // no longer correspond to anything visible.
+  /*
+   * Restore undo history, cursor and selection only if the content length is unchanged.
+   * Otherwise they would point at text that is no longer there.
+   */
   if (contentMatches) {
     if (state.history) {
       try { doc.setHistory(state.history); } catch {}
@@ -113,13 +86,10 @@ export const applyEditorState = (editor, state, currentContent) => {
       try { doc.setSelections(state.selections); } catch {}
     }
   }
-  // Folds are cheap and lenient — try them either way.
-  // Sort innermost-first (line desc): when folds are nested, applying the
-  // inner one before the outer one is safer because brace-fold's findRange
-  // re-scans the line text. With outer-first, deeply nested arrays inside a
-  // folded object can fail to refold (issue specific to JSON arrays where
-  // the helper's lookback can land on the wrong opening character once the
-  // outer block is collapsed).
+  /*
+   * Folds are restored either way, and a fold that no longer fits is skipped.
+   * The innermost folds go first, or nested JSON arrays can fail to fold again.
+   */
   if (state.folds && state.folds.length) {
     const sorted = [...state.folds].sort(
       (a, b) => b.line - a.line || b.ch - a.ch

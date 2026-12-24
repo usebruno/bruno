@@ -12,6 +12,7 @@ import OpenCollectionModal from 'components/OpenCollectionModal';
 import StatusBar from 'components/StatusBar';
 import AppTitleBar from 'components/AppTitleBar';
 import TabPanelErrorBoundary from 'components/RequestTabPanel/TabPanelErrorBoundary';
+import { ScopedPersistenceProvider, useClearClosedTabScopes } from 'hooks/usePersistedState/PersistedScopeProvider';
 // import ErrorCapture from 'components/ErrorCapture';
 import { useSelector } from 'react-redux';
 import { isElectron } from 'utils/common/platform';
@@ -43,6 +44,11 @@ const TransientRequestModalsRenderer = ({ modals }) => {
   }
 
   return <SaveTransientRequestContainer />;
+};
+
+const ClosedTabScopesCleaner = () => {
+  useClearClosedTabScopes();
+  return null;
 };
 
 export default function Main() {
@@ -136,7 +142,9 @@ export default function Main() {
                 <RequestTabs />
                 <div className="relative flex flex-col flex-grow overflow-hidden">
                   <TabPanelErrorBoundary key={activeTabUid} tabUid={activeTabUid}>
-                    <RequestTabPanel key={activeTabUid} />
+                    <ScopedPersistenceProvider scope={activeTabUid}>
+                      <RequestTabPanel key={activeTabUid} />
+                    </ScopedPersistenceProvider>
                   </TabPanelErrorBoundary>
                   <AppPreviewKeepAlive />
                 </div>
@@ -159,6 +167,7 @@ export default function Main() {
       <StatusBar />
       <TransientRequestModalsRenderer modals={saveTransientRequestModals} />
       <OpenCollectionModal />
+      <ClosedTabScopesCleaner />
     </div>
     // </ErrorCapture>
   );

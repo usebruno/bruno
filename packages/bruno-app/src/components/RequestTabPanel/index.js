@@ -35,7 +35,6 @@ import WSRequestPane from 'components/RequestPane/WSRequestPane';
 import WSResponsePane from 'components/ResponsePane/WsResponsePane';
 import { useTabPaneBoundaries } from 'hooks/useTabPaneBoundaries/index';
 import useKeybinding from 'hooks/useKeybinding';
-import { ScopedPersistenceProvider } from 'hooks/usePersistedState/PersistedScopeProvider';
 import ResponseExample from 'components/ResponseExample';
 import WorkspaceOverview from 'components/WorkspaceHome/WorkspaceOverview';
 import Preferences from 'components/Preferences';
@@ -519,19 +518,11 @@ const RequestTabPanel = () => {
   const isWsRequest = item?.type === 'ws-request';
 
   if (focusedTab.type === 'collection-runner') {
-    return (
-      <ScopedPersistenceProvider scope={focusedTab.uid}>
-        <RunnerResults collection={collection} />
-      </ScopedPersistenceProvider>
-    );
+    return <RunnerResults collection={collection} />;
   }
 
   if (focusedTab.type === 'collection-settings') {
-    return (
-      <ScopedPersistenceProvider scope={focusedTab.uid}>
-        <CollectionSettings collection={collection} />
-      </ScopedPersistenceProvider>
-    );
+    return <CollectionSettings collection={collection} />;
   }
 
   if (focusedTab.type === 'collection-overview') {
@@ -545,11 +536,7 @@ const RequestTabPanel = () => {
     }
 
     if (folder) {
-      return (
-        <ScopedPersistenceProvider scope={focusedTab.uid}>
-          <FolderSettings collection={collection} folder={folder} />
-        </ScopedPersistenceProvider>
-      );
+      return <FolderSettings collection={collection} folder={folder} />;
     }
 
     if (focusedTab.name && isItemsLoading) {
@@ -616,11 +603,9 @@ const RequestTabPanel = () => {
 
   if (collection.fileMode) {
     return (
-      <ScopedPersistenceProvider scope={focusedTab.uid}>
-        <StyledWrapper className="flex flex-col flex-grow relative p-4 file-mode overflow-hidden">
-          <FileEditor item={item} collection={collection} />
-        </StyledWrapper>
-      </ScopedPersistenceProvider>
+      <StyledWrapper className="flex flex-col flex-grow relative p-4 file-mode overflow-hidden">
+        <FileEditor item={item} collection={collection} />
+      </StyledWrapper>
     );
   }
 
@@ -697,77 +682,75 @@ const RequestTabPanel = () => {
   };
 
   return (
-    <ScopedPersistenceProvider scope={focusedTab.uid}>
-      <StyledWrapper
-        className={`flex flex-col flex-grow relative ${dragging ? 'dragging' : ''} ${isVerticalLayout ? 'vertical-layout' : ''
-        } ${requestPaneCollapsed ? 'request-collapsed' : ''} ${responsePaneCollapsed ? 'response-collapsed' : ''}`}
-      >
-        <div className="query-url-wrapper pt-3 pb-4 px-4">
-          {renderQueryUrl()}
-        </div>
-        <section ref={mainSectionRef} className={`main flex ${isVerticalLayout ? 'flex-col' : ''} flex-grow relative overflow-auto`}>
-          {requestPaneCollapsed ? (
-            <CollapsedPanelIndicator
-              panelType="request"
-              isVertical={isVerticalLayout}
-              onExpand={expandRequest}
-              onDragStart={handleRequestIndicatorDragStart}
-              dragThresholdPx={isVerticalLayout ? MIN_TOP_PANE_HEIGHT / 2 : MIN_LEFT_PANE_WIDTH / 2}
-            />
-          ) : (
-            <section className="request-pane" data-testid="request-pane" style={getRequestPaneStyle()}>
-              <div className="px-4 h-full">
-                {renderRequestPane()}
-              </div>
-            </section>
-          )}
-
-          {!requestPaneCollapsed && !responsePaneCollapsed && (
-            <div
-              className="dragbar-wrapper"
-              onMouseDown={handleDragbarMouseDown}
-            >
-              <div className="dragbar-handle" />
-            </div>
-          )}
-
-          {responsePaneCollapsed ? (
-            <CollapsedPanelIndicator
-              panelType="response"
-              isVertical={isVerticalLayout}
-              onExpand={handleResponseIndicatorClickExpand}
-              onDragStart={handleResponseIndicatorDragStart}
-              dragThresholdPx={isVerticalLayout ? MIN_BOTTOM_PANE_HEIGHT / 2 : MIN_RIGHT_PANE_WIDTH / 2}
-            />
-          ) : (
-            <section className="response-pane flex-grow overflow-x-auto" data-testid="response-pane" style={requestPaneCollapsed ? { flex: 1 } : undefined}>
-              {renderResponsePane()}
-            </section>
-          )}
-        </section>
-
-        {item.type === 'graphql-request' ? (
-          <div className={`graphql-docs-explorer-container ${showGqlDocs ? '' : 'hidden'}`}>
-            <DocExplorer schema={schema} ref={(r) => (docExplorerRef.current = r)}>
-              <button className="mr-2" data-testid="graphql-docs-close-button" onClick={() => toggleDocs(false)} aria-label="Close Documentation Explorer">
-                {'\u2715'}
-              </button>
-            </DocExplorer>
-          </div>
-        ) : null}
-        {dragging ? (
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              zIndex: 9999,
-              cursor: isVerticalLayout ? 'row-resize' : 'col-resize',
-              userSelect: 'none'
-            }}
+    <StyledWrapper
+      className={`flex flex-col flex-grow relative ${dragging ? 'dragging' : ''} ${isVerticalLayout ? 'vertical-layout' : ''
+      } ${requestPaneCollapsed ? 'request-collapsed' : ''} ${responsePaneCollapsed ? 'response-collapsed' : ''}`}
+    >
+      <div className="query-url-wrapper pt-3 pb-4 px-4">
+        {renderQueryUrl()}
+      </div>
+      <section ref={mainSectionRef} className={`main flex ${isVerticalLayout ? 'flex-col' : ''} flex-grow relative overflow-auto`}>
+        {requestPaneCollapsed ? (
+          <CollapsedPanelIndicator
+            panelType="request"
+            isVertical={isVerticalLayout}
+            onExpand={expandRequest}
+            onDragStart={handleRequestIndicatorDragStart}
+            dragThresholdPx={isVerticalLayout ? MIN_TOP_PANE_HEIGHT / 2 : MIN_LEFT_PANE_WIDTH / 2}
           />
-        ) : null}
-      </StyledWrapper>
-    </ScopedPersistenceProvider>
+        ) : (
+          <section className="request-pane" data-testid="request-pane" style={getRequestPaneStyle()}>
+            <div className="px-4 h-full">
+              {renderRequestPane()}
+            </div>
+          </section>
+        )}
+
+        {!requestPaneCollapsed && !responsePaneCollapsed && (
+          <div
+            className="dragbar-wrapper"
+            onMouseDown={handleDragbarMouseDown}
+          >
+            <div className="dragbar-handle" />
+          </div>
+        )}
+
+        {responsePaneCollapsed ? (
+          <CollapsedPanelIndicator
+            panelType="response"
+            isVertical={isVerticalLayout}
+            onExpand={handleResponseIndicatorClickExpand}
+            onDragStart={handleResponseIndicatorDragStart}
+            dragThresholdPx={isVerticalLayout ? MIN_BOTTOM_PANE_HEIGHT / 2 : MIN_RIGHT_PANE_WIDTH / 2}
+          />
+        ) : (
+          <section className="response-pane flex-grow overflow-x-auto" data-testid="response-pane" style={requestPaneCollapsed ? { flex: 1 } : undefined}>
+            {renderResponsePane()}
+          </section>
+        )}
+      </section>
+
+      {item.type === 'graphql-request' ? (
+        <div className={`graphql-docs-explorer-container ${showGqlDocs ? '' : 'hidden'}`}>
+          <DocExplorer schema={schema} ref={(r) => (docExplorerRef.current = r)}>
+            <button className="mr-2" data-testid="graphql-docs-close-button" onClick={() => toggleDocs(false)} aria-label="Close Documentation Explorer">
+              {'\u2715'}
+            </button>
+          </DocExplorer>
+        </div>
+      ) : null}
+      {dragging ? (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            cursor: isVerticalLayout ? 'row-resize' : 'col-resize',
+            userSelect: 'none'
+          }}
+        />
+      ) : null}
+    </StyledWrapper>
   );
 };
 

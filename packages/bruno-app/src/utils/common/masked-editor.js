@@ -102,7 +102,7 @@ export class MaskedEditor {
   /**
    * Disable masking with complete cleanup
    */
-  disable() {
+  disable({ moveCursorToEnd = true } = {}) {
     if (!this.enabled || this.isProcessing) return;
 
     this.enabled = false;
@@ -122,7 +122,7 @@ export class MaskedEditor {
       this.editor.refresh();
 
       // Move cursor to end of content
-      this.moveCursorToEnd();
+      if (moveCursorToEnd) this.moveCursorToEnd();
     } finally {
       this.isProcessing = false;
     }
@@ -441,7 +441,7 @@ export class MaskedEditor {
    * 4. Nullifies all object references
    */
   destroy() {
-    this.disable();
+    this.disable({ moveCursorToEnd: false });
     this.marks.clear();
 
     if (this.maskTimeout) {
