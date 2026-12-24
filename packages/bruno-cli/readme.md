@@ -122,6 +122,7 @@ Import Options:
 | --reporter-skip-headers      | Skip specific headers in the report                                           |
 | --client-cert-config         | Client certificate configuration by passing a JSON file                       |
 | --delay [number]             | Add delay to each request                                                     |
+| --timeout [number]           | Request timeout in milliseconds, overriding each request's timeout. 0 disables it |
 
 `auto` uses HTTP/2 only over HTTPS, for an `http://` server that speaks HTTP/2 (h2c), use `2`. Requests with NTLM auth always use HTTP/1.1.
 
