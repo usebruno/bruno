@@ -87,7 +87,7 @@ export const workspacesSlice = createSlice({
     },
 
     setWorkspaceDotEnvVariables: (state, action) => {
-      const { workspaceUid, variables, exists, filename = '.env' } = action.payload;
+      const { workspaceUid, variables, content, exists, filename = '.env' } = action.payload;
       const workspace = state.workspaces.find((w) => w.uid === workspaceUid);
 
       if (workspace) {
@@ -98,12 +98,12 @@ export const workspacesSlice = createSlice({
         const existingIndex = workspace.dotEnvFiles.findIndex((f) => f.filename === filename);
         if (existingIndex >= 0) {
           if (exists) {
-            workspace.dotEnvFiles[existingIndex] = { filename, variables, exists };
+            workspace.dotEnvFiles[existingIndex] = { filename, variables, content, exists };
           } else {
             workspace.dotEnvFiles.splice(existingIndex, 1);
           }
         } else if (exists) {
-          workspace.dotEnvFiles.push({ filename, variables, exists });
+          workspace.dotEnvFiles.push({ filename, variables, content, exists });
         }
 
         workspace.dotEnvFiles.sort((a, b) => {

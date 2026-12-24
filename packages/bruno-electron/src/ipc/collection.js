@@ -905,7 +905,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       validatePathIsInsideCollection(collectionPathname);
 
       const dotEnvPath = path.join(collectionPathname, filename);
-      const content = utils.jsonToDotenv(variables);
+      const content = fs.existsSync(dotEnvPath)
+        ? utils.patchDotenv(fs.readFileSync(dotEnvPath, 'utf8'), variables)
+        : utils.jsonToDotenv(variables);
       await writeFile(dotEnvPath, content);
 
       return { success: true };
