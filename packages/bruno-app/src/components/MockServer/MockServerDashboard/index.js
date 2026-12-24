@@ -1,8 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { startMockServer, stopMockServer, refreshMockRoutes, loadMockResponses, syncMockServerState } from 'providers/ReduxStore/slices/mock-server/index';
 import { IconRefresh, IconCopy, IconCheck, IconPlayerPlay, IconPlayerStop, IconSettings } from '@tabler/icons';
 import toast from 'react-hot-toast';
+import { MOCK_SERVER_DELAY_MAX_MS } from '@usebruno/common';
 import RouteTable from './RouteTable';
 import RequestLog from './RequestLog';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
@@ -20,8 +21,9 @@ import {
   resolveMockServerStartPayload,
   resolveMockServerWorkspacePath,
   updateMockServerTabName,
-  toMockServerDelayInputValue,
-  blockMockServerDelayKeys
+  blockMockServerDelayKeys,
+  getMockServerDelayError,
+  MOCK_SERVER_DELAY_HINT
 } from 'utils/mock-server/mock-server-instances';
 import MockResponsesList from 'components/MockServer/MockResponse/MockResponsesList';
 import Tab from 'components/Tab';
@@ -49,7 +51,9 @@ const MockServerDashboard = ({ instance, collection }) => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(null);
   const [delayDraft, setDelayDraft] = useState(null);
+  const [isDelayFocused, setIsDelayFocused] = useState(false);
   const [portError, setPortError] = useState(null);
+  const pendingDelaySaveRef = useRef(null);
   const apiSpecs = useSelector((state) => state.apiSpec.apiSpecs);
   const workspaces = useSelector((state) => state.workspaces.workspaces);
   const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
@@ -82,8 +86,15 @@ const MockServerDashboard = ({ instance, collection }) => {
   const baseUrl = isRunning ? serverState.baseUrl : null;
   const activePort = isRunning ? serverState.port : storedInstance.port;
   const activeDelay = isRunning ? (serverState.globalDelay || 0) : (storedInstance.globalDelay || 0);
+  const delaySource = `${serverState.status}:${storedInstance.globalDelay || 0}`;
+  const [delayDraftSource, setDelayDraftSource] = useState(delaySource);
+  if (delayDraftSource !== delaySource) {
+    setDelayDraftSource(delaySource);
+    setDelayDraft(null);
+  }
   const nameValue = nameDraft ?? storedInstance.name;
   const delayValue = delayDraft ?? activeDelay;
+  const delayError = getMockServerDelayError(delayValue);
 
   const resolvePortError = async (value) => {
     const rangeError = getMockServerPortRangeError(value);
@@ -122,13 +133,14 @@ const MockServerDashboard = ({ instance, collection }) => {
     dispatch(syncMockServerState(location));
   }, [dispatch, location.mockServerUid, location.workspacePath]);
 
-  const resolveStartPayload = () => resolveMockServerStartPayload(storedInstance, {
+  const resolveStartPayload = (startInstance) => resolveMockServerStartPayload(startInstance, {
     collection,
     apiSpecs,
-    workspacePath: resolveMockServerWorkspacePath(storedInstance, workspaces, activeWorkspace)
+    workspacePath: resolveMockServerWorkspacePath(startInstance, workspaces, activeWorkspace)
   });
 
   const handleStart = async () => {
+    const savedInstance = await pendingDelaySaveRef.current;
     const validationError = await resolvePortError(activePort);
     setPortError(validationError);
     if (validationError) {
@@ -137,7 +149,7 @@ const MockServerDashboard = ({ instance, collection }) => {
     }
 
     try {
-      const payload = resolveStartPayload();
+      const payload = resolveStartPayload(savedInstance || storedInstance);
       const result = await dispatch(startMockServer(payload)).unwrap();
       await dispatch(syncMockServerState(location));
 
@@ -173,11 +185,13 @@ const MockServerDashboard = ({ instance, collection }) => {
       ...updates
     };
 
-    await dispatch(saveMockServerInstance(nextInstance));
+    const savedInstance = await dispatch(saveMockServerInstance(nextInstance));
 
     if (updates.name !== undefined) {
       dispatch(updateMockServerTabName(nextInstance));
     }
+
+    return savedInstance;
   };
 
   const handleNameBlur = async () => {
@@ -211,10 +225,27 @@ const MockServerDashboard = ({ instance, collection }) => {
   };
 
   const handleDelayChange = (event) => {
-    setDelayDraft(toMockServerDelayInputValue(event.target.value));
+    setDelayDraft(event.target.value);
+  };
+
+  const saveDelay = async (newDelay) => {
+    try {
+      return await persistInstance({ globalDelay: newDelay });
+    } catch (err) {
+      toast.error(err.message || 'Failed to update delay');
+      return null;
+    } finally {
+      setDelayDraft(null);
+    }
   };
 
   const handleDelayBlur = async () => {
+    setIsDelayFocused(false);
+
+    if (delayError) {
+      return;
+    }
+
     const newDelay = Number(delayValue) || 0;
 
     if (newDelay === activeDelay) {
@@ -222,13 +253,18 @@ const MockServerDashboard = ({ instance, collection }) => {
       return;
     }
 
-    try {
-      await persistInstance({ globalDelay: newDelay });
-    } catch (err) {
-      toast.error(err.message || 'Failed to update delay');
-    } finally {
-      setDelayDraft(null);
+    const pendingSave = saveDelay(newDelay);
+    pendingDelaySaveRef.current = pendingSave;
+    await pendingSave;
+    if (pendingDelaySaveRef.current === pendingSave) {
+      pendingDelaySaveRef.current = null;
     }
+  };
+
+  const handleOpenSettings = async () => {
+    await pendingDelaySaveRef.current;
+    setDelayDraft(null);
+    setSettingsOpen(true);
   };
 
   const handleCopyUrl = async () => {
@@ -335,7 +371,7 @@ const MockServerDashboard = ({ instance, collection }) => {
         </div>
         <ActionIcon
           label="Mock server settings"
-          onClick={() => setSettingsOpen(true)}
+          onClick={handleOpenSettings}
           data-testid="mock-server-settings-btn"
         >
           <IconSettings size={16} stroke={1.5} aria-hidden="true" />
@@ -372,10 +408,14 @@ const MockServerDashboard = ({ instance, collection }) => {
                 value={delayValue}
                 onChange={handleDelayChange}
                 onKeyDown={blockMockServerDelayKeys}
+                onFocus={() => setIsDelayFocused(true)}
                 onBlur={handleDelayBlur}
                 disabled={isRunning || isStarting || isStopping}
                 min={0}
+                max={MOCK_SERVER_DELAY_MAX_MS}
                 step={100}
+                aria-invalid={Boolean(delayError)}
+                aria-describedby={delayError || isDelayFocused ? 'mock-server-delay-message' : undefined}
                 data-testid="mock-server-delay-input"
               />
             </div>
@@ -385,7 +425,7 @@ const MockServerDashboard = ({ instance, collection }) => {
                 size="sm"
                 icon={<IconPlayerPlay size={14} stroke={1.5} />}
                 onClick={handleStart}
-                disabled={isStarting || Boolean(portError)}
+                disabled={isStarting || Boolean(portError) || Boolean(delayError)}
                 data-testid="mock-server-start-btn"
               >
                 {isStarting ? 'Starting...' : 'Start Server'}
@@ -412,6 +452,12 @@ const MockServerDashboard = ({ instance, collection }) => {
             )}
           </div>
         </div>
+
+        {delayError ? (
+          <div id="mock-server-delay-message" className="server-error" data-testid="mock-server-delay-error">{delayError}</div>
+        ) : isDelayFocused && (
+          <div id="mock-server-delay-message" className="server-hint" data-testid="mock-server-delay-hint">{MOCK_SERVER_DELAY_HINT}</div>
+        )}
 
         {isRunning && storedInstance.port && serverState.port && Number(storedInstance.port) !== Number(serverState.port) && (
           <div className="server-notice" data-testid="mock-server-port-mismatch">
