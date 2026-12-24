@@ -25,6 +25,7 @@ import useEnvironmentShortcuts from 'components/Environments/Common/EnvironmentS
 import { isEqual } from 'lodash';
 import { useDispatch, useSelector } from 'react-redux';
 import { usePersistedState } from 'hooks/usePersistedState';
+import { useResizablePanel } from 'hooks/useResizablePanel';
 import { useTrackScroll } from 'hooks/useTrackScroll';
 import { addGlobalEnvironment, renameGlobalEnvironment, selectGlobalEnvironment, setGlobalEnvironmentDraft, clearGlobalEnvironmentDraft } from 'providers/ReduxStore/slices/global-environments';
 import {
@@ -73,6 +74,23 @@ const EnvironmentList = ({
     default: 0
   });
   useTrackScroll({ ref: envListRef, onChange: setEnvListScroll, initialValue: envListScroll });
+  const [savedSidebarWidth, setSavedSidebarWidth] = usePersistedState({
+    key: `persisted::${activeTabUid}::workspace-envs-sidebar-width-${workspace?.uid ?? 'global'}`,
+    default: 240
+  });
+
+  const {
+    width: sidebarWidth,
+    handleDragStart: handleSidebarDragStart,
+    handleKeyDown: handleSidebarKeyDown
+  } = useResizablePanel({
+    initialWidth: savedSidebarWidth,
+    minWidth: 180,
+    maxWidth: 480,
+    direction: 'left',
+    onResizeEnd: setSavedSidebarWidth,
+    syncInitialWidth: true
+  });
   const [isCreatingInline, setIsCreatingInline] = useState(false);
   const [renamingEnvUid, setRenamingEnvUid] = useState(null);
   const [newEnvName, setNewEnvName] = useState('');
@@ -700,7 +718,7 @@ const EnvironmentList = ({
           </div>
         )}
 
-        <div className="sidebar">
+        <div className="sidebar" style={{ width: sidebarWidth, minWidth: sidebarWidth, flexShrink: 0 }}>
 
           <div className="sections-container">
             <CollapsibleSection
@@ -1021,6 +1039,20 @@ const EnvironmentList = ({
             </CollapsibleSection>
           </div>
         </div>
+
+        <div
+          className="sidebar-resize-handle"
+          onMouseDown={handleSidebarDragStart}
+          onKeyDown={handleSidebarKeyDown}
+          tabIndex={0}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize environment list"
+          aria-valuenow={sidebarWidth}
+          aria-valuemin={180}
+          aria-valuemax={480}
+          data-testid="environment-sidebar-resize-handle"
+        />
 
         {renderContent()}
       </div>
