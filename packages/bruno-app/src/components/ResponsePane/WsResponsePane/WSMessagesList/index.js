@@ -13,7 +13,7 @@ import QueryResultPreview from 'components/ResponsePane/QueryResult/QueryResultP
 import QueryResultTypeSelector from 'components/ResponsePane/QueryResult/QueryResultTypeSelector';
 import ResponseCopy from 'components/ResponsePane/ResponseCopy';
 import StatusBadge from 'ui/StatusBadge';
-import { get } from 'lodash';
+import get from 'lodash/get';
 
 const MESSAGE_FORMAT_OPTIONS = PREVIEW_FORMAT_OPTIONS.filter((option) => option.id !== 'javascript');
 
