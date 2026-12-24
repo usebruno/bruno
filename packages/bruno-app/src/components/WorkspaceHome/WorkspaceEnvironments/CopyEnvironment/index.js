@@ -1,4 +1,4 @@
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import Portal from 'components/Portal/index';
 import { useFormik } from 'formik';
 import { copyGlobalEnvironment } from 'providers/ReduxStore/slices/global-environments';

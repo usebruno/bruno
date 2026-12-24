@@ -19,7 +19,7 @@ import { saveApiSpecToFile, clearApiSpecDraft } from 'providers/ReduxStore/slice
 import { API_SPEC_TAB_TYPE, findApiSpecByPathname, hasUnsavedApiSpecChanges } from 'utils/api-specs';
 import { IconAlertTriangle, IconSettings, IconFolder, IconDatabase, IconWorld, IconAppWindow, IconFileCode, IconExternalLink } from '@tabler/icons';
 import RequestMethod from 'components/Sidebar/Collections/Collection/CollectionItem/RequestMethod';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import StyledWrapper from './StyledWrapper';
 import Button from 'ui/Button';
 import toast from 'react-hot-toast';

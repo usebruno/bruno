@@ -5,7 +5,7 @@ import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 import { IconFileZip } from '@tabler/icons';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { browseDirectory } from 'providers/ReduxStore/slices/collections/actions';
 import { importWorkspaceAction } from 'providers/ReduxStore/slices/workspaces/actions';
 import { formatIpcError } from 'utils/common/error';

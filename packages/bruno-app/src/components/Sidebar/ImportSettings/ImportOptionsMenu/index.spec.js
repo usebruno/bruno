@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider } from 'providers/Theme';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import ImportOptionsMenu from './index';
 
 const renderInModal = ({ handleConfirm = jest.fn(), onToggleFileFormat = jest.fn() } = {}) => render(

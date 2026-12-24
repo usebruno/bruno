@@ -15,7 +15,7 @@ jest.mock('providers/ReduxStore/slices/apiSpec', () => ({
   renameApiSpec: jest.fn()
 }));
 
-jest.mock('components/Modal', () => ({ children, size, title, handleConfirm, confirmDisabled }) => (
+jest.mock('ui/Modal', () => ({ children, size, title, handleConfirm, confirmDisabled }) => (
   <div data-testid="modal" data-size={size}>
     <h1>{title}</h1>
     {children}

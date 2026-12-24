@@ -11,7 +11,7 @@ import { clearSidebarSelection, deleteRequestDraft } from 'providers/ReduxStore/
 import { findCollectionByUid, getCollectionDrafts } from 'utils/collections/index';
 import { pluralizeWord } from 'utils/common';
 import { IconAlertTriangle, IconDeviceFloppy } from '@tabler/icons';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import toast from 'react-hot-toast';
 import Button from 'ui/Button';
 import Portal from 'ui/Portal';

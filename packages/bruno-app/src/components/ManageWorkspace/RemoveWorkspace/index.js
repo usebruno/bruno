@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Portal from 'components/Portal/index';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import toast from 'react-hot-toast';
 import { useDispatch } from 'react-redux';
 import { IconFolder } from '@tabler/icons';

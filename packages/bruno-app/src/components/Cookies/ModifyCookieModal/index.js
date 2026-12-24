@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import { modifyCookie, addCookie, getParsedCookie, createCookieString } from 'providers/ReduxStore/slices/app';
 import { useDispatch } from 'react-redux';
 import toast from 'react-hot-toast';

@@ -5,7 +5,7 @@ import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import { IconCaretDown, IconTrash } from '@tabler/icons';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Button from 'ui/Button';
 import { areItemsLoading, getWorkspaceCollections } from 'utils/collections';
 import useWorkspaceApiSpecs from 'hooks/useWorkspaceApiSpecs';

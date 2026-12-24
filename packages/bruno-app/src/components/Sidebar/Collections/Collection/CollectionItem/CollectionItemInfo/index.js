@@ -1,5 +1,5 @@
 import React from 'react';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Help from 'components/Help';
 import { getItemTypeLabel } from 'utils/collections';
 
