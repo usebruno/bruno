@@ -51,6 +51,21 @@ const addCurlAuthFlags = (curlCommand, auth) => {
   return curlCommand;
 };
 
+// httpsnippet's PowerShell targets assign the result to $response but never
+// output it, so running the snippet prints nothing.
+const addPowerShellResponseOutput = (snippet, language) => {
+  if (language?.target !== 'powershell' || typeof snippet !== 'string' || !snippet.trim()) {
+    return snippet;
+  }
+
+  const trimmedSnippet = snippet.trimEnd();
+  if (/(^|\n)\$response\s*$/.test(trimmedSnippet)) {
+    return snippet;
+  }
+
+  return `${trimmedSnippet}\n\n$response`;
+};
+
 const generateSnippet = async ({ language, item, collection, shouldInterpolate = false }) => {
   try {
     // Get HTTPSnippet dynamically so mocks can be applied in tests
@@ -153,7 +168,7 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     }
 
     // Restore `{{var}}` placeholders that buildHar hashed during processing.
-    return unhash(result);
+    return unhash(addPowerShellResponseOutput(result, language));
   } catch (error) {
     console.error('Error generating code snippet:', error);
     return 'Error generating code snippet';
