@@ -1,7 +1,7 @@
 import cookie from 'cookie';
 import URL from 'url';
 import { parse } from 'shell-quote';
-import { isEmpty } from 'lodash';
+import { isEmpty, trimEnd } from 'lodash';
 import { parseQueryParams } from '@usebruno/common/utils';
 
 /**
@@ -319,22 +319,30 @@ const setFormData = (request, value) => {
 };
 
 /**
- * Parse a single form field
- * Handles text fields, quoted values, and file uploads (@path)
+ * Parse a single form field the way curl reads -F: name=value[;type=...][;filename=...]
+ * Only a value starting with @ (upload) or < (contents as the value) is a file path. Bruno has
+ * no text entry read from a file, so both become file entries.
+ * The value ends at the first ; unless double-quoted (\" and \\ escape inside the quotes), and
+ * the content type runs from type= up to a filename=, headers= or encoder= parameter, after which
+ * a later type= replaces it. As in curl, only ASCII whitespace around the value is dropped
  */
 const parseFormField = (field) => {
-  const match = field.match(/^([^=]+)=(?:@?"([^"]*)"|@([^@]*)|([^@]*))?$/);
+  const match = field.match(/^([^=]+)=([@<]?)[ \t\n\v\f\r]*(?:"((?:[^"\\]|\\[\s\S])*)"[^;]*|([^;]*))([\s\S]*)$/);
 
   if (!match) return null;
 
-  const fieldName = match[1];
-  const fieldValue = match[2] || match[3] || match[4] || '';
-  const isFile = field.includes('@');
+  const [, fieldName, filePrefix, quotedValue, unquotedValue, parameters] = match;
+  // curl reads a quoted filename=, headers= or encoder= value as one word, so a ;type= inside it is not a parameter
+  const typeMatches = parameters
+    .replace(/(;\s*(?:filename=|encoder=|headers=[@<]?)\s*)"(?:[^"\\]|\\[\s\S])*"/gi, '$1')
+    .matchAll(/;\s*type=(.*?)(?=;\s*(?:filename|headers|encoder)=|$)/gim);
+  const contentType = [...typeMatches].pop()?.[1].trim();
 
   return {
     name: fieldName,
-    value: fieldValue,
-    type: isFile ? 'file' : 'text',
+    value: quotedValue === undefined ? trimEnd(unquotedValue, ' \t\n\v\f\r') : quotedValue.replace(/\\(["\\])/g, '$1'),
+    type: filePrefix ? 'file' : 'text',
+    ...(contentType && { contentType }),
     enabled: true
   };
 };

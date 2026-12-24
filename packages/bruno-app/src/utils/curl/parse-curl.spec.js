@@ -416,6 +416,149 @@ describe('parseCurlCommand', () => {
         urlWithoutQuery: 'https://api.example.com/upload'
       });
     });
+
+    it('should keep a text field whose value contains @', () => {
+      const result = parseCurlCommand(`
+        curl -F 'email=alice@example.com' -F 'name=Alice' https://api.example.com/signup
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'email', value: 'alice@example.com', type: 'text', enabled: true },
+        { name: 'name', value: 'Alice', type: 'text', enabled: true }
+      ]);
+    });
+
+    it('should parse double-quoted text and file values', () => {
+      const result = parseCurlCommand(`
+        curl --form 'email="alice@example.com"' --form 'file=@"/path/to/my file.txt"' https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'email', value: 'alice@example.com', type: 'text', enabled: true },
+        { name: 'file', value: '/path/to/my file.txt', type: 'file', enabled: true }
+      ]);
+    });
+
+    it('should read the type parameter and leave other parameters out of the value', () => {
+      const result = parseCurlCommand(`
+        curl -F 'avatar=@avatar.png;type=image/png' \
+             -F 'report=@/tmp/report.pdf;filename=summary.pdf; type=application/pdf' \
+             -F 'sheet=@data.csv;type=text/csv;charset=utf-8;headers="X-Source: export"' \
+             -F 'meta={"public":true};type=application/json; charset=utf-8' \
+             -F 'note=hello;filename=note.txt' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'avatar', value: 'avatar.png', type: 'file', contentType: 'image/png', enabled: true },
+        { name: 'report', value: '/tmp/report.pdf', type: 'file', contentType: 'application/pdf', enabled: true },
+        { name: 'sheet', value: 'data.csv', type: 'file', contentType: 'text/csv;charset=utf-8', enabled: true },
+        { name: 'meta', value: '{"public":true}', type: 'text', contentType: 'application/json; charset=utf-8', enabled: true },
+        { name: 'note', value: 'hello', type: 'text', enabled: true }
+      ]);
+    });
+
+    it('should keep semicolons and escaped quotes inside a double-quoted value', () => {
+      const result = parseCurlCommand(`
+        curl -F 'note="a;b"' \
+             -F 'quote="say \\"hi\\""' \
+             -F 'file=@"/tmp/a;b.txt";type=text/plain' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: 'a;b', type: 'text', enabled: true },
+        { name: 'quote', value: 'say "hi"', type: 'text', enabled: true },
+        { name: 'file', value: '/tmp/a;b.txt', type: 'file', contentType: 'text/plain', enabled: true }
+      ]);
+    });
+
+    it('should not read type= inside a quoted filename= or headers= value', () => {
+      const result = parseCurlCommand(`
+        curl -F 'note=hi;filename="x;type=text/html";type=text/plain' \
+             -F 'memo=hello;headers="X-Info: z;type=application/json"' \
+             -F 'doc=@report.txt; FileName="q\\";type=text/html";type=text/csv' \
+             -F 'sheet=@data.csv;headers=@"hdr;type=a.txt";type=text/plain' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: 'hi', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'memo', value: 'hello', type: 'text', enabled: true },
+        { name: 'doc', value: 'report.txt', type: 'file', contentType: 'text/csv', enabled: true },
+        { name: 'sheet', value: 'data.csv', type: 'file', contentType: 'text/plain', enabled: true }
+      ]);
+    });
+
+    it('should keep a backslash before a newline inside double-quoted values', () => {
+      const result = parseCurlCommand(`
+        curl -F 'note="abc\\\n;def"' \
+             -F 'memo=hi;filename="a\\\n;type=text/html";type=text/plain' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: 'abc\\\n;def', type: 'text', enabled: true },
+        { name: 'memo', value: 'hi', type: 'text', contentType: 'text/plain', enabled: true }
+      ]);
+    });
+
+    it('should let a later type= replace the earlier one after a filename=, headers= or encoder= parameter', () => {
+      const result = parseCurlCommand(`
+        curl -F 'note=hi;type=text/html;filename=note.txt;type=text/plain' \
+             -F 'memo=hello;type=text/html;headers="X-A: 1";type=text/plain' \
+             -F 'doc=@report.txt;type=text/html;encoder=binary;type=text/csv' \
+             -F 'meta=x;type=text/html;type=text/plain' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: 'hi', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'memo', value: 'hello', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'doc', value: 'report.txt', type: 'file', contentType: 'text/csv', enabled: true },
+        { name: 'meta', value: 'x', type: 'text', contentType: 'text/html;type=text/plain', enabled: true }
+      ]);
+    });
+
+    it('should drop whitespace around a value and match parameter names in any case', () => {
+      const result = parseCurlCommand(`
+        curl -F 'note=hello ;TYPE=text/plain' \
+             -F 'email= "alice@example.com"' \
+             -F 'avatar=@ avatar.png;Type=image/png;FileName=x.png' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: 'hello', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'email', value: 'alice@example.com', type: 'text', enabled: true },
+        { name: 'avatar', value: 'avatar.png', type: 'file', contentType: 'image/png', enabled: true }
+      ]);
+    });
+
+    it('should keep non-ASCII whitespace around a value', () => {
+      const result = parseCurlCommand(`
+        curl -F $'note=\\u00a0hello\\u00a0' \
+             -F $'memo=\\t\\u3000hi\\u2003 ;type=text/plain' \
+             -F 'doc=@\u00a0nb.txt' \
+             https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'note', value: '\u00a0hello\u00a0', type: 'text', enabled: true },
+        { name: 'memo', value: '\u3000hi\u2003', type: 'text', contentType: 'text/plain', enabled: true },
+        { name: 'doc', value: '\u00a0nb.txt', type: 'file', enabled: true }
+      ]);
+    });
+
+    it('should treat a value starting with < as a file', () => {
+      const result = parseCurlCommand(`
+        curl -F 'payload=<body.json;type=application/json' https://api.example.com/upload
+      `);
+
+      expect(result.multipartUploads).toEqual([
+        { name: 'payload', value: 'body.json', type: 'file', contentType: 'application/json', enabled: true }
+      ]);
+    });
   });
 
   describe('Cookie', () => {
