@@ -47,7 +47,7 @@ const handler = (argv) => {
     if (argv.json) {
       console.log(JSON.stringify(readableMocks.map((mock) => ({
         name: mock.instance.name,
-        file: mock.pathname,
+        filePath: mock.pathname,
         port: mock.configuredPort,
         delay: mock.instance.globalDelay,
         source: getMockSource(mock.instance),

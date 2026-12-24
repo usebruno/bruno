@@ -43,7 +43,7 @@ const handler = (argv) => {
     if (argv.json) {
       console.log(JSON.stringify({
         name: instance.name,
-        file: mock.pathname,
+        filePath: mock.pathname,
         port: mock.configuredPort,
         delay: instance.globalDelay,
         source: getMockSource(instance),

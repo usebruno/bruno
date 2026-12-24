@@ -248,6 +248,9 @@ describe('bru mock', () => {
 
       const mock = JSON.parse(result.stdout);
       expect(mock).toMatchObject({ name: 'orders-api', port: 4321, delay: 0 });
+      expect(mock).not.toHaveProperty('file');
+      expect(path.isAbsolute(mock.filePath)).toBe(true);
+      expect(fs.realpathSync(mock.filePath)).toBe(fs.realpathSync(path.join(workspaceDir, 'mocks', 'orders-api.yml')));
       expect(mock.routes.map(({ method, path: routePath }) => `${method} ${routePath}`)).toEqual(['GET /orders', 'GET /orders/:id']);
     }, TEST_TIMEOUT);
 
@@ -264,7 +267,7 @@ describe('bru mock', () => {
 
       const byPath = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api-copy.yml'), '--json'], workspaceDir);
       expect(byPath.code).toBe(0);
-      expect(JSON.parse(byPath.stdout)).toMatchObject({ name: 'orders-api', file: expect.stringContaining('orders-api-copy.yml') });
+      expect(JSON.parse(byPath.stdout)).toMatchObject({ name: 'orders-api', filePath: expect.stringContaining('orders-api-copy.yml') });
     }, TEST_TIMEOUT);
 
     it('finds a mock whose name contains a slash by its name, and still reports a missing file path', async () => {
@@ -274,7 +277,7 @@ describe('bru mock', () => {
 
       const byName = await runMockCli(['mock', 'get', 'v1/orders', '--json'], workspaceDir);
       expect(byName.code).toBe(0);
-      expect(JSON.parse(byName.stdout)).toMatchObject({ name: 'v1/orders', file: expect.stringContaining('v1-orders.yml') });
+      expect(JSON.parse(byName.stdout)).toMatchObject({ name: 'v1/orders', filePath: expect.stringContaining('v1-orders.yml') });
 
       const missingFile = await runMockCli(['mock', 'get', path.join('mocks', 'missing.yml')], workspaceDir);
       expect(missingFile.code).toBe(5);
