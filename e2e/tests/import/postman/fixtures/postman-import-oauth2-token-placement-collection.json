@@ -56,6 +56,56 @@
         }
       },
       "response": []
+    },
+    {
+      "name": "Custom Header Prefix",
+      "request": {
+        "auth": {
+          "type": "oauth2",
+          "oauth2": [
+            { "key": "grant_type", "value": "authorization_code", "type": "string" },
+            { "key": "addTokenTo", "value": "header", "type": "string" },
+            { "key": "headerPrefix", "value": "Token", "type": "string" },
+            { "key": "authUrl", "value": "https://example.com/auth", "type": "string" },
+            { "key": "accessTokenUrl", "value": "https://example.com/token", "type": "string" },
+            { "key": "clientId", "value": "client-id", "type": "string" },
+            { "key": "clientSecret", "value": "client-secret", "type": "string" }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://example.com/api",
+          "protocol": "https",
+          "host": ["example", "com"],
+          "path": ["api"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Default Token Placement",
+      "request": {
+        "auth": {
+          "type": "oauth2",
+          "oauth2": [
+            { "key": "grant_type", "value": "authorization_code", "type": "string" },
+            { "key": "authUrl", "value": "https://example.com/auth", "type": "string" },
+            { "key": "accessTokenUrl", "value": "https://example.com/token", "type": "string" },
+            { "key": "clientId", "value": "client-id", "type": "string" },
+            { "key": "clientSecret", "value": "client-secret", "type": "string" }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://example.com/api",
+          "protocol": "https",
+          "host": ["example", "com"],
+          "path": ["api"]
+        }
+      },
+      "response": []
     }
   ]
 }

@@ -40,6 +40,7 @@ export const buildAuthLocators = (page: Page) => ({
   oauth2: {
     grantTypeDropdown: () => page.getByTestId('grant-type-dropdown'),
     tokenHeaderPrefixField: () => page.getByTestId('token-header-prefix'),
+    tokenPlacementLabel: () => page.getByTestId('oauth2-token-placement-label'),
     tokenQueryParamKeyField: () => page.getByTestId('token-query-param-key'),
     grantTypeMenu: () => page.getByTestId('grant-type-dropdown-dropdown'),
     grantTypeOption: (grantType: string) => page.getByTestId(`grant-type-dropdown-${grantType}`),
