@@ -642,45 +642,7 @@ const registerNetworkIpc = (mainWindow) => {
     }
   };
 
-  const runPreRequest = async (
-    request,
-    requestUid,
-    envVars,
-    collectionPath,
-    collection,
-    collectionUid,
-    runtimeVariables,
-    processEnvVars,
-    scriptingConfig,
-    runRequestByItemPathname
-  ) => {
-    // run pre-request script
-    let scriptResult;
-    const { promptVariables = {}, name: collectionName } = collection;
-
-    const requestScript = get(request, 'script.req');
-    if (requestScript?.length) {
-      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime });
-      scriptResult = await scriptRuntime.runRequestScript(
-        requestScript,
-        request,
-        envVars,
-        runtimeVariables,
-        collectionPath,
-        onConsoleLog,
-        processEnvVars,
-        scriptingConfig,
-        runRequestByItemPathname,
-        collectionName
-      );
-
-      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection });
-      resetOauth2Credentials({ oauth2CredentialsToReset: scriptResult.oauth2CredentialsToReset, request, collectionUid });
-
-      const domainsWithCookies = await getDomainsWithCookies();
-      mainWindow.webContents.send('main:cookies-update', safeParseJSON(safeStringifyJSON(domainsWithCookies)));
-    }
-
+  const prepareRequestAfterScript = (request, envVars, runtimeVariables, processEnvVars, promptVariables, collectionPath) => {
     // interpolate variables inside request
     interpolateVars(request, envVars, runtimeVariables, processEnvVars, promptVariables);
 
@@ -744,6 +706,57 @@ const registerNetworkIpc = (mainWindow) => {
         extend(request.headers, form.getHeaders());
       }
     }
+  };
+
+  const runPreRequest = async (
+    request,
+    requestUid,
+    envVars,
+    collectionPath,
+    collection,
+    collectionUid,
+    runtimeVariables,
+    processEnvVars,
+    scriptingConfig,
+    runRequestByItemPathname
+  ) => {
+    // run pre-request script
+    let scriptResult;
+    const { promptVariables = {}, name: collectionName } = collection;
+
+    const requestScript = get(request, 'script.req');
+    if (requestScript?.length) {
+      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime });
+      scriptResult = await scriptRuntime.runRequestScript(
+        requestScript,
+        request,
+        envVars,
+        runtimeVariables,
+        collectionPath,
+        onConsoleLog,
+        processEnvVars,
+        scriptingConfig,
+        runRequestByItemPathname,
+        collectionName
+      );
+
+      sendVariableUpdates(scriptResult, { collectionUid, requestUid, collection });
+      resetOauth2Credentials({ oauth2CredentialsToReset: scriptResult.oauth2CredentialsToReset, request, collectionUid });
+
+      const domainsWithCookies = await getDomainsWithCookies();
+      mainWindow.webContents.send('main:cookies-update', safeParseJSON(safeStringifyJSON(domainsWithCookies)));
+    }
+
+    try {
+      prepareRequestAfterScript(request, envVars, runtimeVariables, processEnvVars, promptVariables, collectionPath);
+    } catch (err) {
+      // Keep the script result so callers can still honor runner signals such as stopExecution()
+      if (scriptResult && !err.partialResults) {
+        err.scriptResult = scriptResult;
+      }
+      throw err;
+    }
+
     return scriptResult;
   };
 
@@ -1958,16 +1971,17 @@ const registerNetworkIpc = (mainWindow) => {
             const domainsWithCookiesPreRequest = await getDomainsWithCookies();
             mainWindow.webContents.send('main:cookies-update', safeParseJSON(safeStringifyJSON(domainsWithCookiesPreRequest)));
 
+            // Honor bru.runner.stopExecution() even if the script or request preparation threw afterwards
+            if (preRequestScriptResult?.stopExecution || preRequestError?.scriptResult?.stopExecution) {
+              stopRunnerExecution = true;
+            }
+
             if (preRequestError) {
               throw preRequestError;
             }
 
             if (preRequestScriptResult?.nextRequestName !== undefined) {
               nextRequestName = preRequestScriptResult.nextRequestName;
-            }
-
-            if (preRequestScriptResult?.stopExecution) {
-              stopRunnerExecution = true;
             }
 
             if (preRequestScriptResult?.skipRequest) {
@@ -1983,6 +1997,17 @@ const registerNetworkIpc = (mainWindow) => {
                 },
                 ...eventData
               });
+              if (stopRunnerExecution) {
+                deleteCancelToken(cancelTokenUid);
+                mainWindow.webContents.send('main:run-folder-event', {
+                  type: 'testrun-ended',
+                  collectionUid,
+                  folderUid,
+                  statusText: 'collection run was terminated!',
+                  runCompletionTime: new Date().toISOString()
+                });
+                break;
+              }
               currentRequestIndex++;
               continue;
             }
