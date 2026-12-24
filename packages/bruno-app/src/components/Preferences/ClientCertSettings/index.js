@@ -4,7 +4,7 @@ import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import StyledWrapper from './StyledWrapper';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import path from 'utils/common/path';
 import { useDispatch, useSelector } from 'react-redux';
 import { savePreferences } from 'providers/ReduxStore/slices/app';

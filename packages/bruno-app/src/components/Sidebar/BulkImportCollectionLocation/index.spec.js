@@ -9,7 +9,7 @@ import { convertOpenapiToBruno } from 'utils/importers/openapi-collection';
 import { DEFAULT_COLLECTION_FORMAT } from 'utils/common/constants';
 import BulkImportCollectionLocation, { normalizeName, generateUniqueName } from './index';
 
-jest.mock('components/Modal', () => ({
+jest.mock('ui/Modal', () => ({
   __esModule: true,
   default: ({ children, confirmText, handleConfirm, footerLeft }) => (
     <div>

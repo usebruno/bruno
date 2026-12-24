@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { IconLoader2, IconChevronUp, IconChevronDown } from '@tabler/icons';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import StatusBadge from 'ui/StatusBadge';
 import { buildRows, wrapIndex } from './buildRows';
 import { createHighlightCache } from './highlightCache';

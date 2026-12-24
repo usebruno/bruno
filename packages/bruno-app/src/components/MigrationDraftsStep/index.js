@@ -29,7 +29,7 @@ import { isItemARequest } from 'utils/collections';
 import { pluralizeWord } from 'utils/common';
 import { getInvalidVariableNames } from 'utils/common/variables';
 import { isEnvironmentValidationError } from 'utils/environments';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import RequestMethod from 'components/Sidebar/Collections/Collection/CollectionItem/RequestMethod';
 import Button from 'ui/Button';
 import StyledWrapper from './StyledWrapper';

@@ -1,6 +1,6 @@
 import styled from 'styled-components';
 import { rgba } from 'polished';
-import { textboxStyles, choiceInputStyles } from 'components/FormControlStyles';
+import { textboxStyles, choiceInputStyles } from 'ui/FormControlStyles';
 
 const Wrapper = styled.div`
   color: ${(props) => props.theme.text};

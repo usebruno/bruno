@@ -7,7 +7,7 @@ import { convertOpenapiToBruno } from 'utils/importers/openapi-collection';
 import { postmanToBruno } from 'utils/importers/postman-collection';
 import ImportCollectionLocation from './index';
 
-jest.mock('components/Modal', () => ({
+jest.mock('ui/Modal', () => ({
   __esModule: true,
   default: ({ children, confirmText, handleConfirm, footerLeft }) => (
     <div>

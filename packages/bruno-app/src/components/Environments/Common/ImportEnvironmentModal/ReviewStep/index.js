@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import SearchInput from 'components/SearchInput';
 import { IconAlertTriangle, IconFileAlert } from '@tabler/icons';
 import { StyledWrapper, ImportModalHeader, ImportFooterSummary } from './StyledWrapper';
