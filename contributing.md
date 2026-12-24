@@ -226,6 +226,14 @@ npm run lint:fix
 
 Please also follow our [coding standards](CODING_STANDARDS.md).
 
+### AI Policy for Contribution
+
+We have **no problem with contributors using AI to write code**, but please work on problems you **genuinely care about** and take the time to **understand, evaluate, and validate your changes**.
+
+Submitting many **hastily generated pull requests** and leaving the work of understanding and validating them to the maintainers **is not acceptable**.
+
+Read more from [here](https://github.com/usebruno/bruno/discussions/10369).
+
 ### Raising Pull Requests
 
 - Please keep PRs small and focused on one thing
