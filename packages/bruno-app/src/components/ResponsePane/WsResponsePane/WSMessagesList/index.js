@@ -13,6 +13,7 @@ import QueryResultPreview from 'components/ResponsePane/QueryResult/QueryResultP
 import QueryResultTypeSelector from 'components/ResponsePane/QueryResult/QueryResultTypeSelector';
 import ResponseCopy from 'components/ResponsePane/ResponseCopy';
 import StatusBadge from 'ui/StatusBadge';
+import { get } from 'lodash';
 
 const MESSAGE_FORMAT_OPTIONS = PREVIEW_FORMAT_OPTIONS.filter((option) => option.id !== 'javascript');
 
@@ -92,7 +93,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
   return (
     <div
       data-testid={isError ? 'ws-message-error' : 'ws-message'}
-      className={classnames('ws-message flex flex-col p-2', {
+      className={classnames('ws-message flex flex-col', {
         'ws-incoming': isIncoming,
         'ws-outgoing': isOutgoing,
         'ws-info': isInfo,
@@ -102,7 +103,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
       })}
     >
       <div
-        className={classnames('flex items-center justify-between', {
+        className={classnames('ws-message-header flex items-center justify-between p-2', {
           'cursor-pointer': canOpenMessage,
           'cursor-not-allowed': !canOpenMessage
         })}
@@ -116,7 +117,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
             <StatusBadge
               status={getEventBadgeStatus(message.event)}
               size="md"
-              className="ml-3 shrink-0 max-w-48"
+              className="event-badge ml-3 shrink-0 max-w-48"
               data-testid="sse-event-badge"
             >
               <span className="truncate" title={message.event}>{message.event}</span>
@@ -155,7 +156,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
         </div>
       </div>
       {isOpen && (
-        <div className="mt-2 h-[300px] w-full">
+        <div className="ws-message-body px-2 h-[300px] w-full">
           {isPreview ? (
             <QueryResultPreview
               selectedTab="preview"
@@ -173,6 +174,7 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onForma
               theme={displayedTheme}
               enableLineWrapping={format !== 'hex'}
               font={preferences.codeFont || 'default'}
+              fontSize={get(preferences, 'font.codeFontSize')}
               value={editorText}
               item={item}
               collection={collection}

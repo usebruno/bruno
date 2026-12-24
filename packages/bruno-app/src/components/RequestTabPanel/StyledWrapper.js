@@ -39,7 +39,7 @@ const StyledWrapper = styled.div`
   div.dragbar-wrapper {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
     width: 12px;
     min-width: 12px;
     padding: 0;

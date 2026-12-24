@@ -17,7 +17,11 @@ import WSMessagesList from './WSMessagesList';
 import WSResponseHeaders from './WSResponseHeaders';
 
 const WSResult = ({ response, item, collection }) => {
-  return <WSMessagesList messages={response.responses || []} item={item} collection={collection} />;
+  return (
+    <div className="h-full -mx-4">
+      <WSMessagesList messages={response.responses || []} item={item} collection={collection} />
+    </div>
+  );
 };
 
 const WSResponsePane = ({ item, collection }) => {

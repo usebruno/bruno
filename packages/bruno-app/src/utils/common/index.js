@@ -487,7 +487,7 @@ export function prettifyJavaScriptString(jsString) {
 
 export function formatHexView(buffer) {
   const width = 16;
-  let output = '';
+  const rows = [];
 
   for (let i = 0; i < buffer.length; i += width) {
     const slice = buffer.slice(i, i + width);
@@ -498,10 +498,10 @@ export function formatHexView(buffer) {
       .map((b) => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.'))
       .join('');
 
-    output += `${i.toString(16).padStart(8, '0')}: ${hex.padEnd(48)} ${ascii}\n`;
+    rows.push(`${i.toString(16).padStart(8, '0')}: ${hex.padEnd(48)} ${ascii}`);
   }
 
-  return output;
+  return rows.join('\n');
 }
 
 // Function to detect if a string is already in hex format
