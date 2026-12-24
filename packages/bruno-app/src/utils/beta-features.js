@@ -10,7 +10,8 @@ export const BETA_FEATURES = Object.freeze({
   AI_ASSISTANT: 'ai-assistant',
   FILE_CACHE: 'file-cache',
   AKAMAI_EDGEGRID: 'akamai-edgegrid',
-  HTTP2: 'http2'
+  HTTP2: 'http2',
+  TAB_STATE_STORAGE: 'tab-state-storage'
 });
 
 /**

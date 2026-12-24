@@ -21,12 +21,13 @@ import { autosaveMiddleware } from './middlewares/autosave/middleware';
 import { snapshotMiddleware } from './middlewares/snapshot/middleware';
 import { benchmarkMiddleware } from './middlewares/benchmark/middleware';
 import { closedTabScopesMiddleware } from './middlewares/closedTabScopes/middleware';
+import { tabStateModeMiddleware } from './middlewares/tabStateMode/middleware';
 
 const isDevEnv = () => {
   return import.meta.env.MODE === 'development';
 };
 
-let middleware = [tasksMiddleware.middleware, draftDetectMiddleware, autosaveMiddleware, snapshotMiddleware, closedTabScopesMiddleware];
+let middleware = [tasksMiddleware.middleware, draftDetectMiddleware, autosaveMiddleware, snapshotMiddleware, closedTabScopesMiddleware, tabStateModeMiddleware];
 if (isDevEnv()) {
   middleware = [...middleware, debugMiddleware.middleware];
 }

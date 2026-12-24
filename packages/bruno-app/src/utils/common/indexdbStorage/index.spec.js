@@ -151,3 +151,93 @@ describe('indexdbStorage', () => {
     expect(store.getIndexdbValue(`${TAB_A}codeeditor::doc`)).toEqual(editorState);
   });
 });
+
+describe('indexdbStorage with VS Code-style tab state', () => {
+  const MB = 1024 * 1024;
+  const TAB_C = 'persisted::tab-c::';
+  const EDITOR_KEY = 'codeeditor::doc';
+
+  const makeEditorState = (undoBytes) => ({
+    cursor: { line: 3, ch: 2 },
+    scrollY: 900,
+    history: { done: [{ changes: [{ text: ['x'.repeat(undoBytes / 2)] }] }], undone: [] }
+  });
+
+  const hideTab = (prefix, undoBytes) => {
+    store.retainIndexdbScope(prefix);
+    store.setIndexdbValue(`${prefix}${EDITOR_KEY}`, makeEditorState(undoBytes));
+    store.releaseIndexdbScope(prefix);
+  };
+
+  it('clears memory and IndexedDB when the mode is switched', async () => {
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}scroll`, 120);
+    store.releaseIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_B}scroll`, 40);
+    await flushStore();
+    expect(await getStoredEntries()).toEqual({ [`${TAB_A}scroll`]: 120 });
+
+    store.setKeepInMemory(true);
+    await flushStore();
+
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(true);
+    expect(store.getIndexdbValue(`${TAB_A}scroll`)).toBeUndefined();
+    expect(store.getIndexdbValue(`${TAB_B}scroll`)).toBeUndefined();
+    expect(await getStoredEntries()).toEqual({});
+
+    store.setIndexdbValue(`${TAB_B}scroll`, 40);
+    store.setKeepInMemory(false);
+    await flushStore();
+
+    expect(store.getIndexdbValue(`${TAB_B}scroll`)).toBeUndefined();
+  });
+
+  it('keeps a released scope in memory', async () => {
+    store.setKeepInMemory(true);
+    store.retainIndexdbScope(TAB_A);
+    store.setIndexdbValue(`${TAB_A}scroll`, 120);
+    store.releaseIndexdbScope(TAB_A);
+    await flushStore();
+
+    expect(store.getIndexdbValue(`${TAB_A}scroll`)).toBe(120);
+    expect(store.isIndexdbScopeLoaded(TAB_A)).toBe(true);
+    expect(await getStoredEntries()).toEqual({});
+  });
+
+  it('drops the undo history of the tab shown longest ago once hidden tabs pass 20 MB', async () => {
+    store.setKeepInMemory(true);
+    hideTab(TAB_A, 8 * MB);
+    hideTab(TAB_B, 8 * MB);
+    await flushStore();
+    expect(store.getIndexdbValue(`${TAB_A}${EDITOR_KEY}`).history).not.toBeNull();
+
+    hideTab(TAB_C, 8 * MB);
+    await flushStore();
+
+    expect(store.getIndexdbValue(`${TAB_A}${EDITOR_KEY}`)).toEqual({ ...makeEditorState(8 * MB), history: null });
+    expect(store.getIndexdbValue(`${TAB_B}${EDITOR_KEY}`)).toEqual(makeEditorState(8 * MB));
+    expect(store.getIndexdbValue(`${TAB_C}${EDITOR_KEY}`)).toEqual(makeEditorState(8 * MB));
+  });
+
+  it('drops the undo history of a tab that alone passes 20 MB', async () => {
+    store.setKeepInMemory(true);
+    hideTab(TAB_A, 8 * MB);
+    hideTab(TAB_B, 21 * MB);
+    await flushStore();
+
+    expect(store.getIndexdbValue(`${TAB_A}${EDITOR_KEY}`)).toEqual(makeEditorState(8 * MB));
+    expect(store.getIndexdbValue(`${TAB_B}${EDITOR_KEY}`)).toEqual({ ...makeEditorState(21 * MB), history: null });
+  });
+
+  it('does not count the undo history of a tab that is on screen', async () => {
+    store.setKeepInMemory(true);
+    hideTab(TAB_A, 12 * MB);
+    await flushStore();
+    store.retainIndexdbScope(TAB_A);
+    hideTab(TAB_B, 12 * MB);
+    await flushStore();
+
+    expect(store.getIndexdbValue(`${TAB_A}${EDITOR_KEY}`)).toEqual(makeEditorState(12 * MB));
+    expect(store.getIndexdbValue(`${TAB_B}${EDITOR_KEY}`)).toEqual(makeEditorState(12 * MB));
+  });
+});

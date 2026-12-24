@@ -4,22 +4,34 @@
  * A tab's values stay in memory while its panel is on screen. When the panel unmounts
  * (e.g. switching to another tab), they move to IndexedDB. Showing the tab again moves them back.
  * If IndexedDB is not available, the values simply stay in memory.
+ *
+ * With "VS Code style" selected as the tab state storage, the values always stay in memory, like VS Code does.
+ * Only undo history is limited: once the hidden tabs' undo history passes 20 MB,
+ * it is dropped from the tabs shown longest ago.
  */
 import { openDB } from 'idb';
 
 const DB_NAME = 'bruno-indexdb-storage';
 const STORE = 'entries';
 const DB_VERSION = 1;
+const MAX_UNDO_HISTORY_BYTES = 20 * 1024 * 1024;
 
 // Keys with this prefix are stored here, every other key goes to localStorage.
 export const INDEXDB_KEY_PREFIX = 'persisted::';
 
+export const TAB_STATE_STORAGE = Object.freeze({
+  INDEXEDDB: 'indexeddb',
+  VSCODE: 'vscode'
+});
+
 const memory = new Map();
 const storedPrefixes = new Set();
 const retainCounts = new Map();
+const hiddenScopeUndoBytes = new Map();
 
 let dbPromise = null;
 let queue = Promise.resolve();
+let keepInMemory = false;
 
 const openDb = async () => {
   try {
@@ -123,6 +135,9 @@ export const removeIndexdbKeysByPrefix = (prefix) => {
   for (const storedPrefix of storedPrefixes) {
     if (storedPrefix.startsWith(prefix)) storedPrefixes.delete(storedPrefix);
   }
+  for (const hiddenPrefix of hiddenScopeUndoBytes.keys()) {
+    if (hiddenPrefix.startsWith(prefix)) hiddenScopeUndoBytes.delete(hiddenPrefix);
+  }
   enqueue(async () => {
     const db = await getDb();
     if (db) await deleteStoredEntries(db, prefix);
@@ -157,6 +172,7 @@ export const loadIndexdbScope = (prefix) =>
 
 const unloadIndexdbScope = (prefix) =>
   enqueue(async () => {
+    if (keepInMemory) return;
     const db = await getDb();
     if (!db || retainCounts.has(prefix)) return;
     const entries = [...memory].filter(([key]) => key.startsWith(prefix));
@@ -171,16 +187,68 @@ const unloadIndexdbScope = (prefix) =>
     await deleteStoredEntries(db, prefix);
   });
 
+const getScopeEntries = (prefix) => [...memory].filter(([key]) => key.startsWith(prefix));
+
+const getUndoHistoryBytes = (value) => {
+  if (!value || !value.history) return 0;
+  let bytes = 0;
+  [...value.history.done, ...value.history.undone].forEach((event) => {
+    (event.changes || []).forEach((change) => {
+      change.text.forEach((line) => {
+        bytes += 2 * line.length;
+      });
+    });
+  });
+  return bytes;
+};
+
+const dropUndoHistory = (prefix) => {
+  getScopeEntries(prefix).forEach(([key, value]) => {
+    if (value && value.history) memory.set(key, { ...value, history: null });
+  });
+  hiddenScopeUndoBytes.set(prefix, 0);
+};
+
+const limitUndoHistory = (prefix) => {
+  const bytes = getScopeEntries(prefix).reduce((total, [, value]) => total + getUndoHistoryBytes(value), 0);
+  hiddenScopeUndoBytes.delete(prefix);
+  hiddenScopeUndoBytes.set(prefix, bytes);
+  if (bytes > MAX_UNDO_HISTORY_BYTES) {
+    dropUndoHistory(prefix);
+    return;
+  }
+  let totalBytes = [...hiddenScopeUndoBytes.values()].reduce((total, value) => total + value, 0);
+  for (const [hiddenPrefix, hiddenBytes] of hiddenScopeUndoBytes) {
+    if (totalBytes <= MAX_UNDO_HISTORY_BYTES) break;
+    if (!hiddenBytes) continue;
+    dropUndoHistory(hiddenPrefix);
+    totalBytes -= hiddenBytes;
+  }
+};
+
+/**
+ * Switch between keeping every tab's values in memory (VS Code style) and moving hidden tabs' values to IndexedDB.
+ * Switching clears all values from memory and IndexedDB, so the new mode starts fresh.
+ * @param {boolean} enabled - True to keep the values in memory.
+ */
+export const setKeepInMemory = (enabled) => {
+  if (enabled === keepInMemory) return;
+  keepInMemory = enabled;
+  removeIndexdbKeysByPrefix(INDEXDB_KEY_PREFIX);
+};
+
 /**
  * Mark a tab's panel as on screen, so its values stay in memory.
  * @param {string} prefix - The tab's prefix, `persisted::<tabUid>::`.
  */
 export const retainIndexdbScope = (prefix) => {
   retainCounts.set(prefix, (retainCounts.get(prefix) || 0) + 1);
+  hiddenScopeUndoBytes.delete(prefix);
 };
 
 /**
- * Mark a tab's panel as unmounted. Once no panel holds it, its values move to IndexedDB.
+ * Mark a tab's panel as unmounted. Once no panel holds it, its values move to IndexedDB,
+ * or with "VS Code style" selected, its undo history counts toward the 20 MB limit.
  * @param {string} prefix - The tab's prefix, `persisted::<tabUid>::`.
  */
 export const releaseIndexdbScope = (prefix) => {
@@ -192,6 +260,11 @@ export const releaseIndexdbScope = (prefix) => {
   retainCounts.delete(prefix);
   // Wait a microtask, so a panel that unmounts and mounts again in the same render keeps its values in memory.
   queueMicrotask(() => {
-    if (!retainCounts.has(prefix)) unloadIndexdbScope(prefix);
+    if (retainCounts.has(prefix)) return;
+    if (keepInMemory) {
+      limitUndoHistory(prefix);
+    } else {
+      unloadIndexdbScope(prefix);
+    }
   });
 };

@@ -23,7 +23,8 @@ const StyledWrapper = styled.div`
     }
   }
 
-  .http-version-trigger {
+  .http-version-trigger,
+  .tab-state-storage-trigger {
     display: flex;
     align-items: center;
     justify-content: space-between;

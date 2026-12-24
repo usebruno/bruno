@@ -15,11 +15,17 @@ import { SettingsGroup, CheckboxSetting, SettingsField } from '../SettingsLayout
 import MenuDropdown from 'ui/MenuDropdown';
 import StatusBadge from 'ui/StatusBadge';
 import InfoTip from 'components/InfoTip';
+import { TAB_STATE_STORAGE } from 'utils/common/indexdbStorage';
 
 const HTTP_VERSION_OPTIONS = [
   { id: HttpVersionMode.Auto, label: 'Auto' },
   { id: HttpVersionMode.Http1, label: 'HTTP/1.1' },
   { id: HttpVersionMode.Http2, label: 'HTTP/2' }
+];
+
+const TAB_STATE_STORAGE_OPTIONS = [
+  { id: TAB_STATE_STORAGE.INDEXEDDB, label: 'IndexedDB' },
+  { id: TAB_STATE_STORAGE.VSCODE, label: 'VS Code style' }
 ];
 
 const General = () => {
@@ -41,6 +47,7 @@ const General = () => {
     storeCookies: Yup.boolean(),
     sendCookies: Yup.boolean(),
     httpVersion: Yup.string(),
+    tabStateStorage: Yup.string(),
     timeout: Yup.mixed()
       .transform((value, originalValue) => {
         return originalValue === '' ? undefined : value;
@@ -103,6 +110,7 @@ const General = () => {
         useSystemBrowser: get(preferences, 'request.oauth2.useSystemBrowser', false)
       },
       defaultLocation: get(preferences, 'general.defaultLocation', ''),
+      tabStateStorage: get(preferences, 'general.tabStateStorage', TAB_STATE_STORAGE.INDEXEDDB),
       response: {
         maxPreviewSizeMB
       }
@@ -145,7 +153,8 @@ const General = () => {
           interval: newPreferences.autoSave.interval
         },
         general: {
-          defaultLocation: newPreferences.defaultLocation
+          defaultLocation: newPreferences.defaultLocation,
+          tabStateStorage: newPreferences.tabStateStorage
         },
         response: {
           maxPreviewSizeMB: newPreferences.response.maxPreviewSizeMB ?? preferences.response.maxPreviewSizeMB
@@ -415,6 +424,37 @@ const General = () => {
               onBlur={formik.handleBlur}
               value={formik.values.response.maxPreviewSizeMB}
             />
+          </SettingsField>
+        </SettingsGroup>
+
+        <SettingsGroup title="Tabs">
+          <SettingsField
+            label={(
+              <span className="inline-flex items-center gap-2">
+                Tab State Storage
+                <StatusBadge status="info" size="xs">Beta</StatusBadge>
+              </span>
+            )}
+            htmlFor="tabStateStorage"
+            hint="Where tabs keep their scroll, folds, cursor and undo history. Switching clears the saved state of all tabs."
+          >
+            <MenuDropdown
+              items={TAB_STATE_STORAGE_OPTIONS.map((option) => ({
+                id: option.id,
+                label: option.label,
+                onClick: () => formik.setFieldValue('tabStateStorage', option.id)
+              }))}
+              selectedItemId={formik.values.tabStateStorage}
+              placement="bottom-start"
+              appendTo={() => document.body}
+              popperOptions={{ strategy: 'fixed' }}
+              sameWidth
+            >
+              <button type="button" className="tab-state-storage-trigger textbox" data-testid="general-tab-state-storage" id="tabStateStorage">
+                <span>{TAB_STATE_STORAGE_OPTIONS.find((option) => option.id === formik.values.tabStateStorage)?.label || 'IndexedDB'}</span>
+                <IconChevronDown className="caret" size={16} strokeWidth={1.5} />
+              </button>
+            </MenuDropdown>
           </SettingsField>
         </SettingsGroup>
         <SettingsGroup

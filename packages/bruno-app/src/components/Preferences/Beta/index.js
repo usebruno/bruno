@@ -58,6 +58,13 @@ const BETA_FEATURES = [
     label: 'HTTP/2',
     description: 'Send requests over HTTP/2. Choose the HTTP version for the whole app in Preferences, or for a collection in its settings.',
     action: { label: 'Go to General settings', tab: 'general' }
+  },
+  {
+    id: BETA_FEATURE_IDS.TAB_STATE_STORAGE,
+    label: 'Tab state storage',
+    description:
+      'Choose where tabs keep their scroll, folds, cursor and undo history. IndexedDB moves a hidden tab\'s state to IndexedDB. VS Code style keeps it in memory, as VS Code does, so switching tabs shows the content straight away. Switching clears the saved state of all tabs.',
+    action: { label: 'Go to General settings', tab: 'general' }
   }
 ];
 
