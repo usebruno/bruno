@@ -94,7 +94,7 @@ export const WithFooterLeft = {
         {open && (
           <Modal
             {...args}
-            footerLeft={<Button color="danger" variant="ghost" onClick={() => setOpen(false)}>Don’t save</Button>}
+            footerLeft={<Button color="danger" variant="ghost" onClick={() => setOpen(false)}>Don't save</Button>}
             handleConfirm={() => setOpen(false)}
             handleCancel={() => setOpen(false)}
           >
