@@ -318,6 +318,7 @@ export const collectionsSlice = createSlice({
       // this is used in scenarios where we want to know the last action performed on the collection
       // and take some extra action based on that
       // for example, when a env is created, we want to auto select it the env modal
+      collection.importedAt = new Date().getTime();
       collection.lastAction = null;
 
       collapseAllItemsInCollection(collection);
@@ -390,8 +391,19 @@ export const collectionsSlice = createSlice({
       state.collections = filter(state.collections, (c) => c.uid !== action.payload.collectionUid);
     },
     sortCollections: (state, action) => {
-      // buildSidebarEntries sorts the view. The next drag needs the original custom order.
       state.collectionSortOrder = action.payload.order;
+      const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+      switch (action.payload.order) {
+        case 'default':
+          state.collections = state.collections.sort((a, b) => a.importedAt - b.importedAt);
+          break;
+        case 'alphabetical':
+          state.collections = state.collections.sort((a, b) => collator.compare(a.name, b.name));
+          break;
+        case 'reverseAlphabetical':
+          state.collections = state.collections.sort((a, b) => -collator.compare(a.name, b.name));
+          break;
+      }
     },
     moveCollection: (state, action) => {
       const { draggedItem, targetItem } = action.payload;

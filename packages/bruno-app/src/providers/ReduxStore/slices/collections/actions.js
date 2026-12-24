@@ -27,6 +27,7 @@ import {
   transformCollectionRootToSave,
   resolveEnabledVariable,
   buildSidebarEntries,
+  getCollectionPathKey,
   getVisibleSidebarUidsInOrder,
   generateTransientRequestName,
   isPutObjectPresignedUrl
@@ -97,7 +98,7 @@ import { each } from 'lodash';
 import { closeAllCollectionTabs, closeTabs as _closeTabs, clearActiveTab, clearExampleEditModesForItems, focusTab, reopenLastClosedTab, setSidebarRevealRequest } from 'providers/ReduxStore/slices/tabs';
 import { restoreCollectionTabs } from 'providers/ReduxStore/slices/mock-server/actions';
 import { clearOpenApiSyncTabState } from 'providers/ReduxStore/slices/openapi-sync';
-import { removeCollectionFromWorkspace } from 'providers/ReduxStore/slices/workspaces';
+import { removeCollectionFromWorkspace, updateWorkspace } from 'providers/ReduxStore/slices/workspaces';
 import { resolveRequestFilename } from 'utils/common/platform';
 import { interpolateUrl, parsePathParams, splitOnFirst } from 'utils/url/index';
 import { sendCollectionOauth2Request as _sendCollectionOauth2Request } from 'utils/network/index';
@@ -3497,23 +3498,27 @@ export const moveCollectionAndPersist
         return Promise.resolve();
       }
 
-      const workspacePathSet = new Set(
-        activeWorkspace.collections.map((wc) => normalizePath(wc.path))
-      );
-      const collectionsInWorkspace = state.collections.collections
-        .filter((c) => workspacePathSet.has(normalizePath(c.pathname)));
-      if (collectionsInWorkspace.length === 0) {
+      const entries = activeWorkspace.collections;
+      const keys = entries.map((entry) => getCollectionPathKey(entry.path));
+      const from = keys.indexOf(getCollectionPathKey(draggedItem.pathname));
+      const target = keys.indexOf(getCollectionPathKey(targetItem.pathname));
+      if (from === -1 || target === -1 || from === target) {
         return Promise.resolve();
       }
 
-      const reordered = collectionsInWorkspace.filter((i) => i.uid !== draggedItem.uid);
-      const targetIndex = reordered.findIndex((i) => i.uid === targetItem.uid);
-      reordered.splice(targetIndex, 0, draggedItem);
-      const collectionPaths = reordered.map((c) => c.pathname);
+      const order = entries.map((_, index) => index);
+      order.splice(from, 1);
+      order.splice(order.indexOf(target), 0, from);
+      const collectionPaths = order.map((index) => entries[index].path);
 
       return window.ipcRenderer
         .invoke('renderer:reorder-workspace-collections', activeWorkspace.pathname, collectionPaths)
         .then(() => {
+          // A multi-selection sends one move at a time. Keep the next move in sync with the saved order.
+          const current = getState().workspaces.workspaces.find((w) => w.uid === activeWorkspace.uid)?.collections;
+          if (current?.length === keys.length && current.every((entry, i) => getCollectionPathKey(entry.path) === keys[i])) {
+            dispatch(updateWorkspace({ uid: activeWorkspace.uid, collections: order.map((index) => current[index]) }));
+          }
           dispatch(moveCollection({ draggedItem, targetItem }));
         })
         .catch((err) => {

@@ -2579,15 +2579,15 @@ export const isScratchCollection = (collection, workspaces) => {
   return workspaces.some((w) => w.scratchCollectionUid === collection.uid);
 };
 
+export const getCollectionPathKey = (pathname) => {
+  const key = normalizePath(pathname);
+  return isWindowsOS() ? key.toLowerCase() : key;
+};
+
 export const getWorkspaceCollections = ({ collections = [], workspaces = [], activeWorkspace = null }) => {
   if (!activeWorkspace) {
     return [];
   }
-
-  const toPathKey = (pathname) => {
-    const key = normalizePath(pathname);
-    return isWindowsOS() ? key.toLowerCase() : key;
-  };
 
   return collections.filter((collection) => {
     if (isScratchCollection(collection, workspaces)) {
@@ -2595,7 +2595,7 @@ export const getWorkspaceCollections = ({ collections = [], workspaces = [], act
     }
 
     return activeWorkspace.collections?.some(
-      (workspaceCollection) => toPathKey(workspaceCollection.path) === toPathKey(collection.pathname)
+      (workspaceCollection) => getCollectionPathKey(workspaceCollection.path) === getCollectionPathKey(collection.pathname)
     );
   });
 };
