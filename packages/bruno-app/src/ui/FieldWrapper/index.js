@@ -10,6 +10,8 @@ export const FieldContext = createContext(null);
  *
  * A string error displays an alert message. Other truthy values only mark
  * the control as invalid, keeping the description visible.
+ *
+ * If the control sets its own id, pass the same value as htmlFor so the label links to it.
  */
 const FieldWrapper = ({
   label,
