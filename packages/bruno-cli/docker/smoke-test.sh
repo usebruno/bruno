@@ -55,6 +55,10 @@ echo "Test 4: bru --help"
 docker run --rm "$IMAGE" --help > /dev/null
 echo "  PASS"
 
+echo "Test 4b: bru mock --help"
+docker run --rm "$IMAGE" mock --help > /dev/null
+echo "  PASS"
+
 # Test 5 (optional) - run an actual Bruno collection
 #
 # Engine-vs-content semantics:
