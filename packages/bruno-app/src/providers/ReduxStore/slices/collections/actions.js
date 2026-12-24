@@ -27,6 +27,7 @@ import {
   transformCollectionRootToSave,
   resolveEnabledVariable,
   buildSidebarEntries,
+  getCollectionPathKey,
   getVisibleSidebarUidsInOrder,
   generateTransientRequestName,
   isPutObjectPresignedUrl
@@ -97,7 +98,7 @@ import { each } from 'lodash';
 import { closeAllCollectionTabs, closeTabs as _closeTabs, clearActiveTab, clearExampleEditModesForItems, focusTab, reopenLastClosedTab, setSidebarRevealRequest } from 'providers/ReduxStore/slices/tabs';
 import { restoreCollectionTabs } from 'providers/ReduxStore/slices/mock-server/actions';
 import { clearOpenApiSyncTabState } from 'providers/ReduxStore/slices/openapi-sync';
-import { removeCollectionFromWorkspace } from 'providers/ReduxStore/slices/workspaces';
+import { removeCollectionFromWorkspace, updateWorkspace } from 'providers/ReduxStore/slices/workspaces';
 import { resolveRequestFilename } from 'utils/common/platform';
 import { interpolateUrl, parsePathParams, splitOnFirst } from 'utils/url/index';
 import { sendCollectionOauth2Request as _sendCollectionOauth2Request } from 'utils/network/index';
@@ -3483,6 +3484,74 @@ export const importCollectionFromZip = (zipFilePath, collectionLocation) => asyn
   return collectionPath;
 };
 
+// Two drops can overlap while the first workspace write is still pending.
+const pendingCollectionMoves = new Map();
+
+// Match the workspace writer: keep live entries in saved order, then append new entries.
+const reconcileCollectionOrder = (current, keys, order) => {
+  const originalIndex = new Map(keys.map((key, index) => [key, index]));
+  const retained = new Map();
+  const added = [];
+  let previous = -1;
+  for (const entry of current) {
+    const index = originalIndex.get(getCollectionPathKey(entry.path));
+    if (index === undefined) {
+      added.push(entry);
+    } else if (index <= previous) {
+      // A separate reorder arrived while this write was pending.
+      return;
+    } else {
+      retained.set(index, entry);
+      previous = index;
+    }
+  }
+  return order.filter((index) => retained.has(index)).map((index) => retained.get(index)).concat(added);
+};
+
+const persistCollectionMove = (workspaceUid, workspaceKey, draggedItem, targetItem, dispatch, getState) => {
+  const activeWorkspace = getState().workspaces.workspaces.find((w) => w.uid === workspaceUid);
+  if (!activeWorkspace?.pathname || getCollectionPathKey(activeWorkspace.pathname) !== workspaceKey || !activeWorkspace.collections?.length) {
+    return Promise.resolve();
+  }
+
+  const entries = activeWorkspace.collections;
+  const keys = entries.map((entry) => getCollectionPathKey(entry.path));
+  const from = keys.indexOf(getCollectionPathKey(draggedItem.pathname));
+  const target = keys.indexOf(getCollectionPathKey(targetItem.pathname));
+  if (from === -1 || target === -1 || from === target) {
+    return Promise.resolve();
+  }
+
+  const order = entries.map((_, index) => index);
+  order.splice(from, 1);
+  order.splice(order.indexOf(target), 0, from);
+  const collectionPaths = order.map((index) => entries[index].path);
+
+  return window.ipcRenderer
+    .invoke('renderer:reorder-workspace-collections', activeWorkspace.pathname, collectionPaths)
+    .then(() => {
+      // A multi-selection sends one move at a time. Keep the next move in sync with the saved order.
+      const savedWorkspace = getState().workspaces.workspaces.find((w) => w.uid === workspaceUid);
+      if (!savedWorkspace?.pathname || getCollectionPathKey(savedWorkspace.pathname) !== workspaceKey) {
+        return;
+      }
+      const reordered = reconcileCollectionOrder(savedWorkspace.collections || [], keys, order);
+      if (reordered) {
+        dispatch(updateWorkspace({ uid: activeWorkspace.uid, collections: reordered }));
+      }
+      const collections = getState().collections.collections;
+      const dragged = collections.find((item) => item.uid === draggedItem.uid);
+      const currentTarget = collections.find((item) => item.uid === targetItem.uid);
+      if (dragged && currentTarget) {
+        dispatch(moveCollection({ draggedItem: dragged, targetItem: currentTarget }));
+      }
+    })
+    .catch((err) => {
+      console.error('Failed to reorder workspace collections', err);
+      return Promise.reject(err);
+    });
+};
+
 /**
  * Updates Redux collection order and persists it to the active workspace's workspace.yml.
  */
@@ -3493,33 +3562,20 @@ export const moveCollectionAndPersist
       const activeWorkspace = state.workspaces.workspaces.find(
         (w) => w.uid === state.workspaces.activeWorkspaceUid
       );
-      if (!activeWorkspace?.pathname || !activeWorkspace.collections?.length) {
+      if (!activeWorkspace?.pathname) {
         return Promise.resolve();
       }
 
-      const workspacePathSet = new Set(
-        activeWorkspace.collections.map((wc) => normalizePath(wc.path))
-      );
-      const collectionsInWorkspace = state.collections.collections
-        .filter((c) => workspacePathSet.has(normalizePath(c.pathname)));
-      if (collectionsInWorkspace.length === 0) {
-        return Promise.resolve();
-      }
-
-      const reordered = collectionsInWorkspace.filter((i) => i.uid !== draggedItem.uid);
-      const targetIndex = reordered.findIndex((i) => i.uid === targetItem.uid);
-      reordered.splice(targetIndex, 0, draggedItem);
-      const collectionPaths = reordered.map((c) => c.pathname);
-
-      return window.ipcRenderer
-        .invoke('renderer:reorder-workspace-collections', activeWorkspace.pathname, collectionPaths)
-        .then(() => {
-          dispatch(moveCollection({ draggedItem, targetItem }));
-        })
-        .catch((err) => {
-          console.error('Failed to reorder workspace collections', err);
-          return Promise.reject(err);
-        });
+      const workspaceKey = getCollectionPathKey(activeWorkspace.pathname);
+      const save = () => persistCollectionMove(activeWorkspace.uid, workspaceKey, draggedItem, targetItem, dispatch, getState);
+      const previous = pendingCollectionMoves.get(workspaceKey);
+      const pending = previous ? previous.then(save, save) : save();
+      pendingCollectionMoves.set(workspaceKey, pending);
+      return pending.finally(() => {
+        if (pendingCollectionMoves.get(workspaceKey) === pending) {
+          pendingCollectionMoves.delete(workspaceKey);
+        }
+      });
     };
 
 export const saveCollectionSecurityConfig = (collectionUid, securityConfig) => (dispatch, getState) => {
