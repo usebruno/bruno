@@ -1,0 +1,10 @@
+{
+  "environments": [
+    {
+      "uid": "scopeTestGlobalEnv001",
+      "name": "global2",
+      "variables": []
+    }
+  ],
+  "activeGlobalEnvironmentUid": "scopeTestGlobalEnv001"
+}

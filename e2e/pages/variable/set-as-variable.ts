@@ -16,6 +16,7 @@ export const buildSetAsVariableLocators = (page: Page) => ({
   nameError: () => page.getByTestId('set-as-variable-name-error'),
   addToToggle: () => page.getByTestId('set-as-variable-add-to-toggle'),
   scopeList: () => page.getByTestId('set-as-variable-scopes'),
+  scopeOptions: () => page.getByTestId('set-as-variable-scopes').getByRole('button'),
   scopeOption: (scopeType: string) => page.getByTestId(`set-as-variable-scope-${scopeType}`),
   secretCheckbox: () => page.getByTestId('set-as-variable-secret'),
   createEnvLink: (scopeType: string) => page.getByTestId(`set-as-variable-create-env-link-${scopeType}`),

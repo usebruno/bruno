@@ -1,0 +1,8 @@
+info:
+  name: Nested Request
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: http://localhost:8081/api/echo/path/abc123
