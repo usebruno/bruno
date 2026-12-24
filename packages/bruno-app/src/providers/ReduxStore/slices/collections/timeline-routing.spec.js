@@ -2,7 +2,8 @@ import reducer, {
   initRunRequestEvent,
   runRequestEvent,
   runFolderEvent,
-  collectionAddOauth2CredentialsByUrl
+  collectionAddOauth2CredentialsByUrl,
+  collectionAddOauth2TimelineEntry
 } from 'providers/ReduxStore/slices/collections';
 
 const COLLECTION_UID = 'col-1';
@@ -265,6 +266,22 @@ describe('collectionAddOauth2CredentialsByUrl — executionMode gating', () => {
     }));
 
     expect(state.collections[0].timeline[0]).toEqual(expect.objectContaining({ type: 'oauth2', requestUid: REQUEST_UID }));
+  });
+
+  test('a failed authorization keeps the requestUid of the request it was authorizing', () => {
+    let state = makeInitialState();
+    state = reducer(state, collectionAddOauth2TimelineEntry({
+      collectionUid: COLLECTION_UID,
+      folderUid: null,
+      itemUid: ITEM_UID,
+      requestUid: REQUEST_UID,
+      timestamp: 1000,
+      debugInfo
+    }));
+
+    expect(state.collections[0].timeline[0]).toEqual(
+      expect.objectContaining({ type: 'oauth2', itemUid: ITEM_UID, requestUid: REQUEST_UID })
+    );
   });
 
   test('executionMode = "runner" updates the credential cache but skips the timeline push', () => {
