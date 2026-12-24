@@ -78,6 +78,10 @@ class MountManager {
     if (this.#mounts.has(collectionUid)) {
       // renderer reload — pull fresh state from cache and re-emit
       const existing = this.#mounts.get(collectionUid);
+      await existing.ready;
+      if (this.#mounts.get(collectionUid) !== existing) {
+        throw new Error('Failed to mount collection');
+      }
       existing.win = win;
       existing.emit = emit;
       existing.brunoConfig = brunoConfig || existing.brunoConfig;
@@ -91,13 +95,17 @@ class MountManager {
     const tempDirectoryPath = ensureTransientDirectory();
     fs.writeFileSync(path.join(tempDirectoryPath, 'metadata.json'), JSON.stringify({ collectionPath }));
 
+    let markReady;
     const entry = {
       state: new Map(),
       collectionPath,
       tempDirectoryPath,
       brunoConfig,
       win,
-      emit
+      emit,
+      ready: new Promise((resolve) => {
+        markReady = resolve;
+      })
     };
     this.#mounts.set(collectionUid, entry);
 
@@ -120,6 +128,7 @@ class MountManager {
       throw err;
     } finally {
       entry.emit.loading(false);
+      markReady();
     }
     entry.emit.mounted();
     return tempDirectoryPath;

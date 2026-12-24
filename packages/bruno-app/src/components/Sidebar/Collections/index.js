@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState, useMemo, useRef } from 'react';
+import React, { useLayoutEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Virtuoso } from 'react-virtuoso';
 import StyledWrapper from './StyledWrapper';
@@ -61,26 +61,27 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     setQuery(text);
   };
 
-  const toggleSearchCollection = (uid) => {
+  const toggleSearchCollection = useCallback((uid) => {
     setSearchCollapsedCollectionUids((collapsed) => {
       const next = new Set(collapsed);
       next.has(uid) ? next.delete(uid) : next.add(uid);
       return next;
     });
-  };
+  }, []);
 
-  const toggleSearchFolder = (uid) => {
+  const toggleSearchFolder = useCallback((uid) => {
     setSearchCollapsedFolderUids((collapsed) => {
       const next = new Set(collapsed);
       next.has(uid) ? next.delete(uid) : next.add(uid);
       return next;
     });
-  };
+  }, []);
 
-  const isSearchEntryCollapsed = (entry) =>
-    (entry.type === 'collection' ? searchCollapsedCollectionUids : searchCollapsedFolderUids).has(entry.uid);
+  const isSearchEntryCollapsed = useCallback((entry) =>
+    (entry.type === 'collection' ? searchCollapsedCollectionUids : searchCollapsedFolderUids).has(entry.uid),
+  [searchCollapsedCollectionUids, searchCollapsedFolderUids]);
 
-  const setSearchEntriesCollapsed = (entries, isCollapsed) => {
+  const setSearchEntriesCollapsed = useCallback((entries, isCollapsed) => {
     const updateCollapsedUids = (type) => (collapsed) => {
       const next = new Set(collapsed);
       entries.filter((entry) => entry.type === type).forEach((entry) => (isCollapsed ? next.add(entry.uid) : next.delete(entry.uid)));
@@ -88,12 +89,13 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     };
     setSearchCollapsedCollectionUids(updateCollapsedUids('collection'));
     setSearchCollapsedFolderUids(updateCollapsedUids('folder'));
-  };
+  }, []);
 
   const renderedSidebarEntries = useMemo(
     () => sidebarEntries.map((entry) => {
-      // A collection turns 'mounted' before the watcher has delivered its items, so keep showing
-      // the search index's items until loading finishes; switching early empties the list.
+      /* A collection turns 'mounted' before the watcher has delivered its items, and isLoading stays
+         unset until the first loading-state event. Keep showing the search index's items until
+         isLoading is explicitly false, since switching early empties the list. */
       const isReady = entry.collection?.mountStatus === 'mounted' && entry.collection.isLoading === false;
       if (entry.kind !== 'loaded' || isReady) return entry;
       const items = itemsByRoot.get(entry.collection.pathname);

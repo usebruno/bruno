@@ -42,9 +42,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
 
         await sidebar.itemRow('hit-a2').dragTo(sidebar.collectionRow('CollectionC'));
 
-        await expect.poll(() => ['hit-a1.bru', 'hit-a2.bru'].every((file) => fs.existsSync(path.join(collectionC, file))), { timeout: 20_000 }).toBe(true);
-        expect(fs.existsSync(path.join(collectionA, 'hit-a1.bru'))).toBe(false);
-        expect(fs.existsSync(path.join(collectionA, 'hit-a2.bru'))).toBe(false);
+        await expect.poll(() => ['hit-a1.bru', 'hit-a2.bru'].every((file) => fs.existsSync(path.join(collectionC, file)) && !fs.existsSync(path.join(collectionA, file))), { timeout: 20_000 }).toBe(true);
       });
     } finally {
       await closeElectronApp(app);
@@ -81,8 +79,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
       await test.step('Dragging hit-a1 into folder grp mounts both collections and moves the file', async () => {
         await sidebar.itemRow('hit-a1').dragTo(sidebar.folder('grp'));
 
-        await expect.poll(() => fs.existsSync(path.join(folderB, 'hit-a1.bru')), { timeout: 20_000 }).toBe(true);
-        expect(fs.existsSync(path.join(collectionA, 'hit-a1.bru'))).toBe(false);
+        await expect.poll(() => fs.existsSync(path.join(folderB, 'hit-a1.bru')) && !fs.existsSync(path.join(collectionA, 'hit-a1.bru')), { timeout: 20_000 }).toBe(true);
       });
     } finally {
       await closeElectronApp(app);
