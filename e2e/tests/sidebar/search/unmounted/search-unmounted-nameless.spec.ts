@@ -7,7 +7,7 @@ import { initBruCollection } from '../../../../utils/data/bru-collection';
 import { CACHE_MODES, initYmlCollection, writePreferences } from '../helpers';
 
 for (const cacheMode of CACHE_MODES) {
-  test(`[${cacheMode.label}] finds unmounted requests and folders that have no name by their file name`, async ({ launchElectronApp, createTmpDir }) => {
+  test(`[${cacheMode.label}] finds unmounted requests that have no name by their file name and shows nameless folders by their folder name`, async ({ launchElectronApp, createTmpDir }) => {
     test.setTimeout(120_000);
     const root = await createTmpDir(`search-nameless-${cacheMode.tag}`);
     const bruCollection = path.join(root, 'BruCollection');
@@ -33,7 +33,7 @@ for (const cacheMode of CACHE_MODES) {
 
     try {
       await sidebar.searchToggle().click();
-      for (const [query, rowName] of [['bru-nameless-request', 'bru-nameless-request'], ['bru-nameless-folder', 'bru-nameless-folder'], ['untitled request', 'Untitled Request']]) {
+      for (const [query, rowName] of [['bru-nameless-request', 'bru-nameless-request'], ['inner', 'bru-nameless-folder'], ['untitled request', 'Untitled Request']]) {
         await test.step(`finds "${rowName}" by "${query}"`, async () => {
           await sidebar.searchInput().fill(query);
           await expect(sidebar.itemRow(rowName)).toBeVisible({ timeout: 30_000 });

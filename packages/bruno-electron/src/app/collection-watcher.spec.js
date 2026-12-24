@@ -71,6 +71,10 @@ jest.mock('./dotenv-watcher', () => ({
   removeCollectionWatcher: jest.fn()
 }));
 
+jest.mock('../ipc/mount', () => ({
+  isMounted: jest.fn(() => false)
+}));
+
 const { getBrunoConfig } = require('../store/bruno-config');
 const collectionWatcher = require('./collection-watcher');
 
@@ -101,5 +105,55 @@ describe('CollectionWatcher', () => {
     expect(ignored(visibleDir)).toBe(false);
     expect(ignored(gitDir)).toBe(true);
     expect(ignored(nodeModulesDir)).toBe(true);
+  });
+});
+
+describe('CollectionWatcher collection mounted event', () => {
+  const { isMounted } = require('../ipc/mount');
+  const collectionUid = 'collection-uid';
+
+  const mountedEvents = (win) => win.webContents.send.mock.calls.filter(([channel]) => channel === 'main:collection-mounted');
+
+  afterEach(() => {
+    collectionWatcher.cleanupLoadingState(collectionUid);
+    isMounted.mockReset();
+    isMounted.mockReturnValue(false);
+  });
+
+  it('sends the mounted event once discovery finds no files to load', () => {
+    const win = { webContents: { send: jest.fn() } };
+
+    collectionWatcher.startCollectionDiscovery(win, collectionUid);
+    expect(mountedEvents(win)).toEqual([]);
+
+    collectionWatcher.completeCollectionDiscovery(win, collectionUid);
+
+    expect(mountedEvents(win)).toEqual([['main:collection-mounted', { collectionUid }]]);
+  });
+
+  it('sends the mounted event only after the last discovered file is processed', () => {
+    const win = { webContents: { send: jest.fn() } };
+
+    collectionWatcher.startCollectionDiscovery(win, collectionUid);
+    collectionWatcher.addFileToProcessing(collectionUid, 'a.bru');
+    collectionWatcher.addFileToProcessing(collectionUid, 'b.bru');
+    collectionWatcher.completeCollectionDiscovery(win, collectionUid);
+    collectionWatcher.markFileAsProcessed(win, collectionUid, 'a.bru');
+    expect(mountedEvents(win)).toEqual([]);
+
+    collectionWatcher.markFileAsProcessed(win, collectionUid, 'b.bru');
+
+    expect(mountedEvents(win)).toEqual([['main:collection-mounted', { collectionUid }]]);
+  });
+
+  it('sends no mounted event for a collection the mount manager mounted', () => {
+    isMounted.mockReturnValue(true);
+    const win = { webContents: { send: jest.fn() } };
+
+    collectionWatcher.startCollectionDiscovery(win, collectionUid);
+    collectionWatcher.completeCollectionDiscovery(win, collectionUid);
+
+    expect(isMounted).toHaveBeenCalledWith(collectionUid);
+    expect(mountedEvents(win)).toEqual([]);
   });
 });
