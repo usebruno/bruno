@@ -29,7 +29,65 @@ describe('insomnia-collection', () => {
       xml: null
     });
   });
+
+  it('should normalize variables in v5 GraphQL query and variables', async () => {
+    const brunoCollection = insomniaToBruno(insomniaCollectionWithGraphqlVariables);
+    const { query, variables } = brunoCollection.items[0].request.body.graphql;
+
+    expect(query).toBe('query User($id: ID!) { user(id: $id, lang: "{{lang}}") { name } }');
+    expect(JSON.parse(variables)).toEqual({
+      id: '{{user_id}}',
+      filter: { tags: ['{{tag}}', 'static'] }
+    });
+  });
+
+  it('should import v5 GraphQL requests without variables', async () => {
+    const brunoCollection = insomniaToBruno(insomniaCollectionWithoutGraphqlVariables);
+
+    expect(brunoCollection.items[0].request.body.graphql).toMatchObject({
+      query: '{ ping }',
+      variables: ''
+    });
+  });
 });
+
+const insomniaCollectionWithGraphqlVariables = {
+  type: 'collection.insomnia.rest/5.0',
+  name: 'GraphQL Collection',
+  collection: [
+    {
+      name: 'Get User',
+      url: '{{ _.base_url }}/graphql',
+      method: 'POST',
+      body: {
+        mimeType: 'application/graphql',
+        text: JSON.stringify({
+          query: 'query User($id: ID!) { user(id: $id, lang: "{{ _.lang }}") { name } }',
+          variables: {
+            id: '{{ _.user_id }}',
+            filter: { tags: ['{{ _.tag }}', 'static'] }
+          }
+        })
+      }
+    }
+  ]
+};
+
+const insomniaCollectionWithoutGraphqlVariables = {
+  type: 'collection.insomnia.rest/5.0',
+  name: 'GraphQL Collection',
+  collection: [
+    {
+      name: 'Ping',
+      url: 'https://example.com/graphql',
+      method: 'POST',
+      body: {
+        mimeType: 'application/graphql',
+        text: JSON.stringify({ query: '{ ping }' })
+      }
+    }
+  ]
+};
 
 const insomniaCollection = `
 type: collection.insomnia.rest/5.0
