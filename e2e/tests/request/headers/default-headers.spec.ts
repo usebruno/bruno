@@ -1,3 +1,4 @@
+import fs from 'fs';
 import * as path from 'path';
 import { test, expect, Page, ElectronApplication } from '../../../playwright';
 import {
@@ -7,6 +8,7 @@ import {
   createRequest,
   openCollectionFromDialog,
   openRequest,
+  saveRequest,
   selectRequestPaneTab,
   selectResponsePaneTab,
   sendRequest,
@@ -30,11 +32,12 @@ const openDefaultHeadersRequest = async (
   page: Page,
   electronApp: ElectronApplication,
   collectionFixturePath: string | null,
-  requestName: string
+  requestName: string,
+  collectionName = COLLECTION_NAME
 ) => {
   if (!collectionFixturePath) throw new Error('collectionFixturePath fixture is not set');
-  await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath, COLLECTION_NAME));
-  await openRequest(page, COLLECTION_NAME, requestName);
+  await openCollectionFromDialog(page, electronApp, path.join(collectionFixturePath, collectionName));
+  await openRequest(page, collectionName, requestName);
   await selectRequestPaneTab(page, 'Headers');
 };
 
@@ -664,4 +667,32 @@ test('TC-6204: Verify Timeline shows only Host when all omittable default header
       await expect(timeline.headerRow(latestItem, name)).toHaveCount(0);
     }
   });
+});
+
+test('TC-6212: Verify omit state is saved as omitHeaders in .bru and YAML', { tag: '@sanity' }, async ({ page, electronApp, collectionFixturePath }) => {
+  const { request: { headers } } = buildCommonLocators(page);
+  const formats = [
+    { format: 'bru', collectionName: 'omit-headers-bru', omitHeadersPattern: /omitHeaders:\s*\[\s*User-Agent\s*\]/ },
+    { format: 'yml', collectionName: COLLECTION_NAME, omitHeadersPattern: /omitHeaders:\s*-\s*User-Agent\s*$/ }
+  ] as const;
+
+  for (const { format, collectionName, omitHeadersPattern } of formats) {
+    const requestPath = path.join(collectionFixturePath!, collectionName, `request-1.${format}`);
+
+    await openDefaultHeadersRequest(page, electronApp, collectionFixturePath, 'request-1', collectionName);
+
+    await test.step(`Ensure that the default headers are shown for the ${format} request`, async () => {
+      await showInheritedHeaders(page);
+    });
+
+    await test.step(`Omit the default User-Agent header in the ${format} request`, async () => {
+      await headers.defaultCheckbox('User-Agent').uncheck();
+    });
+
+    await saveRequest(page);
+
+    await test.step(`Verify that the ${format} file persists omitHeaders with User-Agent`, async () => {
+      expect(fs.readFileSync(requestPath, 'utf8')).toMatch(omitHeadersPattern);
+    });
+  }
 });
