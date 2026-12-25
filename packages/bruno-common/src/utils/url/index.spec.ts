@@ -7,7 +7,8 @@ import {
   safeDecodeURIComponent,
   stripOrigin,
   extractMockRoutePath,
-  getMockResponseRouteKey
+  getMockResponseRouteKey,
+  getSingleLetterPrefixedPathParamName
 } from './index';
 
 describe('encodeUrl', () => {
@@ -521,4 +522,21 @@ describe('stripOrigin', () => {
       expect(stripOrigin(input)).toBe(expected);
     });
   }
+});
+
+describe('getSingleLetterPrefixedPathParamName', () => {
+  it('extracts parameter name from single-letter prefixed segments', () => {
+    expect(getSingleLetterPrefixedPathParamName('v:version')).toBe('version');
+    expect(getSingleLetterPrefixedPathParamName('V:api_version-2')).toBe('api_version-2');
+    expect(getSingleLetterPrefixedPathParamName('p:_id')).toBe('_id');
+  });
+
+  it('ignores non-prefixed, multi-letter prefixed, or invalid segments', () => {
+    expect(getSingleLetterPrefixedPathParamName(':version')).toBeUndefined();
+    expect(getSingleLetterPrefixedPathParamName('ver:version')).toBeUndefined();
+    expect(getSingleLetterPrefixedPathParamName('1:version')).toBeUndefined();
+    expect(getSingleLetterPrefixedPathParamName('v:1version')).toBeUndefined();
+    expect(getSingleLetterPrefixedPathParamName('v:')).toBeUndefined();
+    expect(getSingleLetterPrefixedPathParamName('v1')).toBeUndefined();
+  });
 });

@@ -322,6 +322,16 @@ const getMockResponseRouteKey = (response?: MockResponseRouteKeyInput | null): s
   return `${method} ${url}::${status}`;
 };
 
+const SINGLE_LETTER_PREFIXED_PATH_PARAM_REGEX = /^[A-Za-z]:([A-Za-z_][A-Za-z0-9_-]*)$/;
+
+const getSingleLetterPrefixedPathParamName = (segment: string): string | undefined => {
+  if (typeof segment !== 'string') {
+    return undefined;
+  }
+  const match = segment.match(SINGLE_LETTER_PREFIXED_PATH_PARAM_REGEX);
+  return match?.[1];
+};
+
 const isSameOrigin = (url1: string, url2: string): boolean => {
   try {
     const parsed1 = new URL(url1);
@@ -343,6 +353,7 @@ export {
   safeDecodeURIComponent,
   extractMockRoutePath,
   getMockResponseRouteKey,
+  getSingleLetterPrefixedPathParamName,
   isSameOrigin,
   type QueryParam,
   type BuildQueryStringOptions,

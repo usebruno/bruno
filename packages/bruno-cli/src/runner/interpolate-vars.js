@@ -1,6 +1,6 @@
 const { interpolate } = require('@usebruno/common');
 const { each, forOwn, cloneDeep, find } = require('lodash');
-const { isFormData, getMediaType } = require('@usebruno/common').utils;
+const { isFormData, getMediaType, getSingleLetterPrefixedPathParamName } = require('@usebruno/common').utils;
 const { isBinaryRequestBody } = require('../utils/common');
 
 const hasResolvablePathParamValue = (pathParam) => {
@@ -166,6 +166,15 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
             return '/' + path;
           }
           return '/' + existingPathParam.value;
+        }
+
+        const prefixedParamName = getSingleLetterPrefixedPathParamName(path);
+        if (prefixedParamName) {
+          const existingPathParam = request.pathParams.find((param) => param.name === prefixedParamName);
+          if (!hasResolvablePathParamValue(existingPathParam)) {
+            return '/' + path;
+          }
+          return '/' + path.replace(`:${prefixedParamName}`, () => existingPathParam.value);
         }
 
         // for OData-style parameters (parameters inside parentheses)

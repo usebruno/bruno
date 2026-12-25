@@ -74,4 +74,16 @@ describe('BrunoRequest - getHost(), getPath(), getQueryString()', () => {
 
     expect(req.getPath()).toBe('/path/10');
   });
+
+  it('applies single-letter prefixed path params without pattern expansion', () => {
+    const request = makeRequest('https://api.example.com/v:version/items/:id', {
+      pathParams: [
+        { name: 'version', value: '2$&' },
+        { name: 'id', value: '42' }
+      ]
+    });
+    const req = new BrunoRequest(request);
+
+    expect(req.getPath()).toBe('/v2$&/items/42');
+  });
 });
