@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { useDispatch } from 'react-redux';
 import { addFolderTag, deleteFolderTag } from 'providers/ReduxStore/slices/collections';
-import { saveFolderRoot } from 'providers/ReduxStore/slices/collections/actions';
+import { openFolderSettings, saveFolderRoot } from 'providers/ReduxStore/slices/collections/actions';
 import { getInheritedTagSourcesForItem, getUniqueTagsFromItems } from 'utils/collections/index';
 import TagList from 'components/TagList/index';
 import { getFolderTags } from '@usebruno/common';
@@ -39,6 +39,7 @@ const Tags = ({ folder, collection }) => {
         handleRemoveTag={handleRemoveTag}
         tags={tags}
         inheritedTags={inheritedTags}
+        onInheritedTagClick={(sourceFolder) => dispatch(openFolderSettings(collection.uid, sourceFolder, 'settings'))}
         onSave={handleSave}
         collectionFormat={collection.format}
       />
