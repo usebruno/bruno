@@ -1,5 +1,6 @@
 import { test, expect } from '../../../playwright';
 import {
+  expandInheritedTags,
   openFolderSettingsByPath,
   selectFolderSettingsTab,
   selectRequestPaneTab,
@@ -26,6 +27,42 @@ const COLLECTION_NAME = 'folder-tags-yml';
  *     plain                   -> []
  */
 test.describe('Folder Tags (YAML) — inheritance display', () => {
+  test('opens the source folder\'s Settings tab when an inherited tag is clicked', async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
+
+    await openFolderSettingsByPath(page, COLLECTION_NAME, ['api', 'v2']);
+    await locators.sidebar.itemsIn(COLLECTION_NAME, 'reports-tags').click();
+    await expect(locators.tabs.activeRequestTab()).toContainText('reports-tags');
+    await selectRequestPaneTab(page, 'Settings');
+
+    await test.step('From a request, "v2" opens the v2 folder', async () => {
+      await expandInheritedTags(page);
+      await locators.tags.inheritedItem('v2').click();
+      await expect(locators.tabs.activeRequestTab()).toContainText('v2');
+      await expect(locators.paneTabs.folderSettingsTab('settings')).toContainClass('active');
+      await expect(locators.tags.ownItem('v2')).toBeVisible();
+    });
+
+    await test.step('From a folder, "api" opens the api folder', async () => {
+      await expandInheritedTags(page);
+      await locators.tags.inheritedItem('api').click();
+      await expect(locators.tabs.activeRequestTab()).toContainText('api');
+      await expect(locators.paneTabs.folderSettingsTab('settings')).toContainClass('active');
+      await expect(locators.tags.ownItem('api')).toBeVisible();
+      await expect(locators.tags.inheritedToggle()).toBeHidden();
+    });
+
+    await test.step('Returning to the v2 tab keeps its list expanded until it is collapsed', async () => {
+      await locators.tabs.tabByName('v2').click();
+      await expect(locators.tags.ownItem('v2')).toBeVisible();
+      await expect(locators.tags.inheritedToggle()).toHaveAttribute('aria-expanded', 'true');
+      await expect(locators.tags.inheritedItem('api')).toBeVisible();
+
+      await locators.tags.inheritedToggle().click();
+      await expect(locators.tags.inheritedToggle()).toHaveAttribute('aria-expanded', 'false');
+    });
+  });
+
   test('reads a folder\'s own tags from folder.yml into the Settings tab', async ({ pageWithUserData: page }) => {
     const locators = buildCommonLocators(page);
 
@@ -110,36 +147,10 @@ test.describe('Folder Tags (YAML) — inheritance display', () => {
 
     await test.step('Both "api" and "v2" arrive by inheritance', async () => {
       await expect(locators.tags.inheritedToggle()).toContainText('Inherited tags (2)');
-      await locators.tags.inheritedToggle().click();
+      await expandInheritedTags(page);
       await expect(locators.tags.inheritedItems()).toHaveCount(2);
       await expect(locators.tags.inheritedItem('api')).toBeVisible();
       await expect(locators.tags.inheritedItem('v2')).toBeVisible();
-    });
-  });
-
-  test('opens the source folder\'s Settings tab when an inherited tag is clicked', async ({ pageWithUserData: page }) => {
-    const locators = buildCommonLocators(page);
-
-    await openFolderSettingsByPath(page, COLLECTION_NAME, ['api', 'v2']);
-    await locators.sidebar.itemsIn(COLLECTION_NAME, 'reports-tags').click();
-    await expect(locators.tabs.activeRequestTab()).toContainText('reports-tags');
-    await selectRequestPaneTab(page, 'Settings');
-
-    await test.step('From a request, "v2" opens the v2 folder', async () => {
-      await locators.tags.inheritedToggle().click();
-      await locators.tags.inheritedItem('v2').click();
-      await expect(locators.tabs.activeRequestTab()).toContainText('v2');
-      await expect(locators.paneTabs.folderSettingsTab('settings')).toContainClass('active');
-      await expect(locators.tags.ownItem('v2')).toBeVisible();
-    });
-
-    await test.step('From a folder, "api" opens the api folder', async () => {
-      await locators.tags.inheritedToggle().click();
-      await locators.tags.inheritedItem('api').click();
-      await expect(locators.tabs.activeRequestTab()).toContainText('api');
-      await expect(locators.paneTabs.folderSettingsTab('settings')).toContainClass('active');
-      await expect(locators.tags.ownItem('api')).toBeVisible();
-      await expect(locators.tags.inheritedToggle()).toBeHidden();
     });
   });
 
