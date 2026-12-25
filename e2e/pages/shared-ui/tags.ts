@@ -49,3 +49,20 @@ export const removeTag = async (page: Page, tagName: string) => {
     await chip.locator('.tag-remove').click();
   });
 };
+
+/**
+ * Expands the inherited tags list if it is collapsed.
+ * @param page - The Playwright page object
+ * @returns void
+ */
+export const expandInheritedTags = async (page: Page) => {
+  await test.step('Expand inherited tags', async () => {
+    const { inheritedToggle, inheritedList } = buildLocators(page).tags;
+    const toggle = inheritedToggle();
+    await toggle.waitFor({ state: 'visible' });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+      await toggle.click();
+    }
+    await inheritedList().waitFor({ state: 'visible' });
+  });
+};
