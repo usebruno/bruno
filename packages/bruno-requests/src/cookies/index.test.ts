@@ -108,20 +108,35 @@ describe('cookie expiry — Max-Age takes precedence over Expires', () => {
     expect(domain!.cookies.map((c) => c.key)).toEqual(['session']);
   });
 
+  it('expires Max-Age from receipt even after a read', async () => {
+    jest.useFakeTimers();
+    try {
+      cookiesModule.addCookieToJar('session=abc; Max-Age=60; Path=/', TEST_URL);
+      jest.advanceTimersByTime(30000);
+      expect(cookiesModule.getCookieStringForUrl(TEST_URL)).toBe('session=abc');
+
+      jest.advanceTimersByTime(30000);
+      expect(await cookiesModule.getDomainsWithCookies()).toEqual([]);
+      expect(cookiesModule.getCookieStringForUrl(TEST_URL)).toBe('');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('does not send or list a cookie whose Max-Age is zero even when Expires is in the future', async () => {
     cookiesModule.addCookieToJar(`session=abc; Max-Age=0; Expires=${FUTURE_EXPIRES}; Path=/`, TEST_URL);
 
-    expect(cookiesModule.getCookieStringForUrl(TEST_URL)).toBe('');
     const domains = await cookiesModule.getDomainsWithCookies();
     expect(domains.find((d) => d.domain === 'example.com')).toBeUndefined();
+    expect(cookiesModule.getCookieStringForUrl(TEST_URL)).toBe('');
   });
 
   it('still drops a cookie without Max-Age whose Expires is in the past', async () => {
     cookiesModule.addCookieToJar(`old=1; Expires=${PAST_EXPIRES}; Path=/`, TEST_URL);
 
-    expect(cookiesModule.getCookieStringForUrl(TEST_URL)).toBe('');
     const domains = await cookiesModule.getDomainsWithCookies();
     expect(domains.find((d) => d.domain === 'example.com')).toBeUndefined();
+    expect(cookiesModule.getCookieStringForUrl(TEST_URL)).toBe('');
   });
 
   it('keeps session cookies that have neither Max-Age nor Expires', async () => {

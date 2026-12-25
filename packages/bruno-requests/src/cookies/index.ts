@@ -13,6 +13,15 @@ const hasHostPrefix = (cookieName: string): boolean => cookieName.startsWith('__
 const addCookieToJar = (setCookieHeader: string, requestUrl: string): void => {
   const cookie = Cookie.parse(setCookieHeader, { loose: true });
   if (!cookie) return;
+  // Resolve Max-Age at receipt. Otherwise tough-cookie bases it on lastAccessed
+  // and each read extends the lifetime of the cookie.
+  if (cookie.maxAge != null) {
+    const expires = cookie.expiryDate(new Date());
+    if (expires) {
+      cookie.expires = expires;
+      cookie.maxAge = null;
+    }
+  }
   cookieJar.setCookieSync(cookie, requestUrl, {
     ignoreError: true
   });
