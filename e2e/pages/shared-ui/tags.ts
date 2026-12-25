@@ -57,11 +57,12 @@ export const removeTag = async (page: Page, tagName: string) => {
  */
 export const expandInheritedTags = async (page: Page) => {
   await test.step('Expand inherited tags', async () => {
-    const toggle = buildLocators(page).tags.inheritedToggle();
-    await expect(toggle).toBeVisible();
+    const { inheritedToggle, inheritedList } = buildLocators(page).tags;
+    const toggle = inheritedToggle();
+    await toggle.waitFor({ state: 'visible' });
     if ((await toggle.getAttribute('aria-expanded')) === 'false') {
       await toggle.click();
     }
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await inheritedList().waitFor({ state: 'visible' });
   });
 };
