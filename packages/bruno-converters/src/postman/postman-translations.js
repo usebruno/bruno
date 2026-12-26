@@ -1,10 +1,10 @@
-import translateCode from '../utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter } from '../utils/postman-to-bruno-translator';
 import { buildScriptUsage } from './postman-script-report';
 
 const replacements = {
   'pm\\.environment\\.get\\(': 'bru.getEnvVar(',
   'pm\\.environment\\.set\\(': 'bru.setEnvVar(',
-  'pm\\.variables\\.get\\(': 'bru.getVar(',
+  'pm\\.variables\\.get\\(': postmanVariableGetter + '(',
   'pm\\.variables\\.set\\(': 'bru.setVar(',
   'pm\\.variables\\.replaceIn\\(': 'bru.interpolate(',
   'pm\\.collectionVariables\\.get\\(': 'bru.getCollectionVar(',

@@ -1,4 +1,4 @@
-import translateCode from '../../../../src/utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter } from '../../../../src/utils/postman-to-bruno-translator';
 
 describe('Multiline Syntax Handling', () => {
   it('should handle basic multiline variable syntax with indentation', () => {
@@ -12,7 +12,7 @@ describe('Multiline Syntax Handling', () => {
     `;
     const translatedCode = translateCode(code);
     expect(translatedCode).toBe(`
-    const userId = bru.getVar("userId");
+    const userId = ${postmanVariableGetter}("userId");
     bru.setVar("timestamp", new Date().toISOString());
     const hasToken = bru.hasVar("token");
     `);
@@ -151,10 +151,10 @@ describe('Multiline Syntax Handling', () => {
     const translatedCode = translateCode(code);
     expect(translatedCode).toBe(`
     // Normal syntax
-    const normalVar = bru.getVar("normal");
+    const normalVar = ${postmanVariableGetter}("normal");
     
     // Multiline syntax
-    const multilineVar = bru.getVar("multiline");
+    const multilineVar = ${postmanVariableGetter}("multiline");
     
     // Normal syntax again
     bru.setVar("normalSet", "value");

@@ -1,4 +1,4 @@
-import translateCode from '../../../../src/utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter } from '../../../../src/utils/postman-to-bruno-translator';
 
 describe('Variables Translation', () => {
   // Regular variables tests
@@ -6,7 +6,7 @@ describe('Variables Translation', () => {
     const code = 'pm.variables.get("test");';
     const translatedCode = translateCode(code);
 
-    expect(translatedCode).toBe('bru.getVar("test");');
+    expect(translatedCode).toBe(`${postmanVariableGetter}("test");`);
   });
 
   it('should translate pm.variables.set', () => {
@@ -154,7 +154,7 @@ describe('Variables Translation', () => {
     expect(translatedCode).toBe(`
         const has = bru.hasVar("test");
         const set = bru.setVar("test", "value");
-        const get = bru.getVar("test");
+        const get = ${postmanVariableGetter}("test");
         `);
   });
 
@@ -211,7 +211,7 @@ describe('Variables Translation', () => {
     const translatedCode = translateCode(code);
 
     expect(translatedCode).toContain('const hasUserId = bru.hasVar("userId");');
-    expect(translatedCode).toContain('const userId = bru.getVar("userId");');
+    expect(translatedCode).toContain(`const userId = ${postmanVariableGetter}("userId");`);
     expect(translatedCode).toContain('bru.setVar("requestTime", new Date().toISOString());');
   });
 
@@ -237,7 +237,7 @@ describe('Variables Translation', () => {
     const code = 'pm.collectionVariables.set("fullPath", pm.environment.get("baseUrl") + pm.variables.get("endpoint"));';
     const translatedCode = translateCode(code);
 
-    expect(translatedCode).toBe('bru.setCollectionVar("fullPath", bru.getEnvVar("baseUrl") + bru.getVar("endpoint"));');
+    expect(translatedCode).toBe(`bru.setCollectionVar("fullPath", bru.getEnvVar("baseUrl") + ${postmanVariableGetter}("endpoint"));`);
   });
 
   // replaceIn tests for different variable scopes

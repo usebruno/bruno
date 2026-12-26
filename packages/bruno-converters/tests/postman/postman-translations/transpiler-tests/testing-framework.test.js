@@ -1,4 +1,4 @@
-import translateCode from '../../../../src/utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter } from '../../../../src/utils/postman-to-bruno-translator';
 
 describe('Testing Framework Translation', () => {
   // Basic testing framework translations
@@ -163,7 +163,7 @@ describe('Testing Framework Translation', () => {
         `;
     const translatedCode = translateCode(code);
 
-    expect(translatedCode).toContain('const endpoint = bru.getVar("currentEndpoint");');
+    expect(translatedCode).toContain(`const endpoint = ${postmanVariableGetter}("currentEndpoint");`);
     expect(translatedCode).toContain('test(`${endpoint} returns correct data`, function() {');
     expect(translatedCode).toContain('const responseJson = res.getBody();');
     expect(translatedCode).toContain('expect(responseJson).to.be.an(\'object\');');

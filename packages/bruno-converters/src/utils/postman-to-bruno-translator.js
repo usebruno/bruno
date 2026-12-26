@@ -4,6 +4,23 @@ const j = require('jscodeshift');
 const cloneDeep = require('lodash/cloneDeep');
 import { buildStatusAssertionEntries } from './postman-status-assertions';
 
+import { postmanVariableGetter } from './postman-variable-lookup';
+export { postmanVariableGetter };
+
+// An inline arrow starts with "(". Prevent it from extending the previous
+// statement in scripts that rely on automatic semicolon insertion.
+function needsStatementSeparator(path) {
+  let statement = path;
+  while (statement.parent && statement.node.type !== 'ExpressionStatement') {
+    statement = statement.parent;
+  }
+  if (statement.node.type !== 'ExpressionStatement' || statement.node.start !== path.node.start || !(statement.name > 0)) {
+    return false;
+  }
+  const previous = statement.parentPath.value[statement.name - 1];
+  return previous.loc.lines.sliceString(previous.loc.start, previous.loc.end).trimEnd().slice(-1) !== ';';
+}
+
 // Simple 1:1 translations for straightforward replacements
 const simpleTranslations = {
   // Global Variables
@@ -25,7 +42,7 @@ const simpleTranslations = {
   'pm.environment.clear': 'bru.deleteAllEnvVars',
 
   // Variables
-  'pm.variables.get': 'bru.getVar',
+  'pm.variables.get': postmanVariableGetter,
   'pm.variables.set': 'bru.setVar',
   'pm.variables.has': 'bru.hasVar',
   'pm.variables.toObject': 'bru.getAllVars',
@@ -615,7 +632,8 @@ function processTransformations(ast, transformedNodes) {
     // First check for simple transformations (O(1))
     if (simpleTranslations.hasOwnProperty(memberExprStr)) {
       const replacement = simpleTranslations[memberExprStr];
-      j(path).replaceWith(j.identifier(replacement));
+      const prefix = replacement === postmanVariableGetter && needsStatementSeparator(path) ? ';' : '';
+      j(path).replaceWith(j.identifier(prefix + replacement));
       transformedNodes.add(path.node);
       return; // Skip complex transformation check if simple transformation applied
     }

@@ -1,4 +1,4 @@
-import translateCode from '../../../../src/utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter } from '../../../../src/utils/postman-to-bruno-translator';
 
 describe('Environment Variable Translation', () => {
   it('should translate pm.environment.get', () => {
@@ -34,7 +34,7 @@ describe('Environment Variable Translation', () => {
   it('should handle nested Postman API calls with environment', () => {
     const code = 'pm.environment.set("computed", pm.variables.get("base") + "-suffix");';
     const translatedCode = translateCode(code);
-    expect(translatedCode).toBe('bru.setEnvVar("computed", bru.getVar("base") + "-suffix");');
+    expect(translatedCode).toBe(`bru.setEnvVar("computed", ${postmanVariableGetter}("base") + "-suffix");`);
   });
 
   it('should handle JSON operations with environment variables', () => {

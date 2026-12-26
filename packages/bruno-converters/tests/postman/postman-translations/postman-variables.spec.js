@@ -1,3 +1,5 @@
+import translateBruToPostman from '../../../src/utils/bruno-to-postman-translator';
+import { postmanVariableGetter } from '../../../src/utils/postman-to-bruno-translator';
 import postmanTranslation from '../../../src/postman/postman-translations';
 
 describe('postmanTranslations - variables commands', () => {
@@ -17,7 +19,7 @@ describe('postmanTranslations - variables commands', () => {
       pm.variables.set('key', 'value');
     `;
     const result = postmanTranslation(inputScript);
-    expect(result).toContain('bru.getVar(\'key\')');
+    expect(result).toContain(`${postmanVariableGetter}('key')`);
     expect(result).toContain('bru.setVar(\'key\', \'value\')');
   });
 
@@ -62,5 +64,52 @@ describe('postmanTranslations - variables commands', () => {
   test('should translate pm.globals.clear to bru.deleteAllGlobalEnvVars', () => {
     const inputScript = 'pm.globals.clear();';
     expect(postmanTranslation(inputScript)).toBe('bru.deleteAllGlobalEnvVars();');
+  });
+});
+
+describe('pm.variables.get scope precedence', () => {
+  test('uses the same lookup when parsing fails', () => {
+    const onTranslationFailure = jest.fn();
+    const script = postmanTranslation('pm.variables.get("id"); if (', { onTranslationFailure, logFailures: false });
+    expect(onTranslationFailure).toHaveBeenCalledWith(expect.objectContaining({ fallback: 'regex' }));
+    expect(script).toBe(`${postmanVariableGetter}("id"); if (`);
+  });
+
+  test.each([
+    [{ local: false, env: 'env' }, false],
+    [{ env: 0, collection: 'collection' }, 0],
+    [{ collection: '', global: 'global' }, ''],
+    [{ global: 'global' }, 'global'],
+    [{}, undefined]
+  ])('reads the closest defined scope for %j', (values, expected) => {
+    const bru = {
+      hasVar: () => 'local' in values,
+      getVar: () => values.local,
+      hasEnvVar: () => 'env' in values,
+      getEnvVar: () => values.env,
+      hasCollectionVar: () => 'collection' in values,
+      getCollectionVar: () => values.collection,
+      getGlobalEnvVar: (name) => name === 'name' ? values.global : undefined
+    };
+    const key = jest.fn(() => 'name');
+    const script = postmanTranslation('pm.variables.get(key());');
+    const read = new Function('bru', 'key', 'return ' + script);
+    expect(read(bru, key)).toBe(expected);
+    expect(key).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('scope lookup translation boundaries', () => {
+  test('keeps repeated import and export stable', () => {
+    const original = 'const value = pm.variables.get("id");';
+    const imported = postmanTranslation(original);
+    const exported = translateBruToPostman(imported);
+    expect(exported).toBe(original);
+    expect(postmanTranslation(exported)).toBe(imported);
+  });
+
+  test('preserves the statement boundary after a semicolonless assignment', () => {
+    const script = postmanTranslation('const a = 1\npm.variables.get("id").trim()');
+    expect(script).toContain('1\n;(');
   });
 });
