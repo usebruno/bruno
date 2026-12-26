@@ -56,7 +56,8 @@ const sortStatusCodes = (statusCodes = []) => (
 );
 
 const listOperationResponses = (responses = {}, produces = []) => {
-  const statusCodes = sortStatusCodes(Object.keys(responses).filter((code) => code !== 'default'));
+  const explicitStatusCodes = Object.keys(responses).filter((code) => code !== 'default' && !code.startsWith('x-'));
+  const statusCodes = explicitStatusCodes.length ? sortStatusCodes(explicitStatusCodes) : Object.keys(responses).filter((code) => code === 'default');
 
   return statusCodes.map((statusCode) => {
     const response = responses[statusCode] || {};
@@ -90,7 +91,7 @@ const serializeExample = (example, mediaType) => {
 
   return {
     type: 'json',
-    content: JSON.stringify(example ?? {}, null, 2)
+    content: JSON.stringify(example === undefined ? {} : example, null, 2)
   };
 };
 

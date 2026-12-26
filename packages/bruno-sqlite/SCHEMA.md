@@ -161,10 +161,10 @@ erDiagram
     TEXT collection_path "NOT NULL"
     TEXT relative_path "NOT NULL"
     TEXT entity_type "NOT NULL"
-    TEXT collection_display_name "NOT NULL"
+    TEXT collection_name "NOT NULL"
     TEXT folder_path
-    TEXT folder_display_name
-    TEXT request_display_name "NOT NULL"
+    TEXT folder_name
+    TEXT request_name "NOT NULL"
     INTEGER sequence
     TEXT protocol
     TEXT request_method
@@ -496,10 +496,10 @@ erDiagram
 | `collection_path` | TEXT | yes |  |  |  |
 | `relative_path` | TEXT | yes |  |  |  |
 | `entity_type` | TEXT | yes |  |  |  |
-| `collection_display_name` | TEXT | yes |  |  |  |
+| `collection_name` | TEXT | yes |  |  |  |
 | `folder_path` | TEXT |  |  |  |  |
-| `folder_display_name` | TEXT |  |  |  |  |
-| `request_display_name` | TEXT | yes |  |  |  |
+| `folder_name` | TEXT |  |  |  |  |
+| `request_name` | TEXT | yes |  |  |  |
 | `sequence` | INTEGER |  |  |  |  |
 | `protocol` | TEXT |  |  |  |  |
 | `request_method` | TEXT |  |  |  |  |
@@ -512,7 +512,7 @@ erDiagram
 
 **Indexes**
 
-- `idx_search_index_folders` on (`collection_path`, `relative_path`, `request_display_name`, `sequence`)
+- `idx_search_index_folders` on (`collection_path`, `relative_path`, `request_name`, `sequence`)
 - `idx_search_index_request_folders` on (`collection_path`, `folder_path`)
 
 ## `timeline_entries`

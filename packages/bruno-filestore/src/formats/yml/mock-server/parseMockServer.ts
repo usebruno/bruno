@@ -122,7 +122,15 @@ const isOptionalObjectList = (value: unknown) => isAbsent(value) || (Array.isArr
 
 // The shared body mapper calls `.map` on `data` for these types, so anything but a list would throw.
 const LIST_BODY_TYPES = ['form-urlencoded', 'multipart-form', 'file'];
-const hasWellFormedBodyData = (body: UnknownRecord) => !LIST_BODY_TYPES.includes(body.type) || isOptionalObjectList(body.data);
+const TEXT_BODY_TYPES = ['json', 'text', 'xml', 'sparql'];
+const isOptionalText = (value: unknown) => isAbsent(value) || typeof value !== 'object';
+const hasWellFormedBodyData = (body: UnknownRecord) => {
+  if (LIST_BODY_TYPES.includes(body.type)) {
+    return isOptionalObjectList(body.data);
+  }
+
+  return !TEXT_BODY_TYPES.includes(body.type) || isOptionalText(body.data);
+};
 
 const hasWellFormedHttpParts = (route: UnknownRecord) => {
   const { http, match } = route;
@@ -139,6 +147,7 @@ const hasWellFormedHttpParts = (route: UnknownRecord) => {
     && hasWellFormedBodyData(asRecord(req.body))
     && isOptionalObjectList(res.headers)
     && isOptionalObject(res.body)
+    && isOptionalText(asRecord(res.body).data)
     && isOptionalObject(match)
     && isOptionalObjectList(asRecord(match).conditions);
 };

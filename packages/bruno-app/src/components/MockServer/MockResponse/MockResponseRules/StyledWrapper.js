@@ -24,6 +24,14 @@ const StyledWrapper = styled.div`
     line-height: 1.4;
   }
 
+  .path-param-select {
+    min-width: 0;
+    padding-right: 1.25rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .rule-operator {
     line-height: 1.42857143;
     padding: 0.25rem 0.45rem;

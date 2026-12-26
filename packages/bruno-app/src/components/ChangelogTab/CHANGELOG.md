@@ -1,65 +1,83 @@
-## What's New in Bruno v4.4.0
+## What's New in Bruno v4.5.0
 
-### Bruno Script API Documentation
+With Bruno v4.5.0, every collection you need is a search away, whether it's on your computer or somewhere on GitHub. Once it's open, track down every variable a request uses in the new Variables panel, mock APIs with Mock Servers (now generally available), try HTTP/2 in Beta, and power Bruno AI with your existing Copilot seat.
 
-Introducing the Bruno Script API documentation at [api-reference.usebruno.com](https://api-reference.usebruno.com/), a complete reference for the `req`, `res` and `bru` objects you use in pre-request scripts, post-response scripts and tests.
+### One Place to Open, Import or Clone Collections
 
-![Bruno Script API documentation](https://d3icksk7srk4uh.cloudfront.net/4.4.0/api-ref.png)
+The new **Open collection** modal brings every way of adding a collection together: choose a folder, import from a file or URL, reopen a recent collection, or clone from Git.
 
-### 1Password Secret Manager
+![Open collection modal](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/unified-open-import-modal.png)
 
-Bruno now reads secrets from 1Password through the 1Password Connect server. Add a 1Password account in the Secret Manager, pick the vaults to expose, and reference secrets with the same `{{secret.}}` syntax used by Doppler, Infisical and HashiCorp Vault.
+[Read Docs →](https://link.usebruno.com/docs/open-collection?version=4.5.0)
 
-![1Password account set up](https://d3icksk7srk4uh.cloudfront.net/4.4.0/password.png)
+### Local Collection Search
 
-### OpenAPI Sync and the API Spec Panel
+Bruno now finds the collections already on your computer. Search for one by its name and open it, with no need to remember where it's saved. Pick several to open them at once.
 
-* **Connect to an existing spec.** A collection can be linked to a spec that is already in the workspace, without re-importing it.
-* **Choose how requests are named.** Pick summary, operationId, description or path when importing or syncing.
-* **Bulk Import: Check for Spec Updates.** The Bulk Import modal shows which specs have changes since the last sync.
-* **Spec item actions.** Right-click an item in the API Spec panel to generate, reveal, rename, clone or delete.
+![Local collection search](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/local-collection-search.png)
 
-![Spec item context menu](https://d3icksk7srk4uh.cloudfront.net/4.4.0/generate-mock.png)
+[Read Docs →](https://link.usebruno.com/docs/local-collection-search?version=4.5.0)
 
-### Fix Sensitive Data Warnings in One Click
+### GitHub Collection Search
 
-When Bruno warns that a credential field holds a plain-text value or a non-secret variable, you can now save it as a secret directly from the warning.
+You can now search GitHub for a collection directly by its name and clone the repository it's in. No need to know the repository name or the folder it sits under. Connecting a GitHub provider is now free.
 
-* Warnings now cover API Key auth, AWS SigV4 session token, and collection proxy password
-* Warnings now apply to global, collection, folder, and request variables
+![GitHub collection search](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/github-collection-search.png)
 
-![Save a sensitive value as a secret from the warning tooltip](https://d3icksk7srk4uh.cloudfront.net/4.4.0/secret-var-warnings.png)
+[Read Docs →](https://link.usebruno.com/docs/github-collection-search?version=4.5.0)
 
-### Faster Variable Autocomplete
+### Variables Panel
 
-Variable suggestions now appear as soon as you type `{` in the URL bar, params, headers, and auth fields.
-You can also open the variable list anywhere with a shortkey
+The new **Variables** panel in the right sidebar shows each variable a request uses, its value and where it comes from. Spot undefined variables and edit values without leaving the request.
 
-### Environment Sidebar
+![Variables panel](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/variables-panel-2.png)
 
-* **Multi-select and bulk actions.** Select multiple environments in a collection or global sidebar with the standard shortcuts, then duplicate, delete or move them in one step.
-* **Create from search.** When a search returns no results, the sidebar offers to create an environment with that name.
+[Read Docs →](https://link.usebruno.com/docs/variables-panel?version=4.5.0)
 
-![Environment Multi-select bulk actions](https://d3icksk7srk4uh.cloudfront.net/4.4.0/env-multi-select.png)
+### Mock Servers Are Generally Available
 
-### Faster Collection Runner Start for Large Runs
+Mock Servers are out of beta and ready for everyday use. Your beta mocks keep working as they are. Rules can now also check whether a header, query param or body field is present or null.
 
-The runner view now opens right away when you click **Run** with a high iteration count, instead of freezing before the results table appears.
-You can also adjust **Concurrent iterations** in parallel mode to keep large runs smooth on lower-spec systems
+![Mock server rules](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/mock-rules.png)
 
-![Collection Runner](https://d3icksk7srk4uh.cloudfront.net/4.4.0/runner.png)
+[Read Docs →](https://link.usebruno.com/docs/mock-server?version=4.5.0)
 
-### Mock Servers
+### HTTP/2 (Beta)
 
-* **CORS preflight accepts custom headers.** Browser flows that rely on header-based routing now reach the mock.
-* **No lost edits.** Unsaved mock-response edits survive a tab switch, and Edit mode is kept until the user saves or discards.
-* **Disabled means read-only.** Disabling a mock server also disables editing of its responses.
-* **Create from Spec, validated.** The dialog rejects invalid files and produces complete bodies for valid Swagger 2.0 specs.
+Bruno can now send requests over HTTP/2. Set the HTTP version for the whole app in Preferences, and override it for any collection in its settings. Choose HTTP/2, or Auto to let Bruno agree on the version with the server.
 
+![HTTP/2 version selector](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/http2.png)
 
-### Git
+[Read Docs →](https://link.usebruno.com/docs/http2?version=4.5.0)
 
-GitHub SAML SSO failures on push and pull now show the actual error from GitHub and a link to authorise the token, imports no longer fail when the repository contains a very long file path, and the "Pull from other branches" modal uses consistent CTAs.
+### GitHub Copilot and AI Controls
+
+Power Bruno AI with your existing GitHub Copilot seat. Sign in from Preferences → AI, no API key needed. Admins can also turn AI off across the organization on Windows, and AI now works behind corporate proxies.
+
+![GitHub Copilot in AI preferences](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/github-copilot-2.png)
+
+[Read Docs →](https://link.usebruno.com/docs/github-copilot?version=4.5.0)
+
+### Script Editor Intellisense
+
+Autocomplete now shows a summary beside each Script API member, and hovering shows its signature, parameter types, return type and a link to the docs. It works in the Script, Tests and gRPC hooks editors.
+
+![Script API intellisense](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/inteliisense.png)
+
+### Import Postman Collection Format v3
+
+Bruno now imports Postman Collection Format v3 (JSON) for HTTP, GraphQL and gRPC requests, from the Import modal or `bru import postman`. v3 is the only format Postman exports for gRPC collections.
+
+### More Improvements
+
+* **Save all.** Save every unsaved request in the workspace with `Alt+Shift+S` (`Option+Shift+S` on macOS) or from the sidebar Collections menu.
+* **Configurable response size limit.** Set the largest response the response pane will show.
+* **OpenAPI Sync.** When a spec renames a request or changes its description, sync review page shows the change and lets you choose whether to apply it.
+
+### Performance
+
+* **Lower memory use.** Responses are now stored outside of memory, so memory stays lower when you send large or many requests.
+* **WSL collections.** Improved performance for collections stored in WSL.
 
 ---
 

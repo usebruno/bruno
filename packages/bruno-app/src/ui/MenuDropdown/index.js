@@ -1,14 +1,12 @@
 import React, { forwardRef, useRef, useCallback, useState, useImperativeHandle, useEffect, useMemo } from 'react';
 import classnames from 'classnames';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import SubMenuItem from './SubMenuItem';
 import StyledWrapper from './StyledWrapper';
 
-// Constants
 const NAVIGATION_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'];
 const ACTION_KEYS = ['Enter', ' '];
 
-// Calculate next index for keyboard navigation
 const getNextIndex = (currentIndex, total, key, noFocus) => {
   if (key === 'Home') return 0;
   if (key === 'End') return total - 1;
@@ -18,45 +16,41 @@ const getNextIndex = (currentIndex, total, key, noFocus) => {
 };
 
 /**
- * MenuDropdown - A reusable dropdown menu component with keyboard navigation
+ * A reusable dropdown menu with keyboard navigation, grouped items and nested submenus.
  *
- * @param {Object} props
- * @param {Array} props.items - Array of menu items. Supports multiple formats:
- *   Standard format (MenuDropdown items):
- *   - id: string (unique identifier)
- *   - type: 'item' | 'label' | 'divider' (default: 'item')
- *   - leftSection: React component or React element (rendered on the left side, for items only)
- *   - rightSection: React component or React element (rendered on the right side, for items only)
- *   - label: string (display text for items, or label text for labels; also used for aria-label and title if not provided)
- *   - shortcut: ReactNode (optional, display-only shortcut hint after the label, for items only;
- *     the owner binds it and must keep the binding active while the menu is open)
- *   - ariaLabel: string (accessibility label, falls back to label or title if not provided)
- *   - onClick: function (handler when item is clicked, for items only)
- *   - title: string (tooltip text, falls back to label or ariaLabel if not provided)
- *   - testId: string (optional, for testing, for items only)
- *   - disabled: boolean (optional, for items only)
- *   - className: string (optional, additional CSS classes for the item)
- *   - submenu: Array (optional, array of menu items for nested submenu, opens on hover)
+ * Supports flat items and grouped items ({ name, options }).
  *
- *   Grouped format: [{name: string, options: [{id, label, ...}]}, ...]
- *   Flat format: [{id, label, ...}, ...]
- * @param {ReactNode} props.children - The trigger element (button, etc.)
- * @param {string} props.placement - Tippy placement (default: 'bottom-end')
- * @param {string} props.className - Optional className for the dropdown
- * @param {string} props.selectedItemId - Optional ID of the selected/active item to focus on open
- * @param {Array<string>} props.activeItemIds - Optional IDs of active items to highlight (supports multiple)
- * @param {boolean} props.opened - Controlled open state (when provided, component is controlled)
- * @param {function} props.onChange - Callback when dropdown state changes: (opened: boolean) => void
- * @param {ReactNode} props.header - Optional header content to render above menu items
- * @param {ReactNode} props.footer - Optional footer content to render below menu items
- * @param {boolean} props.showTickMark - Optional flag to show checkmark (✓) on selected items (default: true)
- * @param {boolean} props.showGroupDividers - Optional flag to show dividers between groups in grouped format (default: true)
- * @param {string} props.groupStyle - Style for grouped items: 'action' (default, normal case) or 'select' (uppercase labels, indented items)
- * @param {boolean} props.autoFocusFirstOption - Optional flag to auto-focus first option when dropdown opens (default: false)
- * @param {string} props.submenuPlacement - Placement of submenus: 'right' (default) or 'left'. Controls both position and arrow direction.
- * @param {boolean} props.disabled - Optional flag to keep the dropdown from opening and show the trigger as disabled (default: false)
- * @param {Object} props.dropdownProps - Other props passed to underlying Dropdown component
- * @param {React.Ref} ref - Optional ref to expose open/close methods
+ * Menu item properties:
+ * - id: Unique identifier
+ * - type: 'item' | 'label' | 'divider' (default: 'item')
+ * - label: Display text
+ * - leftSection / rightSection: React component or element
+ * - shortcut: Display-only shortcut hint; the caller manages the actual binding
+ * - ariaLabel: Accessible label
+ * - onClick: Click handler
+ * - title: Tooltip text
+ * - disabled: Whether the item is disabled
+ * - className: Additional CSS classes
+ * - submenu: Nested menu items
+ *
+ * @param {Array} props.items - Menu items
+ * @param {ReactNode} props.children - Dropdown trigger
+ * @param {string} props.placement - Popover placement
+ * @param {string} props.className - Dropdown class name
+ * @param {string} props.selectedItemId - Selected item to focus on open
+ * @param {Array<string>} props.activeItemIds - Items to highlight as active
+ * @param {boolean} props.opened - Controlled open state
+ * @param {function} props.onChange - Controlled open state change handler
+ * @param {ReactNode} props.header - Content above menu items
+ * @param {ReactNode} props.footer - Content below menu items
+ * @param {boolean} props.showTickMark - Show checkmark on selected item
+ * @param {boolean} props.showGroupDividers - Show dividers between groups
+ * @param {string} props.groupStyle - 'action' or 'select' (uppercase labels and indented items)
+ * @param {boolean} props.autoFocusFirstOption - Focus the first item on open
+ * @param {string} props.submenuPlacement - 'right' or 'left'
+ * @param {boolean} props.disabled - Prevent the dropdown from opening
+ * @param {string} props.menuClassName - Menu container class name
+ * @param {React.Ref} ref - Exposes show, hide and toggle methods
  */
 const MenuDropdown = forwardRef(({
   items = [],
@@ -84,7 +78,7 @@ const MenuDropdown = forwardRef(({
   const autoFocusFirstOptionRef = useRef(autoFocusFirstOption);
   const [internalIsOpen, setInternalIsOpen] = useState(false);
 
-  // Keep refs in sync
+  // Keep the latest values available to Tippy's lifecycle callbacks.
   useEffect(() => {
     selectedItemIdRef.current = selectedItemId;
   }, [selectedItemId]);
@@ -93,13 +87,9 @@ const MenuDropdown = forwardRef(({
     autoFocusFirstOptionRef.current = autoFocusFirstOption;
   }, [autoFocusFirstOption]);
 
-  // Determine if component is controlled
   const isControlled = opened !== undefined;
-
-  // Use controlled state if provided, otherwise use internal state
   const isOpen = isControlled ? opened : internalIsOpen;
 
-  // Get all focusable menu items from the menu dropdown
   const getMenuItems = useCallback(() => {
     const popper = tippyRef.current?.popper;
     if (!popper) return [];
@@ -112,7 +102,6 @@ const MenuDropdown = forwardRef(({
     );
   }, []);
 
-  // Update state (respects controlled vs uncontrolled mode)
   const updateOpenState = useCallback((newState) => {
     if (isControlled) {
       onChange?.(newState);
@@ -121,38 +110,40 @@ const MenuDropdown = forwardRef(({
     }
   }, [isControlled, onChange]);
 
-  // Handle item click and close dropdown
   const handleItemClick = useCallback((item) => {
     if (item.disabled) return;
     item.onClick?.();
     updateOpenState(false);
   }, [updateOpenState]);
 
-  // Convert legacy formats (grouped or flat) to standard MenuDropdown items format
+  // Convert legacy grouped items into a flat list with labels and dividers.
   const normalizeItems = useCallback((itemsToNormalize) => {
     if (!Array.isArray(itemsToNormalize) || itemsToNormalize.length === 0) {
       return [];
     }
 
-    // Check if it's a grouped format: [{options: [{value, label, ...}]}, ...]
     const firstItem = itemsToNormalize[0];
     const isGrouped = firstItem != null && typeof firstItem === 'object' && 'options' in firstItem;
 
     if (isGrouped) {
       const result = [];
+
       itemsToNormalize.forEach((group, groupIndex) => {
-        // Add divider before each group except the first (if showGroupDividers is true)
         if (groupIndex > 0 && showGroupDividers) {
           result.push({ type: 'divider', id: `divider-${groupIndex}` });
         }
 
-        // Add group name as label
         if (group.name) {
           const normalizeGroupNameForId = (group.name || '').toLowerCase().replace(/ /g, '-');
-          result.push({ type: 'label', id: `label-${normalizeGroupNameForId}-${groupIndex}`, label: group.name, groupStyle });
+
+          result.push({
+            type: 'label',
+            id: `label-${normalizeGroupNameForId}-${groupIndex}`,
+            label: group.name,
+            groupStyle
+          });
         }
 
-        // Convert group options to menu items
         group.options.forEach((option) => {
           result.push({
             id: option.id,
@@ -171,31 +162,28 @@ const MenuDropdown = forwardRef(({
           });
         });
       });
+
       return result;
     }
 
-    // Already in standard format, return as-is
     return itemsToNormalize;
   }, [showGroupDividers, groupStyle]);
 
-  // Normalize items to standard format
   const normalizedItems = useMemo(() => normalizeItems(items), [items, normalizeItems]);
 
-  // Enhance items with tick mark for selected item if showTickMark is enabled
   const enhancedItems = useMemo(() => {
     if (!showTickMark || selectedItemId == null) {
       return normalizedItems;
     }
 
     return normalizedItems.map((item) => {
-      // Skip non-item types (dividers, labels)
       if (item.type && item.type !== 'item') {
         return item;
       }
 
       const isSelected = item.id === selectedItemId;
 
-      // Only add tick mark if item is selected and doesn't already have a rightSection
+      // Preserve any custom right section provided by the caller.
       if (isSelected && !item.rightSection) {
         return {
           ...item,
@@ -209,7 +197,6 @@ const MenuDropdown = forwardRef(({
 
   const hasShortcuts = enhancedItems.some((item) => item.shortcut);
 
-  // Clear focused class from all items
   const clearFocusedClass = (menuContainer) => {
     if (menuContainer) {
       menuContainer.querySelectorAll('.dropdown-item-focused').forEach((el) => {
@@ -218,25 +205,24 @@ const MenuDropdown = forwardRef(({
     }
   };
 
-  // Focus a menu item
   const focusMenuItem = (item, addFocusedClass = true) => {
     if (item) {
-      // Remove focused class from all items first
       const menuContainer = item.closest('[role="menu"]');
       clearFocusedClass(menuContainer);
 
       if (addFocusedClass) {
         item.classList.add('dropdown-item-focused');
       }
+
       item.focus();
-      // scrollIntoView may not be available in test environments (jsdom)
+
+      // scrollIntoView may not be available in jsdom.
       if (typeof item.scrollIntoView === 'function') {
         item.scrollIntoView({ block: 'nearest' });
       }
     }
   };
 
-  // Keyboard navigation handler (handles all keyboard events at menu level)
   const handleMenuKeyDown = useCallback((e) => {
     const itemsToNavigate = getMenuItems();
     if (itemsToNavigate.length === 0) return;
@@ -244,7 +230,6 @@ const MenuDropdown = forwardRef(({
     const currentIndex = itemsToNavigate.findIndex((el) => el === document.activeElement);
     const isNoMenuItemFocused = currentIndex === -1;
 
-    // Handle Escape
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -252,53 +237,51 @@ const MenuDropdown = forwardRef(({
       return;
     }
 
-    // Handle action keys (Enter, Space)
     if (ACTION_KEYS.includes(e.key) && !isNoMenuItemFocused) {
       e.preventDefault();
       e.stopPropagation();
+
       const currentItem = itemsToNavigate[currentIndex];
       const itemId = currentItem?.getAttribute('data-item-id');
-      // Use enhancedItems for finding the item
       const item = enhancedItems.find((i) => i.id === itemId);
+
       if (item && !item.disabled) {
         handleItemClick(item);
       }
+
       return;
     }
 
-    // Handle navigation keys
     if (NAVIGATION_KEYS.includes(e.key)) {
       e.preventDefault();
       e.stopPropagation();
+
       const nextIndex = getNextIndex(currentIndex, itemsToNavigate.length, e.key, isNoMenuItemFocused);
       focusMenuItem(itemsToNavigate[nextIndex], true);
       return;
     }
 
-    // Shortcut handlers (Mousetrap, on document) run after this one, so check once the event has
-    // propagated: a handled shortcut prevents the default, and the menu closes.
+    // Wait for document-level shortcut handlers. Close the menu if a shortcut was handled.
     const { nativeEvent } = e;
     setTimeout(() => {
       if (nativeEvent.defaultPrevented) updateOpenState(false);
     });
   }, [getMenuItems, enhancedItems, handleItemClick, updateOpenState]);
 
-  // Toggle dropdown visibility
   const handleTriggerClick = useCallback(() => {
     if (disabled) return;
     updateOpenState(!isOpen);
   }, [disabled, isOpen, updateOpenState]);
 
-  // Close dropdown when clicking outside
   const handleClickOutside = useCallback((instance, event) => {
-    // Don't close if clicking inside a submenu (another tippy popper)
+    // Submenus render in separate Tippy poppers, so clicks inside them should not close the parent menu.
     if (event?.target?.closest?.('[data-tippy-root]')) {
       return;
     }
+
     updateOpenState(false);
   }, [updateOpenState]);
 
-  // Expose imperative methods via ref
   useImperativeHandle(ref, () => ({
     show: () => {
       updateOpenState(true);
@@ -311,14 +294,13 @@ const MenuDropdown = forwardRef(({
     }
   }), [updateOpenState, isOpen]);
 
-  // Setup Tippy instance
   const onDropdownCreate = useCallback((ref) => {
     tippyRef.current = ref;
+
     if (ref) {
       ref.setProps({
         onShow: () => {
-          // Focus selected item if available, otherwise focus menu container
-          // Use requestAnimationFrame to ensure DOM is ready
+          // Wait until the menu DOM is ready before setting focus.
           requestAnimationFrame(() => {
             const menuContainer = ref.popper?.querySelector('[role="menu"]');
             if (!menuContainer) return;
@@ -327,11 +309,10 @@ const MenuDropdown = forwardRef(({
               menuContainer.querySelectorAll('[role="menuitem"]:not([aria-disabled="true"])')
             );
 
-            // If selectedItemId is provided, find and focus that item
-            // Use ref to get the latest value
             const currentSelectedItemId = selectedItemIdRef.current;
+
             if (currentSelectedItemId != null) {
-              // Convert to string for comparison since data attributes are always strings
+              // Data attributes are always strings.
               const selectedItemIdStr = String(currentSelectedItemId);
               const selectedItem = menuItems.find(
                 (item) => item.getAttribute('data-item-id') === selectedItemIdStr
@@ -343,18 +324,15 @@ const MenuDropdown = forwardRef(({
               }
             }
 
-            // If autoFocusFirstOption is true, focus the first item
             if (autoFocusFirstOptionRef.current && menuItems.length > 0) {
               focusMenuItem(menuItems[0], true);
               return;
             }
 
-            // Fallback: focus menu container
             menuContainer.focus();
           });
         },
         onHide: () => {
-          // Clear focused class when dropdown closes
           const menuContainer = ref.popper?.querySelector('[role="menu"]');
           clearFocusedClass(menuContainer);
         }
@@ -362,27 +340,22 @@ const MenuDropdown = forwardRef(({
     }
   }, []);
 
-  // Render section (left or right)
   const renderSection = (section) => {
     if (!section) return null;
 
-    // If it's a React component (function), render it with default icon props
     if (typeof section === 'function') {
       const SectionComponent = section;
       return <SectionComponent size={16} stroke={1.5} className="dropdown-icon" aria-hidden="true" />;
     }
 
-    // If it's already a React element, render it as-is
     return section;
   };
 
-  // Get common props for menu items (shared between regular items and submenu triggers)
   const getMenuItemProps = (item, extraProps = {}) => {
     const selectIndentClass = item.groupStyle === 'select' ? 'dropdown-item-select' : '';
     const isActive = item.id === selectedItemId || activeItemIds?.includes(item.id);
     const activeClass = isActive ? 'dropdown-item-active' : '';
 
-    // Destructure className from extraProps to avoid it being overwritten by spread
     const { className: extraClassName, ...restExtraProps } = extraProps;
 
     return {
@@ -399,7 +372,6 @@ const MenuDropdown = forwardRef(({
     };
   };
 
-  // Render the content inside a menu item (leftSection, label, and rightSection/arrow)
   const renderMenuItemContent = (item, rightContent = null) => (
     <>
       {renderSection(item.leftSection)}
@@ -413,7 +385,6 @@ const MenuDropdown = forwardRef(({
     </>
   );
 
-  // Render menu item
   const renderMenuItem = (item) => {
     if (item.submenu) {
       return (
@@ -456,7 +427,6 @@ const MenuDropdown = forwardRef(({
     );
   };
 
-  // Render label item
   const renderLabel = (item) => (
     <div
       key={item.id || `label-${item.label}`}
@@ -468,12 +438,10 @@ const MenuDropdown = forwardRef(({
     </div>
   );
 
-  // Render divider item
   const renderDivider = (item, index) => (
     <div key={item.id || `divider-${index}`} className="dropdown-separator" role="separator" />
   );
 
-  // Render menu content
   const renderMenuContent = () => {
     let dividerIndex = 0;
 
@@ -494,7 +462,6 @@ const MenuDropdown = forwardRef(({
 
   const disabledTriggerClassName = disabled ? 'cursor-not-allowed opacity-50' : undefined;
 
-  // Clone children to attach click handler and aria-expanded
   const triggerElement = React.isValidElement(children)
     ? React.cloneElement(children, {
         'onClick': (e) => {
@@ -504,8 +471,7 @@ const MenuDropdown = forwardRef(({
         'aria-expanded': isOpen,
         'aria-disabled': disabled || undefined,
         ...(disabled && { className: classnames(children.props.className, disabledTriggerClassName) }),
-        // Preserve a trigger's own `data-testid` (e.g. a semantically named
-        // toolbar button) instead of clobbering it with the dropdown's testId.
+        // Preserve the trigger's existing test ID.
         'data-testid': children.props['data-testid'] || testId
       })
     : (
@@ -521,7 +487,7 @@ const MenuDropdown = forwardRef(({
       );
 
   return (
-    <Dropdown
+    <Popover
       onCreate={onDropdownCreate}
       icon={triggerElement}
       placement={placement}
@@ -554,7 +520,7 @@ const MenuDropdown = forwardRef(({
           </>
         )}
       </StyledWrapper>
-    </Dropdown>
+    </Popover>
   );
 });
 
