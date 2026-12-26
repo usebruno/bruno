@@ -67,6 +67,26 @@ All packages live under `packages/`:
 
 End-to-end (Playwright) tests live in the top-level `e2e/` directory.
 
+### Where UI Components Go
+
+React components in `packages/bruno-app` live in one of two places:
+
+| Folder | What goes there | Examples |
+| --- | --- | --- |
+| `src/ui` | Reusable building blocks that know nothing about Bruno | `Button`, `Checkbox`, `Tooltip` |
+| `src/components` | Features and anything that uses Bruno's data or logic | `EnvironmentSelector`, `SingleLineEditor` |
+
+Add a component to `src/ui` only if all of these are true. Otherwise, it belongs in `src/components`.
+
+- Another app could use it as is: it has no mention of collections, requests or environments.
+- It gets everything through props, with no Redux or IPC calls.
+- It doesn't import anything from `src/components`.
+- It is useful on more than one screen.
+
+If a component is a mix, split it: keep the Bruno logic in `src/components` and build it from `src/ui` pieces.
+
+Check [Storybook](https://storybook.usebruno.com/) before building a new component, as it may already exist. New `src/ui` components need stories and a unit test. See the [Storybook README](packages/bruno-app/storybook/README.md).
+
 ## Development
 
 Bruno is a desktop app. Below are the instructions to run Bruno.
@@ -205,6 +225,14 @@ npm run lint:fix
 ```
 
 Please also follow our [coding standards](CODING_STANDARDS.md).
+
+### AI Policy for Contribution
+
+We have **no problem with contributors using AI to write code**, but please work on problems you **genuinely care about** and take the time to **understand, evaluate, and validate your changes**.
+
+Submitting many **hastily generated pull requests** and leaving the work of understanding and validating them to the maintainers **is not acceptable**.
+
+Read more from [here](https://github.com/usebruno/bruno/discussions/10369).
 
 ### Raising Pull Requests
 

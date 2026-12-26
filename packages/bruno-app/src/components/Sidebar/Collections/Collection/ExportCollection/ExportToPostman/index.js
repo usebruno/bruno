@@ -8,7 +8,7 @@ import toast from 'react-hot-toast';
 import { sanitizeName, validateName, validateNameError } from 'utils/common/regex';
 import Portal from 'components/Portal';
 import Modal from 'components/Modal';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { browseDirectory, exportCollectionToPostman } from 'providers/ReduxStore/slices/collections/actions';
 import { exportPostmanCollection } from 'utils/exporters/postman-collection';
 import StyledWrapper from './StyledWrapper';
@@ -119,7 +119,7 @@ const ExportToPostman = ({ onClose, onExported, collection }) => {
           handleCancel={onClose}
           footerLeft={(
             <div className="advanced-options flex">
-              <Dropdown onCreate={onOptionsDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+              <Popover onCreate={onOptionsDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                 <div
                   className="dropdown-item"
                   data-testid="show-advanced-options-toggle"
@@ -130,7 +130,7 @@ const ExportToPostman = ({ onClose, onExported, collection }) => {
                 >
                   {showAdvancedOptions ? 'Hide Advanced Options' : 'Show Advanced Options'}
                 </div>
-              </Dropdown>
+              </Popover>
             </div>
           )}
         >

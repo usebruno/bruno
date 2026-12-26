@@ -478,7 +478,7 @@ test.describe('Choose folder', () => {
       await mockBrowseFiles(electronApp, [path.join(parentFolder, 'nested')]);
     });
 
-    await pressOpenCollectionShortcut(page, 'choose-folder');
+    await pressOpenCollectionShortcut(page);
 
     await test.step('Verify the new pick replaces the list', async () => {
       await expect(openCollectionModal.note()).toContainText('Show this folder in My computer every time?');

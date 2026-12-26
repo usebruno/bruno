@@ -44,7 +44,7 @@ test.describe('Folder Tags (YAML) — write', () => {
       await expect(locators.tabs.activeRequestTab()).toContainText('inherits-wip');
       await selectRequestPaneTab(page, 'Settings');
 
-      await expect(locators.tags.inheritedToggle()).toContainText('2 Inherited from parent');
+      await expect(locators.tags.inheritedToggle()).toContainText('Inherited tags (2)');
       await locators.tags.inheritedToggle().click();
       await expect(locators.tags.inheritedItem('wip')).toBeVisible();
       await expect(locators.tags.inheritedItem('regression')).toBeVisible();

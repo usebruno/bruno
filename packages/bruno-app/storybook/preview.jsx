@@ -28,6 +28,12 @@ const themeItems = Object.values(themeRegistry).map((t) => ({ value: t.id, title
 /** @type { import('@storybook/react').Preview } */
 const preview = {
   parameters: {
+    options: {
+      storySort: {
+        method: 'alphabetical',
+        order: ['Introduction', 'Design System', 'Components', 'Patterns', 'Themes']
+      }
+    },
     controls: {
       matchers: {
         color: /(background|color)$/i,

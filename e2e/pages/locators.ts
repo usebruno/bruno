@@ -32,7 +32,6 @@ import { buildDevToolsLocators } from './app-shell/devtools';
 import { buildVariablesSidebarLocators } from './variable/variables-sidebar';
 import { buildWorkspaceOverviewLocators } from './workspace/workspace-overview';
 import { buildStartPageLocators } from './workspace/start-page';
-import { buildDeleteWorkspaceModalLocators } from './workspace/delete-workspace-modal';
 import { buildManageWorkspaceLocators } from './workspace/manage-workspace';
 import { buildCreateWorkspaceModalLocators } from './workspace/create-workspace-modal';
 import { buildTitleBarLocators } from './app-shell/title-bar';
@@ -64,6 +63,11 @@ import { buildRunnerResultsLocators } from './runner';
 import { buildVarsPanelLocators } from './request/vars';
 
 export const buildCommonLocators = (page: Page) => ({
+  // Open tooltips only: a closing one stays in the DOM at opacity 0, which Playwright counts as visible.
+  tooltip: (text?: string) => {
+    const open = page.getByRole('tooltip').and(page.locator('.react-tooltip__show'));
+    return text ? open.filter({ hasText: text }) : open;
+  },
   titleBar: buildTitleBarLocators(page),
   collectionHeader: buildCollectionHeaderLocators(page),
   collectionApp: buildCollectionAppLocators(page),
@@ -99,7 +103,6 @@ export const buildCommonLocators = (page: Page) => ({
   workspaceOverview: buildWorkspaceOverviewLocators(page),
   startPage: buildStartPageLocators(page),
   appCrashScreen: () => page.getByText('Oops! Something went wrong'),
-  deleteWorkspaceModal: buildDeleteWorkspaceModalLocators(page),
   manageWorkspace: buildManageWorkspaceLocators(page),
   createWorkspaceModal: buildCreateWorkspaceModalLocators(page),
   cloneGitRepository: buildCloneGitRepositoryLocators(page),

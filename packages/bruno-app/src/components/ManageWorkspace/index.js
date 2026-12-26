@@ -11,6 +11,7 @@ import { sortWorkspaces } from 'utils/workspaces';
 
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import RenameWorkspace from './RenameWorkspace';
+import RemoveWorkspace from './RemoveWorkspace';
 import DeleteWorkspace from './DeleteWorkspace';
 import StyledWrapper from './StyledWrapper';
 import MenuDropdown from 'ui/MenuDropdown/index';
@@ -25,6 +26,7 @@ const ManageWorkspace = () => {
 
   const { createWorkspace: handleCreateWorkspace, isCreateWorkspaceModalOpen, closeCreateWorkspaceModal } = useCreateWorkspace();
   const [renameWorkspaceModal, setRenameWorkspaceModal] = useState({ open: false, workspace: null });
+  const [removeWorkspaceModal, setRemoveWorkspaceModal] = useState({ open: false, workspace: null });
   const [deleteWorkspaceModal, setDeleteWorkspaceModal] = useState({ open: false, workspace: null });
 
   const sortedWorkspaces = useMemo(() => {
@@ -54,7 +56,15 @@ const ManageWorkspace = () => {
     setRenameWorkspaceModal({ open: true, workspace });
   };
 
-  const handleCloseClick = (workspace) => {
+  const handleRemoveClick = (workspace) => {
+    if (workspace.type === 'default') {
+      toast.error('Cannot remove the default workspace');
+      return;
+    }
+    setRemoveWorkspaceModal({ open: true, workspace });
+  };
+
+  const handleDeleteClick = (workspace) => {
     if (workspace.type === 'default') {
       toast.error('Cannot remove the default workspace');
       return;
@@ -72,6 +82,13 @@ const ManageWorkspace = () => {
         <RenameWorkspace
           workspace={renameWorkspaceModal.workspace}
           onClose={() => setRenameWorkspaceModal({ open: false, workspace: null })}
+        />
+      )}
+
+      {removeWorkspaceModal.open && removeWorkspaceModal.workspace && (
+        <RemoveWorkspace
+          workspace={removeWorkspaceModal.workspace}
+          onClose={() => setRemoveWorkspaceModal({ open: false, workspace: null })}
         />
       )}
 
@@ -151,7 +168,8 @@ const ManageWorkspace = () => {
                       items={[
                         { id: 'open-in-terminal', label: 'Open in Terminal', onClick: () => openDevtoolsAndSwitchToTerminal(dispatch, workspace.pathname) },
                         { id: 'rename', label: 'Rename', onClick: () => handleRenameClick(workspace) },
-                        { id: 'remove', label: 'Remove', onClick: () => handleCloseClick(workspace) }
+                        { id: 'remove', label: 'Remove', onClick: () => handleRemoveClick(workspace) },
+                        { id: 'delete', label: 'Delete', className: 'delete-item', onClick: () => handleDeleteClick(workspace) }
                       ]}
                     >
                       <button className="more-actions-btn" data-testid="workspace-actions-trigger">

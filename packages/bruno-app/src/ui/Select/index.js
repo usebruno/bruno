@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo, useId } from 'react';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { IconCaretDown, IconX, IconLoader2 } from '@tabler/icons';
 import InputWrapper from 'ui/InputWrapper';
 import StyledWrapper from './StyledWrapper';
@@ -382,7 +382,7 @@ const Select = ({
   return (
     <InputWrapper label={label} description={description} error={error} required={required} size={size} className={className} labelId={labelId} descriptionId={descriptionId} errorId={errorId}>
       <StyledWrapper $size={size}>
-        <Dropdown
+        <Popover
           onCreate={onDropdownCreate}
           icon={trigger}
           placement="bottom-start"
@@ -403,7 +403,7 @@ const Select = ({
           >
             {renderOptions()}
           </div>
-        </Dropdown>
+        </Popover>
       </StyledWrapper>
     </InputWrapper>
   );

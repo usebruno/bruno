@@ -89,6 +89,15 @@ describe('ResponseExampleStatusInput', () => {
     expect(screen.getByRole('option', { name: '999 Custom Error' })).toBeInTheDocument();
   });
 
+  it('leaves out statuses below minStatusCode but keeps the current one', () => {
+    renderStatusInput({ status: 101, statusText: 'Switching Protocols', minStatusCode: 200 });
+
+    expect(screen.getByTestId('response-status-input')).toHaveValue('101');
+    expect(screen.queryByRole('option', { name: '100 Continue' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '103 Early Hints' })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '200 OK' })).toBeInTheDocument();
+  });
+
   it('dispatches status code and text when a known option is selected', () => {
     renderStatusInput({ status: 200, statusText: 'OK' });
 

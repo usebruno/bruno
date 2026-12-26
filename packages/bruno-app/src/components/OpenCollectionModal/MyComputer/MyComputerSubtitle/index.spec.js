@@ -59,7 +59,7 @@ describe('MyComputerSubtitle', () => {
 
     expect(screen.queryByTestId('my-computer-subtitle')).not.toBeInTheDocument();
     expect(container.firstChild).toBeEmptyDOMElement();
-    expect(container.firstChild).toHaveStyle({ minHeight: '1.5rem' });
+    expect(container.firstChild).toHaveStyle({ minHeight: '1lh' });
   });
 
   it.each([
