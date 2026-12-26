@@ -1,4 +1,4 @@
-import translateCode from '../../../../src/utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter } from '../../../../src/utils/postman-to-bruno-translator';
 
 describe('Legacy Tests[] Syntax Translation', () => {
   it('should handle tests[] commands', () => {
@@ -98,7 +98,7 @@ describe('Legacy Tests[] Syntax Translation', () => {
     // but we can check for key transformations
     expect(translatedCode).toContain('test("Authentication header is present"');
     expect(translatedCode).toContain('test("Data count is correct"');
-    expect(translatedCode).toContain('res.getBody().items.length === bru.getVar("expectedCount")');
+    expect(translatedCode).toContain(`res.getBody().items.length === ${postmanVariableGetter}("expectedCount")`);
   });
 
   // Additional robust tests for legacy tests[] syntax
@@ -277,7 +277,7 @@ describe('Legacy Tests[] Syntax Translation', () => {
     expect(translatedCode).toContain('const expectedItems = parseInt(bru.getEnvVar("expectedItemCount"));');
     expect(translatedCode).toContain('test("Has correct number of items", function() {');
     expect(translatedCode).toContain('expect(Boolean(response.items.length === expectedItems)).to.be.true;');
-    expect(translatedCode).toContain('const targetItem = response.items.find(item => item.name === bru.getVar("targetItemName"));');
+    expect(translatedCode).toContain(`const targetItem = response.items.find(item => item.name === ${postmanVariableGetter}("targetItemName"));`);
     expect(translatedCode).toContain('bru.setEnvVar("targetItemId", targetItem.id);');
   });
 });

@@ -1,3 +1,4 @@
+import { postmanVariableGetter } from './postman-variable-lookup';
 import {
   getMemberExpressionString,
   buildMemberExpressionFromString
@@ -620,6 +621,17 @@ function translateBruToPostman(code) {
 
   try {
     const ast = j(code);
+
+    // Restore the generated getter before translating its individual bru.* calls.
+    // Otherwise each export/import cycle adds another layer of scope lookups.
+    if (code.includes('bru.hasVar')) {
+      const getter = j(postmanVariableGetter).nodes()[0].program.body[0].expression;
+      ast.find(j.CallExpression, { callee: { type: 'ArrowFunctionExpression' } }).forEach((path) => {
+        if (j.types.astNodesAreEquivalent(path.node.callee, getter)) {
+          j(path).replaceWith(j.callExpression(buildMemberExpressionFromString('pm.variables.get'), path.node.arguments));
+        }
+      });
+    }
 
     processAllTransformations(ast);
     transformCookieJarMethods(ast);
