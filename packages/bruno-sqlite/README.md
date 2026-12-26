@@ -40,6 +40,8 @@ It fails if a migration errors, or if a migration's content no longer matches wh
 
 [`SCHEMA.md`](./SCHEMA.md) shows the schema the migrations produce: an ER diagram plus each table's columns, keys and indexes. The pre-commit hook regenerates it whenever a migration is staged; `npm run schema` regenerates it by hand.
 
+Use the [SQLite Schema Viewer](https://sqlite-schema-viewer.usebruno.com/) to browse the current production schema and compare how it has changed across versions.
+
 ## Add statements (sqlc syntax)
 
 Write them in `statements/*.sql` — multiple per file. Each starts with a `-- name:` annotation, and params are named (`@param`):
