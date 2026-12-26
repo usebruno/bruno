@@ -136,11 +136,63 @@ describe('Item Schema Validation', () => {
       });
     });
 
-    it.each(['100', 'abc'])('item schema must throw an error if maxRedirects is the string %p', async (maxRedirects) => {
-      await expect(itemSchema.validate(itemWithMaxRedirects(maxRedirects))).rejects.toMatchObject({
+    it('item schema casts a numeric string maxRedirects', async () => {
+      const validated = await itemSchema.validate(itemWithMaxRedirects('100'));
+      expect(validated.settings.maxRedirects).toBe(100);
+    });
+
+    it('item schema must throw an error if maxRedirects is a non-numeric string', async () => {
+      await expect(itemSchema.validate(itemWithMaxRedirects('abc'))).rejects.toMatchObject({
         path: 'settings.maxRedirects',
         type: 'typeError'
       });
     });
+  });
+
+  it('item schema accepts settings.omitHeaders for http-request', async () => {
+    const item = {
+      uid: uuid(),
+      name: 'Omit defaults',
+      type: 'http-request',
+      request: {
+        url: 'https://example.com',
+        method: 'GET',
+        headers: [],
+        params: [],
+        body: {
+          mode: 'none'
+        }
+      },
+      settings: {
+        encodeUrl: true,
+        timeout: 0,
+        omitHeaders: ['User-Agent', 'Accept-Encoding']
+      }
+    };
+
+    const isValid = await itemSchema.validate(item);
+    expect(isValid).toBeTruthy();
+  });
+
+  it('item schema rejects empty strings in settings.omitHeaders', async () => {
+    const item = {
+      uid: uuid(),
+      name: 'Omit defaults',
+      type: 'http-request',
+      request: {
+        url: 'https://example.com',
+        method: 'GET',
+        headers: [],
+        params: [],
+        body: {
+          mode: 'none'
+        }
+      },
+      settings: {
+        omitHeaders: ['']
+      }
+    };
+
+    await expect(itemSchema.validate(item)).rejects.toBeTruthy();
   });
 });

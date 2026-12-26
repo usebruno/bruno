@@ -1,135 +1,83 @@
-## What's New in Bruno v4.1.0
+## What's New in Bruno v4.5.0
 
-Bruno v4.1.0 brings major improvements to everyday API development, with Google Cloud Secret Manager support, enhanced Git workflows, global client certificates, richer Docs editing with syntax highlighting, and one-click BRU to YAML migration. It also improves collection management, security, CLI workflows, import/export and overall app reliability.
+With Bruno v4.5.0, every collection you need is a search away, whether it's on your computer or somewhere on GitHub. Once it's open, track down every variable a request uses in the new Variables panel, mock APIs with Mock Servers (now generally available), try HTTP/2 in Beta, and power Bruno AI with your existing Copilot seat.
 
-### Richer Docs Editing and Reading
+### One Place to Open, Import or Clone Collections
 
-Docs can now be written in a rich text editor with a formatting toolbar, so you no longer need to know Markdown syntax. The editor supports headings, text styles, lists, tables, code blocks, checkboxes, quotes and more.
+The new **Open collection** modal brings every way of adding a collection together: choose a folder, import from a file or URL, reopen a recent collection, or clone from Git.
 
-Code blocks support syntax highlighting with automatic language detection and a language selector.
+![Open collection modal](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/unified-open-import-modal.png)
 
-![The Rich Docs editor in Bruno](https://d3icksk7srk4uh.cloudfront.net/v4.1.0/rich-text-editor.png)
+[Read Docs →](https://link.usebruno.com/docs/open-collection?version=4.5.0)
 
+### Local Collection Search
 
-[Read Docs →](https://link.usebruno.com/docs/editor?version=4.1.0)
+Bruno now finds the collections already on your computer. Search for one by its name and open it, with no need to remember where it's saved. Pick several to open them at once.
 
-### Google Cloud Secret Manager Support
+![Local collection search](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/local-collection-search.png)
 
-External Secrets now support Google Cloud Secret Manager. Bruno can work with secrets stored in:
+[Read Docs →](https://link.usebruno.com/docs/local-collection-search?version=4.5.0)
 
-* AWS Secrets Manager
-* Azure Key Vault
-* HashiCorp Vault
-* Google Cloud Secret Manager
+### GitHub Collection Search
 
-Authenticate with a GCP service account key, fetch secrets from a selected project, and use them across requests, scripts, and environments exactly as with the other providers.
+You can now search GitHub for a collection directly by its name and clone the repository it's in. No need to know the repository name or the folder it sits under. Connecting a GitHub provider is now free.
 
-Secret handling is also more reliable this release: autocomplete no longer suggests invalid references or lists external secrets twice, secret previews show the correct scope, and duplicate secret names are handled properly.
+![GitHub collection search](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/github-collection-search.png)
 
-![GCP Secret Manager Integration in Bruno](https://d3icksk7srk4uh.cloudfront.net/v4.1.0/gcp.png)
+[Read Docs →](https://link.usebruno.com/docs/github-collection-search?version=4.5.0)
 
-[Read Docs →](https://link.usebruno.com/docs/secret-managers/gcp/overview?version=4.1.0)
+### Variables Panel
 
-### Git Workflow Improvements
+The new **Variables** panel in the right sidebar shows each variable a request uses, its value and where it comes from. Spot undefined variables and edit values without leaving the request.
 
-Git work in v4.1.0 covers both new capability and enterprise network support.
+![Variables panel](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/variables-panel-2.png)
 
-* **Choose a branch for Pull and Push.** Pull and Push are no longer limited to `main`. You can pick a remote and a branch inline, and retry an operation that fails.
-* **A prompt before you edit main.** The first time you edit a synced collection while on the default branch, Bruno offers to create a branch for you.
-* **Proxy and certificate support for Git.** Git operations and GitHub provider calls now respect Bruno's proxy mode, no-proxy list, and custom CA certificates. This unblocks users behind a corporate proxy and users on GitHub Enterprise Server with an internal or self-signed certificate.
-* **Workspace submodule tracking.** Fetch now detects new commits in linked collection repositories instead of reporting no changes.
-* **Fixes.** The remotes modal no longer reappears on every visit to the Git screen, the provider API URL field saves the correct value, and Git operations on migrated YAML collections no longer throw.
+[Read Docs →](https://link.usebruno.com/docs/variables-panel?version=4.5.0)
 
-### Global Client Certificates
+### Mock Servers Are Generally Available
 
-Client certificates can now be configured once at the app level instead of being duplicated in every collection.
+Mock Servers are out of beta and ready for everyday use. Your beta mocks keep working as they are. Rules can now also check whether a header, query param or body field is present or null.
 
-* Define global certificates in Preferences and let collections inherit them
-* Enable or disable each certificate individually
-* Collection certificates still take precedence for matching domains
-* Works across HTTPS, gRPC, and WebSocket requests
-* Supported in CLI certificate config flows
+![Mock server rules](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/mock-rules.png)
 
-![Global Client Certs in Bruno](https://d3icksk7srk4uh.cloudfront.net/v4.1.0/client-cert.png)
+[Read Docs →](https://link.usebruno.com/docs/mock-server?version=4.5.0)
 
-[Read Docs →](https://link.usebruno.com/docs/client-certificates?version=4.1.0)
+### HTTP/2 (Beta)
 
-### Generated Docs Playground
+Bruno can now send requests over HTTP/2. Set the HTTP version for the whole app in Preferences, and override it for any collection in its settings. Choose HTTP/2, or Auto to let Bruno agree on the version with the server.
 
-* Inherited auth from folders and parent requests now resolves correctly
-* Variable hover cards support highlighting and inline editing
-* Field descriptions show in the params, headers, and variables tables
-* The method dropdown includes TRACE, CONNECT, and Add Custom
-* Response actions for copy, download, and clear, plus a response format selector and layout options
-* Copying an example as a code snippet works again
+![HTTP/2 version selector](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/http2.png)
 
-### BRU to YAML Migration
+[Read Docs →](https://link.usebruno.com/docs/http2?version=4.5.0)
 
-You can migrate existing .bru collections to the OpenCollection YAML format in one click from the collection overview, making it easier to move off the deprecated .bru format.
+### GitHub Copilot and AI Controls
 
-[Read Docs →](https://link.usebruno.com/docs/opencollection?version=4.1.0)
+Power Bruno AI with your existing GitHub Copilot seat. Sign in from Preferences → AI, no API key needed. Admins can also turn AI off across the organization on Windows, and AI now works behind corporate proxies.
 
-### Open Multiple Collections at Once
+![GitHub Copilot in AI preferences](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/github-copilot-2.png)
 
-Opening a folder now scans nested folders for Bruno collections, so a monorepo holding several collections can be brought in as one step instead of importing each collection individually.
+[Read Docs →](https://link.usebruno.com/docs/github-copilot?version=4.5.0)
 
-### Default Environment for Collections
+### Script Editor Intellisense
 
-You can now store a default environment with a collection. Bruno selects it automatically the first time the collection is opened or imported. The default travels with the collection and is preserved on exports.
+Autocomplete now shows a summary beside each Script API member, and hovering shows its signature, parameter types, return type and a link to the docs. It works in the Script, Tests and gRPC hooks editors.
 
-### Editor and Navigation
+![Script API intellisense](https://d3icksk7srk4uh.cloudfront.net/v4.5.0/inteliisense.png)
 
-* **Search and Replace.** Bruno now has its own replace UI with Replace and Replace All. Use Cmd/Ctrl + F for search and Cmd + Option + F or Ctrl + H for replace.
-* **Sort and reorder variables.** Sort variables by name, drag & drop to reorder them.
-* **Search the environment selector.** Filter environments by name in the selector dropdown instead of scrolling a long list.
-* **Ignore a folder from the sidebar.** Right-click a folder and choose Ignore folder, with no config file editing required.
-* **Sidebar state persists** across restarts, including expand state and width.
+### Import Postman Collection Format v3
 
-### Security Fixes
+Bruno now imports Postman Collection Format v3 (JSON) for HTTP, GraphQL and gRPC requests, from the Import modal or `bru import postman`. v3 is the only format Postman exports for gRPC collections.
 
-* **Authorization headers on redirects.** A new Forward Authorization on Redirect toggle in request Settings decides whether auth headers follow a redirect to a different origin.
-* **File operations stay inside open collections.** Bruno now blocks writes, renames, moves, and deletes outside a collection you have open.
+### More Improvements
 
-### CLI
+* **Save all.** Save every unsaved request in the workspace with `Alt+Shift+S` (`Option+Shift+S` on macOS) or from the sidebar Collections menu.
+* **Configurable response size limit.** Set the largest response the response pane will show.
+* **OpenAPI Sync.** When a spec renames a request or changes its description, sync review page shows the change and lets you choose whether to apply it.
 
-* New `--global-env-var key=value` flag to override global environment variables at runtime. `bru.getGlobalEnvVar()` now returns the override.
-* Client certificate configuration flows work in the CLI.
-* OpenAPI import no longer produces `..bru` filenames when an operation summary ends with a period.
+### Performance
 
-### Scripting
-
-* `res.getHeader()` is now case-insensitive.
-* `bru.runner.stopExecution()` now stops a collection run when called from a test
-* npm modules resolve correctly from `additionalContextRoots` node_modules again
-
-### Import, Export, and Interoperability
-
-* Postman import preserves scripts, auth, NTLM config, binary bodies, and descriptions, and there is a new preserve scripts option for import and export
-* Postman export retains OAuth2, AWS, Digest, and OAuth1 auth settings
-* OpenAPI import keeps collection-level and tag-level descriptions and populates the Docs tab
-* OpenAPI export retains scheme-less request URLs
-* OpenCollection export keeps environment variable descriptions and post-response variables at collection and folder level
-* cURL import handles `--data-binary` with inline JSON instead of crashing
-* `flow: sequential` is honoured for YAML collections and included in Single File YAML export
-
-### Networking
-
-* System and PAC proxy mode no longer adds latency per request on firewalled networks
-* Proxy refresh now reflects current content
-
-### Other Fixes
-
-* WebSocket duplicate connections when sending mid-reconnect, and message bodies not expanding with File Cache on
-* Transient requests failing to create when WebSocket is the request type in collection Presets
-* Runner cancellation and iteration stability, including folder runs with iterations, the loader continuing after cancel, Run Again for iterative runs, and the app refreshing on Enter in the iteration count field
-* Workspace Home now notifies you when a collection fails to open
-* Request timeout set to Inherit in Settings now saves as `inherit` for YAML requests instead of resetting to 0
-* Environment autosave, and duplicate names in collection secrets
-* OpenAPI Spec Viewer `$ref` resolver errors and the broken error state
-* Response Visualizer handles invalid data formats instead of crashing
-* Folder sequencing when moving a folder to the bottom of the list
-* Ctrl + W closes tabs for newly saved transient requests and JS files
-* Long tokens overflowing the Security tab input, GraphQL tooltip font size, DevTools window overlapping the environment button, truncated URLs in docs, missing outlines on bulk edit search bars, and Network panel filter options at small window sizes
+* **Lower memory use.** Responses are now stored outside of memory, so memory stays lower when you send large or many requests.
+* **WSL collections.** Improved performance for collections stored in WSL.
 
 ---
 

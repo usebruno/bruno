@@ -15,7 +15,7 @@ import { getDefaultRequestPaneTab } from 'utils/collections';
 import { getRequestFromCurlCommand } from 'utils/curl';
 import { IconArrowBackUp, IconCaretDown, IconEdit } from '@tabler/icons';
 import { sanitizeName, validateName, validateNameError } from 'utils/common/regex';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import PathDisplay from 'components/PathDisplay';
 import Portal from 'components/Portal';
 import Help from 'components/Help';
@@ -427,7 +427,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                 data-testid="request-name"
               />
               {formik.touched.requestName && formik.errors.requestName ? (
-                <div className="text-red-500">{formik.errors.requestName}</div>
+                <div className="text-red-500" data-testid="form-error">{formik.errors.requestName}</div>
               ) : null}
             </div>
             {showFilesystemName && (
@@ -456,6 +456,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                       size={16}
                       strokeWidth={1.5}
                       onClick={() => toggleEditing(true)}
+                      data-testid="filename-edit-icon"
                     />
                   )}
                 </div>
@@ -485,7 +486,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                   </div>
                 )}
                 {formik.touched.filename && formik.errors.filename ? (
-                  <div className="text-red-500">{formik.errors.filename}</div>
+                  <div className="text-red-500" data-testid="form-error">{formik.errors.filename}</div>
                 ) : null}
               </div>
             )}
@@ -525,6 +526,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                           });
                         }}
                         collection={collection}
+                        item={item}
                         variablesAutocomplete={true}
                       />
                     </div>
@@ -540,7 +542,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                   <label htmlFor="request-url" className="block font-medium">
                     cURL Command
                   </label>
-                  <Dropdown className="dropdown" onCreate={onDropdownCreate} icon={<Icon />} placement="bottom-end">
+                  <Popover className="dropdown" onCreate={onDropdownCreate} icon={<Icon />} placement="bottom-end">
                     <div
                       className="dropdown-item"
                       onClick={() => {
@@ -559,7 +561,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                     >
                       GraphQL
                     </div>
-                  </Dropdown>
+                  </Popover>
                 </div>
                 <textarea
                   name="curlCommand"
@@ -577,7 +579,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
             )}
             <div className="flex justify-between items-center mt-8 bruno-modal-footer">
               <div className="flex advanced-options">
-                <Dropdown onCreate={onAdvancedDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+                <Popover onCreate={onAdvancedDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                   <div
                     className="dropdown-item"
                     key="show-filesystem-name"
@@ -588,7 +590,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                   >
                     {showFilesystemName ? 'Hide Filesystem Name' : 'Show Filesystem Name'}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
               <div className="flex justify-end">
                 <Button type="button" color="secondary" variant="ghost" onClick={onClose} className="mr-2">

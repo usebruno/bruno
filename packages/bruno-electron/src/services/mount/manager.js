@@ -1,10 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { JobType, getPool, destroyPool } = require('../pool');
+const { JobType, getPool, destroyPool, JobPriority } = require('../pool');
 const { FileIndex } = require('./file-index');
 const { buildTree } = require('./tree-builder');
 const { defaultClassify, uidForSeed } = require('../../utils/mount');
 const { getWsClient } = require('../../ipc/network/ws-event-handlers');
+const { ingestBatch } = require('../search-index/ingest');
+const { transientManager } = require('../transient');
 
 // cold start only — collection-watcher handles live changes and writes through to the cache
 
@@ -61,7 +63,7 @@ const sendTree = async (collectionUid, collectionPath, tree, emit) => {
 };
 
 const ensureTransientDirectory = () => {
-  const base = path.join(require('electron').app.getPath('userData'), 'tmp', 'transient');
+  const base = transientManager.getDirectoryBase();
   if (!fs.existsSync(base)) fs.mkdirSync(base, { recursive: true });
   return fs.mkdtempSync(path.join(base, 'bruno-'));
 };
@@ -76,30 +78,40 @@ class MountManager {
     if (this.#mounts.has(collectionUid)) {
       // renderer reload — pull fresh state from cache and re-emit
       const existing = this.#mounts.get(collectionUid);
+      await existing.ready;
+      if (this.#mounts.get(collectionUid) !== existing) {
+        throw new Error('Failed to mount collection');
+      }
       existing.win = win;
       existing.emit = emit;
       existing.brunoConfig = brunoConfig || existing.brunoConfig;
-      existing.state = this.#getIndex().entries(existing.collectionPath);
+      existing.state = this.#getIndex().entries(existing.collectionPath, { denylist: existing.brunoConfig?.ignore });
       await this.#emitTree(collectionUid, existing);
+      emit.loading(false);
+      emit.mounted();
       return existing.tempDirectoryPath;
     }
 
     const tempDirectoryPath = ensureTransientDirectory();
     fs.writeFileSync(path.join(tempDirectoryPath, 'metadata.json'), JSON.stringify({ collectionPath }));
 
+    let markReady;
     const entry = {
       state: new Map(),
       collectionPath,
       tempDirectoryPath,
       brunoConfig,
       win,
-      emit
+      emit,
+      ready: new Promise((resolve) => {
+        markReady = resolve;
+      })
     };
     this.#mounts.set(collectionUid, entry);
 
     entry.emit.loading(true);
     try {
-      entry.state = this.#getIndex().entries(collectionPath);
+      entry.state = this.#getIndex().entries(collectionPath, { denylist: brunoConfig?.ignore });
       await this.#reconcile(entry);
       await this.#emitTree(collectionUid, entry);
 
@@ -112,11 +124,18 @@ class MountManager {
       collectionWatcher.addTempDirectoryWatcher(entry.win, tempDirectoryPath, collectionUid, collectionPath);
     } catch (err) {
       this.#mounts.delete(collectionUid);
+      entry.emit.mountFailed(err);
       throw err;
     } finally {
       entry.emit.loading(false);
+      markReady();
     }
+    entry.emit.mounted();
     return tempDirectoryPath;
+  }
+
+  isMounted(collectionUid) {
+    return this.#mounts.has(collectionUid);
   }
 
   async unmount(collectionUid) {
@@ -133,32 +152,23 @@ class MountManager {
     } catch (_) {}
   }
 
-  async shutdown() {
+  async shutdown({ force = false } = {}) {
     await Promise.all(
       Array.from(this.#mounts.keys()).map((uid) => this.unmount(uid).catch(() => {}))
     );
-    await destroyPool().catch(() => {});
-    if (this.#index) {
-      this.#index.close();
-      this.#index = null;
-    }
-  }
-
-  getCacheSize() {
-    try {
-      return fs.statSync(this.#getIndex().dbPath).size;
-    } catch (err) {
-      if (err && err.code === 'ENOENT') return 0;
-      throw err;
-    }
-  }
-
-  clearCache() {
-    this.#getIndex().clear();
+    await destroyPool({ force }).catch(() => {});
   }
 
   clearCollectionIndex(collectionPath) {
     this.#getIndex().clearCollection(path.resolve(collectionPath));
+  }
+
+  moveCollectionIndex(fromPath, toPath) {
+    this.#getIndex().moveCollection(path.resolve(fromPath), path.resolve(toPath));
+  }
+
+  pruneMissingCollectionIndexes() {
+    return this.#getIndex().pruneMissingCollections();
   }
 
   async #reconcile(entry) {
@@ -183,7 +193,7 @@ class MountManager {
               relativePath: e.relativePath,
               format: e.format,
               type: e.type
-            });
+            }, { priority: JobPriority.mount });
             parsed.set(e.relativePath, result);
           } catch (err) {
             parsed.set(e.relativePath, {
@@ -218,6 +228,11 @@ class MountManager {
         this.#getIndex().stage(entry.collectionPath, { op: 'remove', relativePath: e.relativePath });
       }
     });
+    const { collectionPath } = entry;
+    ingestBatch({
+      parsed: [...parsed.values()].map((result) => ({ collectionPath, result })),
+      removed: removed.map(({ relativePath }) => ({ collectionPath, relativePath }))
+    });
   }
 
   async #emitTree(collectionUid, entry) {
@@ -227,7 +242,7 @@ class MountManager {
   }
 
   #getIndex() {
-    if (!this.#index) this.#index = new FileIndex({});
+    if (!this.#index) this.#index = new FileIndex();
     return this.#index;
   }
 }

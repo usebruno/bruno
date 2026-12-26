@@ -1,5 +1,6 @@
 import type { OpenCollection } from '@opencollection/types';
 import type { FolderRoot } from '@usebruno/schema-types/collection/folder';
+import { normalizeOpenApiSyncConfigs, normalizeHttpVersion } from '@usebruno/common';
 import { parseYml } from './utils';
 import { toBrunoAuth } from './common/auth';
 import { toBrunoHttpHeaders } from './common/headers';
@@ -70,15 +71,10 @@ const parseCollection = (ymlString: string): ParsedCollection => {
         flow: brunoExtensions.scripts.flow
       };
     }
-    if (Array.isArray(brunoExtensions?.openapi) && brunoExtensions.openapi.length > 0) {
-      brunoConfig.openapi = brunoExtensions.openapi.map((entry: any) => ({
-        sourceUrl: entry.sourceUrl,
-        groupBy: entry.groupBy,
-        ...(entry.lastSyncDate && { lastSyncDate: entry.lastSyncDate }),
-        ...(entry.specHash && { specHash: entry.specHash }),
-        autoCheck: entry.autoCheck !== false,
-        autoCheckInterval: entry.autoCheckInterval || 5
-      }));
+
+    const openApiEntries = normalizeOpenApiSyncConfigs(brunoExtensions?.openapi);
+    if (openApiEntries.length > 0) {
+      brunoConfig.openapi = openApiEntries;
     }
 
     // protobuf
@@ -141,6 +137,23 @@ const parseCollection = (ymlString: string): ParsedCollection => {
         }
       }
       // If not in newer format, use default (inherit: true)
+    }
+
+    // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
+    const requestSettings = oc.request?.settings;
+    const readHttpVersion = (version: unknown): string | undefined =>
+      normalizeHttpVersion(version) ?? (typeof version === 'string' && version !== '' && version !== 'inherit' ? version : undefined);
+    const brunoRequestSettings: Record<string, { httpVersion: string }> = {};
+    const httpVersion = readHttpVersion(requestSettings?.http?.httpVersion);
+    if (httpVersion) {
+      brunoRequestSettings.http = { httpVersion };
+    }
+    const graphqlHttpVersion = readHttpVersion(requestSettings?.graphql?.httpVersion);
+    if (graphqlHttpVersion) {
+      brunoRequestSettings.graphql = { httpVersion: graphqlHttpVersion };
+    }
+    if (Object.keys(brunoRequestSettings).length) {
+      brunoConfig.requestSettings = brunoRequestSettings;
     }
 
     // client certificates

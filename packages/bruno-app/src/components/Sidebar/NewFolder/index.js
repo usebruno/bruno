@@ -10,7 +10,7 @@ import { IconArrowBackUp, IconEdit } from '@tabler/icons';
 import { sanitizeName, validateName, validateNameError } from 'utils/common/regex';
 import PathDisplay from 'components/PathDisplay/index';
 import Help from 'components/Help';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { IconCaretDown } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
 import Button from 'ui/Button';
@@ -108,7 +108,7 @@ const NewFolder = ({ collectionUid, item, onClose }) => {
               value={formik.values.folderName || ''}
             />
             {formik.touched.folderName && formik.errors.folderName ? (
-              <div className="text-red-500">{formik.errors.folderName}</div>
+              <div className="text-red-500" data-testid="form-error">{formik.errors.folderName}</div>
             ) : null}
 
             {showFilesystemName && (
@@ -163,13 +163,13 @@ const NewFolder = ({ collectionUid, item, onClose }) => {
                   </div>
                 )}
                 {formik.touched.directoryName && formik.errors.directoryName ? (
-                  <div className="text-red-500">{formik.errors.directoryName}</div>
+                  <div className="text-red-500" data-testid="form-error">{formik.errors.directoryName}</div>
                 ) : null}
               </div>
             )}
             <div className="flex justify-between items-center mt-8 bruno-modal-footer">
               <div className="flex advanced-options">
-                <Dropdown onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+                <Popover onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                   <div
                     className="dropdown-item"
                     key="show-filesystem-name"
@@ -180,7 +180,7 @@ const NewFolder = ({ collectionUid, item, onClose }) => {
                   >
                     {showFilesystemName ? 'Hide Filesystem Name' : 'Show Filesystem Name'}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
               <div className="flex justify-end">
                 <Button type="button" color="secondary" variant="ghost" onClick={onClose} className="mr-2">

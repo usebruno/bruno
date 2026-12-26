@@ -53,6 +53,13 @@ const colors = {
 
 export const palette = {};
 
+palette.border = {
+  BORDER3: colors.OVERLAY0,
+  BORDER2: colors.SURFACE2,
+  BORDER1: colors.SURFACE1,
+  BORDER0: colors.SURFACE0
+};
+
 palette.intent = {
   INFO: colors.BLUE,
   SUCCESS: colors.GREEN,
@@ -148,9 +155,11 @@ const catppuccinLatteTheme = {
       lg: '10px',
       xl: '12px'
     },
-    border2: colors.SURFACE2,
-    border1: colors.SURFACE1,
-    border0: colors.SURFACE0
+    border3: palette.border.BORDER3,
+    border2: palette.border.BORDER2,
+    border1: palette.border.BORDER1,
+    border0: palette.border.BORDER0,
+    subtle: colors.SURFACE1
   },
 
   colors: {
@@ -458,8 +467,9 @@ const catppuccinLatteTheme = {
 
   infoTip: {
     bg: colors.BASE,
-    border: colors.SURFACE1,
-    boxShadow: '0 4px 12px rgba(76, 79, 105, 0.15)'
+    border: colors.CRUST,
+    subtext: colors.SUBTEXT1,
+    boxShadow: '0 2px 8px rgba(76, 79, 105, 0.12)'
   },
 
   statusBar: {

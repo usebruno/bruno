@@ -156,6 +156,18 @@ describe('interpolate - template edge cases', () => {
 
     expect(result).toBe(inputString);
   });
+
+  it('should return strings without placeholders unchanged', () => {
+    const inputString = 'application/json; charset=utf-8 { } }} $randomInt';
+    const inputObject = {
+      user: 'Bruno',
+      other: '{{user}}'
+    };
+
+    const result = interpolate(inputString, inputObject);
+
+    expect(result).toBe(inputString);
+  });
 });
 
 describe('interpolate - value edge cases', () => {
@@ -676,6 +688,30 @@ describe('interpolate - moment() handling', () => {
     const result = interpolate(inputString, inputObject);
 
     expect(result).toBe('Date is {"now":"2025-04-17T15:33:41.117Z"}');
+  });
+});
+
+describe('interpolate - onUnresolved', () => {
+  const collectUnresolved = (str: string, obj: Record<string, any>) => {
+    const names: string[] = [];
+    interpolate(str, obj, { onUnresolved: (name) => names.push(name) });
+    return names;
+  };
+
+  it('reports each missing name once', () => {
+    expect(collectUnresolved('{{a}} {{missing}} {{missing}}', { a: 'x' })).toEqual(['missing']);
+  });
+
+  it('does not report a name whose value is an empty string', () => {
+    expect(collectUnresolved('{{empty}}', { empty: '' })).toEqual([]);
+  });
+
+  it('reports an unknown mock variable', () => {
+    expect(collectUnresolved('{{$randomTypo}} {{$randomInt}}', {})).toEqual(['$randomTypo']);
+  });
+
+  it('reports a missing name reached through a nested variable', () => {
+    expect(collectUnresolved('{{outer}}', { outer: 'pre-{{inner}}' })).toEqual(['inner']);
   });
 });
 

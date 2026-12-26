@@ -1,0 +1,28 @@
+opencollection: 1.0.0
+
+info:
+  name: keycloak-implicit
+  version: "1"
+
+request:
+  auth:
+    type: oauth2
+    flow: implicit
+    authorizationUrl: "{{key-host}}/realms/bruno/protocol/openid-connect/auth"
+    callbackUrl: "{{key-host}}/realms/bruno/account"
+    credentials:
+      clientId: bruno
+    scope: openid
+    tokenConfig:
+      id: credentials
+      placement:
+        header: Bearer
+      source: access_token
+    settings:
+      autoFetchToken: true
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

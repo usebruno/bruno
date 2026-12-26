@@ -1,12 +1,13 @@
 import React from 'react';
 import ReactJson from 'react-json-view';
 import ErrorBanner from 'ui/ErrorBanner';
+import { isHttpUrl } from 'utils/url';
+import TextPreview from './TextPreview';
 
-const JsonPreview = ({ data, displayedTheme }) => {
+const JsonPreview = ({ data, displayedTheme, onLinkClick }) => {
   // Helper function to validate and parse JSON data
   const validateJsonData = (data) => {
-    // If data is already an object or array, use it directly
-    if (typeof data === 'object' && data !== null) {
+    if ((typeof data === 'object' && data !== null) || typeof data === 'number' || typeof data === 'boolean') {
       return { data, error: null };
     }
 
@@ -32,14 +33,17 @@ const JsonPreview = ({ data, displayedTheme }) => {
     return <ErrorBanner errors={[{ title: 'Cannot preview as JSON', message: jsonData.error }]} />;
   }
 
-  // Validate that data can be rendered as JSON tree
-  if (jsonData.data === null || jsonData.data === undefined) {
-    return <ErrorBanner errors={[{ title: 'Cannot preview as JSON', message: 'Data is null or undefined. Expected a valid JSON object or array.' }]} />;
+  if (jsonData.data === null || typeof jsonData.data !== 'object') {
+    return <TextPreview data={JSON.stringify(jsonData.data)} onLinkClick={onLinkClick} />;
   }
 
-  if (typeof jsonData.data !== 'object') {
-    return <ErrorBanner errors={[{ title: 'Cannot preview as JSON', message: 'Data cannot be rendered as a JSON tree. Expected a JSON object or array.' }]} />;
-  }
+  const handleSelect = (selection) => {
+    if (typeof onLinkClick !== 'function' || !isHttpUrl(selection?.value)) {
+      return;
+    }
+
+    onLinkClick(selection.value.trim());
+  };
 
   return (
     <ReactJson
@@ -49,6 +53,7 @@ const JsonPreview = ({ data, displayedTheme }) => {
       displayDataTypes={false}
       displayObjectSize={true}
       enableClipboard={true}
+      onSelect={handleSelect}
       name={false}
       style={{
         backgroundColor: 'transparent',

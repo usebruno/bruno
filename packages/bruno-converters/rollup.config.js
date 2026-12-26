@@ -5,6 +5,7 @@ const terser = require('@rollup/plugin-terser').default;
 const peerDepsExternal = require('rollup-plugin-peer-deps-external');
 const { copy } = require('@web/rollup-plugin-copy');
 const path = require('path');
+const os = require('os');
 
 const packageJson = require('./package.json');
 
@@ -17,15 +18,19 @@ const externalDeps = [
   '@opencollection/types',
   /@opencollection\/types\/.*/,
   // Runtime dependencies
+  '@babel/parser',
   'lodash',
   'lodash/each',
   'lodash/get',
   'lodash/cloneDeep',
   'lodash/map',
+  'lodash/isPlainObject',
   'js-yaml',
   'jscodeshift',
+  'markdown-it',
   'mime-types',
   'nanoid',
+  'protobufjs/ext/descriptor/index.js',
   'xml2js',
   // Node built-ins
   'path',
@@ -53,7 +58,9 @@ module.exports = [
         sourceMap: true,
         outDir: path.dirname(packageJson.main)
       }),
-      terser(),
+      terser({
+        maxWorkers: Math.max(1, os.availableParallelism())
+      }),
       copy({
         patterns: 'src/workers/scripts/**/*',
         rootDir: '.'
@@ -81,7 +88,9 @@ module.exports = [
         sourceMap: true,
         outDir: path.dirname(packageJson.module)
       }),
-      terser(),
+      terser({
+        maxWorkers: Math.max(1, os.availableParallelism())
+      }),
       copy({
         patterns: 'src/workers/scripts/**/*',
         rootDir: '.'

@@ -1,8 +1,10 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { DEFAULT_MAX_PREVIEW_SIZE_MB } from '@usebruno/common';
 import filter from 'lodash/filter';
 import brunoClipboard from 'utils/bruno-clipboard';
 import { normalizePath } from 'utils/common/path';
 import { addTab, focusTab } from './tabs';
+import { closeAiSidebar, dockAiChat, openAiSidebar } from './chat';
 import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -17,7 +19,6 @@ import {
 
 const initialState = {
   isDragging: false,
-  idbConnectionReady: false,
   snapshotReady: false,
   snapshotHydration: {
     workspaceUid: null,
@@ -28,14 +29,15 @@ const initialState = {
   leftSidebarWidth: null,
   sidebarCollapsed: null,
   showSidebarSearch: false,
+  isVariablesSidebarOpen: false,
   focusedSidebarPath: null,
   screenWidth: 500,
   showHomePage: false,
-  showApiSpecPage: false,
   showManageWorkspacePage: false,
   isEnvironmentSettingsModalOpen: false,
   isGlobalEnvironmentSettingsModalOpen: false,
   activePreferencesTab: 'general',
+  preferencesFocusSetting: null,
   preferences: {
     request: {
       sslVerification: true,
@@ -77,8 +79,9 @@ const initialState = {
     ai: {
       enabled: false,
       providers: {
-        openai: { enabled: false },
-        anthropic: { enabled: false }
+        'openai': { enabled: false },
+        'anthropic': { enabled: false },
+        'github-copilot': { enabled: false }
       },
       models: {},
       defaultModel: '',
@@ -95,6 +98,9 @@ const initialState = {
         customRedactedHeaders: [],
         customRedactedVariables: []
       }
+    },
+    response: {
+      maxPreviewSizeMB: DEFAULT_MAX_PREVIEW_SIZE_MB
     }
   },
   generateCode: {
@@ -121,17 +127,13 @@ const initialState = {
       secrets: { query: '', expanded: false }
     }
   },
-  isCreatingCollection: false,
-  isOpeningCollection: false
+  isCreatingCollection: false
 };
 
 export const appSlice = createSlice({
   name: 'app',
   initialState,
   reducers: {
-    idbConnectionReady: (state) => {
-      state.idbConnectionReady = true;
-    },
     setSnapshotReady: (state, action) => {
       state.snapshotReady = action.payload;
     },
@@ -193,7 +195,6 @@ export const appSlice = createSlice({
     },
     showHomePage: (state) => {
       state.showHomePage = true;
-      state.showApiSpecPage = false;
       state.showManageWorkspacePage = false;
     },
     hideHomePage: (state) => {
@@ -202,23 +203,21 @@ export const appSlice = createSlice({
     showManageWorkspacePage: (state) => {
       state.showManageWorkspacePage = true;
       state.showHomePage = false;
-      state.showApiSpecPage = false;
     },
     hideManageWorkspacePage: (state) => {
       state.showManageWorkspacePage = false;
-    },
-    showApiSpecPage: (state) => {
-      state.showHomePage = false;
-      state.showApiSpecPage = true;
-    },
-    hideApiSpecPage: (state) => {
-      state.showApiSpecPage = false;
     },
     updatePreferences: (state, action) => {
       state.preferences = action.payload;
     },
     updateActivePreferencesTab: (state, action) => {
       state.activePreferencesTab = action.payload.tab;
+    },
+    setPreferencesFocusSetting: (state, action) => {
+      state.preferencesFocusSetting = action.payload;
+    },
+    clearPreferencesFocusSetting: (state) => {
+      state.preferencesFocusSetting = null;
     },
     updateCookies: (state, action) => {
       state.cookies = action.payload;
@@ -250,6 +249,12 @@ export const appSlice = createSlice({
     toggleSidebarSearch: (state) => {
       state.showSidebarSearch = !state.showSidebarSearch;
     },
+    openVariablesSidebar: (state) => {
+      state.isVariablesSidebarOpen = true;
+    },
+    closeVariablesSidebar: (state) => {
+      state.isVariablesSidebarOpen = false;
+    },
     setFocusedSidebarPath: (state, action) => {
       state.focusedSidebarPath = action.payload;
     },
@@ -280,9 +285,6 @@ export const appSlice = createSlice({
     },
     setIsCreatingCollection: (state, action) => {
       state.isCreatingCollection = action.payload;
-    },
-    setIsOpeningCollection: (state, action) => {
-      state.isOpeningCollection = action.payload;
     }
   },
   extraReducers: (builder) => {
@@ -290,19 +292,16 @@ export const appSlice = createSlice({
     builder
       .addCase(addTab, (state) => {
         state.showHomePage = false;
-        state.showApiSpecPage = false;
         state.showManageWorkspacePage = false;
       })
       .addCase(focusTab, (state) => {
         state.showHomePage = false;
-        state.showApiSpecPage = false;
         state.showManageWorkspacePage = false;
       });
   }
 });
 
 export const {
-  idbConnectionReady,
   setSnapshotReady,
   setSidebarState,
   startSnapshotHydrationSession,
@@ -315,10 +314,10 @@ export const {
   hideHomePage,
   showManageWorkspacePage,
   hideManageWorkspacePage,
-  showApiSpecPage,
-  hideApiSpecPage,
   updatePreferences,
   updateActivePreferencesTab,
+  setPreferencesFocusSetting,
+  clearPreferencesFocusSetting,
   updateCookies,
   insertTaskIntoQueue,
   removeTaskFromQueue,
@@ -328,6 +327,8 @@ export const {
   updateGenerateCode,
   toggleSidebarCollapse,
   toggleSidebarSearch,
+  openVariablesSidebar,
+  closeVariablesSidebar,
   setFocusedSidebarPath,
   updateGitOperationProgress,
   removeGitOperationProgress,
@@ -335,9 +336,35 @@ export const {
   setClipboard,
   setEnvVarSearchQuery,
   setEnvVarSearchExpanded,
-  setIsCreatingCollection,
-  setIsOpeningCollection
+  setIsCreatingCollection
 } = appSlice.actions;
+
+export const showVariablesSidebar = () => (dispatch, getState) => {
+  const { chat } = getState();
+  if (chat.isOpen && !chat.isPoppedOut) {
+    dispatch(closeAiSidebar());
+  }
+  dispatch(openVariablesSidebar());
+};
+
+export const showAiSidebar = () => (dispatch, getState) => {
+  const { app, chat } = getState();
+  if (app.isVariablesSidebarOpen) {
+    dispatch(closeVariablesSidebar());
+  }
+  if (chat.isPoppedOut) {
+    dispatch(dockAiChat());
+  }
+  dispatch(openAiSidebar());
+};
+
+export const toggleVariablesSidebar = () => (dispatch, getState) => {
+  if (getState().app.isVariablesSidebarOpen) {
+    dispatch(closeVariablesSidebar());
+    return;
+  }
+  dispatch(showVariablesSidebar());
+};
 
 /**
  * NOTE:

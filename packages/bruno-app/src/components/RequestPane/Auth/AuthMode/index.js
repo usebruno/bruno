@@ -73,10 +73,9 @@ const AuthMode = ({ item, collection }) => {
       label: (
         <span className="flex items-center gap-2">
           Akamai EdgeGrid
-          <StatusBadge status="info" size="xs">Beta</StatusBadge>
         </span>
       ),
-      ariaLabel: 'Akamai EdgeGrid (Beta)',
+      ariaLabel: 'Akamai EdgeGrid',
       onClick: () => onModeChange('akamai-edgegrid')
     },
     {
@@ -96,7 +95,9 @@ const AuthMode = ({ item, collection }) => {
       <div className="inline-flex items-center cursor-pointer auth-mode-selector" data-testid="auth-mode-selector">
         <MenuDropdown
           items={menuItems}
-          placement="bottom-end"
+          placement="bottom-start"
+          appendTo={() => document.body}
+          hideOnReferenceClip={true}
           selectedItemId={authMode}
           showTickMark={true}
           data-testid="auth-mode-dropdown"

@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
+import classnames from 'classnames';
 import { useDispatch, useSelector } from 'react-redux';
 import { v4 as uuid } from 'uuid';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
@@ -12,11 +13,16 @@ import CollectionStatusSection from './CollectionStatusSection';
 import ConnectionSettingsModal from './ConnectionSettingsModal';
 import DisconnectSyncModal from './DisconnectSyncModal';
 import OverviewSection from './OverviewSection';
+import SourceApprovalBanner from './SourceApprovalBanner';
+import Button from 'ui/Button';
 import useOpenAPISync from './hooks/useOpenAPISync';
 
 const OpenAPISyncTab = ({ collection }) => {
   const {
     sourceUrl, setSourceUrl,
+    sourceState,
+    isSourceApproved,
+    isReviewingSource,
     isLoading,
     error, setError,
     fileNotFound,
@@ -29,6 +35,9 @@ const OpenAPISyncTab = ({ collection }) => {
     handleConnect,
     handleDisconnect,
     handleSaveSettings,
+    handleApproveSource,
+    handleDismissSource,
+    retrySourceState,
     openEndpointInTab,
     reloadDrift
   } = useOpenAPISync(collection);
@@ -36,6 +45,7 @@ const OpenAPISyncTab = ({ collection }) => {
   const dispatch = useDispatch();
   const openApiSyncConfig = collection?.brunoConfig?.openapi?.[0];
   const isConfigured = !!openApiSyncConfig?.sourceUrl;
+  const needsSourceReview = isConfigured && (sourceState?.status === 'pending' || sourceState?.status === 'dismissed');
 
   const handleViewSpec = () => {
     dispatch(addTab({
@@ -84,7 +94,7 @@ const OpenAPISyncTab = ({ collection }) => {
 
   return (
     <StyledWrapper className="flex flex-col h-full relative px-4 pt-4 overflow-auto">
-      <div className="sync-page w-full">
+      <div className={classnames('sync-page w-full', { 'flex flex-1 pb-4': !isConfigured })}>
 
         {/* Setup form when not configured */}
         {!isConfigured && (
@@ -111,63 +121,96 @@ const OpenAPISyncTab = ({ collection }) => {
               onOpenDisconnect={() => setShowDisconnectModal(true)}
               onCheck={checkForUpdates}
               isLoading={isLoading}
+              isSourceApproved={isSourceApproved}
             />
 
-            <ResponsiveTabs
-              tabs={syncTabs}
-              activeTab={activeTab}
-              onTabSelect={setActiveTab}
-            />
+            {needsSourceReview && (
+              <SourceApprovalBanner
+                sourceState={sourceState}
+                isBusy={isReviewingSource}
+                onApprove={handleApproveSource}
+                onDismiss={handleDismissSource}
+              />
+            )}
 
-            {activeTab === 'overview' && (
-              <div className="sync-tab-content">
-                <OverviewSection
-                  collection={collection}
-                  storedSpec={storedSpec}
-                  collectionDrift={collectionDrift}
-                  specDrift={specDrift}
-                  remoteDrift={remoteDrift}
-                  onTabSelect={setActiveTab}
-                  error={error}
-                  onOpenSettings={() => setShowSettingsModal(true)}
-                />
+            {sourceState?.status === 'error' && (
+              <div className="sync-review-empty-state mt-5" data-testid="openapi-sync-source-error">
+                <h4>Couldn’t read the sync source</h4>
+                <Button
+                  color="secondary"
+                  size="sm"
+                  className="mt-3"
+                  onClick={retrySourceState}
+                  data-testid="openapi-sync-source-retry"
+                >
+                  Retry
+                </Button>
               </div>
             )}
 
-            {activeTab === 'collection-changes' && (
-              <div className="sync-tab-content">
-
-                <CollectionStatusSection
-                  collection={collection}
-                  collectionDrift={collectionDrift}
-                  reloadDrift={reloadDrift}
-                  specDrift={specDrift}
-                  storedSpec={storedSpec}
-                  lastSyncDate={openApiSyncConfig?.lastSyncDate}
-                  onOpenEndpoint={openEndpointInTab}
-                  isLoading={isDriftLoading || isLoading}
-                  onTabSelect={setActiveTab}
-                />
+            {!isSourceApproved && !needsSourceReview && sourceState?.status !== 'error' && (
+              <div className="sync-review-empty-state mt-5" data-testid="openapi-sync-source-loading">
+                <p>Loading the sync source...</p>
               </div>
             )}
 
-            {activeTab === 'spec-updates' && (
-              <div className="sync-tab-content">
-                <SpecStatusSection
-                  collection={collection}
-                  sourceUrl={sourceUrl}
-                  isLoading={isLoading}
-                  error={error}
-                  setError={setError}
-                  fileNotFound={fileNotFound}
-                  specDrift={specDrift}
-                  storedSpec={storedSpec}
-                  collectionDrift={collectionDrift}
-                  remoteDrift={remoteDrift}
-                  onCheck={checkForUpdates}
-                  onOpenSettings={() => setShowSettingsModal(true)}
+            {isSourceApproved && (
+              <>
+                <ResponsiveTabs
+                  tabs={syncTabs}
+                  activeTab={activeTab}
+                  onTabSelect={setActiveTab}
                 />
-              </div>
+
+                {activeTab === 'overview' && (
+                  <div className="sync-tab-content">
+                    <OverviewSection
+                      collection={collection}
+                      storedSpec={storedSpec}
+                      collectionDrift={collectionDrift}
+                      specDrift={specDrift}
+                      remoteDrift={remoteDrift}
+                      onTabSelect={setActiveTab}
+                      error={error}
+                      onOpenSettings={() => setShowSettingsModal(true)}
+                    />
+                  </div>
+                )}
+
+                {activeTab === 'collection-changes' && (
+                  <div className="sync-tab-content">
+
+                    <CollectionStatusSection
+                      collection={collection}
+                      collectionDrift={collectionDrift}
+                      reloadDrift={reloadDrift}
+                      lastSyncDate={openApiSyncConfig?.lastSyncDate}
+                      onOpenEndpoint={openEndpointInTab}
+                      isLoading={isDriftLoading || isLoading}
+                      onTabSelect={setActiveTab}
+                    />
+                  </div>
+                )}
+
+                {activeTab === 'spec-updates' && (
+                  <div className="sync-tab-content">
+                    <SpecStatusSection
+                      collection={collection}
+                      sourceUrl={sourceUrl}
+                      isLoading={isLoading}
+                      error={error}
+                      setError={setError}
+                      fileNotFound={fileNotFound}
+                      specDrift={specDrift}
+                      storedSpec={storedSpec}
+                      collectionDrift={collectionDrift}
+                      remoteDrift={remoteDrift}
+                      onCheck={checkForUpdates}
+                      onOpenSettings={() => setShowSettingsModal(true)}
+                    />
+                  </div>
+                )}
+              </>
             )}
           </>
         )}

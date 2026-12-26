@@ -6,7 +6,7 @@ import { useSelector } from 'react-redux';
 import { CopyToClipboard } from 'react-copy-to-clipboard';
 import toast from 'react-hot-toast';
 import { IconCopy } from '@tabler/icons';
-import { findCollectionByItemUid, getGlobalEnvironmentVariables } from 'utils/collections/index';
+import { findCollectionByItemUid, getGlobalEnvironmentVariables, getGlobalEnvironmentVariablesMasked } from 'utils/collections/index';
 import { cloneDeep } from 'lodash';
 import { useEffect, useMemo, useState } from 'react';
 import { generateSnippet } from '../utils/snippet-generator';
@@ -28,6 +28,9 @@ const CodeView = ({ language, item }) => {
       activeGlobalEnvironmentUid
     });
     c.globalEnvironmentVariables = globalEnvironmentVariables;
+    c.globalEnvSecrets = getGlobalEnvironmentVariablesMasked({ globalEnvironments, activeGlobalEnvironmentUid });
+    c.globalEnvironments = globalEnvironments;
+    c.activeGlobalEnvironmentUid = activeGlobalEnvironmentUid;
     return c;
   }, [collectionOriginal, globalEnvironments, activeGlobalEnvironmentUid]);
 
@@ -56,8 +59,8 @@ const CodeView = ({ language, item }) => {
         options={{ format: 'text/plain' }}
         onCopy={() => toast.success('Copied to clipboard!')}
       >
-        <button className="copy-to-clipboard">
-          <IconCopy size={20} strokeWidth={1.5} />
+        <button className="copy-to-clipboard" title="Copy to clipboard" aria-label="Copy to clipboard">
+          <IconCopy size={18} strokeWidth={1.5} />
         </button>
       </CopyToClipboard>
       <div className="editor-content">

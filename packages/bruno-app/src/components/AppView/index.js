@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import cloneDeep from 'lodash/cloneDeep';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { sendNetworkRequest } from 'utils/network/index';
 import { findEnvironmentInCollection } from 'utils/collections';
 import {
@@ -12,17 +13,18 @@ import { updateRequestPaneTab, setTabAppPreview } from 'providers/ReduxStore/sli
 import { addLog } from 'providers/ReduxStore/slices/logs';
 import { uuid } from 'utils/common';
 import { useTheme } from 'providers/Theme';
-import Button from 'ui/Button';
+import AppWebviewPane from 'components/AppWebviewPane';
+import EmptyAppState from 'components/EmptyAppState';
+import useRequestLogSummary from 'hooks/useRequestLogSummary';
+import { withStoredResults } from 'utils/request-logs';
 import StyledWrapper from './StyledWrapper';
-import EmptyAppState from './EmptyAppState';
 import { buildVariables } from './buildVariables';
 import {
   SENTINEL,
-  wrapHtml,
-  toDataUrl,
   serializeTimeline,
   projectResponse,
-  useAppWebview
+  useAppWebview,
+  useAppDocumentUrl
 } from './webview-bridge';
 
 // Request-level ctx bootstrap. Injected into the guest so window.bru exists
@@ -147,8 +149,9 @@ const REQUEST_CTX_BOOTSTRAP = `<script>
 
 const AppView = ({ item, collection, code }) => {
   const dispatch = useDispatch();
+  const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
   const { displayedTheme, theme, themeVariantLight, themeVariantDark } = useTheme();
-  const src = useMemo(() => toDataUrl(wrapHtml(REQUEST_CTX_BOOTSTRAP, code || '')), [code]);
+  const { url: src, error: appDocumentError } = useAppDocumentUrl(`request:${item.uid}`, REQUEST_CTX_BOOTSTRAP, code);
 
   const themePayload = useMemo(
     () => ({
@@ -160,13 +163,19 @@ const AppView = ({ item, collection, code }) => {
   );
 
   const environment = useMemo(
-    () => findEnvironmentInCollection(collection, collection.activeEnvironmentUid),
+    () =>
+      resolveEnvironmentInheritance({
+        environments: collection.environments,
+        targetEnvironment: findEnvironmentInCollection(collection, collection.activeEnvironmentUid)
+      }),
     [collection]
   );
   const variables = useMemo(() => buildVariables(collection, item), [collection, item]);
   const response = useMemo(() => (item.response ? projectResponse(item.response) : null), [item.response]);
-  const assertionResults = useMemo(() => item.assertionResults || [], [item.assertionResults]);
-  const testResults = useMemo(() => item.testResults || [], [item.testResults]);
+  const storedSummary = useRequestLogSummary(item.response ? item.requestUid : null);
+  const storedResults = withStoredResults(item, storedSummary);
+  const assertionResults = useMemo(() => storedResults.assertionResults || [], [storedResults.assertionResults]);
+  const testResults = useMemo(() => storedResults.testResults || [], [storedResults.testResults]);
 
   // pushToGuest is produced by useAppWebview, which itself needs handleGuestMessage —
   // routing through a ref lets the callbacks call the *latest* pushToGuest without
@@ -196,7 +205,7 @@ const AppView = ({ item, collection, code }) => {
           ...runtimeOverrides
         };
 
-        const result = await sendNetworkRequest(requestItem, collection, environment, mergedRuntime);
+        const result = await sendNetworkRequest(requestItem, collection, environment, mergedRuntime, activeWorkspaceUid);
 
         // sendNetworkRequest resolves on network/request errors with `error` set —
         // surface as a guest-side promise rejection rather than a fake success.
@@ -230,7 +239,7 @@ const AppView = ({ item, collection, code }) => {
         push({ type: 'response', requestId, error: err?.message || 'Request failed' });
       }
     },
-    [item, collection, environment, dispatch]
+    [item, collection, environment, activeWorkspaceUid, dispatch]
   );
 
   const handleGuestMessage = useCallback(
@@ -295,10 +304,6 @@ const AppView = ({ item, collection, code }) => {
     dispatch(setTabAppPreview({ uid: item.uid, appPreview: false }));
   }, [dispatch, item.uid]);
 
-  const openAppsDocs = useCallback(() => {
-    window?.ipcRenderer?.openExternal('https://link.usebruno.com/apps');
-  }, []);
-
   return (
     <StyledWrapper data-testid="app-view">
       <div className="app-view-toolbar">
@@ -309,40 +314,12 @@ const AppView = ({ item, collection, code }) => {
       </div>
       {code && code.trim().length ? (
         <div className="app-webview-container">
-          <webview
-            ref={webviewRef}
-            src={src}
-            partition="persist:bruno-app-view"
-            webpreferences="disableDialogs=true, javascript=yes"
-            className="app-webview"
-          />
+          <AppWebviewPane src={src} error={appDocumentError} webviewRef={webviewRef} />
         </div>
       ) : (
         <EmptyAppState
-          title="No app yet"
           hint="Add HTML/JS in the App tab to render a custom UI for this request."
-          actions={(
-            <>
-              <Button
-                size="sm"
-                variant="filled"
-                color="primary"
-                onClick={goToAppTab}
-                data-testid="empty-app-add-code"
-              >
-                Add app code
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                color="secondary"
-                onClick={openAppsDocs}
-                data-testid="empty-app-learn-more"
-              >
-                Learn more
-              </Button>
-            </>
-          )}
+          onAddCode={goToAppTab}
         />
       )}
     </StyledWrapper>

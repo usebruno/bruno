@@ -45,6 +45,7 @@ export const palette = {
     OVERLAY0: '#C0C0C0'
   },
   border: {
+    BORDER3: '#b3b3b3',
     BORDER2: '#cccccc',
     BORDER1: '#e5e5e5',
     BORDER0: '#efefef'
@@ -166,9 +167,11 @@ const lightTheme = {
       lg: '10px',
       xl: '12px'
     },
+    border3: palette.border.BORDER3,
     border2: palette.border.BORDER2,
     border1: palette.border.BORDER1,
-    border0: palette.border.BORDER0
+    border0: palette.border.BORDER0,
+    subtle: palette.border.BORDER1
   },
 
   colors: {
@@ -482,8 +485,9 @@ const lightTheme = {
 
   infoTip: {
     bg: 'white',
-    border: palette.background.SURFACE1,
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)'
+    border: palette.border.BORDER0,
+    subtext: palette.text.SUBTEXT2,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)'
   },
 
   statusBar: {

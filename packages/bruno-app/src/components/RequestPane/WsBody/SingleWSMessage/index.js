@@ -1,6 +1,7 @@
 import { IconTrash, IconSend, IconChevronRight, IconChevronDown } from '@tabler/icons';
+import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import CodeEditor from 'components/CodeEditor/index';
-import ToolHint from 'components/ToolHint/index';
+import Tooltip from 'ui/Tooltip';
 import { get } from 'lodash';
 import { updateRequestBody } from 'providers/ReduxStore/slices/collections';
 import { saveRequest } from 'providers/ReduxStore/slices/collections/actions';
@@ -10,6 +11,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { queueWsMessage, ensureWsConnection } from 'utils/network/index';
 import { findCollectionByUid, findEnvironmentInCollection } from 'utils/collections/index';
 import toast from 'react-hot-toast';
+import { REQUEST_BODY_EDITOR_CLASS } from 'utils/common/constants';
 import WSRequestBodyMode from '../BodyMode/index';
 import StyledWrapper from './StyledWrapper';
 
@@ -55,7 +57,6 @@ export const SingleWSMessage = ({
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(displayName);
   const [isSearchBarVisible, setIsSearchBarVisible] = useState(false);
-  const labelTooltipId = `ws-msg-label-${message.uid ?? index}`;
 
   // Auto-focus the name input when this is a newly created message
   useEffect(() => {
@@ -162,7 +163,10 @@ export const SingleWSMessage = ({
   const onSendMessage = useCallback(async () => {
     try {
       const col = findCollectionByUid(collections, collection.uid);
-      const environment = findEnvironmentInCollection(col, col?.activeEnvironmentUid);
+      const environment = resolveEnvironmentInheritance({
+        environments: col?.environments,
+        targetEnvironment: findEnvironmentInCollection(col, col?.activeEnvironmentUid)
+      });
 
       // Auto-connect if needed; while CONNECTING just queue — open flushes.
       await ensureWsConnection(item, col, environment, col?.runtimeVariables);
@@ -217,14 +221,12 @@ export const SingleWSMessage = ({
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <ToolHint
-              text={displayName}
-              toolhintId={labelTooltipId}
+            <Tooltip
+              content={displayName}
               className="message-label-anchor"
               place="bottom-start"
-              positionStrategy="fixed"
-              tooltipTestId="ws-message-name-tooltip"
-              tooltipStyle={{ maxWidth: '320px', whiteSpace: 'normal', wordBreak: 'break-word' }}
+              data-testid="ws-message-name"
+              maxWidth="320px"
             >
               <span
                 className="message-label"
@@ -234,22 +236,22 @@ export const SingleWSMessage = ({
               >
                 {displayName}
               </span>
-            </ToolHint>
+            </Tooltip>
           )}
         </div>
         <div className="accordion-actions" onClick={(e) => e.stopPropagation()}>
           <div className="hover-actions">
-            <ToolHint text="Send" toolhintId={`send-msg-${index}`} place="bottom">
+            <Tooltip content="Send" place="bottom">
               <button onClick={onSendMessage} className="hover-action-btn" data-testid={`ws-send-msg-${index}`}>
                 <IconSend size={14} strokeWidth={1.5} />
               </button>
-            </ToolHint>
+            </Tooltip>
             {(body.ws || []).length > 1 && (
-              <ToolHint text="Delete" toolhintId={`delete-msg-${index}`} place="bottom">
+              <Tooltip content="Delete" place="bottom">
                 <button onClick={onDeleteMessage} className="hover-action-btn delete" data-testid={`ws-delete-msg-${index}`}>
                   <IconTrash size={14} strokeWidth={1.5} />
                 </button>
-              </ToolHint>
+              </Tooltip>
             )}
           </div>
           <WSRequestBodyMode mode={displayMode} onModeChange={onUpdateMessageType} />
@@ -257,12 +259,13 @@ export const SingleWSMessage = ({
       </div>
       {isExpanded && (
         <div
-          className="accordion-body"
+          className={`accordion-body ${REQUEST_BODY_EDITOR_CLASS}`}
           data-testid={`ws-message-body-${index}`}
           style={{ height: editorHeight }}
         >
           <CodeEditor
             collection={collection}
+            item={item}
             theme={displayedTheme}
             font={get(preferences, 'font.codeFont', 'default')}
             fontSize={get(preferences, 'font.codeFontSize')}

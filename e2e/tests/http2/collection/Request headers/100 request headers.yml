@@ -1,0 +1,31 @@
+info:
+  name: 100 request headers
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: for (var i = 0; i < 100; i++) req.setHeader("x-bulk-" + i, "value-" + i);
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("all 100 arrived", function () {
+          var h = res.getBody().headers;
+          for (var i = 0; i < 100; i++) expect(h["x-bulk-" + i]).to.equal("value-" + i);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

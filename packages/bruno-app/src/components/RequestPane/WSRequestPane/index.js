@@ -2,9 +2,9 @@ import React, { useMemo, useCallback, useRef } from 'react';
 import Documentation from 'components/Documentation/index';
 import DocsAction from 'components/Documentation/DocsAction';
 import RequestHeaders from 'components/RequestPane/RequestHeaders';
-import StatusDot from 'components/StatusDot/index';
+import StatusDot from 'ui/StatusDot';
 import ActionIcon from 'ui/ActionIcon';
-import ToolHint from 'components/ToolHint/index';
+import Tooltip from 'ui/Tooltip';
 import { IconPlus, IconWand } from '@tabler/icons';
 import { find, get } from 'lodash';
 import { updateRequestPaneTab } from 'providers/ReduxStore/slices/tabs';
@@ -19,11 +19,11 @@ import toast from 'react-hot-toast';
 import WsBody from '../WsBody/index';
 import StyledWrapper from './StyledWrapper';
 import WSAuth from './WSAuth';
-import WSAuthMode from './WSAuth/WSAuthMode';
 import WSSettingsPane from '../WSSettingsPane/index';
 import TabBarAiAssist from '../TabBarAiAssist';
 import { hasEffectiveAuth } from 'utils/auth';
-import { AUTH_MODES_WS } from 'utils/common/constants';
+import { AUTH_MODES_WS, REQUEST_BODY_EDITOR_CLASS } from 'utils/common/constants';
+import useKeybinding from 'hooks/useKeybinding';
 
 const WSRequestPane = ({ item, collection, handleRun }) => {
   const dispatch = useDispatch();
@@ -104,6 +104,12 @@ const WSRequestPane = ({ item, collection, handleRun }) => {
     }
   }, [body, dispatch, item.uid, collection.uid]);
 
+  useKeybinding('prettify', (e) => {
+    if (!e.target.closest(`.${REQUEST_BODY_EDITOR_CLASS}`)) return;
+    onPrettifyAll();
+    return false;
+  });
+
   const headers = getPropertyFromDraftOrRequest(item, 'request.headers');
   const docs = getPropertyFromDraftOrRequest(item, 'request.docs');
   const itemAuthMode = item.draft?.request?.auth?.mode ?? item.request?.auth?.mode ?? item.root?.request?.auth?.mode;
@@ -179,13 +185,6 @@ const WSRequestPane = ({ item, collection, handleRun }) => {
 
   let rightContent = null;
   switch (requestPaneTab) {
-    case 'auth':
-      rightContent = (
-        <div ref={rightContentRef} className="flex flex-grow justify-start items-center">
-          <WSAuthMode item={item} collection={collection} />
-        </div>
-      );
-      break;
     case 'docs':
       rightContent = (
         <div ref={rightContentRef} className="flex items-center gap-2">
@@ -197,16 +196,16 @@ const WSRequestPane = ({ item, collection, handleRun }) => {
     case 'body':
       rightContent = (
         <div ref={rightContentRef} className="flex items-center gap-2">
-          <ToolHint text="Prettify All" toolhintId="prettify-all-ws">
+          <Tooltip content="Prettify All">
             <ActionIcon data-testid="ws-prettify-all" onClick={onPrettifyAll}>
               <IconWand size={14} strokeWidth={1.5} />
             </ActionIcon>
-          </ToolHint>
-          <ToolHint text="Add Message" toolhintId="add-msg-ws">
+          </Tooltip>
+          <Tooltip content="Add Message">
             <ActionIcon data-testid="ws-add-message" onClick={addNewMessage}>
               <IconPlus size={15} strokeWidth={1.5} />
             </ActionIcon>
-          </ToolHint>
+          </Tooltip>
         </div>
       );
       break;

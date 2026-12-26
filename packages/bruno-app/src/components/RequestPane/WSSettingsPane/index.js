@@ -1,7 +1,7 @@
 import cn from 'classnames';
-import InfoTip from 'components/InfoTip/index';
+import Help from 'components/Help';
 import SingleLineEditor from 'components/SingleLineEditor';
-import ToolHint from 'components/ToolHint/index';
+import Tooltip from 'ui/Tooltip';
 import { useFormik } from 'formik';
 import get from 'lodash/get';
 import { updateItemSettings } from 'providers/ReduxStore/slices/collections';
@@ -10,6 +10,7 @@ import React, { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import * as Yup from 'yup';
 import StyledWrapper from './StyledWrapper';
+import { AUTOCOMPLETE_TRIGGER } from 'utils/common/constants';
 
 /**
  * @param {string} propertyKey
@@ -57,74 +58,62 @@ const WSSettingsPane = ({ item, collection }) => {
       <section className="grid gap-4 items-center grid-cols-2">
         <div>
           <label className="font-medium mb-2">Timeout</label>
-          <InfoTip
-            infotipId="setting-connection-timeout"
-            className="tooltip-mod max-w-lg"
-            content={(
-              <div>
-                <p>
-                  <span>Timeout in milliseconds</span>
-                </p>
-              </div>
-            )}
-          />
+          <Help placement="top" className="ml-2">
+            <div>
+              <p>
+                <span>Timeout in milliseconds</span>
+              </p>
+            </div>
+          </Help>
         </div>
         <div>
           <div className={cn('single-line-editor-wrapper', {
             error: formErrors.timeout
           })}
           >
-            <ToolHint
-              key="timeout"
-              toolhintId="ws-settings-timeout"
-              place="top"
-              text={formErrors.timeout ? formErrors.timeout : ''}
+            <Tooltip
+              content={formErrors.timeout}
             >
               <SingleLineEditor
                 value={connectionTimeout}
                 theme={storedTheme}
                 onChange={(newValue) => updateSetting('timeout', newValue)}
                 collection={collection}
+                variableAutocomplete={AUTOCOMPLETE_TRIGGER.DOUBLE_BRACE}
               />
-            </ToolHint>
+            </Tooltip>
           </div>
         </div>
 
         <div>
           <label className="font-medium mb-2">Keep Alive Interval</label>
-          <InfoTip
-            infotipId="setting-keep-alive"
-            className="tooltip-mod max-w-lg"
-            content={(
-              <div>
-                <p>
-                  <span>
-                    Keep the websocket alive by sending ping requests to the server at every interval (in millseconds)
-                  </span>
-                </p>
-                <p className="mt-2">0 (zero) = off</p>
-              </div>
-            )}
-          />
+          <Help placement="top" className="ml-2">
+            <div>
+              <p>
+                <span>
+                  Keep the websocket alive by sending ping requests to the server at every interval (in millseconds)
+                </span>
+              </p>
+              <p className="mt-2">0 (zero) = off</p>
+            </div>
+          </Help>
         </div>
         <div>
           <div className={cn('single-line-editor-wrapper', {
             error: formErrors.keepAliveInterval
           })}
           >
-            <ToolHint
-              key="timeout"
-              toolhintId="ws-settings-keepAliveInterval"
-              place="top"
-              text={formErrors.keepAliveInterval ? formErrors.keepAliveInterval : ''}
+            <Tooltip
+              content={formErrors.keepAliveInterval}
             >
               <SingleLineEditor
                 value={keepAliveInterval}
                 theme={storedTheme}
                 onChange={(newValue) => updateSetting('keepAliveInterval', newValue)}
                 collection={collection}
+                variableAutocomplete={AUTOCOMPLETE_TRIGGER.DOUBLE_BRACE}
               />
-            </ToolHint>
+            </Tooltip>
           </div>
         </div>
       </section>

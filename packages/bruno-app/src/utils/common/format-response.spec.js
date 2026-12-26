@@ -76,6 +76,30 @@ describe('formatResponse', () => {
       expect(result).toBe('{"test":"value","description":"Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua","content":"Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat"}');
       expect(typeof result).toBe('string');
     });
+
+    it('should return large JSON text unchanged', () => {
+      const data = JSON.stringify({
+        description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua'
+      });
+      const result = formatResponse(data, createLargeBase64Buffer(data), 'application/json', undefined, 100);
+
+      expect(result).toBe(data);
+    });
+
+    it('should keep the quotes of a large JSON string value', () => {
+      const body = JSON.stringify('Lorem ipsum dolor sit amet, "consectetur" adipiscing elit, sed do eiusmod tempor incididunt ut labore');
+      const result = formatResponse(JSON.parse(body), createLargeBase64Buffer(body), 'application/json', undefined, 100);
+
+      expect(result).toBe(body);
+    });
+
+    it('should keep the quotes of a large JSON string value decoded from Latin-1', () => {
+      const data = `${'a'.repeat(101)}éé`;
+      const latin1Buffer = Buffer.from(JSON.stringify(data), 'latin1').toString('base64');
+      const result = formatResponse(data, latin1Buffer, 'application/json', undefined, 100);
+
+      expect(result).toBe(JSON.stringify(data));
+    });
   });
 
   describe('XML mode', () => {

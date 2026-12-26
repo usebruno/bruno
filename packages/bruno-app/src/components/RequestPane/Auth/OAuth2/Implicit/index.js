@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import get from 'lodash/get';
 import { useTheme } from 'providers/Theme';
+import Tooltip from 'ui/Tooltip';
 import { useDispatch, useSelector } from 'react-redux';
 import { IconCaretDown, IconSettings, IconKey, IconHelp, IconAdjustmentsHorizontal } from '@tabler/icons';
 import MenuDropdown from 'ui/MenuDropdown';
@@ -12,10 +13,9 @@ import Oauth2ActionButtons from '../Oauth2ActionButtons/index';
 import AdditionalParams from '../AdditionalParams/index';
 import { getAllVariables } from 'utils/collections/index';
 import { interpolate } from '@usebruno/common';
-import { savePreferences } from 'providers/ReduxStore/slices/app';
-import toast from 'react-hot-toast';
+import SystemBrowserSetting from '../SystemBrowserSetting';
 
-const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, collection, folder }) => {
+const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, collection, folder, readOnly }) => {
   const dispatch = useDispatch();
   const preferences = useSelector((state) => state.app.preferences);
   const useSystemBrowser = get(preferences, 'request.oauth2.useSystemBrowser', false);
@@ -40,9 +40,14 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
     return interpolate(authorizationUrl, variables);
   }, [collection, item, authorizationUrl]);
 
-  const handleSave = () => { save(); };
+  const handleSave = () => {
+    save();
+  };
 
   const handleChange = (key, value) => {
+    if (readOnly) {
+      return;
+    }
     dispatch(
       updateAuth({
         mode: 'oauth2',
@@ -71,29 +76,6 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
     handleChange('autoFetchToken', e.target.checked);
   };
 
-  const handleUseSystemBrowserToggle = (e) => {
-    const newValue = e.target.checked;
-    dispatch(
-      savePreferences({
-        ...preferences,
-        request: {
-          ...preferences.request,
-          oauth2: {
-            ...preferences.request.oauth2,
-            useSystemBrowser: newValue
-          }
-        }
-      })
-    )
-      .then(() => {
-        toast.success('Preference updated successfully');
-      })
-      .catch((err) => {
-        console.error(err);
-        toast.error('Failed to update preference');
-      });
-  };
-
   return (
     <Wrapper className="mt-2 flex w-full gap-4 flex-col">
       <Oauth2TokenViewer handleRun={handleRun} collection={collection} item={item} url={authorizationUrl} credentialsId={credentialsId} />
@@ -105,7 +87,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
           Configuration
         </span>
       </div>
-      <div className="flex items-center gap-4 w-full" key="input-callbackUrl">
+      <div className="flex items-center gap-4 w-full" key="input-callbackUrl" data-testid="oauth2-implicit-callback-url">
         <label className="block min-w-[140px]">Callback URL</label>
         <div className="flex flex-col gap-1 w-full">
           <div className="oauth2-input-wrapper flex-1 flex items-center">
@@ -118,6 +100,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
               collection={collection}
               item={item}
               placeholder={useSystemBrowser ? 'https://oauth.usebruno.com/callback' : undefined}
+              readOnly={readOnly}
               isCompact
             />
           </div>
@@ -125,28 +108,12 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
       </div>
       <div className="flex items-center gap-4 w-full" key="input-use-system-browser">
         <label className="block min-w-[140px]"></label>
-        <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={Boolean(useSystemBrowser)}
-            onChange={handleUseSystemBrowserToggle}
-            className="cursor-pointer"
-          />
-          <label
-            className="block cursor-pointer"
-            onClick={(e) => {
-              e.preventDefault();
-              handleUseSystemBrowserToggle({ target: { checked: !useSystemBrowser } });
-            }}
-          >
-            Use system browser for OAuth
-          </label>
-        </div>
+        <SystemBrowserSetting collectionUid={collection.uid} />
       </div>
       {inputsConfig.map((input) => {
-        const { key, label, isSecret } = input;
+        const { key, label, isSecret, testId } = input;
         return (
-          <div className="flex items-center gap-4 w-full" key={`input-${key}`}>
+          <div className="flex items-center gap-4 w-full" key={`input-${key}`} data-testid={testId}>
             <label className="block min-w-[140px]">{label}</label>
             <div className="oauth2-input-wrapper flex-1">
               <SingleLineEditor
@@ -158,6 +125,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
                 collection={collection}
                 item={item}
                 isSecret={isSecret}
+                readOnly={readOnly}
                 isCompact
               />
             </div>
@@ -176,8 +144,9 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
 
       <div className="flex items-center gap-4 w-full" key="input-token-type">
         <label className="block min-w-[140px]">Token Source</label>
-        <div className="inline-flex items-center cursor-pointer token-placement-selector">
+        <div className={`inline-flex items-center ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'} token-placement-selector`}>
           <MenuDropdown
+            disabled={readOnly}
             items={[
               { id: 'access_token', label: 'Access Token', onClick: () => handleChange('tokenSource', 'access_token') },
               { id: 'id_token', label: 'ID Token', onClick: () => handleChange('tokenSource', 'id_token') }
@@ -204,6 +173,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
             onRun={handleRun}
             collection={collection}
             item={item}
+            readOnly={readOnly}
             isCompact
           />
         </div>
@@ -211,8 +181,9 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
 
       <div className="flex items-center gap-4 w-full" key="input-token-placement">
         <label className="block min-w-[140px]">Add Token to</label>
-        <div className="inline-flex items-center cursor-pointer token-placement-selector">
+        <div className={`inline-flex items-center ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'} token-placement-selector`}>
           <MenuDropdown
+            disabled={readOnly}
             items={[
               { id: 'header', label: 'Headers', onClick: () => handleChange('tokenPlacement', 'header') },
               { id: 'url', label: 'URL', onClick: () => handleChange('tokenPlacement', 'url') }
@@ -240,6 +211,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
               onRun={handleRun}
               collection={collection}
               item={item}
+              readOnly={readOnly}
               isCompact
             />
           </div>
@@ -256,6 +228,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
               onRun={handleRun}
               collection={collection}
               item={item}
+              readOnly={readOnly}
               isCompact
             />
           </div>
@@ -277,15 +250,13 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
           checked={oAuth.autoFetchToken !== false}
           onChange={handleAutoFetchTokenToggle}
           className="cursor-pointer ml-1"
+          disabled={readOnly}
         />
         <label className="block min-w-[140px]">Auto fetch token</label>
         <div className="flex items-center gap-2">
-          <div className="relative group cursor-pointer">
+          <Tooltip content="Automatically fetch a new token when the current one expires." place="top" className="inline-flex cursor-pointer">
             <IconHelp size={16} className="text-gray-500" />
-            <span className="group-hover:opacity-100 pointer-events-none opacity-0 max-w-60 absolute left-0 bottom-full mb-1 w-max p-2 bg-gray-700 text-white text-xs rounded-md transition-opacity duration-200">
-              Automatically fetch a new token when the current one expires.
-            </span>
-          </div>
+          </Tooltip>
         </div>
       </div>
 
@@ -295,8 +266,9 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
         collection={collection}
         updateAuth={updateAuth}
         handleSave={handleSave}
+        readOnly={readOnly}
       />
-      <Oauth2ActionButtons item={item} request={request} collection={collection} url={interpolatedAuthUrl} credentialsId={credentialsId} />
+      {!readOnly && <Oauth2ActionButtons item={item} request={request} collection={collection} url={interpolatedAuthUrl} credentialsId={credentialsId} />}
     </Wrapper>
   );
 };

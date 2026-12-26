@@ -19,10 +19,10 @@ import { getRevealInFolderLabel } from 'utils/common/platform';
 import { normalizePath } from 'utils/common/path';
 import toast from 'react-hot-toast';
 import RenameCollection from 'components/Sidebar/Collections/Collection/RenameCollection';
-import RemoveCollection from 'components/Sidebar/Collections/Collection/RemoveCollection';
+import RemoveCollections from 'components/Sidebar/Collections/Collection/RemoveCollections';
 import DeleteCollection from 'components/Sidebar/Collections/Collection/DeleteCollection';
 import ShareCollection from 'components/ShareCollection';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import StatusBadge from 'ui/StatusBadge';
 import ConnectGitRemote from './ConnectGitRemote';
 import RemoveGitRemote from './RemoveGitRemote';
@@ -282,7 +282,7 @@ const CollectionsList = ({ workspace }) => {
       )}
 
       {removeCollectionModalOpen && selectedCollectionUid && (
-        <RemoveCollection
+        <RemoveCollections
           collectionUid={selectedCollectionUid}
           onClose={() => {
             setRemoveCollectionModalOpen(false);
@@ -350,6 +350,9 @@ const CollectionsList = ({ workspace }) => {
                     <IconBox size={18} strokeWidth={1.5} />
                   </div>
                   <div className="collection-name">{collection.name}</div>
+                  {collection.format === 'bru' && (
+                    <StatusBadge status="muted" size="xs">BRU</StatusBadge>
+                  )}
                   {!isDefaultWorkspace && collection.isGitBacked && (
                     <StatusBadge
                       status="info"
@@ -375,7 +378,7 @@ const CollectionsList = ({ workspace }) => {
                 )}
               </div>
               <div className="collection-menu">
-                <Dropdown
+                <Popover
                   style="new"
                   placement="bottom-end"
                   onCreate={(ref) => (dropdownRefs.current[collection.uid] = ref)}
@@ -483,7 +486,7 @@ const CollectionsList = ({ workspace }) => {
                       </div>
                     )}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
             </div>
           ))

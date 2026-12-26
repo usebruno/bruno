@@ -11,6 +11,7 @@ const {
   isDirectory
 } = require('../utils/filesystem');
 const { findUniqueFolderName } = require('../utils/collection-import');
+const { getHomePath } = require('../utils/home-path');
 
 const registerFilesystemIpc = (mainWindow) => {
   ipcMain.handle('renderer:browse-directory', async (event, pathname, request) => {
@@ -67,6 +68,8 @@ const registerFilesystemIpc = (mainWindow) => {
   ipcMain.handle('renderer:is-directory', async (_, pathname) => {
     return isDirectory(pathname);
   });
+
+  ipcMain.handle('renderer:get-home-path', () => getHomePath());
 
   ipcMain.handle('renderer:find-unique-folder-name', async (_, baseName, location) => {
     try {

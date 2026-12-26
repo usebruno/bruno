@@ -1,6 +1,6 @@
 # Bruno Coding Standards
 
-- No diffs unless an actual change is made, the code changes need to be as minimal as possible, avoid making un-necessary whitespace diffs. This is already handled by eslint but make sure you check your code changes before commiting and raising a PR.
+- No diffs unless an actual change is made, the code changes need to be as minimal as possible, avoid making un-necessary whitespace diffs. This is already handled by eslint but make sure you check your code changes before committing and raising a PR.
 
 ## General Style Rules
 
@@ -61,7 +61,7 @@ Remember, these rules are here to make our codebase harmonious. If something doe
 
 ### E2E Tests
 
-When reviewing Electron-specific Playwright tests, treat `<project-root>/tests/**` as the canonical location for specs, typically matching `<project-root>/tests/**/*.spec.{ts,js}`. For broader Playwright workflow guidance, also refer to `docs/playwright-testing-guide.md`.
+When reviewing Electron-specific Playwright tests, treat `<project-root>/e2e/tests/**` as the canonical location for specs, typically matching `<project-root>/e2e/tests/**/*.spec.{ts,js}`. For broader Playwright workflow guidance, also refer to `docs/playwright-testing-guide.md`.
 
 Goal: rewrite or critique the tests so they are genuinely behavioural, maintainable, and safely parallelizable.
 
@@ -94,7 +94,7 @@ Rules:
    - Assert: verify observable behavioural outcome.
    - Cleanup: remove isolated resources.
 
-6. Centralise locators and actions in page modules under `tests/utils/page/*` — never inline raw selectors in a spec. See the **Best Practices** section of `docs/playwright-testing-guide.md` for the page-module pattern and `buildCommonLocators` usage.
+6. Centralise locators and actions in page modules under `e2e/pages/*` — never inline raw selectors in a spec. See the **Best Practices** section of `docs/playwright-testing-guide.md` for the page-module pattern and `buildCommonLocators` usage.
 
 For each test file:
 - Identify behavioural vs non-behavioural tests.
@@ -132,3 +132,10 @@ For each test file:
 - Avoid single line abstractions where all that's being done is increasing the call stack with one additional function.
 - Add in meaningful comments instead of obvious ones where complex code flow is explained properly.
 - Avoid optional chaining (`?.`) where it doesn't make sense — it hides whether a value can genuinely be null and works against TypeScript's guarantees. Only use it when the null case is handled right there (fallback, early return, or guard); otherwise fix the type or narrow first.
+
+## Data Copies and Mutations
+
+- MUST: Do not use `cloneDeep` (or equivalent deep clones) in new code. Deep-cloning large objects (collections, environments, request trees) allocates huge heap copies that are often unnecessary.
+- MUST: If a mutation requires a copy, make that copy at the call site - copy only the data that will actually be mutated, as shallowly as possible.
+- Prefer in-place updates of owned draft/local state, immutable updates of the changed path only (`{ ...obj, field: next }`, array spreads, etc.), or a targeted clone of the subtree being edited — not a defensive deep clone of the whole object graph inside helpers.
+- Existing `cloneDeep` call sites may remain until touched; when modifying such code, replace the deep clone with a call-site copy of the minimal data needed.

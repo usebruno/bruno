@@ -1,0 +1,26 @@
+info:
+  name: Uppercase hostname in URL
+  type: http
+  seq: 13
+
+http:
+  method: GET
+  url: https://LOCALHOST:8443/echo
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("authority lowercased", function () { expect(res.getBody().authority).to.equal("localhost:8443"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

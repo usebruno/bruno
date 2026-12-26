@@ -1,0 +1,20 @@
+meta {
+  name: query-brackets-pipe-braces
+  type: http
+  seq: 60
+}
+
+get {
+  url: http://localhost:8081/api/echo/anything/search?filter=[type|status]&config={mode}
+  body: none
+  auth: none
+}
+
+params:query {
+  filter: [type|status]
+  config: {mode}
+}
+
+settings {
+  encodeUrl: false
+}

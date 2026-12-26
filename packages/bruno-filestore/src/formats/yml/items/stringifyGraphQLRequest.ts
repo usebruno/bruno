@@ -8,7 +8,7 @@ import type { Assertion } from '@opencollection/types/common/assertions';
 import type { Action } from '@opencollection/types/common/actions';
 import type { HttpRequestParam, HttpRequestHeader } from '@opencollection/types/requests/http';
 import { stringifyYml } from '../utils';
-import { isNonEmptyString } from '../../../utils';
+import { isNonEmptyString, isString } from '../../../utils';
 import { toOpenCollectionAuth } from '../common/auth';
 import { toOpenCollectionHttpHeaders } from '../common/headers';
 import { toOpenCollectionParams } from '../common/params';
@@ -17,6 +17,7 @@ import { toOpenCollectionActions } from '../common/actions';
 import { toOpenCollectionScripts } from '../common/scripts';
 import { toOpenCollectionAssertions } from '../common/assertions';
 import { resolveTimeoutSetting, toMaxRedirects } from '@usebruno/common/utils';
+import { HTTP_SCRIPT_KEYS } from '@usebruno/common';
 
 const stringifyGraphQLRequest = (item: BrunoItem): string => {
   try {
@@ -62,7 +63,7 @@ const stringifyGraphQLRequest = (item: BrunoItem): string => {
       const graphqlBody: GraphQLBody = {};
       let hasBody = false;
 
-      if (isNonEmptyString(brunoRequest.body.graphql.query)) {
+      if (isString(brunoRequest.body.graphql.query) && brunoRequest.body.graphql.query.length) {
         graphqlBody.query = brunoRequest.body.graphql.query;
         hasBody = true;
       }
@@ -97,7 +98,7 @@ const stringifyGraphQLRequest = (item: BrunoItem): string => {
     }
 
     // scripts
-    const scripts: Scripts | undefined = toOpenCollectionScripts(brunoRequest);
+    const scripts: Scripts | undefined = toOpenCollectionScripts(brunoRequest, HTTP_SCRIPT_KEYS);
     if (scripts) {
       runtime.scripts = scripts;
       hasRuntime = true;

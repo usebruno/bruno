@@ -30,10 +30,11 @@
 | [ქართული](docs/readme/readme_ka.md)
 | [Nederlands](docs/readme/readme_nl.md)
 | [فارسی](docs/readme/readme_fa.md)
+| [हिन्दी](docs/readme/readme_hi.md)
 
 Bruno is a new and innovative API client, aimed at revolutionizing the status quo represented by Postman and similar tools out there.
 
-Bruno stores your collections directly in a folder on your filesystem. We use a plain text markup language, Bru, to save information about API requests.
+Bruno stores your collections directly in a folder on your filesystem. We use [OpenCollection YAML](https://www.opencollection.com/) to save information about API requests.
 
 You can use Git or any version control of your choice to collaborate over your API collections.
 
@@ -61,6 +62,7 @@ You can explore our [paid versions](https://www.usebruno.com/pricing) to see if 
 - [Features](#features)
   - [Run across multiple platforms 🖥️](#run-across-multiple-platforms-%EF%B8%8F)
   - [Collaborate via Git 👩‍💻🧑‍💻](#collaborate-via-git-%E2%80%8D%E2%80%8D)
+- [Bruno for Backstage](#bruno-for-backstage)
 - [Important Links 📌](#important-links-)
 - [Showcase 🎥](#showcase-)
 - [Share Testimonials 📣](#share-testimonials-)
@@ -127,7 +129,7 @@ Navigate to the directory containing your collection and run it:
 bru run
 
 # Run a single request
-bru run request.bru
+bru run request.yml
 
 # Run a folder against a specific environment
 bru run folder --env Local
@@ -163,6 +165,12 @@ For variants, tag matrix, environment files, and CI examples (GitHub Actions, Gi
 Or any version control system of your choice
 
 ![bruno](assets/images/version-control.png) <br /><br />
+
+## Bruno for Backstage
+
+The official [Backstage](https://backstage.io) plugin brings your Bruno collections into your developer portal, linked to the APIs they test. Search collections, see owners, preview them, and open them in Bruno in one click.
+
+[Live demo](https://backstage.usebruno.com) · [Documentation](https://docs.usebruno.com/integrations/backstage/overview) · [Repository](https://github.com/usebruno/bruno-backstage-plugin)
 
 ## Important Links 📌
 

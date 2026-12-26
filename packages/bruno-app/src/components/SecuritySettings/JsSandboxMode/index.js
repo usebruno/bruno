@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import toast from 'react-hot-toast';
 import { IconShieldCheck, IconCode } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { saveCollectionSecurityConfig } from 'providers/ReduxStore/slices/collections/actions';
 import StyledWrapper from './StyledWrapper';
-import ToolHint from 'components/ToolHint';
+import Tooltip from 'ui/Tooltip';
 
 const SANDBOX_OPTIONS = [
   {
@@ -105,22 +105,22 @@ const JsSandboxMode = ({ collection }) => {
 
   const triggerIcon = (
     <div>
-      <ToolHint text={`${selectedMode === 'developer' ? 'Developer Mode' : 'Safe Mode'}`} toolhintId="JavascriptSandboxToolhintId" place="bottom">
+      <Tooltip content={`${selectedMode === 'developer' ? 'Developer Mode' : 'Safe Mode'}`} place="bottom">
         <div className={`sandbox-icon ${selectedMode === 'developer' ? 'developer-mode' : 'safe-mode'}`} data-testid="sandbox-mode-selector">
           {selectedMode === 'developer' ? <IconCode size={14} strokeWidth={2} /> : <IconShieldCheck size={14} strokeWidth={2} />}
         </div>
-      </ToolHint>
+      </Tooltip>
     </div>
   );
 
   return (
     <StyledWrapper className="flex" onKeyDown={handleKeyDown}>
-      <Dropdown onCreate={onDropdownCreate} icon={triggerIcon} placement="bottom-start">
+      <Popover onCreate={onDropdownCreate} icon={triggerIcon} placement="bottom-start">
         <div className="sandbox-dropdown">
           <div className="sandbox-header">JavaScript Sandbox</div>
           {SANDBOX_OPTIONS.map(renderOption)}
         </div>
-      </Dropdown>
+      </Popover>
     </StyledWrapper>
   );
 };

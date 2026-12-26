@@ -1,0 +1,131 @@
+{
+  "info": {
+    "_postman_id": "b4157f13-d3e0-4318-abf0-398e38ce3059",
+    "name": "Descriptions",
+    "description": "Here is a short description for nothing but for a collection\n\n- 4\n    \n- 3\n    \n- 2\n    \n- 1\n    \n\nAlso this is a **bold text**, _italic text_",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "POST",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "tester",
+                  "description": "Some name for test"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nickname",
+                  "value": "tester",
+                  "type": "text",
+                  "description": "Some nickname for test"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace",
+                "value": "1",
+                "description": "Some X-Trace for test"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/:id?page=1&tag=admin&tag=beta",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                ":id"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Some page for test"
+                },
+                {
+                  "key": "tag",
+                  "value": "admin",
+                  "description": "First tag for test"
+                },
+                {
+                  "key": "tag",
+                  "value": "beta",
+                  "description": "Second tag for test"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "123",
+                  "description": "Some id for test"
+                }
+              ]
+            },
+            "description": "Here is a short description for nothing but for a request\n\n- 1\n    \n- 2\n    \n- 2\n    \n- 1\n    \n\nAlso this is a **bold text**, _italic text._"
+          },
+          "response": []
+        }
+      ],
+      "description": "Here is a short description for nothing.\n\n- 1\n    \n- 2\n    \n- 3\n    \n- 4\n    \n\nAlso this is a **bold text**, _italic text_."
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "",
+      "description": "This is a test baseUrl"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ]
+}
