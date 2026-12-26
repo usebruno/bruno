@@ -369,6 +369,29 @@ describe('swagger2-to-bruno body handling', () => {
     expect(req.request.body.xml).toBe('<root><item>hello</item></root>');
   });
 
+  it('should generate a scalar JSON body for a primitive body schema', () => {
+    const spec = {
+      swagger: '2.0',
+      info: { title: 'Scalar Body API', version: '1.0' },
+      host: 'api.example.com',
+      consumes: ['application/json'],
+      paths: {
+        '/count': {
+          put: {
+            summary: 'Set count',
+            parameters: [{ in: 'body', name: 'body', schema: { type: 'number' } }],
+            responses: { 200: { description: 'OK' } }
+          }
+        }
+      }
+    };
+    const collection = swagger2ToBruno(spec);
+    const req = collection.items.find((i) => i.name === 'Set count');
+
+    expect(req.request.body.mode).toBe('json');
+    expect(req.request.body.json).toBe('0');
+  });
+
   it('should not crash when body param has no schema', () => {
     const spec = {
       swagger: '2.0',

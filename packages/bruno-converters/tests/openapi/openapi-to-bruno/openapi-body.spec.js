@@ -908,6 +908,68 @@ paths:
     // Should produce an empty array
     expect(request.request.body.json).toBe('[]');
   });
+
+  it('should generate scalar JSON bodies for primitive schemas without examples', () => {
+    const openApiSpec = `
+openapi: "3.0.0"
+info:
+  version: "1.0.0"
+  title: "Scalar Body Test"
+paths:
+  /boolean:
+    put:
+      operationId: "putBoolean"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: boolean
+      responses:
+        "200":
+          description: "OK"
+  /integer:
+    put:
+      operationId: "putInteger"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: integer
+      responses:
+        "200":
+          description: "OK"
+  /string:
+    put:
+      operationId: "putString"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        "200":
+          description: "OK"
+  /status:
+    put:
+      operationId: "putStatus"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+              enum: [active, inactive]
+      responses:
+        "200":
+          description: "OK"
+`;
+    const result = openApiToBruno(openApiSpec);
+    const bodyOf = (name) => result.items.find((item) => item.name === name).request.body.json;
+
+    expect(bodyOf('putBoolean')).toBe('false');
+    expect(bodyOf('putInteger')).toBe('0');
+    expect(bodyOf('putString')).toBe('""');
+    expect(bodyOf('putStatus')).toBe('"active"');
+  });
 });
 
 describe('content-level example vs examples priority', () => {
