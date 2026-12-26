@@ -78,7 +78,8 @@ export const transformUrl = (url, params) => {
    * @returns {Object} An object containing the protocol and the raw host/path string.
    */
   const splitUrl = (url) => {
-    const urlParts = url.split(urlRegexPatterns.protocolAndRestSeparator);
+    const [urlWithoutQuery] = url.split(urlRegexPatterns.queryStringSeparator);
+    const urlParts = urlWithoutQuery.split(urlRegexPatterns.protocolAndRestSeparator);
     if (urlParts.length === 1) {
       return { protocol: '', rawHostAndPath: urlParts[0] };
     } else if (urlParts.length === 2) {

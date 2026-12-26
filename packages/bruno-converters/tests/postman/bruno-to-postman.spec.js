@@ -60,6 +60,24 @@ describe('transformUrl', () => {
       variable: []
     });
   });
+
+  it('should handle URL with another URL in the query string', () => {
+    const url = 'https://api.example.com/login?redirect=https://app.example.com/home';
+    const params = [
+      { name: 'redirect', value: 'https://app.example.com/home', type: 'query', enabled: true }
+    ];
+
+    const result = transformUrl(url, params);
+
+    expect(result).toEqual({
+      raw: url,
+      protocol: 'https',
+      host: ['api', 'example', 'com'],
+      path: ['login'],
+      query: [{ key: 'redirect', value: 'https://app.example.com/home' }],
+      variable: []
+    });
+  });
 });
 
 describe('sanitizeUrl', () => {
