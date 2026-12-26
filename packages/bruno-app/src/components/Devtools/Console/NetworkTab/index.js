@@ -113,15 +113,15 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
         {getPath()}
       </div>
 
-      <div className="request-time">
+      <div className="request-time" data-testid="network-row-time">
         {formatTime(timestamp)}
       </div>
 
-      <div className="request-duration">
+      <div className="request-duration" data-testid="network-row-duration">
         {res?.duration ? formatDuration(res.duration) : '-'}
       </div>
 
-      <div className="request-size">
+      <div className="request-size" data-testid="network-row-size">
         {formatSize(res?.size)}
       </div>
     </div>
@@ -218,7 +218,7 @@ const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOld
               ))}
             </div>
 
-            <div ref={setListRef} className="requests-list">
+            <div ref={setListRef} className="requests-list" data-testid="network-requests-list">
               {sortedRequests.map((request, index) => (
                 <RequestRow
                   key={`${requestKey(request)}-${index}`}

@@ -1,0 +1,8 @@
+info:
+  name: delete-echo
+  type: http
+  seq: 4
+
+http:
+  method: DELETE
+  url: http://localhost:8081/api/echo/everything

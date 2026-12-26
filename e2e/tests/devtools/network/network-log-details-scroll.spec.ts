@@ -1,5 +1,6 @@
 import { test, expect, type Locator } from '../../../playwright';
 import { openCollection, openRequest, sendRequest } from '../../../pages';
+import { isScrollable } from '../../../utils';
 
 const COLLECTION_NAME = 'network-log-scroll';
 const REQUEST_NAME = 'network-log-scroll';
@@ -61,8 +62,7 @@ test.describe('DevTools Network Log Details Scroll', () => {
     });
 
     await test.step('Verify nested inner scroller overflows', async () => {
-      const innerOverflows = await innerScroller.evaluate((el) => el.scrollHeight > el.clientHeight);
-      expect(innerOverflows).toBe(true);
+      expect(await isScrollable(innerScroller)).toBe(true);
       await expect(lastEntry).toContainText(/Request completed in/);
     });
 

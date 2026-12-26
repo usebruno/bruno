@@ -1,0 +1,8 @@
+info:
+  name: head-echo
+  type: http
+  seq: 6
+
+http:
+  method: HEAD
+  url: http://localhost:8081/api/echo/everything

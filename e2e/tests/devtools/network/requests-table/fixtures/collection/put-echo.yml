@@ -1,0 +1,8 @@
+info:
+  name: put-echo
+  type: http
+  seq: 3
+
+http:
+  method: PUT
+  url: http://localhost:8081/api/echo/everything
