@@ -308,3 +308,62 @@ describe('Bruno Cookie Jar Wrapper - API Examples', () => {
     });
   });
 });
+
+describe('Max-Age and Expires on the same Set-Cookie', () => {
+  const testUrl = 'https://api.example.com/';
+
+  beforeEach(() => {
+    cookiesModule.cookieJar.removeAllCookiesSync();
+  });
+
+  test('Max-Age wins over an Expires date in the past', () => {
+    cookiesModule.saveCookies(testUrl, {
+      'set-cookie': 'sid=demo; Path=/; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    });
+
+    expect(cookiesModule.getCookieStringForUrl(testUrl)).toBe('sid=demo');
+  });
+
+  test('Max-Age on its own is kept', () => {
+    cookiesModule.saveCookies(testUrl, {
+      'set-cookie': 'sid=demo; Path=/; Max-Age=3600'
+    });
+
+    expect(cookiesModule.getCookieStringForUrl(testUrl)).toBe('sid=demo');
+  });
+
+  test('a session cookie with neither attribute is kept', () => {
+    cookiesModule.saveCookies(testUrl, {
+      'set-cookie': 'sid=demo; Path=/'
+    });
+
+    expect(cookiesModule.getCookieStringForUrl(testUrl)).toBe('sid=demo');
+  });
+
+  test('Max-Age=0 expires the cookie', () => {
+    cookiesModule.saveCookies(testUrl, {
+      'set-cookie': 'sid=demo; Path=/; Max-Age=0'
+    });
+
+    expect(cookiesModule.getCookieStringForUrl(testUrl)).toBe('');
+  });
+
+  test('an Expires date in the past with no Max-Age is dropped', () => {
+    cookiesModule.saveCookies(testUrl, {
+      'set-cookie': 'sid=demo; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    });
+
+    expect(cookiesModule.getCookieStringForUrl(testUrl)).toBe('');
+  });
+
+  test('the cookie manager lists a Max-Age cookie whose Expires is in the past', async () => {
+    cookiesModule.saveCookies(testUrl, {
+      'set-cookie': 'sid=demo; Path=/; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    });
+
+    const domains = await cookiesModule.getDomainsWithCookies();
+    const cookieNames = domains.flatMap((domain) => domain.cookies.map((cookie: Cookie) => cookie.key));
+
+    expect(cookieNames).toContain('sid');
+  });
+});

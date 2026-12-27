@@ -24,11 +24,16 @@ const getCookiesForUrl = (url: string) => {
   } as any);
 };
 
+// Max-Age takes precedence over Expires (RFC 6265), and tough-cookie reports that in expiryTime():
+// the Max-Age deadline when Max-Age is set, Infinity for a session cookie, -Infinity for Max-Age=0.
+// cookie.expires still holds the raw Expires date, so it cannot decide whether a cookie is live.
+const isCookieLive = (cookie: any): boolean => cookie.expiryTime() > Date.now();
+
 const getCookieStringForUrl = (url: string): string => {
   const cookies = getCookiesForUrl(url);
   if (!Array.isArray(cookies) || !cookies.length) return '';
 
-  const validCookies = cookies.filter((cookie: any) => !cookie.expires || (cookie.expires as any) > Date.now());
+  const validCookies = cookies.filter(isCookieLive);
   return validCookies.map((cookie) => cookie.cookieString()).join('; ');
 };
 
@@ -55,7 +60,7 @@ const getDomainsWithCookies = (): Promise<Array<{ domain: string; cookies: Cooki
 
       each(domains, (domain) => {
         const cookiesForDomain = domainCookieMap[domain];
-        const validCookies = cookiesForDomain.filter((cookie: any) => !cookie.expires || (cookie.expires as any) > Date.now());
+        const validCookies = cookiesForDomain.filter(isCookieLive);
 
         if (validCookies.length) {
           domainsWithCookies.push({
