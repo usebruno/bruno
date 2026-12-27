@@ -20,10 +20,10 @@ jest.mock('react-hot-toast', () => ({
 
 jest.mock('components/Portal', () => ({ children }) => <div>{children}</div>);
 
-jest.mock('components/Modal', () => ({ children, handleConfirm, handleCancel, confirmText }) => (
+jest.mock('components/Modal', () => ({ children, handleConfirm, handleCancel, confirmText, confirmDisabled }) => (
   <div>
     {children}
-    <button type="button" data-testid="modal-submit-btn" onClick={handleConfirm}>
+    <button type="button" data-testid="modal-submit-btn" onClick={handleConfirm} disabled={confirmDisabled}>
       {confirmText || 'Create'}
     </button>
     <button type="button" onClick={handleCancel}>Cancel</button>
@@ -339,5 +339,104 @@ describe('CreateMockServerModal browsing for an API spec', () => {
 
     await waitFor(() => expect(browseMockServerSpec).toHaveBeenCalled());
     expect(screen.getByTestId('mock-server-spec-select')).toHaveValue('/tmp/pet.yaml');
+  });
+});
+
+describe('CreateMockServerModal empty collection note', () => {
+  const stateWithCollection = (overrides) => ({
+    ...storeState,
+    collections: { collections: [{ ...collection, ...overrides }] }
+  });
+
+  const requestWithExamples = {
+    uid: 'req-1',
+    type: 'http-request',
+    name: 'List orders',
+    examples: [{ uid: 'ex-1', name: '200 OK' }]
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useDispatch.mockReturnValue(jest.fn(() => Promise.resolve()));
+  });
+
+  it('warns next to the sync checkbox that a collection whose requests have no examples will start empty', () => {
+    renderModal({ defaultCollectionUid: 'col-1' }, stateWithCollection({
+      items: [{ ...requestWithExamples, examples: [] }]
+    }));
+
+    expect(screen.getByTestId('mock-server-no-examples-note')).toHaveTextContent(
+      'This collection has no saved examples yet, so the mock server will start empty.'
+    );
+    expect(screen.getByTestId('modal-submit-btn')).not.toBeDisabled();
+  });
+
+  it('warns the same way for a collection with no requests yet', () => {
+    renderModal({ defaultCollectionUid: 'col-1' }, stateWithCollection({ items: [] }));
+
+    expect(screen.getByTestId('mock-server-no-examples-note')).toBeInTheDocument();
+  });
+
+  it('finds examples in nested folders and shows no note', () => {
+    renderModal({ defaultCollectionUid: 'col-1' }, stateWithCollection({
+      items: [{ uid: 'folder-1', type: 'folder', name: 'Orders', items: [requestWithExamples] }]
+    }));
+
+    expect(screen.queryByTestId('mock-server-no-examples-note')).not.toBeInTheDocument();
+  });
+
+  it('waits for the collection to finish loading before judging it empty', () => {
+    renderModal({ defaultCollectionUid: 'col-1' }, stateWithCollection({ items: [], mountStatus: 'mounting' }));
+
+    expect(screen.getByTestId('mock-server-collection-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-server-no-examples-note')).not.toBeInTheDocument();
+  });
+
+  it('waits for request files still loading in a mounted collection, then shows the note once they finish', () => {
+    const loadingState = stateWithCollection({ items: [{ ...requestWithExamples, examples: [], loading: true }] });
+    const { rerender } = renderModal({ defaultCollectionUid: 'col-1' }, loadingState);
+
+    expect(screen.getByTestId('mock-server-collection-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-server-no-examples-note')).not.toBeInTheDocument();
+    expect(screen.getByTestId('modal-submit-btn')).toBeDisabled();
+    const statusRegion = screen.getByRole('status');
+    expect(statusRegion).toBeEmptyDOMElement();
+
+    const loadedState = stateWithCollection({ items: [{ ...requestWithExamples, examples: [], loading: false }] });
+    useSelector.mockImplementation((selector) => selector(loadedState));
+    rerender(
+      <ThemeProvider>
+        <CreateMockServerModal onClose={jest.fn()} defaultCollectionUid="col-1" />
+      </ThemeProvider>
+    );
+
+    expect(screen.queryByTestId('mock-server-collection-loading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('modal-submit-btn')).not.toBeDisabled();
+    expect(screen.getByRole('status')).toBe(statusRegion);
+    expect(statusRegion).toHaveTextContent('This collection has no saved examples yet, so the mock server will start empty.');
+  });
+
+  it('shows no note before a collection is chosen or for an API spec source', () => {
+    renderModal({}, stateWithCollection({ items: [] }));
+    expect(screen.queryByTestId('mock-server-no-examples-note')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('mock-server-source-spec'));
+    expect(screen.queryByTestId('mock-server-no-examples-note')).not.toBeInTheDocument();
+  });
+
+  it('shows no note in mock server settings', () => {
+    const collectionServer = {
+      uid: 'ms-2',
+      workspaceUid: 'ws-1',
+      name: 'Shop',
+      sourceType: 'collection',
+      collectionUid: 'col-1',
+      port: 4001,
+      globalDelay: 0
+    };
+
+    renderModal({ editingInstance: collectionServer }, stateWithCollection({ items: [] }));
+
+    expect(screen.queryByTestId('mock-server-no-examples-note')).not.toBeInTheDocument();
   });
 });
