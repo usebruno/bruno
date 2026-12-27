@@ -1,0 +1,5 @@
+name: local
+
+variables:
+  - name: region
+    value: local-region

@@ -1,13 +1,14 @@
 import { test, expect } from '../../../playwright';
 import path from 'path';
-import { closeAllCollections, importCollection } from '../../../pages';
+import { buildCommonLocators, closeAllCollections, importCollection, revealSecretRowValue } from '../../../pages';
 
 test.describe('Collection Environment Import Tests', () => {
   test.afterAll(async ({ page }) => {
     await closeAllCollections(page);
   });
 
-  test('should import collection environment from file', async ({ page, createTmpDir }) => {
+  test('TC-868: should import collection environment from file', { tag: '@sanity' }, async ({ page, createTmpDir, recordToasts }) => {
+    const { environment } = buildCommonLocators(page);
     const collectionFile = path.join(__dirname, 'fixtures', 'collection.json');
     const envFile = path.join(__dirname, 'fixtures', 'collection-env.json');
 
@@ -22,6 +23,9 @@ test.describe('Collection Environment Import Tests', () => {
     await page.locator('button[id="import-env"]').click();
     const importEnvModal = page.locator('[data-testid="import-environment-modal"]');
     await expect(importEnvModal).toBeVisible();
+    await expect(environment.importModalTitle('collection')).toHaveText('Import environments');
+    await expect(environment.importFileTrigger('collection')).toContainText('Supports both Bruno and Postman formats.');
+    const toasts = await recordToasts(page);
 
     // Import environment file
     const fileChooserPromise = page.waitForEvent('filechooser');
@@ -30,6 +34,8 @@ test.describe('Collection Environment Import Tests', () => {
     await fileChooser.setFiles(envFile);
 
     await page.getByTestId('import-environment-modal-submit-btn').click();
+
+    await expect.poll(toasts.messages).toContain('Environment imported successfully');
 
     // Wait for import to complete and environment settings modal to open
     await expect(page.locator('.current-environment')).toContainText('Test Collection Environment');
@@ -44,6 +50,9 @@ test.describe('Collection Environment Import Tests', () => {
     await expect(envNameInputs.nth(0)).toHaveValue('host');
     await expect(envNameInputs.nth(1)).toHaveValue('userId');
     await expect(envNameInputs.nth(2)).toHaveValue('apiKey');
+    await expect(environment.varRowValueLine('host')).toHaveText('https://jsonplaceholder.typicode.com');
+    await expect(environment.varRowValueLine('userId')).toHaveText('1');
+    await expect(environment.varRowValueLine('apiKey')).toHaveText('collection-api-key-12345');
 
     // Scroll the virtualized table to reveal remaining rows
     await page.locator('.table-container').evaluate((el) => el.scrollTop = el.scrollHeight);
@@ -51,9 +60,14 @@ test.describe('Collection Environment Import Tests', () => {
 
     await expect(page.locator('input[name$=".name"][value="postTitle"]')).toBeVisible();
     await expect(page.locator('input[name$=".name"][value="postBody"]')).toBeVisible();
+    await expect(environment.varRowValueLine('postTitle')).toHaveText('Collection Environment Test Post');
+    await expect(environment.varRowValueLine('postBody')).toHaveText(
+      'This is a test post created using collection environment variables'
+    );
     await expect(page.locator('input[name$=".name"][value="secretApiToken"]')).toHaveCount(0);
-    await page.getByTestId('responsive-tab-secrets').click();
+    await revealSecretRowValue(page, 'secretApiToken');
     await expect(page.getByTestId('env-var-row-secretApiToken')).toBeVisible();
+    await expect(environment.varRowValueLine('secretApiToken')).toHaveText('collection-secret-token-67890');
 
     await envTab.hover();
     await envTab.getByTestId('request-tab-close-icon').click({ force: true });

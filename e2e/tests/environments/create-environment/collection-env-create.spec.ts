@@ -2,19 +2,20 @@ import { test, expect } from '../../../playwright';
 import path from 'path';
 import {
   importCollection,
-  createEnvironment,
   addEnvironmentVariables,
   saveEnvironment,
   sendRequest,
   expectResponseContains,
   removeCollection,
+  selectEnvironment,
   buildCommonLocators
 } from '../../../pages';
 
 test.describe('Collection Environment Create Tests', () => {
-  test('should import collection and create environment for request usage', async ({
+  test('TC-269: should import collection and create environment for request usage', { tag: '@sanity' }, async ({
     page,
-    createTmpDir
+    createTmpDir,
+    recordToasts
   }) => {
     const collectionFile = path.join(__dirname, 'fixtures', 'bruno-collection.json');
     const locators = buildCommonLocators(page);
@@ -25,9 +26,33 @@ test.describe('Collection Environment Create Tests', () => {
       });
     });
 
-    await test.step('Create environment with variables', async () => {
-      await createEnvironment(page, 'Test Environment', 'collection');
+    const toasts = await recordToasts(page);
 
+    await test.step('Open the No Environment dropdown', async () => {
+      await locators.environment.selector().click();
+    });
+
+    await test.step('Verify that the collection tab is selected with create and import buttons', async () => {
+      await expect(locators.environment.collectionTab()).toHaveClass(/(^|\s)active(\s|$)/);
+      await expect(locators.environment.createEnvButton()).toBeVisible();
+      await expect(locators.environment.importEmptyStateButton()).toBeVisible();
+    });
+
+    await test.step('Create the environment from the modal', async () => {
+      await locators.environment.createEnvButton().click();
+      await locators.environment.createModalNameInput().fill('Test Environment');
+      await locators.environment.createModalCreateButton().click();
+    });
+
+    await test.step('Verify that the success toast is shown and the new environment is open', async () => {
+      await expect.poll(toasts.messages).toContain('Environment created in collection');
+      await expect(locators.environment.collectionEnvTab()).toBeVisible();
+      await expect(locators.environment.detailsTitle()).toHaveText('Test Environment');
+    });
+
+    await selectEnvironment(page, 'Test Environment');
+
+    await test.step('Add variables to the environment', async () => {
       await addEnvironmentVariables(page, [
         { name: 'host', value: 'https://echo.usebruno.com' },
         { name: 'userId', value: '1' },
@@ -37,6 +62,9 @@ test.describe('Collection Environment Create Tests', () => {
       ]);
 
       await saveEnvironment(page);
+    });
+
+    await test.step('Verify that the new environment is selected', async () => {
       await expect(locators.environment.currentEnvironment()).toContainText('Test Environment');
     });
 

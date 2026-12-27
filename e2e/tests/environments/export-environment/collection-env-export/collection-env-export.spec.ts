@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 
 import { findEnvironmentByName, readExportedJson } from '../../../../utils';
-import { openCollection, openEnvironmentConfigTab, buildCommonLocators } from '../../../../pages';
+import { openCollection, openEnvironmentConfigTab, buildCommonLocators, mockBrowseFiles } from '../../../../pages';
 
 // Helper function to load expected fixtures
 function loadExpectedFixture(fixturePath: string) {
@@ -262,10 +262,12 @@ test.describe.serial('Collection Environment Export Tests', () => {
       });
     });
 
-    test('should export multiple collection environments as single JSON file', async ({
+    test('TC-864: should export multiple collection environments as single JSON file', { tag: '@sanity' }, async ({
       pageWithUserData: page,
-      createTmpDir
-    }) => {
+      createTmpDir,
+      reuseOrLaunchElectronApp
+    }, testInfo) => {
+      const { environment } = buildCommonLocators(page);
       const exportDir = await createTmpDir('collection-env-export-single-file');
 
       await test.step('Open collection and navigate to environment settings', async () => {
@@ -281,14 +283,25 @@ test.describe.serial('Collection Environment Export Tests', () => {
         await expect(envTab).toBeVisible();
       });
 
-      await test.step('Configure export settings for single JSON file', async () => {
-        await page.locator('button[title="Export environment"]').click();
+      await test.step('Open the export modal', async () => {
+        await environment.exportAction().click();
+      });
 
-        // Select single JSON file format
-        await page.getByText('Single JSON file').click();
+      await test.step('Verify that all environments and the single JSON file format are selected by default', async () => {
+        await expect(environment.exportModal.environmentCheckbox('derived')).toBeChecked();
+        await expect(environment.exportModal.environmentCheckbox('local')).toBeChecked();
+        await expect(environment.exportModal.environmentCheckbox('prod')).toBeChecked();
+        await expect(environment.exportModal.singleFileFormat()).toBeChecked();
+      });
 
-        // Set export directory
-        await page.locator('input[id="export-location"]').fill(exportDir);
+      await test.step('Select the export location', async () => {
+        const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
+        await mockBrowseFiles(electronApp, [exportDir]);
+        await environment.exportModal.location().click();
+      });
+
+      await test.step('Verify that the selected location is shown', async () => {
+        await expect(environment.exportModal.location()).toHaveValue(exportDir);
       });
 
       await test.step('Execute export and verify success', async () => {

@@ -201,6 +201,35 @@ export const setEnvironmentVariableValue = async (page: Page, name: string, valu
   });
 };
 
+export const fillEnvironmentVariableDescription = async (page: Page, name: string, description: string) => {
+  await test.step(`Fill the description of environment variable "${name}"`, async () => {
+    const editor = buildLocators(page).environment.varRowDescriptionEditor(name);
+    await scrollEnvironmentTableTo(page, editor);
+    await editor.click();
+    await page.keyboard.type(description);
+  });
+};
+
+export const deleteEnvironmentVariable = async (page: Page, name: string) => {
+  await test.step(`Delete environment variable "${name}"`, async () => {
+    const { environment } = buildLocators(page);
+    const deleteButton = environment.varRowDeleteButton(name);
+    await scrollEnvironmentTableTo(page, deleteButton);
+    await deleteButton.click();
+    await environment.varRow(name).waitFor({ state: 'detached' });
+  });
+};
+
+// An earlier save raises the same toast, so it has to be gone before this save can be told apart from it.
+export const saveActiveEnvironmentTab = async (page: Page) => {
+  await test.step('Save the active environment tab', async () => {
+    const { environment } = buildLocators(page);
+    await environment.savedToast().waitFor({ state: 'hidden' });
+    await environment.saveButton().click();
+    await environment.savedToast().waitFor({ state: 'visible' });
+  });
+};
+
 /**
  * Uncheck the enabled checkbox of an environment variable row. The row must already be on the
  * active tab.

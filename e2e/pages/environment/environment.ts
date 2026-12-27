@@ -97,6 +97,8 @@ const buildEnvSidebarActionsLocators = (page: Page, scope: EnvironmentScope = 'c
 };
 
 const environmentItemLocator = (page: Page, name: string) => page.locator('.environment-item').filter({ hasText: name });
+const importModalRoot = (page: Page, scope: EnvironmentScope) =>
+  page.getByTestId(scope === 'global' ? 'import-global-environment-modal' : 'import-environment-modal');
 const exportModalRoot = (page: Page) => page.locator('.bruno-modal').filter({ hasText: 'Export Environments' });
 
 export const buildEnvironmentLocators = (page: Page) => ({
@@ -236,8 +238,8 @@ export const buildEnvironmentLocators = (page: Page) => ({
   },
   importEmptyStateButton: () => page.getByTestId('empty-state-import-env-btn'),
   importSettingsButton: () => page.getByTestId('import-environment-btn'),
-  importModal: (scope: 'collection' | 'global') =>
-    page.getByTestId(scope === 'global' ? 'import-global-environment-modal' : 'import-environment-modal'),
+  importModal: (scope: 'collection' | 'global') => importModalRoot(page, scope),
+  importModalTitle: (scope: 'collection' | 'global') => importModalRoot(page, scope).getByTestId('modal-title'),
   importFileTrigger: (scope: 'collection' | 'global') =>
     page.getByTestId(scope === 'global' ? 'import-global-environment' : 'import-environment'),
   sidebarListItem: (scope: 'collection' | 'global', name: string) =>
@@ -260,11 +262,13 @@ export const buildEnvironmentLocators = (page: Page) => ({
         .filter({ has: page.getByText(name, { exact: true }) })
         .locator('input[type="checkbox"]'),
     inheritanceWarning: () => exportModalRoot(page).getByTestId('env-export-inheritance-warning'),
+    singleFileFormat: () => exportModalRoot(page).getByRole('radio', { name: 'Single JSON file' }),
     location: () => exportModalRoot(page).locator('#export-location'),
     submit: () => exportModalRoot(page).getByRole('button', { name: /^Export \d+ Environments?$/ })
   },
   varRowEnabledCheckbox: (name: string) =>
     page.getByTestId(`env-var-row-${name}`).getByTestId('env-var-enabled-checkbox'),
+  varRowDeleteButton: (name: string) => page.getByTestId(`env-var-row-${name}`).getByTestId('env-var-delete-btn'),
   resetButton: () => page.getByTestId('reset-env'),
   workspaceEnvTab: () => workspaceEnvTab(page),
   workspaceEnvTabDraftIcon: () => workspaceEnvTab(page).getByTestId('tab-draft-icon'),

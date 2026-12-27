@@ -1163,7 +1163,7 @@ const EnvironmentVariablesTable = ({
                 </td>
                 <td>
                   {!isLastEmptyRow && (
-                    <button onClick={() => handleRemoveVar(variable.uid)}>
+                    <button onClick={() => handleRemoveVar(variable.uid)} data-testid="env-var-delete-btn">
                       <IconTrash strokeWidth={1.5} size={18} />
                     </button>
                   )}
