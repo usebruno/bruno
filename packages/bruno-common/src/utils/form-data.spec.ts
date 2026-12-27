@@ -245,4 +245,13 @@ describe('extractBoundaryFromContentType', () => {
   it('should extract boundary when preceded by semicolon without space', () => {
     expect(extractBoundaryFromContentType('multipart/form-data;boundary=my-boundary')).toBe('my-boundary');
   });
+
+  it('should ignore semicolons inside quoted parameter values', () => {
+    expect(
+      extractBoundaryFromContentType('multipart/form-data; x-boundary=fake; note="text; boundary=fake; tail"; boundary=real')
+    ).toBe('real');
+    expect(
+      extractBoundaryFromContentType('multipart/form-data; note="escaped \\"quote; boundary=fake\\""; boundary=real')
+    ).toBe('real');
+  });
 });

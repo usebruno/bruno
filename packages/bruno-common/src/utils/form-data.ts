@@ -65,6 +65,50 @@ export const extractBoundaryFromContentType = (contentType: unknown): string | n
   if (typeof contentType !== 'string') {
     return null;
   }
-  const match = contentType.match(/(?:^|;)\s*boundary=(?:"([^"]+)"|([^;\s]+))/i);
-  return match ? (match[1] || match[2]) : null;
+
+  let inQuotes = false;
+  let escaped = false;
+  let start = 0;
+
+  for (let i = 0; i <= contentType.length; i++) {
+    const ch = contentType[i];
+    if (inQuotes) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inQuotes = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+      continue;
+    }
+
+    if (ch === ';' || i === contentType.length) {
+      const part = contentType.slice(start, i).trim();
+      start = i + 1;
+
+      const eqIndex = part.indexOf('=');
+      if (eqIndex === -1) {
+        continue;
+      }
+
+      const name = part.slice(0, eqIndex).trim().toLowerCase();
+      if (name !== 'boundary') {
+        continue;
+      }
+
+      const rawValue = part.slice(eqIndex + 1).trim();
+      if (rawValue.startsWith('"') && rawValue.endsWith('"') && rawValue.length >= 2) {
+        return rawValue.slice(1, -1) || null;
+      }
+      return rawValue || null;
+    }
+  }
+
+  return null;
 };
