@@ -59,10 +59,6 @@ jest.mock('ws', () => {
   return { __esModule: true, default: wsModule, WebSocket: MockWebSocket };
 });
 
-jest.mock('hexy', () => ({
-  hexy: (data) => String(data)
-}));
-
 const { WsClient } = require('./ws-client');
 
 describe('WsClient', () => {

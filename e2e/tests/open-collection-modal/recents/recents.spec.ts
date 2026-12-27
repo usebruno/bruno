@@ -8,8 +8,10 @@ import {
   collapseCollection,
   mockBrowseFiles,
   openCollectionFromDialog,
-  removeCollection
+  removeCollection,
+  wasBrowseFilesMockUsed
 } from '../../../pages';
+import { buildChooseFolderLocators } from '../../../pages/open-collection-modal/choose-folder';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, showOpenCollectionModal } from '../../../pages/open-collection-modal/shell';
 import {
   buildRecentsLocators,
@@ -75,10 +77,11 @@ test.describe('Recents', () => {
     test('Choose folder leads to the Choose folder page', async () => {
       const openCollectionModal = buildOpenCollectionModalLocators(page);
       const recents = buildRecentsLocators(page);
+      const chooseFolder = buildChooseFolderLocators(page);
 
       await showOpenCollectionModal(page, 'recents');
 
-      await test.step('Make the folder picker pick nothing, as if it was cancelled', async () => {
+      await test.step('Stub the folder picker so opening it would be recorded', async () => {
         await mockBrowseFiles(app, []);
       });
 
@@ -88,6 +91,15 @@ test.describe('Recents', () => {
 
       await test.step('Verify the Choose folder page is shown', async () => {
         await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      });
+
+      await test.step('Verify the folder picker did not open', async () => {
+        expect(await wasBrowseFilesMockUsed(app)).toBe(false);
+      });
+
+      await test.step('Verify choose folders on the Choose folder page opens the picker', async () => {
+        await chooseFolder.chooseLink().click();
+        await expect.poll(() => wasBrowseFilesMockUsed(app)).toBe(true);
       });
     });
   });
@@ -191,6 +203,7 @@ test.describe('Recents', () => {
     test('Choose folder in the no-match message leads to Choose folder', async () => {
       const openCollectionModal = buildOpenCollectionModalLocators(page);
       const recents = buildRecentsLocators(page);
+      const chooseFolder = buildChooseFolderLocators(page);
 
       await showOpenCollectionModal(page, 'recents');
 
@@ -198,7 +211,7 @@ test.describe('Recents', () => {
         await recents.searchInput().fill(NO_MATCH_QUERY);
       });
 
-      await test.step('Make the folder picker pick nothing, as if it was cancelled', async () => {
+      await test.step('Stub the folder picker so opening it would be recorded', async () => {
         await mockBrowseFiles(app, []);
       });
 
@@ -208,6 +221,15 @@ test.describe('Recents', () => {
 
       await test.step('Verify the Choose folder page is shown', async () => {
         await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+      });
+
+      await test.step('Verify the folder picker did not open', async () => {
+        expect(await wasBrowseFilesMockUsed(app)).toBe(false);
+      });
+
+      await test.step('Verify choose folders on the Choose folder page opens the picker', async () => {
+        await chooseFolder.chooseLink().click();
+        await expect.poll(() => wasBrowseFilesMockUsed(app)).toBe(true);
       });
     });
 

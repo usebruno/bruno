@@ -2,7 +2,7 @@ import styled from 'styled-components';
 
 const StyledWrapper = styled.div`
   .graphql-settings {
-    max-width: 500px;
+    max-width: 600px;
     font-size: ${(props) => props.theme.font.size.base};
   }
 

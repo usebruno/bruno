@@ -3,7 +3,7 @@ import { buildDataTypeSelectorLocators } from '../shared-ui/data-type-selector';
 import { dragTableColumnDivider } from '../shared-ui/table';
 
 type VariablesView = 'used' | 'all';
-type RowAction = 'copy' | 'clear' | 'secret-toggle' | 'object-expand';
+type RowAction = 'copy' | 'secret-toggle' | 'object-expand';
 type TableColumn = 'name' | 'value';
 type ValueTokenType = 'string' | 'number' | 'boolean' | 'property' | 'variable';
 

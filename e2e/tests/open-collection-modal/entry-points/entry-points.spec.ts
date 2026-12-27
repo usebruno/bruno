@@ -6,6 +6,7 @@ import {
   buildOpenCollectionModalLocators,
   closeOpenCollectionModal,
   pressOpenCollectionShortcut,
+  pressOpenOrImportShortcut,
   showOpenCollectionModal
 } from '../../../pages/open-collection-modal/shell';
 
@@ -22,18 +23,6 @@ test.describe('Open collection modal entry points', () => {
     await restoreDocumentsPath(electronApp);
   });
 
-  test('opens on Import with Cmd/Ctrl+O', async ({ pageWithUserData: page }) => {
-    const openCollectionModal = buildOpenCollectionModalLocators(page);
-
-    await pressOpenCollectionShortcut(page, 'import');
-
-    await test.step('Verify the modal shows Import and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('import')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('Import');
-      await expect(openCollectionModal.menuItem('import')).toHaveAttribute('aria-current', 'page');
-    });
-  });
-
   test('opens on Choose folder with Cmd/Ctrl+Shift+O', async ({ pageWithUserData: page }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
@@ -41,7 +30,7 @@ test.describe('Open collection modal entry points', () => {
       await mockBrowseFiles(electronApp, []);
     });
 
-    await pressOpenCollectionShortcut(page, 'choose-folder');
+    await pressOpenCollectionShortcut(page);
 
     await test.step('Verify the folder picker opened', async () => {
       await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
@@ -54,7 +43,7 @@ test.describe('Open collection modal entry points', () => {
     });
   });
 
-  test('opens on Import with Cmd/Ctrl+O after the modal was last left on Recents', async ({ pageWithUserData: page }) => {
+  test('opens on Recents with Cmd/Ctrl+O after the modal was last left on Recents', async ({ pageWithUserData: page }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
     await test.step('Leave the modal on Recents', async () => {
@@ -62,12 +51,12 @@ test.describe('Open collection modal entry points', () => {
       await closeOpenCollectionModal(page);
     });
 
-    await pressOpenCollectionShortcut(page, 'import');
+    await pressOpenOrImportShortcut(page);
 
-    await test.step('Verify the modal shows Import and marks it in the menu', async () => {
-      await expect(openCollectionModal.pageView('import')).toBeVisible();
-      await expect(openCollectionModal.pageTitle()).toHaveText('Import');
-      await expect(openCollectionModal.menuItem('import')).toHaveAttribute('aria-current', 'page');
+    await test.step('Verify the modal shows Recents and marks it in the menu', async () => {
+      await expect(openCollectionModal.pageView('recents')).toBeVisible();
+      await expect(openCollectionModal.pageTitle()).toHaveText('Recents');
+      await expect(openCollectionModal.menuItem('recents')).toHaveAttribute('aria-current', 'page');
     });
   });
 
@@ -156,7 +145,7 @@ test.describe('Open collection modal entry points', () => {
   test('switches the open modal to Choose folder when the application menu opens a collection', async ({ pageWithUserData: page }) => {
     const openCollectionModal = buildOpenCollectionModalLocators(page);
 
-    await pressOpenCollectionShortcut(page, 'import');
+    await pressOpenOrImportShortcut(page);
     await clickApplicationMenuItem(electronApp, 'Collection', 'Open Collection');
 
     await test.step('Verify the same modal now shows Choose folder', async () => {

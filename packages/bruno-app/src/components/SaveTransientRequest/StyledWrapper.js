@@ -105,6 +105,17 @@ const StyledWrapper = styled.div`
     }
   }
 
+  .breadcrumb-collapsed-dropdown {
+    max-width: 250px;
+  }
+
+  .dropdown-item.breadcrumb-collapsed-item {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .breadcrumb-dropdown {
     min-width: 120px;
     max-width: 250px;

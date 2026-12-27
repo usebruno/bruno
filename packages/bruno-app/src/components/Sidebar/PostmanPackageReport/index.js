@@ -188,7 +188,7 @@ const PostmanPackageReport = ({ report, collectionPath, onClose }) => {
         disableCloseOnOutsideClick
       >
         {needsInstall.length > 0 && (
-          <div className="pkg-section">
+          <div className="pkg-section" data-testid="postman-package-report-needs-install">
             <div className="pkg-section-head">
               <span className="pkg-section-title">Packages used in scripts</span>
               <span className="pkg-section-count">{needsInstall.length}</span>
@@ -208,7 +208,7 @@ const PostmanPackageReport = ({ report, collectionPath, onClose }) => {
                   <span>Or install manually</span>
                 </div>
                 <div className="pkg-cmd-row">
-                  <code className="pkg-cmd-code">{installCommand}</code>
+                  <code className="pkg-cmd-code" data-testid="postman-package-report-install-command">{installCommand}</code>
                   <button
                     type="button"
                     className="pkg-cmd-copy"
@@ -241,7 +241,7 @@ const PostmanPackageReport = ({ report, collectionPath, onClose }) => {
         )}
 
         {needsDevModeOnly && !installDone && !installing && (
-          <div className="pkg-section pkg-devmode">
+          <div className="pkg-section pkg-devmode" data-testid="postman-package-report-dev-mode">
             <div className="pkg-devmode-head">
               <IconAlertTriangle size={18} strokeWidth={1.75} />
               <span className="pkg-devmode-title">Scripts use libraries that need Developer Mode</span>

@@ -10,7 +10,7 @@ jest.mock('../utils/http-https-agents', () => ({
 
 const mockApplyHttp2Transport = jest.fn();
 jest.mock('../utils/http2', () => ({
-  canUseHttp2: (mode: string) => mode === 'http2' || mode === 'auto',
+  canUseHttp2: (mode: string) => mode === '2' || mode === 'auto',
   applyHttp2Transport: (...a: unknown[]) => mockApplyHttp2Transport(...a)
 }));
 
@@ -239,9 +239,9 @@ describe('HTTP/2 setup errors (e.g. Auto version check timed out)', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  test('http1 mode does not run HTTP/2 setup', async () => {
+  test('HTTP/1.1 mode does not run HTTP/2 setup', async () => {
     mockAxios.mockResolvedValue({ status: 200 });
-    const send = createSendRequest({ httpVersion: 'http1' } as any);
+    const send = createSendRequest({ httpVersion: '1.1' } as any);
     await send({ url: 'https://example.com' });
     expect(mockApplyHttp2Transport).not.toHaveBeenCalled();
   });

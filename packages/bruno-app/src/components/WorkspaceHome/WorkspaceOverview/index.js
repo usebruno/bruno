@@ -1,7 +1,10 @@
 import { useSelector, useDispatch } from 'react-redux';
-import { IconPlus, IconFolder, IconDownload } from '@tabler/icons';
+import { IconPlus, IconFolder, IconDownload, IconFileCode } from '@tabler/icons';
 import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { showBulkMigrateToYmlModal } from 'providers/ReduxStore/slices/bulk-collection-migration';
 import useCreateCollectionInWorkspace from 'hooks/useCreateCollectionInWorkspace';
+import useBruCollectionsInWorkspace from 'hooks/useBruCollectionsInWorkspace';
+import { pluralizeWord } from 'utils/common';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import Button from 'ui/Button';
 import CollectionsList from './CollectionsList';
@@ -17,6 +20,11 @@ const WorkspaceOverview = ({ workspace }) => {
   const workspaceEnvironmentsCount = globalEnvironments?.length || 0;
 
   const { createCollection: handleCreateCollection, isCreatingCollection } = useCreateCollectionInWorkspace(workspace);
+  const { bruCollections } = useBruCollectionsInWorkspace(workspace?.uid);
+
+  const handleConvertToYml = () => {
+    dispatch(showBulkMigrateToYmlModal({ workspaceUid: workspace.uid }));
+  };
 
   const handleOpenCollection = () => {
     dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
@@ -71,6 +79,30 @@ const WorkspaceOverview = ({ workspace }) => {
               </Button>
             </div>
           </div>
+
+          {bruCollections.length > 0 && (
+            <div className="bru-format-banner" data-testid="workspace-bru-format-banner">
+              <IconFileCode size={18} strokeWidth={1.5} className="bru-format-banner-icon" />
+              <div className="bru-format-banner-text">
+                <div className="bru-format-banner-title">
+                  {bruCollections.length} {pluralizeWord('collection', bruCollections.length)}{' '}
+                  {bruCollections.length === 1 ? 'uses' : 'use'} the BRU file format
+                </div>
+                <div className="bru-format-banner-description">
+                  Convert {bruCollections.length === 1 ? 'it' : 'them'} to YML, Bruno's default format, in one step.
+                </div>
+              </div>
+              <Button
+                color="secondary"
+                variant="outline"
+                size="sm"
+                onClick={handleConvertToYml}
+                data-testid="workspace-convert-to-yml-button"
+              >
+                Convert to YML
+              </Button>
+            </div>
+          )}
 
           <div className="collections-section">
             <div className="section-title">Collections</div>
