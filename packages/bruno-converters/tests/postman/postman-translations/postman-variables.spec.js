@@ -76,6 +76,25 @@ describe('pm.variables.get and has scope precedence', () => {
   });
 
   test.each([
+    [{}, false, undefined],
+    [{ collection: 'collection' }, true, 'collection'],
+    [{ local: 'local', collection: 'collection' }, true, 'local']
+  ])('ignores environment name metadata while preserving real __name__ values in %j', (values, present, value) => {
+    const bru = {
+      hasVar: () => 'local' in values,
+      getVar: () => values.local,
+      hasEnvVar: (key) => key === '__name__',
+      getEnvVar: () => 'selected environment',
+      hasCollectionVar: () => 'collection' in values,
+      getCollectionVar: () => values.collection,
+      hasGlobalEnvVar: () => false,
+      getGlobalEnvVar: () => undefined
+    };
+    const script = postmanTranslation('[pm.variables.has("__name__"), pm.variables.get("__name__")]');
+    expect(new Function('bru', 'return ' + script)(bru)).toEqual([present, value]);
+  });
+
+  test.each([
     [{ local: false, env: 'env' }, false],
     [{ env: 0, collection: 'collection' }, 0],
     [{ collection: '', global: 'global' }, ''],
