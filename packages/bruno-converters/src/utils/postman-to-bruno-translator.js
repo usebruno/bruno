@@ -4,8 +4,8 @@ const j = require('jscodeshift');
 const cloneDeep = require('lodash/cloneDeep');
 import { buildStatusAssertionEntries } from './postman-status-assertions';
 
-import { postmanVariableGetter } from './postman-variable-lookup';
-export { postmanVariableGetter };
+import { postmanVariableGetter, postmanVariableHas } from './postman-variable-lookup';
+export { postmanVariableGetter, postmanVariableHas };
 
 // An inline arrow starts with "(". Prevent it from extending the previous
 // statement in scripts that rely on automatic semicolon insertion.
@@ -44,7 +44,7 @@ const simpleTranslations = {
   // Variables
   'pm.variables.get': postmanVariableGetter,
   'pm.variables.set': 'bru.setVar',
-  'pm.variables.has': 'bru.hasVar',
+  'pm.variables.has': postmanVariableHas,
   'pm.variables.toObject': 'bru.getAllVars',
   'pm.variables.replaceIn': 'bru.interpolate',
   // Collection variables
@@ -632,7 +632,8 @@ function processTransformations(ast, transformedNodes) {
     // First check for simple transformations (O(1))
     if (simpleTranslations.hasOwnProperty(memberExprStr)) {
       const replacement = simpleTranslations[memberExprStr];
-      const prefix = replacement === postmanVariableGetter && needsStatementSeparator(path) ? ';' : '';
+      const isLookup = replacement === postmanVariableGetter || replacement === postmanVariableHas;
+      const prefix = isLookup && needsStatementSeparator(path) ? ';' : '';
       j(path).replaceWith(j.identifier(prefix + replacement));
       transformedNodes.add(path.node);
       return; // Skip complex transformation check if simple transformation applied

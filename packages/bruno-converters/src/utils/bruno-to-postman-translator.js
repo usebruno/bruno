@@ -1,10 +1,15 @@
-import { postmanVariableGetter } from './postman-variable-lookup';
+import { postmanVariableGetter, postmanVariableHas } from './postman-variable-lookup';
 import {
   getMemberExpressionString,
   buildMemberExpressionFromString
 } from './ast-utils';
 import brunoSendRequestTransformer from './bruno-send-request-transformer';
 const j = require('jscodeshift');
+
+const variableLookups = [
+  ['pm.variables.get', postmanVariableGetter],
+  ['pm.variables.has', postmanVariableHas]
+].map(([method, source]) => ({ method, expression: j(source).nodes()[0].program.body[0].expression }));
 
 // =============================================================================
 // SIMPLE TRANSLATIONS
@@ -622,16 +627,16 @@ function translateBruToPostman(code) {
   try {
     const ast = j(code);
 
-    // Restore the generated getter before translating its individual bru.* calls.
-    // Otherwise each export/import cycle adds another layer of scope lookups.
-    if (code.includes('bru.hasVar')) {
-      const getter = j(postmanVariableGetter).nodes()[0].program.body[0].expression;
-      ast.find(j.CallExpression, { callee: { type: 'ArrowFunctionExpression' } }).forEach((path) => {
-        if (j.types.astNodesAreEquivalent(path.node.callee, getter)) {
-          j(path).replaceWith(j.callExpression(buildMemberExpressionFromString('pm.variables.get'), path.node.arguments));
-        }
-      });
-    }
+    // Restore both calls and function references before translating their inner bru.* calls.
+    ast.find(j.ArrowFunctionExpression).forEach((path) => {
+      const lookup = variableLookups.find(({ expression }) => j.types.astNodesAreEquivalent(path.node, expression));
+      if (lookup) {
+        // Reprint the parent so recast does not retain another pair of parentheses on each round trip.
+        const member = buildMemberExpressionFromString(lookup.method);
+        member.original = null;
+        j(path).replaceWith(member);
+      }
+    });
 
     processAllTransformations(ast);
     transformCookieJarMethods(ast);

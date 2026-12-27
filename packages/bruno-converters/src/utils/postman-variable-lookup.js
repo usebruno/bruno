@@ -3,3 +3,6 @@
 export const postmanVariableGetter = '(key => bru.hasVar(key) ? bru.getVar(key)'
   + ' : bru.hasEnvVar(key) ? bru.getEnvVar(key)'
   + ' : bru.hasCollectionVar(key) ? bru.getCollectionVar(key) : bru.getGlobalEnvVar(key))';
+
+export const postmanVariableHas = '(key => bru.hasVar(key) || bru.hasEnvVar(key)'
+  + ' || bru.hasCollectionVar(key) || bru.hasGlobalEnvVar(key))';

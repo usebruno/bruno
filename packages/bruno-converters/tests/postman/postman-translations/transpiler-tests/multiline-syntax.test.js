@@ -1,4 +1,4 @@
-import translateCode, { postmanVariableGetter } from '../../../../src/utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter, postmanVariableHas } from '../../../../src/utils/postman-to-bruno-translator';
 
 describe('Multiline Syntax Handling', () => {
   it('should handle basic multiline variable syntax with indentation', () => {
@@ -14,7 +14,7 @@ describe('Multiline Syntax Handling', () => {
     expect(translatedCode).toBe(`
     const userId = ${postmanVariableGetter}("userId");
     bru.setVar("timestamp", new Date().toISOString());
-    const hasToken = bru.hasVar("token");
+    const hasToken = ${postmanVariableHas}("token");
     `);
   });
 
@@ -270,7 +270,7 @@ describe('Multiline Syntax Handling', () => {
 
     // Check complex conditionals
     expect(translatedCode).toContain('if (bru.getEnvVar("apiKey") !== undefined && bru.getEnvVar("apiKey") !== null &&');
-    expect(translatedCode).toContain('bru.hasVar("testId"))');
+    expect(translatedCode).toContain(`${postmanVariableHas}("testId"))`);
 
     // Check response testing
     expect(translatedCode).toContain('expect(res.getStatus()).to.equal(200)');

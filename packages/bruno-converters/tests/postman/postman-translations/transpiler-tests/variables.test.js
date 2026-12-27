@@ -1,4 +1,4 @@
-import translateCode, { postmanVariableGetter } from '../../../../src/utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter, postmanVariableHas } from '../../../../src/utils/postman-to-bruno-translator';
 
 describe('Variables Translation', () => {
   // Regular variables tests
@@ -20,7 +20,7 @@ describe('Variables Translation', () => {
     const code = 'pm.variables.has("userId");';
     const translatedCode = translateCode(code);
 
-    expect(translatedCode).toBe('bru.hasVar("userId");');
+    expect(translatedCode).toBe(`${postmanVariableHas}("userId");`);
   });
 
   it('should translate pm.variables.replaceIn', () => {
@@ -152,7 +152,7 @@ describe('Variables Translation', () => {
     const translatedCode = translateCode(code);
 
     expect(translatedCode).toBe(`
-        const has = bru.hasVar("test");
+        const has = ${postmanVariableHas}("test");
         const set = bru.setVar("test", "value");
         const get = ${postmanVariableGetter}("test");
         `);
@@ -196,7 +196,7 @@ describe('Variables Translation', () => {
     const code = 'const userStatus = pm.variables.has("userId") ? "logged-in" : "guest";';
     const translatedCode = translateCode(code);
 
-    expect(translatedCode).toBe('const userStatus = bru.hasVar("userId") ? "logged-in" : "guest";');
+    expect(translatedCode).toBe(`const userStatus = ${postmanVariableHas}("userId") ? "logged-in" : "guest";`);
   });
 
   it('should handle all variable methods together', () => {
@@ -210,7 +210,7 @@ describe('Variables Translation', () => {
         `;
     const translatedCode = translateCode(code);
 
-    expect(translatedCode).toContain('const hasUserId = bru.hasVar("userId");');
+    expect(translatedCode).toContain(`const hasUserId = ${postmanVariableHas}("userId");`);
     expect(translatedCode).toContain(`const userId = ${postmanVariableGetter}("userId");`);
     expect(translatedCode).toContain('bru.setVar("requestTime", new Date().toISOString());');
   });
