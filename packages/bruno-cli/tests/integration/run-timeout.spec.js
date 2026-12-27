@@ -112,4 +112,12 @@ ${settings}`);
 
     expect(code).toBe(0);
   });
+
+  it('overrides req.setTimeout() from a pre-request script with a positive --timeout', async () => {
+    stageCollection('\nscript:pre-request {\n  req.setTimeout(100);\n}\n');
+
+    const { code } = await runCli(['run', 'req.bru', '--noproxy', '--timeout', '5000'], tmpDir);
+
+    expect(code).toBe(0);
+  });
 });
