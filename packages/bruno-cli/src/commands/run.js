@@ -32,7 +32,8 @@ const isPathSelected = (filePath, selectedPaths, { recursive } = {}) => {
   return selectedPaths.some((selectedPath) => {
     if (filePath === selectedPath) return true;
     const relativePath = path.relative(selectedPath, filePath);
-    if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath)) return false;
+    const isOutside = relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath);
+    if (!relativePath || isOutside) return false;
     return recursive || !relativePath.includes(path.sep);
   });
 };

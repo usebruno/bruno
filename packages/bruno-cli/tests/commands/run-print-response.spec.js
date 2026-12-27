@@ -148,6 +148,16 @@ describe('run --print-response', () => {
       expect(stdout).toBe('### a.bru\n{"a":1}\n### c.bru [skipped]\n');
     });
 
+    it('marks them when their name starts with ".."', async () => {
+      fs.rmSync(path.join(tmpDir, 'b.bru'));
+      fs.renameSync(path.join(tmpDir, 'c.bru'), path.join(tmpDir, '..broken.bru'));
+      runSingleRequest.mockResolvedValueOnce(passResult('a.bru', '{"a":1}'));
+
+      await run({ paths: [] });
+
+      expect(stdout).toBe('### a.bru\n{"a":1}\n### ..broken.bru [skipped]\n');
+    });
+
     it('leaves them out when they were not selected', async () => {
       runSingleRequest.mockResolvedValueOnce(passResult('a.bru', RAW_JSON));
 
