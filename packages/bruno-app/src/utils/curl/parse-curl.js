@@ -2,7 +2,7 @@ import cookie from 'cookie';
 import URL from 'url';
 import { parse } from 'shell-quote';
 import { isEmpty } from 'lodash';
-import { parseQueryParams } from '@usebruno/common/utils';
+import { parseQueryParams, patternHasher } from '@usebruno/common/utils';
 
 /**
  * Flag definitions - maps flag names to their states and actions
@@ -340,40 +340,12 @@ const parseFormField = (field) => {
 };
 
 /**
- * Swap Bruno variables (`{{name}}`) for plain placeholders and back.
- * `url.parse` cuts the hostname at `{` and percent-encodes braces elsewhere,
- * so `http://{{host}}/test` would lose its host and `/{{id}}` would become `/%7B%7Bid%7D%7D`.
- * An authority holding a variable (`{{host}}:{{port}}`) is masked as a whole, since a
- * placeholder is not a valid port. A variable is always kept as one unit, so a `?` inside it
- * (prompt variables such as `{{?Name}}`) is never read as the start of the query.
- * Placeholders are lowercase alphanumerics because `url.parse` lowercases the hostname,
- * and their prefix gets one more `x` than the longest `brunovariablex…` run in the string,
- * so it never appears there.
+ * Hash Bruno variables (`{{name}}`) so that `url.parse` does not cut the hostname at `{`
+ * or percent-encode the braces. A port variable is hashed together with its `:`
+ * (and the variable before it), since a hash is not a valid port.
  */
-const maskVariables = (str) => {
-  const variables = [];
-  let longestXRun = -1;
-  for (const match of str.toLowerCase().matchAll(/brunovariable(x*)/g)) {
-    longestXRun = Math.max(longestXRun, match[1].length);
-  }
-  const prefix = 'brunovariable' + 'x'.repeat(longestXRun + 1);
-  const toPlaceholder = (text) => {
-    variables.push(text);
-    return `${prefix}${variables.length - 1}placeholder`;
-  };
-  const masked = str
-    .replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)((?:{{[^{}]*}}|{(?!{)|[^/?#{])*)/, (match, protocol, authority) =>
-      authority.includes('{{') ? protocol + toPlaceholder(authority) : match)
-    .replace(/{{[^{}]+}}/g, toPlaceholder);
-  return { masked, variables, prefix };
-};
-
-const unmaskVariables = (str, { variables, prefix }) => {
-  if (!variables.length) {
-    return str;
-  }
-  return str.replace(new RegExp(`${prefix}(\\d+)placeholder`, 'g'), (placeholder, index) => variables[index] ?? placeholder);
-};
+const VARIABLE_WITH_PORT_REGEX = /(?:\{\{[^}]+\}\})?:?\{\{[^}]+\}\}/;
+const hashVariables = (url) => patternHasher(url, VARIABLE_WITH_PORT_REGEX);
 
 /**
  * Check if argument is a URL or URL fragment
@@ -390,10 +362,10 @@ const isURL = (arg) => {
     return false;
   }
 
-  const { masked } = maskVariables(arg);
+  const { hashed } = hashVariables(arg);
 
   // First try to parse as a regular URL (with protocol)
-  if (URL.parse(masked).host) {
+  if (URL.parse(hashed).host) {
     return true;
   }
 
@@ -406,7 +378,7 @@ const isURL = (arg) => {
   // Must contain at least one dot to be considered a domain
   const DOMAIN_PATTERN = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(\/[^\s]*)?(\?[^\s]*)?$/;
 
-  return DOMAIN_PATTERN.test(masked);
+  return DOMAIN_PATTERN.test(hashed);
 };
 
 /**
@@ -467,28 +439,27 @@ const getUrlString = (url) => {
  * Returns formatted URL, URL without query, and queries
  */
 const parseUrl = (url) => {
-  const masking = maskVariables(url);
-  const parsedUrl = URL.parse(masking.masked);
+  const { hashed, restore } = hashVariables(url);
+  const parsedUrl = URL.parse(hashed);
 
   const queries = parseQueryParams(parsedUrl.query, { decode: false }).map((query) => ({
     ...query,
-    name: unmaskVariables(query.name, masking),
-    value: query.value === undefined ? undefined : unmaskVariables(query.value, masking)
+    name: restore(query.name),
+    value: query.value && restore(query.value)
   }));
 
-  let maskedUrl = URL.format(parsedUrl);
-  if (!url.endsWith('/') && maskedUrl.endsWith('/')) {
+  let formattedUrl = URL.format(parsedUrl);
+  if (!url.endsWith('/') && formattedUrl.endsWith('/')) {
     // Remove trailing slashes if origin url does not have a trailing slash
-    maskedUrl = maskedUrl.slice(0, -1);
+    formattedUrl = formattedUrl.slice(0, -1);
   }
 
-  // Split on the query delimiter while variables are still masked, so a `?` inside a variable is kept
-  const formattedUrl = unmaskVariables(maskedUrl, masking);
-  const urlWithoutQuery = unmaskVariables(maskedUrl.split('?')[0], masking);
+  // Split before restoring the variables, so the `?` of a prompt variable (`{{?Name}}`) is kept
+  const urlWithoutQuery = formattedUrl.split('?')[0];
 
   return {
-    url: formattedUrl,
-    urlWithoutQuery,
+    url: restore(formattedUrl),
+    urlWithoutQuery: restore(urlWithoutQuery),
     queries
   };
 };
@@ -500,8 +471,8 @@ const parseUrl = (url) => {
 const convertDataToQueryString = (request) => {
   let url = request.url;
 
-  // Look for an existing query on the masked URL, so the `?` of a prompt variable (`{{?Name}}`) is ignored
-  if (maskVariables(url).masked.indexOf('?') < 0) {
+  // Look for an existing query on the hashed URL, so the `?` of a prompt variable (`{{?Name}}`) is ignored
+  if (hashVariables(url).hashed.indexOf('?') < 0) {
     url += '?';
   } else if (!url.endsWith('&')) {
     url += '&';

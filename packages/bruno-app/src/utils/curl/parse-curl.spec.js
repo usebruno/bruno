@@ -636,33 +636,19 @@ describe('parseCurlCommand', () => {
       });
     });
 
-    it('should leave URL text that looks like a placeholder untouched', () => {
+    it('should keep a port variable after a literal hostname', () => {
       const result = parseCurlCommand(`
-        curl 'https://example.com/brunovariable0placeholder?x={{id}}'
+        curl 'http://localhost:{{port}}/users'
       `);
 
       expect(result).toEqual({
         method: 'get',
-        queries: [{ name: 'x', value: '{{id}}' }],
-        url: 'https://example.com/brunovariable0placeholder?x={{id}}',
-        urlWithoutQuery: 'https://example.com/brunovariable0placeholder'
+        url: 'http://localhost:{{port}}/users',
+        urlWithoutQuery: 'http://localhost:{{port}}/users'
       });
     });
 
-    it('should avoid placeholder-like text followed by a run of x', () => {
-      const result = parseCurlCommand(`
-        curl 'https://example.com/brunovariablexx0placeholder/brunovariable0placeholder?x={{id}}'
-      `);
-
-      expect(result).toEqual({
-        method: 'get',
-        queries: [{ name: 'x', value: '{{id}}' }],
-        url: 'https://example.com/brunovariablexx0placeholder/brunovariable0placeholder?x={{id}}',
-        urlWithoutQuery: 'https://example.com/brunovariablexx0placeholder/brunovariable0placeholder'
-      });
-    });
-
-    it('should start the query string with -G when the path holds a prompt variable', () => {
+    it('should ignore the ? inside a prompt variable when appending query params with -G', () => {
       const result = parseCurlCommand(`
         curl -G 'https://api.example.com/{{?Name}}/users' -d 'x=1'
       `);
