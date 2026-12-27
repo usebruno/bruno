@@ -61,7 +61,7 @@ const ImportHandoff = ({ children }) => {
       ? importCollectionFromZip(convertedCollection.zipFilePath, collectionLocation)
       : importCollection(convertedCollection, collectionLocation, options);
 
-    dispatch(importAction)
+    return dispatch(importAction)
       .then((importedItem) => {
         if (!importedItem) {
           return reportFailedImport(collectionLocation);

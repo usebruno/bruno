@@ -659,7 +659,11 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
             {collection.name}
           </div>
           <InvalidFilesBadge count={invalidItemCount} collectionUid={collection.uid} rowUid={collection.uid} />
-          {isLoading ? <IconLoader2 className="animate-spin flex-shrink-0 mx-1 ml-auto" size={18} strokeWidth={1.5} /> : null}
+          {isLoading ? (
+            <span className="animate-spin inline-flex flex-shrink-0 mx-1 ml-auto">
+              <IconLoader2 size={18} strokeWidth={1.5} />
+            </span>
+          ) : null}
         </div>
         {!isDragging && !isMultiSelected && (
           <div>
