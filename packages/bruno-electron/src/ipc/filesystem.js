@@ -4,17 +4,27 @@ const { pathToFileURL } = require('node:url');
 
 const {
   browseDirectory,
+  browseDirectories,
   browseFiles,
   normalizeAndResolvePath,
   isFile,
   isDirectory
 } = require('../utils/filesystem');
 const { findUniqueFolderName } = require('../utils/collection-import');
+const { getHomePath } = require('../utils/home-path');
 
 const registerFilesystemIpc = (mainWindow) => {
   ipcMain.handle('renderer:browse-directory', async (event, pathname, request) => {
     try {
       return await browseDirectory(mainWindow);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  });
+
+  ipcMain.handle('renderer:browse-directories', async () => {
+    try {
+      return await browseDirectories(mainWindow);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -58,6 +68,8 @@ const registerFilesystemIpc = (mainWindow) => {
   ipcMain.handle('renderer:is-directory', async (_, pathname) => {
     return isDirectory(pathname);
   });
+
+  ipcMain.handle('renderer:get-home-path', () => getHomePath());
 
   ipcMain.handle('renderer:find-unique-folder-name', async (_, baseName, location) => {
     try {

@@ -63,16 +63,16 @@ bru run request.bru --cacert myCustomCA.pem --ignore-truststore
 You can import collections from other formats, such as OpenAPI, using the import command:
 
 ```bash
-bru import openapi --source api.yml --output ~/Desktop/my-collection --collection-name "My API"
+bru import openapi --source api.yml --output ~/Desktop/my-collections --collection-name "My API"
 ```
 
 You can also use the shorter form with aliases:
 
 ```bash
-bru import openapi -s api.yml -o ~/Desktop/my-collection -n "My API"
+bru import openapi -s api.yml -o ~/Desktop/my-collections -n "My API"
 ```
 
-This creates a Bruno collection directory that can be opened in Bruno.
+This creates the Bruno collection directory `~/Desktop/my-collections/My API`, which can be opened in Bruno.
 
 You can also import directly from a URL:
 
@@ -91,10 +91,12 @@ Import Options:
 | Option                    | Details                                            |
 | ------------------------- | -------------------------------------------------- |
 | --source, -s              | Path to the source file or URL (required)          |
-| --output, -o              | Path to the output directory                       |
+| --output, -o              | Directory to create the collection in              |
 | --output-file, -f         | Path to the output JSON file                       |
 | --collection-name, -n     | Name for the imported collection                   |
 | --insecure                | Skip SSL certificate validation when fetching from URLs |
+| --auth-placement          | Where to set the spec's auth: request (default) on each request, collection on the collection for requests to inherit |
+| --request-name-source     | Field used to name requests: summary (default), operationId, description or path. Missing fields fall back in that order |
 
 ## Command Line Options
 
@@ -107,18 +109,39 @@ Import Options:
 | --env [string]               | Specify environment to run with                                               |
 | --env-var [string]           | Overwrite a single environment variable, multiple usages possible             |
 | -o, --output [string]        | Path to write file results to                                                 |
-| -f, --format [string]        | Format of the file results; available formats are "json" (default) or "junit" |
+| -f, --format [string]        | Format of the file results: "json" (default), "junit", or "html"              |
 | --reporter-json [string]     | Path to generate a JSON report                                                |
 | --reporter-junit [string]    | Path to generate a JUnit report                                               |
 | --reporter-html [string]     | Path to generate an HTML report                                               |
 | --insecure                   | Allow insecure server connections                                             |
+| --http-version [string]      | 1.1, 2 or auto (HTTP/2 if supported). Default: collection's, else 1.1         |
 | --tests-only                 | Only run requests that have tests                                             |
 | --bail                       | Stop execution after a failure of a request, test, or assertion               |
 | --csv-file-path              | CSV file to run the collection with                                           |
-| --reporter--skip-all-headers | Skip all headers in the report                                                |
+| --reporter-skip-all-headers  | Skip all headers in the report                                                |
 | --reporter-skip-headers      | Skip specific headers in the report                                           |
 | --client-cert-config         | Client certificate configuration by passing a JSON file                       |
 | --delay [number]             | Add delay to each request                                                     |
+| --env-file [string]          | Path to an environment file (.bru or .json), absolute or relative             |
+| --global-env [string]        | Global environment name (workspace detected from path or --workspace-path)    |
+| --global-env-var [string]    | Overwrite a single global environment variable, multiple usages possible      |
+| --workspace-path [string]    | Path to the workspace directory (auto-detected when omitted)                  |
+| --sandbox [string]           | JavaScript sandbox to use: "safe" (default) or "developer"                    |
+| --cache-modules              | Share npm modules across script runs in the developer sandbox (default: false) |
+| --experimental-cache-modules | Deprecated, use --cache-modules                                               |
+| --disable-cookies            | Disable automatic cookie saving and sending (default: false)                  |
+| --noproxy                    | Disable all proxy settings, both collection-defined and system (default: false) |
+| --cache-ssl-session          | Reuse TLS sessions across requests for faster handshakes (default: false)     |
+| --tags [string]              | Only run requests whose own or folder tags match                              |
+| --exclude-tags [string]      | Skip requests whose own or folder tags match                                  |
+| --verbose                    | Allow verbose output for debugging purposes                                   |
+| --reporter-skip-request-body | Omit request bodies from the reporter output (default: false)                 |
+| --reporter-skip-response-body | Omit response bodies from the reporter output (default: false)                |
+| --reporter-skip-body         | Omit both request and response bodies from the reporter output (default: false) |
+
+The body-omission flags only affect the report files. They do not remove response bodies that appear in test results, for example an assertion's `actual` value, so do not use them to redact sensitive data.
+
+`auto` uses HTTP/2 only over HTTPS, for an `http://` server that speaks HTTP/2 (h2c), use `2`. Requests with NTLM auth always use HTTP/1.1.
 
 ## Scripting
 

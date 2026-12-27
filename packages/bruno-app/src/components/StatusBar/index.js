@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import find from 'lodash/find';
+import { selectActiveTab } from 'src/selectors/tab';
 import { IconSettings, IconCookie, IconTool, IconSearch, IconPalette, IconBrandGithub } from '@tabler/icons';
-import Mousetrap from 'mousetrap';
-import { getKeyBindingsForActionAllOS } from 'providers/Hotkeys/keyMappings';
-import ToolHint from 'components/ToolHint';
+import useKeybinding from 'hooks/useKeybinding';
+import Tooltip from 'ui/Tooltip';
 import Cookies from 'components/Cookies';
+import GlobalSearchModal from 'components/GlobalSearchModal';
 import Notifications from 'components/Notifications';
 import Portal from 'components/Portal';
 import ThemeDropdown from './ThemeDropdown';
@@ -18,15 +18,16 @@ const StatusBar = () => {
   const dispatch = useDispatch();
   const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
   const workspaces = useSelector((state) => state.workspaces.workspaces);
-  const showHomePage = useSelector((state) => state.app.showHomePage);
-  const showManageWorkspacePage = useSelector((state) => state.app.showManageWorkspacePage);
-  const showApiSpecPage = useSelector((state) => state.app.showApiSpecPage);
-  const tabs = useSelector((state) => state.tabs.tabs);
-  const activeTabUid = useSelector((state) => state.tabs.activeTabUid);
-  const activeTab = find(tabs, (t) => t.uid === activeTabUid);
+  const activeTab = useSelector(selectActiveTab);
   const logs = useSelector((state) => state.logs.logs);
   const [cookiesOpen, setCookiesOpen] = useState(false);
   const { version } = useApp();
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+
+  useKeybinding('globalSearch', () => {
+    setGlobalSearchOpen(true);
+    return false;
+  });
 
   const activeWorkspace = workspaces.find((w) => w.uid === activeWorkspaceUid);
 
@@ -48,13 +49,6 @@ const StatusBar = () => {
     );
   };
 
-  const openGlobalSearch = () => {
-    const bindings = getKeyBindingsForActionAllOS('globalSearch') || [];
-    bindings.forEach((binding) => {
-      Mousetrap.trigger(binding);
-    });
-  };
-
   return (
     <StyledWrapper>
       {cookiesOpen && (
@@ -72,10 +66,16 @@ const StatusBar = () => {
         </Portal>
       )}
 
+      {globalSearchOpen && (
+        <Portal>
+          <GlobalSearchModal isOpen={globalSearchOpen} onClose={() => setGlobalSearchOpen(false)} />
+        </Portal>
+      )}
+
       <div className="status-bar">
         <div className="status-bar-section">
           <div className="status-bar-group">
-            <ToolHint text="Preferences" toolhintId="Preferences" place="top-start" offset={10}>
+            <Tooltip content="Preferences" place="top-start" offset={10}>
               <button
                 className="status-bar-button preferences-button"
                 data-trigger="preferences"
@@ -85,7 +85,7 @@ const StatusBar = () => {
               >
                 <IconSettings size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
-            </ToolHint>
+            </Tooltip>
 
             <ThemeDropdown>
               <button
@@ -98,13 +98,13 @@ const StatusBar = () => {
               </button>
             </ThemeDropdown>
 
-            <ToolHint text="Notifications" toolhintId="Notifications" place="top" offset={10}>
+            <Tooltip content="Notifications" offset={10}>
               <div className="status-bar-button">
                 <Notifications />
               </div>
-            </ToolHint>
+            </Tooltip>
 
-            <ToolHint text="GitHub Repository" toolhintId="GitHub" place="top" offset={10}>
+            <Tooltip content="GitHub Repository" offset={10}>
               <button
                 className="status-bar-button"
                 onClick={() => {
@@ -115,7 +115,7 @@ const StatusBar = () => {
               >
                 <IconBrandGithub size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
-            </ToolHint>
+            </Tooltip>
           </div>
         </div>
 
@@ -124,7 +124,7 @@ const StatusBar = () => {
             <button
               className="status-bar-button"
               data-trigger="search"
-              onClick={openGlobalSearch}
+              onClick={() => setGlobalSearchOpen(true)}
               tabIndex={0}
               aria-label="Global Search"
             >

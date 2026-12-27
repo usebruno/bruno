@@ -1,0 +1,24 @@
+info:
+  name: Compressed response (deflate)
+  type: http
+  seq: 23
+
+http:
+  method: GET
+  url: "{{dual}}/deflate"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("decompressed JSON", function () { expect(res.getBody().encoding).to.equal("deflate"); expect(res.getBody().filler).to.contain("bruno-h2"); });
+        test("protocol matches mode", function () { expect(res.getBody().protocol).to.equal(bru.getEnvVar("expectDual")); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

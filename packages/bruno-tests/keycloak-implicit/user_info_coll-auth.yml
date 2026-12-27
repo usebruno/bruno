@@ -1,0 +1,16 @@
+info:
+  name: user_info_coll-auth
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{key-host}}/realms/bruno/protocol/openid-connect/userinfo"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -3,15 +3,17 @@ import find from 'lodash/find';
 import Mousetrap from 'mousetrap';
 import { useSelector, useDispatch } from 'react-redux';
 import NewRequest from 'components/Sidebar/NewRequest';
-import GlobalSearchModal from 'components/GlobalSearchModal';
 import SaveRequestsModal from 'providers/App/ConfirmAppClose/SaveRequestsModal';
 import filter from 'lodash/filter';
 import each from 'lodash/each';
 import { findCollectionByUid, findItemInCollection, flattenItems, isItemARequest, hasRequestChanges, findEnvironmentInCollection } from 'utils/collections';
 import { addTab, focusTab, reorderTabs } from 'providers/ReduxStore/slices/tabs';
-import { saveMultipleRequests, saveMultipleCollections, saveMultipleFolders, saveEnvironment, reopenClosedTab } from 'providers/ReduxStore/slices/collections/actions';
+import { saveMultipleRequests, saveMultipleCollections, saveMultipleFolders, saveEnvironment, reopenClosedTab, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
 import { toggleSidebarCollapse, savePreferences } from 'providers/ReduxStore/slices/app';
+import { setLocalStorageValue, SIDEBAR_COLLAPSED_KEY } from 'utils/common/localStorage';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
+import { isEnvironmentValidationError } from 'utils/environments';
+import toast from 'react-hot-toast';
 import { getKeyBindingsForActionAllOS } from './keyMappings';
 
 export const HotkeysContext = React.createContext();
@@ -24,10 +26,10 @@ export const HotkeysProvider = (props) => {
   const userKeyBindings = useSelector((state) => state.app.preferences?.keyBindings);
   const keybindingsEnabled = useSelector((state) => state.app.preferences?.keybindingsEnabled !== false);
   const [showNewRequestModal, setShowNewRequestModal] = useState(false);
-  const [showGlobalSearchModal, setShowGlobalSearchModal] = useState(false);
   const [showSaveRequestsModal, setShowSaveRequestsModal] = useState(false);
   const [tabUidsToClose, setTabUidsToClose] = useState([]);
   const preferences = useSelector((state) => state.app.preferences);
+  const sidebarCollapsed = useSelector((state) => state.app.sidebarCollapsed);
 
   const getCurrentCollection = () => {
     const activeTab = find(tabs, (t) => t.uid === activeTabUid);
@@ -87,19 +89,6 @@ export const HotkeysProvider = (props) => {
       unbindAction('editEnvironment');
     };
   }, [activeTabUid, tabs, collections, dispatch, userKeyBindings, keybindingsEnabled]);
-
-  // global search
-  useEffect(() => {
-    bindAction('globalSearch', (e) => {
-      setShowGlobalSearchModal(true);
-
-      return false; // stop bubbling
-    });
-
-    return () => {
-      unbindAction('globalSearch');
-    };
-  }, [userKeyBindings, keybindingsEnabled]);
 
   // Switch to the previous tab (active-collection-tabs-only)
   useEffect(() => {
@@ -223,7 +212,10 @@ export const HotkeysProvider = (props) => {
         const { environmentUid, variables } = collection.environmentsDraft;
         const environment = findEnvironmentInCollection(collection, environmentUid);
         if (environment && variables) {
-          dispatch(saveEnvironment(variables, environmentUid, collectionUid));
+          dispatch(saveEnvironment(variables, environmentUid, collectionUid))
+            .catch((err) =>
+              toast.error(isEnvironmentValidationError(err) ? err.message : 'Failed to save environment')
+            );
         }
       }
 
@@ -257,17 +249,29 @@ export const HotkeysProvider = (props) => {
     };
   }, [activeTabUid, tabs, collections, dispatch, userKeyBindings, keybindingsEnabled]);
 
+  useEffect(() => {
+    bindAction('saveAllWorkspace', () => {
+      dispatch(saveAllWorkspaceDrafts());
+      return false;
+    });
+
+    return () => {
+      unbindAction('saveAllWorkspace');
+    };
+  }, [dispatch, userKeyBindings, keybindingsEnabled]);
+
   // Collapse sidebar
   useEffect(() => {
     bindAction('collapseSidebar', (e) => {
       dispatch(toggleSidebarCollapse());
+      setLocalStorageValue(SIDEBAR_COLLAPSED_KEY, !sidebarCollapsed);
       return false;
     });
 
     return () => {
       unbindAction('collapseSidebar');
     };
-  }, [dispatch, userKeyBindings, keybindingsEnabled]);
+  }, [dispatch, userKeyBindings, keybindingsEnabled, sidebarCollapsed]);
 
   // Open terminal — context-aware:
   // focusedSidebarPath: null = no sidebar focus, '' = request focused (no-op), '/path' = folder/collection
@@ -393,6 +397,23 @@ export const HotkeysProvider = (props) => {
     };
   }, [preferences, dispatch, userKeyBindings, keybindingsEnabled]);
 
+  // trigger autocomplete in the focused CodeMirror-based field.
+  useEffect(() => {
+    bindAction('triggerAutocomplete', (e) => {
+      const cm = document.activeElement?.closest('.CodeMirror')?.CodeMirror;
+      if (!cm?.brunoTriggerAutocomplete) {
+        // Not in an autocomplete-enabled field.
+        return;
+      }
+      cm.brunoTriggerAutocomplete();
+      return false;
+    });
+
+    return () => {
+      unbindAction('triggerAutocomplete');
+    };
+  }, [userKeyBindings, keybindingsEnabled]);
+
   // Zoom in
   useEffect(() => {
     bindAction('zoomIn', () => {
@@ -450,9 +471,6 @@ export const HotkeysProvider = (props) => {
     <HotkeysContext.Provider {...props} value="hotkey">
       {showNewRequestModal && (
         <NewRequest collectionUid={currentCollection?.uid} onClose={() => setShowNewRequestModal(false)} />
-      )}
-      {showGlobalSearchModal && (
-        <GlobalSearchModal isOpen={showGlobalSearchModal} onClose={() => setShowGlobalSearchModal(false)} />
       )}
       {showSaveRequestsModal && (
         <SaveRequestsModal

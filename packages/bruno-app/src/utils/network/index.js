@@ -1,7 +1,7 @@
-export const sendNetworkRequest = async (item, collection, environment, runtimeVariables) => {
+export const sendNetworkRequest = async (item, collection, environment, runtimeVariables, workspaceUid) => {
   return new Promise((resolve, reject) => {
     if (['http-request', 'graphql-request'].includes(item.type)) {
-      sendHttpRequest(item, collection, environment, runtimeVariables)
+      sendHttpRequest(item, collection, environment, runtimeVariables, workspaceUid)
         .then((response) => {
           // if there is an error, we return the response object as is
           if (response?.error) {
@@ -17,10 +17,10 @@ export const sendNetworkRequest = async (item, collection, environment, runtimeV
             size: response.size,
             status: response.status,
             statusText: response.statusText,
+            httpVersion: response.httpVersion,
             duration: response.duration,
             timeline: response.timeline,
-            stream: response.stream,
-            requestSent: response.requestSent
+            stream: response.stream
           });
         })
         .catch((err) => reject(err));
@@ -43,12 +43,12 @@ export const sendGrpcRequest = async (item, collection, environment, runtimeVari
   });
 };
 
-const sendHttpRequest = async (item, collection, environment, runtimeVariables) => {
+const sendHttpRequest = async (item, collection, environment, runtimeVariables, workspaceUid) => {
   return new Promise((resolve, reject) => {
     const { ipcRenderer } = window;
 
     ipcRenderer
-      .invoke('send-http-request', item, collection, environment, runtimeVariables)
+      .invoke('send-http-request', item, collection, environment, runtimeVariables, workspaceUid)
       .then(resolve)
       .catch(reject);
   });
@@ -224,15 +224,28 @@ export const connectWS = async (item, collection, environment, runtimeVariables,
   });
 };
 
-export const sendWsRequest = async (item, collection, environment, runtimeVariables, selectedMessageIndex = 0) => {
-  const ensureConnection = async () => {
-    const connectionStatus = await isWsConnectionActive(item.uid);
-    if (!connectionStatus.isActive) {
-      await connectWS(item, collection, environment, runtimeVariables, { connectOnly: true });
-    }
-  };
+/**
+ * Connect only when there is no live or in-flight socket.
+ * While CONNECTING, callers should just queueMessage — open flushes the queue.
+ * While DISCONNECTING, wait for close to finish then open a fresh connection.
+ */
+export const ensureWsConnection = async (item, collection, environment, runtimeVariables) => {
+  let { status } = await getWsConnectionStatus(item.uid);
 
-  await ensureConnection();
+  if (status === 'disconnecting') {
+    await closeWsConnection(item.uid);
+    ({ status } = await getWsConnectionStatus(item.uid));
+  }
+
+  if (status === 'connected' || status === 'connecting') {
+    return;
+  }
+
+  await connectWS(item, collection, environment, runtimeVariables, { connectOnly: true });
+};
+
+export const sendWsRequest = async (item, collection, environment, runtimeVariables, selectedMessageIndex = 0) => {
+  await ensureWsConnection(item, collection, environment, runtimeVariables);
 
   // Send only the selected message by index
   const result = await queueWsMessage(item, collection, environment, runtimeVariables, selectedMessageIndex);

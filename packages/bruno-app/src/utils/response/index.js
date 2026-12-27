@@ -1,5 +1,5 @@
 // Normalize & extract MIME type from full header
-const extractMimeType = (contentType = '') => {
+export const extractMimeType = (contentType = '') => {
   const cleaned = String(contentType).trim().toLowerCase();
   const match = cleaned.match(/^[^;]+/); // strip "; charset=utf-8"
   return match ? match[0] : cleaned;
@@ -70,6 +70,41 @@ export const escapeHtml = (text) => {
 };
 
 /**
+ * Returns the byte length of the UTF-8 multi-byte character starting at `index`,
+ * or 0 if the bytes there are not a complete, well-formed multi-byte sequence before `end`
+ */
+const getUtf8SequenceLength = (buffer, index, end) => {
+  const byte = buffer[index];
+  let length;
+  if (byte >= 0xC2 && byte <= 0xDF) {
+    length = 2;
+  } else if (byte >= 0xE0 && byte <= 0xEF) {
+    length = 3;
+  } else if (byte >= 0xF0 && byte <= 0xF4) {
+    length = 4;
+  } else {
+    return 0;
+  }
+
+  if (index + length > end) return 0;
+
+  // Reject overlong encodings, UTF-16 surrogates and code points above U+10FFFF
+  const secondByte = buffer[index + 1];
+  if ((byte === 0xE0 && secondByte < 0xA0)
+    || (byte === 0xED && secondByte > 0x9F)
+    || (byte === 0xF0 && secondByte < 0x90)
+    || (byte === 0xF4 && secondByte > 0x8F)) {
+    return 0;
+  }
+
+  for (let j = 1; j < length; j++) {
+    // Continuation bytes are 10xxxxxx
+    if ((buffer[index + j] & 0xC0) !== 0x80) return 0;
+  }
+  return length;
+};
+
+/**
  * Helper to detect if buffer contains text data
  */
 const isLikelyText = (buffer) => {
@@ -85,6 +120,14 @@ const isLikelyText = (buffer) => {
       || byte === 0x0A // Line feed
       || byte === 0x0D) { // Carriage return
       textChars++;
+      continue;
+    }
+
+    // Non-ASCII characters (e.g. Chinese, Cyrillic, emoji) encoded as UTF-8 are text too
+    const sequenceLength = getUtf8SequenceLength(buffer, i, sampleSize);
+    if (sequenceLength > 0) {
+      textChars += sequenceLength;
+      i += sequenceLength - 1;
     }
   }
 
@@ -275,4 +318,69 @@ export const detectContentTypeFromBase64 = (base64) => {
   if (isLikelyText(textHead)) return 'text/plain';
 
   return null;
+};
+
+/**
+ * Maps a mime type to the binary preview it can render (image, pdf, audio, video),
+ * or null when the type has no visual preview and should be shown as raw text.
+ */
+export const getBinaryPreviewType = (mime) => {
+  if (typeof mime !== 'string') {
+    return null;
+  }
+  if (mime === 'application/pdf') {
+    return 'pdf';
+  }
+  if (mime.startsWith('image/') && !mime.endsWith('+xml')) {
+    return 'image';
+  }
+  if (mime.startsWith('audio/')) {
+    return 'audio';
+  }
+  if (mime.startsWith('video/')) {
+    return 'video';
+  }
+  return null;
+};
+
+// Raw format options (for byte format types)
+export const RAW_FORMAT_OPTIONS = [
+  { id: 'raw', label: 'Raw', type: 'item', codeMirrorMode: 'text/plain' },
+  { id: 'hex', label: 'Hex', type: 'item', codeMirrorMode: 'text/plain' },
+  { id: 'base64', label: 'Base64', type: 'item', codeMirrorMode: 'text/plain' }
+];
+
+// Preview format options
+export const PREVIEW_FORMAT_OPTIONS = [
+  // Structured formats
+  { id: 'json', label: 'JSON', type: 'item', codeMirrorMode: 'application/ld+json' },
+  { id: 'html', label: 'HTML', type: 'item', codeMirrorMode: 'xml' },
+  { id: 'xml', label: 'XML', type: 'item', codeMirrorMode: 'xml' },
+  { id: 'javascript', label: 'JavaScript', type: 'item', codeMirrorMode: 'javascript' },
+  // Divider
+  { type: 'divider', id: 'divider-structured-raw' },
+  // Raw formats
+  ...RAW_FORMAT_OPTIONS
+];
+
+export const getPreviewMode = (selectedFormat, detectedContentType) => {
+  // Derive preview mode based on selected format
+  if (selectedFormat === 'html') return 'preview-web';
+  if (selectedFormat === 'json') return 'preview-json';
+  if (selectedFormat === 'xml') return 'preview-xml';
+  if (selectedFormat === 'raw') return 'preview-text';
+  if (selectedFormat === 'javascript') return 'preview-web';
+
+  // For base64/hex, check content type to determine binary preview type
+  if (selectedFormat === 'base64' || selectedFormat === 'hex') {
+    if (detectedContentType) {
+      if (detectedContentType.includes('image')) return 'preview-image';
+      if (detectedContentType.includes('pdf')) return 'preview-pdf';
+      if (detectedContentType.includes('audio')) return 'preview-audio';
+      if (detectedContentType.includes('video')) return 'preview-video';
+    }
+    // for all other content types, return preview-text
+    return 'preview-text';
+  }
+  return 'preview-text';
 };

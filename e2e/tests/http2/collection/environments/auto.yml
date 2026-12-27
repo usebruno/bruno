@@ -1,0 +1,9 @@
+name: auto
+
+variables:
+  - name: mode
+    value: auto
+  - name: expectDual
+    value: '2.0'
+  - name: expectH2only
+    value: '2.0'

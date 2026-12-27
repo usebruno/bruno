@@ -1,0 +1,29 @@
+info:
+  name: POST then 303 becomes GET
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{dual}}/redirect-to?status=303&url=/echo"
+  body:
+    type: json
+    data: '{"dropped": true}'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("method changed to GET, body dropped", function () { expect(res.getBody().method).to.equal("GET"); expect(res.getBody().body.size).to.equal(0); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

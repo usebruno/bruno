@@ -1,13 +1,24 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { DEFAULT_MAX_PREVIEW_SIZE_MB } from '@usebruno/common';
 import filter from 'lodash/filter';
 import brunoClipboard from 'utils/bruno-clipboard';
 import { normalizePath } from 'utils/common/path';
 import { addTab, focusTab } from './tabs';
+import { closeAiSidebar, dockAiChat, openAiSidebar } from './chat';
 import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  DEFAULT_SIDEBAR_COLLAPSED
+} from 'utils/common/constants';
+import {
+  getLocalStorageValue,
+  setLocalStorageValue,
+  SIDEBAR_WIDTH_KEY,
+  SIDEBAR_COLLAPSED_KEY
+} from 'utils/common/localStorage';
 
 const initialState = {
   isDragging: false,
-  idbConnectionReady: false,
   snapshotReady: false,
   snapshotHydration: {
     workspaceUid: null,
@@ -15,17 +26,18 @@ const initialState = {
     activeCollectionPathname: null,
     startedAt: null
   },
-  leftSidebarWidth: 250,
-  sidebarCollapsed: false,
+  leftSidebarWidth: null,
+  sidebarCollapsed: null,
   showSidebarSearch: false,
+  isVariablesSidebarOpen: false,
   focusedSidebarPath: null,
   screenWidth: 500,
   showHomePage: false,
-  showApiSpecPage: false,
   showManageWorkspacePage: false,
   isEnvironmentSettingsModalOpen: false,
   isGlobalEnvironmentSettingsModalOpen: false,
   activePreferencesTab: 'general',
+  preferencesFocusSetting: null,
   preferences: {
     request: {
       sslVerification: true,
@@ -39,6 +51,9 @@ const initialState = {
       timeout: 0,
       oauth2: {
         useSystemBrowser: false
+      },
+      clientCertificates: {
+        certs: []
       }
     },
     font: {
@@ -64,8 +79,9 @@ const initialState = {
     ai: {
       enabled: false,
       providers: {
-        openai: { enabled: false },
-        anthropic: { enabled: false }
+        'openai': { enabled: false },
+        'anthropic': { enabled: false },
+        'github-copilot': { enabled: false }
       },
       models: {},
       defaultModel: '',
@@ -82,6 +98,9 @@ const initialState = {
         customRedactedHeaders: [],
         customRedactedVariables: []
       }
+    },
+    response: {
+      maxPreviewSizeMB: DEFAULT_MAX_PREVIEW_SIZE_MB
     }
   },
   generateCode: {
@@ -97,6 +116,7 @@ const initialState = {
     hasCopiedItems: false // Whether clipboard has Bruno data (for UI)
   },
   systemProxyVariables: {},
+  systemProxyLastRefreshedAt: null,
   envVarSearch: {
     collection: {
       variables: { query: '', expanded: false },
@@ -114,11 +134,18 @@ export const appSlice = createSlice({
   name: 'app',
   initialState,
   reducers: {
-    idbConnectionReady: (state) => {
-      state.idbConnectionReady = true;
-    },
     setSnapshotReady: (state, action) => {
       state.snapshotReady = action.payload;
+    },
+    setSidebarState: (state, action) => {
+      const { width, collapsed } = action.payload || {};
+      if (width !== undefined) {
+        state.leftSidebarWidth = width;
+      }
+      if (collapsed !== undefined) {
+        state.sidebarCollapsed = collapsed;
+      }
+      state.sidebarHydrated = true;
     },
     startSnapshotHydrationSession: (state, action) => {
       const {
@@ -168,7 +195,6 @@ export const appSlice = createSlice({
     },
     showHomePage: (state) => {
       state.showHomePage = true;
-      state.showApiSpecPage = false;
       state.showManageWorkspacePage = false;
     },
     hideHomePage: (state) => {
@@ -177,23 +203,21 @@ export const appSlice = createSlice({
     showManageWorkspacePage: (state) => {
       state.showManageWorkspacePage = true;
       state.showHomePage = false;
-      state.showApiSpecPage = false;
     },
     hideManageWorkspacePage: (state) => {
       state.showManageWorkspacePage = false;
-    },
-    showApiSpecPage: (state) => {
-      state.showHomePage = false;
-      state.showApiSpecPage = true;
-    },
-    hideApiSpecPage: (state) => {
-      state.showApiSpecPage = false;
     },
     updatePreferences: (state, action) => {
       state.preferences = action.payload;
     },
     updateActivePreferencesTab: (state, action) => {
       state.activePreferencesTab = action.payload.tab;
+    },
+    setPreferencesFocusSetting: (state, action) => {
+      state.preferencesFocusSetting = action.payload;
+    },
+    clearPreferencesFocusSetting: (state) => {
+      state.preferencesFocusSetting = null;
     },
     updateCookies: (state, action) => {
       state.cookies = action.payload;
@@ -210,6 +234,9 @@ export const appSlice = createSlice({
     updateSystemProxyVariables: (state, action) => {
       state.systemProxyVariables = action.payload;
     },
+    updateSystemProxyLastRefreshedAt: (state, action) => {
+      state.systemProxyLastRefreshedAt = action.payload;
+    },
     updateGenerateCode: (state, action) => {
       state.generateCode = {
         ...state.generateCode,
@@ -221,6 +248,12 @@ export const appSlice = createSlice({
     },
     toggleSidebarSearch: (state) => {
       state.showSidebarSearch = !state.showSidebarSearch;
+    },
+    openVariablesSidebar: (state) => {
+      state.isVariablesSidebarOpen = true;
+    },
+    closeVariablesSidebar: (state) => {
+      state.isVariablesSidebarOpen = false;
     },
     setFocusedSidebarPath: (state, action) => {
       state.focusedSidebarPath = action.payload;
@@ -259,20 +292,18 @@ export const appSlice = createSlice({
     builder
       .addCase(addTab, (state) => {
         state.showHomePage = false;
-        state.showApiSpecPage = false;
         state.showManageWorkspacePage = false;
       })
       .addCase(focusTab, (state) => {
         state.showHomePage = false;
-        state.showApiSpecPage = false;
         state.showManageWorkspacePage = false;
       });
   }
 });
 
 export const {
-  idbConnectionReady,
   setSnapshotReady,
+  setSidebarState,
   startSnapshotHydrationSession,
   markSnapshotCollectionHydrated,
   clearSnapshotHydrationSession,
@@ -283,18 +314,21 @@ export const {
   hideHomePage,
   showManageWorkspacePage,
   hideManageWorkspacePage,
-  showApiSpecPage,
-  hideApiSpecPage,
   updatePreferences,
   updateActivePreferencesTab,
+  setPreferencesFocusSetting,
+  clearPreferencesFocusSetting,
   updateCookies,
   insertTaskIntoQueue,
   removeTaskFromQueue,
   removeAllTasksFromQueue,
   updateSystemProxyVariables,
+  updateSystemProxyLastRefreshedAt,
   updateGenerateCode,
   toggleSidebarCollapse,
   toggleSidebarSearch,
+  openVariablesSidebar,
+  closeVariablesSidebar,
   setFocusedSidebarPath,
   updateGitOperationProgress,
   removeGitOperationProgress,
@@ -304,6 +338,81 @@ export const {
   setEnvVarSearchExpanded,
   setIsCreatingCollection
 } = appSlice.actions;
+
+export const showVariablesSidebar = () => (dispatch, getState) => {
+  const { chat } = getState();
+  if (chat.isOpen && !chat.isPoppedOut) {
+    dispatch(closeAiSidebar());
+  }
+  dispatch(openVariablesSidebar());
+};
+
+export const showAiSidebar = () => (dispatch, getState) => {
+  const { app, chat } = getState();
+  if (app.isVariablesSidebarOpen) {
+    dispatch(closeVariablesSidebar());
+  }
+  if (chat.isPoppedOut) {
+    dispatch(dockAiChat());
+  }
+  dispatch(openAiSidebar());
+};
+
+export const toggleVariablesSidebar = () => (dispatch, getState) => {
+  if (getState().app.isVariablesSidebarOpen) {
+    dispatch(closeVariablesSidebar());
+    return;
+  }
+  dispatch(showVariablesSidebar());
+};
+
+/**
+ * NOTE:
+ * We generally avoid persisting the same piece of application state in multiple
+ * places (snapshot + localStorage) as it increases complexity and can lead to
+ * consistency issues.
+ *
+ * This is an intentional exception. The sidebar renders before the snapshot has
+ * finished loading, which can briefly cause an incorrect UI state (visible
+ * flicker). localStorage provides an immediate value during startup, while the
+ * snapshot remains the canonical persisted state.
+ *
+ * Ideally, rendering would wait until snapshot hydration completes, but that
+ * introduces a noticeable startup delay that we want to avoid.
+ */
+export const hydrateSidebarState = () => async (dispatch) => {
+  if (!window.ipcRenderer) {
+    return;
+  }
+  try {
+    const localWidth = getLocalStorageValue(SIDEBAR_WIDTH_KEY, null, (val) => {
+      const width = parseInt(val, 10);
+      return Number.isFinite(width) ? width : null;
+    });
+    const localCollapsed = getLocalStorageValue(SIDEBAR_COLLAPSED_KEY, null, (val) => val === 'true');
+    const hasLocalWidth = localWidth !== null;
+    const hasLocalCollapsed = localCollapsed !== null;
+    if (hasLocalWidth && hasLocalCollapsed) {
+      dispatch(setSidebarState({
+        width: localWidth,
+        collapsed: localCollapsed
+      }));
+    }
+    const sidebar = await window.ipcRenderer.invoke('renderer:snapshot:get-sidebar');
+    dispatch(setSidebarState({
+      width: hasLocalWidth ? localWidth : sidebar?.width ?? DEFAULT_SIDEBAR_WIDTH,
+      collapsed: hasLocalCollapsed ? localCollapsed : sidebar?.collapsed ?? DEFAULT_SIDEBAR_COLLAPSED
+    }));
+    if (!hasLocalWidth) {
+      setLocalStorageValue(SIDEBAR_WIDTH_KEY, sidebar?.width ?? DEFAULT_SIDEBAR_WIDTH);
+    }
+    if (!hasLocalCollapsed) {
+      setLocalStorageValue(SIDEBAR_COLLAPSED_KEY, sidebar?.collapsed ?? DEFAULT_SIDEBAR_COLLAPSED);
+    }
+  } catch (error) {
+    console.error('Failed to hydrate snapshot:', error);
+  }
+};
 
 export const savePreferences = (preferences) => (dispatch, getState) => {
   const previous = getState().app.preferences;
@@ -397,6 +506,7 @@ export const refreshSystemProxy = () => (dispatch, getState) => {
     ipcRenderer.invoke('renderer:refresh-system-proxy')
       .then((variables) => {
         dispatch(updateSystemProxyVariables(variables));
+        dispatch(updateSystemProxyLastRefreshedAt(Date.now()));
         return variables;
       })
       .then(resolve).catch(reject);

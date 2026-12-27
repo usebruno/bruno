@@ -3,6 +3,8 @@ const { generateText, streamText, stepCountIs } = require('ai');
 const { z } = require('zod');
 const { getPreferences } = require('../../store/preferences');
 const { aiKeyStore } = require('../../store/ai-keys');
+const { getProviderKey, hasProviderKey } = require('./credentials');
+const { COPILOT_PROVIDER_ID, getCopilotState, registerCopilotIpc } = require('./copilot');
 const {
   PROVIDERS,
   listProviders,
@@ -11,7 +13,9 @@ const {
   getAvailableModels,
   clearSdkCache,
   isKnownProviderId,
-  isBuiltInModelId,
+  isOpenAiCompatibleProviderId,
+  isReasoningModel,
+  resolveMaxOutputTokens,
   validateApiKeyForProvider,
   providerLabel
 } = require('./providers');
@@ -46,14 +50,18 @@ const isEnabled = () => Boolean(getAiPrefs().enabled);
 
 const buildStatus = () => {
   const aiPreferences = getAiPrefs();
-  const hasApiKey = (providerId) => aiKeyStore.hasKey(providerId);
 
   const providers = {};
   for (const provider of listProviders(aiPreferences)) {
+    const configured = provider.isCustom
+      ? Boolean(provider.baseURL)
+      : hasProviderKey(provider.id);
+
     providers[provider.id] = {
       ...provider,
       enabled: Boolean(aiPreferences?.providers?.[provider.id]?.enabled),
-      configured: hasApiKey(provider.id)
+      configured,
+      hasApiKey: hasProviderKey(provider.id)
     };
   }
 
@@ -61,24 +69,25 @@ const buildStatus = () => {
     enabled: Boolean(aiPreferences.enabled),
     providers,
     models: listModels(aiPreferences),
-    availableModels: getAvailableModels({ aiPreferences, hasApiKey })
+    availableModels: getAvailableModels({ aiPreferences, hasApiKey: hasProviderKey }),
+    copilot: getCopilotState()
   };
 };
 
-const resolveModel = (modelId) => {
+const resolveModel = (modelId, { apiFormatOverride } = {}) => {
   if (!isEnabled()) {
     throw new Error('AI features are disabled. Enable them in Preferences > AI.');
   }
   return getModel(modelId, {
     aiPreferences: getAiPrefs(),
-    getApiKey: (providerId) => aiKeyStore.getKey(providerId)
+    getApiKey: getProviderKey,
+    apiFormatOverride
   });
 };
 
 const pickDefaultModelId = () => {
   const aiPreferences = getAiPrefs();
-  const hasApiKey = (providerId) => aiKeyStore.hasKey(providerId);
-  const available = getAvailableModels({ aiPreferences, hasApiKey });
+  const available = getAvailableModels({ aiPreferences, hasApiKey: hasProviderKey });
   if (available.length === 0) return null;
   const preferred = aiPreferences.defaultModel;
   if (preferred && available.some((m) => m.id === preferred)) return preferred;
@@ -91,29 +100,51 @@ const assertKnownProvider = (providerId) => {
   }
 };
 
+const assertApiKeyProvider = (providerId) => {
+  assertKnownProvider(providerId);
+  if (providerId === COPILOT_PROVIDER_ID) {
+    throw new Error('GitHub Copilot uses GitHub sign-in instead of an API key.');
+  }
+};
+
 const registerAiIpc = (mainWindow) => {
+  const broadcastStatus = (status) => {
+    if (mainWindow?.webContents && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('main:ai-status-changed', status);
+    }
+  };
+
   ipcMain.handle('renderer:get-ai-status', async () => buildStatus());
 
   ipcMain.handle('renderer:set-ai-api-key', async (_event, { providerId, apiKey }) => {
-    assertKnownProvider(providerId);
+    assertApiKeyProvider(providerId);
     const trimmed = typeof apiKey === 'string' ? apiKey.trim() : '';
     if (!trimmed) {
-      throw new Error('API key cannot be empty');
+      if (isOpenAiCompatibleProviderId(providerId)) {
+        aiKeyStore.clearKey(providerId);
+      } else {
+        throw new Error('API key cannot be empty');
+      }
+    } else {
+      aiKeyStore.setKey(providerId, trimmed);
     }
-    aiKeyStore.setKey(providerId, trimmed);
     clearSdkCache();
-    return buildStatus();
+    const status = buildStatus();
+    broadcastStatus(status);
+    return status;
   });
 
   ipcMain.handle('renderer:clear-ai-api-key', async (_event, { providerId }) => {
-    assertKnownProvider(providerId);
+    assertApiKeyProvider(providerId);
     aiKeyStore.clearKey(providerId);
     clearSdkCache();
-    return buildStatus();
+    const status = buildStatus();
+    broadcastStatus(status);
+    return status;
   });
 
   ipcMain.handle('renderer:get-ai-api-key', async (_event, { providerId }) => {
-    assertKnownProvider(providerId);
+    assertApiKeyProvider(providerId);
     return aiKeyStore.getKey(providerId) || '';
   });
 
@@ -123,7 +154,9 @@ const registerAiIpc = (mainWindow) => {
       return { ok: false, error: `Unknown provider: ${providerId}` };
     }
     const apiKey = aiKeyStore.getKey(providerId);
-    if (!apiKey) {
+    // Built-in providers must have a key to test. Compat endpoints can be
+    // hit without one (server may or may not require it).
+    if (!apiKey && !isOpenAiCompatibleProviderId(providerId)) {
       return { ok: false, error: 'No API key configured' };
     }
 
@@ -134,6 +167,7 @@ const registerAiIpc = (mainWindow) => {
 
     try {
       const res = await validateApiKeyForProvider({ providerId, apiKey, aiPreferences: aiPrefs });
+      await res.body?.cancel().catch(() => {});
       if (res.ok) {
         return { ok: true };
       }
@@ -162,7 +196,7 @@ const registerAiIpc = (mainWindow) => {
         system,
         prompt,
         maxOutputTokens: maxTokens ?? 1024,
-        temperature: temperature ?? 0.3
+        ...(isReasoningModel(modelId) ? {} : { temperature: temperature ?? 0.3 })
       });
       return { text };
     } catch (err) {
@@ -265,9 +299,10 @@ const registerAiIpc = (mainWindow) => {
         // Custom OpenAI-compatible models may be small local models that
         // reject a max_tokens above their context window, let the server
         // apply its own default for those instead of forcing a big cap.
-        maxOutputTokens: isBuiltInModelId(modelId)
-          ? (SCRIPT_MAX_OUTPUT_TOKENS[scriptType] || DEFAULT_SCRIPT_MAX_OUTPUT_TOKENS)
-          : undefined,
+        maxOutputTokens: resolveMaxOutputTokens(
+          modelId,
+          SCRIPT_MAX_OUTPUT_TOKENS[scriptType] || DEFAULT_SCRIPT_MAX_OUTPUT_TOKENS
+        ),
         abortSignal: controller?.signal
       });
 
@@ -344,7 +379,7 @@ const registerAiIpc = (mainWindow) => {
         model,
         system,
         maxOutputTokens: maxTokens ?? 2048,
-        temperature: temperature ?? 0.7,
+        ...(isReasoningModel(modelId) ? {} : { temperature: temperature ?? 0.7 }),
         abortSignal: controller.signal
       };
       if (messages) {
@@ -385,6 +420,13 @@ const registerAiIpc = (mainWindow) => {
       controller.abort();
       activeStreams.delete(streamId);
     }
+  });
+
+  registerCopilotIpc({
+    buildStatus,
+    broadcastStatus,
+    clearSdkCache,
+    isAiEnabled: isEnabled
   });
 
   registerChatIpc({

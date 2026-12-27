@@ -5,11 +5,13 @@ import toast from 'react-hot-toast';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { savePreferences, showManageWorkspacePage, toggleSidebarCollapse } from 'providers/ReduxStore/slices/app';
+import { setLocalStorageValue, SIDEBAR_COLLAPSED_KEY } from 'utils/common/localStorage';
 import { closeConsole, openConsole } from 'providers/ReduxStore/slices/logs';
-import { createWorkspaceWithUniqueName, openWorkspaceDialog, switchWorkspace } from 'providers/ReduxStore/slices/workspaces/actions';
+import { openWorkspaceDialog, switchWorkspace } from 'providers/ReduxStore/slices/workspaces/actions';
+import useCreateWorkspace from 'hooks/useCreateWorkspace';
 import { sortWorkspaces, toggleWorkspacePin } from 'utils/workspaces';
-import { focusTab } from 'providers/ReduxStore/slices/tabs';
-import get from 'lodash/get';
+import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { getWorkspaceTab } from 'utils/tabs';
 
 import Bruno from 'components/Bruno';
 import MenuDropdown from 'ui/MenuDropdown';
@@ -23,6 +25,7 @@ import AppMenu from './AppMenu';
 import StyledWrapper from './StyledWrapper';
 import ResponseLayoutToggle from 'components/ResponsePane/ResponseLayoutToggle';
 import { isMacOS, isWindowsOS, isLinuxOS } from 'utils/common/platform';
+import { isChristmasSeason } from 'utils/common/christmas';
 import classNames from 'classnames';
 
 const getOsClass = () => {
@@ -41,6 +44,8 @@ export const getWorkspaceDisplayName = (name) => {
 const AppTitleBar = () => {
   const dispatch = useDispatch();
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const isChristmas = isChristmasSeason();
+  const [showSantaHat, setShowSantaHat] = useState(isChristmas);
   const [isMaximized, setIsMaximized] = useState(false);
   const osClass = getOsClass();
   const isWindows = osClass === 'os-windows';
@@ -126,7 +131,7 @@ const AppTitleBar = () => {
     return sortWorkspaces(workspaces, preferences);
   }, [workspaces, preferences]);
 
-  const [createWorkspaceModalOpen, setCreateWorkspaceModalOpen] = useState(false);
+  const { createWorkspace: handleCreateWorkspace, isCreateWorkspaceModalOpen, closeCreateWorkspaceModal } = useCreateWorkspace();
   const [importWorkspaceModalOpen, setImportWorkspaceModalOpen] = useState(false);
 
   const WorkspaceName = forwardRef((props, ref) => {
@@ -141,7 +146,7 @@ const AppTitleBar = () => {
   const handleHomeClick = () => {
     const scratchCollectionUid = activeWorkspace?.scratchCollectionUid;
     if (scratchCollectionUid) {
-      dispatch(focusTab({ uid: `${scratchCollectionUid}-overview` }));
+      dispatch(addTab(getWorkspaceTab(scratchCollectionUid, 'workspaceOverview')));
     }
   };
 
@@ -163,20 +168,6 @@ const AppTitleBar = () => {
     }
   };
 
-  const handleCreateWorkspace = useCallback(async () => {
-    const defaultLocation = get(preferences, 'general.defaultLocation', '');
-    if (!defaultLocation) {
-      setCreateWorkspaceModalOpen(true);
-      return;
-    }
-
-    try {
-      await dispatch(createWorkspaceWithUniqueName(defaultLocation));
-    } catch (error) {
-      toast.error(error?.message || 'Failed to create workspace');
-    }
-  }, [preferences, dispatch]);
-
   const handleManageWorkspaces = () => {
     dispatch(showManageWorkspacePage());
   };
@@ -194,6 +185,7 @@ const AppTitleBar = () => {
 
   const handleToggleSidebar = () => {
     dispatch(toggleSidebarCollapse());
+    setLocalStorageValue(SIDEBAR_COLLAPSED_KEY, !sidebarCollapsed);
   };
 
   const handleToggleDevtools = () => {
@@ -266,9 +258,9 @@ const AppTitleBar = () => {
   }, [sortedWorkspaces, activeWorkspaceUid, preferences, handlePinWorkspace, handleCreateWorkspace]);
 
   return (
-    <StyledWrapper className={`app-titlebar ${osClass} ${isFullScreen ? 'fullscreen' : ''}`}>
-      {createWorkspaceModalOpen && (
-        <CreateWorkspace onClose={() => setCreateWorkspaceModalOpen(false)} />
+    <StyledWrapper data-testid="app-titlebar" className={`app-titlebar ${osClass} ${isFullScreen ? 'fullscreen' : ''}`}>
+      {isCreateWorkspaceModalOpen && (
+        <CreateWorkspace onClose={closeCreateWorkspaceModal} />
       )}
       {importWorkspaceModalOpen && (
         <ImportWorkspace onClose={() => setImportWorkspaceModalOpen(false)} />
@@ -278,7 +270,7 @@ const AppTitleBar = () => {
         <div className="titlebar-left">
           {showWindowControls && <AppMenu />}
 
-          <ActionIcon onClick={handleHomeClick} label="Home" size="lg" className="home-button">
+          <ActionIcon onClick={handleHomeClick} label="Home" size="lg" className="home-button" data-testid="home-button">
             <IconHome size={16} stroke={1.5} />
           </ActionIcon>
 
@@ -295,7 +287,13 @@ const AppTitleBar = () => {
 
         {/* Center section: Bruno logo + text */}
         <div className="titlebar-center">
-          <Bruno width={18} />
+          {isChristmas ? (
+            <span className="bruno-logo" onDoubleClick={() => setShowSantaHat((prev) => !prev)}>
+              <Bruno width={18} santaHat={showSantaHat} />
+            </span>
+          ) : (
+            <Bruno width={18} />
+          )}
           <span className="bruno-text">Bruno</span>
         </div>
 

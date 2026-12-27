@@ -1,6 +1,9 @@
+const path = require('node:path');
 const Yup = require('yup');
 const Store = require('electron-store');
-const { get, merge } = require('lodash');
+const { get, isPlainObject, merge, uniqBy } = require('lodash');
+const { HttpVersionMode, isHttpVersionMode, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
+const { toPathKey } = require('../utils/path-keys');
 
 /**
  * The preferences are stored in the electron store 'preferences.json'.
@@ -8,9 +11,12 @@ const { get, merge } = require('lodash');
  *
  */
 
+const MAX_SEARCH_FOLDERS = 200;
+
 const defaultPreferences = {
   request: {
     sslVerification: true,
+    httpVersion: HttpVersionMode.Http1,
     customCaCertificate: {
       enabled: false,
       filePath: null
@@ -23,6 +29,9 @@ const defaultPreferences = {
     timeout: 0,
     oauth2: {
       useSystemBrowser: false
+    },
+    clientCertificates: {
+      certs: []
     }
   },
   font: {
@@ -46,6 +55,10 @@ const defaultPreferences = {
   layout: {
     responsePaneOrientation: 'horizontal'
   },
+  mockServer: {
+    mode: 'isolated',
+    instances: []
+  },
   beta: {
     'openapi-sync': false
   },
@@ -57,6 +70,10 @@ const defaultPreferences = {
   general: {
     defaultLocation: '',
     defaultWorkspacePath: ''
+  },
+  openCollection: {
+    searchFolders: [],
+    searchWholeComputer: false
   },
   autoSave: {
     enabled: false,
@@ -76,8 +93,9 @@ const defaultPreferences = {
   ai: {
     enabled: false,
     providers: {
-      openai: { enabled: false },
-      anthropic: { enabled: false }
+      'openai': { enabled: false },
+      'anthropic': { enabled: false },
+      'github-copilot': { enabled: false }
     },
     models: {},
     defaultModel: '',
@@ -95,12 +113,16 @@ const defaultPreferences = {
       customRedactedHeaders: [],
       customRedactedVariables: []
     }
+  },
+  response: {
+    maxPreviewSizeMB: DEFAULT_MAX_PREVIEW_SIZE_MB
   }
 };
 
 const preferencesSchema = Yup.object().shape({
   request: Yup.object().shape({
     sslVerification: Yup.boolean(),
+    httpVersion: Yup.string(),
     customCaCertificate: Yup.object({
       enabled: Yup.boolean(),
       filePath: Yup.string().nullable()
@@ -113,7 +135,20 @@ const preferencesSchema = Yup.object().shape({
     timeout: Yup.number(),
     oauth2: Yup.object({
       useSystemBrowser: Yup.boolean()
-    })
+    }),
+    clientCertificates: Yup.object({
+      certs: Yup.array().of(
+        Yup.object({
+          domain: Yup.string().max(1024),
+          type: Yup.string().oneOf(['cert', 'pfx']),
+          certFilePath: Yup.string().nullable(),
+          keyFilePath: Yup.string().nullable(),
+          pfxFilePath: Yup.string().nullable(),
+          passphrase: Yup.string().nullable(),
+          disabled: Yup.boolean()
+        })
+      )
+    }).optional()
   }),
   font: Yup.object().shape({
     codeFont: Yup.string().nullable(),
@@ -140,6 +175,20 @@ const preferencesSchema = Yup.object().shape({
   layout: Yup.object({
     responsePaneOrientation: Yup.string().oneOf(['horizontal', 'vertical'])
   }),
+  mockServer: Yup.object({
+    instances: Yup.array().of(Yup.object({
+      uid: Yup.string().required(),
+      name: Yup.string().required(),
+      sourceType: Yup.string().oneOf(['collection', 'spec', 'manual']).required(),
+      collectionUid: Yup.string().nullable(),
+      specUid: Yup.string().nullable(),
+      specPath: Yup.string().nullable(),
+      specName: Yup.string().nullable(),
+      port: Yup.number().min(1).max(65535).required(),
+      globalDelay: Yup.number().min(0).required(),
+      workspaceUid: Yup.string().required()
+    })).optional()
+  }),
   beta: Yup.object({
     'openapi-sync': Yup.boolean()
   }),
@@ -151,6 +200,10 @@ const preferencesSchema = Yup.object().shape({
   general: Yup.object({
     defaultLocation: Yup.string().max(1024).nullable(),
     defaultWorkspacePath: Yup.string().max(1024).nullable()
+  }),
+  openCollection: Yup.object({
+    searchFolders: Yup.array().of(Yup.string().max(1024)).max(MAX_SEARCH_FOLDERS),
+    searchWholeComputer: Yup.boolean()
   }),
   autoSave: Yup.object({
     enabled: Yup.boolean(),
@@ -181,7 +234,8 @@ const preferencesSchema = Yup.object().shape({
           Yup.object({
             id: Yup.string().required(),
             label: Yup.string().max(120).nullable(),
-            modelId: Yup.string().max(200).nullable()
+            modelId: Yup.string().max(200).nullable(),
+            apiFormat: Yup.string().oneOf(['chat-completions', 'responses']).nullable()
           })
         )
       })
@@ -202,6 +256,26 @@ const preferencesSchema = Yup.object().shape({
   }).optional()
 });
 
+const isSearchFolderPath = (value) => typeof value === 'string' && value.length <= 1024 && path.isAbsolute(value);
+
+const cleanSearchFolders = (folders) => {
+  const resolvedFolders = folders.filter(isSearchFolderPath).map((folder) => path.resolve(folder));
+  return uniqBy(resolvedFolders, toPathKey).slice(0, MAX_SEARCH_FOLDERS);
+};
+
+const cleanSearchSettings = (preferences) => {
+  const openCollection = isPlainObject(preferences.openCollection) ? preferences.openCollection : {};
+  const { searchFolders, searchWholeComputer } = openCollection;
+  return {
+    ...preferences,
+    openCollection: {
+      ...openCollection,
+      searchFolders: Array.isArray(searchFolders) ? cleanSearchFolders(searchFolders) : [],
+      searchWholeComputer: searchWholeComputer === true
+    }
+  };
+};
+
 class PreferencesStore {
   constructor() {
     this.store = new Store({
@@ -211,7 +285,7 @@ class PreferencesStore {
   }
 
   getPreferences() {
-    let preferences = this.store.get('preferences', {});
+    const preferences = this.store.get('preferences', {});
 
     // Handle existing users without proxy settings
     // They should get disabled proxy by default, not inherit from system
@@ -240,7 +314,7 @@ class PreferencesStore {
       const hasOldFormat = proxy.hasOwnProperty('enabled') || proxy.hasOwnProperty('mode');
 
       if (hasOldFormat) {
-        let newProxy = {
+        const newProxy = {
           source: 'inherit',
           pac: { source: '' },
           config: {
@@ -331,11 +405,41 @@ class PreferencesStore {
       this.store.set('preferences', preferences);
     }
 
-    return merge({}, defaultPreferences, preferences);
+    const endpoints = get(preferences, 'ai.openaiCompatibleEndpoints');
+    if (Array.isArray(endpoints)) {
+      let mutated = false;
+      for (const endpoint of endpoints) {
+        if (!endpoint || !Array.isArray(endpoint.models)) continue;
+        for (const model of endpoint.models) {
+          if (model && !model.apiFormat) {
+            model.apiFormat = 'chat-completions';
+            mutated = true;
+          }
+        }
+      }
+      if (mutated) {
+        this.store.set('preferences', preferences);
+      }
+    }
+
+    const merged = merge({}, defaultPreferences, preferences);
+    const maxPreviewSizeMB = Number(merged.response.maxPreviewSizeMB);
+    merged.response.maxPreviewSizeMB = Number.isFinite(maxPreviewSizeMB) && maxPreviewSizeMB > 0
+      ? Math.min(maxPreviewSizeMB, MAX_PREVIEW_SIZE_LIMIT_MB)
+      : DEFAULT_MAX_PREVIEW_SIZE_MB;
+    return cleanSearchSettings(merged);
   }
 
   savePreferences(newPreferences) {
     return this.store.set('preferences', newPreferences);
+  }
+
+  hasSavedPreferences() {
+    return Object.keys(this.store.get('preferences', {})).length > 0;
+  }
+
+  saveOpenCollectionSetting(key, value) {
+    return this.store.set(`preferences.openCollection.${key}`, value);
   }
 }
 
@@ -360,6 +464,11 @@ const savePreferences = async (newPreferences) => {
 };
 
 const preferencesUtil = {
+  // An unknown stored value (e.g. from a newer version) is used as HTTP/1.1, which is also what the Preferences UI shows.
+  getHttpVersion: () => {
+    const httpVersion = get(getPreferences(), 'request.httpVersion');
+    return isHttpVersionMode(httpVersion) ? httpVersion : HttpVersionMode.Http1;
+  },
   shouldVerifyTls: () => {
     return get(getPreferences(), 'request.sslVerification', true);
   },
@@ -405,6 +514,9 @@ const preferencesUtil = {
   hasLaunchedBefore: () => {
     return get(getPreferences(), 'onboarding.hasLaunchedBefore', false);
   },
+  getGlobalClientCertificates: () => {
+    return get(getPreferences(), 'request.clientCertificates.certs', []);
+  },
   markAsLaunched: async () => {
     const preferences = getPreferences();
     preferences.onboarding.hasLaunchedBefore = true;
@@ -417,8 +529,35 @@ const preferencesUtil = {
   }
 };
 
+// Writes only this key: savePreferences validates and rewrites every preference, so an unrelated saved
+// value that no longer fits the schema would block it. The callers check the value against the schema's rules.
+const saveOpenCollectionSetting = async (key, value) => {
+  if (preferencesStore.hasSavedPreferences()) {
+    preferencesStore.saveOpenCollectionSetting(key, value);
+    return;
+  }
+  const preferences = getPreferences();
+  await savePreferences({ ...preferences, openCollection: { ...preferences.openCollection, [key]: value } });
+};
+
+const saveSearchFolders = async (folders) => {
+  if (!Array.isArray(folders) || folders.length > MAX_SEARCH_FOLDERS || !folders.every(isSearchFolderPath)) {
+    throw new Error(`Search folders must be a list of up to ${MAX_SEARCH_FOLDERS} absolute folder paths`);
+  }
+  await saveOpenCollectionSetting('searchFolders', cleanSearchFolders(folders));
+};
+
+const saveSearchWholeComputer = async (enabled) => {
+  if (typeof enabled !== 'boolean') {
+    throw new Error('The whole computer search setting must be true or false');
+  }
+  await saveOpenCollectionSetting('searchWholeComputer', enabled);
+};
+
 module.exports = {
   getPreferences,
   savePreferences,
+  saveSearchFolders,
+  saveSearchWholeComputer,
   preferencesUtil
 };

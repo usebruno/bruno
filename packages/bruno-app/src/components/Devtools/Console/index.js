@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useSelector, useDispatch } from 'react-redux';
 import ReactJson from 'react-json-view';
@@ -6,12 +6,7 @@ import { useTheme } from 'providers/Theme';
 import {
   IconX,
   IconTrash,
-  IconFilter,
-  IconAlertTriangle,
-  IconAlertCircle,
   IconBug,
-  IconCode,
-  IconChevronDown,
   IconTerminal2,
   IconNetwork,
   IconDashboard
@@ -24,9 +19,15 @@ import {
   setActiveTab,
   clearDebugErrors,
   updateNetworkFilter,
-  toggleAllNetworkFilters
+  toggleAllNetworkFilters,
+  clearNetworkRequests
 } from 'providers/ReduxStore/slices/logs';
 
+import { DevToolsFilterDropdown } from './FilterDropdown';
+import LogIcon from './LogIcon';
+import useNetworkEntries from 'hooks/useNetworkEntries';
+import { REQUEST_LOGS_PAGE_LENGTH } from 'utils/request-logs';
+import { storedExchangeToTimelineEntry } from 'utils/timeline';
 import NetworkTab from './NetworkTab';
 import TerminalTab from './TerminalTab';
 import RequestDetailsPanel from './RequestDetailsPanel';
@@ -38,23 +39,6 @@ import { useResizablePanel } from 'hooks/useResizablePanel';
 
 const MIN_DETAILS_PANEL_WIDTH = 280;
 const DETAILS_PANEL_MAX_RATIO = 0.7;
-
-const LogIcon = ({ type }) => {
-  const iconProps = { size: 16, strokeWidth: 1.5 };
-
-  switch (type) {
-    case 'error':
-      return <IconAlertCircle className="log-icon error" {...iconProps} />;
-    case 'warn':
-      return <IconAlertTriangle className="log-icon warn" {...iconProps} />;
-    case 'info':
-      return <IconAlertTriangle className="log-icon info" {...iconProps} />;
-    // case 'debug':
-    //   return <IconBug className="log-icon debug" {...iconProps} />;
-    default:
-      return <IconCode className="log-icon log" {...iconProps} />;
-  }
-};
 
 const LogTimestamp = ({ timestamp }) => {
   const date = new Date(timestamp);
@@ -209,137 +193,6 @@ const LogMessage = ({ message, args }) => {
   );
 };
 
-const FilterDropdown = ({ filters, logCounts, onFilterToggle, onToggleAll }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
-
-  const allFiltersEnabled = Object.values(filters).every((f) => f);
-  const activeFilters = Object.entries(filters).filter(([_, enabled]) => enabled);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  return (
-    <div className="filter-dropdown" ref={dropdownRef}>
-      <button
-        className="filter-dropdown-trigger"
-        onClick={() => setIsOpen(!isOpen)}
-        title="Filter logs by type"
-      >
-        <IconFilter size={16} strokeWidth={1.5} />
-        <span className="filter-summary">
-          {activeFilters.length === Object.keys(filters).length ? 'All' : `${activeFilters.length}/${Object.keys(filters).length}`}
-        </span>
-        <IconChevronDown size={14} strokeWidth={1.5} />
-      </button>
-
-      {isOpen && (
-        <div className="filter-dropdown-menu right">
-          <div className="filter-dropdown-header">
-            <span>Filter by Type</span>
-            <button
-              className="filter-toggle-all"
-              onClick={() => onToggleAll(!allFiltersEnabled)}
-            >
-              {allFiltersEnabled ? 'Hide All' : 'Show All'}
-            </button>
-          </div>
-
-          <div className="filter-dropdown-options">
-            {Object.entries(filters).map(([filterType, enabled]) => (
-              <label key={filterType} className="filter-option">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(e) => onFilterToggle(filterType, e.target.checked)}
-                />
-                <div className="filter-option-content">
-                  <LogIcon type={filterType} />
-                  <span className="filter-option-label">{filterType}</span>
-                  <span className="filter-option-count">({logCounts[filterType] || 0})</span>
-                </div>
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-const NetworkFilterDropdown = ({ filters, requestCounts, onFilterToggle, onToggleAll }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
-
-  const allFiltersEnabled = Object.values(filters).every((f) => f);
-  const activeFilters = Object.entries(filters).filter(([_, enabled]) => enabled);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  return (
-    <div className="filter-dropdown" ref={dropdownRef}>
-      <button
-        className="filter-dropdown-trigger"
-        onClick={() => setIsOpen(!isOpen)}
-        title="Filter requests by method"
-      >
-        <IconFilter size={16} strokeWidth={1.5} />
-        <span className="filter-summary">
-          {activeFilters.length === Object.keys(filters).length ? 'All' : `${activeFilters.length}/${Object.keys(filters).length}`}
-        </span>
-        <IconChevronDown size={14} strokeWidth={1.5} />
-      </button>
-
-      {isOpen && (
-        <div className="filter-dropdown-menu right">
-          <div className="filter-dropdown-header">
-            <span>Filter by Method</span>
-            <button
-              className="filter-toggle-all"
-              onClick={() => onToggleAll(!allFiltersEnabled)}
-            >
-              {allFiltersEnabled ? 'Hide All' : 'Show All'}
-            </button>
-          </div>
-
-          <div className="filter-dropdown-options">
-            {Object.entries(filters).map(([method, enabled]) => (
-              <label key={method} className="filter-option">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(e) => onFilterToggle(method, e.target.checked)}
-                />
-                <div className="filter-option-content">
-                  <span className="filter-option-label">{method}</span>
-                  <span className="filter-option-count">({requestCounts[method] || 0})</span>
-                </div>
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
 const ConsoleTab = ({ logs, filters, logCounts, onFilterToggle, onToggleAll, onClearLogs }) => {
   const logsEndRef = useRef(null);
   const prevLogsCountRef = useRef(0);
@@ -366,7 +219,7 @@ const ConsoleTab = ({ logs, filters, logCounts, onFilterToggle, onToggleAll, onC
         ) : (
           <div className="logs-container">
             {filteredLogs.map((log) => (
-              <div key={log.id} className={`log-entry ${log.type}`}>
+              <div key={log.id} className={`log-entry ${log.type}`} data-testid="console-log-entry">
                 <div className="log-meta">
                   <LogTimestamp timestamp={log.timestamp} />
                   <LogIcon type={log.type} />
@@ -384,8 +237,25 @@ const ConsoleTab = ({ logs, filters, logCounts, onFilterToggle, onToggleAll, onC
 
 const Console = () => {
   const dispatch = useDispatch();
-  const { logs, filters, activeTab, selectedRequest, selectedError, networkFilters, debugErrors } = useSelector((state) => state.logs);
+  const { logs, filters, activeTab, selectedRequest, selectedError, networkFilters, debugErrors, networkRequestsClearedAt } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
+  const enabledMethods = useMemo(() => Object.keys(networkFilters).filter((method) => networkFilters[method]), [networkFilters]);
+  const { rows: storedRequests, hasMore: hasOlderStoredRequests, loadMore: loadOlderStoredRequests, clear: clearStoredRequests } = useNetworkEntries({
+    methods: enabledMethods,
+    pageLength: REQUEST_LOGS_PAGE_LENGTH,
+    enabled: activeTab === 'network'
+  });
+
+  const allRequests = useMemo(() => {
+    const timelineRequests = collections.flatMap((collection) => (collection.timeline || [])
+      .filter((entry) => entry.type === 'request' && entry.timestamp > networkRequestsClearedAt));
+    return [...(storedRequests || []).map(storedExchangeToTimelineEntry), ...timelineRequests].sort((a, b) => a.timestamp - b.timestamp);
+  }, [storedRequests, collections, networkRequestsClearedAt]);
+
+  const handleClearNetworkRequests = () => {
+    clearStoredRequests().catch((error) => console.error('Failed to clear the network requests', error));
+    dispatch(clearNetworkRequests({ clearedAt: Date.now() }));
+  };
   const [savedDetailsPanelWidth, setSavedDetailsPanelWidth] = usePersistedState({ key: 'devtools-details-panel-width', default: 400 });
   const consoleRef = useRef(null);
   const [consoleWidth, setConsoleWidth] = useState(0);
@@ -419,26 +289,6 @@ const Console = () => {
     counts[log.type] = (counts[log.type] || 0) + 1;
     return counts;
   }, {});
-
-  const allRequests = React.useMemo(() => {
-    const requests = [];
-
-    collections.forEach((collection) => {
-      if (collection.timeline) {
-        collection.timeline
-          .filter((entry) => entry.type === 'request')
-          .forEach((entry) => {
-            requests.push({
-              ...entry,
-              collectionName: collection.name,
-              collectionUid: collection.uid
-            });
-          });
-      }
-    });
-
-    return requests.sort((a, b) => a.timestamp - b.timestamp);
-  }, [collections]);
 
   const filteredLogs = logs.filter((log) => filters[log.type]);
   const filteredRequests = allRequests.filter((request) => {
@@ -498,7 +348,13 @@ const Console = () => {
           />
         );
       case 'network':
-        return <NetworkTab />;
+        return (
+          <NetworkTab
+            requests={allRequests}
+            hasOlderRequests={hasOlderStoredRequests}
+            onLoadOlderRequests={loadOlderStoredRequests}
+          />
+        );
       case 'performance':
         return <Performance />;
       case 'terminal':
@@ -525,11 +381,14 @@ const Console = () => {
         return (
           <div className="tab-controls">
             <div className="filter-controls">
-              <FilterDropdown
+              <DevToolsFilterDropdown
                 filters={filters}
-                logCounts={logCounts}
+                counts={logCounts}
                 onFilterToggle={handleFilterToggle}
                 onToggleAll={handleToggleAllFilters}
+                headerLabel="Filter by Type"
+                title="Filter logs by type"
+                renderIcon={(type) => <LogIcon type={type} />}
               />
             </div>
             <div className="action-controls">
@@ -547,12 +406,24 @@ const Console = () => {
         return (
           <div className="tab-controls">
             <div className="filter-controls">
-              <NetworkFilterDropdown
+              <DevToolsFilterDropdown
                 filters={networkFilters}
-                requestCounts={requestCounts}
+                counts={requestCounts}
                 onFilterToggle={handleNetworkFilterToggle}
                 onToggleAll={handleToggleAllNetworkFilters}
+                headerLabel="Filter by Method"
+                title="Filter requests by method"
               />
+            </div>
+            <div className="action-controls">
+              <button
+                className="control-button"
+                onClick={handleClearNetworkRequests}
+                title="Clear all network requests"
+                data-testid="clear-network-requests"
+              >
+                <IconTrash size={16} strokeWidth={1.5} />
+              </button>
             </div>
           </div>
         );
@@ -585,10 +456,11 @@ const Console = () => {
         className="console-resize-handle"
       />
 
-      <div className="console-header">
+      <div className="console-header" data-testid="console-header">
         <div className="console-tabs">
           <button
             className={`console-tab ${activeTab === 'console' ? 'active' : ''}`}
+            data-testid="console-tab-btn"
             onClick={() => handleTabChange('console')}
           >
             <IconTerminal2 size={16} strokeWidth={1.5} />
@@ -597,6 +469,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'network' ? 'active' : ''}`}
+            data-testid="network-tab"
             onClick={() => handleTabChange('network')}
           >
             <IconNetwork size={16} strokeWidth={1.5} />
@@ -605,6 +478,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'performance' ? 'active' : ''}`}
+            data-testid="performance-tab"
             onClick={() => handleTabChange('performance')}
           >
             <IconDashboard size={16} strokeWidth={1.5} />
@@ -613,6 +487,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'terminal' ? 'active' : ''}`}
+            data-testid="terminal-tab"
             onClick={() => handleTabChange('terminal')}
           >
             <IconTerminal2 size={16} strokeWidth={1.5} />
@@ -646,7 +521,7 @@ const Console = () => {
             <div className="network-main">
               {renderTabContent()}
             </div>
-            <div className="details-panel-wrapper" style={{ width: detailsPanelWidth }}>
+            <div className="details-panel-wrapper" data-testid="details-panel" style={{ width: detailsPanelWidth }}>
               <div
                 className="details-drag-handle"
                 onMouseDown={handleDetailsPanelDragStart}

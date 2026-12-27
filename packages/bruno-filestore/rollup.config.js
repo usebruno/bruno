@@ -4,6 +4,7 @@ const typescript = require('@rollup/plugin-typescript');
 const json = require('@rollup/plugin-json');
 const terser = require('@rollup/plugin-terser').default;
 const peerDepsExternal = require('rollup-plugin-peer-deps-external');
+const os = require('os');
 
 const packageJson = require('./package.json');
 
@@ -21,8 +22,7 @@ const externalDeps = [
   'ajv',
   // Node built-ins
   'worker_threads',
-  'path',
-  'fs'
+  'path'
 ];
 
 const commonPlugins = [
@@ -35,9 +35,12 @@ const commonPlugins = [
   typescript({
     tsconfig: './tsconfig.json',
     declaration: false,
-    declarationMap: false
+    declarationMap: false,
+    emitDeclarationOnly: false
   }),
-  terser()
+  terser({
+    maxWorkers: Math.max(1, os.availableParallelism())
+  })
 ];
 
 module.exports = [

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -10,6 +10,8 @@ import {
   setSelectedRequest
 } from 'providers/ReduxStore/slices/logs';
 import { useResizableColumns } from 'hooks/useResizableColumns';
+import useScrollEdges from 'hooks/useScrollEdges';
+import { formatDuration } from 'utils/common';
 import StyledWrapper from './StyledWrapper';
 import { sortRequests } from './utils';
 
@@ -58,12 +60,6 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
     });
   };
 
-  const formatDuration = (duration) => {
-    if (!duration) return '-';
-    if (duration < 1000) return `${Math.round(duration)}ms`;
-    return `${(duration / 1000).toFixed(2)}s`;
-  };
-
   const formatSize = (size) => {
     if (!size) return '-';
     if (size < 1024) return `${size}B`;
@@ -101,19 +97,19 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
       data-testid="network-request-row"
 
     >
-      <div className="request-method">
+      <div className="request-method" data-testid="network-row-method">
         <MethodBadge method={req?.method} />
       </div>
 
-      <div className="request-status">
+      <div className="request-status" data-testid="network-row-status">
         <StatusBadge status={res?.status} statusCode={res?.statusCode} />
       </div>
 
-      <div className="request-domain" title={getDomain()}>
+      <div className="request-domain" data-testid="network-row-domain" title={getDomain()}>
         {getDomain()}
       </div>
 
-      <div className="request-path" title={getPath()}>
+      <div className="request-path" data-testid="network-row-path" title={getPath()}>
         {getPath()}
       </div>
 
@@ -122,7 +118,7 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
       </div>
 
       <div className="request-duration">
-        {formatDuration(res?.duration)}
+        {res?.duration ? formatDuration(res.duration) : '-'}
       </div>
 
       <div className="request-size">
@@ -132,7 +128,11 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
   );
 };
 
-const NetworkTab = () => {
+const SCROLL_EDGE_MARGIN = 200;
+
+const requestKey = (request) => request && `${request.collectionUid}-${request.itemUid}-${request.timestamp}`;
+
+const NetworkTab = ({ requests: allRequests, hasOlderRequests = false, onLoadOlderRequests }) => {
   const dispatch = useDispatch();
   const [sortConfig, setSortConfig] = usePersistedState({ key: 'devtools-network-sort', default: { key: null, direction: null } });
   const [savedColWidths, setSavedColWidths] = usePersistedState({ key: 'devtools-network-col-widths', default: null });
@@ -151,25 +151,6 @@ const NetworkTab = () => {
   });
 
   const { networkFilters, selectedRequest } = useSelector((state) => state.logs);
-  const collections = useSelector((state) => state.collections.collections);
-
-  const allRequests = useMemo(() => {
-    const requests = [];
-    collections.forEach((collection) => {
-      if (collection.timeline) {
-        collection.timeline
-          .filter((entry) => entry.type === 'request')
-          .forEach((entry) => {
-            requests.push({
-              ...entry,
-              collectionName: collection.name,
-              collectionUid: collection.uid
-            });
-          });
-      }
-    });
-    return requests.sort((a, b) => a.timestamp - b.timestamp);
-  }, [collections]);
 
   const filteredRequests = useMemo(() => {
     return allRequests.filter((request) => {
@@ -193,13 +174,28 @@ const NetworkTab = () => {
     [filteredRequests, sortConfig]
   );
 
+  const listRef = useRef(null);
+  const setListRef = useCallback((node) => {
+    containerRef(node);
+    listRef.current = node;
+  }, [containerRef]);
+
+  const isSorted = Boolean(sortConfig.key && sortConfig.direction);
+
+  const loadOlderRequests = useCallback(() => {
+    if (listRef.current?.scrollTop === 0) listRef.current.scrollTop = 1;
+    onLoadOlderRequests();
+  }, [onLoadOlderRequests]);
+
+  useScrollEdges(listRef, { margin: SCROLL_EDGE_MARGIN, onReachTop: loadOlderRequests, enabled: hasOlderRequests && !isSorted });
+
   return (
     <StyledWrapper>
       <div className="network-content">
         {filteredRequests.length === 0 ? (
           <div className="network-empty">
             <IconNetwork size={48} strokeWidth={1} />
-            <p>No network requests</p>
+            <p data-testid="network-empty-message">No network requests</p>
             <span>Requests will appear here as you make API calls</span>
           </div>
         ) : (
@@ -222,10 +218,10 @@ const NetworkTab = () => {
               ))}
             </div>
 
-            <div ref={containerRef} className="requests-list">
+            <div ref={setListRef} className="requests-list">
               {sortedRequests.map((request, index) => (
                 <RequestRow
-                  key={`${request.collectionUid}-${request.itemUid}-${request.timestamp}-${index}`}
+                  key={`${requestKey(request)}-${index}`}
                   request={request}
                   isSelected={
                     selectedRequest?.timestamp === request.timestamp

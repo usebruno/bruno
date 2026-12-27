@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import Tippy from '@tippyjs/react';
 import { IconCheck, IconSun, IconMoon, IconDeviceDesktop } from '@tabler/icons';
-import ToolHint from 'components/ToolHint';
+import Tooltip from 'ui/Tooltip';
 import { useTheme } from 'providers/Theme';
 import { getLightThemes, getDarkThemes } from 'themes/index';
 import StyledWrapper from './StyledWrapper';
@@ -213,29 +213,31 @@ const ThemeDropdown = ({ children }) => {
     const isActiveSystemTheme = isSystemMode && ((isLight && displayedTheme === 'light') || (!isLight && displayedTheme === 'dark'));
 
     return (
-      <div className="theme-list" role="listbox" aria-label={label}>
+      <div className="theme-list">
         <div className="theme-list-label">
           {label}
           {isActiveSystemTheme && <span className="active-badge">Active</span>}
         </div>
-        {themes.map((theme, index) => {
-          const isActive = currentVariant === theme.id;
-          return (
-            <div
-              key={theme.id}
-              ref={(el) => (refs.current[index] = el)}
-              className={`theme-item ${isActive ? 'active' : ''} ${getFocusedClass(section, index)}`}
-              role="option"
-              aria-selected={isActive}
-              tabIndex={-1}
-              onClick={() => handleThemeSelect(theme.id, isLight)}
-              onMouseEnter={() => handleMouseEnter(section, index)}
-            >
-              <span className="theme-item-label">{theme.name}</span>
-              {isActive && <IconCheck size={14} strokeWidth={2} className="check-icon" />}
-            </div>
-          );
-        })}
+        <div className="theme-list-items" role="listbox" aria-label={label}>
+          {themes.map((theme, index) => {
+            const isActive = currentVariant === theme.id;
+            return (
+              <div
+                key={theme.id}
+                ref={(el) => (refs.current[index] = el)}
+                className={`theme-item ${isActive ? 'active' : ''} ${getFocusedClass(section, index)}`}
+                role="option"
+                aria-selected={isActive}
+                tabIndex={-1}
+                onClick={() => handleThemeSelect(theme.id, isLight)}
+                onMouseEnter={() => handleMouseEnter(section, index)}
+              >
+                <span className="theme-item-label">{theme.name}</span>
+                {isActive && <IconCheck size={14} strokeWidth={2} className="check-icon" />}
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   };
@@ -290,7 +292,7 @@ const ThemeDropdown = ({ children }) => {
   );
 
   return (
-    <ToolHint text="Theme" toolhintId="ThemeDropdown" place="top" offset={10} hidden={!tooltipEnabled}>
+    <Tooltip content="Theme" offset={10} hidden={!tooltipEnabled}>
       <Tippy
         content={menuContent}
         placement="top-start"
@@ -305,7 +307,7 @@ const ThemeDropdown = ({ children }) => {
           {children}
         </div>
       </Tippy>
-    </ToolHint>
+    </Tooltip>
   );
 };
 

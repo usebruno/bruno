@@ -1,0 +1,32 @@
+info:
+  name: Pre-encoded reserved characters (encodeUrl off)
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{dual}}/echo?amp=x%26y&eq=k%3Dv&slash=a%2Fb"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("reserved characters decoded once", function () {
+          var q = res.getBody().query;
+          expect(q.amp).to.equal("x&y");
+          expect(q.eq).to.equal("k=v");
+          expect(q.slash).to.equal("a/b");
+        });
+        test("raw query untouched", function () { expect(res.getBody().rawQuery).to.equal("?amp=x%26y&eq=k%3Dv&slash=a%2Fb"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

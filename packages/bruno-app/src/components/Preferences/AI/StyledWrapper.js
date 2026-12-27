@@ -40,6 +40,7 @@ const StyledWrapper = styled.div`
   .ai-tab-panel {
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     padding-bottom: 2rem;
@@ -266,6 +267,16 @@ const StyledWrapper = styled.div`
         cursor: not-allowed;
       }
     }
+  }
+
+  .model-tag {
+    font-size: ${(props) => props.theme.font.size.xs};
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: ${(props) => props.theme.border.radius.sm};
+    border: 1px solid ${(props) => props.theme.input.border};
+    color: ${(props) => props.theme.colors.text.muted};
+    white-space: nowrap;
   }
 
   .keyless-hint {
@@ -543,7 +554,14 @@ const StyledWrapper = styled.div`
     color: ${(props) => props.theme.text};
   }
 
+  .security-chip-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
   .security-chip-remove {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;

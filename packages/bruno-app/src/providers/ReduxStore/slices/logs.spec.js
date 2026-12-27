@@ -1,4 +1,4 @@
-import reducer, { setActiveTab, setSelectedRequest, clearSelectedRequest } from './logs';
+import reducer, { setActiveTab, setSelectedRequest, clearSelectedRequest, clearNetworkRequests } from './logs';
 
 const mockRequest = { itemUid: 'item-1', timestamp: 1000, data: {} };
 
@@ -22,5 +22,14 @@ describe('setActiveTab', () => {
     let state = reducer(undefined, setSelectedRequest(mockRequest));
     state = reducer(state, clearSelectedRequest());
     expect(state.selectedRequest).toBeNull();
+  });
+});
+
+describe('clearNetworkRequests', () => {
+  it('records when the network requests were last cleared', () => {
+    let state = reducer(undefined, clearNetworkRequests({ clearedAt: 1000 }));
+    state = reducer(state, clearNetworkRequests({ clearedAt: 2000 }));
+
+    expect(state.networkRequestsClearedAt).toBe(2000);
   });
 });

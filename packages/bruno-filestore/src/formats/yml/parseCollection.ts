@@ -1,5 +1,6 @@
 import type { OpenCollection } from '@opencollection/types';
 import type { FolderRoot } from '@usebruno/schema-types/collection/folder';
+import { normalizeOpenApiSyncConfigs, normalizeHttpVersion } from '@usebruno/common';
 import { parseYml } from './utils';
 import { toBrunoAuth } from './common/auth';
 import { toBrunoHttpHeaders } from './common/headers';
@@ -38,11 +39,14 @@ const parseCollection = (ymlString: string): ParsedCollection => {
     // presets
     if (brunoExtension?.presets) {
       const presets = brunoExtension.presets as BrunoPresetsExtension;
-      if (presets.request) {
+      if (presets.request || presets.defaultEnvironment) {
         brunoConfig.presets = {
-          requestType: presets.request.type || '',
-          requestUrl: presets.request.url || ''
+          requestType: presets.request?.type || '',
+          requestUrl: presets.request?.url || ''
         };
+        if (presets.defaultEnvironment) {
+          brunoConfig.presets.defaultEnvironment = presets.defaultEnvironment;
+        }
       }
     }
 
@@ -59,15 +63,18 @@ const parseCollection = (ymlString: string): ParsedCollection => {
         };
       }
     }
-    if (Array.isArray(brunoExtensions?.openapi) && brunoExtensions.openapi.length > 0) {
-      brunoConfig.openapi = brunoExtensions.openapi.map((entry: any) => ({
-        sourceUrl: entry.sourceUrl,
-        groupBy: entry.groupBy,
-        ...(entry.lastSyncDate && { lastSyncDate: entry.lastSyncDate }),
-        ...(entry.specHash && { specHash: entry.specHash }),
-        autoCheck: entry.autoCheck !== false,
-        autoCheckInterval: entry.autoCheckInterval || 5
-      }));
+    // scripts.flow controls collection/folder/request script execution order
+    // ('sandwich' | 'sequential'); unrecognized values fall back to the runtime default.
+    if (brunoExtensions?.scripts?.flow === 'sandwich' || brunoExtensions?.scripts?.flow === 'sequential') {
+      brunoConfig.scripts = {
+        ...brunoConfig.scripts,
+        flow: brunoExtensions.scripts.flow
+      };
+    }
+
+    const openApiEntries = normalizeOpenApiSyncConfigs(brunoExtensions?.openapi);
+    if (openApiEntries.length > 0) {
+      brunoConfig.openapi = openApiEntries;
     }
 
     // protobuf
@@ -132,6 +139,23 @@ const parseCollection = (ymlString: string): ParsedCollection => {
       // If not in newer format, use default (inherit: true)
     }
 
+    // http version per request type. a missing slot, or an explicit 'inherit', means Inherit (the app preference)
+    const requestSettings = oc.request?.settings;
+    const readHttpVersion = (version: unknown): string | undefined =>
+      normalizeHttpVersion(version) ?? (typeof version === 'string' && version !== '' && version !== 'inherit' ? version : undefined);
+    const brunoRequestSettings: Record<string, { httpVersion: string }> = {};
+    const httpVersion = readHttpVersion(requestSettings?.http?.httpVersion);
+    if (httpVersion) {
+      brunoRequestSettings.http = { httpVersion };
+    }
+    const graphqlHttpVersion = readHttpVersion(requestSettings?.graphql?.httpVersion);
+    if (graphqlHttpVersion) {
+      brunoRequestSettings.graphql = { httpVersion: graphqlHttpVersion };
+    }
+    if (Object.keys(brunoRequestSettings).length) {
+      brunoConfig.requestSettings = brunoRequestSettings;
+    }
+
     // client certificates
     if (oc.config?.clientCertificates?.length) {
       brunoConfig.clientCertificates = {
@@ -142,14 +166,16 @@ const parseCollection = (ymlString: string): ParsedCollection => {
               type: 'cert',
               certFilePath: cert.certificateFilePath,
               keyFilePath: cert.privateKeyFilePath,
-              passphrase: cert.passphrase || ''
+              passphrase: cert.passphrase || '',
+              ...(cert.disabled === true && { disabled: true })
             };
           } else if (cert.type === 'pkcs12') {
             return {
               domain: cert.domain,
               type: 'pfx',
               pfxFilePath: cert.pkcs12FilePath,
-              passphrase: cert.passphrase || ''
+              passphrase: cert.passphrase || '',
+              ...(cert.disabled === true && { disabled: true })
             };
           }
           return null;

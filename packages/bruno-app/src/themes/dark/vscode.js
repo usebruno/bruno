@@ -63,6 +63,13 @@ const colors = {
 
 export const palette = {};
 
+palette.border = {
+  BORDER3: colors.GRAY_6,
+  BORDER2: colors.GRAY_5,
+  BORDER1: colors.BORDER,
+  BORDER0: colors.BORDER_LIGHT
+};
+
 palette.intent = {
   INFO: colors.BLUE,
   SUCCESS: colors.GREEN,
@@ -158,9 +165,11 @@ const vscodeDarkTheme = {
       lg: '10px',
       xl: '12px'
     },
-    border2: colors.GRAY_5,
-    border1: colors.BORDER,
-    border0: colors.BORDER_LIGHT
+    border3: palette.border.BORDER3,
+    border2: palette.border.BORDER2,
+    border1: palette.border.BORDER1,
+    border0: palette.border.BORDER0,
+    subtle: colors.BORDER
   },
 
   colors: {
@@ -467,8 +476,9 @@ const vscodeDarkTheme = {
 
   infoTip: {
     bg: colors.SIDEBAR_BG,
-    border: colors.BORDER,
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)'
+    border: palette.border.BORDER0,
+    subtext: colors.GRAY_8,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {

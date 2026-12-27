@@ -1,8 +1,8 @@
 import { useTheme } from '../../../../providers/Theme';
 import { useDispatch } from 'react-redux';
-import { openCollection } from 'providers/ReduxStore/slices/collections/actions';
+import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 
-import toast from 'react-hot-toast';
 import styled from 'styled-components';
 import StyledWrapper from './StyledWrapper';
 
@@ -15,12 +15,7 @@ const CreateOrOpenCollection = ({ onCreateClick }) => {
   const dispatch = useDispatch();
 
   const handleOpenCollection = () => {
-    dispatch(openCollection()).catch(
-      (err) => {
-        console.log(err);
-        toast.error('An error occurred while opening the collection');
-      }
-    );
+    dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
   };
   const CreateLink = () => (
     <LinkStyle

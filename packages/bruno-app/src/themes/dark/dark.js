@@ -46,6 +46,7 @@ export const palette = {
     OVERLAY0: '#444444'
   },
   border: {
+    BORDER3: '#555555',
     BORDER2: '#444444',
     BORDER1: '#333333',
     BORDER0: '#2a2a2a'
@@ -180,9 +181,11 @@ const darkTheme = {
       lg: '10px',
       xl: '12px'
     },
+    border3: palette.border.BORDER3,
     border2: palette.border.BORDER2,
     border1: palette.border.BORDER1,
-    border0: palette.border.BORDER0
+    border0: palette.border.BORDER0,
+    subtle: palette.border.BORDER1
   },
 
   colors: {
@@ -491,9 +494,10 @@ const darkTheme = {
     transition: 'all 0.1s ease'
   },
   infoTip: {
-    bg: palette.background.MANTLE,
-    border: '#333333',
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)'
+    bg: palette.background.SURFACE0,
+    border: palette.border.BORDER1,
+    subtext: palette.text.SUBTEXT0,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {

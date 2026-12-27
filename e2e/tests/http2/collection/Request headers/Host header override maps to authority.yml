@@ -1,0 +1,31 @@
+info:
+  name: Host header override maps to authority
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  headers:
+    - name: Host
+      value: virtual.example:8443
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("server sees virtual.example:8443 as authority", function () { expect(res.getBody().authority).to.equal("virtual.example:8443"); });
+        test("h2: no separate host header", function () { if ((res.getHeader("x-protocol") === "2.0")) expect(res.getBody().headers).to.not.have.property("host"); });
+        test("record SNI (h1 derives it from Host, h2 from the URL)", function () { console.log("HTTP/" + res.getBody().protocol + " SNI: " + res.getBody().tls.servername); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

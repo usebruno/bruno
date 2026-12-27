@@ -1,32 +1,20 @@
 import { debounce } from 'lodash';
 import { useTheme } from 'providers/Theme/index';
 import React, { useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { formatResponse, getContentType } from 'utils/common';
-import { getDefaultResponseFormat, detectContentTypeFromBase64 } from 'utils/response';
+import {
+  getDefaultResponseFormat,
+  detectContentTypeFromBase64,
+  RAW_FORMAT_OPTIONS,
+  PREVIEW_FORMAT_OPTIONS,
+  getPreviewMode
+} from 'utils/response';
 import LargeResponseWarning from '../LargeResponseWarning';
+import HttpVersionError from './HttpVersionError';
 import QueryResultFilter from './QueryResultFilter';
 import QueryResultPreview from './QueryResultPreview';
 import StyledWrapper from './StyledWrapper';
-
-// Raw format options (for byte format types)
-const RAW_FORMAT_OPTIONS = [
-  { id: 'raw', label: 'Raw', type: 'item', codeMirrorMode: 'text/plain' },
-  { id: 'hex', label: 'Hex', type: 'item', codeMirrorMode: 'text/plain' },
-  { id: 'base64', label: 'Base64', type: 'item', codeMirrorMode: 'text/plain' }
-];
-
-// Preview format options
-const PREVIEW_FORMAT_OPTIONS = [
-  // Structured formats
-  { id: 'json', label: 'JSON', type: 'item', codeMirrorMode: 'application/ld+json' },
-  { id: 'html', label: 'HTML', type: 'item', codeMirrorMode: 'xml' },
-  { id: 'xml', label: 'XML', type: 'item', codeMirrorMode: 'xml' },
-  { id: 'javascript', label: 'JavaScript', type: 'item', codeMirrorMode: 'javascript' },
-  // Divider
-  { type: 'divider', id: 'divider-structured-raw' },
-  // Raw formats
-  ...RAW_FORMAT_OPTIONS
-];
 
 const formatErrorMessage = (error) => {
   if (!error) return 'Something went wrong';
@@ -122,7 +110,8 @@ const QueryResult = ({
     return 0;
   }, [dataBuffer, item.response]);
 
-  const isLargeResponse = responseSize > 10 * 1024 * 1024; // 10 MB
+  const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
+  const isLargeResponse = responseSize > maxPreviewSizeMB * 1024 * 1024;
 
   const detectedContentType = useMemo(() => {
     return detectContentTypeFromBase64(dataBuffer);
@@ -144,27 +133,7 @@ const QueryResult = ({
     }
   };
 
-  const previewMode = useMemo(() => {
-    // Derive preview mode based on selected format
-    if (selectedFormat === 'html') return 'preview-web';
-    if (selectedFormat === 'json') return 'preview-json';
-    if (selectedFormat === 'xml') return 'preview-xml';
-    if (selectedFormat === 'raw') return 'preview-text';
-    if (selectedFormat === 'javascript') return 'preview-web';
-
-    // For base64/hex, check content type to determine binary preview type
-    if (selectedFormat === 'base64' || selectedFormat === 'hex') {
-      if (detectedContentType) {
-        if (detectedContentType.includes('image')) return 'preview-image';
-        if (detectedContentType.includes('pdf')) return 'preview-pdf';
-        if (detectedContentType.includes('audio')) return 'preview-audio';
-        if (detectedContentType.includes('video')) return 'preview-video';
-      }
-      // for all other content types, return preview-text
-      return 'preview-text';
-    }
-    return 'preview-text';
-  }, [selectedFormat, detectedContentType]);
+  const previewMode = useMemo(() => getPreviewMode(selectedFormat, detectedContentType), [selectedFormat, detectedContentType]);
 
   const codeMirrorMode = useMemo(() => {
     // Find the codeMirrorMode from PREVIEW_FORMAT_OPTIONS (contains all format options)
@@ -175,13 +144,16 @@ const QueryResult = ({
 
   const queryFilterEnabled = useMemo(() => codeMirrorMode.includes('json') && selectedFormat === 'json' && selectedTab === 'editor', [codeMirrorMode, selectedFormat, selectedTab]);
   const hasScriptError = item.preRequestScriptErrorMessage || item.postResponseScriptErrorMessage;
+  const httpVersionError = hasScriptError ? null : item.response?.httpVersionError;
 
   return (
     <StyledWrapper
       className="w-full h-full relative flex"
       queryFilterEnabled={queryFilterEnabled}
     >
-      {error ? (
+      {error && httpVersionError ? (
+        <HttpVersionError item={item} collection={collection} error={formatErrorMessage(error)} source={httpVersionError.source} />
+      ) : error ? (
         <div>
           {hasScriptError ? null : (
             <div className="error" style={{ whiteSpace: 'pre-line' }}>{formatErrorMessage(error)}</div>
@@ -197,6 +169,7 @@ const QueryResult = ({
       ) : isLargeResponse && !showLargeResponse ? (
         <LargeResponseWarning
           item={item}
+          collectionUid={collection?.uid}
           responseSize={responseSize}
           onRevealResponse={() => setShowLargeResponse(true)}
         />

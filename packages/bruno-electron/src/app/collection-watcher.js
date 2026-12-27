@@ -12,39 +12,46 @@ const {
 const {
   parseEnvironment,
   parseRequest,
-  parseRequestViaWorker,
   parseCollection,
   parseFolder
 } = require('@usebruno/filestore');
 
 const { uuid } = require('../utils/common');
+const { isPathIgnored } = require('@usebruno/common');
 const { parseValueByDataType } = require('@usebruno/common/utils');
 const { getRequestUid } = require('../cache/requestUids');
 const { decryptStringSafe } = require('../utils/encryption');
-const { setBrunoConfig } = require('../store/bruno-config');
+const { setBrunoConfig, getBrunoConfig } = require('../store/bruno-config');
 const EnvironmentSecretsStore = require('../store/env-secrets');
 const snapshotManager = require('../services/snapshot');
 const { parseFileMeta, hydrateRequestWithUuid } = require('../utils/collection');
 const { parseLargeRequestWithRedaction } = require('../utils/parse');
 const { transformBrunoConfigAfterRead } = require('../utils/transformBrunoConfig');
 const dotEnvWatcher = require('./dotenv-watcher');
+const { checkpoint } = require('../utils/benchmark');
+const parseQueue = require('../services/mount/parse-queue');
+const { stageParsedToSearchIndex, removeFromSearchIndexPath } = require('../services/search-index/watcher-stage');
 
 const MAX_FILE_SIZE = 2.5 * 1024 * 1024;
+const WSL_POLLING_INTERVAL_MS = 2000;
+const DEFAULT_POLLING_INTERVAL_MS = 100;
 
 const environmentSecretsStore = new EnvironmentSecretsStore();
 
 // registered collections stage parsed data into the git-lite snapshot (no-op otherwise)
 const fileIndexByCollection = new Map();
 const stageToCache = (collectionPath, pathname, data) => {
+  const version = stageParsedToSearchIndex(collectionPath, pathname, data);
   const index = fileIndexByCollection.get(collectionPath);
   if (!index) return;
   try {
-    index.stageParsed(collectionPath, pathname, data);
+    index.stageParsed(collectionPath, pathname, data, version);
   } catch (err) {
     console.error('[collection-watcher] cache stage failed for', pathname, err);
   }
 };
 const unstageFromCache = (collectionPath, pathname) => {
+  removeFromSearchIndexPath(collectionPath, pathname);
   const index = fileIndexByCollection.get(collectionPath);
   if (!index) return;
   try {
@@ -52,6 +59,56 @@ const unstageFromCache = (collectionPath, pathname) => {
   } catch (err) {
     console.error('[collection-watcher] cache unstage failed for', pathname, err);
   }
+};
+
+// while a collection loads, adds are coalesced into 'addBatch' messages: one renderer dispatch per file is O(n^2)
+const TREE_UPDATE_BATCH_SIZE = 500;
+const TREE_UPDATE_FLUSH_MS = 50;
+const BATCHED_TREE_UPDATE_TYPES = new Set(['addFile', 'addDir']);
+const treeUpdateBatches = new Map();
+
+const flushTreeUpdates = (collectionUid) => {
+  const batch = treeUpdateBatches.get(collectionUid);
+  if (!batch) return;
+  clearTimeout(batch.timer);
+  batch.timer = null;
+  if (!batch.events.length) return;
+  const events = batch.events;
+  batch.events = [];
+  if (batch.win.isDestroyed()) return;
+  batch.win.webContents.send('main:collection-tree-updated', 'addBatch', events);
+};
+
+const startTreeUpdateBatch = (win, collectionUid) => {
+  flushTreeUpdates(collectionUid);
+  treeUpdateBatches.set(collectionUid, { win, events: [], timer: null });
+};
+
+const endTreeUpdateBatch = (collectionUid) => {
+  flushTreeUpdates(collectionUid);
+  treeUpdateBatches.delete(collectionUid);
+};
+
+const discardTreeUpdateBatch = (collectionUid) => {
+  clearTimeout(treeUpdateBatches.get(collectionUid)?.timer);
+  treeUpdateBatches.delete(collectionUid);
+};
+
+const sendTreeUpdate = (win, type, payload) => {
+  const collectionUid = payload.meta.collectionUid;
+  const batch = treeUpdateBatches.get(collectionUid);
+  if (batch && batch.win === win && BATCHED_TREE_UPDATE_TYPES.has(type)) {
+    // callers mutate and re-send the same payload object, so snapshot it like an immediate send would
+    batch.events.push({ type, payload: structuredClone(payload) });
+    if (batch.events.length >= TREE_UPDATE_BATCH_SIZE) {
+      flushTreeUpdates(collectionUid);
+    } else if (!batch.timer) {
+      batch.timer = setTimeout(() => flushTreeUpdates(collectionUid), TREE_UPDATE_FLUSH_MS);
+    }
+    return;
+  }
+  flushTreeUpdates(collectionUid);
+  win.webContents.send('main:collection-tree-updated', type, payload);
 };
 
 const isBrunoConfigFile = (pathname, collectionPath) => {
@@ -125,7 +182,7 @@ const addEnvironmentFile = async (win, pathname, collectionUid, collectionPath) 
     };
 
     const format = getCollectionFormat(collectionPath);
-    let content = fs.readFileSync(pathname, 'utf8');
+    const content = fs.readFileSync(pathname, 'utf8');
 
     file.data = await parseEnvironment(content, { format });
     stageToCache(collectionPath, pathname, file.data);
@@ -141,7 +198,7 @@ const addEnvironmentFile = async (win, pathname, collectionUid, collectionPath) 
     if (envHasSecrets(file.data)) {
       const envSecrets = environmentSecretsStore.getEnvSecrets(collectionPath, file.data);
       _.each(envSecrets, (secret) => {
-        const variable = _.find(file.data.variables, (v) => v.name === secret.name);
+        const variable = _.find(file.data.variables, (v) => v.name === secret.name && v.secret);
         if (variable && secret.value) {
           const decryptionResult = decryptStringSafe(secret.value);
           variable.value = parseValueByDataType(decryptionResult.value, variable.dataType);
@@ -149,7 +206,7 @@ const addEnvironmentFile = async (win, pathname, collectionUid, collectionPath) 
       });
     }
 
-    win.webContents.send('main:collection-tree-updated', 'addEnvironmentFile', file);
+    sendTreeUpdate(win, 'addEnvironmentFile', file);
   } catch (err) {
     console.error('Error processing environment file: ', err);
   }
@@ -182,7 +239,7 @@ const changeEnvironmentFile = async (win, pathname, collectionUid, collectionPat
     if (envHasSecrets(file.data)) {
       const envSecrets = environmentSecretsStore.getEnvSecrets(collectionPath, file.data);
       _.each(envSecrets, (secret) => {
-        const variable = _.find(file.data.variables, (v) => v.name === secret.name);
+        const variable = _.find(file.data.variables, (v) => v.name === secret.name && v.secret);
         if (variable && secret.value) {
           const decryptionResult = decryptStringSafe(secret.value);
           variable.value = parseValueByDataType(decryptionResult.value, variable.dataType);
@@ -193,7 +250,7 @@ const changeEnvironmentFile = async (win, pathname, collectionUid, collectionPat
     // we are reusing the addEnvironmentFile event itself
     // this is because the uid of the pathname remains the same
     // and the collection tree will be able to update the existing environment
-    win.webContents.send('main:collection-tree-updated', 'addEnvironmentFile', file);
+    sendTreeUpdate(win, 'addEnvironmentFile', file);
   } catch (err) {
     console.error(err);
   }
@@ -213,7 +270,7 @@ const unlinkEnvironmentFile = async (win, pathname, collectionUid) => {
       }
     };
 
-    win.webContents.send('main:collection-tree-updated', 'unlinkEnvironmentFile', file);
+    sendTreeUpdate(win, 'unlinkEnvironmentFile', file);
   } catch (err) {
     console.error(err);
   }
@@ -260,8 +317,8 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
     };
 
     try {
-      let content = fs.readFileSync(pathname, 'utf8');
-      let parsed = await parseCollection(content, { format });
+      const content = fs.readFileSync(pathname, 'utf8');
+      const parsed = await parseCollection(content, { format });
 
       let collectionRoot, brunoConfig;
       if (format === 'yml') {
@@ -277,7 +334,7 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
       stageToCache(collectionPath, pathname, parsed);
 
       hydrateCollectionRootWithUuid(file.data);
-      win.webContents.send('main:collection-tree-updated', 'addFile', file);
+      sendTreeUpdate(win, 'addFile', file);
 
       // in yml format, opencollection.yml also contains the bruno config
       if (format === 'yml') {
@@ -311,13 +368,13 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
     };
 
     try {
-      let format = getCollectionFormat(collectionPath);
-      let content = fs.readFileSync(pathname, 'utf8');
+      const format = getCollectionFormat(collectionPath);
+      const content = fs.readFileSync(pathname, 'utf8');
       file.data = await parseFolder(content, { format });
       stageToCache(collectionPath, pathname, file.data);
 
       hydrateCollectionRootWithUuid(file.data);
-      win.webContents.send('main:collection-tree-updated', 'addFile', file);
+      sendTreeUpdate(win, 'addFile', file);
       return;
     } catch (err) {
       console.error(err);
@@ -338,7 +395,7 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
     };
 
     const fileStats = fs.statSync(pathname);
-    let content = fs.readFileSync(pathname, 'utf8');
+    const content = fs.readFileSync(pathname, 'utf8');
 
     // If worker thread is not used, we can directly parse the file
     if (!useWorkerThread) {
@@ -350,9 +407,22 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
         file.size = sizeInMB(fileStats?.size);
         file.data.raw = content;
         hydrateRequestWithUuid(file.data, pathname);
-        win.webContents.send('main:collection-tree-updated', 'addFile', file);
+        sendTreeUpdate(win, 'addFile', file);
       } catch (error) {
-        console.error(error);
+        file.data = {
+          name: path.basename(pathname),
+          type: 'http-request'
+        };
+        file.error = {
+          message: error?.message
+        };
+        stageParsedToSearchIndex(collectionPath, pathname, file.data, error);
+        file.partial = true;
+        file.loading = false;
+        file.size = sizeInMB(fileStats?.size);
+        file.data.raw = content;
+        hydrateRequestWithUuid(file.data, pathname);
+        sendTreeUpdate(win, 'addFile', file);
       } finally {
         watcher.markFileAsProcessed(win, collectionUid, pathname);
       }
@@ -373,7 +443,7 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
       file.loading = false;
       file.size = sizeInMB(fileStats?.size);
       hydrateRequestWithUuid(file.data, pathname);
-      win.webContents.send('main:collection-tree-updated', 'addFile', file);
+      sendTreeUpdate(win, 'addFile', file);
 
       if (fileStats.size < MAX_FILE_SIZE) {
         // This is to update the loading indicator in the UI
@@ -381,19 +451,21 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
         file.partial = false;
         file.loading = true;
         hydrateRequestWithUuid(file.data, pathname);
-        win.webContents.send('main:collection-tree-updated', 'addFile', file);
+        sendTreeUpdate(win, 'addFile', file);
 
         // This is to update the file info in the UI
-        file.data = await parseRequestViaWorker(content, {
-          format,
-          filename: pathname
-        });
+        const parsed = await parseQueue.parseFile(
+          { collectionPath, relativePath: path.relative(collectionPath, pathname), format, type: 'request' },
+          { prioritize: watcher.prioritizedPathnames[collectionUid] === pathname }
+        );
+        if (parsed.error) throw new Error(parsed.error.message);
+        file.data = parsed.data;
         stageToCache(collectionPath, pathname, file.data);
         file.partial = false;
         file.loading = false;
         file.data.raw = content;
         hydrateRequestWithUuid(file.data, pathname);
-        win.webContents.send('main:collection-tree-updated', 'addFile', file);
+        sendTreeUpdate(win, 'addFile', file);
       }
     } catch (error) {
       file.data = {
@@ -403,12 +475,13 @@ const add = async (win, pathname, collectionUid, collectionPath, useWorkerThread
       file.error = {
         message: error?.message
       };
+      stageParsedToSearchIndex(collectionPath, pathname, file.data, error);
       file.partial = true;
       file.loading = false;
       file.size = sizeInMB(fileStats?.size);
       file.data.raw = content;
       hydrateRequestWithUuid(file.data, pathname);
-      win.webContents.send('main:collection-tree-updated', 'addFile', file);
+      sendTreeUpdate(win, 'addFile', file);
     } finally {
       watcher.markFileAsProcessed(win, collectionUid, pathname);
     }
@@ -430,8 +503,8 @@ const addDirectory = async (win, pathname, collectionUid, collectionPath) => {
 
   try {
     if (fs.existsSync(folderFilePath)) {
-      let folderFileContent = fs.readFileSync(folderFilePath, 'utf8');
-      let folderData = await parseFolder(folderFileContent, { format });
+      const folderFileContent = fs.readFileSync(folderFilePath, 'utf8');
+      const folderData = await parseFolder(folderFileContent, { format });
       name = folderData?.meta?.name || name;
       seq = folderData?.meta?.seq;
     }
@@ -450,7 +523,7 @@ const addDirectory = async (win, pathname, collectionUid, collectionPath) => {
     }
   };
 
-  win.webContents.send('main:collection-tree-updated', 'addDir', directory);
+  sendTreeUpdate(win, 'addDir', directory);
 };
 
 const change = async (win, pathname, collectionUid, collectionPath) => {
@@ -493,9 +566,9 @@ const change = async (win, pathname, collectionUid, collectionPath) => {
     };
 
     try {
-      let content = fs.readFileSync(pathname, 'utf8');
-      let format = getCollectionFormat(collectionPath);
-      let parsed = await parseCollection(content, { format });
+      const content = fs.readFileSync(pathname, 'utf8');
+      const format = getCollectionFormat(collectionPath);
+      const parsed = await parseCollection(content, { format });
 
       let collectionRoot, brunoConfig;
       if (format === 'yml') {
@@ -511,7 +584,7 @@ const change = async (win, pathname, collectionUid, collectionPath) => {
       stageToCache(collectionPath, pathname, parsed);
 
       hydrateCollectionRootWithUuid(file.data);
-      win.webContents.send('main:collection-tree-updated', 'change', file);
+      sendTreeUpdate(win, 'change', file);
 
       // in yml format, opencollection.yml also contains the bruno config
       if (format === 'yml') {
@@ -545,13 +618,13 @@ const change = async (win, pathname, collectionUid, collectionPath) => {
     };
 
     try {
-      let format = getCollectionFormat(collectionPath);
-      let content = fs.readFileSync(pathname, 'utf8');
+      const format = getCollectionFormat(collectionPath);
+      const content = fs.readFileSync(pathname, 'utf8');
       file.data = await parseFolder(content, { format });
       stageToCache(collectionPath, pathname, file.data);
 
       hydrateCollectionRootWithUuid(file.data);
-      win.webContents.send('main:collection-tree-updated', 'change', file);
+      sendTreeUpdate(win, 'change', file);
       return;
     } catch (err) {
       console.error(err);
@@ -561,17 +634,19 @@ const change = async (win, pathname, collectionUid, collectionPath) => {
 
   const format = getCollectionFormat(collectionPath);
   if (hasRequestExtension(pathname, format)) {
-    try {
-      const file = {
-        meta: {
-          collectionUid,
-          pathname,
-          name: path.basename(pathname)
-        }
-      };
+    const file = {
+      meta: {
+        collectionUid,
+        pathname,
+        name: path.basename(pathname)
+      }
+    };
 
-      const content = fs.readFileSync(pathname, 'utf8');
-      const fileStats = fs.statSync(pathname);
+    let content;
+    let fileStats;
+    try {
+      content = fs.readFileSync(pathname, 'utf8');
+      fileStats = fs.statSync(pathname);
 
       if (fileStats.size >= MAX_FILE_SIZE && format === 'bru') {
         // redacted parse — do not write the redacted data through to the cache
@@ -584,9 +659,21 @@ const change = async (win, pathname, collectionUid, collectionPath) => {
       file.data.raw = content;
       file.size = sizeInMB(fileStats?.size);
       hydrateRequestWithUuid(file.data, pathname);
-      win.webContents.send('main:collection-tree-updated', 'change', file);
+      sendTreeUpdate(win, 'change', file);
     } catch (err) {
-      console.error(err);
+      file.data = {
+        name: path.basename(pathname),
+        type: 'http-request'
+      };
+      file.error = {
+        message: err?.message
+      };
+      file.partial = true;
+      file.loading = false;
+      file.size = sizeInMB(fileStats?.size ?? 0);
+      file.data.raw = content ?? '';
+      hydrateRequestWithUuid(file.data, pathname);
+      sendTreeUpdate(win, 'change', file);
     }
   }
 };
@@ -626,7 +713,7 @@ const unlink = (win, pathname, collectionUid, collectionPath) => {
           name: basename
         }
       };
-      win.webContents.send('main:collection-tree-updated', 'unlink', file);
+      sendTreeUpdate(win, 'unlink', file);
     }
   } catch (err) {
     console.error(`Error processing unlink event for: ${pathname}`, err);
@@ -656,8 +743,8 @@ const unlinkDir = async (win, pathname, collectionUid, collectionPath) => {
     let name = path.basename(pathname);
 
     if (fs.existsSync(folderFilePath)) {
-      let folderFileContent = fs.readFileSync(folderFilePath, 'utf8');
-      let folderData = await parseFolder(folderFileContent, { format });
+      const folderFileContent = fs.readFileSync(folderFilePath, 'utf8');
+      const folderData = await parseFolder(folderFileContent, { format });
       name = folderData?.meta?.name || name;
     }
 
@@ -668,34 +755,47 @@ const unlinkDir = async (win, pathname, collectionUid, collectionPath) => {
         name
       }
     };
-    win.webContents.send('main:collection-tree-updated', 'unlinkDir', directory);
+    sendTreeUpdate(win, 'unlinkDir', directory);
   } catch (err) {
     console.error(`Error processing unlinkDir event for: ${pathname}`, err);
   }
 };
 
 const onWatcherSetupComplete = (win, watchPath, collectionUid, watcher, workspacePathname = null) => {
-  // Mark discovery as complete
-  watcher.completeCollectionDiscovery(win, collectionUid);
+  checkpoint('watcher-initial-scan-complete', { collectionPathname: watchPath, workspacePathname });
 
   const collectionSnapshotState = snapshotManager.getCollection(watchPath, workspacePathname);
 
+  // Always send at least the pathname (even when there's no snapshot entry) so the
+  // renderer can fall back to the collection's configured default environment.
+  // hasSnapshotEntry lets the renderer apply the default only on the first open/import
+  // (no entry yet); once the user has made any environment choice an entry exists.
   const hydratePayload = collectionSnapshotState
     ? {
         pathname: watchPath,
         workspacePathname: workspacePathname || '',
         environmentPath: collectionSnapshotState?.environment?.collection || '',
-        selectedEnvironment: collectionSnapshotState?.selectedEnvironment || ''
+        selectedEnvironment: collectionSnapshotState?.selectedEnvironment || '',
+        hasSnapshotEntry: true
       }
-    : null;
+    : {
+        pathname: watchPath,
+        workspacePathname: workspacePathname || '',
+        hasSnapshotEntry: false
+      };
 
+  flushTreeUpdates(collectionUid);
   win.webContents.send('main:hydrate-app-with-ui-state-snapshot', hydratePayload);
+
+  // Mark discovery as complete
+  watcher.completeCollectionDiscovery(win, collectionUid);
 };
 
 class CollectionWatcher {
   constructor() {
     this.watchers = {};
     this.loadingStates = {};
+    this.prioritizedPathnames = {};
     this.tempDirectoryMap = {};
   }
 
@@ -716,6 +816,7 @@ class CollectionWatcher {
 
     state.isDiscovering = true;
     state.pendingFiles.clear();
+    startTreeUpdateBatch(win, collectionUid);
 
     win.webContents.send('main:collection-loading-state-updated', {
       collectionUid,
@@ -738,10 +839,14 @@ class CollectionWatcher {
     // If discovery is complete and no pending files, mark as not loading
     if (!state.isDiscovering && state.pendingFiles.size === 0 && state.isProcessing) {
       state.isProcessing = false;
+      endTreeUpdateBatch(collectionUid);
       win.webContents.send('main:collection-loading-state-updated', {
         collectionUid,
         isLoading: false
       });
+      if (!require('../ipc/mount').isMounted(collectionUid)) {
+        win.webContents.send('main:collection-mounted', { collectionUid });
+      }
     }
   }
 
@@ -756,24 +861,32 @@ class CollectionWatcher {
       state.isProcessing = true;
     } else {
       // No pending files, collection is fully loaded
+      endTreeUpdateBatch(collectionUid);
       win.webContents.send('main:collection-loading-state-updated', {
         collectionUid,
         isLoading: false
       });
+      if (!require('../ipc/mount').isMounted(collectionUid)) {
+        win.webContents.send('main:collection-mounted', { collectionUid });
+      }
     }
   }
 
   cleanupLoadingState(collectionUid) {
+    discardTreeUpdateBatch(collectionUid);
     delete this.loadingStates[collectionUid];
+    delete this.prioritizedPathnames[collectionUid];
   }
 
   addWatcher(win, watchPath, collectionUid, brunoConfig, forcePolling = false, useWorkerThread, options = {}) {
-    if (this.watchers[watchPath]) {
-      this.watchers[watchPath].close();
+    const existingWatcher = this.watchers[watchPath];
+    if (existingWatcher) {
+      existingWatcher.close();
     }
 
     // v2 already loaded the tree from cache; skip startup scan and stage live edits
-    const { ignoreInitial = false, fileIndex = null, workspacePathname = null } = options;
+    const { ignoreInitial = false, fileIndex = null, workspacePathname = null, prioritizedPathname = null } = options;
+    this.prioritizedPathnames[collectionUid] = prioritizedPathname;
     if (fileIndex) {
       fileIndexByCollection.set(watchPath, fileIndex);
     }
@@ -782,91 +895,103 @@ class CollectionWatcher {
 
     this.startCollectionDiscovery(win, collectionUid);
 
+    if (brunoConfig) {
+      setBrunoConfig(collectionUid, brunoConfig);
+    }
+
     // Always ignore node_modules and .git, regardless of user config
     // This prevents infinite loops with symlinked directories (e.g., npm workspaces)
+    // Keep in sync with `ALWAYS_IGNORED` in bruno-app's useCollectionsSearch hook.
     const defaultIgnores = ['node_modules', '.git'];
-    const userIgnores = brunoConfig?.ignore || [];
-    const ignores = [...new Set([...defaultIgnores, ...userIgnores])];
 
-    setTimeout(() => {
-      const watcher = chokidar.watch(watchPath, {
-        ignoreInitial,
-        usePolling: isWSLPath(watchPath) || forcePolling ? true : false,
-        ignored: (filepath) => {
-          const normalizedPath = normalizeAndResolvePath(filepath);
-          const relativePath = path.relative(watchPath, normalizedPath);
-          const basename = path.basename(filepath);
+    const watcher = chokidar.watch(watchPath, {
+      ignoreInitial,
+      usePolling: isWSLPath(watchPath) || forcePolling ? true : false,
+      interval: isWSLPath(watchPath) ? WSL_POLLING_INTERVAL_MS : DEFAULT_POLLING_INTERVAL_MS,
+      ignored: (filepath) => {
+        const normalizedPath = normalizeAndResolvePath(filepath);
+        const relativePath = path.relative(watchPath, normalizedPath);
+        const basename = path.basename(filepath);
 
-          // Ignore .env files - handled by dotenv-watcher
-          if (basename === '.env' || basename.startsWith('.env.')) {
-            return true;
-          }
+        // Ignore .env files - handled by dotenv-watcher
+        if (basename === '.env' || basename.startsWith('.env.')) {
+          return true;
+        }
 
-          // Check if any path segment matches a default ignore pattern (handles symlinks)
-          const pathSegments = relativePath.split(path.sep);
-          if (pathSegments.some((segment) => defaultIgnores.includes(segment))) {
-            return true;
-          }
+        // Check if any path segment matches a default ignore pattern (handles symlinks)
+        const pathSegments = relativePath.split(path.sep);
+        if (pathSegments.some((segment) => defaultIgnores.includes(segment))) {
+          return true;
+        }
 
-          return ignores.some((ignorePattern) => {
-            return relativePath === ignorePattern || relativePath.startsWith(ignorePattern);
-          });
-        },
-        persistent: true,
-        ignorePermissionErrors: true,
-        awaitWriteFinish: {
-          stabilityThreshold: 80,
-          pollInterval: 10
-        },
-        depth: 20,
-        disableGlobbing: true
+        // mocks/ at the collection root holds mock-server data; a nested folder
+        // that happens to be named "mocks" elsewhere in the collection stays watched
+        if (pathSegments[0] === 'mocks') {
+          return true;
+        }
+
+        // node_modules / .git are already covered by the path-segment check above
+        return isPathIgnored(pathSegments.join('/'), getBrunoConfig(collectionUid)?.ignore);
+      },
+      persistent: true,
+      ignorePermissionErrors: true,
+      awaitWriteFinish: {
+        stabilityThreshold: 80,
+        pollInterval: 10
+      },
+      depth: 20,
+      disableGlobbing: true
+    });
+
+    let startedNewWatcher = false;
+    watcher
+      .on('ready', () => onWatcherSetupComplete(win, watchPath, collectionUid, this, workspacePathname))
+      .on('add', (pathname) => add(win, pathname, collectionUid, watchPath, useWorkerThread, this))
+      .on('addDir', (pathname) => addDirectory(win, pathname, collectionUid, watchPath))
+      .on('change', (pathname) => change(win, pathname, collectionUid, watchPath))
+      .on('unlink', (pathname) => unlink(win, pathname, collectionUid, watchPath))
+      .on('unlinkDir', (pathname) => unlinkDir(win, pathname, collectionUid, watchPath))
+      .on('error', (error) => {
+        // `EMFILE` is an error code thrown when to many files are watched at the same time see: https://github.com/usebruno/bruno/issues/627
+        // `ENOSPC` stands for "Error No space" but is also thrown if the file watcher limit is reached.
+        // To prevent loops `!forcePolling` is checked.
+        if ((error.code === 'ENOSPC' || error.code === 'EMFILE') && !startedNewWatcher && !forcePolling) {
+          // This callback is called for every file the watcher is trying to watch. To prevent a spam of messages and
+          // Multiple watcher being started `startedNewWatcher` is set to prevent this.
+          startedNewWatcher = true;
+          watcher.close();
+          console.error(
+            `\nCould not start watcher for ${watchPath}:`,
+            'ENOSPC: System limit for number of file watchers reached!',
+            'Trying again with polling, this will be slower!\n',
+            'Update your system config to allow more concurrently watched files with:',
+            '"echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p"'
+          );
+          this.addWatcher(win, watchPath, collectionUid, brunoConfig, true, useWorkerThread, options);
+        } else {
+          console.error(`An error occurred in the watcher for: ${watchPath}`, error);
+        }
       });
 
-      let startedNewWatcher = false;
-      watcher
-        .on('ready', () => onWatcherSetupComplete(win, watchPath, collectionUid, this, workspacePathname))
-        .on('add', (pathname) => add(win, pathname, collectionUid, watchPath, useWorkerThread, this))
-        .on('addDir', (pathname) => addDirectory(win, pathname, collectionUid, watchPath))
-        .on('change', (pathname) => change(win, pathname, collectionUid, watchPath))
-        .on('unlink', (pathname) => unlink(win, pathname, collectionUid, watchPath))
-        .on('unlinkDir', (pathname) => unlinkDir(win, pathname, collectionUid, watchPath))
-        .on('error', (error) => {
-          // `EMFILE` is an error code thrown when to many files are watched at the same time see: https://github.com/usebruno/bruno/issues/627
-          // `ENOSPC` stands for "Error No space" but is also thrown if the file watcher limit is reached.
-          // To prevent loops `!forcePolling` is checked.
-          if ((error.code === 'ENOSPC' || error.code === 'EMFILE') && !startedNewWatcher && !forcePolling) {
-            // This callback is called for every file the watcher is trying to watch. To prevent a spam of messages and
-            // Multiple watcher being started `startedNewWatcher` is set to prevent this.
-            startedNewWatcher = true;
-            watcher.close();
-            console.error(
-              `\nCould not start watcher for ${watchPath}:`,
-              'ENOSPC: System limit for number of file watchers reached!',
-              'Trying again with polling, this will be slower!\n',
-              'Update your system config to allow more concurrently watched files with:',
-              '"echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p"'
-            );
-            this.addWatcher(win, watchPath, collectionUid, brunoConfig, true, useWorkerThread, options);
-          } else {
-            console.error(`An error occurred in the watcher for: ${watchPath}`, error);
-          }
-        });
+    this.watchers[watchPath] = watcher;
 
-      this.watchers[watchPath] = watcher;
-
-      dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid);
-    }, 100);
+    dotEnvWatcher.addCollectionWatcher(win, watchPath, collectionUid);
   }
 
   hasWatcher(watchPath) {
     return this.watchers[watchPath];
   }
 
+  getWatchedPaths() {
+    return Object.keys(this.watchers).filter((watchPath) => this.watchers[watchPath]);
+  }
+
   removeWatcher(watchPath, win, collectionUid) {
-    if (this.watchers[watchPath]) {
-      this.watchers[watchPath].close();
-      this.watchers[watchPath] = null;
+    const existingWatcher = this.watchers[watchPath];
+    if (existingWatcher) {
+      existingWatcher.close();
     }
+    this.watchers[watchPath] = null;
 
     fileIndexByCollection.delete(watchPath);
 

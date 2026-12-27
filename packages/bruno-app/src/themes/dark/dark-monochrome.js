@@ -40,6 +40,13 @@ const colors = {
 
 export const palette = {};
 
+palette.border = {
+  BORDER3: colors.GRAY_5,
+  BORDER2: colors.GRAY_4,
+  BORDER1: colors.GRAY_3,
+  BORDER0: colors.GRAY_2
+};
+
 palette.intent = {
   INFO: '#8a8a8a',
   SUCCESS: '#a3a3a3',
@@ -129,9 +136,11 @@ const darkMonochromeTheme = {
       lg: '10px',
       xl: '12px'
     },
-    border2: colors.GRAY_4,
-    border1: colors.GRAY_3,
-    border0: colors.GRAY_2
+    border3: palette.border.BORDER3,
+    border2: palette.border.BORDER2,
+    border1: palette.border.BORDER1,
+    border0: palette.border.BORDER0,
+    subtle: colors.GRAY_3
   },
 
   colors: {
@@ -446,9 +455,10 @@ const darkMonochromeTheme = {
     transition: 'all 0.1s ease'
   },
   infoTip: {
-    bg: '#1f1f1f',
-    border: '#333333',
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)'
+    bg: colors.GRAY_2,
+    border: palette.border.BORDER1,
+    subtext: colors.GRAY_5,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {

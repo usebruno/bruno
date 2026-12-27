@@ -12,6 +12,7 @@ import { isEmpty, get, isUndefined, isNull } from 'lodash';
 import { getCACertificates } from './ca-cert';
 import { transformProxyConfig } from './proxy-util';
 import { getOrCreateHttpsAgent, getOrCreateHttpAgent } from './agent-cache';
+import { applyEcdhCurveToSecureContext } from './hybrid-key-exchange';
 import { getPacResolver } from './pac-resolver';
 import type { TimelineEntry } from './timeline-agent';
 
@@ -59,6 +60,7 @@ type ClientCertificate = {
   keyFilePath?: string;
   pfxFilePath?: string;
   passphrase?: string;
+  disabled?: boolean;
 };
 
 type CACertificatesCount = {
@@ -236,7 +238,7 @@ export class PatchedHttpsProxyAgent extends HttpsProxyAgent<any> {
       }
     }
 
-    return super.connect(req, targetOpts);
+    return super.connect(req, applyEcdhCurveToSecureContext(targetOpts));
   }
 }
 
@@ -268,6 +270,9 @@ const getCertsAndProxyConfig = ({
   const clientCertConfig = get(clientCertificates, 'certs', []) as ClientCertificate[];
 
   for (const clientCert of clientCertConfig) {
+    if (clientCert?.disabled) {
+      continue;
+    }
     const domain = clientCert?.domain;
     const type = clientCert?.type || 'cert';
     if (domain) {

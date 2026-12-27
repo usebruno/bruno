@@ -1,9 +1,7 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useRef } from 'react';
 import get from 'lodash/get';
 import { useDispatch, useSelector } from 'react-redux';
 import CodeEditor from 'components/CodeEditor';
-import AIAssist from 'components/AIAssist';
-import { buildAiVariablesPayload } from 'utils/ai';
 import { updateFolderTests } from 'providers/ReduxStore/slices/collections';
 import { saveFolderRoot } from 'providers/ReduxStore/slices/collections/actions';
 import { useTheme } from 'providers/Theme';
@@ -39,15 +37,14 @@ const Tests = ({ collection, folder }) => {
     scriptPhase: 'test'
   });
 
-  const aiVariables = useMemo(() => buildAiVariablesPayload(collection, folder), [collection, folder]);
-
   return (
     <StyledWrapper className="w-full flex flex-col h-full">
-      <div className="text-xs mb-4 text-muted">These tests will run any time a request in this collection is sent.</div>
+      <div className="text-xs mb-4 text-muted">These tests will run any time a request in this folder is sent.</div>
       <div className="relative h-full">
         <CodeEditor
           ref={testsEditorRef}
           collection={collection}
+          testId="folder-tests-editor"
           docKey="folder-tests"
           value={tests || ''}
           theme={displayedTheme}
@@ -57,10 +54,10 @@ const Tests = ({ collection, folder }) => {
           font={get(preferences, 'font.codeFont', 'default')}
           fontSize={get(preferences, 'font.codeFontSize')}
           showHintsFor={['req', 'res', 'bru']}
+          scriptType="tests"
           initialScroll={testsScroll}
           onScroll={setTestsScroll}
         />
-        <AIAssist scriptType="tests" currentScript={tests || ''} variables={aiVariables} onApply={onEdit} />
       </div>
 
       <div className="mt-6">

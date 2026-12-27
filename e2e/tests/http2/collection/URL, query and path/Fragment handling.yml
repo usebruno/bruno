@@ -1,0 +1,31 @@
+info:
+  name: Fragment handling
+  type: http
+  seq: 7
+
+http:
+  method: GET
+  url: "{{dual}}/echo?x=1#section-2"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        // Bruno currently percent-encodes the fragment into the query instead of dropping it, the same way
+        // for HTTP/1.1 and HTTP/2. This pins that parity; update it if fragment handling changes.
+        test("same request target as HTTP/1.1", function () {
+          expect(res.getBody().path).to.equal("/echo");
+          expect(res.getBody().url).to.equal("/echo?x=1%23section-2");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

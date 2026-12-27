@@ -7,23 +7,32 @@ import {
   IconNetwork
 } from '@tabler/icons';
 import { clearSelectedRequest } from 'providers/ReduxStore/slices/logs';
+import useRequestLog from 'hooks/useRequestLog';
 import QueryResponse from 'components/ResponsePane/QueryResponse/index';
+import LargeResponseWarning from 'components/ResponsePane/LargeResponseWarning';
+import { findItemInCollection } from 'utils/collections/index';
 import Network from 'components/ResponsePane/Timeline/TimelineItem/Network';
+import { sentHeadersFromTimeline } from 'utils/timeline';
 import StyledWrapper from './StyledWrapper';
 import { uuid } from 'utils/common/index';
 
-const RequestTab = ({ request, response }) => {
-  const formatHeaders = (headers) => {
-    if (!headers) return [];
-    if (Array.isArray(headers)) return headers;
-    return Object.entries(headers).map(([key, value]) => ({ name: key, value }));
-  };
+const formatHeaders = (headers) => {
+  if (!headers) return [];
+  if (Array.isArray(headers)) return headers;
+  return Object.entries(headers).map(([key, value]) => ({ name: key, value }));
+};
 
-  const formatBody = (body) => {
-    if (!body) return 'No body';
-    if (typeof body === 'string') return body;
-    return JSON.stringify(body, null, 2);
-  };
+const formatBody = (body) => {
+  if (!body) return 'No body';
+  if (typeof body === 'string') return body;
+  return JSON.stringify(body, null, 2);
+};
+
+const RequestTab = ({ request, response }) => {
+  const sentHeaders = sentHeadersFromTimeline(response?.timeline);
+  /** In case of `bru.sendRequest` it builds its own entry in timeline,
+   * so to show the headers sent in new request we need headers not sentHeaders */
+  const headers = sentHeaders.length ? sentHeaders : formatHeaders(request?.headers);
 
   return (
     <div className="tab-content">
@@ -43,8 +52,8 @@ const RequestTab = ({ request, response }) => {
 
       <div className="section">
         <h4>Request Headers</h4>
-        {formatHeaders(request?.headers).length > 0 ? (
-          <div className="headers-table">
+        {headers.length > 0 ? (
+          <div className="headers-table" data-testid="request-details-request-headers">
             <table>
               <thead>
                 <tr>
@@ -53,10 +62,10 @@ const RequestTab = ({ request, response }) => {
                 </tr>
               </thead>
               <tbody>
-                {formatHeaders(request.headers).map((header, index) => (
-                  <tr key={index}>
-                    <td className="header-name">{header.name}</td>
-                    <td className="header-value">{header.value}</td>
+                {headers.map((header, index) => (
+                  <tr key={index} data-testid="request-details-header-row">
+                    <td className="header-name" data-testid="request-details-header-name">{header.name}</td>
+                    <td className="header-value" data-testid="request-details-header-value">{header.value}</td>
                   </tr>
                 ))}
               </tbody>
@@ -77,13 +86,7 @@ const RequestTab = ({ request, response }) => {
   );
 };
 
-const ResponseTab = ({ response, request, collection }) => {
-  const formatHeaders = (headers) => {
-    if (!headers) return [];
-    if (Array.isArray(headers)) return headers;
-    return Object.entries(headers).map(([key, value]) => ({ name: key, value }));
-  };
-
+const ResponseTab = ({ response, request, collection, itemUid }) => {
   return (
     <div className="tab-content">
       <div className="section">
@@ -115,7 +118,13 @@ const ResponseTab = ({ response, request, collection }) => {
       <div className="section">
         <h4>Response Body</h4>
         <div className="response-body-container">
-          {response?.data || response?.dataBuffer ? (
+          {response?.isBodyHeldBack ? (
+            <LargeResponseWarning
+              item={{ ...(collection && findItemInCollection(collection, itemUid)), requestSent: request, response }}
+              collectionUid={collection?.uid}
+              responseSize={response.size}
+            />
+          ) : response?.data || response?.dataBuffer ? (
             <QueryResponse
               item={{ uid: uuid() }}
               collection={collection}
@@ -158,11 +167,13 @@ const RequestDetailsPanel = () => {
   const { selectedRequest } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
   const [activeTab, setActiveTab] = useState('request');
+  const stored = useRequestLog({ requestUid: selectedRequest?.requestUid, live: true });
 
   if (!selectedRequest) return null;
 
   const { data } = selectedRequest;
-  const { request, response } = data;
+  const request = stored.request ?? data.request;
+  const response = stored.response ?? data.response;
 
   const collection = collections.find((c) => c.uid === selectedRequest.collectionUid);
 
@@ -180,7 +191,7 @@ const RequestDetailsPanel = () => {
       case 'request':
         return <RequestTab request={request} response={response} />;
       case 'response':
-        return <ResponseTab response={response} request={request} collection={collection} />;
+        return <ResponseTab response={response} request={request} collection={collection} itemUid={selectedRequest.itemUid} />;
       case 'network':
         return <NetworkTab response={response} />;
       default:
@@ -209,6 +220,7 @@ const RequestDetailsPanel = () => {
       <div className="panel-tabs">
         <button
           className={`tab-button ${activeTab === 'request' ? 'active' : ''}`}
+          data-testid="request-details-tab"
           onClick={() => setActiveTab('request')}
         >
           <IconArrowRight size={14} strokeWidth={1.5} />
@@ -225,6 +237,7 @@ const RequestDetailsPanel = () => {
 
         <button
           className={`tab-button ${activeTab === 'network' ? 'active' : ''}`}
+          data-testid="network-details-tab"
           onClick={() => setActiveTab('network')}
         >
           <IconNetwork size={14} strokeWidth={1.5} />

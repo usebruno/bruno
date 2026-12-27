@@ -11,7 +11,7 @@ import { sanitizeName, validateName, validateNameError } from 'utils/common/rege
 import PathDisplay from 'components/PathDisplay/index';
 import { IconArrowBackUp, IconEdit, IconCaretDown } from '@tabler/icons';
 import Help from 'components/Help';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { multiLineMsg } from 'utils/common';
 import { formatIpcError } from 'utils/common/error';
 import { DEFAULT_COLLECTION_FORMAT } from 'utils/common/constants';
@@ -25,7 +25,7 @@ const CreateCollection = ({ onClose, defaultLocation: propDefaultLocation, initi
   const workspaces = useSelector((state) => state.workspaces?.workspaces || []);
   const workspaceUid = useSelector((state) => state.workspaces?.activeWorkspaceUid);
   const [isEditing, toggleEditing] = useState(false);
-  const [showFileFormat, setShowFileFormat] = useState(false);
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const preferences = useSelector((state) => state.app.preferences);
 
   const dropdownTippyRef = useRef();
@@ -243,7 +243,7 @@ const CreateCollection = ({ onClose, defaultLocation: propDefaultLocation, initi
                 </div>
               )}
 
-              {showFileFormat && (
+              {showAdvancedOptions && (
                 <div className="mt-4">
                   <label htmlFor="format" className="flex items-center font-medium">
                     File Format
@@ -277,19 +277,19 @@ const CreateCollection = ({ onClose, defaultLocation: propDefaultLocation, initi
             </div>
             <div className="flex justify-between items-center mt-8 bruno-modal-footer">
               <div className="flex advanced-options">
-                <Dropdown onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+                <Popover onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                   <div
                     className="dropdown-item"
-                    key="show-file-format"
-                    data-testid="show-file-format-toggle"
+                    key="show-advanced-options"
+                    data-testid="show-advanced-options-toggle"
                     onClick={(e) => {
                       dropdownTippyRef.current.hide();
-                      setShowFileFormat(!showFileFormat);
+                      setShowAdvancedOptions(!showAdvancedOptions);
                     }}
                   >
-                    {showFileFormat ? 'Hide File Format' : 'Show File Format'}
+                    {showAdvancedOptions ? 'Hide Advanced Options' : 'Show Advanced Options'}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
               <div className="flex justify-end">
                 <Button type="button" color="secondary" variant="ghost" onClick={onClose} className="mr-2">

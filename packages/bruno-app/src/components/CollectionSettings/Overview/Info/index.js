@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { getTotalRequestCountInCollection } from 'utils/collections/';
 import { IconFolder, IconWorld, IconApi, IconShare, IconBook, IconTag } from '@tabler/icons';
 import { areItemsLoading, getItemsLoadStats, getCollectionVersion } from 'utils/collections/index';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
+import { makeSelectInvalidItemCountForCollection } from 'src/selectors/collections';
 import ShareCollection from 'components/ShareCollection/index';
 import GenerateDocumentation from 'components/Sidebar/Collections/Collection/GenerateDocumentation';
 import ChangeCollectionVersion from 'components/Sidebar/Collections/Collection/ChangeCollectionVersion';
+import Tooltip from 'ui/Tooltip';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import StyledWrapper from './StyledWrapper';
 import Migration from '../Migration';
@@ -14,14 +16,24 @@ import Migration from '../Migration';
 const Info = ({ collection }) => {
   const dispatch = useDispatch();
   const totalRequestsInCollection = getTotalRequestCountInCollection(collection);
+  const selectInvalidItemCount = useMemo(makeSelectInvalidItemCountForCollection, []);
+  const invalidItemCount = useSelector((state) => selectInvalidItemCount(state, collection.uid));
 
   const isCollectionLoading = areItemsLoading(collection);
   const { loading: itemsLoadingCount, total: totalItems } = getItemsLoadStats(collection);
   const [showShareCollectionModal, toggleShowShareCollectionModal] = useState(false);
   const [showGenerateDocumentationModal, setShowGenerateDocumentationModal] = useState(false);
   const [showChangeVersionModal, setShowChangeVersionModal] = useState(false);
+  const [isVersionOverflowing, setIsVersionOverflowing] = useState(false);
 
   const collectionVersion = getCollectionVersion(collection);
+
+  const versionRef = useRef(null);
+
+  const handleVersionHover = () => {
+    const el = versionRef.current;
+    if (el) setIsVersionOverflowing(el.scrollWidth > el.clientWidth);
+  };
 
   const globalEnvironments = useSelector((state) => state.globalEnvironments.globalEnvironments);
 
@@ -42,8 +54,8 @@ const Info = ({ collection }) => {
               <IconFolder className="w-5 h-5" stroke={1.5} />
             </div>
             <div className="ml-4">
-              <div className="font-medium">Location</div>
-              <div className="mt-1 text-muted break-all">
+              <div className="font-medium" data-testid="info-location-label">Location</div>
+              <div className="mt-1 text-muted break-all" data-testid="info-collection-location">
                 {collection.pathname}
               </div>
             </div>
@@ -55,10 +67,26 @@ const Info = ({ collection }) => {
             </div>
             <div className="ml-4 h-full flex flex-col justify-start">
               <div className="font-medium h-fit my-auto">Version</div>
-              <div className="flex items-center gap-2">
-                {collectionVersion
-                  ? <span className="text-muted" data-testid="info-version-value">{collectionVersion}</span>
-                  : <span className="text-muted italic" data-testid="info-version-value">Not Set</span>}
+              <div className="flex flex-wrap items-center gap-2">
+                {collectionVersion ? (
+                  <Tooltip
+                    content={collectionVersion}
+                    hidden={!isVersionOverflowing}
+                    maxWidth="320px"
+                    className="version-value-wrap"
+                  >
+                    <span
+                      ref={versionRef}
+                      className="text-muted version-value"
+                      onMouseEnter={handleVersionHover}
+                      data-testid="info-version-value"
+                    >
+                      {collectionVersion}
+                    </span>
+                  </Tooltip>
+                ) : (
+                  <span className="text-muted italic" data-testid="info-version-value">Not Set</span>
+                )}
                 <span className="group-hover:underline text-link" data-testid="info-version-change">change</span>
               </div>
             </div>
@@ -71,11 +99,12 @@ const Info = ({ collection }) => {
               <IconWorld className="w-5 h-5" stroke={1.5} />
             </div>
             <div className="ml-4">
-              <div className="font-medium">Environments</div>
+              <div className="font-medium" data-testid="info-environments-label">Environments</div>
               <div className="mt-1 flex flex-col gap-1">
                 <button
                   type="button"
                   className="text-link cursor-pointer hover:underline text-left bg-transparent"
+                  data-testid="info-collection-environment-count"
                   onClick={() => {
                     dispatch(
                       addTab({
@@ -91,6 +120,7 @@ const Info = ({ collection }) => {
                 <button
                   type="button"
                   className="text-link cursor-pointer hover:underline text-left bg-transparent"
+                  data-testid="info-global-environment-count"
                   onClick={() => {
                     dispatch(
                       addTab({
@@ -113,11 +143,16 @@ const Info = ({ collection }) => {
               <IconApi className="w-5 h-5" stroke={1.5} />
             </div>
             <div className="ml-4">
-              <div className="font-medium">Requests</div>
-              <div className="mt-1 text-muted">
+              <div className="font-medium" data-testid="info-requests-label">Requests</div>
+              <div className="mt-1 text-muted" data-testid="info-request-count">
                 {
                   isCollectionLoading ? `${totalItems - itemsLoadingCount} out of ${totalItems} requests in the collection loaded` : `${totalRequestsInCollection} request${totalRequestsInCollection !== 1 ? 's' : ''} in collection`
                 }
+                {invalidItemCount > 0 ? (
+                  <span data-testid="info-invalid-files-count">
+                    {' '}· {invalidItemCount} invalid
+                  </span>
+                ) : null}
               </div>
             </div>
           </div>
@@ -127,8 +162,8 @@ const Info = ({ collection }) => {
               <IconShare className="w-5 h-5" stroke={1.5} />
             </div>
             <div className="ml-4 h-full flex flex-col justify-start">
-              <div className="font-medium h-fit my-auto">Share</div>
-              <div className="group-hover:underline text-link">
+              <div className="font-medium h-fit my-auto" data-testid="info-share-label">Share</div>
+              <div className="group-hover:underline text-link" data-testid="info-share-collection">
                 Share Collection
               </div>
             </div>
@@ -140,8 +175,8 @@ const Info = ({ collection }) => {
               <IconBook className="w-5 h-5" stroke={1.5} />
             </div>
             <div className="ml-4 h-full flex flex-col justify-start">
-              <div className="font-medium h-fit my-auto">Documentation</div>
-              <div className="group-hover:underline text-link">
+              <div className="font-medium h-fit my-auto" data-testid="info-documentation-label">Documentation</div>
+              <div className="group-hover:underline text-link" data-testid="info-generate-docs">
                 Generate Docs
               </div>
             </div>

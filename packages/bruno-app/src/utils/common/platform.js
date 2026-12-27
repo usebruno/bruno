@@ -1,6 +1,7 @@
 import trim from 'lodash/trim';
 import platform from 'platform';
 import path from './path';
+import { getLocalStorageValue, setLocalStorageValue } from './localStorage';
 
 export const isElectron = () => {
   if (!window) {
@@ -16,7 +17,11 @@ export const resolveRequestFilename = (name, extension = 'bru') => {
 
 export const getSubdirectoriesFromRoot = (rootPath, pathname) => {
   const relativePath = path.relative(rootPath, pathname);
-  return relativePath ? relativePath.split(path.sep) : [];
+  if (!relativePath || path.isAbsolute(relativePath)) {
+    return [];
+  }
+  const segments = relativePath.split(path.sep);
+  return segments[0] === '..' ? [] : segments;
 };
 
 export const isWindowsOS = () => {
@@ -51,11 +56,11 @@ export const getRevealInFolderLabel = () => {
 };
 
 export const getAppInstallDate = () => {
-  let dateString = localStorage.getItem('bruno.installedOn');
+  let dateString = getLocalStorageValue('bruno.installedOn', null);
 
   if (!dateString) {
     dateString = new Date().toISOString();
-    localStorage.setItem('bruno.installedOn', dateString);
+    setLocalStorageValue('bruno.installedOn', dateString);
   }
 
   const date = new Date(dateString);

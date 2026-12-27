@@ -8,16 +8,19 @@ import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import { IconPlus, IconSettings, IconShieldLock, IconTerminal2 } from '@tabler/icons';
 import IconSparkles from 'components/Icons/IconSparkles';
+import StatusBadge from 'ui/StatusBadge';
 import { savePreferences } from 'providers/ReduxStore/slices/app';
 import ToggleSwitch from 'components/ToggleSwitch';
 import { clearAiApiKey, getAiStatus } from 'utils/ai';
 import ProviderCard from './ProviderCard';
+import CopilotProviderCard from './CopilotProviderCard';
 import CompatEndpointCard from './CompatEndpointCard';
 import AutocompletePane from './AutocompletePane';
 import SecurityPane from './SecurityPane';
 import StyledWrapper from './StyledWrapper';
 
 const OPENAI_COMPATIBLE_PREFIX = 'openai-compatible:';
+const COPILOT_PROVIDER_ID = 'github-copilot';
 const isCompatProviderId = (id) => typeof id === 'string' && id.startsWith(OPENAI_COMPATIBLE_PREFIX);
 
 const aiPreferencesSchema = Yup.object().shape({
@@ -34,7 +37,8 @@ const aiPreferencesSchema = Yup.object().shape({
         Yup.object().shape({
           id: Yup.string().required(),
           label: Yup.string().max(120).nullable(),
-          modelId: Yup.string().max(200).nullable()
+          modelId: Yup.string().max(200).nullable(),
+          apiFormat: Yup.string().oneOf(['chat-completions', 'responses']).nullable()
         })
       )
     })
@@ -67,19 +71,39 @@ const AI = () => {
     setActiveTabState(tab);
   }, []);
 
+  const copilotState = useRef(null);
+  const enableCopilotRef = useRef(null);
+  const applyStatus = useCallback((next) => {
+    const previous = copilotState.current;
+    copilotState.current = next.copilot?.state ?? null;
+    setStatus(next);
+    if (previous && previous !== 'signed-in' && copilotState.current === 'signed-in') {
+      enableCopilotRef.current?.();
+    }
+  }, []);
+
   const refreshStatus = useCallback(async () => {
     try {
       const next = await getAiStatus();
-      setStatus(next);
+      applyStatus(next);
       setStatusError(null);
     } catch (err) {
       setStatusError(err.message || 'Failed to load AI status');
     }
-  }, []);
+  }, [applyStatus]);
 
   useEffect(() => {
     refreshStatus();
   }, [refreshStatus]);
+
+  useEffect(() => {
+    const { ipcRenderer } = window;
+    if (!ipcRenderer) return undefined;
+    const unsubscribe = ipcRenderer.on('main:ai-status-changed', (next) => {
+      if (next) applyStatus(next);
+    });
+    return () => unsubscribe();
+  }, [applyStatus]);
 
   const providerIds = status ? Object.keys(status.providers) : [];
 
@@ -117,6 +141,8 @@ const AI = () => {
     validationSchema: aiPreferencesSchema,
     onSubmit: () => {}
   });
+
+  enableCopilotRef.current = () => formik.setFieldValue(`providers.${COPILOT_PROVIDER_ID}.enabled`, true);
 
   const handleSave = useCallback(
     (values) =>
@@ -179,6 +205,18 @@ const AI = () => {
 
   useEffect(() => () => debouncedSave.flush(), [debouncedSave]);
 
+  const saveSecurityImmediate = (patch) => {
+    const nextSecurity = { ...formik.values.security, ...patch };
+    const nextValues = { ...formik.values, security: nextSecurity };
+
+    formik.setFieldValue('security', nextSecurity);
+    debouncedSave.cancel();
+
+    aiPreferencesSchema
+      .validate(nextValues, { abortEarly: true })
+      .then((validated) => handleSaveRef.current(validated))
+      .catch(() => {});
+  };
   const modelsByProvider = useMemo(() => {
     const grouped = {};
     (status?.models || []).forEach((model) => {
@@ -188,10 +226,11 @@ const AI = () => {
     return grouped;
   }, [status]);
 
-  const isModelEnabled = (modelId) => get(formik.values, `models.${modelId}.enabled`, true);
+  const isModelEnabled = (modelId) => get(formik.values, ['models', modelId, 'enabled'], true);
 
   const handleToggleModel = (modelId, next) => {
-    formik.setFieldValue(`models.${modelId}.enabled`, next);
+    const models = formik.values.models || {};
+    formik.setFieldValue('models', { ...models, [modelId]: { ...models[modelId], enabled: next } });
   };
 
   const endpoints = formik.values.openaiCompatibleEndpoints || [];
@@ -286,8 +325,13 @@ const AI = () => {
   }, [status, formik.values.providers, formik.values.models, formik.values.openaiCompatibleEndpoints]);
 
   return (
-    <StyledWrapper className="w-full flex flex-col text-xs min-h-0 max-h-[calc(100%-30px)]">
-      <div className="section-header">AI</div>
+    <StyledWrapper className="w-full flex flex-col text-xs self-stretch min-h-0">
+      <div className="flex items-center gap-2">
+        <div className="section-header">AI</div>
+        <StatusBadge status="info" size="xs">
+          Beta
+        </StatusBadge>
+      </div>
 
       <div className="ai-tabs flex items-center" role="tablist" aria-label="AI preferences">
         <button
@@ -374,8 +418,26 @@ const AI = () => {
                         isOn={providerEnabled}
                         handleToggle={() =>
                           formik.setFieldValue(`providers.${id}.enabled`, !providerEnabled)}
+                        data-testid={`ai-provider-${id}-toggle`}
                       />
                     );
+
+                    if (id === COPILOT_PROVIDER_ID && status.copilot) {
+                      return (
+                        <CopilotProviderCard
+                          key={id}
+                          provider={provider}
+                          providerEnabled={providerEnabled}
+                          providerToggle={providerToggle}
+                          copilot={status.copilot}
+                          models={modelsByProvider[id] || []}
+                          isModelEnabled={isModelEnabled}
+                          onToggleModel={handleToggleModel}
+                          onStatusChange={applyStatus}
+                          onSignOut={() => formik.setFieldValue(`providers.${id}.enabled`, false)}
+                        />
+                      );
+                    }
 
                     return (
                       <ProviderCard
@@ -386,7 +448,7 @@ const AI = () => {
                         models={modelsByProvider[id] || []}
                         isModelEnabled={isModelEnabled}
                         onToggleModel={handleToggleModel}
-                        onStatusChange={(next) => setStatus(next)}
+                        onStatusChange={applyStatus}
                       />
                     );
                   })}
@@ -456,7 +518,7 @@ const AI = () => {
                             models.map((m) => (m.id === modelId ? { ...m, ...patch } : m))
                           )}
                         onRemoveEndpoint={handleRemoveEndpoint}
-                        onStatusChange={(next) => setStatus(next)}
+                        onStatusChange={applyStatus}
                       />
                     );
                   })}
@@ -497,12 +559,12 @@ const AI = () => {
             redactResponse={formik.values.security?.redactResponse !== false}
             customRedactedHeaders={formik.values.security?.customRedactedHeaders || []}
             customRedactedVariables={formik.values.security?.customRedactedVariables || []}
-            onToggleRedactHeaders={(next) => formik.setFieldValue('security.redactHeaders', next)}
-            onToggleRedactBody={(next) => formik.setFieldValue('security.redactBody', next)}
-            onToggleRedactVariables={(next) => formik.setFieldValue('security.redactVariables', next)}
-            onToggleRedactResponse={(next) => formik.setFieldValue('security.redactResponse', next)}
-            onChangeCustomRedactedHeaders={(next) => formik.setFieldValue('security.customRedactedHeaders', next)}
-            onChangeCustomRedactedVariables={(next) => formik.setFieldValue('security.customRedactedVariables', next)}
+            onToggleRedactHeaders={(next) => saveSecurityImmediate({ redactHeaders: next })}
+            onToggleRedactBody={(next) => saveSecurityImmediate({ redactBody: next })}
+            onToggleRedactVariables={(next) => saveSecurityImmediate({ redactVariables: next })}
+            onToggleRedactResponse={(next) => saveSecurityImmediate({ redactResponse: next })}
+            onChangeCustomRedactedHeaders={(next) => saveSecurityImmediate({ customRedactedHeaders: next })}
+            onChangeCustomRedactedVariables={(next) => saveSecurityImmediate({ customRedactedVariables: next })}
           />
         </div>
       )}

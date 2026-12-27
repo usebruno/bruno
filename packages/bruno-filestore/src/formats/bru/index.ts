@@ -7,6 +7,7 @@ import {
   collectionBruToJson as _collectionBruToJson,
   jsonToCollectionBru as _jsonToCollectionBru
 } from '@usebruno/lang';
+import { normalizeTags } from '@usebruno/common';
 import { getOauth2AdditionalParameters } from './utils/oauth2-additional-params';
 
 export const parseBruRequest = (data: string | any, parsed: boolean = false): any => {
@@ -54,7 +55,9 @@ export const parseBruRequest = (data: string | any, parsed: boolean = false): an
     };
 
     const appData = _.get(json, 'app');
-    const app = appData ? { code: _.get(appData, 'code', null) } : null;
+    const app = appData
+      ? { code: _.get(appData, 'code', null), enabled: _.get(appData, 'enabled', false) === true }
+      : null;
 
     const transformedJson = {
       type: requestType,
@@ -257,8 +260,8 @@ export const stringifyBruRequest = (json: any): string => {
     bruJson.examples = _.get(json, 'examples', []).map((e: any) => jsonExampleToBru(e));
 
     const app = _.get(json, 'app');
-    if (app && app.code && app.code.length) {
-      bruJson.app = { code: app.code };
+    if (app && (app.enabled === true || (app.code && app.code.length))) {
+      bruJson.app = { code: app.code || null, enabled: app.enabled === true };
     }
 
     const bru = jsonToBruV2(bruJson);
@@ -295,6 +298,11 @@ export const parseBruCollection = (data: string | any, parsed: boolean = false):
       if (json.meta.seq !== undefined) {
         const sequence = json.meta.seq;
         transformedJson.meta.seq = !isNaN(sequence) ? Number(sequence) : 1;
+      }
+
+      const tags = normalizeTags(json.meta.tags);
+      if (tags.length) {
+        transformedJson.meta.tags = tags;
       }
     }
 
@@ -342,6 +350,13 @@ export const stringifyBruCollection = (json: any, isFolder?: boolean): string =>
       if (json.meta.seq !== undefined) {
         const sequence = json.meta.seq;
         collectionBruJson.meta.seq = !isNaN(sequence) ? Number(sequence) : 1;
+      }
+
+      if (isFolder) {
+        const tags = normalizeTags(json.meta.tags);
+        if (tags.length) {
+          collectionBruJson.meta.tags = tags;
+        }
       }
     }
 

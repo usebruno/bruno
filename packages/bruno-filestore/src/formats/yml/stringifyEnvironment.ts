@@ -3,12 +3,15 @@ import type { Environment } from '@opencollection/types/config/environments';
 import type { Variable, SecretVariable } from '@opencollection/types/common/variables';
 import { stringifyYml } from './utils';
 import { hasTypedMetadata, toOpenCollectionTypedValue, serializeVariableValue } from './common/datatype';
+import { validatedEnvironmentExtendsFrom } from '@usebruno/common/utils';
 
 export const toOpenCollectionEnvironmentVariables = (variables: BrunoEnvironmentVariable[]): (Variable | SecretVariable)[] | undefined => {
   if (!variables?.length) {
     return undefined;
   }
 
+  // An empty or null description is omitted: parseEnvironment reads it back as absent, so
+  // writing it would change the file on every re-save of a parsed environment.
   const ocVariables: (Variable | SecretVariable)[] = variables
     .map((v: BrunoEnvironmentVariable): Variable | SecretVariable => {
       if (v.secret === true) {
@@ -22,7 +25,7 @@ export const toOpenCollectionEnvironmentVariables = (variables: BrunoEnvironment
         if (v.enabled === false) {
           secretVar.disabled = true;
         }
-        if (v.description !== undefined) {
+        if (v.description?.trim().length) {
           secretVar.description = v.description;
         }
         return secretVar;
@@ -39,7 +42,7 @@ export const toOpenCollectionEnvironmentVariables = (variables: BrunoEnvironment
         variable.disabled = true;
       }
 
-      if (v.description !== undefined) {
+      if (v.description?.trim().length) {
         variable.description = v.description;
       }
 
@@ -54,6 +57,11 @@ const stringifyEnvironment = (environment: BrunoEnvironment): string => {
     const ocEnvironment: Environment = {
       name: environment.name
     };
+
+    const environmentExtendsFrom = validatedEnvironmentExtendsFrom(environment.extends);
+    if (environmentExtendsFrom) {
+      (ocEnvironment as any).extends = environmentExtendsFrom;
+    }
 
     if (environment.color) {
       ocEnvironment.color = environment.color;

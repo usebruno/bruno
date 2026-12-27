@@ -2,7 +2,7 @@ const { customAlphabet } = require('nanoid');
 const iconv = require('iconv-lite');
 const { cloneDeep } = require('lodash');
 const { formatMultipartData } = require('./form-data');
-const { isFormData } = require('@usebruno/common').utils;
+const { isFormData, simpleHash, generateUidBasedOnHash } = require('@usebruno/common').utils;
 
 // a customized version of nanoid without using _ and -
 const uuid = () => {
@@ -59,24 +59,8 @@ const safeParseJSON = (data) => {
   }
 };
 
-const simpleHash = (str) => {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash &= hash; // Convert to 32bit integer
-  }
-  return new Uint32Array([hash])[0].toString(36);
-};
-
-const generateUidBasedOnHash = (str) => {
-  const hash = simpleHash(str);
-
-  return `${hash}`.padEnd(21, '0');
-};
-
 const flattenDataForDotNotation = (data) => {
-  var result = {};
+  let result = {};
   function recurse(current, prop) {
     if (Object(current) !== current) {
       result[prop] = current;
@@ -88,8 +72,8 @@ const flattenDataForDotNotation = (data) => {
         result[prop] = [];
       }
     } else {
-      var isEmpty = true;
-      for (var p in current) {
+      let isEmpty = true;
+      for (let p in current) {
         isEmpty = false;
         recurse(current[p], prop ? prop + '.' + p : p);
       }
@@ -150,6 +134,17 @@ const parseDataFromRequest = (request) => {
   return parseDataFromResponse(requestCopy);
 };
 
+// Read a param from the query string, falling back to the URL hash fragment
+// (implicit flow returns values in the hash rather than query params).
+const getParamFromUrl = (urlObj, param) => {
+  return (
+    urlObj.searchParams.get(param)
+    || (urlObj.hash ? new URLSearchParams(urlObj.hash.substring(1)).get(param) : null)
+  );
+};
+
+const isBinaryRequestBody = (data) => Buffer.isBuffer(data) || typeof data?.pipe === 'function';
+
 module.exports = {
   uuid,
   stringifyJson,
@@ -160,5 +155,7 @@ module.exports = {
   generateUidBasedOnHash,
   flattenDataForDotNotation,
   parseDataFromResponse,
-  parseDataFromRequest
+  parseDataFromRequest,
+  getParamFromUrl,
+  isBinaryRequestBody
 };

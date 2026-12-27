@@ -55,15 +55,16 @@ const Response = ({ collection, response, item }) => {
         duration={duration}
         size={size}
       />
-      <Headers headers={headers} />
+      <Headers headers={headers} variant="response" />
       <BodyBlock
         collection={collection}
         data={data}
         dataBuffer={dataBuffer}
         error={error}
         headers={headers}
-        item={item}
+        item={{ ...item, response: { ...response, dataBuffer, status: statusCode ?? status } }}
         type="response"
+        isBodyHeldBack={Boolean(response?.isBodyHeldBack)}
       />
     </>
   );

@@ -9,30 +9,79 @@ const DEFAULT_DENYLIST = ['**/.DS_Store', '**/Thumbs.db'];
 const sha256 = (input) => crypto.createHash('sha256').update(input).digest('hex');
 const hashFile = (absPath) => sha256(fs.readFileSync(absPath));
 const hashFileAsync = async (absPath) => sha256(await fs.promises.readFile(absPath));
-const normalize = (p) => path.resolve(p);
 const idForAbsolutePath = (absolutePath) => sha256(posixifyPath(absolutePath)).slice(0, 21);
 const uidForSeed = (seed) => sha256(seed).slice(0, 21);
 
+// null when absolutePath is not inside root
+const relativePathWithin = (root, absolutePath) => {
+  const relativePath = path.relative(root, absolutePath);
+  const escapesRoot = relativePath === '..' || relativePath.startsWith(`..${path.sep}`);
+  return escapesRoot || path.isAbsolute(relativePath) ? null : relativePath;
+};
+
 const resolveDenylist = (patterns) => [...DEFAULT_DENYLIST, ...(patterns || [])];
 
-const isDenied = (relativePathPosix, patterns) => {
+const GLOB_METACHAR = /[*?[\]{}]/;
+
+// Plain folder names are prefixes, same as the watcher. Globs stay path.matchesGlob
+// on the path itself: stripping a trailing slash turns `**/` into `**`.
+const matchesPlainPrefix = (relativePathPosix, patterns) => {
   for (const pattern of patterns) {
-    if (path.matchesGlob(relativePathPosix, pattern)) return true;
+    const raw = posixifyPath(pattern);
+    if (!raw || GLOB_METACHAR.test(raw)) continue;
+    const folder = raw.replace(/\/+$/, '');
+    if (!folder) continue;
+    if (relativePathPosix === folder || relativePathPosix.startsWith(`${folder}/`)) return true;
+  }
+  return false;
+};
+
+const isDenied = (relativePathPosix, patterns) => {
+  if (matchesPlainPrefix(relativePathPosix, patterns)) return true;
+  for (const pattern of patterns) {
+    const raw = posixifyPath(pattern);
+    if (!raw || !GLOB_METACHAR.test(raw)) continue;
+    if (path.matchesGlob(relativePathPosix, raw)) return true;
   }
   return false;
 };
 
 const walk = (root, denylist) => {
   const out = [];
+  const visited = new Set();
   const visit = (absDir, relDir) => {
+    let canonicalDir;
+    try {
+      canonicalDir = fs.realpathSync(absDir);
+    } catch (err) {
+      return;
+    }
+    if (visited.has(canonicalDir)) return;
+    visited.add(canonicalDir);
+
     const entries = fs.readdirSync(absDir, { withFileTypes: true });
     for (const entry of entries) {
       const childAbs = path.join(absDir, entry.name);
       const childRel = relDir ? path.join(relDir, entry.name) : entry.name;
-      if (entry.isDirectory()) {
+
+      let isDir = entry.isDirectory();
+      let isFile = entry.isFile();
+
+      if (entry.isSymbolicLink()) {
+        try {
+          const stat = fs.statSync(childAbs);
+          isDir = stat.isDirectory();
+          isFile = stat.isFile();
+        } catch (err) {
+          continue;
+        }
+      }
+
+      if (isDir) {
         if (DENY_DIRS.has(entry.name)) continue;
+        if (matchesPlainPrefix(posixifyPath(childRel), denylist)) continue;
         visit(childAbs, childRel);
-      } else if (entry.isFile()) {
+      } else if (isFile) {
         if (isDenied(posixifyPath(childRel), denylist)) continue;
         out.push({ relativePath: childRel, absolutePath: childAbs });
       }
@@ -42,8 +91,8 @@ const walk = (root, denylist) => {
   return out;
 };
 
-const COLLECTION_ROOT_BASENAMES = new Set(['collection.bru', 'collection.yml', 'opencollection.yml']);
-const FOLDER_ROOT_BASENAMES = new Set(['folder.bru', 'folder.yml']);
+const COLLECTION_ROOT_BASENAMES = new Set(['collection.bru', 'collection.yml', 'collection.yaml', 'opencollection.yml']);
+const FOLDER_ROOT_BASENAMES = new Set(['folder.bru', 'folder.yml', 'folder.yaml']);
 const BRUNO_CONFIG_BASENAME = 'bruno.json';
 const ENVIRONMENTS_DIR = 'environments';
 
@@ -79,12 +128,13 @@ module.exports = {
   FOLDER_ROOT_BASENAMES,
   BRUNO_CONFIG_BASENAME,
   ENVIRONMENTS_DIR,
+  DENY_DIRS,
   hashFile,
   hashFileAsync,
-  normalize,
   posixifyPath,
   idForAbsolutePath,
   uidForSeed,
+  relativePathWithin,
   resolveDenylist,
   isDenied,
   walk,

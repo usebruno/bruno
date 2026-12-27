@@ -1,24 +1,27 @@
 import React from 'react';
 import classnames from 'classnames';
 import get from 'lodash/get';
-import { updateSettingsSelectedTab } from 'providers/ReduxStore/slices/collections';
+import { updateSettingsSelectedTab, updateSettingsSection } from 'providers/ReduxStore/slices/collections';
 import { useDispatch } from 'react-redux';
-import ProxySettings from './ProxySettings';
-import ClientCertSettings from './ClientCertSettings';
 import Headers from './Headers';
 import Auth from './Auth';
 import Script from './Script';
 import Test from './Tests';
-import Presets from './Presets';
-import Protobuf from './Protobuf';
+import Settings from './Settings';
 import StyledWrapper from './StyledWrapper';
 import Vars from './Vars/index';
-import StatusDot from 'components/StatusDot';
+import StatusDot from 'ui/StatusDot';
 import Overview from './Overview/index';
+import SettingsAiAssist from 'components/SettingsAiAssist';
+import DocsAction from 'components/Documentation/DocsAction';
+import { useDocsEditingState } from 'components/Documentation/useDocsEditingState';
 import { DEFAULT_PRESET_REQUEST_TYPE } from 'utils/common/constants';
+
+const AI_TABS = ['overview', 'script', 'tests'];
 
 const CollectionSettings = ({ collection }) => {
   const dispatch = useDispatch();
+  const { isEditing } = useDocsEditingState();
   const tab = collection.settingsSelectedTab;
   const setTab = (tab) => {
     dispatch(
@@ -27,6 +30,9 @@ const CollectionSettings = ({ collection }) => {
         tab
       })
     );
+  };
+  const setSettingsSection = (section) => {
+    dispatch(updateSettingsSection({ collectionUid: collection.uid, section }));
   };
 
   const root = collection?.draft?.root || collection?.root;
@@ -62,6 +68,15 @@ const CollectionSettings = ({ collection }) => {
     : get(collection, 'brunoConfig.protobuf', {});
   const presets = collection.draft?.brunoConfig ? get(collection, 'draft.brunoConfig.presets', {}) : get(collection, 'brunoConfig.presets', {});
   const hasPresets = presets && ((presets.requestType && presets.requestType !== DEFAULT_PRESET_REQUEST_TYPE) || (presets.requestUrl && presets.requestUrl !== ''));
+  const hasProxy = Object.keys(proxyConfig).length > 0 && proxyEnabled;
+  const hasClientCerts = clientCertConfig.length > 0;
+  const hasProtoFiles = protobufConfig.protoFiles?.length > 0;
+  // An HTTP or GraphQL version other than Inherit is a configured override
+  const brunoConfigPath = collection.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
+  const hasHttpVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.http.httpVersion`));
+  const hasGraphqlVersion = Boolean(get(collection, `${brunoConfigPath}.requestSettings.graphql.httpVersion`));
+  const settingsIndicators = { presets: hasPresets, proxy: hasProxy, clientCert: hasClientCerts, protobuf: hasProtoFiles, http: hasHttpVersion, graphql: hasGraphqlVersion };
+  const isSettingsTab = tab === 'settings';
 
   const getTabPanel = (tab) => {
     switch (tab) {
@@ -83,17 +98,8 @@ const CollectionSettings = ({ collection }) => {
       case 'tests': {
         return <Test collection={collection} />;
       }
-      case 'presets': {
-        return <Presets collection={collection} />;
-      }
-      case 'proxy': {
-        return <ProxySettings collection={collection} />;
-      }
-      case 'clientCert': {
-        return <ClientCertSettings collection={collection} />;
-      }
-      case 'protobuf': {
-        return <Protobuf collection={collection} />;
+      case 'settings': {
+        return <Settings collection={collection} section={collection.settingsSection} onSelect={setSettingsSection} indicators={settingsIndicators} />;
       }
     }
   };
@@ -105,49 +111,55 @@ const CollectionSettings = ({ collection }) => {
   };
 
   return (
-    <StyledWrapper className="flex flex-col h-full relative px-4 py-4 overflow-hidden">
-      <div className="flex flex-wrap items-center tabs" role="tablist">
-        <div className={getTabClassname('overview')} role="tab" data-testid="collection-settings-tab-overview" onClick={() => setTab('overview')}>
-          Overview
+    <StyledWrapper className={classnames('flex flex-col h-full relative overflow-hidden', isSettingsTab ? 'pt-4' : 'px-4 py-4')}>
+      <div className={classnames('settings-tab-bar flex items-start justify-between gap-4', { 'with-divider': isSettingsTab })} data-testid="settings-tab-bar">
+        <div className="flex flex-wrap items-center tabs" role="tablist">
+          <div className={getTabClassname('overview')} role="tab" data-testid="collection-settings-tab-overview" onClick={() => setTab('overview')}>
+            Overview
+          </div>
+          <div className={getTabClassname('headers')} role="tab" data-testid="collection-settings-tab-headers" onClick={() => setTab('headers')}>
+            Headers
+            {activeHeadersCount > 0 && <sup className="ml-1 font-medium">{activeHeadersCount}</sup>}
+          </div>
+          <div className={getTabClassname('vars')} role="tab" data-testid="collection-settings-tab-vars" onClick={() => setTab('vars')}>
+            Vars
+            {activeVarsCount > 0 && <sup className="ml-1 font-medium">{activeVarsCount}</sup>}
+          </div>
+          <div className={getTabClassname('auth')} role="tab" data-testid="collection-settings-tab-auth" onClick={() => setTab('auth')}>
+            Auth
+            {authMode !== 'none' && <StatusDot />}
+          </div>
+          <div className={getTabClassname('script')} role="tab" data-testid="collection-settings-tab-script" onClick={() => setTab('script')}>
+            Script
+            {hasScripts && <StatusDot />}
+          </div>
+          <div className={getTabClassname('tests')} role="tab" data-testid="collection-settings-tab-tests" onClick={() => setTab('tests')}>
+            Tests
+            {hasTests && <StatusDot />}
+          </div>
+          <div
+            className={getTabClassname('settings')}
+            role="tab"
+            data-testid="collection-settings-tab-settings"
+            onClick={() => setTab('settings')}
+          >
+            Settings
+            {(hasPresets || hasProxy || hasClientCerts || hasProtoFiles || hasHttpVersion || hasGraphqlVersion) && <StatusDot />}
+          </div>
         </div>
-        <div className={getTabClassname('headers')} role="tab" data-testid="collection-settings-tab-headers" onClick={() => setTab('headers')}>
-          Headers
-          {activeHeadersCount > 0 && <sup className="ml-1 font-medium">{activeHeadersCount}</sup>}
-        </div>
-        <div className={getTabClassname('vars')} role="tab" data-testid="collection-settings-tab-vars" onClick={() => setTab('vars')}>
-          Vars
-          {activeVarsCount > 0 && <sup className="ml-1 font-medium">{activeVarsCount}</sup>}
-        </div>
-        <div className={getTabClassname('auth')} role="tab" data-testid="collection-settings-tab-auth" onClick={() => setTab('auth')}>
-          Auth
-          {authMode !== 'none' && <StatusDot />}
-        </div>
-        <div className={getTabClassname('script')} role="tab" data-testid="collection-settings-tab-script" onClick={() => setTab('script')}>
-          Script
-          {hasScripts && <StatusDot />}
-        </div>
-        <div className={getTabClassname('tests')} role="tab" data-testid="collection-settings-tab-tests" onClick={() => setTab('tests')}>
-          Tests
-          {hasTests && <StatusDot />}
-        </div>
-        <div className={getTabClassname('presets')} role="tab" data-testid="collection-settings-tab-presets" onClick={() => setTab('presets')}>
-          Presets
-          {hasPresets && <StatusDot />}
-        </div>
-        <div className={getTabClassname('proxy')} role="tab" data-testid="collection-settings-tab-proxy" onClick={() => setTab('proxy')}>
-          Proxy
-          {Object.keys(proxyConfig).length > 0 && proxyEnabled && <StatusDot />}
-        </div>
-        <div className={getTabClassname('clientCert')} role="tab" data-testid="collection-settings-tab-clientCert" onClick={() => setTab('clientCert')}>
-          Client Certificates
-          {clientCertConfig.length > 0 && <StatusDot />}
-        </div>
-        <div className={getTabClassname('protobuf')} role="tab" data-testid="collection-settings-tab-protobuf" onClick={() => setTab('protobuf')}>
-          Protobuf
-          {protobufConfig.protoFiles && protobufConfig.protoFiles.length > 0 && <StatusDot />}
-        </div>
+        {AI_TABS.includes(tab) && (
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {tab === 'overview' && !isEditing && <DocsAction />}
+            <SettingsAiAssist collection={collection} activeTab={tab} />
+          </div>
+        )}
       </div>
-      <section className="collection-settings-content mt-4 h-full overflow-auto">{getTabPanel(tab)}</section>
+      <section
+        className={classnames('collection-settings-content flex-1 min-h-0', isSettingsTab ? 'overflow-hidden' : 'mt-4 overflow-auto')}
+        data-testid="collection-settings-content"
+      >
+        {getTabPanel(tab)}
+      </section>
     </StyledWrapper>
   );
 };

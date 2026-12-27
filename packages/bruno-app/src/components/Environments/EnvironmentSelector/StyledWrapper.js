@@ -89,6 +89,15 @@ const Wrapper = styled.div`
     }
   }
 
+  .tab-title {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-bottom: 0.375rem;
+    color: ${(props) => props.theme.text};
+    font-size: ${(props) => props.theme.font.size.sm};
+  }
+
   .tab-button {
     color: ${(props) => props.theme.colors.text.subtext0};
     font-size: ${(props) => props.theme.font.size.sm};
@@ -126,6 +135,17 @@ const Wrapper = styled.div`
     overflow-y: auto;
     max-height: calc(75vh - 8rem);
     padding-bottom: 2.625rem;
+  }
+
+  .env-list-search {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background-color: ${(props) => props.theme.dropdown.bg};
+    display: flex;
+    align-items: center;
+    padding: 0 4px 6px 4px;
+    margin: 0;
   }
 
   .dropdown-item-list {

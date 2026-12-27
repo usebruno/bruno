@@ -1,9 +1,17 @@
 require('dotenv').config({ path: process.env.DOTENV_PATH });
 
+const isBenchmark = process.env.BRUNO_BENCHMARK === 'true';
+
 const config = {
   appId: 'com.usebruno.app',
-  productName: 'Bruno',
-  electronVersion: '37.6.1',
+  productName: isBenchmark ? 'Bruno Benchmark' : 'Bruno',
+  extraMetadata: {
+    brunoBuild: {
+      benchmark: isBenchmark,
+      builtAt: new Date().toISOString()
+    }
+  },
+  electronVersion: '43.8.4',
   directories: {
     buildResources: 'resources',
     output: 'out'
@@ -15,6 +23,8 @@ const config = {
     }
   ],
   files: ['**/*'],
+  // ripgrep is spawned as a child process, which cannot execute from inside app.asar
+  asarUnpack: ['**/node_modules/@vscode/ripgrep-universal/bin/**'],
   afterSign: 'notarize.js',
   mac: {
     artifactName: '${name}_${version}_${arch}_${os}.${ext}',
@@ -35,10 +45,11 @@ const config = {
     ],
     icon: 'resources/icons/mac/icon.icns',
     hardenedRuntime: true,
-    identity: 'Bruno Software, Inc. (P3WTZH48ZB)',
+    identity: 'Anoop MD (W7LPPWA48L)',
     entitlements: 'resources/entitlements.mac.plist',
     entitlementsInherit: 'resources/entitlements.mac.plist',
     notarize: false,
+    requirements: 'resources/app-requirements.txt',
     protocols: [
       {
         name: 'Bruno',
@@ -73,7 +84,9 @@ const config = {
     ],
     category: 'Development',
     desktop: {
-      MimeType: 'x-scheme-handler/bruno;'
+      entry: {
+        MimeType: 'x-scheme-handler/bruno;'
+      }
     }
   },
   deb: {
@@ -91,6 +104,15 @@ const config = {
       'libasound2' // #1036
     ]
   },
+  // Bundle git so Snap/sandbox installs can find it (#5667)
+  snap: {
+    stagePackages: ['default', 'git'],
+    // electron-builder's app part strips usr/bin, so expose git from git-core
+    environment: {
+      PATH: '$SNAP/usr/lib/git-core:$SNAP/usr/sbin:$SNAP/usr/bin:$SNAP/sbin:$SNAP/bin:$PATH',
+      GIT_EXEC_PATH: '$SNAP/usr/lib/git-core'
+    }
+  },
   win: {
     artifactName: '${name}_${version}_${arch}_win.${ext}',
     icon: 'resources/icons/win/icon.ico',
@@ -100,8 +122,9 @@ const config = {
         arch: ['x64', 'arm64']
       }
     ],
-    sign: null,
-    publisherName: 'Bruno Software Inc'
+    signtoolOptions: {
+      publisherName: 'Bruno Software Inc'
+    }
   },
   nsis: {
     include: 'resources/installer.nsh',
