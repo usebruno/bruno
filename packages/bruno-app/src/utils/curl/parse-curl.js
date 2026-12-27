@@ -344,23 +344,33 @@ const parseFormField = (field) => {
  * `url.parse` cuts the hostname at `{` and percent-encodes braces elsewhere,
  * so `http://{{host}}/test` would lose its host and `/{{id}}` would become `/%7B%7Bid%7D%7D`.
  * An authority holding a variable (`{{host}}:{{port}}`) is masked as a whole, since a
- * placeholder is not a valid port. Placeholders are lowercase alphanumerics because
- * `url.parse` lowercases the hostname.
+ * placeholder is not a valid port. A variable is always kept as one unit, so a `?` inside it
+ * (prompt variables such as `{{?Name}}`) is never read as the start of the query.
+ * Placeholders are lowercase alphanumerics because `url.parse` lowercases the hostname,
+ * and their prefix is chosen so that it does not already appear in the string.
  */
 const maskVariables = (str) => {
   const variables = [];
+  let prefix = 'brunovariable';
+  while (str.toLowerCase().includes(prefix)) {
+    prefix += 'x';
+  }
   const toPlaceholder = (text) => {
     variables.push(text);
-    return `brunovariable${variables.length - 1}placeholder`;
+    return `${prefix}${variables.length - 1}placeholder`;
   };
   const masked = str
-    .replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/?#]*{{[^/?#]*)/, (match, protocol, authority) => protocol + toPlaceholder(authority))
+    .replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)((?:{{[^{}]*}}|{(?!{)|[^/?#{])*)/, (match, protocol, authority) =>
+      authority.includes('{{') ? protocol + toPlaceholder(authority) : match)
     .replace(/{{[^{}]+}}/g, toPlaceholder);
-  return { masked, variables };
+  return { masked, variables, prefix };
 };
 
-const unmaskVariables = (str, variables) => {
-  return str.replace(/brunovariable(\d+)placeholder/g, (placeholder, index) => variables[index] ?? placeholder);
+const unmaskVariables = (str, { variables, prefix }) => {
+  if (!variables.length) {
+    return str;
+  }
+  return str.replace(new RegExp(`${prefix}(\\d+)placeholder`, 'g'), (placeholder, index) => variables[index] ?? placeholder);
 };
 
 /**
@@ -455,22 +465,24 @@ const getUrlString = (url) => {
  * Returns formatted URL, URL without query, and queries
  */
 const parseUrl = (url) => {
-  const { masked, variables } = maskVariables(url);
-  const parsedUrl = URL.parse(masked);
+  const masking = maskVariables(url);
+  const parsedUrl = URL.parse(masking.masked);
 
   const queries = parseQueryParams(parsedUrl.query, { decode: false }).map((query) => ({
     ...query,
-    name: unmaskVariables(query.name, variables),
-    value: query.value === undefined ? undefined : unmaskVariables(query.value, variables)
+    name: unmaskVariables(query.name, masking),
+    value: query.value === undefined ? undefined : unmaskVariables(query.value, masking)
   }));
 
-  let formattedUrl = unmaskVariables(URL.format(parsedUrl), variables);
-  if (!url.endsWith('/') && formattedUrl.endsWith('/')) {
+  let maskedUrl = URL.format(parsedUrl);
+  if (!url.endsWith('/') && maskedUrl.endsWith('/')) {
     // Remove trailing slashes if origin url does not have a trailing slash
-    formattedUrl = formattedUrl.slice(0, -1);
+    maskedUrl = maskedUrl.slice(0, -1);
   }
 
-  const urlWithoutQuery = formattedUrl.split('?')[0];
+  // Split on the query delimiter while variables are still masked, so a `?` inside a variable is kept
+  const formattedUrl = unmaskVariables(maskedUrl, masking);
+  const urlWithoutQuery = unmaskVariables(maskedUrl.split('?')[0], masking);
 
   return {
     url: formattedUrl,

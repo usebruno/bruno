@@ -610,6 +610,44 @@ describe('parseCurlCommand', () => {
         urlWithoutQuery: 'https://{{host}}/search'
       });
     });
+
+    it('should keep a prompt variable used as the hostname', () => {
+      const result = parseCurlCommand(`
+        curl 'https://{{?Name}}/users'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'https://{{?Name}}/users',
+        urlWithoutQuery: 'https://{{?Name}}/users'
+      });
+    });
+
+    it('should not treat the question mark of a prompt variable in the path as the query', () => {
+      const result = parseCurlCommand(`
+        curl 'https://api.example.com/{{?Name}}/users?x=1'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'x', value: '1' }],
+        url: 'https://api.example.com/{{?Name}}/users?x=1',
+        urlWithoutQuery: 'https://api.example.com/{{?Name}}/users'
+      });
+    });
+
+    it('should leave URL text that looks like a placeholder untouched', () => {
+      const result = parseCurlCommand(`
+        curl 'https://example.com/brunovariable0placeholder?x={{id}}'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'x', value: '{{id}}' }],
+        url: 'https://example.com/brunovariable0placeholder?x={{id}}',
+        urlWithoutQuery: 'https://example.com/brunovariable0placeholder'
+      });
+    });
   });
 
   describe('handling URLs without protocols', () => {
