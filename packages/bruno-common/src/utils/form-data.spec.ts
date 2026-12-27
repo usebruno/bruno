@@ -235,4 +235,14 @@ describe('extractBoundaryFromContentType', () => {
   it('should extract quoted boundary when other params exist', () => {
     expect(extractBoundaryFromContentType('multipart/mixed; charset=utf-8; boundary="my-boundary"')).toBe('my-boundary');
   });
+
+  it('should not match boundary= inside another parameter name', () => {
+    expect(extractBoundaryFromContentType('multipart/form-data; x-boundary=fake; boundary=real')).toBe('real');
+    expect(extractBoundaryFromContentType('multipart/form-data; myboundary="wrong"; boundary="right"')).toBe('right');
+    expect(extractBoundaryFromContentType('multipart/form-data; x-boundary=fake')).toBeNull();
+  });
+
+  it('should extract boundary when preceded by semicolon without space', () => {
+    expect(extractBoundaryFromContentType('multipart/form-data;boundary=my-boundary')).toBe('my-boundary');
+  });
 });
