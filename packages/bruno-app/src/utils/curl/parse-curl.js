@@ -347,14 +347,16 @@ const parseFormField = (field) => {
  * placeholder is not a valid port. A variable is always kept as one unit, so a `?` inside it
  * (prompt variables such as `{{?Name}}`) is never read as the start of the query.
  * Placeholders are lowercase alphanumerics because `url.parse` lowercases the hostname,
- * and their prefix is chosen so that it does not already appear in the string.
+ * and their prefix gets one more `x` than the longest `brunovariablex…` run in the string,
+ * so it never appears there.
  */
 const maskVariables = (str) => {
   const variables = [];
-  let prefix = 'brunovariable';
-  while (str.toLowerCase().includes(prefix)) {
-    prefix += 'x';
+  let longestXRun = -1;
+  for (const match of str.toLowerCase().matchAll(/brunovariable(x*)/g)) {
+    longestXRun = Math.max(longestXRun, match[1].length);
   }
+  const prefix = 'brunovariable' + 'x'.repeat(longestXRun + 1);
   const toPlaceholder = (text) => {
     variables.push(text);
     return `${prefix}${variables.length - 1}placeholder`;
@@ -498,7 +500,8 @@ const parseUrl = (url) => {
 const convertDataToQueryString = (request) => {
   let url = request.url;
 
-  if (url.indexOf('?') < 0) {
+  // Look for an existing query on the masked URL, so the `?` of a prompt variable (`{{?Name}}`) is ignored
+  if (maskVariables(url).masked.indexOf('?') < 0) {
     url += '?';
   } else if (!url.endsWith('&')) {
     url += '&';

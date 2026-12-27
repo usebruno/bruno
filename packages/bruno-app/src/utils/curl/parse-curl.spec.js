@@ -648,6 +648,32 @@ describe('parseCurlCommand', () => {
         urlWithoutQuery: 'https://example.com/brunovariable0placeholder'
       });
     });
+
+    it('should avoid placeholder-like text followed by a run of x', () => {
+      const result = parseCurlCommand(`
+        curl 'https://example.com/brunovariablexx0placeholder/brunovariable0placeholder?x={{id}}'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'x', value: '{{id}}' }],
+        url: 'https://example.com/brunovariablexx0placeholder/brunovariable0placeholder?x={{id}}',
+        urlWithoutQuery: 'https://example.com/brunovariablexx0placeholder/brunovariable0placeholder'
+      });
+    });
+
+    it('should start the query string with -G when the path holds a prompt variable', () => {
+      const result = parseCurlCommand(`
+        curl -G 'https://api.example.com/{{?Name}}/users' -d 'x=1'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'x', value: '1' }],
+        url: 'https://api.example.com/{{?Name}}/users?x=1',
+        urlWithoutQuery: 'https://api.example.com/{{?Name}}/users'
+      });
+    });
   });
 
   describe('handling URLs without protocols', () => {
