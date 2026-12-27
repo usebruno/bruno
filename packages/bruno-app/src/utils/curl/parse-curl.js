@@ -342,9 +342,9 @@ const parseFormField = (field) => {
 /**
  * Hash Bruno variables (`{{name}}`) so that `url.parse` does not cut the hostname at `{`
  * or percent-encode the braces. A port variable is hashed together with its `:`
- * (and the variable before it), since a hash is not a valid port.
+ * (and the variable or IPv6 address before it), since a hash is not a valid port.
  */
-const VARIABLE_WITH_PORT_REGEX = /(?:\{\{[^}]+\}\})?:?\{\{[^}]+\}\}/;
+const VARIABLE_WITH_PORT_REGEX = /(?:\{\{[^{}]+\}\}|\[[\da-fA-F:.]+\])?:?\{\{[^{}]+\}\}/;
 const hashVariables = (url) => patternHasher(url, VARIABLE_WITH_PORT_REGEX);
 
 /**

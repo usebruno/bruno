@@ -648,6 +648,18 @@ describe('parseCurlCommand', () => {
       });
     });
 
+    it('should keep a port variable after an IPv6 address', () => {
+      const result = parseCurlCommand(`
+        curl 'http://[::1]:{{port}}/users'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'http://[::1]:{{port}}/users',
+        urlWithoutQuery: 'http://[::1]:{{port}}/users'
+      });
+    });
+
     it('should ignore the ? inside a prompt variable when appending query params with -G', () => {
       const result = parseCurlCommand(`
         curl -G 'https://api.example.com/{{?Name}}/users' -d 'x=1'
