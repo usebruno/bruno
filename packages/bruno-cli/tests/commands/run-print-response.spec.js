@@ -127,4 +127,33 @@ describe('run --print-response', () => {
     expect(runSingleRequest).toHaveBeenCalledTimes(1);
     expect(stdout).toBe('### a.bru\n{"a":1}\n### b.bru [skipped]\n');
   });
+
+  describe('files that could not be parsed', () => {
+    beforeEach(() => {
+      global.brunoSkippedFiles = [];
+      fs.writeFileSync(path.join(tmpDir, 'c.bru'), 'meta {\n  name: c\n');
+    });
+
+    afterEach(() => {
+      delete global.brunoSkippedFiles;
+    });
+
+    it('marks them when they are part of the selection', async () => {
+      fs.rmSync(path.join(tmpDir, 'b.bru'));
+      runSingleRequest.mockResolvedValueOnce(passResult('a.bru', '{"a":1}'));
+
+      await run({ paths: [] });
+
+      expect(runSingleRequest).toHaveBeenCalledTimes(1);
+      expect(stdout).toBe('### a.bru\n{"a":1}\n### c.bru [skipped]\n');
+    });
+
+    it('leaves them out when they were not selected', async () => {
+      runSingleRequest.mockResolvedValueOnce(passResult('a.bru', RAW_JSON));
+
+      await run({ paths: ['a.bru'] });
+
+      expect(stdout).toBe(RAW_JSON);
+    });
+  });
 });

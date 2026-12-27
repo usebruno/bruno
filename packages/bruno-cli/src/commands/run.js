@@ -26,6 +26,17 @@ const {
   redirectConsoleToStderr,
   matchChalkLevelToStderr
 } = require('../utils/print-response');
+// Whether a file is one `bru run <paths>` selected: one of the paths itself, or inside a selected
+// folder (directly, unless the run is recursive)
+const isPathSelected = (filePath, selectedPaths, { recursive } = {}) => {
+  return selectedPaths.some((selectedPath) => {
+    if (filePath === selectedPath) return true;
+    const relativePath = path.relative(selectedPath, filePath);
+    if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath)) return false;
+    return recursive || !relativePath.includes(path.sep);
+  });
+};
+
 const command = 'run [paths...]';
 const desc = 'Run one or more requests/folders';
 
@@ -1042,12 +1053,21 @@ const handler = async function (argv) {
       }
     }
 
+    const skippedFiles = global.brunoSkippedFiles || [];
+    const skippedFileResults = createSkippedFileResults(skippedFiles, collectionPath);
+    results.push(...skippedFileResults);
+
     if (responsePrinter) {
+      // Files that failed to parse are only printed when they were part of what was selected, so an
+      // unrelated broken file doesn't add separators to the output of `bru run some-request.bru`
+      for (const [index, skippedFile] of skippedFiles.entries()) {
+        if (isPathSelected(skippedFile.path, resolvedPaths, { recursive })) {
+          const skippedResult = skippedFileResults[index];
+          await responsePrinter.print(skippedResult, { label: skippedResult.path });
+        }
+      }
       await responsePrinter.flush();
     }
-
-    const skippedFileResults = createSkippedFileResults(global.brunoSkippedFiles || [], collectionPath);
-    results.push(...skippedFileResults);
 
     const summary = printRunSummary(results, { unsupportedCount });
     const runCompletionTime = new Date().toISOString();
