@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Button from 'ui/Button';
 import { IconCheck, IconAlertTriangle, IconFileExport } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';

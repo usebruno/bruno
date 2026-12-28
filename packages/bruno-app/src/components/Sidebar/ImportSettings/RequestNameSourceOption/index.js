@@ -16,6 +16,8 @@ const RequestNameSourceOption = ({ value, onChange, disabled = false }) => (
     label="Naming requests"
     info="If an operation doesn't have the selected option, Bruno tries the others in this order: Summary → OperationId → Description → Path."
     description="How requests in the generated collection are named."
+    descriptionTestId="request-name-source-description"
+    infoTestId="request-name-source-info"
     disabled={disabled}
   >
     <ImportSettingDropdown options={requestNameSourceOptions} value={value} onChange={onChange} testId="request-name-source" disabled={disabled} />

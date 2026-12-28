@@ -18,6 +18,11 @@ export const buildGrpcLocators = (page: Page) => ({
     selectedName: () => page.getByTestId('selected-grpc-method-name'),
     refresh: () => page.getByTestId('refresh-methods-icon')
   },
+  protoFile: {
+    dropdownTrigger: () => page.getByTestId('grpc-proto-file-dropdown-icon'),
+    modeToggle: () => page.getByTestId('grpc-mode-toggle').locator('label'),
+    collectionSettingsButton: () => page.getByTestId('grpc-proto-files-settings-button')
+  },
   request: {
     queryUrlContainer: () => page.getByTestId('grpc-query-url-container'),
     queryUrlEditor: () => page.getByTestId('grpc-query-url-container').locator('.CodeMirror'),

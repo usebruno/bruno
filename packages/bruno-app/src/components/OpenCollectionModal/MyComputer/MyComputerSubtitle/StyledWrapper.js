@@ -5,7 +5,7 @@ const StyledWrapper = styled.span`
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
-  min-height: 1.5rem;
+  min-height: 1lh;
 
   .subtitle-text {
     min-width: 0;
@@ -16,9 +16,20 @@ const StyledWrapper = styled.span`
 
   .subtitle-manage {
     flex: none;
+    border-radius: ${(props) => props.theme.border.radius.sm};
+  }
+
+  .subtitle-manage,
+  .subtitle-rescan {
+    &:focus-visible {
+      outline: none;
+      box-shadow: inset 0 0 0 0.0625rem ${(props) => props.theme.input.focusBorder};
+    }
   }
 
   .subtitle-rescan {
+    width: 1lh;
+    height: 1lh;
     border-radius: ${(props) => props.theme.border.radius.sm};
 
     &[aria-disabled='true'] {

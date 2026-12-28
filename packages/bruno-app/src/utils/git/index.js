@@ -55,6 +55,39 @@ export const toSshRepositoryUrl = (url) => {
   return `git@${parsedUrl.hostname}:${sshPath}`;
 };
 
+const SCP_STYLE_URL_PATTERN = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/\/)(.*)$/;
+const HOSTING_DOMAIN_PATTERN = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+
+const isHttpsHost = (host) => HOSTING_DOMAIN_PATTERN.test(host) && !host.toLowerCase().split('.')[0].includes('ssh');
+
+const readSshUrl = (url) => {
+  if (url.startsWith('ssh://')) {
+    try {
+      const parsedUrl = new URL(url);
+      return parsedUrl.port ? null : { host: parsedUrl.hostname, repositoryPath: parsedUrl.pathname };
+    } catch {
+      return null;
+    }
+  }
+  const match = url.match(SCP_STYLE_URL_PATTERN);
+  return match ? { host: match[1], repositoryPath: match[2] } : null;
+};
+
+export const toHttpsRepositoryUrl = (url) => {
+  if (typeof url !== 'string') {
+    return null;
+  }
+
+  const sshUrl = readSshUrl(url.trim());
+  const repositoryPath = sshUrl?.repositoryPath.replace(/^\/+|\/+$/g, '');
+  if (!repositoryPath || !isHttpsHost(sshUrl.host)) {
+    return null;
+  }
+
+  const httpsPath = repositoryPath.endsWith('.git') ? repositoryPath : `${repositoryPath}.git`;
+  return `https://${sshUrl.host}/${httpsPath}`;
+};
+
 const MISSING_HTTPS_CREDENTIALS_PATTERN = /could not read (?:Username|Password) for '[^']*': ([^\n]+)/i;
 
 export const getMissingHttpsCredentialsReason = (gitErrorMessage) => {
@@ -64,6 +97,12 @@ export const getMissingHttpsCredentialsReason = (gitErrorMessage) => {
   const match = gitErrorMessage.match(MISSING_HTTPS_CREDENTIALS_PATTERN);
   return match ? match[1] : null;
 };
+
+const SSH_ACCESS_ERROR_PATTERN = /permission denied \((publickey|keyboard-interactive|password)|sign_and_send_pubkey|no supported authentication methods|host key verification failed|no matching host key type found|cannot (?:run|spawn) ssh/i;
+const CHANGED_HOST_KEY_PATTERN = /remote host identification has changed/i;
+
+export const isSshAccessError = (gitErrorMessage) =>
+  typeof gitErrorMessage === 'string' && SSH_ACCESS_ERROR_PATTERN.test(gitErrorMessage) && !CHANGED_HOST_KEY_PATTERN.test(gitErrorMessage);
 
 export const containsGitHubToken = (remoteUrl) => {
   const GITHUB_TOKEN_REGEX = /(ghp_|gho_|ghu_|ghs_|ghr_)[A-Za-z0-9_]{30,}/;

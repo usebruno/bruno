@@ -478,6 +478,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'performance' ? 'active' : ''}`}
+            data-testid="performance-tab"
             onClick={() => handleTabChange('performance')}
           >
             <IconDashboard size={16} strokeWidth={1.5} />
@@ -486,6 +487,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'terminal' ? 'active' : ''}`}
+            data-testid="terminal-tab"
             onClick={() => handleTabChange('terminal')}
           >
             <IconTerminal2 size={16} strokeWidth={1.5} />

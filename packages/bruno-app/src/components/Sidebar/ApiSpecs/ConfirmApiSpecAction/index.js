@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { hasUnsavedApiSpecChanges } from 'utils/api-specs';
 import ApiSpecInfoCard from 'components/Sidebar/ApiSpecs/ApiSpecInfoCard';
 import ApiSpecWarnings from 'components/Sidebar/ApiSpecs/ApiSpecWarnings';

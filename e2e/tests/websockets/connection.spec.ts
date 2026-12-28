@@ -47,7 +47,7 @@ test.describe.serial('websockets', () => {
     await locators.runner().click();
 
     // Check if the messages from the request are actually displayed on the messages container
-    await expect(locators.websocket.messages().nth(1).locator('.text-ellipsis')).toHaveText('{ "foo": "bar" }');
-    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText('{ "data": { "foo": "bar" } }');
+    await expect(locators.websocket.messages().nth(1).locator('.text-ellipsis')).toHaveText('{ "foo":"bar" }');
+    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText('{"data":{"foo":"bar"}}');
   });
 });

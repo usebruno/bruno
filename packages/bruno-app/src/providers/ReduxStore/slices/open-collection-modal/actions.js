@@ -433,8 +433,12 @@ export const openCollectionModal = (page, { pickFolders = false } = {}) => (disp
   }
 };
 
-export const openCollectionModalOnLastPage = () => (dispatch, getState) =>
-  dispatch(openCollectionModal(getState().openCollectionModal.lastPage));
+export const openCollectionModalOnLastPage = () => (dispatch, getState) => {
+  const { isOpen, lastPage } = getState().openCollectionModal;
+  if (!isOpen) {
+    dispatch(openCollectionModal(lastPage));
+  }
+};
 
 export const recentCollectionsChangedEvent = () => (dispatch, getState) => {
   if (getState().openCollectionModal.isOpen) {

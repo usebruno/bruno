@@ -85,15 +85,16 @@ export const isHttp2UnsupportedError = (error: unknown): boolean => {
 
 const ALPN_REFUSED = /NO_APPLICATION_PROTOCOL|no application protocol/i;
 const HTTP2_NOT_SUPPORTED_MESSAGE = 'The server does not support HTTP/2. Use Auto or HTTP/1.1.';
-const HTTP2_PROTOCOL_ERROR_MESSAGE = 'HTTP/2 protocol error before any response. The server probably does not support HTTP/2. Use Auto or HTTP/1.1.';
 
 const isProtocolError = (err: any): boolean => err?.code === 'ERR_HTTP2_ERROR' && err.message === 'Protocol error';
 
 // beforeResponse: no response headers yet, so a protocol error means the server likely doesn't speak HTTP/2.
 export const clarifyHttp2Error = (err: any, beforeResponse = false): void => {
-  if (beforeResponse && isProtocolError(err)) {
+  // A stream already sent gets the session's error; one still pending is cancelled with it as the cause.
+  const protocolError = isProtocolError(err) || (err?.code === 'ERR_HTTP2_STREAM_CANCEL' && isProtocolError(err.cause));
+  if (beforeResponse && protocolError) {
     err.code = 'ERR_HTTP2_PROTOCOL_ERROR';
-    err.message = HTTP2_PROTOCOL_ERROR_MESSAGE;
+    err.message = HTTP2_NOT_SUPPORTED_MESSAGE;
     return;
   }
   if (!err || err.code !== 'ERR_HTTP2_STREAM_CANCEL' || !err.cause) return;
@@ -103,11 +104,6 @@ export const clarifyHttp2Error = (err: any, beforeResponse = false): void => {
   if (ALPN_REFUSED.test(`${cause.code ?? ''} ${cause.message ?? ''}`)) {
     err.code = 'ERR_HTTP2_NOT_SUPPORTED';
     err.message = HTTP2_NOT_SUPPORTED_MESSAGE;
-    return;
-  }
-  if (beforeResponse && isProtocolError(cause)) {
-    err.code = 'ERR_HTTP2_PROTOCOL_ERROR';
-    err.message = HTTP2_PROTOCOL_ERROR_MESSAGE;
     return;
   }
 

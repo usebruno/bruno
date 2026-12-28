@@ -1,0 +1,19 @@
+meta {
+  name: query-percent
+  type: http
+  seq: 58
+}
+
+get {
+  url: http://localhost:8081/api/echo/anything/endpoint?discount=25%off
+  body: none
+  auth: none
+}
+
+params:query {
+  discount: 25%off
+}
+
+settings {
+  encodeUrl: false
+}

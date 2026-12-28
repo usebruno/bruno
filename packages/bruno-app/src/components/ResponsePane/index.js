@@ -325,7 +325,10 @@ const ResponsePane = ({ item, collection }) => {
         {isLoading ? <Overlay item={item} collection={collection} /> : null}
         {alertsSection}
         <div
-          className={classnames('response-tab-content', { hidden: responsePaneErrors.isCardFullPane })}
+          className={classnames('response-tab-content', {
+            'hidden': responsePaneErrors.isCardFullPane,
+            '-mx-4': isResponseTabActive && item.response?.stream
+          })}
           data-testid="response-tab-content"
           onContextMenu={(event) => setAsVariable.openFromDomSelection(event, { collection, item })}
         >

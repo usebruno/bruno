@@ -24,11 +24,6 @@ const StyledWrapper = styled.div`
       field-sizing: content;
       resize: none;
       overflow-y: auto;
-      border-color: ${(props) => props.theme.border.border0};
-
-      &:focus {
-        border-color: ${(props) => props.theme.input.focusBorder};
-      }
     }
   }
 
