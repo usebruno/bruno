@@ -90,6 +90,8 @@ test.describe('Set as variable scope selection', () => {
     await setAsVariable.addToToggle().click();
     await expect(setAsVariable.scopeOptions()).toHaveText(collectionScopeLabels);
     await expect(setAsVariable.scopeOption('global')).toHaveAttribute('aria-pressed', 'true');
+    await expect(setAsVariable.scopeOption('environment')).toHaveAttribute('aria-pressed', 'false');
+    await expect(setAsVariable.scopeOption('collection')).toHaveAttribute('aria-pressed', 'false');
     await setAsVariable.cancelButton().click();
   });
 
