@@ -1,6 +1,7 @@
 import each from 'lodash/each';
 import { invalidVariableCharacterRegex } from '../constants';
 import { uuid } from '../common';
+import { transformDescription } from './helpers/values';
 
 const isSecret = (variable) => {
   return variable.type === 'secret' || variable.secret === true;
@@ -16,7 +17,8 @@ const importPostmanEnvironmentVariables = (brunoEnvironment, values = []) => {
       value: i.value ?? '',
       enabled: i.enabled ?? true,
       type: 'text',
-      secret: isSecret(i)
+      secret: isSecret(i),
+      description: transformDescription(i.description)
     };
 
     brunoEnvironment.variables.push(brunoEnvironmentVariable);

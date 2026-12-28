@@ -11,7 +11,7 @@ jest.mock('../../src/store/preferences', () => ({
     shouldStoreCookies: () => false,
     shouldSendCookies: () => false,
     isSslSessionCachingEnabled: () => true,
-    getHttpVersion: () => 'http1'
+    getHttpVersion: () => '1.1'
   }
 }));
 

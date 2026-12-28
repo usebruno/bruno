@@ -125,4 +125,31 @@ test.describe('Variables sidebar scroll', () => {
       await expect.poll(() => readFirstVisibleRow(page, 'all')).toBe(firstRow);
     });
   });
+
+  test('starts at the top after switching to another request', async ({ page, electronApp, collectionFixturePath }) => {
+    const { variablesSidebar } = buildCommonLocators(page);
+
+    await test.step('Scroll all variables of a request part of the way down', async () => {
+      await openCollectionFromDialog(page, electronApp, collectionFixturePath!);
+      await openRequest(page, COLLECTION_NAME, 'many-variables');
+      await selectEnvironment(page, 'Local');
+      await openVariablesSidebar(page);
+      await expect(variablesSidebar.row('collection', 'var_000')).toBeVisible();
+      await scrollVariablesView(page, 'all', 600);
+      expect(await readSettledVariablesViewScroll(page, 'all')).toBeGreaterThan(0);
+    });
+
+    await test.step('Another request starts at the top', async () => {
+      await openRequest(page, COLLECTION_NAME, 'second-request');
+      await selectVariablesView(page, 'all');
+      await expect.poll(() => readSettledVariablesViewScroll(page, 'all')).toBe(0);
+    });
+
+    await test.step('Going back to the first request does not bring the scroll position back', async () => {
+      await openRequest(page, COLLECTION_NAME, 'many-variables');
+      await selectVariablesView(page, 'all');
+      await expect(variablesSidebar.row('collection', 'var_000')).toBeVisible();
+      expect(await readSettledVariablesViewScroll(page, 'all')).toBe(0);
+    });
+  });
 });

@@ -364,6 +364,34 @@ describe('postmanToBruno with a v3 collection', () => {
     ]);
   });
 
+  it('imports collection variable descriptions', async () => {
+    const { collection } = await postmanToBruno(makeV3Collection([], {
+      variables: [
+        { key: 'baseUrl', value: 'https://example.com', description: 'API host' },
+        { key: 'token', value: 'abc123', description: 'Auth token' }
+      ]
+    }));
+
+    expect(collection.root.request.vars.req).toMatchObject([
+      { name: 'baseUrl', description: 'API host' },
+      { name: 'token', description: 'Auth token' }
+    ]);
+  });
+
+  it('imports an empty description when a collection variable has none', async () => {
+    const { collection } = await postmanToBruno(makeV3Collection([], {
+      variables: [
+        { key: 'missing', value: '1' },
+        { key: 'blank', value: '2', description: '' }
+      ]
+    }));
+
+    expect(collection.root.request.vars.req).toMatchObject([
+      { name: 'missing', description: '' },
+      { name: 'blank', description: '' }
+    ]);
+  });
+
   it('de-duplicates sibling filenames per item kind and keeps the display names', async () => {
     const { collection } = await postmanToBruno(makeV3Collection([
       makeV3Request('Same'),

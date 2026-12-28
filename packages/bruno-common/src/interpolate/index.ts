@@ -75,7 +75,8 @@ const interpolate = (
   obj: Record<string, any>,
   options: InterpolateOptions = { escapeJSONStrings: false }
 ): string => {
-  if (!str || typeof str !== 'string') {
+  // without a "{{" opener there is nothing to replace; skip copying every variable in prepareMockObj
+  if (!str || typeof str !== 'string' || !str.includes('{{')) {
     return str;
   }
 

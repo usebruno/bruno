@@ -7,6 +7,7 @@
 [![CI](https://github.com/usebruno/bruno/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/usebruno/bruno/actions/workflows/tests.yml)
 [![Commit Activity](https://img.shields.io/github/commit-activity/m/usebruno/bruno)](https://github.com/usebruno/bruno/pulse)
 [![X](https://img.shields.io/twitter/follow/use_bruno?style=social&logo=x)](https://twitter.com/use_bruno)
+[![YouTube](https://img.shields.io/badge/YouTube-Red?style=social&logo=youtube)](https://www.youtube.com/@brunoapi)
 [![Website](https://img.shields.io/badge/Website-Visit-blue)](https://www.usebruno.com)
 [![Download](https://img.shields.io/badge/Download-Latest-brightgreen)](https://www.usebruno.com/downloads)
 
@@ -62,6 +63,7 @@ You can explore our [paid versions](https://www.usebruno.com/pricing) to see if 
 - [Features](#features)
   - [Run across multiple platforms 🖥️](#run-across-multiple-platforms-%EF%B8%8F)
   - [Collaborate via Git 👩‍💻🧑‍💻](#collaborate-via-git-%E2%80%8D%E2%80%8D)
+- [Bruno for Backstage](#bruno-for-backstage)
 - [Important Links 📌](#important-links-)
 - [Showcase 🎥](#showcase-)
 - [Share Testimonials 📣](#share-testimonials-)
@@ -164,6 +166,12 @@ For variants, tag matrix, environment files, and CI examples (GitHub Actions, Gi
 Or any version control system of your choice
 
 ![bruno](assets/images/version-control.png) <br /><br />
+
+## Bruno for Backstage
+
+The official [Backstage](https://backstage.io) plugin brings your Bruno collections into your developer portal, linked to the APIs they test. Search collections, see owners, preview them, and open them in Bruno in one click.
+
+[Live demo](https://backstage.usebruno.com) · [Documentation](https://docs.usebruno.com/integrations/backstage/overview) · [Repository](https://github.com/usebruno/bruno-backstage-plugin)
 
 ## Important Links 📌
 

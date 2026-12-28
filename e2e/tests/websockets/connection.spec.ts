@@ -35,7 +35,7 @@ test.describe.serial('websockets', () => {
   test('websocket messages were recorded', async ({ pageWithUserData: page, restartApp }) => {
     const locators = buildCommonLocators(page);
 
-    // Hard validate the recieved messages to confirm the connection state
+    // Hard validate the received messages to confirm the connection state
     await expect(locators.websocket.messages().first().getByText('Connected to ws://')).toBeAttached();
     await expect(locators.websocket.messages().nth(1).getByText('Closed')).toBeAttached();
   });
@@ -47,7 +47,7 @@ test.describe.serial('websockets', () => {
     await locators.runner().click();
 
     // Check if the messages from the request are actually displayed on the messages container
-    await expect(locators.websocket.messages().nth(1).locator('.text-ellipsis')).toHaveText('{ "foo": "bar" }');
-    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText('{ "data": { "foo": "bar" } }');
+    await expect(locators.websocket.messages().nth(1).locator('.text-ellipsis')).toHaveText('{ "foo":"bar" }');
+    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText('{"data":{"foo":"bar"}}');
   });
 });

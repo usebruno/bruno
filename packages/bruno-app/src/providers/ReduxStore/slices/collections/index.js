@@ -1,8 +1,7 @@
 import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataTypeFromValue, parseValueByDataType, resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { uuid } from 'utils/common';
-import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual } from 'lodash';
+import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual, isEmpty } from 'lodash';
 import { createSlice, current } from '@reduxjs/toolkit';
-import { hexy as hexdump } from 'hexy';
 import {
   areItemsTheSameExceptSeqUpdate,
   collapseAllItemsInCollection,
@@ -260,7 +259,7 @@ const applyDataType = (variable, dataType) => {
   return variable;
 };
 
-const addOauth2TimelineEntry = (collection, { folderUid, itemUid, timestamp, data }) => {
+const addOauth2TimelineEntry = (collection, { folderUid, itemUid, requestUid, timestamp, data }) => {
   if (!collection.timeline) {
     collection.timeline = [];
   }
@@ -270,6 +269,7 @@ const addOauth2TimelineEntry = (collection, { folderUid, itemUid, timestamp, dat
     collectionUid: collection.uid,
     folderUid,
     itemUid,
+    requestUid,
     timestamp,
     data
   });
@@ -441,11 +441,16 @@ export const collectionsSlice = createSlice({
         if (!collection.draft.brunoConfig) {
           collection.draft.brunoConfig = cloneDeep(collection.brunoConfig);
         }
-        // 'inherit' means no collection override, drop the key so it isn't persisted as a value.
+        // requestType 'graphql' edits requestSettings.graphql.httpVersion, anything else requestSettings.http.httpVersion.
+        // 'inherit' means no override (the app preference applies), so the slot is dropped, not persisted.
+        const slot = action.payload.requestType === 'graphql' ? 'graphql' : 'http';
         if (action.payload.httpVersion === 'inherit') {
-          unset(collection, 'draft.brunoConfig.http');
+          unset(collection, `draft.brunoConfig.requestSettings.${slot}`);
+          if (isEmpty(get(collection, 'draft.brunoConfig.requestSettings'))) {
+            unset(collection, 'draft.brunoConfig.requestSettings');
+          }
         } else {
-          set(collection, 'draft.brunoConfig.http.version', action.payload.httpVersion);
+          set(collection, `draft.brunoConfig.requestSettings.${slot}.httpVersion`, action.payload.httpVersion);
         }
       }
     },
@@ -1237,20 +1242,35 @@ export const collectionsSlice = createSlice({
           let oldPathParams = filter(item?.draft?.request?.params, (p) => p.enabled && p.type === 'path');
           let newPathParams = [];
 
-          // try and connect as much as old params uid's as possible
-          each(urlQueryParams, (urlQueryParam) => {
-            const existingQueryParam = find(
-              enabledQueryParams,
-              (p) => p?.name === urlQueryParam?.name || p?.value === urlQueryParam?.value
-            );
-            urlQueryParam.uid = existingQueryParam?.uid || uuid();
-            urlQueryParam.enabled = true;
-            urlQueryParam.type = 'query';
+          const claimExistingQueryParam = (urlQueryParam, isMatch) => {
+            if (urlQueryParam.uid) {
+              return;
+            }
+
+            const existingQueryParam = find(enabledQueryParams, isMatch);
 
             // once found, remove it - trying our best here to accommodate duplicate query params
             if (existingQueryParam) {
+              urlQueryParam.uid = existingQueryParam.uid;
+              urlQueryParam.description = existingQueryParam.description;
               enabledQueryParams = filter(enabledQueryParams, (p) => p?.uid !== existingQueryParam?.uid);
             }
+          };
+
+          // try and connect as much as old params uid's as possible
+          each(urlQueryParams, (urlQueryParam) => {
+            urlQueryParam.enabled = true;
+            urlQueryParam.type = 'query';
+            claimExistingQueryParam(urlQueryParam, (p) => p?.name === urlQueryParam?.name && p?.value === urlQueryParam?.value);
+          });
+
+          each(urlQueryParams, (urlQueryParam) => {
+            claimExistingQueryParam(urlQueryParam, (p) => p?.name === urlQueryParam?.name);
+          });
+
+          each(urlQueryParams, (urlQueryParam) => {
+            claimExistingQueryParam(urlQueryParam, (p) => p?.value === urlQueryParam?.value);
+            urlQueryParam.uid = urlQueryParam.uid || uuid();
           });
 
           // filter the newest path param and compare with previous data that already inserted
@@ -3845,13 +3865,6 @@ export const collectionsSlice = createSlice({
       if (!collection) return;
       collection.runtimeVariables = { ...(collection.runtimeVariables || {}), [key]: value };
     },
-    deleteRuntimeVariable: (state, action) => {
-      const { collectionUid, key } = action.payload;
-      const collection = findCollectionByUid(state.collections, collectionUid);
-      if (collection?.runtimeVariables) {
-        delete collection.runtimeVariables[key];
-      }
-    },
     updateFolderDocs: (state, action) => {
       const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
       const folder = collection ? findItemInCollection(collection, action.payload.folderUid) : null;
@@ -4025,25 +4038,24 @@ export const collectionsSlice = createSlice({
       }
     },
     streamDataReceived: (state, action) => {
-      const { itemUid, collectionUid, seq, timestamp, data } = action.payload;
+      const { itemUid, collectionUid, timestamp, dataBuffer, messages } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
         const item = findItemInCollection(collection, itemUid);
-        if (data.data) {
-          item.response.data ||= [];
+        item.response.data ||= [];
+        messages.forEach((message) => {
           item.response.data.push({
+            ...message,
             type: 'incoming',
-            seq,
-            message: data.data,
-            messageHexdump: hexdump(data.data),
             timestamp: timestamp || Date.now()
           });
+        });
+        if (dataBuffer) {
+          const chunk = Buffer.from(dataBuffer);
+          item.response.dataBuffer = Buffer.concat([Buffer.from(item.response.dataBuffer), chunk]);
+          item.response.size = chunk.length + (item.response.size || 0);
         }
-        if (data.dataBuffer) {
-          item.response.dataBuffer = Buffer.concat([Buffer.from(item.response.dataBuffer), Buffer.from(data.dataBuffer)]);
-        }
-        item.response.size = data.data?.length + (item.response.size || 0);
       }
     },
     addRequestTag: (state, action) => {
@@ -4556,7 +4568,6 @@ export const {
   updateAppCode,
   toggleAppMode,
   appSetRuntimeVariable,
-  deleteRuntimeVariable,
   moveCollection,
   streamDataReceived,
   collectionAddOauth2CredentialsByUrl,

@@ -30,8 +30,8 @@ packages/
   bruno-cli/          Command-line runner (run straight from src/)
   bruno-tests/        Test servers (express: HTTP/HTTPS/proxy/GraphQL)
   bruno-docs/         @usebruno/docs — placeholder stub (only package.json + readme, no src/)
-tests/                Playwright e2e tests
-playwright/           Test fixtures and helpers (index.ts)
+e2e/                  Playwright e2e: tests/ (specs), pages/ (page objects), playwright/ (fixtures, index.ts),
+                      utils/ (helpers, data/), constants/, servers/
 ```
 
 Build tool per package (matters for the "rebuild shared packages" step in `.claude/CLAUDE.md`):

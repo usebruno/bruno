@@ -50,7 +50,7 @@ yarn-error.log*
 /renderer/out/
 /test-results/
 /playwright-report/
-/playwright/.cache/
+/e2e/playwright/.cache/
 /keycloak-logs/
 
 #dev editor

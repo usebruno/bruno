@@ -1,7 +1,7 @@
 import React from 'react';
 import toast from 'react-hot-toast';
 import { useDispatch } from 'react-redux';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { deleteItem, closeTabs, saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { clearSidebarSelection, deleteResponseExample } from 'providers/ReduxStore/slices/collections';
 import { recursivelyGetAllItemUids, isItemAFolder, isItemARequest } from 'utils/collections/index';

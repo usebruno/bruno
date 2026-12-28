@@ -1,7 +1,7 @@
 ---
 name: write-e2e-test
 description: Write a Playwright E2E test for Bruno. Use when adding or modifying
-  tests under tests/, creating a new test suite, or reproducing a bug as an
+  tests under e2e/tests/, creating a new test suite, or reproducing a bug as an
   e2e spec.
 ---
 
@@ -10,29 +10,29 @@ description: Write a Playwright E2E test for Bruno. Use when adding or modifying
 Read `.claude/rules/testing.md` first for the full fixture and helper reference. See
 `docs/playwright-testing-guide.md` for the extended walkthrough (codegen, running,
 debugging, troubleshooting) — but where it disagrees with this skill or the actual repo,
-trust the repo: specs live in `tests/` (not `e2e-tests/`), the suite is `fullyParallel`,
+trust the repo: specs live in `e2e/tests/` (not `e2e-tests/`), the suite is `fullyParallel`,
 and projects are `default`, `system-pac`, `auth`, and `ssl`
 (verify in `playwright.config.ts`).
 
 ## Start with codegen or by hand
 
 - **Codegen** (fastest for a new flow): `npm run test:codegen <name>` launches the app,
-  records your clicks, and writes `tests/<name>.spec.ts`. Treat the output as a rough
+  records your clicks, and writes `e2e/tests/<name>.spec.ts`. Treat the output as a rough
   draft — move it into the right area folder, swap generated selectors for `data-testid`
   or helpers, wrap steps in `test.step`, and delete dead recorded actions.
-- **By hand**: `import { test, expect } from '../../playwright'` and follow the steps below.
+- **By hand**: `import { test, expect } from '../../playwright'` (from `e2e/tests/<area>/`; add a `../` per extra folder level) and follow the steps below.
 
 ## Steps
 
-1. **Place the spec** at `tests/<area>/<name>.spec.ts` — reuse an existing area dir under
-   `tests/` (list it for the current set; e.g. `request/`, `collection/`, `environments/`,
+1. **Place the spec** at `e2e/tests/<area>/<name>.spec.ts` — reuse an existing area dir under
+   `e2e/tests/` (list it for the current set; e.g. `request/`, `collection/`, `environments/`,
    `runner/`, `scripting/`) or add one. Pick the project: `default` for most specs;
    `auth` / `ssl` / `system-pac` only when the test needs those
    servers or external dependencies.
-2. **Use fixtures** from `playwright/index.ts` (read it for the full set) instead of launching
+2. **Use fixtures** from `e2e/playwright/index.ts` (read it for the full set) instead of launching
    the app yourself:
    - `page` / `electronApp` — default app with onboarding skipped.
-   - `pageWithUserData` — seeds data from `tests/<area>/init-user-data/`
+   - `pageWithUserData` — seeds data from `e2e/tests/<area>/init-user-data/`
      (use `init-user-data-fresh/` for new-user flows).
    - `createTmpDir(tag?)` — throwaway dir for collections/files the test creates; cleaned
      up automatically, so prefer it over hardcoded paths.
@@ -40,8 +40,10 @@ and projects are `default`, `system-pac`, `auth`, and `ssl`
      multi-window or app-restart scenarios.
    - `collectionFixturePath` / `workspaceFixturePath` — copy a committed fixture to a tmp
      dir and get its path.
-3. **Use helpers** from `tests/utils/page/` instead of hand-rolling clicks — read the module
-   for the current set (e.g. `createCollection`, `sendRequest`, `runCollection`).
+3. **Use helpers** from `e2e/pages/` (page objects) and `e2e/utils/` instead of hand-rolling
+   clicks — read the module for the current set (e.g. `createCollection`, `sendRequest`,
+   `runCollection`). Import with relative paths: the folder `index.ts` (`../../pages`), or
+   the file directly for page objects the index does not export.
 4. **Structure each test** arrange → act → assert, and wrap the phases in `test.step` so
    the HTML report reads clearly. Prefer several focused assertions over one broad check.
 5. **When the user mentions a test case id**, put that one id at the start of the
@@ -64,12 +66,12 @@ and projects are `default`, `system-pac`, `auth`, and `ssl`
    Avoid brittle CSS, `#id`, or index-based selectors. If no stable selector exists, add a
    `data-testid` to the component rather than locating by text.
 8. **If the test mutates a committed fixture**, restore it in `afterAll`. Existing specs
-   do this with `git checkout <fixturePath>` (e.g. `tests/response-examples/*.spec.ts`) —
+   do this with `git checkout <fixturePath>` (e.g. `e2e/tests/response/example/*.spec.ts`) —
    follow the pattern already used by neighbouring specs in that area.
 9. **Use auto-retrying assertions** (`expect(locator).toBeVisible()`); never assert
    immediately after a file-watcher-triggered change (created files take a tick to appear).
    Reserve `page.waitForTimeout()` for when no locator assertion can wait instead.
-10. **Run it**: `npx playwright test tests/<area>/<name>.spec.ts --project=default`
+10. **Run it**: `npx playwright test e2e/tests/<area>/<name>.spec.ts --project=default`
    (the web + test servers start automatically). Debug with `--ui`, `--headed`, `--debug`,
    or `--trace on` (then `npx playwright show-trace test-results/**/trace.zip`).
 

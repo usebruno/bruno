@@ -3,9 +3,8 @@ import fs from 'fs';
 import yaml from 'js-yaml';
 import { test, expect, closeElectronApp } from '../../../playwright';
 import { switchWorkspace, buildCommonLocators, openCloneDialogFromGitRemoteRow } from '../../../pages';
-import { waitForReadyPage } from '../../../utils';
+import { waitForReadyPage, hasGitInstalled } from '../../../utils';
 import { startLocalServer } from '../../../servers';
-import { hasGitInstalled } from './helpers';
 
 const initUserDataPath = path.join(__dirname, 'init-user-data');
 const fixturesPath = path.join(__dirname, 'fixtures');

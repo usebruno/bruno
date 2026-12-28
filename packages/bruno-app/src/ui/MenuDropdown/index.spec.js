@@ -10,15 +10,15 @@ const ITEMS = [
 
 // Popper cannot lay out in jsdom, so the positioning layer is replaced by one that exposes what the menu
 // asks it to anchor to. It renders the menu inline, so events inside it still bubble to the owner.
-let dropdownProps;
-jest.mock('components/Dropdown', () => ({
+let popoverProps;
+jest.mock('ui/Popover', () => ({
   icon,
   visible,
   children,
   onContextMenu,
   ...props
 }) => {
-  dropdownProps = { visible, onContextMenu, ...props };
+  popoverProps = { visible, onContextMenu, ...props };
   return (
     <div onContextMenu={onContextMenu}>
       {icon}
@@ -56,7 +56,7 @@ describe('MenuDropdown position', () => {
     act(() => menuRef.current.show({ x: 120, y: 80 }));
 
     expect(screen.getByRole('menu')).toBeInTheDocument();
-    expect(dropdownProps.getReferenceClientRect()).toEqual({
+    expect(popoverProps.getReferenceClientRect()).toEqual({
       width: 0,
       height: 0,
       top: 80,
@@ -64,7 +64,7 @@ describe('MenuDropdown position', () => {
       left: 120,
       right: 120
     });
-    expect(dropdownProps.offset).toEqual([0, 0]);
+    expect(popoverProps.offset).toEqual([0, 0]);
   });
 
   it('opens the menu at the point passed to toggle()', () => {
@@ -73,7 +73,7 @@ describe('MenuDropdown position', () => {
     act(() => menuRef.current.toggle({ x: 40, y: 30 }));
 
     expect(screen.getByRole('menu')).toBeInTheDocument();
-    expect(dropdownProps.getReferenceClientRect()).toMatchObject({ top: 30, bottom: 30, left: 40, right: 40 });
+    expect(popoverProps.getReferenceClientRect()).toMatchObject({ top: 30, bottom: 30, left: 40, right: 40 });
   });
 
   it('anchors the menu back to the trigger once it has been closed', () => {
@@ -82,13 +82,13 @@ describe('MenuDropdown position', () => {
     act(() => menuRef.current.show({ x: 120, y: 80 }));
     act(() => menuRef.current.hide());
 
-    expect(dropdownProps.getReferenceClientRect).toBeNull();
-    expect(dropdownProps.offset).toEqual([0, 10]);
+    expect(popoverProps.getReferenceClientRect).toBeNull();
+    expect(popoverProps.offset).toEqual([0, 10]);
 
     fireEvent.click(screen.getByText('trigger'));
 
     expect(screen.getByRole('menu')).toBeInTheDocument();
-    expect(dropdownProps.getReferenceClientRect).toBeNull();
+    expect(popoverProps.getReferenceClientRect).toBeNull();
   });
 
   it('keeps the offset to the trigger passed by the caller', () => {
@@ -98,7 +98,7 @@ describe('MenuDropdown position', () => {
     act(() => menuRef.current.hide());
     fireEvent.click(screen.getByText('trigger'));
 
-    expect(dropdownProps.offset).toEqual([0, 4]);
+    expect(popoverProps.offset).toEqual([0, 4]);
   });
 
   it('goes back to the reference rect passed by the caller once it has been closed', () => {
@@ -106,11 +106,11 @@ describe('MenuDropdown position', () => {
     const menuRef = renderMenu({ getReferenceClientRect: () => tabLabelRect });
 
     act(() => menuRef.current.show({ x: 120, y: 80 }));
-    expect(dropdownProps.getReferenceClientRect()).toMatchObject({ top: 80, left: 120 });
+    expect(popoverProps.getReferenceClientRect()).toMatchObject({ top: 80, left: 120 });
 
     act(() => menuRef.current.hide());
 
-    expect(dropdownProps.getReferenceClientRect()).toEqual(tabLabelRect);
+    expect(popoverProps.getReferenceClientRect()).toEqual(tabLabelRect);
   });
 
   it('keeps the menu where it opened when one of its items is right-clicked', () => {
@@ -126,6 +126,6 @@ describe('MenuDropdown position', () => {
     expect(defaultAllowed).toBe(false);
     expect(onOwnerContextMenu).not.toHaveBeenCalled();
     expect(screen.getByRole('menu')).toBeInTheDocument();
-    expect(dropdownProps.getReferenceClientRect()).toMatchObject({ top: 80, left: 120 });
+    expect(popoverProps.getReferenceClientRect()).toMatchObject({ top: 80, left: 120 });
   });
 });

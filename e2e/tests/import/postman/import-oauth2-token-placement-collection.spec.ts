@@ -4,15 +4,16 @@ import {
   closeAllCollections,
   importCollection,
   selectRequestPaneTab,
-  buildCommonLocators
+  buildCommonLocators,
+  readAuthEditor
 } from '../../../pages';
 
 test.describe('Import Postman Collection with OAuth2 token placement', () => {
-  test.afterAll(async ({ page }) => {
+  test.afterEach(async ({ page }) => {
     await closeAllCollections(page);
   });
 
-  test('token placement drives which field is displayed after import', async ({ page, createTmpDir }) => {
+  test('TC-2663, TC-2664: token placement drives which field is displayed after import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const postmanFile = path.resolve(__dirname, 'fixtures', 'postman-import-oauth2-token-placement-collection.json');
     const locators = buildCommonLocators(page);
     const oauth2 = locators.auth.oauth2;
@@ -30,7 +31,7 @@ test.describe('Import Postman Collection with OAuth2 token placement', () => {
       await selectRequestPaneTab(page, 'Auth');
 
       await expect(oauth2.tokenHeaderPrefixField()).toBeVisible();
-      await expect(oauth2.tokenHeaderPrefixField().locator('.CodeMirror-line')).toHaveText('Bearer');
+      await expect.poll(() => readAuthEditor(page, 'token-header-prefix')).toBe('Bearer');
       await expect(oauth2.tokenQueryParamKeyField()).toHaveCount(0);
     });
 
@@ -40,8 +41,26 @@ test.describe('Import Postman Collection with OAuth2 token placement', () => {
       await selectRequestPaneTab(page, 'Auth');
 
       await expect(oauth2.tokenQueryParamKeyField()).toBeVisible();
-      await expect(oauth2.tokenQueryParamKeyField().locator('.CodeMirror-line')).toHaveText('access_token');
+      await expect.poll(() => readAuthEditor(page, 'token-query-param-key')).toBe('access_token');
       await expect(oauth2.tokenHeaderPrefixField()).toHaveCount(0);
+    });
+
+    await test.step('TC-2663: custom header prefix is kept on import', async () => {
+      await locators.sidebar.request('Custom Header Prefix').click();
+      await expect(locators.tabs.activeRequestTab()).toContainText('Custom Header Prefix');
+      await selectRequestPaneTab(page, 'Auth');
+      await expect(oauth2.tokenPlacementLabel()).toHaveText('Headers');
+      await expect(oauth2.tokenQueryParamKeyField()).toHaveCount(0);
+      await expect.poll(() => readAuthEditor(page, 'token-header-prefix')).toBe('Token');
+    });
+
+    await test.step('TC-2664: missing addTokenTo defaults to Headers with Bearer', async () => {
+      await locators.sidebar.request('Default Token Placement').click();
+      await expect(locators.tabs.activeRequestTab()).toContainText('Default Token Placement');
+      await selectRequestPaneTab(page, 'Auth');
+      await expect(oauth2.tokenPlacementLabel()).toHaveText('Headers');
+      await expect(oauth2.tokenQueryParamKeyField()).toHaveCount(0);
+      await expect.poll(() => readAuthEditor(page, 'token-header-prefix')).toBe('Bearer');
     });
   });
 });

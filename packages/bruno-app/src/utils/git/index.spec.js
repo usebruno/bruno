@@ -1,4 +1,72 @@
-import { containsGitHubToken, getMissingHttpsCredentialsReason, getSafeGitRemoteUrls, isGitRepositoryUrl, toSshRepositoryUrl } from './index';
+import {
+  containsGitHubToken,
+  getMissingHttpsCredentialsReason,
+  getSafeGitRemoteUrls,
+  hasUrlCredentials,
+  isGitRepositoryUrl,
+  isPasteIntoUrlHost,
+  isSshAccessError,
+  toHttpsRepositoryUrl,
+  toSshRepositoryUrl
+} from './index';
+
+describe('hasUrlCredentials', () => {
+  it.each([
+    ['https://ghp_token@github.com/acme/api.git', true],
+    ['https://user:pass@github.com/acme/api.git', true],
+    ['https://github_pat_11ABCDEFG0abcdefghij@github.com/acme/api.git', true],
+    ['https://glpat-abcdefghij1234567890@gitlab.com/acme/api.git', true],
+    ['https://ATBB1234567890abcdef@bitbucket.org/ws/repo.git', true],
+    ['https://abcdefghijklmnopqrstuvwxyz0123456789@dev.azure.com/org/project/_git/repo', true],
+    ['https://user:@github.com/acme/api.git', true],
+    ['ghp_token@github.com:acme/api.git', true],
+    ['ssh://ghp_token@github.com/acme/api.git', true],
+    ['  https://ghp_token@github.com/acme/api.git  ', true],
+    ['git+https://ghp_token@github.com/acme/api.git', true],
+    ['git://ghp_token@github.com/acme/api.git', true],
+    ['https://ghp_token@github.com:abc/acme/api.git', true],
+    ['https://ghp_token@github.com\\acme\\api.git', true],
+    ['ssh://git:ghp_token@github.com/acme/api.git', true],
+    ['user:pass@github.com:acme/api.git', true],
+    ['https:/ghp_token@github.com/acme/api.git', true],
+    ['https:ghp_token@github.com/acme/api.git', true],
+    ['https:///ghp_token@github.com/acme/api.git', true],
+    ['http:/user:pass@github.com/acme/api.git', true],
+    ['https://github.com/acme/api.git', false],
+    ['http://user@example.com/acme/api.git', false],
+    ['https://jdoe@bitbucket.org/ws/repo.git', false],
+    ['https://org@dev.azure.com/org/project/_git/repo', false],
+    ['  https://jdoe@bitbucket.org/ws/repo.git  ', false],
+    ['https://github.com/acme/api.git?ref=a@b', false],
+    ['ssh://git@github.com/acme/api.git', false],
+    ['git@github.com:acme/api.git', false],
+    ['github.com/acme/api', false],
+    ['', false],
+    [null, false]
+  ])('%p -> %p', (url, expected) => {
+    expect(hasUrlCredentials(url)).toBe(expected);
+  });
+});
+
+describe('isPasteIntoUrlHost', () => {
+  const URL = 'https://github.com/acme/api.git';
+  const HOST_START = 'https://'.length;
+  const HOST_END = 'https://github.com'.length;
+
+  it.each([
+    ['a token before the host', URL, HOST_START, 'ghp_abc123', true],
+    ['text in the middle of the host', URL, HOST_START + 3, 'abc', true],
+    ['text right after the host', URL, HOST_END, '.example', true],
+    ['a token before the host of a URL with spaces before it', `  ${URL}`, HOST_START + 2, 'ghp_abc123', true],
+    ['text after the host, in the path', URL, HOST_END + 1, 'org', false],
+    ['text with a path into the host', URL, HOST_START, 'gitlab.com/acme', false],
+    ['a whole URL into an empty field', '', 0, URL, false],
+    ['text into the scheme', URL, 2, 'x', false],
+    ['text into a URL without a scheme', 'git@github.com:acme/api.git', 4, 'ghp_abc123', false]
+  ])('%s -> %p', (_name, value, selectionStart, pastedText, expected) => {
+    expect(isPasteIntoUrlHost({ value, selectionStart, pastedText })).toBe(expected);
+  });
+});
 
 describe('containsGitHubToken', () => {
   test('should return true for a URL containing a GitHub token', () => {
@@ -86,6 +154,37 @@ describe('isGitRepositoryUrl', () => {
     expect(isGitRepositoryUrl('git@git.example.com:user/repo.git')).toBe(true);
   });
 
+  test.each([
+    'https://git.company.com/payments.git',
+    'https://git.company.com/payments',
+    'http://localhost:3000/payments.git',
+    'http://192.168.1.10:8080/payments.git',
+    'https://jdoe@git.company.com/payments.git'
+  ])('should return true for a repository at the root of a self-hosted server: %s', (url) => {
+    expect(isGitRepositoryUrl(url)).toBe(true);
+  });
+
+  test.each([
+    'https://git.company.com',
+    'https://git.company.com/',
+    'payments',
+    '/srv/git/payments.git',
+    'file:///srv/git/payments.git',
+    'ftp://git.company.com/payments.git'
+  ])('should return false for a URL with no repository name or an unsupported protocol: %s', (url) => {
+    expect(isGitRepositoryUrl(url)).toBe(false);
+  });
+
+  test.each([
+    'https://jdoe@git.company.com',
+    'https://jdoe@git.company.com/',
+    'https://jdoe:secret@git.company.com',
+    'http://jdoe@192.168.1.10:8080',
+    'ssh://git@git.company.com/'
+  ])('should return false for a URL with a username but no repository name: %s', (url) => {
+    expect(isGitRepositoryUrl(url)).toBe(false);
+  });
+
   test('should return false for invalid URLs', () => {
     expect(isGitRepositoryUrl('')).toBe(false);
     expect(isGitRepositoryUrl('not-a-url')).toBe(false);
@@ -131,6 +230,63 @@ describe('toSshRepositoryUrl', () => {
     ['a non-string value', null]
   ])('returns null for %s', (_label, url) => {
     expect(toSshRepositoryUrl(url)).toBeNull();
+  });
+});
+
+describe('toHttpsRepositoryUrl', () => {
+  test.each([
+    ['git@github.com:acme/api.git', 'https://github.com/acme/api.git'],
+    ['git@github.com:usebruno/bruno', 'https://github.com/usebruno/bruno.git'],
+    ['  git@gitlab.com:group/sub/repo.git  ', 'https://gitlab.com/group/sub/repo.git'],
+    ['github.com:usebruno/bruno.git', 'https://github.com/usebruno/bruno.git'],
+    ['ssh://git@github.com/usebruno/bruno.git', 'https://github.com/usebruno/bruno.git'],
+    ['ssh://git@bitbucket.org/team/repo/', 'https://bitbucket.org/team/repo.git'],
+    ['git@git.company.co.uk:team/repo.git', 'https://git.company.co.uk/team/repo.git']
+  ])('rewrites %s to %s', (sshUrl, httpsUrl) => {
+    expect(toHttpsRepositoryUrl(sshUrl)).toBe(httpsUrl);
+  });
+
+  test.each([
+    ['an ssh:// url on a custom port, whose HTTPS address cannot be guessed', 'ssh://git@git.internal:7999/team/repo.git'],
+    ['an https url', 'https://github.com/usebruno/bruno.git'],
+    ['an scp-style url without a repository path', 'git@github.com:'],
+    ['an ssh:// url without a repository path', 'ssh://git@github.com/'],
+    ['a non-string value', null],
+    ['a host alias from the SSH config', 'git@github-work:acme/api.git'],
+    ['a host alias that ends after a real domain', 'git@github.com-work:acme/api.git'],
+    ['a host alias on GitLab\'s domain', 'git@gitlab.com-personal:acme/api.git'],
+    ['an IP address host', 'git@10.0.0.5:team/repo.git'],
+    ['GitHub\'s SSH-only host', 'ssh://git@ssh.github.com/acme/api.git'],
+    ['GitLab\'s SSH-over-443 host', 'git@altssh.gitlab.com:acme/api.git'],
+    ['an Azure DevOps SSH link', 'git@ssh.dev.azure.com:v3/acme/project/api'],
+    ['an older Azure DevOps SSH link', 'git@vs-ssh.visualstudio.com:v3/acme/project/api'],
+    ['a host with # and @ in it', 'git@evil.com#@github.com:acme/api.git'],
+    ['a host with ? in it', 'git@evil.com?github.com:acme/api.git']
+  ])('returns null for %s', (_label, url) => {
+    expect(toHttpsRepositoryUrl(url)).toBeNull();
+  });
+});
+
+describe('isSshAccessError', () => {
+  test.each([
+    ['no SSH key for the host', 'Error invoking remote method \'renderer:list-remote-branches-for-url\': Error: git@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.'],
+    ['an untrusted host key', 'Host key verification failed.\r\nfatal: Could not read from remote repository.'],
+    ['no SSH program on the computer', 'error: cannot run ssh: No such file or directory\nfatal: unable to fork'],
+    ['no SSH program on Windows', 'error: cannot spawn ssh: No such file or directory\nfatal: unable to fork'],
+    ['no key the server accepts', 'git@git.internal: Permission denied (publickey,password).'],
+    ['no shared authentication method', 'Received disconnect from 10.0.0.1 port 22:2: Too many authentication failures\nno supported authentication methods available (server sent: publickey)']
+  ])('is true for %s', (_label, message) => {
+    expect(isSshAccessError(message)).toBe(true);
+  });
+
+  test.each([
+    ['missing HTTPS credentials', 'fatal: could not read Username for \'https://github.com\': terminal prompts disabled'],
+    ['a missing repository', 'remote: Repository not found.\nfatal: repository \'https://github.com/acme/missing.git/\' not found'],
+    ['an unreachable host', 'fatal: unable to access \'http://127.0.0.1:9/missing.git/\': Failed to connect to 127.0.0.1 port 9'],
+    ['a non-string value', undefined],
+    ['a changed host key, which can mean someone is intercepting the connection', '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nIT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\nHost key verification failed.\r\nfatal: Could not read from remote repository.']
+  ])('is false for %s', (_label, message) => {
+    expect(isSshAccessError(message)).toBe(false);
   });
 });
 

@@ -20,7 +20,7 @@ jest.mock('react-hot-toast', () => ({
 
 jest.mock('components/Portal', () => ({ children }) => <div>{children}</div>);
 
-jest.mock('components/Modal', () => ({ children, handleConfirm, handleCancel, confirmText }) => (
+jest.mock('ui/Modal', () => ({ children, handleConfirm, handleCancel, confirmText }) => (
   <div>
     {children}
     <button type="button" data-testid="modal-submit-btn" onClick={handleConfirm}>

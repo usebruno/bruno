@@ -1,5 +1,5 @@
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 
 const MockConfirmModal = ({
   title,

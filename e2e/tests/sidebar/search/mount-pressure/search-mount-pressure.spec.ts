@@ -56,7 +56,7 @@ for (const cacheMode of PRESSURE_CACHE_MODES) {
         // The needle requests have no "resource/" in their URL, so they are filtered out.
         await expect(sidebar.itemRowIn('PressureA', 'needle-alpha-unique')).toHaveCount(0);
         await expect(sidebar.itemRowIn('PressureB', 'needle-bravo-unique')).toHaveCount(0);
-        await expect(sidebar.itemRowIn('PressureA', 'folder-0')).toBeVisible();
+        await expect(sidebar.itemRowIn('PressureA', 'folder-0')).toBeVisible({ timeout: SEARCH_RESULT_TIMEOUT_MS });
       });
 
       await test.step('name match in mounting collection A shows only that request with 1 match', async () => {

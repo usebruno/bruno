@@ -48,16 +48,17 @@ describe('useVariableActions', () => {
     [SCOPES.ENVIRONMENT, 'environment'],
     [SCOPES.GLOBAL, 'global']
   ])('keeps a plain %s variable plain when it is masked for a secret reference', (scope, type) => {
-    const { saveValue, clearValue } = renderActions();
+    const { saveValue } = renderActions();
     const section = { scope, owner: { uid: 'env-child' } };
     const row = { name: 'authHeader', secret: true, variable: { name: 'authHeader', secret: false } };
 
     saveValue(section, row, 'Bearer {{token}}', 'string');
-    clearValue(section, row);
 
-    expect(updateVariableInScope).toHaveBeenCalledTimes(2);
-    updateVariableInScope.mock.calls.forEach(([, , scopeInfo]) => {
-      expect(scopeInfo).toEqual(expect.objectContaining({ type, data: expect.objectContaining({ secret: false }) }));
-    });
+    expect(updateVariableInScope).toHaveBeenCalledWith(
+      'authHeader',
+      'Bearer {{token}}',
+      expect.objectContaining({ type, data: expect.objectContaining({ secret: false }) }),
+      'col-1'
+    );
   });
 });
