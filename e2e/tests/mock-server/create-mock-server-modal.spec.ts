@@ -40,6 +40,8 @@ test.describe('Create mock server modal validation', () => {
   }) => {
     const ms = buildMockServerLocators(page);
 
+    await expect(ms.collectionRow(COLLECTION_NAME)).toBeVisible();
+
     await openCreateMockServerModal(page);
     await ms.nameInput().fill('Collection Validation Server');
 
