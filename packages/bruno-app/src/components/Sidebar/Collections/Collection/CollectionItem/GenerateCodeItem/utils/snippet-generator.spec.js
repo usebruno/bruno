@@ -2225,4 +2225,35 @@ describe('Python requests multipart file snippet', () => {
       '}'
     ].join('\n'));
   });
+
+  it('closes the files block cleanly when a filename has backslash, quote, and brace', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'files = {',
+        '    "weird": "open(\'a\\\\"{.png\', \'rb\')",',
+        '    "other": "open(\'b.png\', \'rb\')"',
+        '}',
+        'payload = { "note": "open(\'b.png\', \'rb\')" }'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'weird', value: 'a\\"{.png', type: 'file', enabled: true },
+        { name: 'other', value: 'b.png', type: 'file', enabled: true },
+        { name: 'note', value: "open('b.png', 'rb')", type: 'text', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'files = {',
+      '    "weird": open(\'a\\\\"{.png\', \'rb\'),',
+      '    "other": open(\'b.png\', \'rb\')',
+      '}',
+      'payload = { "note": "open(\'b.png\', \'rb\')" }'
+    ].join('\n'));
+  });
 });

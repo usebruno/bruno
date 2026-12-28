@@ -101,9 +101,13 @@ const unwrapPythonOpenCalls = (snippet, postData) => {
       return line;
     }
 
+    const updated = line.replace(/"open\('(.+?)', 'rb'\)"/gs, toPythonOpenCall);
+
+    // Scan after unwrapping so matched paths are properly escaped single-quoted Python literals
+    // before counting `{`/`[` depth (httpsnippet escapes only `"` and leaves `\` unchanged).
     let quote = null;
-    for (let i = 0; i < line.length; i += 1) {
-      const ch = line[i];
+    for (let i = 0; i < updated.length; i += 1) {
+      const ch = updated[i];
       if (quote) {
         if (ch === '\\') {
           i += 1;
@@ -120,8 +124,6 @@ const unwrapPythonOpenCalls = (snippet, postData) => {
         bracketDepth -= 1;
       }
     }
-
-    const updated = line.replace(/"open\('(.+?)', 'rb'\)"/gs, toPythonOpenCall);
 
     if (bracketDepth <= 0) {
       inFilesBlock = false;
