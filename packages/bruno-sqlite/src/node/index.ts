@@ -18,6 +18,7 @@ export type CreateDatabaseOptions = DatabaseOptions & {
   pragmas?: DatabasePragmas;
   filesDir?: string;
   inlineMaxBytes?: number;
+  encryptionKey?: Uint8Array;
 };
 
 const IN_MEMORY_PATH = ':memory:';
@@ -47,13 +48,14 @@ const deleteDbFiles = (path: string): void => {
 };
 
 const open = (target: string, options: CreateDatabaseOptions): OpenDatabase => {
-  const { pragmas, filesDir, inlineMaxBytes, ...dbOptions } = options;
+  const { pragmas, filesDir, inlineMaxBytes, encryptionKey, ...dbOptions } = options;
   const db = new DB(target, migrations, dbOptions, pragmas);
   try {
     const statements = new Statements(db._db!);
     const files = new FileStore(db._db!, statements, {
       directory: filesDir ?? filesDirFor(target),
-      inlineMaxBytes
+      inlineMaxBytes,
+      encryptionKey
     });
     return { db, statements, files };
   } catch (err) {

@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('path');
 const { app } = require('electron');
 const { createDatabase } = require('@usebruno/sqlite');
+const { getFileStoreKey } = require('../../store/file-store-key');
 
 let service = null;
 
@@ -21,6 +22,15 @@ const removeLegacyFileIndex = () => {
   }
 };
 
+const fileStoreKey = () => {
+  try {
+    return getFileStoreKey();
+  } catch (error) {
+    console.error('[sqlite] stored files will not be encrypted:', error.message);
+    return undefined;
+  }
+};
+
 class SqliteService {
   _db = null;
   _statements = null;
@@ -31,7 +41,8 @@ class SqliteService {
     const { db, statements, files } = createDatabase(path.join(userData, 'bruno.db'), {
       pragmas: { auto_vacuum: 'INCREMENTAL', journal_mode: 'WAL', synchronous: 'NORMAL' },
       filesDir: path.join(userData, 'sqlite-files'),
-      inlineMaxBytes: 1024 * 1024
+      inlineMaxBytes: 1024 * 1024,
+      encryptionKey: fileStoreKey()
     });
     this._db = db;
     this._statements = statements;

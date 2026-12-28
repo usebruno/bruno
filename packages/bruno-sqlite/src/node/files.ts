@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises
 import { join } from 'node:path';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { Statements } from './statements';
+import { createFileCipher, isEncrypted, type FileCipher } from './encryption';
 import { INLINE_MAX_BYTES, CollectResult, FileData, FileEntry, FileWriteOptions } from '../shared/files';
 
 type MetaRow = {
@@ -15,6 +16,7 @@ type MetaRow = {
 export type FileStoreOptions = {
   directory: string;
   inlineMaxBytes?: number;
+  encryptionKey?: Uint8Array;
 };
 
 export type FileLocation = FileEntry & {
@@ -46,12 +48,24 @@ export class FileStore {
   readonly directory: string;
   _inlineMaxBytes: number;
   _writing: Set<string> = new Set();
+  _cipher: FileCipher | null;
 
   constructor(db: DatabaseSync, statements: Statements, options: FileStoreOptions) {
     this._db = db;
     this._statements = statements;
     this.directory = options.directory;
     this._inlineMaxBytes = options.inlineMaxBytes ?? INLINE_MAX_BYTES;
+    this._cipher = options.encryptionKey ? createFileCipher(options.encryptionKey) : null;
+  }
+
+  get encrypted(): boolean {
+    return this._cipher !== null;
+  }
+
+  _open(stored: Uint8Array): Uint8Array {
+    if (!isEncrypted(stored)) return stored;
+    if (this._cipher === null) throw new Error('the file is encrypted and the store has no key');
+    return this._cipher.decrypt(stored);
   }
 
   pathFor(fileName: string): string {
@@ -63,7 +77,8 @@ export class FileStore {
 
   async write(data: FileData | null, options: FileWriteOptions = {}): Promise<FileEntry> {
     const bytes = toBytes(data);
-    const inline = bytes.length <= this._inlineMaxBytes;
+    const stored = this._cipher ? this._cipher.encrypt(bytes) : bytes;
+    const inline = stored.length <= this._inlineMaxBytes;
     const fileName = inline ? null : `${randomUUID()}.bin`;
 
     try {
@@ -71,13 +86,13 @@ export class FileStore {
         this._writing.add(fileName);
         await mkdir(this.directory, { recursive: true, mode: 0o700 });
         if (process.platform !== 'win32') await chmod(this.directory, 0o700);
-        await writeFile(this.pathFor(fileName), bytes, { mode: 0o600 });
+        await writeFile(this.pathFor(fileName), stored, { mode: 0o600 });
       }
 
       const result = this._statements.execute('insert_file', {
         content_type: options.contentType ?? null,
         size: bytes.length,
-        data: inline ? bytes : null,
+        data: inline ? stored : null,
         file_name: fileName
       }) as { lastInsertRowid: number | bigint };
 
@@ -113,7 +128,7 @@ export class FileStore {
     const rows = this._statements.execute('get_files', { ids: JSON.stringify(ids) }) as FileRow[];
     return new Map(rows.map((row) => {
       const path = row.file_name === null ? null : this.pathFor(row.file_name);
-      const read = async (): Promise<Uint8Array> => (path === null ? toBytes(row.data) : readFile(path));
+      const read = async (): Promise<Uint8Array> => this._open(path === null ? toBytes(row.data) : await readFile(path));
       return [row.id, { id: row.id, contentType: row.content_type, size: row.size, inline: path === null, path, read }];
     }));
   }

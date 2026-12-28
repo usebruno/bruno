@@ -8,6 +8,12 @@ jest.mock('electron', () => ({
   app: { getPath: jest.fn(() => mockUserData) }
 }));
 
+let mockFileStoreKey;
+
+jest.mock('../../store/file-store-key', () => ({
+  getFileStoreKey: () => mockFileStoreKey
+}));
+
 const SECRET = 'Bearer super-secret-runner-token';
 
 describe('sqlite service', () => {
@@ -16,6 +22,7 @@ describe('sqlite service', () => {
 
   beforeEach(async () => {
     jest.resetModules();
+    mockFileStoreKey = undefined;
     mockUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-sqlite-service-'));
     warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     sqlite = require('./index');
@@ -39,6 +46,17 @@ describe('sqlite service', () => {
   const storeSecret = (secret = SECRET) => sqlite.getFiles().write(JSON.stringify({ headers: { authorization: secret } }));
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('encrypts stored files with the file store key', async () => {
+    sqlite.shutdown();
+    mockFileStoreKey = require('node:crypto').randomBytes(32);
+    sqlite.openDatabase();
+
+    await storeSecret();
+
+    expect(sqlite.getFiles().encrypted).toBe(true);
+    expect(databaseBytes()).not.toContain(SECRET);
+  });
 
   it('leaves deleted bytes on disk without secure delete', async () => {
     const { id } = await storeSecret();
