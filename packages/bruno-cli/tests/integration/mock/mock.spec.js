@@ -184,7 +184,7 @@ describe('bru mock', () => {
       const mockFile = path.join(workspaceDir, 'mocks', 'orders-api.yml');
       fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace('name: orders-api', 'name: "orders\\e[2J\\e[1;1Hevil"'));
 
-      for (const args of [['mock', 'list'], ['mock', 'get', path.join('mocks', 'orders-api.yml')]]) {
+      for (const args of [['mock', 'list'], ['mock', 'info', path.join('mocks', 'orders-api.yml')]]) {
         // Colour off, so any escape character left in stdout came from the mock name.
         const result = await runMockCli(args, workspaceDir, { ...homeEnv(path.join(workspaceDir, '.home')), FORCE_COLOR: '0' });
         expect(result.code).toBe(0);
@@ -194,7 +194,7 @@ describe('bru mock', () => {
     }, TEST_TIMEOUT);
   });
 
-  describe('bru mock get', () => {
+  describe('bru mock info', () => {
     (process.platform === 'win32' ? it.skip : it)('finds a mock by file path when the file is a symlink, as it does by name', async () => {
       const outsideDir = createTmpDir('mock-linked');
       const linkedFile = path.join(workspaceDir, 'mocks', 'linked.yml');
@@ -204,8 +204,8 @@ describe('bru mock', () => {
         fs.writeFileSync(target, fs.readFileSync(path.join(workspaceDir, 'mocks', 'orders-api.yml'), 'utf8').replace('name: orders-api', 'name: linked-api'));
         fs.symlinkSync(target, linkedFile);
 
-        const byName = await runMockCli(['mock', 'get', 'linked-api', '--json'], workspaceDir);
-        const byPath = await runMockCli(['mock', 'get', path.join('mocks', 'linked.yml'), '--json'], workspaceDir);
+        const byName = await runMockCli(['mock', 'info', 'linked-api', '--json'], workspaceDir);
+        const byPath = await runMockCli(['mock', 'info', path.join('mocks', 'linked.yml'), '--json'], workspaceDir);
         expect(byName.code).toBe(0);
         expect(byPath.code).toBe(0);
         expect(JSON.parse(byPath.stdout)).toEqual(JSON.parse(byName.stdout));
@@ -220,8 +220,8 @@ describe('bru mock', () => {
       fs.symlinkSync(path.join(workspaceDir, 'mocks'), alias);
 
       try {
-        const byName = await runMockCli(['mock', 'get', 'orders-api', '--json'], workspaceDir);
-        const byAlias = await runMockCli(['mock', 'get', path.join(alias, 'orders-api.yml'), '--json'], workspaceDir);
+        const byName = await runMockCli(['mock', 'info', 'orders-api', '--json'], workspaceDir);
+        const byAlias = await runMockCli(['mock', 'info', path.join(alias, 'orders-api.yml'), '--json'], workspaceDir);
         expect(byAlias.code).toBe(0);
         expect(JSON.parse(byAlias.stdout).name).toBe(JSON.parse(byName.stdout).name);
       } finally {
@@ -233,17 +233,17 @@ describe('bru mock', () => {
       fs.renameSync(path.join(workspaceDir, 'mocks'), path.join(workspaceDir, 'mocks-renaming'));
       fs.renameSync(path.join(workspaceDir, 'mocks-renaming'), path.join(workspaceDir, 'Mocks'));
 
-      const byName = await runMockCli(['mock', 'get', 'orders-api', '--json'], workspaceDir);
+      const byName = await runMockCli(['mock', 'info', 'orders-api', '--json'], workspaceDir);
       expect(byName.code).toBe(0);
       for (const folder of ['mocks', 'Mocks']) {
-        const byPath = await runMockCli(['mock', 'get', path.join(folder, 'orders-api.yml'), '--json'], workspaceDir);
+        const byPath = await runMockCli(['mock', 'info', path.join(folder, 'orders-api.yml'), '--json'], workspaceDir);
         expect(byPath.code).toBe(0);
         expect(JSON.parse(byPath.stdout)).toEqual(JSON.parse(byName.stdout));
       }
     }, TEST_TIMEOUT);
 
     it('prints a mock server and its routes as JSON, found by file path', async () => {
-      const result = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api.yml'), '-j'], workspaceDir);
+      const result = await runMockCli(['mock', 'info', path.join('mocks', 'orders-api.yml'), '-j'], workspaceDir);
       expect(result.code).toBe(0);
 
       const mock = JSON.parse(result.stdout);
@@ -263,14 +263,14 @@ describe('bru mock', () => {
       const mocksDir = path.join(workspaceDir, 'mocks');
       fs.copyFileSync(path.join(mocksDir, 'orders-api.yml'), path.join(mocksDir, 'orders-api-copy.yml'));
 
-      const byName = await runMockCli(['mock', 'get', 'orders-api'], workspaceDir);
+      const byName = await runMockCli(['mock', 'info', 'orders-api'], workspaceDir);
       expect(byName.code).toBe(255);
       const message = stripAnsi(byName.stderr);
       expect(message).toContain('More than one mock server is named "orders-api"');
       expect(message).toContain(path.join('mocks', 'orders-api.yml'));
       expect(message).toContain(path.join('mocks', 'orders-api-copy.yml'));
 
-      const byPath = await runMockCli(['mock', 'get', path.join('mocks', 'orders-api-copy.yml'), '--json'], workspaceDir);
+      const byPath = await runMockCli(['mock', 'info', path.join('mocks', 'orders-api-copy.yml'), '--json'], workspaceDir);
       expect(byPath.code).toBe(0);
       expect(JSON.parse(byPath.stdout)).toMatchObject({ name: 'orders-api', filePath: expect.stringContaining('orders-api-copy.yml') });
     }, TEST_TIMEOUT);
@@ -280,17 +280,17 @@ describe('bru mock', () => {
       const content = fs.readFileSync(path.join(mocksDir, 'orders-api.yml'), 'utf8').replace('name: orders-api', 'name: v1/orders');
       fs.writeFileSync(path.join(mocksDir, 'v1-orders.yml'), content);
 
-      const byName = await runMockCli(['mock', 'get', 'v1/orders', '--json'], workspaceDir);
+      const byName = await runMockCli(['mock', 'info', 'v1/orders', '--json'], workspaceDir);
       expect(byName.code).toBe(0);
       expect(JSON.parse(byName.stdout)).toMatchObject({ name: 'v1/orders', filePath: expect.stringContaining('v1-orders.yml') });
 
-      const missingFile = await runMockCli(['mock', 'get', path.join('mocks', 'missing.yml')], workspaceDir);
+      const missingFile = await runMockCli(['mock', 'info', path.join('mocks', 'missing.yml')], workspaceDir);
       expect(missingFile.code).toBe(5);
       expect(stripAnsi(missingFile.stderr)).toContain('Mock file not found');
     }, TEST_TIMEOUT);
 
     it('prints a JSON error and exits 18 for an unknown mock server', async () => {
-      const result = await runMockCli(['mock', 'get', 'unknown', '--json'], workspaceDir);
+      const result = await runMockCli(['mock', 'info', 'unknown', '--json'], workspaceDir);
       expect(result.code).toBe(18);
       expect(JSON.parse(result.stderr)).toMatchObject({ code: 18 });
     }, TEST_TIMEOUT);

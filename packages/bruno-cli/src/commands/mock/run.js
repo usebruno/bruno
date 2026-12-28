@@ -68,7 +68,7 @@ const builder = (yargs) => {
       alias: 'v',
       type: 'boolean',
       default: false,
-      description: 'Log each request\'s headers, query, body and which response rules passed or failed, with sensitive values redacted'
+      description: 'Also log each request\'s headers, query and body, with sensitive values redacted'
     })
     .example('$0 mock run orders-api', 'Start the orders-api mock server on the port in its file')
     .example('$0 mock run orders-api --port 4001', 'Start on port 4001, failing if it is busy')
@@ -76,7 +76,7 @@ const builder = (yargs) => {
     .example('$0 mock run orders-api --delay 500', 'Delay every response by 500 ms')
     .example('$0 mock run orders-api --host 0.0.0.0', 'Accept connections from other machines or containers')
     .example('$0 mock run orders-api --watch', 'Reload the routes whenever the mock file is saved')
-    .example('$0 mock run orders-api --verbose', 'Also log request headers, query, body and rule results');
+    .example('$0 mock run orders-api --verbose', 'Also log request headers, query and body');
 };
 
 const resolvePort = (portOption, configuredPort) => {

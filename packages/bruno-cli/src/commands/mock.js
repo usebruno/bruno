@@ -1,6 +1,6 @@
 const run = require('./mock/run');
 const list = require('./mock/list');
-const get = require('./mock/get');
+const info = require('./mock/info');
 
 const command = 'mock <command>';
 const desc = 'Run and inspect the mock servers in a workspace';
@@ -9,7 +9,7 @@ const builder = (yargs) => {
   return yargs
     .command(run)
     .command(list)
-    .command(get)
+    .command(info)
     .demandCommand(1, 'Please specify a mock command, e.g. "run"');
 };
 

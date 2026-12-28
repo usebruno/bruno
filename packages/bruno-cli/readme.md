@@ -104,11 +104,11 @@ Run and inspect the mock servers in a Bruno workspace from the command line. A m
 
 ```bash
 bru mock list
-bru mock get orders-api
+bru mock info orders-api
 bru mock run orders-api
 ```
 
-`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body, and which response rules passed or failed, with sensitive fields such as `Authorization`, tokens and API keys shown as `<redacted>`; a body that is not JSON, or is larger than 64 KB, is shown only by its size.
+`bru mock run` starts the mock server in the foreground, prints its routes and logs every request it receives, with which response rules passed or failed. Press Ctrl+C to stop it. `--watch` reloads the routes when the mock file changes, and `--verbose` also logs each request's headers, query and body. Sensitive fields such as `Authorization`, tokens and API keys are shown as `<redacted>`; a body that is not JSON, or is larger than 64 KB, is shown only by its size.
 
 A mock server names itself in the `Server` header of its responses, as `BrunoMock/<name>`, unless a response sets its own `Server` header. That is how a port conflict can name the mock holding the port even when it is running in another terminal, in the Bruno app or in another container, and it is also a readiness check: `curl -I http://localhost:4000`.
 
@@ -127,7 +127,7 @@ Mock Server Commands:
 | Command                                   | Details                                                                     |
 | ----------------------------------------- | --------------------------------------------------------------------------- |
 | bru mock list                             | List the mock servers in the workspace                                      |
-| bru mock get &lt;mock&gt;                 | Show a mock server's settings and routes                                    |
+| bru mock info &lt;mock&gt;                | Show a mock server's settings and routes                                    |
 | bru mock run &lt;mock&gt;                 | Start a mock server and log its requests                                    |
 
 Mock Server Options:
@@ -138,7 +138,7 @@ Mock Server Options:
 | -d, --delay [number]              | `bru mock run`: delay every response by this many milliseconds              |
 | --host [string]                   | `bru mock run`: address to listen on (default `127.0.0.1`; `0.0.0.0` for containers) |
 | -w, --watch                       | `bru mock run`: reload the routes when the mock file changes                |
-| -v, --verbose                     | `bru mock run`: log request headers, query, body and rule results, with sensitive fields redacted |
+| -v, --verbose                     | `bru mock run`: also log request headers, query and body, with sensitive fields redacted |
 | --workspace-path [string]         | Path to the workspace (defaults to the nearest folder with a `workspace.yml`) |
 | -j, --json                        | Every command except `bru mock run`: print JSON                             |
 

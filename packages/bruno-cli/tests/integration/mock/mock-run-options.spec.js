@@ -84,9 +84,9 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       expect(output).not.toContain('secret-');
     }, TEST_TIMEOUT);
 
-    it('explains which response rules passed or failed with --verbose', async () => {
+    it('explains which response rules passed or failed without --verbose, and leaves out request details', async () => {
       const port = await getFreePort();
-      runningMock = await startMock(['orders-api', '--port', String(port), '-v'], workspaceDir);
+      runningMock = await startMock(['orders-api', '--port', String(port)], workspaceDir);
 
       await fetch(`${runningMock.baseUrl}/orders/7`, { headers: { 'x-role': 'viewer' } });
       await waitFor(() => runningMock.getOutput().includes('got "viewer"'));
@@ -96,16 +96,17 @@ describe('bru mock run --watch, --verbose and --delay', () => {
       const output = runningMock.getOutput();
       expect(output).toContain('✗  Admin order   header x-role   equals "admin"   got "viewer"');
       expect(output).toContain('✓  Admin order   header x-role   equals "admin"   got "admin"');
+      expect(output).not.toContain('x-role: viewer');
     }, TEST_TIMEOUT);
 
-    it('lines up every condition of a response with --verbose and redacts sensitive values the request sent', async () => {
+    it('lines up every condition of a response and redacts sensitive values the request sent', async () => {
       const mockFile = path.join(workspaceDir, 'mocks', 'orders-api.yml');
       fs.writeFileSync(mockFile, fs.readFileSync(mockFile, 'utf8').replace(
         'operation: all\n      conditions:\n',
         'operation: any\n      conditions:\n        - source: header\n          key: authorization\n          operator: equals\n          value: admin-token\n'
       ));
       const port = await getFreePort();
-      runningMock = await startMock(['orders-api', '--port', String(port), '-v'], workspaceDir);
+      runningMock = await startMock(['orders-api', '--port', String(port)], workspaceDir);
 
       await fetch(`${runningMock.baseUrl}/orders/7`, { headers: { 'authorization': 'Bearer secret-token', 'x-role': 'viewer' } });
       await waitFor(() => runningMock.getOutput().includes('got "viewer"'));

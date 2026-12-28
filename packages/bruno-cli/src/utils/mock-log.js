@@ -184,7 +184,7 @@ const formatLogEntry = (entry, { verbose = false } = {}) => {
   parts.push(chalk.dim(`${entry.duration}ms`));
 
   const line = parts.filter(Boolean).join('  ');
-  return verbose ? [line, ...formatRequestDetails(entry.request), ...formatMatchTrace(entry.matchTrace)].join('\n') : line;
+  return [line, ...(verbose ? formatRequestDetails(entry.request) : []), ...formatMatchTrace(entry.matchTrace)].join('\n');
 };
 
 module.exports = { formatLogEntry };

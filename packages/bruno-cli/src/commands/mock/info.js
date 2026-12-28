@@ -11,7 +11,7 @@ const {
   stripControlCharacters
 } = require('../../utils/mock');
 
-const command = 'get <mock>';
+const command = 'info <mock>';
 const desc = 'Show a mock server\'s settings and routes';
 
 const builder = (yargs) => {
@@ -30,8 +30,8 @@ const builder = (yargs) => {
       default: false,
       description: 'Print the mock server as JSON'
     })
-    .example('$0 mock get orders-api', 'Show the orders-api mock server')
-    .example('$0 mock get mocks/orders-api.yml --json', 'Print a mock server as JSON');
+    .example('$0 mock info orders-api', 'Show the orders-api mock server')
+    .example('$0 mock info mocks/orders-api.yml --json', 'Print a mock server as JSON');
 };
 
 const handler = (argv) => {
