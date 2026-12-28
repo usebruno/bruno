@@ -7,8 +7,7 @@ export const buildRecentsLocators = (page: Page) => {
   return {
     ...buildCollectionListLocators(page, 'recents'),
     emptyState,
-    emptyStateTitle: () => emptyState().getByRole('heading'),
-    openFolderButton: () => page.getByTestId('recents-open-folder')
+    emptyStateTitle: () => emptyState().getByRole('heading')
   };
 };
 

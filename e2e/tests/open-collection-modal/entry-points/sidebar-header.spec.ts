@@ -13,7 +13,7 @@ test.describe('Collections header buttons', () => {
     const { sidebar } = buildCommonLocators(page);
 
     await test.step('Verify the accessible names of both buttons', async () => {
-      await expect(sidebar.newCollectionButton()).toHaveAccessibleName('New collection');
+      await expect(sidebar.newCollectionButton()).toHaveAccessibleName('Create collection');
       await expect(sidebar.openCollectionButton()).toHaveAccessibleName('Open or Import collection');
     });
   });
@@ -88,11 +88,11 @@ test.describe('Collections header buttons', () => {
   test('shows a tooltip on the new collection button', async ({ pageWithUserData: page }) => {
     const { sidebar } = buildCommonLocators(page);
 
-    await test.step('Hover the new collection button and verify the tooltip reads "New collection"', async () => {
+    await test.step('Hover the new collection button and verify the tooltip reads "Create collection"', async () => {
       await expect(async () => {
         await page.mouse.move(0, 0);
         await sidebar.newCollectionButton().hover();
-        await expect(sidebar.headerTooltip('New collection')).toBeVisible({ timeout: 1000 });
+        await expect(sidebar.headerTooltip('Create collection')).toBeVisible({ timeout: 1000 });
       }).toPass({ timeout: 10000 });
     });
   });
