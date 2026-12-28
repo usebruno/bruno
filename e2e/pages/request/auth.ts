@@ -27,7 +27,9 @@ export const setApiKeyValue = async (page: Page, value: string) => {
 export const buildAuthLocators = (page: Page) => ({
   apiKey: {
     placementSelector: () => page.getByTestId('auth-placement-selector'),
-    placementLabel: () => page.getByTestId('auth-placement-label')
+    placementLabel: () => page.getByTestId('auth-placement-label'),
+    placementOption: (placement: string | RegExp) =>
+      page.getByTestId('auth-placement-selector').locator('.dropdown-item').filter({ hasText: placement })
   },
   oauth1: {
     signatureMethodDropdown: () => page.getByTestId('oauth1-signature-method-dropdown'),

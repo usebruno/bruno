@@ -27,8 +27,9 @@ type Case = {
   mode: string;
   selectedMode?: string;
   grantType?: string;
+  grantTypeLabel?: string;
   fields: Record<string, string>;
-  assertApiKeyHeader?: boolean;
+  apiKeyPlacement?: 'Header' | 'Query Params';
 };
 
 const cases: Case[] = [
@@ -63,12 +64,19 @@ const cases: Case[] = [
     title: 'TC-167: Setup API Key as Auth type for the',
     mode: AUTH_MODE_LABELS.APIKEY,
     fields: { Key: 'x-api-key', Value: 'api-secret' },
-    assertApiKeyHeader: true
+    apiKeyPlacement: 'Header'
+  },
+  {
+    title: 'Setup API Key in Query Params as Auth type for the',
+    mode: AUTH_MODE_LABELS.APIKEY,
+    fields: { Key: 'x-api-key', Value: 'api-secret' },
+    apiKeyPlacement: 'Query Params'
   },
   {
     title: 'TC-163: Under OAuth grant type as Authorization code for the',
     mode: AUTH_MODE_LABELS.OAUTH2,
     grantType: 'authorization_code',
+    grantTypeLabel: 'Authorization Code',
     fields: {
       'Callback URL': 'http://localhost/callback',
       'Authorization URL': 'http://localhost/authorize',
@@ -81,6 +89,7 @@ const cases: Case[] = [
     title: 'TC-164: Under OAuth Grant type as Password credentials for the',
     mode: AUTH_MODE_LABELS.OAUTH2,
     grantType: 'password',
+    grantTypeLabel: 'Password Credentials',
     fields: {
       'Access Token URL': 'http://localhost/token',
       'Username': 'oauth-user',
@@ -93,6 +102,7 @@ const cases: Case[] = [
     title: 'TC-165: Under OAuth Grant type as Client credentials for the',
     mode: AUTH_MODE_LABELS.OAUTH2,
     grantType: 'client_credentials',
+    grantTypeLabel: 'Client Credentials',
     fields: {
       'Access Token URL': 'http://localhost/token',
       'Client ID': 'client-id',
@@ -134,8 +144,12 @@ test.describe('Auth mode setup fields', () => {
             await auth.oauth2.grantTypeDropdown().click();
             await auth.oauth2.grantTypeOption(authCase.grantType).click();
           }
-          if (authCase.assertApiKeyHeader) {
-            await expect(auth.apiKey.placementLabel()).toContainText('Header');
+          if (authCase.apiKeyPlacement === 'Query Params') {
+            await auth.apiKey.placementLabel().click();
+            await auth.apiKey.placementOption(/Query Params?/).click();
+          }
+          if (authCase.apiKeyPlacement) {
+            await expect(auth.apiKey.placementLabel()).toContainText(authCase.apiKeyPlacement);
           }
           await fillAuthFields(page, authCase.fields);
           await page.keyboard.press(SAVE_SHORTCUT);
@@ -155,6 +169,12 @@ test.describe('Auth mode setup fields', () => {
             await selectCollectionPaneTab(page, 'auth');
           }
           await expectAuthState(page, authCase.selectedMode ?? authCase.mode, authCase.fields);
+          if (authCase.grantTypeLabel) {
+            await expect(auth.oauth2.grantTypeDropdown()).toContainText(authCase.grantTypeLabel);
+          }
+          if (authCase.apiKeyPlacement) {
+            await expect(auth.apiKey.placementLabel()).toContainText(authCase.apiKeyPlacement);
+          }
         });
       });
     }
