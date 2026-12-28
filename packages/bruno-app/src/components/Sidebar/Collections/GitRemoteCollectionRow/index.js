@@ -89,6 +89,7 @@ const GitRemoteCollectionRow = ({ entry }) => {
               items={menuItems}
               placement="bottom-start"
               appendTo={dropdownContainerRef?.current || document.body}
+              scrollLockRef={dropdownContainerRef}
               popperOptions={{ strategy: 'fixed' }}
             >
               <ActionIcon className="collection-actions">

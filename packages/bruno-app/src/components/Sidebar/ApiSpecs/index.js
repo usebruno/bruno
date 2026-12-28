@@ -44,7 +44,7 @@ const ApiSpecs = () => {
 
   return (
     <StyledWrapper>
-      <div className="api-specs-list">
+      <div className="api-specs-list" data-testid="api-specs-list">
         {apiSpecs && apiSpecs.length
           ? apiSpecs.map((apiSpec) => {
               return <ApiSpecItem apiSpec={apiSpec} key={apiSpec.uid} />;

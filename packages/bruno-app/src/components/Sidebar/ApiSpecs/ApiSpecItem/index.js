@@ -125,6 +125,7 @@ const ApiSpecItem = ({ apiSpec }) => {
             items={menuItems}
             placement="bottom-start"
             appendTo={dropdownContainerRef?.current || document.body}
+            scrollLockRef={dropdownContainerRef}
             popperOptions={{ strategy: 'fixed' }}
             data-testid="api-spec-actions"
           >

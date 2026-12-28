@@ -20,6 +20,7 @@ import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import CloneMockServerModal from 'components/MockServer/CloneMockServerModal';
 import RenameMockServerModal from 'components/MockServer/RenameMockServerModal';
 import DeleteMockServerModal from 'components/MockServer/DeleteMockServerModal';
+import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import MockResponseSidebarItem from './MockResponseSidebarItem';
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
@@ -49,6 +50,7 @@ const MockServerItem = React.memo(({
   onDelete
 }) => {
   const dispatch = useDispatch();
+  const { dropdownContainerRef } = useSidebarAccordion();
   const workspaceInstances = useSelector((state) => getMockServerInstances(state, instance.workspaceUid));
   const serverState = useSelector((state) => state.mockServer.servers[instance.uid]);
   const responses = useSelector((state) => state.mockServer.mockResponses[instance.uid] || EMPTY_RESPONSES);
@@ -209,7 +211,13 @@ const MockServerItem = React.memo(({
           ) : null}
         </div>
         <div className="pr-2">
-          <MenuDropdown items={menuItems} placement="bottom-end">
+          <MenuDropdown
+            items={menuItems}
+            placement="bottom-start"
+            appendTo={dropdownContainerRef.current || document.body}
+            scrollLockRef={dropdownContainerRef}
+            popperOptions={{ strategy: 'fixed' }}
+          >
             <ActionIcon label="Mock server actions" className="mock-server-actions">
               <IconDots size={18} aria-hidden="true" />
             </ActionIcon>
@@ -340,7 +348,7 @@ const MockServers = () => {
         />
       )}
       <StyledWrapper>
-        <div className="mock-servers-list">
+        <div className="mock-servers-list" data-testid="mock-servers-list">
           {instanceLocations.map(({ instance, collection, location }) => (
             <MockServerItem
               instance={instance}

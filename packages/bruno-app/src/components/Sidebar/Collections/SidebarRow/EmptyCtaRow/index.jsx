@@ -29,6 +29,7 @@ const EmptyCtaRow = ({ collection, itemUid = null, depth = 1 }) => {
             items={menuItems}
             placement="bottom-start"
             appendTo={dropdownContainerRef?.current || document.body}
+            scrollLockRef={dropdownContainerRef}
             popperOptions={{ strategy: 'fixed' }}
           >
             <button className="ml-1 add-request-link">+ Add request</button>
