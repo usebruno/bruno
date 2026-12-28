@@ -2,38 +2,38 @@ import { test, Locator, Page } from '../../playwright';
 import { waitForPredicate } from '../../utils/wait';
 import { buildApiSpecPanelLocators } from '../api-spec';
 import { SELECT_MODIFIER } from '../environment/environment';
+import { buildMockServerLocators } from '../mock-server';
 import { buildSidebarLocators } from './collection-tree';
 
 export type SidebarListName = 'collections' | 'apiSpecs' | 'mockServers';
 
-const LIST_TEST_IDS: Record<SidebarListName, string> = {
-  collections: 'sidebar-collections-scroller',
-  apiSpecs: 'api-specs-list',
-  mockServers: 'mock-servers-list'
-};
-
 export const buildSidebarRowMenuLocators = (page: Page) => {
   const sidebar = buildSidebarLocators(page);
   const apiSpecs = buildApiSpecPanelLocators(page);
-  const mockServerRow = (name: string) => page.getByTestId(/^mock-server-sidebar-item-/).filter({ hasText: name });
+  const mockServers = buildMockServerLocators(page);
+  const lists: Record<SidebarListName, () => Locator> = {
+    collections: sidebar.collectionsScroller,
+    apiSpecs: () => page.getByTestId('api-specs-list'),
+    mockServers: () => page.getByTestId('mock-servers-list')
+  };
   const mockResponseRow = (name: string) => page.getByTestId(/^mock-response-sidebar-item-/).filter({ hasText: name });
 
   return {
     sectionTitle: (title: string) => sidebar.sidebarContainer().getByText(title, { exact: true }),
-    list: (name: SidebarListName) => page.getByTestId(LIST_TEST_IDS[name]),
+    list: (name: SidebarListName) => lists[name](),
     row: {
       collections: (name: string) => sidebar.collectionRow(name),
       apiSpecs: (name: string) => apiSpecs.sidebarRow(name),
-      mockServers: mockServerRow
+      mockServers: mockServers.sidebarItem
     },
     rowActions: {
       collections: (name: string) => sidebar.rowMenu(name, 'collection').trigger(),
       apiSpecs: (name: string) => apiSpecs.sidebarRowActions(name),
-      mockServers: (name: string) => mockServerRow(name).getByRole('button', { name: 'Mock server actions' })
+      mockServers: mockServers.sidebarItemActions
     },
     gitRemoteActions: (name: string) => sidebar.gitRemoteRow(name).getByTestId('menu-dropdown'),
     exampleActions: (name: string) => sidebar.example(name).getByTestId('response-example-menu-icon'),
-    mockResponsesToggle: (name: string) => mockServerRow(name).getByRole('button', { name: 'Toggle mock responses' }),
+    mockResponsesToggle: (name: string) => mockServers.sidebarItem(name).getByRole('button', { name: 'Toggle mock responses' }),
     mockResponseRow,
     mockResponseActions: (name: string) => mockResponseRow(name).getByRole('button', { name: 'Mock response actions' }),
     menu: () => page.getByRole('menu'),
