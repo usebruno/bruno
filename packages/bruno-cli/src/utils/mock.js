@@ -3,10 +3,13 @@ const path = require('path');
 const chalk = require('chalk');
 const Table = require('cli-table3');
 const {
+  ALL_INTERFACES_HOSTS,
+  AUTOMATIC_PORT,
   buildRouteMapFromMockResponses,
   getMockServerFromFile,
   getMocksDirPath,
   listMockServerFilePaths,
+  MAX_DELAY_MS,
   routeMapToRouteTable
 } = require('@usebruno/mock-server');
 const { EXIT_STATUS } = require('../constants');
@@ -229,6 +232,53 @@ const METHOD_COLORS = {
 
 const formatMethod = (method) => (METHOD_COLORS[method] || chalk.cyan)(method);
 
+const assertGivenOnce = (option, value) => {
+  if (Array.isArray(value)) {
+    throw createMockCommandError(`--${option} was given more than once. Pass it once.`, EXIT_STATUS.ERROR_GENERIC);
+  }
+};
+
+const parsePortOption = (value) => {
+  assertGivenOnce('port', value);
+  if (value === undefined || value === AUTOMATIC_PORT) {
+    return value;
+  }
+
+  const port = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw createMockCommandError(`Invalid port "${value}". Use a number from 1 to 65535, or auto.`, EXIT_STATUS.ERROR_GENERIC);
+  }
+  return port;
+};
+
+const parseHostOption = (value) => {
+  assertGivenOnce('host', value);
+  const host = String(value ?? '').trim();
+  if (!host) {
+    throw createMockCommandError('Invalid host. Use an address such as 127.0.0.1, or 0.0.0.0 for all interfaces.', EXIT_STATUS.ERROR_GENERIC);
+  }
+  return host;
+};
+
+const parseDelayOption = (value) => {
+  assertGivenOnce('delay', value);
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!/^\d+$/.test(value) || Number(value) > MAX_DELAY_MS) {
+    throw createMockCommandError(`Invalid delay "${value}". Use a whole number of milliseconds from 0 to ${MAX_DELAY_MS}.`, EXIT_STATUS.ERROR_GENERIC);
+  }
+  return Number(value);
+};
+
+const formatMockUrl = (host, port) => {
+  if (!host || ALL_INTERFACES_HOSTS.includes(host)) {
+    return `http://localhost:${port}`;
+  }
+  return host.includes(':') ? `http://[${host}]:${port}` : `http://${host}:${port}`;
+};
+
 const formatRouteTable = (routes) => {
   const table = createTable(['Method', 'Path', 'Response', 'Status']);
   routes.forEach((route) => route.responses.forEach((response, index) => table.push([
@@ -241,14 +291,21 @@ const formatRouteTable = (routes) => {
 };
 
 module.exports = {
+  createMockCommandError,
   createTable,
   exitWithError,
   formatMockSource,
+  formatMockUrl,
+  formatMethod,
   formatPort,
   formatRouteTable,
+  formatStatusCode,
   getMockSource,
   getRouteTable,
   loadWorkspaceMocks,
+  parseDelayOption,
+  parseHostOption,
+  parsePortOption,
   resolveMock,
   resolveWorkspacePath,
   stripControlCharacters
