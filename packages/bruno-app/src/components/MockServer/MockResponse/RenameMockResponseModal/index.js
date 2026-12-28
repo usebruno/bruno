@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import {
   getMockResponseNameError,
   getMockResponseNameInputError,

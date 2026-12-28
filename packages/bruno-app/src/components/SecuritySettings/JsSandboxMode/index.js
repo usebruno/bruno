@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import toast from 'react-hot-toast';
 import { IconShieldCheck, IconCode } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { saveCollectionSecurityConfig } from 'providers/ReduxStore/slices/collections/actions';
 import StyledWrapper from './StyledWrapper';
 import Tooltip from 'ui/Tooltip';
@@ -115,12 +115,12 @@ const JsSandboxMode = ({ collection }) => {
 
   return (
     <StyledWrapper className="flex" onKeyDown={handleKeyDown}>
-      <Dropdown onCreate={onDropdownCreate} icon={triggerIcon} placement="bottom-start">
+      <Popover onCreate={onDropdownCreate} icon={triggerIcon} placement="bottom-start">
         <div className="sandbox-dropdown">
           <div className="sandbox-header">JavaScript Sandbox</div>
           {SANDBOX_OPTIONS.map(renderOption)}
         </div>
-      </Dropdown>
+      </Popover>
     </StyledWrapper>
   );
 };

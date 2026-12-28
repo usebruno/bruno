@@ -6,7 +6,7 @@ import { DEFAULT_AUTH_PLACEMENT, DEFAULT_REQUEST_NAME_SOURCE } from '@usebruno/c
 import path from 'utils/common/path';
 import { browseDirectory, importCollection } from 'providers/ReduxStore/slices/collections/actions';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { isElectron } from 'utils/common/platform';
 import { IconX, IconLoader2, IconCheck } from '@tabler/icons';
 import Help from 'components/Help';

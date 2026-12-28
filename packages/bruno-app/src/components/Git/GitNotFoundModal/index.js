@@ -1,5 +1,5 @@
 import React from 'react';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import Portal from 'components/Portal/index';
 import GitNotFoundMessage from 'components/Git/GitNotFoundMessage';
 

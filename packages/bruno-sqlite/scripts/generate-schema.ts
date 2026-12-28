@@ -10,7 +10,7 @@ type TableRow = { name: string; wr: number; sql: string };
 type ColumnRow = { name: string; type: string; notnull: number; dflt_value: string | null; pk: number; hidden: number };
 type ForeignKeyRow = { table: string; from: string; to: string | null };
 type IndexRow = { name: string; unique: number; origin: string };
-type IndexColumnRow = { name: string };
+type IndexColumnRow = { name: string | null };
 
 type Table = {
   name: string;
@@ -46,7 +46,7 @@ const readTables = (db: DatabaseSync): Table[] => {
       .map((index) => ({
         name: index.name,
         unique: index.unique === 1,
-        columns: (db.prepare(`PRAGMA index_info(${quote(index.name)})`).all() as IndexColumnRow[]).map((c) => c.name)
+        columns: (db.prepare(`PRAGMA index_info(${quote(index.name)})`).all() as IndexColumnRow[]).map((c) => c.name ?? '(expression)')
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 

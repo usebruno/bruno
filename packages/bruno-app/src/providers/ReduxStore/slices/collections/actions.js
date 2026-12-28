@@ -18,6 +18,7 @@ import {
   findCollectionByUid,
   findEnvironmentInCollection,
   findItemInCollection,
+  findItemInCollectionByPathname,
   findParentItemInCollection,
   isItemAFolder,
   refreshUidsInItem,
@@ -2896,14 +2897,14 @@ export const selectEnvironment = (environmentUid, collectionUid) => (dispatch, g
   });
 };
 
-export const selectSidebarRange = ({ uid, searchText }) => (dispatch, getState) => {
+export const selectSidebarRange = ({ uid, searchText, renderedUids }) => (dispatch, getState) => {
   const state = getState();
   const { collections, collectionSortOrder, lastClickedSidebarUid } = state.collections;
   const { workspaces, activeWorkspaceUid } = state.workspaces;
   const activeWorkspace = workspaces.find((w) => w.uid === activeWorkspaceUid) || workspaces.find((w) => w.type === 'default');
 
   const sidebarEntries = buildSidebarEntries({ collections, workspaces, activeWorkspace, collectionSortOrder });
-  const visibleUids = getVisibleSidebarUidsInOrder({ sidebarEntries, searchText });
+  const visibleUids = renderedUids || getVisibleSidebarUidsInOrder({ sidebarEntries, searchText });
 
   const clickedIndex = visibleUids.indexOf(uid);
   if (clickedIndex === -1) return;
@@ -3712,13 +3713,34 @@ export const loadLargeRequest
       });
     };
 
+const pendingMounts = new Map();
+
+const waitForCollectionMounted = (collectionUid) => {
+  const { ipcRenderer } = window;
+  let unsubscribe = () => {};
+  const mounted = new Promise((resolve, reject) => {
+    unsubscribe = ipcRenderer.on('main:collection-mounted', (payload) => {
+      if (payload?.collectionUid !== collectionUid) return;
+      unsubscribe();
+      if (payload.error) {
+        reject(new Error(payload.error));
+        return;
+      }
+      resolve();
+    });
+  });
+  return { mounted, unsubscribe };
+};
+
 export const mountCollection
   = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null, prioritizedPathname = null }) =>
     (dispatch, getState) => {
       dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounting' }));
       const fileCacheEnabled = getState().app?.preferences?.cache?.file?.enabled;
       const channel = fileCacheEnabled ? 'renderer:mount-collection-v2' : 'renderer:mount-collection';
-      return new Promise(async (resolve, reject) => {
+      const { mounted, unsubscribe } = waitForCollectionMounted(collectionUid);
+      mounted.catch(() => {});
+      const mount = new Promise(async (resolve, reject) => {
         callIpc(channel, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname })
           .then(async (transientDirPath) => {
             dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounted' }));
@@ -3746,7 +3768,92 @@ export const mountCollection
             reject(err);
           });
       });
+      pendingMounts.set(collectionUid, { mount, mounted });
+      const clearPendingMount = () => {
+        if (pendingMounts.get(collectionUid)?.mount === mount) pendingMounts.delete(collectionUid);
+      };
+      mount.then(clearPendingMount, () => {
+        unsubscribe();
+        clearPendingMount();
+      });
+      return mount;
     };
+
+let latestMountActionId = 0;
+
+export const dropPendingMountAction = () => {
+  latestMountActionId += 1;
+};
+
+export const runWithMountedCollections = (collectionUids, action, mountOptions = {}) => (dispatch, getState) => {
+  const actionId = ++latestMountActionId;
+  const getCollection = (collectionUid) => findCollectionByUid(getState().collections.collections, collectionUid);
+  const isCollectionLoaded = (collection) => collection?.mountStatus === 'mounted' && !collection.isLoading;
+  const isCollectionReady = (collection) => isCollectionLoaded(collection) && !pendingMounts.has(collection.uid);
+
+  const mountAndWait = (collectionUid) => {
+    const collection = getCollection(collectionUid);
+    if (!collection) return Promise.reject(new Error('Collection not found'));
+    if (isCollectionReady(collection)) return Promise.resolve();
+    if (isCollectionLoaded(collection)) return pendingMounts.get(collectionUid).mount;
+
+    if (collection.mountStatus === 'unmounted') {
+      dispatch(mountCollection({
+        collectionUid,
+        collectionPathname: collection.pathname,
+        brunoConfig: collection.brunoConfig,
+        ...mountOptions
+      }));
+    }
+
+    const pendingMount = pendingMounts.get(collectionUid);
+    if (pendingMount) return Promise.all([pendingMount.mounted, pendingMount.mount]);
+    return waitForCollectionMounted(collectionUid).mounted;
+  };
+
+  const collections = collectionUids.map(getCollection);
+  if (collections.every(isCollectionReady)) {
+    action(collections);
+    return Promise.resolve();
+  }
+
+  return Promise.all(collectionUids.map(mountAndWait))
+    .then(() => true)
+    .catch((error) => {
+      console.error('Failed to mount collection', error);
+      if (actionId === latestMountActionId) toast.error('Failed to mount collection');
+      return false;
+    })
+    .then((allMounted) => {
+      if (allMounted && actionId === latestMountActionId) action(collectionUids.map(getCollection));
+    });
+};
+
+export const dropItemsWithMountedCollections = ({ collectionUid, targetPathname, draggedItems, dropType, canDrop }) => (dispatch) => {
+  const collectionUids = [...new Set([collectionUid, ...draggedItems.map((item) => item.sourceCollectionUid)])];
+
+  return dispatch(runWithMountedCollections(collectionUids, (collections) => {
+    const findMountedItem = (uid, pathname) => {
+      const collection = collections.find((c) => c.uid === uid);
+      if (!collection) return null;
+      return collection.pathname === pathname ? collection : findItemInCollectionByPathname(collection, pathname);
+    };
+
+    const targetItem = findMountedItem(collectionUid, targetPathname);
+    if (!targetItem) return;
+
+    const mountedItems = draggedItems
+      .map((item) => {
+        const mountedItem = findMountedItem(item.sourceCollectionUid, item.pathname);
+        return mountedItem && { ...mountedItem, sourceCollectionUid: item.sourceCollectionUid };
+      })
+      .filter((item) => item && canDrop(item, targetItem));
+    if (!mountedItems.length) return;
+
+    dispatch(handleMultipleCollectionItemsDrop({ targetItem, draggedItems: mountedItems, dropType, collectionUid }))
+      .catch((error) => console.error('Failed to move items', error));
+  }, { skipTabRestore: true }));
+};
 
 export const showInFolder = (collectionPath) => () => {
   return new Promise((resolve, reject) => {
