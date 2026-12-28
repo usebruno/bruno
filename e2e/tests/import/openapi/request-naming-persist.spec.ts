@@ -218,6 +218,7 @@ test.describe('OpenAPI Naming requests: cleanup, persist, sync, bulk', () => {
       });
 
       await test.step('Close the bulk import summary', async () => {
+        await expect(importLocators.bulkSubmitButton()).toHaveText('Close');
         await importLocators.bulkSubmitButton().click();
       });
 
