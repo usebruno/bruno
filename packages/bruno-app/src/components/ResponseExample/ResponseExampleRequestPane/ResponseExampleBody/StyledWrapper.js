@@ -67,14 +67,6 @@ const StyledWrapper = styled.div`
   .no-body-text {
     color: ${(props) => props.theme.colors.text.muted};
   }
-
-  /* CodeEditor container */
-  .code-editor-container {
-    flex: 1;
-    min-height: 384px;
-    height: 200px;
-    border-top: none;
-  }
 `;
 
 export default StyledWrapper;

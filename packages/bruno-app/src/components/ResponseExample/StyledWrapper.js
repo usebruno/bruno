@@ -16,6 +16,14 @@ const StyledWrapper = styled.div`
   .response-pane {
     min-width: 0;
   }
+  
+  /* CodeEditor container */
+  .code-editor-container {
+    flex: 1;
+    min-height: 24rem;
+    height: 24rem;
+    border-top: none;
+  }
 
   div.dragbar-wrapper {
     display: flex;
@@ -47,6 +55,11 @@ const StyledWrapper = styled.div`
 
     .response-pane {
       padding-top: 0.5rem;
+    }
+
+    .code-editor-container {
+      min-height: 9.375rem;
+      height: 9.375rem;
     }
 
     div.dragbar-wrapper {
