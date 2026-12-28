@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import net from 'node:net';
-import { HeaderSafeHttpProxyAgent, getHttpHttpsAgents } from './http-https-agents';
+import { PatchedHttpProxyAgent, getHttpHttpsAgents } from './http-https-agents';
 
 const HEADER_END = '\r\n\r\n';
 
@@ -62,7 +62,7 @@ const startCapturingProxy = async () => {
   return { proxyUrl, captures, close };
 };
 
-describe('HeaderSafeHttpProxyAgent', () => {
+describe('PatchedHttpProxyAgent', () => {
   let proxy: Awaited<ReturnType<typeof startCapturingProxy>>;
   let agent: http.Agent | undefined;
 
@@ -79,7 +79,7 @@ describe('HeaderSafeHttpProxyAgent', () => {
   const postLine = /^POST http:\/\/example\.test\/upload HTTP\/1\.1\r\n/gm;
 
   it('sends the header once when body chunks are written before and after the proxy connection', async () => {
-    agent = new HeaderSafeHttpProxyAgent(proxy.proxyUrl, { keepAlive: true });
+    agent = new PatchedHttpProxyAgent(proxy.proxyUrl, { keepAlive: true });
     const chunkA = 'first-part-written-synchronously;';
     const chunkB = 'second-part-written-after-connect';
 
@@ -112,7 +112,7 @@ describe('HeaderSafeHttpProxyAgent', () => {
   });
 
   it('still sends the header when the body is written only after the proxy connection', async () => {
-    agent = new HeaderSafeHttpProxyAgent(proxy.proxyUrl, { keepAlive: true });
+    agent = new PatchedHttpProxyAgent(proxy.proxyUrl, { keepAlive: true });
     const body = 'whole-body-written-after-connect';
 
     const status = await new Promise<number | undefined>((resolve, reject) => {
@@ -142,7 +142,7 @@ describe('HeaderSafeHttpProxyAgent', () => {
   it.each([
     ['manual', { collectionLevelProxy: { inherit: false, config: { protocol: 'http', hostname: '127.0.0.1', port: 8080, auth: { disabled: true } } } }],
     ['system', { systemProxyConfig: { http_proxy: 'http://127.0.0.1:8080' } }]
-  ])('uses HeaderSafeHttpProxyAgent for http:// requests in %s proxy mode', async (_mode, proxySettings) => {
+  ])('uses PatchedHttpProxyAgent for http:// requests in %s proxy mode', async (_mode, proxySettings) => {
     const { httpAgent } = await getHttpHttpsAgents({
       requestUrl: 'http://example.test/upload',
       collectionPath: os.tmpdir(),
@@ -155,7 +155,7 @@ describe('HeaderSafeHttpProxyAgent', () => {
       ...proxySettings
     });
     agent = httpAgent;
-    expect(httpAgent).toBeInstanceOf(HeaderSafeHttpProxyAgent);
+    expect(httpAgent).toBeInstanceOf(PatchedHttpProxyAgent);
   });
 
   it('sends a multipart body with a file stream intact through the system http proxy agent', async () => {
@@ -179,7 +179,7 @@ describe('HeaderSafeHttpProxyAgent', () => {
         timeline: []
       });
       agent = httpAgent;
-      expect(httpAgent).toBeInstanceOf(HeaderSafeHttpProxyAgent);
+      expect(httpAgent).toBeInstanceOf(PatchedHttpProxyAgent);
 
       const form = new FormData();
       form.append('name', 'bruno');

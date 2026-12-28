@@ -8,7 +8,7 @@ const {
   getOrCreateHttpAgent,
   resolveAgentsFromPac,
   PatchedHttpsProxyAgent,
-  HeaderSafeHttpProxyAgent
+  PatchedHttpProxyAgent
 } = require('@usebruno/requests');
 const { interpolateString } = require('../runner/interpolate-string');
 
@@ -129,7 +129,7 @@ async function setupProxyAgents({
         if (isHttpsRequest) {
           requestConfig.httpsAgent = getOrCreateHttpsAgent({ AgentClass: PatchedHttpsProxyAgent, options: tlsOptions, proxyUri, disableCache, hostname });
         } else {
-          requestConfig.httpAgent = getOrCreateHttpAgent({ AgentClass: HeaderSafeHttpProxyAgent, options: httpProxyAgentOptions, proxyUri, disableCache, hostname });
+          requestConfig.httpAgent = getOrCreateHttpAgent({ AgentClass: PatchedHttpProxyAgent, options: httpProxyAgentOptions, proxyUri, disableCache, hostname });
         }
       }
     }
@@ -152,7 +152,7 @@ async function setupProxyAgents({
               const parsedHttpProxy = new URL(http_proxy);
               const isHttpsSystemProxy = parsedHttpProxy.protocol === 'https:';
               const systemHttpProxyAgentOptions = isHttpsSystemProxy ? { ...httpAgentOptions, ...tlsOptions } : httpAgentOptions;
-              requestConfig.httpAgent = getOrCreateHttpAgent({ AgentClass: HeaderSafeHttpProxyAgent, options: systemHttpProxyAgentOptions, proxyUri: http_proxy, disableCache, hostname });
+              requestConfig.httpAgent = getOrCreateHttpAgent({ AgentClass: PatchedHttpProxyAgent, options: systemHttpProxyAgentOptions, proxyUri: http_proxy, disableCache, hostname });
             }
           } catch (error) {
             throw new Error('Invalid system http_proxy');
