@@ -62,7 +62,7 @@ export class FileStore {
     return this._cipher !== null;
   }
 
-  _open(stored: Uint8Array): Uint8Array {
+  async _open(stored: Uint8Array): Promise<Uint8Array> {
     if (!isEncrypted(stored)) return stored;
     if (this._cipher === null) throw new Error('the file is encrypted and the store has no key');
     return this._cipher.decrypt(stored);
@@ -77,7 +77,7 @@ export class FileStore {
 
   async write(data: FileData | null, options: FileWriteOptions = {}): Promise<FileEntry> {
     const bytes = toBytes(data);
-    const stored = this._cipher ? this._cipher.encrypt(bytes) : bytes;
+    const stored = this._cipher ? await this._cipher.encrypt(bytes) : bytes;
     const inline = stored.length <= this._inlineMaxBytes;
     const fileName = inline ? null : `${randomUUID()}.bin`;
 
