@@ -1,4 +1,4 @@
-const { configureRequest, promisifyStream, hasStreamHeaders } = require('../../src/ipc/network/index');
+const { configureRequest, promisifyStream, hasStreamHeaders, bufferResponseBody } = require('../../src/ipc/network/index');
 const { Readable } = require('stream');
 
 describe('index: hasStreamHeaders', () => {
@@ -20,6 +20,75 @@ describe('index: hasStreamHeaders', () => {
   it('returns false when content-type header is missing', () => {
     const h = { get: () => null };
     expect(hasStreamHeaders(h)).toBe(false);
+  });
+});
+
+describe('index: bufferResponseBody', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const start = (headers = {}) => {
+    const data = new Readable({ read() {} });
+    const preview = jest.fn();
+    const controller = new AbortController();
+    const body = bufferResponseBody({
+      data,
+      headers: {
+        'content-type': 'Text/HTML; charset=utf-8',
+        'transfer-encoding': 'Chunked',
+        ...headers
+      }
+    }, preview, controller.signal);
+    return { data, preview, body, controller };
+  };
+
+  it('previews complete characters before close and preserves every byte', async () => {
+    const { data, preview, body } = start();
+    const bytes = Buffer.from('<p>🌍</p>');
+    data.emit('data', bytes.subarray(0, 5));
+    jest.advanceTimersByTime(150);
+    expect(preview).toHaveBeenLastCalledWith('<p>');
+    data.emit('data', bytes.subarray(5));
+    jest.advanceTimersByTime(150);
+    expect(preview).toHaveBeenLastCalledWith(bytes.toString());
+    data.emit('close');
+    expect(Buffer.from(await body)).toEqual(bytes);
+  });
+
+  it.each([
+    { 'content-type': 'application/json' },
+    { 'content-type': 'application/octet-stream' },
+    { 'content-type': 'text/event-stream' },
+    { 'transfer-encoding': undefined },
+    { 'content-disposition': 'attachment; filename=page.html' }
+  ])('skips the preview for %o', async (headers) => {
+    const { data, preview, body } = start(headers);
+    data.emit('data', Buffer.from('body'));
+    jest.advanceTimersByTime(150);
+    data.emit('close');
+    await body;
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('limits previews to recent text without splitting a character or truncating the response', async () => {
+    const { data, preview, body } = start();
+    const tail = 'x'.repeat(64 * 1024 - 1);
+    const bytes = Buffer.from('first🌍' + tail);
+    data.emit('data', bytes);
+    jest.advanceTimersByTime(150);
+    expect(preview).toHaveBeenLastCalledWith(tail);
+    data.emit('close');
+    expect(Buffer.from(await body).equals(bytes)).toBe(true);
+  });
+
+  it('stops reading and drops pending updates on cancellation', async () => {
+    const { data, preview, body, controller } = start();
+    data.emit('data', Buffer.from('partial'));
+    controller.abort();
+    expect(data.destroyed).toBe(true);
+    await expect(body).rejects.toMatchObject({ code: 'ERR_CANCELED' });
+    jest.runOnlyPendingTimers();
+    expect(preview).not.toHaveBeenCalled();
   });
 });
 

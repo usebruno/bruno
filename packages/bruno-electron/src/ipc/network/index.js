@@ -1,6 +1,7 @@
 const { setTimeout } = require('node:timers/promises');
 const https = require('https');
 const axios = require('axios');
+const iconv = require('iconv-lite');
 const path = require('path');
 const { applyOAuth1ToRequest } = require('@usebruno/requests');
 const { buildScriptedEntry } = require('@usebruno/requests').scripting;
@@ -8,7 +9,7 @@ const qs = require('qs');
 const contentDispositionParser = require('content-disposition');
 const mime = require('mime-types');
 const { app, ipcMain } = require('electron');
-const { each, get, extend, cloneDeep, merge, omit } = require('lodash');
+const { each, get, extend, cloneDeep, merge, omit, throttle } = require('lodash');
 const { NtlmClient } = require('axios-ntlm');
 const { VarsRuntime, AssertRuntime, ScriptRuntime, TestRuntime, formatErrorWithContextV2, trackUnresolvedVariables, getUnresolvedVariableCollector } = require('@usebruno/js');
 const { encodeUrl, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
@@ -33,7 +34,7 @@ const { makeAxiosInstance, completeOpenHop } = require('./axios-instance');
 const { refreshExplicitHeaderNames } = require('@usebruno/common');
 const { resolveInheritedSettings } = require('../../utils/collection');
 const { cancelTokens, saveCancelToken, deleteCancelToken } = require('../../utils/cancel-token');
-const { uuid, safeStringifyJSON, safeParseJSON, parseDataFromResponse, parseDataFromRequest, isBinaryRequestBody } = require('../../utils/common');
+const { uuid, safeStringifyJSON, safeParseJSON, parseDataFromResponse, parseDataFromRequest, isBinaryRequestBody, getResponseEncoding } = require('../../utils/common');
 const { chooseFileToSave, writeFile, getCollectionFormat, hasRequestExtension } = require('../../utils/filesystem');
 const { addCookieToJar, getDomainsWithCookies, getCookieStringForUrl } = require('../../utils/cookies');
 const { createFormData } = require('../../utils/form-data');
@@ -120,6 +121,41 @@ const promisifyStream = async (stream, abortController, closeOnFirst) => {
     stream.on('close', doResolve);
     stream.on('error', (err) => reject(err));
   });
+};
+
+const HTML_PREVIEW_CHARS = 64 * 1024;
+
+const bufferResponseBody = async (response, onPreview, signal) => {
+  const { headers, data: stream } = response;
+  if (!onPreview || !/^text\/html\s*(?:;|$)/i.test(headers['content-type'])
+    || !/(?:^|,)\s*chunked\s*$/i.test(headers['transfer-encoding'])
+    || /^attachment\s*(?:;|$)/i.test(headers['content-disposition'])) {
+    return promisifyStream(stream);
+  }
+
+  // Keep IPC bounded and skip the preview entirely for short-lived responses.
+  const decoder = iconv.getDecoder(getResponseEncoding(response));
+  let preview = '';
+  const publish = throttle(() => {
+    // The tail can start halfway through a surrogate pair.
+    onPreview(preview.replace(/^[\uDC00-\uDFFF]/, ''));
+  }, 100, { leading: false });
+  const onData = (chunk) => {
+    preview = (preview + decoder.write(chunk)).slice(-HTML_PREVIEW_CHARS);
+    publish();
+  };
+
+  // Axios detaches its abort listener on a rejected HTTP status, before the body ends.
+  const onAbort = () => stream.destroy(new axios.CanceledError());
+  signal.addEventListener('abort', onAbort);
+  stream.on('data', onData);
+  try {
+    return await promisifyStream(stream);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    stream.off('data', onData);
+    publish.cancel();
+  }
 };
 
 const configureRequest = async (
@@ -1165,6 +1201,17 @@ const registerNetworkIpc = (mainWindow) => {
 
       let response, responseTime, axiosDataStream;
       const sseChunks = [];
+      const sendPreview = runInBackground ? null : (text) => {
+        if (!abortController.signal.aborted && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('main:run-request-event', {
+            type: 'html-preview',
+            collectionUid,
+            itemUid: item.uid,
+            requestUid,
+            text
+          });
+        }
+      };
       reportUnresolvedVariables();
       try {
         /** @type {import('axios').AxiosResponse} */
@@ -1172,15 +1219,14 @@ const registerNetworkIpc = (mainWindow) => {
         isResponseStream = hasStreamHeaders(response.headers);
 
         if (!isResponseStream) {
-          response.data = await promisifyStream(response.data);
+          response.data = await bufferResponseBody(response, sendPreview, abortController.signal);
           completeOpenHop(response.config);
         }
         responseTime = measureResponseTime(response.config.metadata);
       } catch (error) {
-        deleteCancelToken(cancelTokenUid);
-
         // if it's a cancel request, don't continue
         if (axios.isCancel(error)) {
+          deleteCancelToken(cancelTokenUid);
           // we are not rejecting the promise here and instead returning a response object with `error` which is handled in the `send-http-request` invocation
           // timeline prop won't be accessible in the usual way in the renderer process if we reject the promise
           const cancelledResponse = {
@@ -1196,11 +1242,13 @@ const registerNetworkIpc = (mainWindow) => {
           response = error.response;
           isResponseStream = hasStreamHeaders(response.headers);
           if (!isResponseStream) {
-            response.data = await promisifyStream(response.data);
+            response.data = await bufferResponseBody(response, sendPreview, abortController.signal);
             completeOpenHop(response.config);
           }
+          deleteCancelToken(cancelTokenUid);
           responseTime = measureResponseTime(response.config.metadata);
         } else {
+          deleteCancelToken(cancelTokenUid);
           await executeRequestOnFailHandler(request, error, (onFailScriptResult) => {
             sendVariableUpdates(onFailScriptResult, { collectionUid, requestUid, collection });
           });
@@ -2526,4 +2574,5 @@ module.exports.fetchGqlSchemaHandler = fetchGqlSchemaHandler;
 module.exports.executeRequestOnFailHandler = executeRequestOnFailHandler;
 module.exports.buildResponseBodyFromStreamChunks = buildResponseBodyFromStreamChunks;
 module.exports.promisifyStream = promisifyStream;
+module.exports.bufferResponseBody = bufferResponseBody;
 module.exports.hasStreamHeaders = hasStreamHeaders;

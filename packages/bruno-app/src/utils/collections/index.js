@@ -1195,9 +1195,11 @@ export const hasRequestChanges = (item) => {
   delete originalItem.examples;
   delete originalItem.draft;
   delete originalItem.unresolvedVariables;
+  delete originalItem.htmlPreview;
   delete draftItem.examples;
   delete draftItem.draft;
   delete draftItem.unresolvedVariables;
+  delete draftItem.htmlPreview;
 
   return !isEqual(originalItem, draftItem);
 };

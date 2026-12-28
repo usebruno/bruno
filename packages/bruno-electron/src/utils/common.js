@@ -87,19 +87,17 @@ const flattenDataForDotNotation = (data) => {
   return result;
 };
 
-const parseDataFromResponse = (response, disableParsingResponseJson = false) => {
+const getResponseEncoding = (response) => {
   // Parse the charset from content type: https://stackoverflow.com/a/33192813
   const charsetMatch = /charset=([^()<>@,;:"/[\]?.=\s]*)/i.exec(response.headers['content-type'] || '');
   // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/exec#using_exec_with_regexp_literals
   const charsetValue = charsetMatch?.[1];
+  return iconv.encodingExists(charsetValue) ? charsetValue : 'utf-8';
+};
+
+const parseDataFromResponse = (response, disableParsingResponseJson = false) => {
   const dataBuffer = Buffer.from(response.data);
-  // Overwrite the original data for backwards compatibility
-  let data;
-  if (iconv.encodingExists(charsetValue)) {
-    data = iconv.decode(dataBuffer, charsetValue);
-  } else {
-    data = iconv.decode(dataBuffer, 'utf-8');
-  }
+  let data = iconv.decode(dataBuffer, getResponseEncoding(response));
   // Try to parse response to JSON, this can quietly fail
   try {
     // Filter out ZWNBSP character
@@ -154,6 +152,7 @@ module.exports = {
   simpleHash,
   generateUidBasedOnHash,
   flattenDataForDotNotation,
+  getResponseEncoding,
   parseDataFromResponse,
   parseDataFromRequest,
   getParamFromUrl,
