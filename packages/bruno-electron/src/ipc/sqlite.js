@@ -120,6 +120,7 @@ const registerSqliteIpc = (mainWindow) => {
   ipcMain.handle('datastore:timeline_entries:get_timeline_entry', (_event, params) => readTimelineEntry(params));
   ipcMain.handle('datastore:network_entries:list_network_entries', (_event, params) => listNetworkEntries(params));
   ipcMain.handle('datastore:network_entries:get_network_entry', (_event, params) => readNetworkEntry(params));
+  ipcMain.handle('datastore:network_entries:count_network_entries_by_method', () => requestLogs.network.countByMethod());
   ipcMain.handle('datastore:timeline_entries:delete_item_timeline_entries', (_event, params) => clearItemTimelineEntries(mainWindow, params));
   ipcMain.handle('datastore:network_entries:delete_all_network_entries', () => clearNetworkEntries(mainWindow));
 };
