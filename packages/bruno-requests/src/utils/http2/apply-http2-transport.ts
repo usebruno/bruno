@@ -3,7 +3,8 @@ import type { Duplex } from 'node:stream';
 import type { LookupFunction } from 'node:net';
 import { createHttp2Transport } from './create-http2-transport';
 import { negotiateHttpVersion, canUseHttp2 } from './negotiate-http-version';
-import { hasLiveSession, type TimelineEntry } from './session-pool';
+import { isHttp1Required, HTTP1_REQUIRED_TTL_MS } from './http1-required';
+import { hasLiveSession, getSessionKey, sessionToken, type TimelineEntry } from './session-pool';
 import { proxyKeyFor, redactProxyUri, connectThroughProxy } from './proxy-tunnel';
 import { bracketIpv6 } from './tls-connect-options';
 import { HttpVersionMode } from '@usebruno/common';
@@ -19,6 +20,21 @@ export type Http2TransportConfig = {
   transport?: unknown;
   // Set when the Authorization header was derived from URL userinfo, so they aren't forwarded to a different host on redirects.
   __urlDerivedAuth?: boolean;
+  // Set by the retry interceptor after the server answered h2 with HTTP_1_1_REQUIRED: send this attempt over HTTP/1.1.
+  __brunoHttp1Required?: boolean;
+  // Server key of the HTTP/1.1 retry already made for this request, so it is retried once per server.
+  __brunoHttp1RetriedFor?: string;
+  // Set when the HTTP/2 transport is used, so the retry interceptor knows the mode and the server's cache/session key.
+  __brunoHttp2?: { mode: HttpVersionMode; serverToken: string };
+  // axios request timeout (ms, 0 = none). Auto's version check counts against it.
+  timeout?: number;
+  // The request timeout as set by the user, kept so a retry or redirect hop starts from the full budget.
+  __brunoRequestTimeout?: number;
+};
+
+const sessionTokenForUrl = (url: URL, tlsOptions: Record<string, unknown>, proxyKey: string | null): string => {
+  const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
+  return sessionToken(getSessionKey({ origin: `${url.protocol}//${bracketIpv6(url.hostname)}:${port}`, tlsOptions, proxyUri: proxyKey } as any));
 };
 
 export type ApplyHttp2TransportParams = {
@@ -35,7 +51,21 @@ type HttpVersionSelection = {
   reason?: string;
   offered?: string[];
   alpn?: string | null;
+  timedOut?: boolean;
 };
+
+// Auto's version check never waits longer than this, even with no request timeout.
+const MAX_VERSION_CHECK_MS = 10_000;
+
+/**
+ * Auto's version check runs before axios starts the request timeout, so it must fit inside that
+ * timeout instead of adding to it. Returns the check's own time limit.
+ */
+const versionCheckTimeout = (requestTimeoutMs: number): number =>
+  requestTimeoutMs > 0 ? Math.min(requestTimeoutMs, MAX_VERSION_CHECK_MS) : MAX_VERSION_CHECK_MS;
+
+const requestTimeoutError = (config: Http2TransportConfig, timeoutMs: number): Error =>
+  Object.assign(new Error(`timeout of ${timeoutMs}ms exceeded`), { code: 'ECONNABORTED', config });
 
 /**
  * Convert axios's auth configuration into a Basic Authorization header.
@@ -95,13 +125,15 @@ const negotiateHttp2ThroughProxy = async ({
   config,
   mode,
   tlsOptions,
-  proxyKey
+  proxyKey,
+  timeoutMs
 }: {
   url: URL;
   config: Http2TransportConfig;
   mode: HttpVersionMode;
   tlsOptions: Record<string, unknown>;
   proxyKey: string;
+  timeoutMs: number;
 }): Promise<HttpVersionSelection> => {
   const port = Number(url.port) || 443;
   const origin = `${url.protocol}//${bracketIpv6(url.hostname)}:${port}`;
@@ -119,7 +151,8 @@ const negotiateHttp2ThroughProxy = async ({
       hostname: url.hostname,
       port,
       tlsOptions,
-      alpnProtocols: offered
+      alpnProtocols: offered,
+      timeoutMs
     });
 
     const alpn = tunnel.alpn || null;
@@ -159,7 +192,8 @@ const negotiateHttp2ThroughProxy = async ({
       socket: null,
       reason: `proxy tunnel via ${safeProxy} failed (${(error as Error).message}); using HTTP/1.1`,
       offered,
-      alpn: null
+      alpn: null,
+      timedOut: (error as { code?: string })?.code === 'ETIMEDOUT'
     };
   }
 };
@@ -169,18 +203,25 @@ const selectHttpVersion = async ({
   config,
   mode,
   tlsOptions,
-  proxyKey
+  proxyKey,
+  timeoutMs
 }: {
   url: URL | null;
   config: Http2TransportConfig;
   mode: HttpVersionMode;
   tlsOptions: Record<string, unknown>;
   proxyKey: string | null;
+  timeoutMs: number;
 }): Promise<HttpVersionSelection> => {
+  // The server answered h2 with HTTP_1_1_REQUIRED earlier: stay on HTTP/1.1 (direct or proxied).
+  if (mode === HttpVersionMode.Auto && url?.protocol === 'https:' && isHttp1Required(sessionTokenForUrl(url, tlsOptions, proxyKey))) {
+    return { httpVersion: 1, socket: null, reason: `this server refused HTTP/2 earlier with HTTP_1_1_REQUIRED; using HTTP/1.1 for ${Math.round(HTTP1_REQUIRED_TTL_MS / 60000)} min` };
+  }
+
   const isProxiedHttps = proxyKey && url?.protocol === 'https:';
 
   if (isProxiedHttps && url) {
-    return negotiateHttp2ThroughProxy({ url, config, mode, tlsOptions, proxyKey: proxyKey as string });
+    return negotiateHttp2ThroughProxy({ url, config, mode, tlsOptions, proxyKey: proxyKey as string, timeoutMs });
   }
 
   const decision = await negotiateHttpVersion({
@@ -188,7 +229,8 @@ const selectHttpVersion = async ({
     mode,
     tlsOptions,
     lookup: config.lookup,
-    proxyUri: proxyKey
+    proxyUri: proxyKey,
+    timeoutMs
   });
 
   return { ...decision, socket: null };
@@ -225,8 +267,17 @@ export const applyHttp2Transport = async ({
   if ((config.transport as { __bruno_http2?: boolean } | undefined)?.__bruno_http2) {
     delete config.transport;
   }
+  delete config.__brunoHttp2;
+  // A retry or redirect hop starts again from the full request timeout.
+  if (config.__brunoRequestTimeout !== undefined) config.timeout = config.__brunoRequestTimeout;
 
   if (!canUseHttp2(mode)) return;
+
+  if (config.__brunoHttp1Required) {
+    delete config.__brunoHttp1Required;
+    timeline?.push({ timestamp: new Date(), type: 'info', message: 'HTTP/1.1 selected: retrying because the server refused HTTP/2 with HTTP_1_1_REQUIRED' });
+    return;
+  }
 
   let url: URL | null = null;
   try {
@@ -262,9 +313,28 @@ export const applyHttp2Transport = async ({
   const tlsOptions = agentOptions ?? config.httpsAgent?.options ?? {};
   const proxyKey = proxyKeyFor(config.httpsAgent);
 
-  const decision = await selectHttpVersion({ url, config, mode: mode as HttpVersionMode, tlsOptions, proxyKey });
+  if (config.__brunoRequestTimeout === undefined) config.__brunoRequestTimeout = Number(config.timeout) || 0;
+  const requestTimeout = config.__brunoRequestTimeout;
+  const checkStartedAt = Date.now();
+
+  const decision = await selectHttpVersion({
+    url, config, mode: mode as HttpVersionMode, tlsOptions, proxyKey, timeoutMs: versionCheckTimeout(requestTimeout)
+  });
 
   if (timeline) logHttpVersionDecision(timeline, decision);
+
+  if (requestTimeout > 0) {
+    // The server did not answer within the request timeout: fail now instead of trying HTTP/1.1 against it.
+    if (decision.timedOut) throw requestTimeoutError(config, requestTimeout);
+    // Leave the request only what is left of its timeout.
+    const remaining = requestTimeout - (Date.now() - checkStartedAt);
+    if (remaining <= 0) {
+      // proxy tunnel that was opened for the version check. close it to avoid leaking sockets.
+      decision.socket?.destroy();
+      throw requestTimeoutError(config, requestTimeout);
+    }
+    config.timeout = remaining;
+  }
 
   if (decision.httpVersion !== 2) return;
 
@@ -280,6 +350,10 @@ export const applyHttp2Transport = async ({
     }),
     { __bruno_http2: true }
   ) as unknown;
+
+  if (url) {
+    config.__brunoHttp2 = { mode: mode as HttpVersionMode, serverToken: sessionTokenForUrl(url, tlsOptions, proxyKey) };
+  }
 
   if (applyBasicAuthHeader(config) && timeline) {
     timeline.push({

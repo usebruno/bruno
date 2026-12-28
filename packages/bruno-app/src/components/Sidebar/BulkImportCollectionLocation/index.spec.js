@@ -9,7 +9,7 @@ import { convertOpenapiToBruno } from 'utils/importers/openapi-collection';
 import { DEFAULT_COLLECTION_FORMAT } from 'utils/common/constants';
 import BulkImportCollectionLocation, { normalizeName, generateUniqueName } from './index';
 
-jest.mock('components/Modal', () => ({
+jest.mock('ui/Modal', () => ({
   __esModule: true,
   default: ({ children, confirmText, handleConfirm, footerLeft }) => (
     <div>
@@ -91,7 +91,7 @@ const swagger2Spec = {
 const postmanFile = { file: { name: 'postman.json' }, type: 'postman', data: { info: { name: 'Postman Collection' } } };
 const openCollectionFile = { file: { name: 'orders.yml' }, type: 'opencollection', data: { opencollection: '1.0.0', info: { name: 'Orders' } } };
 
-const syncEntry = (sourceUrl, settings = {}) => [{ sourceUrl, groupBy: 'tags', authPlacement: 'request', requestNameSource: 'summary', ...settings, autoCheck: true, autoCheckInterval: 5 }];
+const syncEntry = (sourceUrl, settings = {}) => [{ sourceUrl, groupBy: 'tags', authPlacement: 'request', requestNameSource: 'summary', ...settings }];
 
 const renderBulkImport = (filesData, { collections = [] } = {}) => {
   const store = configureStore({

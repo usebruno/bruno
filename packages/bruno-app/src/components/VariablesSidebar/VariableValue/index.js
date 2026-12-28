@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { IconArrowsDiagonal, IconCheck, IconCopy, IconEye, IconEyeOff, IconX } from '@tabler/icons';
+import { IconArrowsDiagonal, IconCheck, IconCopy, IconEye, IconEyeOff } from '@tabler/icons';
 import { toDisplayString } from '@usebruno/common/utils';
 import { useTheme } from 'providers/Theme';
 import useCopyToClipboard from 'hooks/useCopyToClipboard';
@@ -18,8 +18,7 @@ const VariableValue = ({
   docKey,
   revealed = false,
   onToggleReveal,
-  onOpenObject,
-  onClear
+  onOpenObject
 }) => {
   const { displayedTheme } = useTheme();
   const persistenceScope = usePersistenceScope();
@@ -116,18 +115,6 @@ const VariableValue = ({
             ? <IconCheck size={15} strokeWidth={2} />
             : <IconCopy size={15} strokeWidth={1.5} />}
         </button>
-        {onClear && (
-          <button
-            type="button"
-            className="row-action-btn"
-            onClick={onClear}
-            title="Clear value"
-            aria-label={`Clear the value of ${name}`}
-            data-testid="variable-row-clear"
-          >
-            <IconX size={15} strokeWidth={1.5} />
-          </button>
-        )}
       </div>
     </StyledWrapper>
   );

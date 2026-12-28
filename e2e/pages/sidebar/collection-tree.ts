@@ -53,6 +53,11 @@ export const buildSidebarLocators = (page: Page) => {
     folderRequest: (folderName: string, requestName: string) => {
       return page.locator(`[data-parent-name="${folderName}"]`).locator('.collection-item-name').filter({ hasText: requestName });
     },
+    collectionRootItem: (collectionName: string, name: string): Locator =>
+      page
+        .locator(`[data-collection-id="${collectionSlug(collectionName)}"]:not([data-parent-name])`)
+        .getByTestId('sidebar-collection-item-row')
+        .filter({ has: itemByName(name) }),
     collectionsActionsMenu: () => page.getByTestId('collections-header-actions-menu'),
     closeAllCollectionsButton: () => page.getByTestId('collections-header-actions-menu-close-all'),
     sortCollectionsMenuItem: () => page.getByTestId('collections-header-actions-menu-sort'),
@@ -118,6 +123,7 @@ export const buildSidebarLocators = (page: Page) => {
     },
     dragHandle: () => page.getByTestId('sidebar-drag-handle'),
     dragHandleTooltip: () => page.getByTestId('sidebar-drag-handle-tooltip-title'),
+    dragHandleTooltipShortcutKeys: () => page.getByTestId('sidebar-drag-handle-tooltip-shortcut').locator('.keycap'),
     toggleSidebarButton: () => page.getByTestId('toggle-sidebar-button'),
     sidebarContainer: () => page.getByTestId('sidebar'),
     searchToggle: () => page.getByTestId('sidebar-search-toggle'),
@@ -421,15 +427,6 @@ export const saveAllFromCollectionsMenu = async (page: Page) => {
   });
 };
 
-// sidebar is virtualized, opening a request lower in the list scrolls the collection header
-// out of the viewport, and Virtuoso unmounts it once it passes the overscan.
-// Reset the list to the top so the header row is rendered before we locate it.
-export const revealCollectionsTop = async (page: Page) => {
-  const scroller = page.getByTestId('sidebar-collections-scroller');
-  if (!(await scroller.count())) return;
-  await scroller.evaluate((el) => el.scrollTo({ top: 0 }));
-};
-
 export const createCollectionInSaveModal = async (
   page: Page,
   app: ElectronApplication,
@@ -502,6 +499,16 @@ export const expandCollection = async (page: Page, collectionName: string) => {
     await chevron.waitFor({ state: 'visible', timeout: 5000 });
     const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
     if (!isExpanded) await chevron.click();
+  });
+};
+
+export const collapseCollection = async (page: Page, collectionName: string) => {
+  await test.step(`Collapse collection "${collectionName}"`, async () => {
+    const locators = buildLocators(page);
+    const chevron = locators.sidebar.collectionChevron(collectionName);
+    await chevron.waitFor({ state: 'visible', timeout: 5000 });
+    const isExpanded = await chevron.evaluate((el: HTMLElement) => el.classList.contains('rotate-90'));
+    if (isExpanded) await chevron.click();
   });
 };
 
@@ -673,13 +680,12 @@ export const openExampleFromSidebar = async (page: Page, requestName: string, ex
 
 /**
  * The collections list is virtualized, so a row outside the viewport is not in
- * DOM. Scroll the request to view.
-
+ * DOM. Scroll the row into view.
  * @param page - The page object
  * @param target - The row, or a control within a row, to scroll to
  * @returns void
  */
-const scrollSidebarListTo = async (page: Page, target: Locator) => {
+export const scrollSidebarListTo = async (page: Page, target: Locator) => {
   const isRendered = () => target.isVisible().catch(() => false);
   if (await isRendered()) return;
 

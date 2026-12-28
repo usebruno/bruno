@@ -158,7 +158,7 @@ const useIpcEvents = () => {
     });
 
     const removeOpenCollectionModalListener = ipcRenderer.on('main:open-collection', () => {
-      dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+      dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
     });
 
     const removeRecentCollectionsChangedListener = ipcRenderer.on('main:recent-collections-changed', () => {

@@ -6,6 +6,7 @@ import TimelineItem from './TimelineItem/index';
 import GrpcTimelineItem from './GrpcTimelineItem/index';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useTrackScroll } from 'hooks/useTrackScroll';
+import useScrollEdges from 'hooks/useScrollEdges';
 import { storedExchangeToTimelineEntry } from 'utils/timeline';
 import { buildTimelineEntries, getEntryKind, countByKind } from './buildEntries';
 import { FILTER_CHIPS } from './entryMeta';
@@ -50,8 +51,11 @@ const getEffectiveAuthSource = (collection, item) => {
 
 const NO_ROWS = [];
 
-const Timeline = ({ collection, item, storedRows = NO_ROWS }) => {
+const SCROLL_EDGE_MARGIN = 200;
+
+const Timeline = ({ collection, item, storedRows = NO_ROWS, hasMoreStoredRows = false, loadMoreStoredRows }) => {
   const wrapperRef = useRef(null);
+  useScrollEdges(wrapperRef, { margin: SCROLL_EDGE_MARGIN, onReachBottom: loadMoreStoredRows, enabled: hasMoreStoredRows });
   const [scroll, setScroll] = usePersistedState({ key: `response-timeline-scroll-${item.uid}`, default: 0 });
   useTrackScroll({ ref: wrapperRef, selector: null, onChange: setScroll, initialValue: scroll });
   const [activeFilter, setActiveFilter] = useState('all');

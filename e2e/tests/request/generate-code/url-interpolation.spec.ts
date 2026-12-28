@@ -16,7 +16,7 @@ test.describe('Generate Code – URL variable interpolation toggle', () => {
     await closeGenerateCodeDialog(page);
   });
 
-  test('resolves {{var}} in URL when interpolation is ON, keeps template when OFF', async ({
+  test('TC-618: resolves {{var}} in URL when interpolation is ON, keeps template when OFF', { tag: '@sanity' }, async ({
     pageWithUserData: page
   }) => {
     await openCollection(page, COLLECTION);

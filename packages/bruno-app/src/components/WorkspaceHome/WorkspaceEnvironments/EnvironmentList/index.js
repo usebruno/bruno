@@ -12,7 +12,7 @@ import ImportEnvironmentModal from 'components/Environments/Common/ImportEnviron
 import CollapsibleSection from 'components/Environments/CollapsibleSection';
 import DotEnvFileEditor from 'components/Environments/DotEnvFileEditor';
 import DotEnvFileDetails from 'components/Environments/DotEnvFileDetails';
-import ColorBadge from 'components/ColorBadge';
+import ColorBadge from 'ui/ColorBadge';
 import CopyEnvironment from '../CopyEnvironment';
 import DeleteGlobalEnvironments from '../DeleteGlobalEnvironments';
 import ExportEnvironmentModal from 'components/Environments/Common/ExportEnvironmentModal';

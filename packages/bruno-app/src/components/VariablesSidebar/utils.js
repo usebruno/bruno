@@ -95,7 +95,7 @@ const section = (scope, rows, extra = {}) => ({
 });
 
 /**
- * Every variable the request can resolve, grouped by scope from highest to lowest
+ * Every variable the request, or the folder, can resolve, grouped by scope from highest to lowest
  * precedence.
  */
 export const getSidebarSections = ({ collection, item, globalEnvironments, activeGlobalEnvironmentUid }) => {
@@ -104,7 +104,8 @@ export const getSidebarSections = ({ collection, item, globalEnvironments, activ
     : [];
   const activeEnvironment = findEnvironmentInCollection(collection, getEffectiveActiveEnvironmentUid(collection));
   const activeGlobalEnvironment = (globalEnvironments || []).find((env) => env.uid === activeGlobalEnvironmentUid);
-  const request = item ? (item.draft?.request ?? item.request) : null;
+  const requestItem = item && !isItemAFolder(item) ? item : null;
+  const request = requestItem ? (requestItem.draft?.request ?? requestItem.request) : null;
 
   const sections = [
     section(SCOPES.RUNTIME, mapRows('runtime', collection.runtimeVariables, { secret: false })),
@@ -112,11 +113,11 @@ export const getSidebarSections = ({ collection, item, globalEnvironments, activ
       SCOPES.OAUTH2,
       mapRows('oauth2', getFormattedCollectionOauth2Credentials({ oauth2Credentials: collection.oauth2Credentials }), { secret: true })
     ),
-    ...(item
+    ...(requestItem
       ? [section(SCOPES.REQUEST, [
-          ...enabledRows(readItemRequestVars(item)),
+          ...enabledRows(readItemRequestVars(requestItem)),
           ...enabledRows(get(request, 'vars.res'), { readOnly: true, postResponse: true })
-        ], { owner: item })]
+        ], { owner: requestItem })]
       : []),
     ...folders.map((folder) => section(SCOPES.FOLDER, enabledRows(readItemRequestVars(folder)), {
       key: `${SCOPES.FOLDER}:${folder.uid}`,

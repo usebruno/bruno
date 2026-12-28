@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "content-length-with-transfer-encoding",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

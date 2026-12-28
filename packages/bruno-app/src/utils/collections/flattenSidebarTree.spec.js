@@ -57,14 +57,19 @@ describe('flattenSidebarTree', () => {
     it('drops a collection with no matching request', () => {
       expect(flatten([loaded(collection('C', [request('health')]))], { searchText: 'zzz' })).toHaveLength(0);
     });
+    it('hides a folder\'s matches when the folder is collapsed during search', () => {
+      const c = collection('C', [folder('f1', [request('login')], { uid: 'f1' })]);
+      const rows = flatten([loaded(c)], { searchText: 'login', searchCollapsedFolderUids: new Set(['f1']) });
+      expect(kinds(rows)).toEqual(['collection', 'folder']);
+    });
     it('includes a folder if it has a matching descendant', () => {
       const c = collection('C', [folder('match', [request('login')]), folder('nomatch', [request('health')])]);
       expect(names(flatten([loaded(c)], { searchText: 'login' }).filter((x) => x.kind === 'folder'))).toEqual(['match']);
     });
-    it('includes a folder when its own name matches, even with no matching requests', () => {
+    it('excludes a folder whose own name matches when no request matches', () => {
       const c = collection('C', [folder('Accounts', [request('charge')]), folder('Other', [request('health')])]);
       const rows = flatten([loaded(c)], { searchText: 'account' });
-      expect(names(rows.filter((x) => x.kind === 'folder'))).toEqual(['Accounts']);
+      expect(names(rows.filter((x) => x.kind === 'folder'))).toEqual([]);
       expect(names(rows.filter((x) => x.kind === 'request'))).toEqual([]);
     });
     it('hides apps and empty-cta while searching', () => {

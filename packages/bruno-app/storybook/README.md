@@ -45,6 +45,24 @@ export const Default = { args: { children: 'Button' } };
 
 Theming is automatic — `preview.jsx` wraps every story in the styled-components `ThemeProvider` (and the app's `ThemeContext`), so components read `props.theme` and `useTheme()` normally. Don't add your own theme provider.
 
+### Which stories to write
+
+Write one story per kind of difference, not one per value: a single `Sizes` story shows every size side by side. Use these names in this order, and skip any that don't apply.
+
+| Story | Shows |
+| --- | --- |
+| `Default` | The most common use, with working controls. Always present. |
+| `Variants` | Every look side by side |
+| `Sizes` | Every size side by side |
+| `States` | Disabled, loading, error, checked |
+| One per feature | Something that needs explaining, e.g. `WithIcons` or `SelectAll` |
+
+- Aim for two to six stories, all visible in the sidebar.
+- Leave combinations (a small danger button with an icon) to the controls.
+- Don't write a story per theme. the **Theme** picker covers that.
+- Give every component a one-sentence `docs.description.component` that says when to use it.
+- Name `Patterns/*` stories after their layouts (`Stacked`, `Inline`) instead.
+
 ## Theme switching
 
 The toolbar has a **Theme** picker listing all of Bruno's registered themes (from `themes/index.js` `themeRegistry`). Selecting one re-renders the current story with that theme's real tokens and sets the preview's light/dark mode.
@@ -106,7 +124,7 @@ The snippet reflects the root element your story's `render` returns, so follow t
 ## Adding a new primitive
 
 1. Build the component under `src/ui/<Name>/` (`index.js` + `StyledWrapper.js`), following the existing conventions: `$`-prefixed transient style props, theme tokens, a `dataTestId`, forwarded refs, and forwarded `...rest`.
-2. Add `<Name>.stories.jsx` next to it with a `Components/<Name>` title, `autodocs`, `argTypes`, a clean `docs.description.component`, and a story per meaningful state.
+2. Add `<Name>.stories.jsx` next to it with a `Components/<Name>` title, `autodocs`, `argTypes`, a clean `docs.description.component`, and the stories from [Which stories to write](#which-stories-to-write).
 3. Add `<Name>.spec.jsx` (React Testing Library) for behavior and accessibility.
 
 ### Group primitives (single-select)

@@ -29,6 +29,9 @@ test.describe('Autosave does not clobber in-flight environment edits', () => {
 
   test.afterEach(async ({ page }) => {
     if (!page.isClosed()) {
+      // Preferences live in the worker's shared app, so autosave left on here would
+      // silently save drafts in every later spec on this worker.
+      await setAutoSave(page, { enabled: false });
       await closeAllCollections(page);
     }
   });

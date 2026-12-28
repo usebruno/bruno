@@ -2,8 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
 const { isWorkspaceExport } = require('../../utils/workspace-detection');
-const { readFileStart } = require('./read-file-start');
-const { isRealFile } = require('./entry-kind');
+const { readFileStart } = require('../../utils/read-file-start');
+const { isRealFile } = require('../../utils/entry-kind');
 
 const SNIFF_BYTES = 64 * 1024;
 const MAX_ZIP_BYTES = 20 * 1024 * 1024;

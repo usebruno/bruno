@@ -52,11 +52,9 @@ describe('reporter-skip-body', () => {
 
   describe('HTML report', () => {
     const extractEmbeddedData = (htmlString) => {
-      const match = htmlString.match(/JSON\.parse\(decodeBase64\('([^']+)'\)\)/);
+      const match = htmlString.match(/const rawResults = ([\s\S]*?);\s*\n\s*const res = computed/);
       expect(match).not.toBeNull();
-      const binary = atob(match[1]);
-      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-      return JSON.parse(new TextDecoder().decode(bytes));
+      return JSON.parse(match[1]);
     };
 
     const generateHtml = (results) => generateHtmlReport({
@@ -124,11 +122,9 @@ describe('reporter-skip-request-body and reporter-skip-response-body', () => {
   // --- HTML Report ---
   describe('HTML report', () => {
     const extractEmbeddedData = (htmlString) => {
-      const match = htmlString.match(/JSON\.parse\(decodeBase64\('([^']+)'\)\)/);
+      const match = htmlString.match(/const rawResults = ([\s\S]*?);\s*\n\s*const res = computed/);
       expect(match).not.toBeNull();
-      const binary = atob(match[1]);
-      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-      return JSON.parse(new TextDecoder().decode(bytes));
+      return JSON.parse(match[1]);
     };
 
     const generateHtml = (results) => generateHtmlReport({

@@ -20,7 +20,9 @@ const registerMountIpc = () => {
         const emit = {
           tree: (tree) => send('main:collection-tree-loaded', { collectionUid, tree }),
           loading: (isLoading) => send('main:collection-loading-state-updated-v2', { collectionUid, isLoading }),
-          config: (brunoConfig) => send('main:bruno-config-update-v2', { collectionUid, brunoConfig })
+          config: (brunoConfig) => send('main:bruno-config-update-v2', { collectionUid, brunoConfig }),
+          mounted: () => send('main:collection-mounted', { collectionUid }),
+          mountFailed: (error) => send('main:collection-mounted', { collectionUid, error: error?.message || 'Failed to mount collection' })
         };
         const result = await manager.mount({ win, collectionPath: collectionPathname, collectionUid, brunoConfig, emit });
 
@@ -34,6 +36,7 @@ const registerMountIpc = () => {
 };
 
 const unmount = (collectionUid) => manager.unmount(collectionUid);
+const isMounted = (collectionUid) => manager.isMounted(collectionUid);
 const shutdown = (opts) => manager.shutdown(opts);
 const clearCollectionIndex = (collectionPath) => manager.clearCollectionIndex(collectionPath);
 const moveCollectionIndex = (fromPath, toPath) => manager.moveCollectionIndex(fromPath, toPath);
@@ -42,6 +45,7 @@ const pruneMissingCollectionIndexes = () => manager.pruneMissingCollectionIndexe
 module.exports = {
   registerMountIpc,
   unmount,
+  isMounted,
   shutdown,
   clearCollectionIndex,
   moveCollectionIndex,

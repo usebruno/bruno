@@ -103,4 +103,4 @@ const readCollectionForApiSpec = async (collectionPath) => {
   };
 };
 
-module.exports = { readCollectionForApiSpec };
+module.exports = { readCollectionForApiSpec, resolveConfigFile };

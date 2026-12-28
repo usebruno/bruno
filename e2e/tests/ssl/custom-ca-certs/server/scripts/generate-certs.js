@@ -4,6 +4,7 @@ const path = require('node:path');
 const {
   createCertsDir,
   generateCertificates,
+  generateSelfSignedCertificate,
   addCAToTruststore,
   verifyCertificates
 } = require('../helpers/certs');
@@ -22,6 +23,7 @@ async function setup() {
 
     console.log('🔐 Generating certificates');
     generateCertificates(certsDir);
+    generateSelfSignedCertificate(certsDir);
 
     console.log('✅ Verifying certificates');
     verifyCertificates(certsDir);

@@ -1,7 +1,7 @@
 import { test, Page } from '../../playwright';
 import { buildSidebarLocators } from '../sidebar/collection-tree';
 
-export type OpenCollectionPageId = 'choose-folder' | 'import' | 'recents' | 'my-computer';
+export type OpenCollectionPageId = 'choose-folder' | 'import' | 'recents' | 'my-computer' | 'git';
 
 export const buildOpenCollectionModalLocators = (page: Page) => {
   const root = () => page.getByTestId('open-collection-modal');
@@ -19,6 +19,7 @@ export const buildOpenCollectionModalLocators = (page: Page) => {
     menuItems: () => page.getByTestId(/^open-collection-menu-item-/),
     menuSourceItems: () => menu().getByRole('group', { name: 'Sources', exact: true }).getByTestId(/^open-collection-menu-item-/),
     menuItem: (pageId: OpenCollectionPageId) => page.getByTestId(`open-collection-menu-item-${pageId}`),
+    menuItemSpinner: (pageId: OpenCollectionPageId) => page.getByTestId(`open-collection-menu-item-${pageId}-spinner`),
     note: () => page.getByTestId('open-collection-note'),
     noteActionButton: () => page.getByTestId('open-collection-note-action'),
     noteDismissButton: () => page.getByTestId('open-collection-note-dismiss'),
@@ -38,13 +39,24 @@ export const showOpenCollectionModal = async (page: Page, pageId: OpenCollection
   });
 };
 
-export const pressOpenCollectionShortcut = async (page: Page, pageId: 'import' | 'choose-folder', { keepFocus = false } = {}) => {
-  await test.step(`Press the "${pageId}" shortcut`, async () => {
-    if (!keepFocus) {
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    }
-    await page.keyboard.press(pageId === 'import' ? 'ControlOrMeta+o' : 'ControlOrMeta+Shift+o');
-    await buildOpenCollectionModalLocators(page).pageView(pageId).waitFor({ state: 'visible' });
+const pressShortcut = async (page: Page, keys: string, keepFocus: boolean) => {
+  if (!keepFocus) {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  }
+  await page.keyboard.press(keys);
+};
+
+export const pressOpenCollectionShortcut = async (page: Page, { keepFocus = false } = {}) => {
+  await test.step('Press the Open Collection Folder shortcut', async () => {
+    await pressShortcut(page, 'ControlOrMeta+Shift+o', keepFocus);
+    await buildOpenCollectionModalLocators(page).pageView('choose-folder').waitFor({ state: 'visible' });
+  });
+};
+
+export const pressOpenOrImportShortcut = async (page: Page, { keepFocus = false } = {}) => {
+  await test.step('Press the Open or Import Collection shortcut', async () => {
+    await pressShortcut(page, 'ControlOrMeta+o', keepFocus);
+    await buildOpenCollectionModalLocators(page).root().waitFor({ state: 'visible' });
   });
 };
 

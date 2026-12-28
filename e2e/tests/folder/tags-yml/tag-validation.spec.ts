@@ -9,7 +9,7 @@ import {
 const COLLECTION_NAME = 'folder-tags-yml';
 
 /**
- * The yml mirror of `tests/folder/tags/tag-validation.spec.ts`. The collection format decides
+ * The yml mirror of `e2e/tests/folder/tags/tag-validation.spec.ts`. The collection format decides
  * which tag names are legal, so the spaces case is the inverse of the bru one: yml accepts
  * internal spaces. Nothing here is saved to disk, so these share one app instance across the file.
  */

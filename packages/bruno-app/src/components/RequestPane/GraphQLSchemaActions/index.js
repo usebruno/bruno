@@ -4,7 +4,7 @@ import { IconBook, IconDownload, IconLoader2, IconRefresh } from '@tabler/icons'
 import get from 'lodash/get';
 import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { findEnvironmentInCollection } from 'utils/collections';
-import Dropdown from '../../Dropdown';
+import Popover from 'ui/Popover';
 
 const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) => {
   const url = item.draft ? get(item, 'draft.request.url', '') : get(item, 'request.url', '');
@@ -53,7 +53,7 @@ const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) =>
         <IconBook size={18} strokeWidth={1.5} />
         <span className="ml-1">Docs</span>
       </div>
-      <Dropdown onCreate={onSchemaDropdownCreate} icon={<MenuIcon />} placement="bottom-start">
+      <Popover onCreate={onSchemaDropdownCreate} icon={<MenuIcon />} placement="bottom-start">
         <div
           className="dropdown-item"
           onClick={(e) => {
@@ -72,7 +72,7 @@ const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) =>
         >
           Load from File
         </div>
-      </Dropdown>
+      </Popover>
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import React from 'react';
 import { IconChevronRight, IconDots } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import MenuDropdown from 'ui/MenuDropdown';
 
 const FolderBreadcrumbs = ({
   collectionName,
@@ -11,6 +11,14 @@ const FolderBreadcrumbs = ({
 }) => {
   const collapsed = breadcrumbs.length > 1 ? breadcrumbs.slice(0, -1) : [];
   const last = breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1] : null;
+
+  const collapsedItems = collapsed.map((breadcrumb, index) => ({
+    id: breadcrumb.uid,
+    label: breadcrumb.name,
+    title: breadcrumb.name,
+    className: 'breadcrumb-collapsed-item',
+    onClick: () => onNavigateToBreadcrumb(index)
+  }));
 
   return (
     <div className="breadcrumb-container">
@@ -25,27 +33,16 @@ const FolderBreadcrumbs = ({
       {collapsed.length > 0 && (
         <>
           <IconChevronRight size={16} strokeWidth={1.5} className="collection-name-chevron" />
-          <Dropdown
+          <MenuDropdown
+            items={collapsedItems}
             placement="bottom-start"
-            icon={(
-              <span className="breadcrumb-ellipsis-btn">
-                <IconDots size={16} strokeWidth={2} />
-              </span>
-            )}
+            menuClassName="breadcrumb-collapsed-dropdown"
+            data-testid="breadcrumb-collapsed"
           >
-            <div className="breadcrumb-collapsed-dropdown">
-              {collapsed.map((breadcrumb, i) => (
-                <div
-                  key={breadcrumb.uid}
-                  className="dropdown-item breadcrumb-collapsed-item"
-                  onClick={() => onNavigateToBreadcrumb(i)}
-                  title={breadcrumb.name}
-                >
-                  {breadcrumb.name}
-                </div>
-              ))}
-            </div>
-          </Dropdown>
+            <span className="breadcrumb-ellipsis-btn">
+              <IconDots size={16} strokeWidth={2} />
+            </span>
+          </MenuDropdown>
         </>
       )}
 

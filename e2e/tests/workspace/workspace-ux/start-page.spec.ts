@@ -32,27 +32,28 @@ test.describe('Start page', () => {
         await closeOverview();
       });
 
-      await test.step('"Open or import collection" → "Import collection" opens the Import page', async () => {
+      await test.step('"Open or Import collection" opens the modal on Choose folder the first time', async () => {
         await startPage.link('open-or-import').click();
-        await startPage.link('import').click();
+        await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+        await openCollectionModal.menuItem('import').click();
         await expect(openCollectionModal.pageView('import')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(openCollectionModal.root()).toBeHidden();
       });
 
-      await test.step('"Open or import collection" → "Open collection folder" opens Choose folder', async () => {
+      await test.step('"Open or Import collection" reopens the page the modal was last on', async () => {
         await startPage.link('open-or-import').click();
-        await startPage.link('open').click();
-        await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
+        await expect(openCollectionModal.pageView('import')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(openCollectionModal.root()).toBeHidden();
       });
 
-      await test.step('"Clone a collection from Git" opens the clone dialog', async () => {
+      await test.step('"Clone a collection from Git" opens the Git page', async () => {
         await startPage.link('clone').click();
-        await expect(modal.byTitle('Clone Git Repository')).toBeVisible();
-        await modal.closeButton().click();
+        await expect(openCollectionModal.pageView('git')).toBeVisible();
         await expect(modal.byTitle('Clone Git Repository')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(openCollectionModal.root()).toBeHidden();
       });
 
       await test.step('"New collection" shows the collection name input in the sidebar', async () => {
