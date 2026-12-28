@@ -1,6 +1,7 @@
 import { test, Locator, Page } from '../../playwright';
 import { waitForPredicate } from '../../utils/wait';
 import { buildApiSpecPanelLocators } from '../api-spec';
+import { SELECT_MODIFIER } from '../environment/environment';
 import { buildSidebarLocators } from './collection-tree';
 
 export type SidebarListName = 'collections' | 'apiSpecs' | 'mockServers';
@@ -57,6 +58,15 @@ export const openMenuFromButton = async (page: Page, row: Locator, button: Locat
     });
     await button.click();
     await buildSidebarRowMenuLocators(page).menu().waitFor({ state: 'visible' });
+  });
+};
+
+export const selectCollections = async (page: Page, names: string[]) => {
+  await test.step(`Select the collections ${names.join(', ')}`, async () => {
+    const sidebar = buildSidebarLocators(page);
+    for (const name of names) {
+      await sidebar.collection(name).click({ modifiers: [SELECT_MODIFIER] });
+    }
   });
 };
 

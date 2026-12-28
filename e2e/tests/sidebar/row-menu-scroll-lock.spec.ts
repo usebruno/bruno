@@ -10,6 +10,7 @@ import {
   getScrollTop,
   openMenuByRightClick,
   openMenuFromButton,
+  selectCollections,
   scrollWithMouseWheel,
   type SidebarListName
 } from '../../pages/sidebar/row-menu';
@@ -161,6 +162,24 @@ test.describe('Sidebar row menu scroll lock', () => {
     const { row, list } = buildSidebarRowMenuLocators(page);
 
     await openMenuByRightClick(page, row.collections(ROW_TO_TEST.collections));
+    await scrollWithMouseWheel(page, list('collections'), SCROLL_AMOUNT);
+    expect(await getScrollTop(list('collections'))).toBe(0);
+
+    await closeMenuByClickingOutside(page);
+    await scrollWithMouseWheel(page, list('collections'), SCROLL_AMOUNT);
+    await expect.poll(() => getScrollTop(list('collections'))).toBeGreaterThan(0);
+  });
+
+  test('multi-select right-click menu: sidebar does not scroll until the menu closes', async () => {
+    const { row, list } = buildSidebarRowMenuLocators(page);
+    const firstCollection = rowName('collection', 2);
+    const secondCollection = rowName('collection', 3);
+
+    await selectCollections(page, [firstCollection, secondCollection]);
+    await expect(row.collections(firstCollection)).toHaveAttribute('data-selected', 'true');
+    await expect(row.collections(secondCollection)).toHaveAttribute('data-selected', 'true');
+
+    await openMenuByRightClick(page, row.collections(secondCollection));
     await scrollWithMouseWheel(page, list('collections'), SCROLL_AMOUNT);
     expect(await getScrollTop(list('collections'))).toBe(0);
 

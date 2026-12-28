@@ -2,6 +2,7 @@ import React, { useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { createSelector } from '@reduxjs/toolkit';
 import MenuDropdown from 'ui/MenuDropdown';
+import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import { cursorAnchorStyle } from 'utils/common/cursorAnchor';
 import { IconX, IconFoldDown, IconFoldUp, IconTrash } from '@tabler/icons';
 import { collapseCollection, collapseItem, expandCollection, expandItem, clearSidebarSelection } from 'providers/ReduxStore/slices/collections';
@@ -20,6 +21,7 @@ const selectBulkActionsSelection = createSelector(
 );
 const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollections, onRequestDeleteItems, searchResultCollections, isSearchEntryCollapsed, setSearchEntriesCollapsed }) => {
   const dispatch = useDispatch();
+  const { dropdownContainerRef } = useSidebarAccordion();
   const workspaces = useSelector((state) => state.workspaces.workspaces);
   const selectedUids = useSelector((state) => state.collections.selectedSidebarUids);
   const storeSelection = useSelector(selectBulkActionsSelection);
@@ -193,6 +195,7 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
       opened={visible}
       onChange={(isOpen) => !isOpen && onClose()}
       appendTo={document.body}
+      scrollLockRef={dropdownContainerRef}
     >
       <div style={cursorAnchorStyle(position)} />
     </MenuDropdown>
