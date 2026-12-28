@@ -251,6 +251,22 @@ describe('collectionAddOauth2CredentialsByUrl — executionMode gating', () => {
     );
   });
 
+  test('the oauth2 entry keeps the requestUid of the request it authorized', () => {
+    let state = makeInitialState();
+    state = reducer(state, collectionAddOauth2CredentialsByUrl({
+      collectionUid: COLLECTION_UID,
+      folderUid: 'folder-1',
+      itemUid: null,
+      requestUid: REQUEST_UID,
+      url: 'https://idp.example.com/token',
+      credentials,
+      credentialsId: 'credentials',
+      debugInfo
+    }));
+
+    expect(state.collections[0].timeline[0]).toEqual(expect.objectContaining({ type: 'oauth2', requestUid: REQUEST_UID }));
+  });
+
   test('executionMode = "runner" updates the credential cache but skips the timeline push', () => {
     let state = makeInitialState();
     state = reducer(state, collectionAddOauth2CredentialsByUrl({

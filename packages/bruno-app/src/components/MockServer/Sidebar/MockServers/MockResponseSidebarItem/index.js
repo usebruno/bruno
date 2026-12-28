@@ -3,13 +3,13 @@ import { useDispatch, useSelector } from 'react-redux';
 import classnames from 'classnames';
 import { IconCopy, IconDots, IconPencil, IconServer2, IconTrash } from '@tabler/icons';
 import toast from 'react-hot-toast';
-import { deleteMockResponse, saveMockResponse } from 'providers/ReduxStore/slices/mock-server/index';
-import { closeTabs, updateTabMeta } from 'providers/ReduxStore/slices/tabs';
-import { removeMockResponseEditor, syncMockResponseEditorSaved } from 'providers/ReduxStore/slices/collections';
-import { cloneMockResponseRecord } from 'utils/mock-server/mock-responses';
+import { saveMockResponse } from 'providers/ReduxStore/slices/mock-server/index';
+import { updateTabMeta } from 'providers/ReduxStore/slices/tabs';
+import { syncMockResponseEditorSaved } from 'providers/ReduxStore/slices/collections';
+import { cloneMockResponseRecord, getUnsupportedMockResponseLabel, isUnsupportedMockResponse } from 'utils/mock-server/mock-responses';
 import { openMockResponseTab } from 'utils/mock-server/mock-server-instances';
 import RenameMockResponseModal from 'components/MockServer/MockResponse/RenameMockResponseModal';
-import MockConfirmModal from 'components/MockServer/MockConfirmModal';
+import DeleteMockResponseModal from 'components/MockServer/MockResponse/DeleteMockResponseModal';
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
 
@@ -25,7 +25,6 @@ const MockResponseSidebarItem = ({
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isCloning, setIsCloning] = useState(false);
 
   const openResponseTab = (nextResponse) => {
@@ -86,27 +85,9 @@ const MockResponseSidebarItem = ({
     }
   };
 
-  const handleDeleteConfirm = async () => {
-    setIsDeleting(true);
-    try {
-      await dispatch(deleteMockResponse({
-        ...location,
-        responseUid: response.uid
-      })).unwrap();
-
-      dispatch(closeTabs({ tabUids: [response.uid] }));
-      dispatch(removeMockResponseEditor({ responseUid: response.uid }));
-      setShowDeleteModal(false);
-      toast.success('Mock response deleted');
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete mock response');
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
+  const isUnsupported = isUnsupportedMockResponse(response);
   const menuItems = [
-    {
+    ...(isUnsupported ? [] : [{
       id: 'rename',
       leftSection: IconPencil,
       label: 'Rename',
@@ -120,7 +101,7 @@ const MockResponseSidebarItem = ({
       disabled: isCloning,
       testId: `mock-response-sidebar-clone-${response.uid}`,
       onClick: handleClone
-    },
+    }]),
     {
       id: 'delete',
       leftSection: IconTrash,
@@ -148,24 +129,11 @@ const MockResponseSidebarItem = ({
       ) : null}
 
       {showDeleteModal ? (
-        <MockConfirmModal
-          title="Delete Mock Response"
-          confirmText={isDeleting ? 'Deleting...' : 'Delete'}
-          confirmDisabled={isDeleting}
-          confirmButtonColor="danger"
-          dataTestId="delete-mock-response-modal"
-          onClose={() => {
-            if (!isDeleting) {
-              setShowDeleteModal(false);
-            }
-          }}
-          onConfirm={handleDeleteConfirm}
-        >
-          Are you sure you want to delete the mock response
-          {' '}
-          <span className="font-medium">{response?.name}</span>
-          ?
-        </MockConfirmModal>
+        <DeleteMockResponseModal
+          location={location}
+          response={response}
+          onClose={() => setShowDeleteModal(false)}
+        />
       ) : null}
 
       <div
@@ -178,7 +146,9 @@ const MockResponseSidebarItem = ({
             'flex-1 min-w-0 text-left h-full pl-8 pr-1 flex items-center gap-2',
             { 'font-medium': activeTabUid === response.uid }
           )}
-          onClick={() => openResponseTab(response)}
+          onClick={isUnsupported ? undefined : () => openResponseTab(response)}
+          disabled={isUnsupported}
+          title={isUnsupported ? getUnsupportedMockResponseLabel(response) : undefined}
         >
           <IconServer2 size={14} stroke={1.5} className="flex-shrink-0 opacity-80" aria-hidden="true" />
           <span className="truncate">{response.name}</span>

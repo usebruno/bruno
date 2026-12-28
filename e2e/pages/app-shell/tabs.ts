@@ -7,6 +7,8 @@ import {
 import { buildModalLocators } from '../shared-ui/modal';
 import { buildUnsavedChangesModalLocators } from './unsaved-changes-modal';
 
+const tabDraftIndicator = (tab: Locator) => tab.locator('.has-changes-icon');
+
 /**
  * Locators for the request tab strip (request, folder and collection settings tabs).
  */
@@ -18,6 +20,7 @@ export const buildRequestTabsLocators = (page: Page) => ({
   collectionSettingsTab: () =>
     page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) }),
   activeRequestTab: () => page.locator('.request-tab.active'),
+  workspaceTab: (type: 'workspaceOverview' | 'workspaceEnvironments') => page.getByTestId(`request-tab-${type}`),
   leftChevron: () => page.getByLabel('Left Chevron'),
   scrollContainer: () => page.locator('.tabs-scroll-container'),
   activeRequestTabLabel: () => page.locator('.request-tab.active').getByTestId('request-tab-label'),
@@ -25,11 +28,16 @@ export const buildRequestTabsLocators = (page: Page) => ({
   requestTabMenuItem: (key: string) => page.getByTestId(`menu-dropdown-${key}`),
   activeRequestTabMethod: () => page.locator('.request-tab.active .tab-method'),
   closeTab: (requestName: string) => page.locator('.request-tab').filter({ hasText: requestName }).getByTestId('request-tab-close-icon'),
-  closableTabs: () => page.locator('.request-tab').filter({ has: page.getByTestId('request-tab-close-icon') }),
+  // Workspace tabs (Overview, Environments) are closable but not part of a collection's tabs
+  closableTabs: () => page.locator('.request-tab')
+    .filter({ has: page.getByTestId('request-tab-close-icon') })
+    .filter({ hasNot: page.getByTestId('request-tab-workspaceOverview').or(page.getByTestId('request-tab-workspaceEnvironments')) }),
   closeTabIcon: (tab: Locator) => tab.getByTestId('request-tab-close-icon'),
   draftIndicator: () => page.locator('.request-tab.active .has-changes-icon'),
   activeTabDirty: () => page.locator('.request-tab.active .close-gradient.has-changes'),
-  tabDraftIndicator: (tab: Locator) => tab.locator('.has-changes-icon'),
+  tabDraftIndicator,
+  requestTabDraftIndicator: (requestName: string) =>
+    tabDraftIndicator(page.locator('.request-tab').filter({ hasText: requestName })),
   tabCloseGradient: (tab: Locator) => tab.locator('.close-gradient'),
   tabLabel: (tab: Locator) => tab.locator('.tab-label')
 });
@@ -79,6 +87,22 @@ const clickTabContextMenuItem = async (page: Page, tabLabel: Locator, itemId: st
 };
 
 /**
+ * Close an open request or folder tab by its label, using the Close Tab shortcut.
+ * @param page - The page object
+ * @param name - The label shown on the tab
+ */
+export const closeTab = async (page: Page, name: string) => {
+  await test.step(`Close tab "${name}"`, async () => {
+    const { tabs } = buildLocators(page);
+    const tab = tabs.tabByName(name);
+    await tab.click();
+    // A plain click on the tab's close icon is intercepted by the tab label, so use the shortcut.
+    await page.keyboard.press('ControlOrMeta+w');
+    await tab.waitFor({ state: 'detached' });
+  });
+};
+
+/**
  * Close a request tab that has unsaved changes, discarding them in the confirmation modal.
  * @param page - The page object
  * @param requestName - The name shown on the request tab
@@ -115,18 +139,6 @@ export const closeAllTabs = async (page: Page) => {
     if (await unsavedChangesModal.root().isVisible({ timeout: 2000 }).catch(() => false)) {
       await unsavedChangesModal.button('Don\'t Save').click();
       await expect(unsavedChangesModal.root()).toBeHidden();
-    }
-
-    // Handle "Unsaved Transient Requests" modal if it appears
-    const discardAllButton = page.getByRole('button', { name: 'Discard All' });
-    if (await discardAllButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await discardAllButton.click();
-    }
-
-    const saveTransientModal = page.getByTestId('save-transient-request-modal');
-    if (await saveTransientModal.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await saveTransientModal.getByRole('button', { name: 'Cancel' }).click();
-      await expect(saveTransientModal).toBeHidden();
     }
   });
 };

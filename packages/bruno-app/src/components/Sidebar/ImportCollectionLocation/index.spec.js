@@ -7,7 +7,7 @@ import { convertOpenapiToBruno } from 'utils/importers/openapi-collection';
 import { postmanToBruno } from 'utils/importers/postman-collection';
 import ImportCollectionLocation from './index';
 
-jest.mock('components/Modal', () => ({
+jest.mock('ui/Modal', () => ({
   __esModule: true,
   default: ({ children, confirmText, handleConfirm, footerLeft }) => (
     <div>
@@ -89,12 +89,12 @@ describe('ImportCollectionLocation collection auth placement', () => {
     expect(screen.queryByText('Inherit authentication from collection folder')).not.toBeInTheDocument();
   });
 
-  it('explains the setting in the info tooltip, and clicking the icon leaves the switch alone', () => {
+  it('explains the setting in the info tooltip, and clicking the icon leaves the switch alone', async () => {
     renderImport();
     fireEvent.click(advancedToggle());
 
     fireEvent.mouseEnter(authPlacementInfoIcon().parentElement);
-    expect(screen.getByText(AUTH_PLACEMENT_INFO)).toBeInTheDocument();
+    expect(await screen.findByText(AUTH_PLACEMENT_INFO)).toBeInTheDocument();
 
     fireEvent.click(authPlacementInfoIcon());
     expect(authPlacementCheckbox()).not.toBeChecked();
@@ -119,7 +119,7 @@ describe('ImportCollectionLocation collection auth placement', () => {
 
     expect(convertOpenapiToBruno).toHaveBeenCalledWith(openApiSpec, expect.objectContaining({ groupBy: 'tags', authPlacement: 'collection' }));
     expect(collection.brunoConfig.openapi).toEqual([
-      { sourceUrl: 'https://example.com/openapi.json', groupBy: 'tags', authPlacement: 'collection', requestNameSource: 'summary', autoCheck: true, autoCheckInterval: 5 }
+      { sourceUrl: 'https://example.com/openapi.json', groupBy: 'tags', authPlacement: 'collection', requestNameSource: 'summary' }
     ]);
   });
 
@@ -146,7 +146,7 @@ describe('ImportCollectionLocation collection auth placement', () => {
 });
 
 describe('ImportCollectionLocation naming requests', () => {
-  const NAMING_INFO = 'If an operation doesn\'t have the selected option, Bruno falls back in the following order: summary, operationId, description, then path.';
+  const NAMING_INFO = 'If an operation doesn\'t have the selected option, Bruno tries the others in this order: Summary → OperationId → Description → Path.';
   const namingDropdown = () => screen.getByTestId('request-name-source-dropdown');
   const chooseNaming = async (value) => {
     fireEvent.click(namingDropdown());
@@ -166,22 +166,22 @@ describe('ImportCollectionLocation naming requests', () => {
     expect(namingDropdown()).toHaveTextContent('Summary');
   });
 
-  it('offers Summary, operationId, Description and Path', async () => {
+  it('offers Summary, OperationId, Description and Path', async () => {
     renderImport();
     fireEvent.click(advancedToggle());
     fireEvent.click(namingDropdown());
 
     const options = await screen.findAllByRole('menuitem');
-    expect(options.map((option) => option.querySelector('.dropdown-label').textContent)).toEqual(['Summary', 'operationId', 'Description', 'Path']);
+    expect(options.map((option) => option.querySelector('.dropdown-label').textContent)).toEqual(['Summary', 'OperationId', 'Description', 'Path']);
   });
 
-  it('explains the fallback order in the info tooltip', () => {
+  it('explains the fallback order in the info tooltip', async () => {
     renderImport();
     fireEvent.click(advancedToggle());
 
     fireEvent.mouseEnter(screen.getByText('Naming requests').querySelector('svg').parentElement);
 
-    expect(screen.getByText(NAMING_INFO)).toBeInTheDocument();
+    expect(await screen.findByText(NAMING_INFO)).toBeInTheDocument();
   });
 
   it('converts with the chosen naming and saves it in the sync config', async () => {
@@ -189,13 +189,13 @@ describe('ImportCollectionLocation naming requests', () => {
     fireEvent.click(screen.getByTestId('check-for-spec-updates-toggle'));
     fireEvent.click(advancedToggle());
     await chooseNaming('operationId');
-    expect(namingDropdown()).toHaveTextContent('operationId');
+    expect(namingDropdown()).toHaveTextContent('OperationId');
 
     const [collection] = await submitImport(handleSubmit);
 
     expect(convertOpenapiToBruno).toHaveBeenCalledWith(openApiSpec, expect.objectContaining({ requestNameSource: 'operationId' }));
     expect(collection.brunoConfig.openapi).toEqual([
-      { sourceUrl: 'https://example.com/openapi.json', groupBy: 'tags', authPlacement: 'request', requestNameSource: 'operationId', autoCheck: true, autoCheckInterval: 5 }
+      { sourceUrl: 'https://example.com/openapi.json', groupBy: 'tags', authPlacement: 'request', requestNameSource: 'operationId' }
     ]);
   });
 

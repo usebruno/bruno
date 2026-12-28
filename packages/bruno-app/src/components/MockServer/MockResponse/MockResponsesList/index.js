@@ -3,26 +3,27 @@ import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
 import {
   createMockResponse,
-  deleteMockResponse,
   loadMockResponses,
   loadMockResponsesFromSpec,
   saveMockResponse,
   syncMockResponsesFromExamples
 } from 'providers/ReduxStore/slices/mock-server/index';
-import { closeTabs, updateTabMeta } from 'providers/ReduxStore/slices/tabs';
-import { removeMockResponseEditor } from 'providers/ReduxStore/slices/collections';
+import { updateTabMeta } from 'providers/ReduxStore/slices/tabs';
 import {
   buildMockServerTryUrl,
   collectCollectionExamples,
   copyExampleToMockResponse,
   resolveMockResponseLocation,
   syncMockResponsesFromExamples as mergeMockResponsesFromExamples,
-  syncMockResponsesFromSpec as mergeMockResponsesFromSpec
+  syncMockResponsesFromSpec as mergeMockResponsesFromSpec,
+  getUnsupportedMockResponseLabel,
+  isUnsupportedMockResponse
 } from 'utils/mock-server/mock-responses';
 import { openMockResponseTab, resolveInstanceSpec } from 'utils/mock-server/mock-server-instances';
 import { IconCopy, IconPlus, IconServer2, IconTrash } from '@tabler/icons';
 import CreateMockResponseModal from '../CreateMockResponseModal';
 import MockConfirmModal from 'components/MockServer/MockConfirmModal';
+import DeleteMockResponseModal from '../DeleteMockResponseModal';
 import MockSearchInput from 'components/MockServer/MockSearchInput';
 import Button from 'ui/Button';
 import ActionIcon from 'ui/ActionIcon';
@@ -33,7 +34,6 @@ const MockResponsesList = ({ instance, collection }) => {
   const dispatch = useDispatch();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [deletingResponse, setDeletingResponse] = useState(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -172,7 +172,7 @@ const MockResponsesList = ({ instance, collection }) => {
     try {
       const { responses: currentResponses } = await dispatch(loadMockResponses(location)).unwrap();
       const { responses: specResponses } = await dispatch(loadMockResponsesFromSpec({
-        workspacePath: location.workspacePath,
+        ...location,
         specPath: spec.pathname
       })).unwrap();
 
@@ -189,29 +189,6 @@ const MockResponsesList = ({ instance, collection }) => {
       toast.error(err.message || 'Failed to sync mock responses with spec');
     } finally {
       setIsSyncingSpec(false);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deletingResponse) {
-      return;
-    }
-
-    setIsDeleting(true);
-    try {
-      await dispatch(deleteMockResponse({
-        ...location,
-        responseUid: deletingResponse.uid
-      })).unwrap();
-
-      dispatch(closeTabs({ tabUids: [deletingResponse.uid] }));
-      dispatch(removeMockResponseEditor({ responseUid: deletingResponse.uid }));
-      setDeletingResponse(null);
-      toast.success('Mock response deleted');
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete mock response');
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -232,24 +209,11 @@ const MockResponsesList = ({ instance, collection }) => {
   return (
     <StyledWrapper>
       {deletingResponse ? (
-        <MockConfirmModal
-          title="Delete Mock Response"
-          confirmText={isDeleting ? 'Deleting...' : 'Delete'}
-          confirmDisabled={isDeleting}
-          confirmButtonColor="danger"
-          dataTestId="delete-mock-response-modal"
-          onClose={() => {
-            if (!isDeleting) {
-              setDeletingResponse(null);
-            }
-          }}
-          onConfirm={handleConfirmDelete}
-        >
-          Are you sure you want to delete the mock response
-          {' '}
-          <span className="font-medium">{deletingResponse?.name}</span>
-          ?
-        </MockConfirmModal>
+        <DeleteMockResponseModal
+          location={location}
+          response={deletingResponse}
+          onClose={() => setDeletingResponse(null)}
+        />
       ) : null}
 
       {showSyncModal ? (
@@ -374,13 +338,15 @@ const MockResponsesList = ({ instance, collection }) => {
             leading={<IconServer2 size={14} stroke={1.5} className="response-item-icon" aria-hidden="true" />}
             actions={(
               <>
-                <ActionIcon
-                  label="Copy mock URL"
-                  onClick={() => handleCopyUrl(response)}
-                  data-testid={`mock-response-copy-${response.uid}`}
-                >
-                  <IconCopy size={15} stroke={1.5} aria-hidden="true" />
-                </ActionIcon>
+                {isUnsupportedMockResponse(response) ? null : (
+                  <ActionIcon
+                    label="Copy mock URL"
+                    onClick={() => handleCopyUrl(response)}
+                    data-testid={`mock-response-copy-${response.uid}`}
+                  >
+                    <IconCopy size={15} stroke={1.5} aria-hidden="true" />
+                  </ActionIcon>
+                )}
                 <ActionIcon
                   label="Delete mock response"
                   onClick={() => setDeletingResponse(response)}
@@ -392,22 +358,30 @@ const MockResponsesList = ({ instance, collection }) => {
             )}
             className="response-item"
           >
-            <button
-              type="button"
-              className="response-item-open"
-              onClick={() => openResponseTab(response)}
-              data-testid={`mock-response-open-${response.uid}`}
-            >
-              <div className="response-item-name">{response.name}</div>
-              <div className="response-item-endpoint">
-                {(response.request?.method || 'GET').toUpperCase()} {response.request?.url}
+            {isUnsupportedMockResponse(response) ? (
+              <div className="response-item-open" data-testid={`mock-response-unsupported-${response.uid}`}>
+                <div className="response-item-name">{response.name}</div>
+                <div className="response-item-endpoint">{getUnsupportedMockResponseLabel(response)}</div>
+                <div className="response-item-rules">Kept in the file, not served</div>
               </div>
-              <div className="response-item-rules">
-                {response.rules?.conditions?.length
-                  ? `${response.rules.conditions.length} rule(s), ${response.rules.operator || 'AND'}`
-                  : 'No rules (default match)'}
-              </div>
-            </button>
+            ) : (
+              <button
+                type="button"
+                className="response-item-open"
+                onClick={() => openResponseTab(response)}
+                data-testid={`mock-response-open-${response.uid}`}
+              >
+                <div className="response-item-name">{response.name}</div>
+                <div className="response-item-endpoint">
+                  {(response.request?.method || 'GET').toUpperCase()} {response.request?.url}
+                </div>
+                <div className="response-item-rules">
+                  {response.rules?.conditions?.length
+                    ? `${response.rules.conditions.length} rule(s), ${response.rules.operator || 'AND'}`
+                    : 'No rules (default match)'}
+                </div>
+              </button>
+            )}
           </ListGroup.Item>
         )}
       />

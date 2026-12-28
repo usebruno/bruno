@@ -1,5 +1,4 @@
 import ws from 'ws';
-import { hexy as hexdump } from 'hexy';
 import { getParsedWsUrlObject } from './ws-url';
 
 const normalizeMessageByFormat = (message, format) => {
@@ -189,7 +188,7 @@ class WsClient {
           // Emit message sent event
           this.eventCallback('main:ws:message', requestId, collectionUid, {
             message: payload,
-            messageHexdump: hexdump(payload),
+            dataBuffer: Buffer.from(payload).toString('base64'),
             type: 'outgoing',
             seq: seq.next(requestId, collectionUid),
             timestamp: Date.now()
@@ -374,25 +373,14 @@ class WsClient {
     });
 
     ws.on('message', (data) => {
-      try {
-        const message = JSON.parse(data.toString());
-        this.eventCallback('main:ws:message', requestId, collectionUid, {
-          message,
-          messageHexdump: hexdump(Buffer.from(data)),
-          type: 'incoming',
-          seq: seq.next(requestId, collectionUid),
-          timestamp: Date.now()
-        });
-      } catch (error) {
-        // If parsing fails, send as raw data
-        this.eventCallback('main:ws:message', requestId, collectionUid, {
-          message: data.toString(),
-          messageHexdump: hexdump(data),
-          type: 'incoming',
-          seq: seq.next(requestId, collectionUid),
-          timestamp: Date.now()
-        });
-      }
+      const dataBuffer = Buffer.from(data);
+      this.eventCallback('main:ws:message', requestId, collectionUid, {
+        message: dataBuffer.toString(),
+        dataBuffer: dataBuffer.toString('base64'),
+        type: 'incoming',
+        seq: seq.next(requestId, collectionUid),
+        timestamp: Date.now()
+      });
     });
 
     ws.on('close', (code, reason) => {

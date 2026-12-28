@@ -23,7 +23,7 @@ const normalize = (raw) => String(raw || '').trim();
 const CHIP_MAX_LENGTH = 200;
 const CHIP_MAX_COUNT = 200;
 
-const ChipListEditor = ({ list, placeholder, onChange, addTestId, inputTestId, removeTestIdPrefix }) => {
+const ChipListEditor = ({ list, placeholder, onChange, addTestId, inputTestId, chipTestIdPrefix, removeTestIdPrefix }) => {
   const [draft, setDraft] = useState('');
   const values = Array.isArray(list) ? list : [];
   const atCapacity = values.length >= CHIP_MAX_COUNT;
@@ -89,7 +89,11 @@ const ChipListEditor = ({ list, placeholder, onChange, addTestId, inputTestId, r
       {values.length > 0 && (
         <ul className="security-chip-list flex flex-wrap gap-1.5">
           {values.map((name) => (
-            <li key={name} className="security-chip inline-flex items-center gap-1 min-w-0 max-w-full">
+            <li
+              key={name}
+              className="security-chip inline-flex items-center gap-1 min-w-0 max-w-full"
+              data-testid={chipTestIdPrefix ? `${chipTestIdPrefix}-${name}` : undefined}
+            >
               <span className="security-chip-text">{name}</span>
               <button
                 type="button"
@@ -125,7 +129,7 @@ const SecurityPane = ({
 }) => {
   if (!aiEnabled) {
     return (
-      <div className="security-tab flex flex-col gap-3">
+      <div className="security-tab flex flex-col gap-3" data-testid="ai-security-pane">
         <div className="ai-empty-notice px-3.5 py-3 text-xs">
           Turn on AI in the Configuration tab to configure redaction.
         </div>
@@ -134,7 +138,7 @@ const SecurityPane = ({
   }
 
   return (
-    <div className="security-tab flex flex-col gap-3">
+    <div className="security-tab flex flex-col gap-3" data-testid="ai-security-pane">
       <div className="ai-empty-notice px-3.5 py-3 text-xs">
         Sensitive data is automatically redacted before context is sent to AI providers. Turn off protections if needed, or add custom headers and variables to redact.
       </div>
@@ -202,7 +206,10 @@ const SecurityPane = ({
       </div>
 
       <div className="security-card">
-        <div className="security-row flex flex-col gap-2 px-3.5 py-3">
+        <div
+          className="security-row flex flex-col gap-2 px-3.5 py-3"
+          data-testid="ai-security-custom-headers"
+        >
           <div className="flex flex-col gap-0.5">
             <span className="text-[12.5px] font-semibold">Custom redacted headers</span>
             <span className="security-sub text-[11px]">
@@ -215,6 +222,7 @@ const SecurityPane = ({
             onChange={onChangeCustomRedactedHeaders}
             inputTestId="ai-security-custom-header-input"
             addTestId="ai-security-custom-header-add"
+            chipTestIdPrefix="ai-security-custom-header-chip"
             removeTestIdPrefix="ai-security-custom-header-remove"
           />
         </div>
@@ -232,6 +240,7 @@ const SecurityPane = ({
             onChange={onChangeCustomRedactedVariables}
             inputTestId="ai-security-custom-var-input"
             addTestId="ai-security-custom-var-add"
+            chipTestIdPrefix="ai-security-custom-var-chip"
             removeTestIdPrefix="ai-security-custom-var-remove"
           />
         </div>

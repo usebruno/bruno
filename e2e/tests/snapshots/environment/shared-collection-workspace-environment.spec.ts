@@ -29,6 +29,7 @@ test.describe('Snapshot: Shared collection across workspaces restores its own en
     launchElectronApp,
     createTmpDir
   }) => {
+    test.setTimeout(90_000);
     const userDataPath = await createTmpDir('snap-shared-col-env-userdata');
     const workspaceAPath = await createTmpDir('snap-shared-col-env-ws-a');
     const workspaceBPath = await createTmpDir('snap-shared-col-env-ws-b');

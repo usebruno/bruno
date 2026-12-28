@@ -1,8 +1,9 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo, useId } from 'react';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { IconCaretDown, IconX, IconLoader2 } from '@tabler/icons';
 import InputWrapper from 'ui/InputWrapper';
 import StyledWrapper from './StyledWrapper';
+import { createFitToSpaceModifiers } from './fitToSpace';
 
 const NAVIGATION_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'];
 const ACTION_KEYS = ['Enter'];
@@ -59,6 +60,7 @@ const sameWidthModifier = {
  * @param {string} props.label - Label text displayed above the select
  * @param {string} props.description - Description text displayed below the label
  * @param {string} props.className - Additional CSS class for the wrapper
+ * @param {boolean} props.fitToSpace - Opens the dropdown past scrolling parents, below the trigger or above it when there is less than 100px below and more room above, caps its height to that space in its clipping container, and closes it on a scroll outside the list (default: false)
  */
 const Select = ({
   data,
@@ -81,6 +83,8 @@ const Select = ({
   required = false,
   size = 'md',
   className,
+  'aria-label': ariaLabel,
+  fitToSpace = false,
   'data-testid': testId
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -227,6 +231,25 @@ const Select = ({
     }
   }, [isOpen, focusedIndex]);
 
+  useEffect(() => {
+    if (!isOpen || !fitToSpace) {
+      return;
+    }
+    const closeOnScrollOutside = (event) => {
+      const list = tippyRef.current?.popper || menuRef.current;
+      if (!list?.contains(event.target)) {
+        handleClose();
+      }
+    };
+    const options = { capture: true, passive: true };
+    document.addEventListener('wheel', closeOnScrollOutside, options);
+    document.addEventListener('touchmove', closeOnScrollOutside, options);
+    return () => {
+      document.removeEventListener('wheel', closeOnScrollOutside, options);
+      document.removeEventListener('touchmove', closeOnScrollOutside, options);
+    };
+  }, [isOpen, fitToSpace, handleClose]);
+
   const onDropdownCreate = useCallback((instance) => {
     tippyRef.current = instance;
   }, []);
@@ -308,6 +331,7 @@ const Select = ({
       role="combobox"
       aria-expanded={isOpen}
       aria-haspopup="listbox"
+      aria-label={ariaLabel}
       aria-labelledby={labelId}
       aria-describedby={describedBy}
       aria-required={required || undefined}
@@ -358,25 +382,28 @@ const Select = ({
   return (
     <InputWrapper label={label} description={description} error={error} required={required} size={size} className={className} labelId={labelId} descriptionId={descriptionId} errorId={errorId}>
       <StyledWrapper $size={size}>
-        <Dropdown
+        <Popover
           onCreate={onDropdownCreate}
           icon={trigger}
           placement="bottom-start"
           visible={isOpen}
           onClickOutside={handleClickOutside}
-          popperOptions={{ modifiers: [sameWidthModifier] }}
+          popperOptions={fitToSpace
+            ? { strategy: 'fixed', modifiers: [sameWidthModifier, ...createFitToSpaceModifiers(maxDropdownHeight)] }
+            : { modifiers: [sameWidthModifier] }}
           maxWidth="none"
         >
           <div
             ref={menuRef}
             role="listbox"
+            data-testid={testId ? `${testId}-listbox` : undefined}
             tabIndex={searchable ? undefined : -1}
             onKeyDown={searchable ? undefined : handleKeyDown}
             style={{ maxHeight: maxDropdownHeight, overflowY: 'auto', outline: 'none' }}
           >
             {renderOptions()}
           </div>
-        </Dropdown>
+        </Popover>
       </StyledWrapper>
     </InputWrapper>
   );

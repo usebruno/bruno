@@ -1,6 +1,11 @@
 import { test, expect } from '../../../playwright';
+import { closeDevToolsConsole } from '../../../pages/app-shell/devtools';
 
 test.describe('DevTools Performance Tab', () => {
+  test.afterEach(async ({ page }) => {
+    await closeDevToolsConsole(page);
+  });
+
   test('should display performance metrics when Performance tab is opened', async ({ page }) => {
     const devToolsButton = page.locator('button[data-trigger="dev-tools"]');
     await expect(devToolsButton).toBeVisible();

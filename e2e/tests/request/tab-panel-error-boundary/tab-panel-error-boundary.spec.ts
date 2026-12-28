@@ -1,7 +1,7 @@
 import { expect, Page, test } from '../../../playwright';
 import { openRequest, buildCommonLocators } from '../../../pages';
 
-// NOTE: Rewritten instead of `selectRequestPaneTab` from actions.ts because we want to avoid assertion
+// NOTE: Rewritten instead of `selectRequestPaneTab` from e2e/pages/request/pane.ts because we want to avoid assertion
 // of tab active state
 const openRequestSettingsTab = async (page: Page) => {
   const requestPane = page.locator('[data-testid="request-pane"] > .px-4');

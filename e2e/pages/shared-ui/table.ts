@@ -29,6 +29,21 @@ export const buildTableLocator = (page: Page) => (testId: string) => {
   };
 };
 
+export const dragTableColumnDivider = async (page: Page, handle: Locator, deltaX: number) => {
+  await handle.hover();
+
+  const box = await handle.boundingBox();
+  if (!box) throw new Error('Column resize handle is not rendered');
+
+  // Grab near the top so the pointer stays within the header row
+  const startX = box.x + box.width / 2;
+  const startY = box.y + 10;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + deltaX, startY, { steps: 10 });
+  await page.mouse.up();
+};
+
 export const setTableRowDescriptionValue = async (rowLocator: Locator, value: string) => {
   const descCell = rowLocator.getByTestId('column-description');
   await descCell.evaluate((el: any, val: string) => {

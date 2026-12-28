@@ -35,6 +35,13 @@ export const buildResponseLocators = (page: Page) => ({
   // every still-collapsed node regardless of depth.
   xmlCollapsedNodeToggles: () => page.getByTestId('xml-tree').locator('button[aria-expanded="false"]'),
   previewErrorBanner: () => page.getByTestId('response-preview-container').getByTestId('error-banner'),
+  largeResponseWarning: {
+    container: () => page.getByTestId('large-response-warning'),
+    viewButton: () => page.getByTestId('large-response-view'),
+    downloadButton: () => page.getByTestId('large-response-download'),
+    copyButton: () => page.getByTestId('large-response-copy'),
+    preferencesLink: () => page.getByTestId('large-response-open-preferences')
+  },
   tabsOverflowButton: () => page.getByTestId('response-pane').getByTestId('responsive-tabs-more'),
   tabsOverflowItem: (tabName: string) => page.locator('.tippy-box .dropdown-item').filter({ hasText: tabName }),
   testSummary: (section: 'preRequest' | 'postResponse' | 'tests' | 'assertions' = 'tests') =>
@@ -318,4 +325,18 @@ export const resetResponse = async (page: Page) => {
 export const readResponsePreviewBody = async (page: Page) => {
   const texts = await page.getByTestId('response-preview-container').locator('.CodeMirror-scroll').allInnerTexts();
   return texts.join('\n');
+};
+
+/**
+ * Read the response preview as parsed JSON, from the CodeMirror document (no line numbers).
+ * Returns null while the preview is empty or only partly loaded, so expect.poll can retry.
+ */
+export const readResponsePreviewJson = async (page: Page): Promise<Record<string, unknown> | null> => {
+  const editor = buildResponseLocators(page).previewContainerCodeMirror();
+  const text = (await editor.evaluate((el) => (el as any).CodeMirror.getValue())) as string;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 };

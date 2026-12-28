@@ -4,6 +4,8 @@ import { search } from 'fast-fuzzy';
 import StyledWrapper from './StyledWrapper';
 import { SELECTION_LIST_MAX_WIDTH } from './constants';
 import SelectionFooter from 'components/SelectionFooter';
+import SearchField from 'components/SearchField';
+import Checkbox from 'ui/Checkbox';
 
 export { IMPORT_COLLECTION_SELECTION_WIDTH } from './constants';
 
@@ -25,6 +27,8 @@ const SelectionList = ({
   emptyMessage = 'No items found',
   maxWidth = SELECTION_LIST_MAX_WIDTH,
   showSelectedCount = false,
+  fillHeight = false,
+  variant = 'default',
   dataTestId
 }) => {
   const [searchText, setSearchText] = useState('');
@@ -45,6 +49,7 @@ const SelectionList = ({
   const someSelected = selectedFilteredItemCount > 0 && !allSelected;
   const showFilteredEmptyState = items.length > 0 && filteredEntries.length === 0;
   const listRows = items.length > 0 ? Math.min(items.length, visibleRows) : 1;
+  const placeholder = searchPlaceholder || `Search ${title}`;
 
   const handleSelectAll = (event) => {
     onSelectAll(event, filteredItemIds);
@@ -75,12 +80,73 @@ const SelectionList = ({
     );
   };
 
+  const renderEmptyRows = () => (
+    <>
+      {items.length === 0 && (
+        <li className="selection-empty">
+          <span className="selection-empty-message">{emptyMessage}</span>
+        </li>
+      )}
+      {showFilteredEmptyState && (
+        <li className="selection-empty">
+          <span className="selection-empty-message">
+            {`No matching ${typeof title === 'string' ? title.toLowerCase() : 'items'} found`}
+          </span>
+        </li>
+      )}
+    </>
+  );
+
+  if (variant === 'inline') {
+    return (
+      <StyledWrapper
+        $maxWidth={maxWidth}
+        $visibleRows={listRows}
+        $rowHeight={rowHeight}
+        $rowGap={rowGap}
+        $fillHeight={fillHeight}
+        data-testid={dataTestId}
+      >
+        <div className="selection-panel">
+          <div className="selection-toolbar">
+            <SearchField
+              className="selection-search-field"
+              data-testid="selection-search-input"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder={placeholder}
+              aria-label={placeholder}
+            />
+            <div className="selection-toggle-field" data-testid="selection-select-all-toggle">
+              <Checkbox checked={allSelected} indeterminate={someSelected} onChange={handleSelectAll} label="Select all" />
+            </div>
+          </div>
+          <ul className="selection-list scrollbar-hover" data-testid="selection-list">
+            {renderEmptyRows()}
+            {filteredEntries.map(({ item, itemId }) => (
+              <li key={itemId} data-testid="selection-item">
+                <Checkbox
+                  className="selection-item-field"
+                  checked={selectedItems.includes(itemId)}
+                  onChange={() => onItemToggle(itemId)}
+                  label={<span className="selection-content">{renderItemContent(item)}</span>}
+                  data-testid="selection-item-checkbox"
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </StyledWrapper>
+    );
+  }
+
   return (
     <StyledWrapper
       $maxWidth={maxWidth}
       $visibleRows={listRows}
       $rowHeight={rowHeight}
       $rowGap={rowGap}
+      $fillHeight={fillHeight}
       data-testid={dataTestId}
     >
       <div className="selection-heading" data-testid="selection-heading">
@@ -111,18 +177,7 @@ const SelectionList = ({
           </label>
         </div>
         <ul className="selection-list scrollbar-hover" data-testid="selection-list">
-          {items.length === 0 && (
-            <li className="selection-empty">
-              <span className="selection-empty-message">{emptyMessage}</span>
-            </li>
-          )}
-          {showFilteredEmptyState && (
-            <li className="selection-empty">
-              <span className="selection-empty-message">
-                {`No matching ${typeof title === 'string' ? title.toLowerCase() : 'items'} found`}
-              </span>
-            </li>
-          )}
+          {renderEmptyRows()}
           {filteredEntries.map(({ item, itemId }) => {
             const isSelected = selectedItems.includes(itemId);
 

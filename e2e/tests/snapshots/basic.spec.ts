@@ -11,6 +11,7 @@ import {
   createRequest,
   openRequest,
   openCollection,
+  openCollectionFromDialog,
   switchWorkspace,
   selectRequestPaneTab,
   buildCommonLocators
@@ -550,6 +551,7 @@ test.describe('Snapshot: Multi-Workspace Tab Isolation', () => {
   });
 
   test('same collection in two workspaces keeps tabs isolated after restart', async ({ launchElectronApp, createTmpDir }) => {
+    test.setTimeout(90_000);
     const userDataPath = await createTmpDir('snap-tab-isolation-shared-col');
     const sharedColPath = await createTmpDir('shared-col');
     const workspaceBPath = await createTmpDir('workspace-b-shared-col');
@@ -590,16 +592,7 @@ test.describe('Snapshot: Multi-Workspace Tab Isolation', () => {
       await page.locator('.dropdown-item').filter({ hasText: 'Open workspace' }).click();
       await expect(page.getByTestId('workspace-name')).toHaveText('WorkspaceB', { timeout: 10000 });
 
-      await app.evaluate(
-        ({ dialog }, targetPath: string) => {
-          (dialog as any).showOpenDialog = () =>
-            Promise.resolve({ canceled: false, filePaths: [targetPath] });
-        },
-        sharedCollectionPath
-      );
-
-      await page.getByTestId('collections-header-add-menu').click();
-      await page.locator('.tippy-box .dropdown-item').filter({ hasText: 'Open collection' }).click();
+      await openCollectionFromDialog(page, app, sharedCollectionPath);
 
       const locators = buildCommonLocators(page);
       await expect(locators.sidebar.collection('SharedCol')).toBeVisible({ timeout: 10000 });

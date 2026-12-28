@@ -1,0 +1,26 @@
+info:
+  name: GOAWAY after response
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{dual}}/goaway"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        bru.setVar("goawayConnId", res.getHeader("x-connection-id"));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

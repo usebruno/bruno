@@ -23,6 +23,8 @@ const config = {
     }
   ],
   files: ['**/*'],
+  // ripgrep is spawned as a child process, which cannot execute from inside app.asar
+  asarUnpack: ['**/node_modules/@vscode/ripgrep-universal/bin/**'],
   afterSign: 'notarize.js',
   mac: {
     artifactName: '${name}_${version}_${arch}_${os}.${ext}',

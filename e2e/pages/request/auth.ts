@@ -40,6 +40,7 @@ export const buildAuthLocators = (page: Page) => ({
   oauth2: {
     grantTypeDropdown: () => page.getByTestId('grant-type-dropdown'),
     tokenHeaderPrefixField: () => page.getByTestId('token-header-prefix'),
+    tokenPlacementLabel: () => page.getByTestId('oauth2-token-placement-label'),
     tokenQueryParamKeyField: () => page.getByTestId('token-query-param-key'),
     grantTypeMenu: () => page.getByTestId('grant-type-dropdown-dropdown'),
     grantTypeOption: (grantType: string) => page.getByTestId(`grant-type-dropdown-${grantType}`),
@@ -100,6 +101,12 @@ export const selectApiKeyAuth = async (page: Page) => {
 /** The CodeMirror editor inside an auth field, found by the field's test id. */
 export const authEditorByTestId = (page: Page, testId: string) =>
   page.getByTestId(testId).locator('.CodeMirror').first();
+
+/** Reads the current text of an auth field, found by its test id. */
+export const readAuthEditor = async (page: Page, testId: string): Promise<string> => {
+  const editor = authEditorByTestId(page, testId);
+  return editor.evaluate((el: any) => el.CodeMirror?.getValue() ?? '');
+};
 
 /** Replaces the text of an auth field, found by its test id. */
 export const writeAuthEditor = async (page: Page, testId: string, value: string) => {

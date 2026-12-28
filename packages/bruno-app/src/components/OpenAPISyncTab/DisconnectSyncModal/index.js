@@ -1,5 +1,5 @@
 import Button from 'ui/Button';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 
 const DisconnectSyncModal = ({ onConfirm, onClose }) => {
   return (

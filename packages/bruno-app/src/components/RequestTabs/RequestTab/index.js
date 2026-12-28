@@ -208,7 +208,6 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
     'collection-overview',
     'collection-settings',
     'folder-settings',
-    'variables',
     'collection-runner',
     'environment-settings',
     'global-environment-settings',
@@ -227,6 +226,8 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
   const hasEnvironmentDraft = tab.type === 'environment-settings' && collection?.environmentsDraft;
   const globalEnvironmentDraft = useSelector((state) => state.globalEnvironments.globalEnvironmentDraft);
   const hasGlobalEnvironmentDraft = (tab.type === 'global-environment-settings' || tab.type === 'workspaceEnvironments') && globalEnvironmentDraft;
+  const syncSourceStatus = useSelector((state) => state.openapiSync?.sourceStates?.[tab.collectionUid]?.status);
+  const needsSourceReview = tab.type === 'openapi-sync' && Boolean(collection?.brunoConfig?.openapi?.[0]?.sourceUrl) && syncSourceStatus === 'pending';
 
   const apiSpec = useSelector((state) => (
     tab.type === 'api-spec' ? findApiSpecByPathname(state.apiSpec.apiSpecs, tab.apiSpecPathname) : null
@@ -269,7 +270,7 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
       } else {
         dispatch(closeTabs({ tabUids: [tab.uid] }));
       }
-    } else if (tab.type === 'global-environment-settings') {
+    } else if (tab.type === 'global-environment-settings' || tab.type === 'workspaceEnvironments') {
       if (globalEnvironmentDraft) {
         setShowConfirmGlobalEnvironmentClose(true);
       } else {
@@ -497,7 +498,7 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
             }}
           />
         )}
-        {showConfirmGlobalEnvironmentClose && tab.type === 'global-environment-settings' && (
+        {showConfirmGlobalEnvironmentClose && (tab.type === 'global-environment-settings' || tab.type === 'workspaceEnvironments') && (
           <ConfirmCloseEnvironment
             isGlobal={true}
             isDotEnv={globalEnvironmentDraft?.environmentUid?.startsWith('dotenv:')}
@@ -576,15 +577,15 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
         ) : tab.type === 'global-environment-settings' ? (
           <SpecialTab handleCloseClick={handleCloseGlobalEnvironmentSettings} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} hasDraft={hasGlobalEnvironmentDraft} />
         ) : tab.type === 'workspaceOverview' ? (
-          <SpecialTab handleCloseClick={null} type={tab.type} />
+          <SpecialTab handleCloseClick={handleCloseClick} type={tab.type} />
         ) : tab.type === 'workspaceEnvironments' ? (
-          <SpecialTab handleCloseClick={null} type={tab.type} hasDraft={hasGlobalEnvironmentDraft} />
+          <SpecialTab handleCloseClick={handleCloseGlobalEnvironmentSettings} type={tab.type} hasDraft={hasGlobalEnvironmentDraft} />
         ) : tab.type === 'mock-server' ? (
           <SpecialTab handleCloseClick={handleCloseClick} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} tabName={tab.tabName} />
         ) : tab.type === 'api-spec' ? (
           <SpecialTab handleCloseClick={handleCloseApiSpec} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} tabName={apiSpecTabName} hasDraft={hasApiSpecDraft} />
         ) : (
-          <SpecialTab handleCloseClick={handleCloseClick} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} />
+          <SpecialTab handleCloseClick={handleCloseClick} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} needsAttention={needsSourceReview} />
         )}
       </StyledWrapper>
     );

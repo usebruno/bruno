@@ -1,0 +1,49 @@
+info:
+  name: Query params with special characters
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{dual}}/echo?space=a b&plus=1+1&unicode=日本&emoji=🐶&empty="
+  params:
+    - name: space
+      value: a b
+      type: query
+    - name: plus
+      value: 1+1
+      type: query
+    - name: unicode
+      value: 日本
+      type: query
+    - name: emoji
+      value: 🐶
+      type: query
+    - name: empty
+      value: ""
+      type: query
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("decoded values match", function () {
+          var q = res.getBody().query;
+          expect(q.space).to.equal("a b");
+          expect(q.unicode).to.equal("日本");
+          expect(q.emoji).to.equal("🐶");
+          expect(q.empty).to.equal("");
+        });
+        test("raw query (record for h1/h2 parity)", function () { console.log("raw query over HTTP/" + res.getBody().protocol + ": " + res.getBody().rawQuery + " — plus decoded as: " + JSON.stringify(res.getBody().query.plus)); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

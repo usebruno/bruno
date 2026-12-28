@@ -27,6 +27,9 @@ import WSMessagesList from './WsResponsePane/WSMessagesList';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import { useSetAsVariable } from 'providers/SetAsVariable/context';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
+import useTimelineEntries from 'hooks/useTimelineEntries';
+import useRequestLogSummary from 'hooks/useRequestLogSummary';
+import { REQUEST_LOGS_PAGE_LENGTH, withStoredResults } from 'utils/request-logs';
 
 // Width threshold for expanded right-side action buttons
 const RIGHT_CONTENT_EXPANDED_WIDTH = 135;
@@ -40,6 +43,8 @@ const ResponsePane = ({ item, collection }) => {
   const setAsVariable = useSetAsVariable();
 
   const response = item.response || {};
+  const storedSummary = useRequestLogSummary(item.response ? item.requestUid : null);
+  const { testResults, assertionResults } = withStoredResults(item, storedSummary);
 
   // Get the focused tab for reading persisted format/view state
   const focusedTab = find(tabs, (t) => t.uid === activeTabUid);
@@ -87,6 +92,12 @@ const ResponsePane = ({ item, collection }) => {
   const requestTimeline = ([...(collection.timeline || [])]).filter((obj) => {
     if (obj.itemUid === item.uid) return true;
   });
+  const { rows: storedTimeline, hasMore: hasMoreStoredTimeline, loadMore: loadMoreStoredTimeline } = useTimelineEntries({
+    collectionUid: collection.uid,
+    itemUid: item.uid,
+    pageLength: REQUEST_LOGS_PAGE_LENGTH
+  });
+  const hasTimeline = requestTimeline.length > 0 || storedTimeline?.length > 0;
 
   const selectTab = (tab) => {
     dispatch(
@@ -140,8 +151,8 @@ const ResponsePane = ({ item, collection }) => {
         key: 'tests',
         label: (
           <TestResultsLabel
-            results={item.testResults}
-            assertionResults={item.assertionResults}
+            results={testResults}
+            assertionResults={assertionResults}
             preRequestTestResults={item.preRequestTestResults}
             postResponseTestResults={item.postResponseTestResults}
           />
@@ -149,7 +160,7 @@ const ResponsePane = ({ item, collection }) => {
         indicator: null
       }
     ];
-  }, [responseHeadersCount, item.testResults, item.assertionResults, item.preRequestTestResults, item.postResponseTestResults]);
+  }, [responseHeadersCount, testResults, assertionResults, item.preRequestTestResults, item.postResponseTestResults]);
 
   const getTabPanel = (tab) => {
     switch (tab) {
@@ -180,14 +191,23 @@ const ResponsePane = ({ item, collection }) => {
         return <ResponseHeaders headers={response.headers} />;
       }
       case 'timeline': {
-        return <Timeline collection={collection} item={item} activeTabUid={activeTabUid} />;
+        return (
+          <Timeline
+            collection={collection}
+            item={item}
+            activeTabUid={activeTabUid}
+            storedRows={storedTimeline}
+            hasMoreStoredRows={hasMoreStoredTimeline}
+            loadMoreStoredRows={loadMoreStoredTimeline}
+          />
+        );
       }
       case 'tests': {
         return (
           <TestResults
             item={item}
-            results={item.testResults}
-            assertionResults={item.assertionResults}
+            results={testResults}
+            assertionResults={assertionResults}
             preRequestTestResults={item.preRequestTestResults}
             postResponseTestResults={item.postResponseTestResults}
           />
@@ -216,7 +236,7 @@ const ResponsePane = ({ item, collection }) => {
     );
   }
 
-  if (!item.response && !requestTimeline?.length) {
+  if (!item.response && !hasTimeline) {
     return (
       <HeightBoundContainer>
         <Placeholder />
@@ -305,16 +325,22 @@ const ResponsePane = ({ item, collection }) => {
         {isLoading ? <Overlay item={item} collection={collection} /> : null}
         {alertsSection}
         <div
-          className={classnames('response-tab-content', { hidden: responsePaneErrors.isCardFullPane })}
+          className={classnames('response-tab-content', {
+            'hidden': responsePaneErrors.isCardFullPane,
+            '-mx-4': isResponseTabActive && item.response?.stream
+          })}
           data-testid="response-tab-content"
           onContextMenu={(event) => setAsVariable.openFromDomSelection(event, { collection, item })}
         >
           {!item?.response ? (
-            focusedTab?.responsePaneTab === 'timeline' && requestTimeline?.length ? (
+            focusedTab?.responsePaneTab === 'timeline' && hasTimeline ? (
               <Timeline
                 collection={collection}
                 item={item}
                 activeTabUid={activeTabUid}
+                storedRows={storedTimeline}
+                hasMoreStoredRows={hasMoreStoredTimeline}
+                loadMoreStoredRows={loadMoreStoredTimeline}
               />
             ) : null
           ) : (

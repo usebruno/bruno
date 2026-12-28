@@ -4,6 +4,8 @@ const { aiCopilotStore } = require('../../store/ai-copilot');
 const { aiKeyStore } = require('../../store/ai-keys');
 const { requestDeviceCode, pollForToken } = require('../../utils/github-device-flow');
 const { readGitHubCliToken } = require('../../utils/github-cli');
+const { fetchWithProxyAndCa } = require('../../utils/fetch-with-proxy-and-ca');
+const { createStatelessResponsesModel } = require('./stateless-responses');
 
 const COPILOT_PROVIDER_ID = 'github-copilot';
 const COPILOT_PROVIDER_LABEL = 'GitHub Copilot';
@@ -83,7 +85,7 @@ const copilotHttpError = async (response, fallback) => {
 };
 
 const fetchAccount = async (token) => {
-  const response = await fetch(`${GITHUB_API_URL}/user`, {
+  const response = await fetchWithProxyAndCa(`${GITHUB_API_URL}/user`, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json'
@@ -103,7 +105,7 @@ const fetchAccount = async (token) => {
 
 const discoverApiEndpoint = async (token) => {
   try {
-    const response = await fetch(`${GITHUB_API_URL}/graphql`, {
+    const response = await fetchWithProxyAndCa(`${GITHUB_API_URL}/graphql`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -136,6 +138,14 @@ const isStreamingChatModel = (model) => Boolean(model?.id)
 
 const isOfferedByGitHub = (model) => model.policy?.state === 'enabled' || model.model_picker_enabled === true;
 
+// The Responses API is used whenever a model lists it: some models that also list Chat Completions
+// reject it with `no_available_model_endpoints`. Models without `supported_endpoints` predate the
+// Responses API and only serve Chat Completions.
+const copilotApiFormat = (model) => {
+  const { supported_endpoints: endpoints } = model || {};
+  return Array.isArray(endpoints) && endpoints.includes('/responses') ? 'responses' : 'chat-completions';
+};
+
 const toCatalogModel = (model) => {
   const multiplier = Number(model?.billing?.multiplier);
   const maxOutputTokens = Number(model?.capabilities?.limits?.max_output_tokens);
@@ -144,7 +154,8 @@ const toCatalogModel = (model) => {
     label: model.name || model.id,
     reasoning: supportsReasoning(model),
     maxOutputTokens: Number.isFinite(maxOutputTokens) && maxOutputTokens > 0 ? maxOutputTokens : 0,
-    multiplier: Number.isFinite(multiplier) ? multiplier : 1
+    multiplier: Number.isFinite(multiplier) ? multiplier : 1,
+    apiFormat: copilotApiFormat(model)
   };
 };
 
@@ -186,7 +197,7 @@ const normalizeModelCatalog = (rawModels) => {
 };
 
 const fetchModels = async (token, apiEndpoint) => {
-  const response = await fetch(`${apiEndpoint}/models`, {
+  const response = await fetchWithProxyAndCa(`${apiEndpoint}/models`, {
     headers: {
       Authorization: `Bearer ${token}`,
       ...editorHeaders()
@@ -235,11 +246,14 @@ const findCopilotModel = (brunoModelId) => {
   return getCopilotCatalog().models.find((m) => m.modelId === copilotModelId) || null;
 };
 
+// Chat Completions sends the conversation as `messages`, the Responses API as `input`. A turn
+// ending in a tool result (`tool` message / `function_call_output` item) is an agent follow-up.
 const isUserInitiatedRequest = (body) => {
   if (typeof body !== 'string') return true;
   try {
-    const { messages } = JSON.parse(body);
-    const last = Array.isArray(messages) ? messages[messages.length - 1] : null;
+    const { messages, input } = JSON.parse(body);
+    const conversation = Array.isArray(messages) ? messages : input;
+    const last = Array.isArray(conversation) ? conversation[conversation.length - 1] : null;
     return !last || last.role === 'user';
   } catch (err) {
     return true;
@@ -261,7 +275,7 @@ const copilotFetch = async (url, init = {}) => {
   if (!headers.has('X-Initiator')) {
     headers.set('X-Initiator', isUserInitiatedRequest(init.body) ? 'user' : 'agent');
   }
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetchWithProxyAndCa(url, { ...init, headers });
   if (response.status === 401) {
     throw new Error(SESSION_EXPIRED_MESSAGE);
   }
@@ -285,6 +299,14 @@ const createCopilotSdk = ({ token, apiEndpoint }) => createOpenAI({
   },
   fetch: copilotFetch
 });
+
+// Copilot doesn't keep Responses API items between requests, so the SDK's default `item_reference`
+// to an earlier turn fails (surfacing as a misleading 503 `model_overloaded`). Every turn is sent
+// inline instead, with reasoning carried forward as encrypted content.
+const createCopilotLanguageModel = (sdk, { modelId, apiFormat }) => {
+  if (apiFormat !== 'responses') return sdk.chat(modelId);
+  return createStatelessResponsesModel(sdk.responses(modelId), { include: ['reasoning.encrypted_content'] });
+};
 
 let lastError = null;
 let pendingSignIn = null;
@@ -454,7 +476,10 @@ module.exports = {
   resolveCopilotToken,
   getCopilotCatalog,
   findCopilotModel,
+  normalizeModelCatalog,
+  isUserInitiatedRequest,
   createCopilotSdk,
+  createCopilotLanguageModel,
   getCopilotState,
   refreshModels,
   registerCopilotIpc

@@ -16,6 +16,7 @@ import {
   writeBruRequest,
   writeBruFolder
 } from '../../../utils';
+import { parseMatchCount } from '../search/helpers';
 
 const COLLECTION_NAME = 'SearchCol';
 
@@ -55,7 +56,7 @@ test.describe('Sidebar search filtering', () => {
         // An app whose name also matches "log" — it must still be excluded from search results.
         await createApp(page, 'log-app', { collectionName: COLLECTION_NAME });
         await expect(row('log-app')).toBeVisible({ timeout: 10000 });
-        await page.getByTitle('Search requests').click();
+        await locators.sidebar.searchToggle().click();
       });
 
       await test.step('Searching "log" force-expands the collapsed folder and hides non-matches', async () => {
@@ -68,6 +69,7 @@ test.describe('Sidebar search filtering', () => {
         await expect(row('health')).toHaveCount(0);
         // Apps are never surfaced while searching, even though "log-app" matches "log".
         await expect(row('log-app')).toHaveCount(0);
+        await expect.poll(async () => parseMatchCount(await locators.sidebar.searchMatchCount().textContent())).toBe(2);
       });
 
       await test.step('Clearing the search collapses `auth` again', async () => {
