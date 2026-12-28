@@ -10,7 +10,8 @@ jest.mock('../services/request-logs', () => ({
     readSummary: jest.fn(),
     timeline: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
     network: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
-    runner: { clear: jest.fn(), list: jest.fn(), get: jest.fn() }
+    runner: { clear: jest.fn(), list: jest.fn(), get: jest.fn() },
+    history: { list: jest.fn(), listNewer: jest.fn(), get: jest.fn(), clear: jest.fn() }
   }
 }));
 
@@ -18,6 +19,8 @@ const { ipcMain } = require('electron');
 const { getStatements } = require('../services/sqlite');
 const { requestLogs } = require('../services/request-logs');
 const { registerSqliteIpc, notifyIfStored } = require('./sqlite');
+
+const NO_HISTORY_FILTERS = { search: null, methods: [], protocols: [], statuses: [], collectionUids: [], createdFrom: null, createdTo: null };
 
 describe('registerSqliteIpc', () => {
   let statements;
@@ -48,7 +51,11 @@ describe('registerSqliteIpc', () => {
       'datastore:network_entries:list_network_entries',
       'datastore:network_entries:get_network_entry',
       'datastore:timeline_entries:delete_item_timeline_entries',
-      'datastore:network_entries:delete_all_network_entries'
+      'datastore:network_entries:delete_all_network_entries',
+      'datastore:history_entries:list_history_entries',
+      'datastore:history_entries:list_newer_history_entries',
+      'datastore:history_entries:get_history_entry',
+      'datastore:history_entries:delete_workspace_history_entries'
     ]);
   });
 
@@ -283,7 +290,8 @@ describe('registerSqliteIpc', () => {
 
   describe.each([
     ['timeline', 'datastore:timeline_entries:delete_item_timeline_entries', { collection_uid: 'col-1', item_uid: 'item-1' }, ['col-1', 'item-1']],
-    ['network', 'datastore:network_entries:delete_all_network_entries', {}, []]
+    ['network', 'datastore:network_entries:delete_all_network_entries', {}, []],
+    ['history', 'datastore:history_entries:delete_workspace_history_entries', { workspace_uid: 'ws-1' }, ['ws-1']]
   ])('clearing %s entries', (view, channel, scope, args) => {
     let clear;
 
@@ -306,6 +314,106 @@ describe('registerSqliteIpc', () => {
       await expect(invoke(channel, scope)).rejects.toThrow('disk full');
       expect(mainWindow.webContents.send).not.toHaveBeenCalled();
     });
+  });
+
+  it('reads one entry of a workspace history', () => {
+    requestLogs.history.get.mockReset().mockReturnValue('row');
+
+    expect(invoke('datastore:history_entries:get_history_entry', { workspace_uid: 'ws-1', request_uid: 'req-1', statuses: ['5xx'] })).toBe('row');
+    expect(requestLogs.history.get).toHaveBeenCalledWith({ workspaceUid: 'ws-1', requestUid: 'req-1', filters: { ...NO_HISTORY_FILTERS, statuses: ['5xx'] } });
+  });
+
+  describe('paging history entries', () => {
+    const scope = { workspace_uid: 'ws-1' };
+
+    beforeEach(() => {
+      requestLogs.history.list.mockReset().mockReturnValue('rows');
+      requestLogs.history.listNewer.mockReset().mockReturnValue('newer');
+    });
+
+    it('reads the newest page without a cursor', () => {
+      expect(invoke('datastore:history_entries:list_history_entries', { ...scope, limit: 200, extra: 'ignored' })).toBe('rows');
+      expect(requestLogs.history.list).toHaveBeenCalledWith({ workspaceUid: 'ws-1', filters: NO_HISTORY_FILTERS, before: undefined, limit: 200 });
+    });
+
+    it('reads the page older than a cursor', () => {
+      invoke('datastore:history_entries:list_history_entries', { ...scope, before_created_at: 1000, before_entry_id: 7, limit: 20 });
+      expect(requestLogs.history.list).toHaveBeenCalledWith({ workspaceUid: 'ws-1', filters: NO_HISTORY_FILTERS, before: { createdAt: 1000, entryId: 7 }, limit: 20 });
+    });
+
+    it('reads the page newer than a cursor', () => {
+      expect(invoke('datastore:history_entries:list_newer_history_entries', { ...scope, after_created_at: 1000, after_entry_id: 7, limit: 20 })).toBe('newer');
+      expect(requestLogs.history.listNewer).toHaveBeenCalledWith({ workspaceUid: 'ws-1', filters: NO_HISTORY_FILTERS, after: { createdAt: 1000, entryId: 7 }, limit: 20 });
+    });
+
+    it.each([
+      [{ before_created_at: 1000 }, 'before_entry_id must be a non-negative integer'],
+      [{ before_entry_id: 7 }, 'before_created_at must be a non-negative integer'],
+      [{ before_created_at: -1, before_entry_id: 7 }, 'before_created_at must be a non-negative integer'],
+      [{ before_created_at: 1000, before_entry_id: '7' }, 'before_entry_id must be a non-negative integer']
+    ])('rejects the older cursor %p', (cursor, message) => {
+      expect(() => invoke('datastore:history_entries:list_history_entries', { ...scope, ...cursor, limit: 20 })).toThrow(message);
+      expect(requestLogs.history.list).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{}, 'after_created_at must be a non-negative integer'],
+      [{ after_created_at: 1000 }, 'after_entry_id must be a non-negative integer'],
+      [{ after_created_at: 1.5, after_entry_id: 7 }, 'after_created_at must be a non-negative integer']
+    ])('rejects the newer cursor %p', (cursor, message) => {
+      expect(() => invoke('datastore:history_entries:list_newer_history_entries', { ...scope, ...cursor, limit: 20 })).toThrow(message);
+      expect(requestLogs.history.listNewer).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, 0, 201, 1.5, '20'])('rejects the limit %p', (limit) => {
+      expect(() => invoke('datastore:history_entries:list_history_entries', { ...scope, limit })).toThrow('limit must be an integer from 1 to 200');
+      expect(() => invoke('datastore:history_entries:list_newer_history_entries', { ...scope, after_created_at: 1, after_entry_id: 1, limit })).toThrow('limit must be an integer from 1 to 200');
+    });
+  });
+
+  it.each([
+    ['datastore:history_entries:list_history_entries', { limit: 20 }, 'workspace_uid'],
+    ['datastore:history_entries:list_newer_history_entries', { after_created_at: 1, after_entry_id: 1, limit: 20 }, 'workspace_uid'],
+    ['datastore:history_entries:get_history_entry', { request_uid: 'req-1' }, 'workspace_uid'],
+    ['datastore:history_entries:get_history_entry', { workspace_uid: 'ws-1' }, 'request_uid'],
+    ['datastore:history_entries:delete_workspace_history_entries', {}, 'workspace_uid']
+  ])('rejects %s without a valid %p', (channel, params, name) => {
+    expect(() => invoke(channel, params)).toThrow(`${name} must be a non-empty string`);
+  });
+
+  it('passes every history filter through', () => {
+    requestLogs.history.list.mockReset().mockReturnValue('rows');
+
+    invoke('datastore:history_entries:list_history_entries', {
+      workspace_uid: 'ws-1',
+      search: 'users',
+      methods: ['GET'],
+      protocols: ['http', 'graphql'],
+      statuses: ['2xx', 'none'],
+      collection_uids: ['col-1'],
+      created_from: 10,
+      created_to: 20,
+      limit: 20
+    });
+
+    expect(requestLogs.history.list).toHaveBeenCalledWith({
+      workspaceUid: 'ws-1',
+      filters: { search: 'users', methods: ['GET'], protocols: ['http', 'graphql'], statuses: ['2xx', 'none'], collectionUids: ['col-1'], createdFrom: 10, createdTo: 20 },
+      limit: 20
+    });
+  });
+
+  it.each([
+    [{ search: 42 }, 'search must be a string'],
+    [{ search: 'x'.repeat(201) }, 'search must be a string'],
+    [{ methods: 'GET' }, 'methods must be a list'],
+    [{ protocols: ['ftp'] }, 'protocols must be a list'],
+    [{ statuses: ['200'] }, 'statuses must be a list'],
+    [{ collection_uids: [''] }, 'collection_uids must be a list'],
+    [{ created_from: -1 }, 'created_from must be a non-negative integer'],
+    [{ created_to: 1.5 }, 'created_to must be a non-negative integer']
+  ])('rejects the history filter %p', (filters, message) => {
+    expect(() => invoke('datastore:history_entries:list_history_entries', { workspace_uid: 'ws-1', ...filters, limit: 20 })).toThrow(message);
   });
 
   it.each([

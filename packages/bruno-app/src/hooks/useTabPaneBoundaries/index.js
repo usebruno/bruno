@@ -16,8 +16,8 @@ export function useTabPaneBoundaries(activeTabUid) {
 
   const focusedTab = useSelector((state) => selectTabByUid(state, activeTabUid));
   const screenWidth = useSelector((state) => state.app.screenWidth);
-  const asideWidth = useSelector((state) => state.app.leftSidebarWidth);
-  const isSidebarHidden = useSelector((state) => state.app.sidebarCollapsed);
+  const asideWidth = useSelector((state) => state.sidebar.width);
+  const isSidebarHidden = useSelector((state) => state.sidebar.collapsed);
   const left = focusedTab && focusedTab.requestPaneWidth ? focusedTab.requestPaneWidth : (screenWidth - asideWidth) / DEFAULT_PANE_WIDTH_DIVISOR;
   const top = focusedTab?.requestPaneHeight || MIN_TOP_PANE_HEIGHT;
   const requestPaneCollapsed = focusedTab?.requestPaneCollapsed || false;

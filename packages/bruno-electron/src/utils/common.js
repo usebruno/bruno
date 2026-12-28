@@ -51,6 +51,8 @@ const safeStringifyJSON = (data, indent = null) => {
   }
 };
 
+const likePattern = (term) => `%${String(term ?? '').replace(/[\\%_]/g, '\\$&')}%`;
+
 const safeParseJSON = (data) => {
   try {
     return JSON.parse(data);
@@ -146,6 +148,7 @@ const getParamFromUrl = (urlObj, param) => {
 const isBinaryRequestBody = (data) => Buffer.isBuffer(data) || typeof data?.pipe === 'function';
 
 module.exports = {
+  likePattern,
   uuid,
   stringifyJson,
   parseJson,

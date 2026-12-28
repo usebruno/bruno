@@ -2,16 +2,18 @@ const { requestLogs } = require('../../services/request-logs');
 const { notifyIfStored } = require('../sqlite');
 
 const createRunnerLogEmitters = (mainWindow) => {
-  const storeRequestSent = async ({ requestUid, itemType, requestSent, eventData, workspaceUid, collectionEnvironment, globalEnvironment }) => {
+  const storeRequestSent = async ({ requestUid, itemType, itemName, itemPath, requestSent, eventData, workspaceUid, collectionEnvironment, globalEnvironment }) => {
     try {
       const opened = requestLogs.open({
         requestUid,
         itemType,
         request: requestSent,
-        views: ['runner'],
+        views: ['runner', 'history'],
         workspaceUid,
         collectionUid: eventData.collectionUid,
         itemUid: eventData.itemUid,
+        itemName,
+        itemPath,
         iterationIndex: eventData.iterationIndex,
         collectionEnvironment,
         globalEnvironment,

@@ -2,7 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { runScriptInNodeVm } = require('@usebruno/js');
-const { parseBruFileMeta, wrapAndJoinScripts, mergeScripts, getEffectiveTagsByUid } = require('../../src/utils/collection');
+const { parseBruFileMeta, wrapAndJoinScripts, mergeScripts, getEffectiveTagsByUid, getItemBreadcrumb } = require('../../src/utils/collection');
 const { executeQuickJsVmAsync } = require('@usebruno/js/src/sandbox/quickjs');
 
 describe('parseBruFileMeta', () => {
@@ -958,5 +958,22 @@ describe('mergeScripts: merged scripts execute in both sandboxes', () => {
 
     expect(bru.setVar).toHaveBeenCalledWith('a', 1);
     expect(bru.setVar).toHaveBeenCalledWith('b', 2);
+  });
+});
+
+describe('getItemBreadcrumb', () => {
+  const request = { uid: 'req-1', type: 'http-request', name: 'Get user' };
+  const collection = {
+    name: 'Users API',
+    items: [{ uid: 'folder-1', type: 'folder', name: 'users', items: [{ uid: 'folder-2', type: 'folder', name: 'by id', items: [request] }] }]
+  };
+
+  it('lists the collection and the folders above the item', () => {
+    expect(getItemBreadcrumb(collection, request)).toEqual(['Users API', 'users', 'by id']);
+  });
+
+  it('lists only the collection for an item at the root or outside the tree', () => {
+    expect(getItemBreadcrumb({ name: 'Users API', items: [request] }, request)).toEqual(['Users API']);
+    expect(getItemBreadcrumb(collection, { uid: 'transient-1', name: 'Untitled' })).toEqual(['Users API']);
   });
 });
