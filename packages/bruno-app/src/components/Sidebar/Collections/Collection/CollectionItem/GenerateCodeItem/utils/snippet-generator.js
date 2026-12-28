@@ -51,6 +51,29 @@ const addCurlAuthFlags = (curlCommand, auth) => {
   return curlCommand;
 };
 
+// httpsnippet wraps python requests multipart file calls in quotes (e.g. "open('a.png', 'rb')").
+// Unwrap only entries that match an actual file param from the HAR postData.
+const unwrapPythonOpenCalls = (snippet, postData) => {
+  if (!snippet || postData?.mimeType !== 'multipart/form-data' || !Array.isArray(postData.params)) {
+    return snippet;
+  }
+
+  const fileNames = new Set(
+    postData.params
+      .filter((param) => param?.fileName)
+      .map((param) => param.fileName)
+  );
+
+  if (fileNames.size === 0) {
+    return snippet;
+  }
+
+  return snippet.replace(/"open\('([^'\\]*(?:\\.[^'\\]*)*)', 'rb'\)"/g, (match, filePath) => {
+    const unescaped = filePath.replace(/\\'/g, '\'').replace(/\\\\/g, '\\');
+    return fileNames.has(filePath) || fileNames.has(unescaped) ? `open('${filePath}', 'rb')` : match;
+  });
+};
+
 const generateSnippet = async ({ language, item, collection, shouldInterpolate = false }) => {
   try {
     // Get HTTPSnippet dynamically so mocks can be applied in tests
@@ -107,6 +130,10 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {
       result = addCurlAuthFlags(result, effectiveAuth);
+    }
+
+    if (language.target === 'python' && language.client === 'requests') {
+      result = unwrapPythonOpenCalls(result, har.postData);
     }
     /**
      *

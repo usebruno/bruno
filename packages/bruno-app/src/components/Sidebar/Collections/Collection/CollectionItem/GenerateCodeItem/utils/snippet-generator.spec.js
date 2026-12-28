@@ -2056,3 +2056,62 @@ describe('generateSnippet – URL with a query but no path (real httpsnippet tar
     expect(result).toContain('GET /api?x=1&y=2 HTTP/1.1');
   });
 });
+
+describe('Python requests multipart file snippet', () => {
+  const pythonRequests = { target: 'python', client: 'requests' };
+  const baseCollection = {
+    root: { request: { auth: { mode: 'none' }, headers: [] } },
+    globalEnvironmentVariables: {},
+    runtimeVariables: {},
+    processEnvVariables: {}
+  };
+
+  const makeItem = (multipartForm) => ({
+    uid: 'req-upload',
+    name: 'upload_file',
+    type: 'http-request',
+    request: {
+      method: 'POST',
+      url: 'http://0.0.0.0:1490/upload_file',
+      headers: [],
+      params: [],
+      auth: { mode: 'none' },
+      body: { mode: 'multipartForm', multipartForm }
+    }
+  });
+
+  it('unwraps quoted open() calls for file attachments', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => 'files = { "file": "open(\'tasks_service/upload_file/invalid.svg\', \'rb\')" }')
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'file', value: 'tasks_service/upload_file/invalid.svg', type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe('files = { "file": open(\'tasks_service/upload_file/invalid.svg\', \'rb\') }');
+  });
+
+  it('leaves quoted open() text alone when there is no matching file field', async () => {
+    const rawSnippet = 'payload = { "note": "open(\'not_a_file.txt\', \'rb\')" }';
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => rawSnippet)
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'note', value: 'open(\'not_a_file.txt\', \'rb\')', type: 'text', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe(rawSnippet);
+  });
+});
