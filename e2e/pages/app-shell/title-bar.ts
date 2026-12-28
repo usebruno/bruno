@@ -1,4 +1,4 @@
-import { ElectronApplication, Page, test } from '../../playwright';
+import { ElectronApplication, Page, expect, test } from '../../playwright';
 
 export const buildTitleBarLocators = (page: Page) => ({
   homeButton: () => page.getByTestId('app-titlebar').getByTestId('home-button'),
@@ -61,5 +61,23 @@ export const openManageWorkspaces = async (page: Page) => {
     const titleBar = buildTitleBarLocators(page);
     await titleBar.workspaceMenuTrigger().click();
     await titleBar.manageWorkspacesOption().click();
+  });
+};
+
+/**
+ * Put the request and response panes side by side (horizontal) or stacked (vertical).
+ * No-op if the layout is already the requested one.
+ * @param page - The page object
+ * @param orientation - The layout to switch to
+ */
+export const setResponsePaneOrientation = async (page: Page, orientation: 'horizontal' | 'vertical') => {
+  await test.step(`Switch to the ${orientation} layout`, async () => {
+    const toggle = buildTitleBarLocators(page).responseLayoutToggle();
+    const otherOrientation = orientation === 'vertical' ? 'horizontal' : 'vertical';
+    const titleOnceSet = `Switch to ${otherOrientation} layout`;
+    if ((await toggle.getAttribute('title')) !== titleOnceSet) {
+      await toggle.click();
+    }
+    await expect(toggle).toHaveAttribute('title', titleOnceSet);
   });
 };

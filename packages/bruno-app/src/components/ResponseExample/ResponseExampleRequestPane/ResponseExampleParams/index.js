@@ -201,6 +201,7 @@ const ResponseExampleParams = ({ editMode, item, collection, exampleUid }) => {
       <div className="mb-3 title text-xs font-bold">Query parameters</div>
       <EditableTable
         tableId="example-query-params"
+        testId="response-example-query-params-table"
         columns={queryColumns}
         rows={queryParams || []}
         onChange={handleQueryParamsChange}

@@ -1,0 +1,213 @@
+info:
+  name: order-with-params-headers
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: http://localhost:8081/api/echo/json
+  params:
+    - name: page
+      value: "1"
+      type: query
+    - name: limit
+      value: "50"
+      type: query
+    - name: sort
+      value: "createdAt"
+      type: query
+    - name: order
+      value: "desc"
+      type: query
+    - name: status
+      value: "open"
+      type: query
+    - name: customer
+      value: "C-1001"
+      type: query
+  headers:
+    - name: Authorization
+      value: "Bearer token"
+    - name: X-Request-Id
+      value: "req-42"
+    - name: X-Tenant
+      value: "acme"
+    - name: Accept
+      value: "application/json"
+    - name: Content-Type
+      value: "application/json"
+    - name: X-Client
+      value: "bruno"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "20",
+        "action": "add",
+        "customer": {
+          "id": "C-1001",
+          "name": "Jane Doe",
+          "email": "jane@example.com"
+        },
+        "services": [
+          {
+            "name": "Fixed internet",
+            "characteristics": [
+              {
+                "name": "downloadSpeedMbps",
+                "value": 1000
+              },
+              {
+                "name": "uploadSpeedMbps",
+                "value": 500
+              },
+              {
+                "name": "staticIp",
+                "value": true
+              }
+            ]
+          },
+          {
+            "name": "TV",
+            "characteristics": [
+              {
+                "name": "package",
+                "value": "premium"
+              },
+              {
+                "name": "recordingHours",
+                "value": 200
+              }
+            ]
+          }
+        ],
+        "devices": [
+          {
+            "sku": "ROUTER-AX",
+            "name": "Wi-Fi 6 Router",
+            "serialNumber": null
+          },
+          {
+            "sku": "STB-4K",
+            "name": "Set Top Box 4K",
+            "serialNumber": null
+          }
+        ],
+        "installation": {
+          "date": "2026-12-01",
+          "window": "morning",
+          "notes": "Call before arrival"
+        }
+      }
+
+examples:
+  - name: Order Example With Params And Headers
+    request:
+      url: http://localhost:8081/api/echo/json
+      method: POST
+      params:
+        - name: page
+          value: "1"
+          type: query
+        - name: limit
+          value: "50"
+          type: query
+        - name: sort
+          value: "createdAt"
+          type: query
+        - name: order
+          value: "desc"
+          type: query
+        - name: status
+          value: "open"
+          type: query
+        - name: customer
+          value: "C-1001"
+          type: query
+      headers:
+        - name: Authorization
+          value: "Bearer token"
+        - name: X-Request-Id
+          value: "req-42"
+        - name: X-Tenant
+          value: "acme"
+        - name: Accept
+          value: "application/json"
+        - name: Content-Type
+          value: "application/json"
+        - name: X-Client
+          value: "bruno"
+      body:
+        type: json
+        data: |-
+          {
+            "id": "20",
+            "action": "add",
+            "customer": {
+              "id": "C-1001",
+              "name": "Jane Doe",
+              "email": "jane@example.com"
+            },
+            "services": [
+              {
+                "name": "Fixed internet",
+                "characteristics": [
+                  {
+                    "name": "downloadSpeedMbps",
+                    "value": 1000
+                  },
+                  {
+                    "name": "uploadSpeedMbps",
+                    "value": 500
+                  },
+                  {
+                    "name": "staticIp",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "name": "TV",
+                "characteristics": [
+                  {
+                    "name": "package",
+                    "value": "premium"
+                  },
+                  {
+                    "name": "recordingHours",
+                    "value": 200
+                  }
+                ]
+              }
+            ],
+            "devices": [
+              {
+                "sku": "ROUTER-AX",
+                "name": "Wi-Fi 6 Router",
+                "serialNumber": null
+              },
+              {
+                "sku": "STB-4K",
+                "name": "Set Top Box 4K",
+                "serialNumber": null
+              }
+            ],
+            "installation": {
+              "date": "2026-12-01",
+              "window": "morning",
+              "notes": "Call before arrival"
+            }
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: "application/json"
+      body:
+        type: json
+        data: |-
+          {
+            "id": "20",
+            "status": "created"
+          }

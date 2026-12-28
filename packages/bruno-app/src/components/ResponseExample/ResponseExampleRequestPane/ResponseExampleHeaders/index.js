@@ -145,6 +145,7 @@ const ResponseExampleHeaders = ({ editMode, item, collection, exampleUid }) => {
       <div className="mb-3 title text-xs font-bold">Headers</div>
       <EditableTable
         tableId="example-headers"
+        testId="response-example-request-headers-table"
         columnWidths={exampleHeadersWidths}
         onColumnWidthsChange={(widths) => handleColumnWidthsChange('example-headers', widths)}
         columns={columns}
