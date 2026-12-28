@@ -422,5 +422,6 @@ const scanLocations = async ({
 };
 
 module.exports = {
-  scanLocations
+  scanLocations,
+  isWholeComputerLocation
 };
