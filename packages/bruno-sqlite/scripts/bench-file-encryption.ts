@@ -38,22 +38,53 @@ const parseMaxMb = (): number => {
 const runsFor = (size: number): number => (size <= 100 * KB ? 300 : size <= MB ? 100 : size <= 10 * MB ? 30 : size <= 50 * MB ? 8 : 5);
 const warmupsFor = (size: number): number => (size > 50 * MB ? 1 : 5);
 
+const openStores = new Set<Store>();
+
+const removeDir = (dir: string) => {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    console.error(`Could not remove ${dir}, delete it by hand: ${error instanceof Error ? error.message : error}`);
+  }
+};
+
 const openStore = (encryptionKey?: Uint8Array): Store => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-encryption-bench-'));
-  const opened = createDatabase(path.join(dir, 'bench.db'), {
-    pragmas: { journal_mode: 'WAL', synchronous: 'NORMAL' },
-    filesDir: path.join(dir, 'files'),
-    inlineMaxBytes: INLINE_MAX_BYTES,
-    encryptionKey
-  });
-  if (!opened.db || !opened.files) throw new Error('could not open a benchmark database');
-  return { ...opened, dir };
+  try {
+    const opened = createDatabase(path.join(dir, 'bench.db'), {
+      pragmas: { journal_mode: 'WAL', synchronous: 'NORMAL' },
+      filesDir: path.join(dir, 'files'),
+      inlineMaxBytes: INLINE_MAX_BYTES,
+      encryptionKey
+    });
+    if (!opened.db || !opened.files) throw new Error('could not open a benchmark database');
+    const store = { ...opened, dir };
+    openStores.add(store);
+    return store;
+  } catch (error) {
+    removeDir(dir);
+    throw error;
+  }
 };
 
 const closeStore = (store: Store) => {
-  store.db?.close();
-  fs.rmSync(store.dir, { recursive: true, force: true });
+  openStores.delete(store);
+  try {
+    store.db?.close();
+  } finally {
+    removeDir(store.dir);
+  }
 };
+
+const closeAllAndExit = (signal: NodeJS.Signals) => {
+  process.stderr.write(`\n${signal} received, removing the benchmark databases...\n`);
+  [...openStores].forEach(closeStore);
+  process.exit(130);
+};
+
+process.on('SIGINT', closeAllAndExit);
+process.on('SIGTERM', closeAllAndExit);
+process.on('SIGHUP', closeAllAndExit);
 
 const elapsedMs = async (task: () => Promise<unknown>): Promise<number> => {
   const start = process.hrtime.bigint();
