@@ -1,10 +1,10 @@
 import { test, expect } from '../../playwright';
-import { buildMockServerLocators, openCreateMockServerModal } from '../../pages';
+import { buildMockServerLocators, deleteMockServerFromSidebar, openCreateMockServerModal } from '../../pages';
 
 const STANDALONE_MOCK_SERVER_NAME = 'Standalone_Mock_Server';
 
 test.describe('Standalone Mock Server', () => {
-  test('TC-4908: Create mock server linked to a standalone', { tag: '@sanity' }, async ({
+  test('TC-4908: Create standalone mock server', { tag: '@sanity' }, async ({
     pageWithUserData: page
   }) => {
     const ms = buildMockServerLocators(page);
@@ -19,12 +19,13 @@ test.describe('Standalone Mock Server', () => {
 
     await test.step('Verify standalone mock server in sidebar and dashboard', async () => {
       await expect(ms.sidebarItem(STANDALONE_MOCK_SERVER_NAME)).toBeVisible();
-      await expect(ms.dashboard()).toBeVisible();
-      await expect(ms.sourcePath()).toHaveCount(0);
+      await expect(ms.sourceLabel()).toHaveText('Source: Standalone');
       await expect(ms.statusText()).toHaveText('Stopped');
       await expect(ms.tabResponses()).toBeVisible();
       await expect(ms.tabRoutes()).toBeVisible();
       await expect(ms.tabLog()).toBeVisible();
     });
+
+    await deleteMockServerFromSidebar(page, STANDALONE_MOCK_SERVER_NAME);
   });
 });

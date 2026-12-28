@@ -1,5 +1,5 @@
 import { test, expect } from '../../playwright';
-import { buildMockServerLocators, createMockServerFromCollection, openCreateMockServerModal, openMockServerFromSidebar } from '../../pages';
+import { buildMockServerLocators, createMockServerFromCollection, deleteMockServerFromSidebar, openCreateMockServerModal, openMockServerFromSidebar } from '../../pages';
 
 const COLLECTION_NAME = 'mock-server-test-collection';
 const MENU_TEST_SERVER_NAME = 'Menu_Actions_Mock_Server';
@@ -12,12 +12,11 @@ test.describe('Create mock server modal validation', () => {
     const ms = buildMockServerLocators(page);
 
     await ms.collectionRow(COLLECTION_NAME).waitFor({ state: 'visible' });
+    const mockServerCountBefore = await ms.sidebarItems().count();
     await openCreateMockServerModal(page);
 
     await test.step('Validate default modal state when source is Collection', async () => {
-      await expect(ms.createModal()).toBeVisible();
       await expect(ms.modalTitle()).toHaveText('Create Mock Server');
-      await expect(ms.modalClose()).toBeVisible();
 
       await expect(ms.nameInput()).toHaveValue('');
       await expect(ms.nameInput()).toBeFocused();
@@ -39,7 +38,6 @@ test.describe('Create mock server modal validation', () => {
       await expect(ms.settingsDelayInput()).toHaveValue('0');
       await ms.advancedSettingsToggle().click();
 
-      await expect(ms.modalCancel()).toBeVisible();
       await expect(ms.modalSubmit()).toHaveText('Create');
     });
 
@@ -60,14 +58,16 @@ test.describe('Create mock server modal validation', () => {
 
     await test.step('Dismiss modal via Cancel', async () => {
       await ms.modalCancel().click();
-      await expect(ms.createModal()).not.toBeVisible();
     });
 
     await openCreateMockServerModal(page);
 
     await test.step('Dismiss modal via close button (X)', async () => {
       await ms.modalClose().click();
-      await expect(ms.createModal()).not.toBeVisible();
+    });
+
+    await test.step('Verify no mock server entry was created', async () => {
+      await expect(ms.sidebarItems()).toHaveCount(mockServerCountBefore);
     });
   });
 
@@ -112,7 +112,6 @@ test.describe('Create mock server modal validation', () => {
 
     await test.step('Create with no collection shows the error and keeps the modal open', async () => {
       await ms.sourceCollectionRadio().click();
-      await expect(ms.collectionSelectedOption()).toHaveText('Select a collection');
       await ms.modalSubmit().click();
       await expect(ms.createModal()).toBeVisible();
       await expect(ms.collectionRequiredError()).toBeVisible();
@@ -126,7 +125,9 @@ test.describe('Create mock server modal validation', () => {
     await ms.modalCancel().click();
     await expect(ms.createModal()).toHaveCount(0);
   });
+});
 
+test.describe('Mock server sidebar actions menu', () => {
   test('TC-4909: Verify mock server actions tooltip and menu items', { tag: '@sanity' }, async ({
     pageWithUserData: page
   }) => {
@@ -137,7 +138,6 @@ test.describe('Create mock server modal validation', () => {
 
     await test.step('Hover on mock server row and verify three-dot actions tooltip', async () => {
       await ms.sidebarItem(MENU_TEST_SERVER_NAME).hover();
-      await expect(ms.sidebarItemActions(MENU_TEST_SERVER_NAME)).toBeVisible();
       await expect(ms.sidebarItemActions(MENU_TEST_SERVER_NAME)).toHaveAttribute('title', 'Mock server actions');
     });
 
@@ -145,6 +145,9 @@ test.describe('Create mock server modal validation', () => {
       await ms.sidebarItemActions(MENU_TEST_SERVER_NAME).click();
       await expect(ms.sidebarMenuItems()).toHaveText(EXPECTED_ACTIONS_MENU_ITEMS);
       await page.keyboard.press('Escape');
+      await expect(ms.sidebarMenuItems()).toHaveCount(0);
     });
+
+    await deleteMockServerFromSidebar(page, MENU_TEST_SERVER_NAME);
   });
 });

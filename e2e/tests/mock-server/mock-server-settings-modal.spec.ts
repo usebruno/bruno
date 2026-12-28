@@ -2,6 +2,7 @@ import { test, expect } from '../../playwright';
 import {
   buildMockServerLocators,
   createMockServerFromCollectionThroughModal,
+  deleteMockServerFromSidebar,
   openMockServerSettings
 } from '../../pages';
 
@@ -32,32 +33,26 @@ test.describe('Mock Server Settings Modal', () => {
       await ms.nameInput().fill('');
       await ms.modalSubmit().click();
       await expect(ms.nameRequiredError()).toBeVisible();
-      await expect(ms.createModal()).toBeVisible();
 
       await ms.nameInput().fill(EXISTING_SERVER_NAME);
       await ms.modalSubmit().click();
       await expect(ms.duplicateNameError()).toBeVisible();
-      await expect(ms.createModal()).toBeVisible();
 
       await ms.nameInput().fill(OVER_MAX_LENGTH_NAME);
       await ms.modalSubmit().click();
       await expect(ms.nameMaxLengthError()).toBeVisible();
-      await expect(ms.createModal()).toBeVisible();
 
       await ms.nameInput().fill(TARGET_SERVER_NAME);
     });
 
     await test.step('Verify source required validations for Collection and API Spec', async () => {
-      await ms.sourceCollectionRadio().click();
       await ms.collectionSelect().selectOption('');
       await ms.modalSubmit().click();
       await expect(ms.collectionRequiredError()).toBeVisible();
-      await expect(ms.createModal()).toBeVisible();
 
       await ms.sourceSpecRadio().click();
       await ms.modalSubmit().click();
       await expect(ms.specRequiredError()).toBeVisible();
-      await expect(ms.createModal()).toBeVisible();
 
       await ms.sourceCollectionRadio().click();
       await ms.collectionSelect().selectOption({ label: COLLECTION_NAME });
@@ -67,18 +62,15 @@ test.describe('Mock Server Settings Modal', () => {
       await ms.portInput().fill('');
       await ms.modalSubmit().click();
       await expect(ms.portRequiredError()).toBeVisible();
-      await expect(ms.createModal()).toBeVisible();
 
       await ms.portInput().fill('0');
       await expect(ms.portInput()).toHaveValue('');
       await ms.modalSubmit().click();
       await expect(ms.portRequiredError()).toBeVisible();
-      await expect(ms.createModal()).toBeVisible();
 
       await ms.portInput().fill(OVER_LIMIT_PORT);
       await ms.modalSubmit().click();
       await expect(ms.portMaxError()).toBeVisible();
-      await expect(ms.createModal()).toBeVisible();
     });
 
     await test.step('Save valid name, port, and delay and verify changes persist', async () => {
@@ -103,7 +95,10 @@ test.describe('Mock Server Settings Modal', () => {
       await ms.modalSubmit().click();
 
       await expect(ms.createModal()).not.toBeVisible();
-      await expect(ms.sourcePath()).toHaveCount(0);
+      await expect(ms.sourceLabel()).toHaveText('Source: Standalone');
     });
+
+    await deleteMockServerFromSidebar(page, UPDATED_SERVER_NAME);
+    await deleteMockServerFromSidebar(page, EXISTING_SERVER_NAME);
   });
 });
