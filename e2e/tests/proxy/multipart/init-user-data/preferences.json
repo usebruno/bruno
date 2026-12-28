@@ -1,0 +1,24 @@
+{
+  "maximized": false,
+  "lastOpenedCollections": ["{{projectRoot}}/e2e/tests/proxy/multipart/fixtures/collection"],
+  "preferences": {
+    "onboarding": {
+      "hasLaunchedBefore": true,
+      "hasSeenWelcomeModal": true
+    },
+    "proxy": {
+      "source": "manual",
+      "config": {
+        "protocol": "http",
+        "hostname": "127.0.0.1",
+        "port": {{proxyPort}},
+        "auth": {
+          "disabled": true,
+          "username": "",
+          "password": ""
+        },
+        "bypassProxy": ""
+      }
+    }
+  }
+}

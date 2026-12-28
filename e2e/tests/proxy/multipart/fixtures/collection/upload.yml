@@ -1,0 +1,36 @@
+info:
+  name: upload
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{process.env.PROXY_MULTIPART_TARGET_URL}}/upload"
+  body:
+    type: multipart-form
+    data:
+      - name: text
+        type: text
+        value: hello world
+      - name: file
+        type: file
+        value:
+          - sample.txt
+  auth:
+    type: none
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("server received the text field", function() {
+          expect(res.body.form.text).to.equal('hello world');
+        });
+
+        test("server received the file", function() {
+          expect(res.body.files.file).to.equal('uploaded file content');
+        });
