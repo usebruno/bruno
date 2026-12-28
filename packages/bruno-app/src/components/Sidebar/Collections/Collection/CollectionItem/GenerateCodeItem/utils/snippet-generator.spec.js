@@ -2197,4 +2197,32 @@ describe('Python requests multipart file snippet', () => {
       '}'
     ].join('\n'));
   });
+
+  it('preserves literal backslashes before double quotes when matching filenames', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'files = {',
+        '    "two": "open(\'a\\\\\\"b.png\', \'rb\')",',
+        '    "one": "open(\'a\\\\"b.png\', \'rb\')"',
+        '}'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'two', value: 'a\\\\"b.png', type: 'file', enabled: true },
+        { name: 'one', value: 'a\\"b.png', type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'files = {',
+      '    "two": open(\'a\\\\\\\\"b.png\', \'rb\'),',
+      '    "one": open(\'a\\\\"b.png\', \'rb\')',
+      '}'
+    ].join('\n'));
+  });
 });

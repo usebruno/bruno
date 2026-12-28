@@ -59,20 +59,29 @@ const unwrapPythonOpenCalls = (snippet, postData) => {
     return snippet;
   }
 
-  const fileNames = new Set(
-    postData.params
-      .filter((param) => param?.fileName)
-      .map((param) => param.fileName)
-  );
+  const quoteEscapedFiles = new Map();
+  const rawFiles = new Map();
+  for (const param of postData.params) {
+    if (!param?.fileName) {
+      continue;
+    }
+    const original = param.fileName;
+    const quoteEscaped = original.replace(/"/g, '\\"');
+    if (!quoteEscapedFiles.has(quoteEscaped)) {
+      quoteEscapedFiles.set(quoteEscaped, original);
+    }
+    if (!rawFiles.has(original)) {
+      rawFiles.set(original, original);
+    }
+  }
 
-  if (fileNames.size === 0) {
+  if (quoteEscapedFiles.size === 0) {
     return snippet;
   }
 
   const toPythonOpenCall = (match, filePath) => {
-    const unescaped = filePath.replace(/\\(["'\\])/g, '$1');
-    const fileName = fileNames.has(filePath) ? filePath : unescaped;
-    if (!fileNames.has(fileName)) {
+    const fileName = quoteEscapedFiles.get(filePath) ?? rawFiles.get(filePath);
+    if (fileName === undefined) {
       return match;
     }
     const pythonLiteral = fileName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'');
