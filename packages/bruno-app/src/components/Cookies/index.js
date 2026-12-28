@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Accordion from 'ui/Accordion';
 import { IconTrash, IconEdit, IconCirclePlus, IconCookieOff, IconAlertTriangle, IconSearch } from '@tabler/icons';
 import { deleteCookiesForDomain, deleteCookie } from 'providers/ReduxStore/slices/app';

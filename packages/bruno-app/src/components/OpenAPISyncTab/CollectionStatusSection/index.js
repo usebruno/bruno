@@ -12,7 +12,7 @@ import {
 import moment from 'moment';
 import Button from 'ui/Button';
 import StatusBadge from 'ui/StatusBadge';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import EndpointChangeSection from '../EndpointChangeSection';
 import ExpandableEndpointRow from '../EndpointChangeSection/ExpandableEndpointRow';
 import useEndpointActions from '../hooks/useEndpointActions';

@@ -6,7 +6,7 @@ import {
 } from 'providers/ReduxStore/slices/collections/actions';
 import { hideBulkMigrateToYmlModal } from 'providers/ReduxStore/slices/bulk-collection-migration';
 import { pluralizeWord } from 'utils/common';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import MigrationDraftsStep from 'components/MigrationDraftsStep';
 import Button from 'ui/Button';
 import useBulkMigrationSelection from './hooks/useBulkMigrationSelection';

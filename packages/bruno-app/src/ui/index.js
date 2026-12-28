@@ -12,6 +12,7 @@ export { default as Input } from './Input';
 export { default as MaskedInput } from './MaskedInput';
 export { default as MenuDropdown } from './MenuDropdown';
 export { default as MethodBadge } from './MethodBadge';
+export { default as Modal } from './Modal';
 export { default as Popover } from './Popover';
 export { default as Radio } from './Radio';
 export { default as ResponsiveTabs } from './ResponsiveTabs';
