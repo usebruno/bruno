@@ -52,7 +52,8 @@ const addCurlAuthFlags = (curlCommand, auth) => {
 };
 
 // httpsnippet wraps python requests multipart file calls in quotes (e.g. "open('a.png', 'rb')").
-// Unwrap only entries that match an actual file param from the HAR postData.
+// Unwrap only entries inside the `files = ...` block that match an actual file param from HAR
+// postData, and escape backslashes/single quotes in the resulting Python literal.
 const unwrapPythonOpenCalls = (snippet, postData) => {
   if (!snippet || postData?.mimeType !== 'multipart/form-data' || !Array.isArray(postData.params)) {
     return snippet;
@@ -68,10 +69,58 @@ const unwrapPythonOpenCalls = (snippet, postData) => {
     return snippet;
   }
 
-  return snippet.replace(/"open\('([^'\\]*(?:\\.[^'\\]*)*)', 'rb'\)"/g, (match, filePath) => {
+  const toPythonOpenCall = (match, filePath) => {
     const unescaped = filePath.replace(/\\'/g, '\'').replace(/\\\\/g, '\\');
-    return fileNames.has(filePath) || fileNames.has(unescaped) ? `open('${filePath}', 'rb')` : match;
-  });
+    const fileName = fileNames.has(filePath) ? filePath : unescaped;
+    if (!fileNames.has(fileName)) {
+      return match;
+    }
+    const pythonLiteral = fileName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'');
+    return `open('${pythonLiteral}', 'rb')`;
+  };
+
+  const lines = snippet.split('\n');
+  let inFilesBlock = false;
+  let bracketDepth = 0;
+
+  return lines.map((line) => {
+    if (!inFilesBlock && /^\s*files\s*=\s*[\[{]/.test(line)) {
+      inFilesBlock = true;
+    }
+
+    if (!inFilesBlock) {
+      return line;
+    }
+
+    let quote = null;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (quote) {
+        if (ch === '\\') {
+          i += 1;
+        } else if (ch === quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === '\'') {
+        quote = ch;
+      } else if (ch === '{' || ch === '[') {
+        bracketDepth += 1;
+      } else if (ch === '}' || ch === ']') {
+        bracketDepth -= 1;
+      }
+    }
+
+    const updated = line.replace(/"open\('(.+?)', 'rb'\)"/g, toPythonOpenCall);
+
+    if (bracketDepth <= 0) {
+      inFilesBlock = false;
+      bracketDepth = 0;
+    }
+
+    return updated;
+  }).join('\n');
 };
 
 const generateSnippet = async ({ language, item, collection, shouldInterpolate = false }) => {

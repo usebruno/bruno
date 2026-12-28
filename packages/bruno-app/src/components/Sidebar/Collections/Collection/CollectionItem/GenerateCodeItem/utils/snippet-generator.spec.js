@@ -2114,4 +2114,56 @@ describe('Python requests multipart file snippet', () => {
 
     expect(result).toBe(rawSnippet);
   });
+
+  it('only unwraps entries in files and leaves matching text in payload quoted', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'payload = { "note": "open(\'a.png\', \'rb\')" }',
+        'files = { "file": "open(\'a.png\', \'rb\')" }'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'note', value: "open('a.png', 'rb')", type: 'text', enabled: true },
+        { name: 'file', value: 'a.png', type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'payload = { "note": "open(\'a.png\', \'rb\')" }',
+      'files = { "file": open(\'a.png\', \'rb\') }'
+    ].join('\n'));
+  });
+
+  it('escapes backslashes and single quotes in the Python open() literal', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'files = {',
+        '    "win": "open(\'C:\\temp\\new.txt\', \'rb\')",',
+        '    "quote": "open(\'o\'brien.txt\', \'rb\')"',
+        '}'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'win', value: 'C:\\temp\\new.txt', type: 'file', enabled: true },
+        { name: 'quote', value: "o'brien.txt", type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'files = {',
+      '    "win": open(\'C:\\\\temp\\\\new.txt\', \'rb\'),',
+      '    "quote": open(\'o\\\'brien.txt\', \'rb\')',
+      '}'
+    ].join('\n'));
+  });
 });
