@@ -48,6 +48,29 @@ describe('interpolate', () => {
     expect(result).toBe('Hello, my name is Bruno and I am {{user.age}} years old');
   });
 
+  it('should preserve escaped placeholders without resolving them', () => {
+    const onUnresolved = jest.fn();
+    const inputString = String.raw`\{\{user.name\}\} \{\{$random\}\}`;
+
+    const result = interpolate(
+      inputString,
+      { user: { name: 'Bruno' } },
+      { onUnresolved }
+    );
+
+    expect(result).toBe('{{user.name}} {{$random}}');
+    expect(onUnresolved).not.toHaveBeenCalled();
+  });
+
+  it('should replace unescaped placeholders alongside escaped ones', () => {
+    const inputString = String.raw`Hello \{\{user.name\}\}, you are {{user.age}}`;
+
+    const result = interpolate(inputString, { user: { name: 'Bruno', age: 30 } });
+
+    expect(result).toBe('Hello {{user.name}}, you are 30');
+    expect(interpolate(String.raw`literal \}}`, {})).toBe(String.raw`literal \}}`);
+  });
+
   it('should handle all valid keys', () => {
     const inputObject = {
       user: {
