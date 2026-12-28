@@ -64,15 +64,10 @@ const Recents = () => {
       <EmptyState
         key="empty"
         icon={IconHistory}
-        title="No Recent collections here.."
-        actions={(
-          <Button size="sm" variant="outline" color="secondary" onClick={showChooseFolder} data-testid="recents-open-folder">
-            Choose folder
-          </Button>
-        )}
+        title="No recent collections"
         data-testid="recents-empty"
       >
-        Start with a sample collection
+        Collections added to or removed from workspaces show up here.
       </EmptyState>
     );
   }

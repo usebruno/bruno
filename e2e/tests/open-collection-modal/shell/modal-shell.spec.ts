@@ -23,7 +23,7 @@ const MENU_PAGES: MenuPage[] = [
     id: 'recents',
     label: 'Recents',
     title: 'Recents',
-    description: 'Collections you recently added to or removed from a workspace'
+    description: 'Collections you added or removed recently'
   },
   {
     id: 'choose-folder',

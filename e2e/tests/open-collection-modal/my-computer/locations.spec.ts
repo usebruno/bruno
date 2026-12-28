@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, ElectronApplication } from '../../../playwright';
 import { restoreDocumentsPath, stubDocumentsPath } from '../../../utils';
-import { chooseFolders } from '../../../pages/open-collection-modal/choose-folder';
+import { buildChooseFolderLocators, chooseFolders } from '../../../pages/open-collection-modal/choose-folder';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, pressOpenOrImportShortcut } from '../../../pages/open-collection-modal/shell';
 import {
   addSearchLocation,
@@ -30,6 +30,7 @@ test.describe('My computer locations', () => {
   let searchB: string;
   let searchC: string;
   let goneFolder: string;
+  let documentsBruno: string;
 
   test.beforeAll(async ({ pageWithUserData, collectionFixturePath, reuseOrLaunchElectronApp }, testInfo) => {
     const fixtureRoot = collectionFixturePath!;
@@ -37,6 +38,7 @@ test.describe('My computer locations', () => {
     searchB = path.join(fixtureRoot, 'search-b');
     searchC = path.join(fixtureRoot, 'search-c');
     goneFolder = path.join(fixtureRoot, 'search-gone');
+    documentsBruno = path.join(fixtureRoot, 'documents', 'bruno');
     electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
     await stubDocumentsPath(electronApp, path.join(fixtureRoot, 'documents'));
   });
@@ -229,7 +231,7 @@ test.describe('My computer locations', () => {
       });
 
       await test.step('Verify the note says Bruno now searches search-c', async () => {
-        await expect(openCollectionModal.note()).toHaveText('Bruno now also searches search-c. Its collections show up in My computer too.');
+        await expect(openCollectionModal.note()).toHaveText('Bruno now also searches search-c. Its collections show up in My computer tab too.');
       });
 
       await showLocations(page);
@@ -248,13 +250,55 @@ test.describe('My computer locations', () => {
       });
     });
 
-    test('lists a folder that is already searched only once', async ({ pageWithUserData: page }) => {
-      const locations = buildLocationsLocators(page);
+    test('does not ask to show a folder on Choose folder that is already a search location', async ({ pageWithUserData: page }) => {
+      const chooseFolder = buildChooseFolderLocators(page);
       const openCollectionModal = buildOpenCollectionModalLocators(page);
 
       await chooseFolders(page, electronApp, [searchA]);
 
-      await test.step('Verify the note offers to add search-a to the search locations', async () => {
+      await test.step('Verify the collections in search-a are listed without a note', async () => {
+        await expect(chooseFolder.rowNames()).toHaveText(['Alpha API', 'Beta API']);
+        await expect(openCollectionModal.note()).toHaveCount(0);
+      });
+
+      await test.step('Verify the saved search folders did not change', async () => {
+        await expect.poll(() => readSavedSearchFolders(electronApp)).toEqual([searchA]);
+      });
+    });
+
+    test('does not ask to show a folder on Choose folder that is inside a search location', async ({ pageWithUserData: page }) => {
+      const chooseFolder = buildChooseFolderLocators(page);
+      const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+      await chooseFolders(page, electronApp, [path.join(searchA, 'nested')]);
+
+      await test.step('Verify the collection in search-a/nested is listed without a note', async () => {
+        await expect(chooseFolder.rowNames()).toHaveText(['Beta API']);
+        await expect(openCollectionModal.note()).toHaveCount(0);
+      });
+    });
+
+    test('does not ask to show Documents/bruno on Choose folder, which is always searched', async ({ pageWithUserData: page }) => {
+      const chooseFolder = buildChooseFolderLocators(page);
+      const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+      await chooseFolders(page, electronApp, [documentsBruno]);
+
+      await test.step('Verify the collection in Documents/bruno is listed without a note', async () => {
+        await expect(chooseFolder.rowNames()).toHaveText(['Documents Collection']);
+        await expect(openCollectionModal.note()).toHaveCount(0);
+      });
+    });
+
+    test('asks to show only the folders picked on Choose folder that are not searched yet', async ({ pageWithUserData: page }) => {
+      const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+      await chooseFolders(page, electronApp, [searchA, searchB]);
+
+      await test.step('Verify the note asks to show one folder, and names search-b on hover', async () => {
+        await expect(openCollectionModal.note()).toContainText('Show this folder in My computer tab every time?');
+        await openCollectionModal.noteFolders().hover();
+        await expect(openCollectionModal.noteFolderNames()).toHaveText('search-b');
         await expect(openCollectionModal.noteActionButton()).toHaveText('Add to search locations');
       });
 
@@ -262,18 +306,9 @@ test.describe('My computer locations', () => {
         await openCollectionModal.noteActionButton().click();
       });
 
-      await test.step('Verify the note no longer offers to add the folder', async () => {
-        await expect(openCollectionModal.noteActionButton()).toBeHidden();
-      });
-
-      await showLocations(page);
-
-      await test.step('Verify Locations lists search-a once', async () => {
-        await expect(locations.rowLabels()).toHaveText(['Default collection location', 'Documents/bruno', 'All open workspace folders', /search-a$/]);
-      });
-
-      await test.step('Verify the saved search folders did not change', async () => {
-        await expect.poll(() => readSavedSearchFolders(electronApp)).toEqual([searchA]);
+      await test.step('Verify Bruno now also searches search-b and search-a is saved once', async () => {
+        await expect(openCollectionModal.note()).toHaveText('Bruno now also searches search-b. Its collections show up in My computer tab too.');
+        await expect.poll(() => readSavedSearchFolders(electronApp)).toEqual([searchA, searchB]);
       });
     });
   });

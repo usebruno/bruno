@@ -164,9 +164,14 @@ test.describe('Open collection modal: workspace folders and exports', () => {
     });
 
     await test.step('Verify the note offers the folders as search locations without calling a folder skipped', async () => {
-      await expect(openCollectionModal.note()).toContainText('Show these folders in My computer every time?');
+      await expect(openCollectionModal.note()).toContainText('Show these folders in My computer tab every time?');
       await expect(openCollectionModal.note()).not.toContainText('skipped');
       await expect(openCollectionModal.noteActionButton()).toHaveText('Add to search locations');
+    });
+
+    await test.step('Hover "these folders" and verify it names the workspace folder and the picked collection', async () => {
+      await openCollectionModal.noteFolders().hover();
+      await expect(openCollectionModal.noteFolderNames()).toHaveText(/^Petstore\s+Api$/);
     });
   });
 
