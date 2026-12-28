@@ -1,4 +1,5 @@
 import get from 'lodash/get';
+import { MOCK_SERVER_DELAY_MAX_MS } from '@usebruno/common';
 import { normalizePath } from 'utils/common/path';
 import { normalizeMockTabType } from 'utils/mock-server/mock-tab-type';
 import { addTab, closeTabs, updateTabMeta } from 'providers/ReduxStore/slices/tabs';
@@ -14,6 +15,30 @@ import {
 export const DEFAULT_MOCK_SERVER_PORT = 4000;
 export const MOCK_SERVER_PORT_MIN = 1;
 export const MOCK_SERVER_PORT_MAX = 65535;
+
+export const MOCK_SERVER_DELAY_HINT = `Whole number of milliseconds, 0 to ${MOCK_SERVER_DELAY_MAX_MS}.`;
+
+export const getMockServerDelayError = (delay) => {
+  const value = String(delay ?? '').trim();
+
+  if (!value.length) {
+    return '';
+  }
+
+  if (Number(value) < 0) {
+    return 'Delay cannot be negative';
+  }
+
+  if (!/^\d+$/.test(value)) {
+    return 'Delay must be a whole number of milliseconds';
+  }
+
+  if (Number(value) > MOCK_SERVER_DELAY_MAX_MS) {
+    return `Delay must be ${MOCK_SERVER_DELAY_MAX_MS} ms or less`;
+  }
+
+  return '';
+};
 
 export const getMockServerPortRangeError = (port) => {
   const trimmedPort = typeof port === 'string' ? port.trim() : port;
@@ -328,6 +353,11 @@ export const resolveMockServerWorkspacePath = (instance, workspaces = [], active
 };
 
 export const resolveMockServerStartPayload = (instance, { collection, apiSpecs, workspacePath }) => {
+  const delayError = getMockServerDelayError(instance.globalDelay);
+  if (delayError) {
+    throw new Error(delayError);
+  }
+
   const mockServerUid = instance.uid;
   const resolvedWorkspacePath = workspacePath || null;
 
@@ -468,8 +498,6 @@ export const getMockServerNameError = (name) => {
 
   return '';
 };
-
-export const toMockServerDelayInputValue = (value) => String(value ?? '').replace(/\D/g, '');
 
 export const blockMockServerDelayKeys = (event) => {
   if (['e', 'E', '+', '-', '.', ','].includes(event.key)) {

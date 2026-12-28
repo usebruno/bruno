@@ -133,6 +133,11 @@ const StyledWrapper = styled.div`
       font-size: ${(props) => props.theme.font.size.sm};
       color: ${(props) => props.theme.colors.text.danger};
     }
+
+    .server-hint {
+      font-size: ${(props) => props.theme.font.size.sm};
+      color: ${(props) => props.theme.colors.text.muted};
+    }
   }
 
   /* Tabs - matching CollectionSettings pattern */
