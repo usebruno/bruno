@@ -405,6 +405,7 @@ const evaluateRhsOperand = (rhsOperand, operator, context, runtime, onUnresolved
 class AssertRuntime {
   constructor(props) {
     this.runtime = props?.runtime || 'quickjs';
+    this.appVersion = props?.appVersion;
   }
 
   runAssertions(assertions, request, response, envVariables, runtimeVariables, processEnvVars) {
@@ -434,6 +435,7 @@ class AssertRuntime {
       promptVariables,
       certsAndProxyConfig,
       requestUrl: request?.url,
+      appVersion: this.appVersion,
       onUnresolved
     });
     const req = new BrunoRequest(request);

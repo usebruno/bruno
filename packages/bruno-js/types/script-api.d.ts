@@ -481,6 +481,13 @@ export interface Bru {
    */
   getCollectionName(): string;
   /**
+   * Get the version of the Bruno app or CLI running the script.
+   *
+   * @returns The version, or `undefined` when the host did not provide one.
+   * @category Runtime
+   */
+  getVersion(): string | undefined;
+  /**
    * Check whether the script runs in Safe Mode rather than Developer Mode.
    *
    * @returns `true` in Safe Mode.
