@@ -749,9 +749,11 @@ const registerNetworkIpc = (mainWindow) => {
     try {
       prepareRequestAfterScript(request, envVars, runtimeVariables, processEnvVars, promptVariables, collectionPath);
     } catch (err) {
-      // Keep the script result so callers can still honor runner signals such as stopExecution()
-      if (scriptResult && !err.partialResults) {
-        err.scriptResult = scriptResult;
+      // Keep the script result so callers can still report its test results and honor runner signals
+      // such as stopExecution(). Non-enumerable so it never shows up when the error is logged or serialized,
+      // since the result holds variable values (including secrets).
+      if (scriptResult) {
+        Object.defineProperty(err, 'scriptResult', { value: scriptResult, enumerable: false, configurable: true });
       }
       throw err;
     }
@@ -1053,6 +1055,9 @@ const registerNetworkIpc = (mainWindow) => {
         // Forward any variable mutations the script made before throwing so the UI
         // and disk stay in sync with the partial test results we're about to render.
         sendVariableUpdates(preRequestScriptResult, { collectionUid, requestUid, collection });
+      } else if (preRequestError?.scriptResult) {
+        // The script finished but preparing the request failed afterwards
+        preRequestScriptResult = preRequestError.scriptResult;
       }
 
       emitScriptedRequestEvents('pre-request', preRequestScriptResult);
@@ -1617,6 +1622,18 @@ const registerNetworkIpc = (mainWindow) => {
       const processEnvVars = getProcessEnvVars(collectionUid);
       let stopRunnerExecution = false;
       let currentAbortController;
+
+      // Ends the run after bru.runner.stopExecution(); callers break out of the loop afterwards
+      const endTerminatedRun = () => {
+        deleteCancelToken(cancelTokenUid);
+        mainWindow.webContents.send('main:run-folder-event', {
+          type: 'testrun-ended',
+          collectionUid,
+          folderUid,
+          statusText: 'collection run was terminated!',
+          runCompletionTime: new Date().toISOString()
+        });
+      };
       // Tracks the outer runner item currently executing so a nested bru.runRequest
       // can route its oauth2 timeline entry back to this item.
       let currentRunnerEventData = null;
@@ -1937,6 +1954,9 @@ const registerNetworkIpc = (mainWindow) => {
             if (preRequestError?.partialResults) {
               preRequestScriptResult = preRequestError.partialResults;
               sendVariableUpdates(preRequestScriptResult, { collectionUid, requestUid, collection });
+            } else if (preRequestError?.scriptResult) {
+              // The script finished but preparing the request failed afterwards
+              preRequestScriptResult = preRequestError.scriptResult;
             }
 
             preRequestScriptResult = appendScriptErrorResult('pre-request', preRequestScriptResult, preRequestError);
@@ -1964,7 +1984,7 @@ const registerNetworkIpc = (mainWindow) => {
             mainWindow.webContents.send('main:cookies-update', safeParseJSON(safeStringifyJSON(domainsWithCookiesPreRequest)));
 
             // Honor bru.runner.stopExecution() even if the script or request preparation threw afterwards
-            if (preRequestScriptResult?.stopExecution || preRequestError?.scriptResult?.stopExecution) {
+            if (preRequestScriptResult?.stopExecution) {
               stopRunnerExecution = true;
             }
 
@@ -1990,14 +2010,7 @@ const registerNetworkIpc = (mainWindow) => {
                 ...eventData
               });
               if (stopRunnerExecution) {
-                deleteCancelToken(cancelTokenUid);
-                mainWindow.webContents.send('main:run-folder-event', {
-                  type: 'testrun-ended',
-                  collectionUid,
-                  folderUid,
-                  statusText: 'collection run was terminated!',
-                  runCompletionTime: new Date().toISOString()
-                });
+                endTerminatedRun();
                 break;
               }
               currentRequestIndex++;
@@ -2350,14 +2363,7 @@ const registerNetworkIpc = (mainWindow) => {
           }
 
           if (stopRunnerExecution) {
-            deleteCancelToken(cancelTokenUid);
-            mainWindow.webContents.send('main:run-folder-event', {
-              type: 'testrun-ended',
-              collectionUid,
-              folderUid,
-              statusText: 'collection run was terminated!',
-              runCompletionTime: new Date().toISOString()
-            });
+            endTerminatedRun();
             break;
           }
 
