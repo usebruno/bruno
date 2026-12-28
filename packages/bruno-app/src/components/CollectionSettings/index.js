@@ -10,7 +10,7 @@ import Test from './Tests';
 import Settings from './Settings';
 import StyledWrapper from './StyledWrapper';
 import Vars from './Vars/index';
-import StatusDot from 'components/StatusDot';
+import StatusDot from 'ui/StatusDot';
 import Overview from './Overview/index';
 import SettingsAiAssist from 'components/SettingsAiAssist';
 import DocsAction from 'components/Documentation/DocsAction';

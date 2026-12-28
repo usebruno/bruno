@@ -50,8 +50,8 @@ describe('search_index statements', () => {
     expect(rows[0].requestName).toBe('Newer');
   });
 
-  // The count must equal the sidebar rows shown for request name/url and folder name matches
-  it('counts requests whose name or url matches and folders whose name matches', () => {
+  // The count must equal the sidebar rows shown for request name/url matches
+  it('counts requests whose name or url matches but not folders whose name matches', () => {
     const collectionPath = '/collections/demo';
     upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'a.bru', request_name: 'Get users' });
     upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'b.bru', request_name: 'Ping', request_url: '/users' });
@@ -67,7 +67,15 @@ describe('search_index statements', () => {
       updated_at: 1
     });
 
-    expect(count('%users%', collectionPath)).toBe(3);
+    expect(count('%users%', collectionPath)).toBe(2);
+  });
+
+  it('does not count an app whose name matches', () => {
+    const collectionPath = '/collections/demo';
+    upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'a.bru', request_name: 'Get users' });
+    upsertRequest({ collection_path: collectionPath, collection_name: 'Demo', request_path: 'b.bru', request_name: 'Users app', request_protocol: 'app' });
+
+    expect(count('%users%', collectionPath)).toBe(1);
   });
 
   it('does not count requests that only match on method, path or collection name', () => {

@@ -1,7 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { IconAlertTriangle, IconInfoCircle, IconPlus } from '@tabler/icons';
-import ToolHint from 'components/ToolHint';
 import Toggle from 'ui/Toggle';
+import Tooltip from 'ui/Tooltip';
 import {
   pickSearchFolder,
   removeSearchFolder,
@@ -46,19 +46,18 @@ const SearchLocations = () => {
       <div>
         <div className="locations-section-title">
           <h4>Search locations</h4>
-          <ToolHint anchorSelect="#locations-skips-info" place="right" tooltipStyle={{ whiteSpace: 'pre-line' }}>
-            <button
-              id="locations-skips-info"
-              type="button"
-              className="locations-skips-info"
-              aria-label="What Bruno skips"
-              aria-describedby="locations-skips-text"
-              data-tooltip-content={SKIPS_TEXT}
-              data-testid="locations-skips-info"
-            >
-              <IconInfoCircle size={14} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-          </ToolHint>
+          <button
+            id="locations-skips-info"
+            type="button"
+            className="locations-skips-info"
+            aria-label="What Bruno skips"
+            aria-describedby="locations-skips-text"
+            data-tooltip-content={SKIPS_TEXT}
+            data-testid="locations-skips-info"
+          >
+            <IconInfoCircle size={14} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          <Tooltip anchorSelect="#locations-skips-info" place="right" maxWidth="520px" />
           <span id="locations-skips-text" hidden>{SKIPS_TEXT}</span>
         </div>
         <p className="locations-section-hint">Folders Bruno searches for collections.</p>

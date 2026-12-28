@@ -118,10 +118,28 @@ Import Options:
 | --tests-only                 | Only run requests that have tests                                             |
 | --bail                       | Stop execution after a failure of a request, test, or assertion               |
 | --csv-file-path              | CSV file to run the collection with                                           |
-| --reporter--skip-all-headers | Skip all headers in the report                                                |
+| --reporter-skip-all-headers  | Skip all headers in the report                                                |
 | --reporter-skip-headers      | Skip specific headers in the report                                           |
 | --client-cert-config         | Client certificate configuration by passing a JSON file                       |
 | --delay [number]             | Add delay to each request                                                     |
+| --env-file [string]          | Path to an environment file (.bru or .json), absolute or relative             |
+| --global-env [string]        | Global environment name (workspace detected from path or --workspace-path)    |
+| --global-env-var [string]    | Overwrite a single global environment variable, multiple usages possible      |
+| --workspace-path [string]    | Path to the workspace directory (auto-detected when omitted)                  |
+| --sandbox [string]           | JavaScript sandbox to use: "safe" (default) or "developer"                    |
+| --cache-modules              | Share npm modules across script runs in the developer sandbox (default: false) |
+| --experimental-cache-modules | Deprecated, use --cache-modules                                               |
+| --disable-cookies            | Disable automatic cookie saving and sending (default: false)                  |
+| --noproxy                    | Disable all proxy settings, both collection-defined and system (default: false) |
+| --cache-ssl-session          | Reuse TLS sessions across requests for faster handshakes (default: false)     |
+| --tags [string]              | Only run requests whose own or folder tags match                              |
+| --exclude-tags [string]      | Skip requests whose own or folder tags match                                  |
+| --verbose                    | Allow verbose output for debugging purposes                                   |
+| --reporter-skip-request-body | Omit request bodies from the reporter output (default: false)                 |
+| --reporter-skip-response-body | Omit response bodies from the reporter output (default: false)                |
+| --reporter-skip-body         | Omit both request and response bodies from the reporter output (default: false) |
+
+The body-omission flags only affect the report files. They do not remove response bodies that appear in test results, for example an assertion's `actual` value, so do not use them to redact sensitive data.
 
 `auto` uses HTTP/2 only over HTTPS, for an `http://` server that speaks HTTP/2 (h2c), use `2`. Requests with NTLM auth always use HTTP/1.1.
 

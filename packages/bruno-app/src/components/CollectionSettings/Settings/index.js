@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import classnames from 'classnames';
 import { IconAdjustmentsHorizontal, IconWorld, IconCertificate, IconApi, IconBrandGraphql, IconFileCode } from '@tabler/icons';
-import StatusDot from 'components/StatusDot';
+import StatusDot from 'ui/StatusDot';
 import Presets from '../Presets';
 import ProxySettings from '../ProxySettings';
 import ClientCertSettings from '../ClientCertSettings';

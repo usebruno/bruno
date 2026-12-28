@@ -11,6 +11,7 @@ const {
   setCollectionVars,
   updateFile,
   wsResponseReceived,
+  streamDataReceived,
   toggleSidebarSelection,
   setSidebarSelection,
   clearSidebarSelection,
@@ -168,6 +169,76 @@ describe('wsResponseReceived — disconnecting', () => {
       status: 'DISCONNECTING',
       statusText: 'DISCONNECTING'
     });
+  });
+});
+
+describe('streamDataReceived', () => {
+  const makeStreamItem = () => ({
+    uid: 'item1',
+    type: 'http-request',
+    request: { url: 'http://localhost:9/sse' },
+    response: {
+      status: 200,
+      dataBuffer: Buffer.alloc(0).toJSON(),
+      size: 0
+    }
+  });
+
+  const encode = (text) => Buffer.from(text).toString('base64');
+
+  it('adds one incoming message per event and appends the chunk to the response buffer', () => {
+    const chunk = 'data: {"a":1}\n\ndata: hello\n\n';
+
+    const next = reducer(
+      makeStateWith(makeStreamItem()),
+      streamDataReceived({
+        itemUid: 'item1',
+        collectionUid: 'col1',
+        timestamp: 1000,
+        dataBuffer: Buffer.from(chunk).toJSON(),
+        messages: [
+          { seq: 1, message: '{"a":1}', dataBuffer: encode('{"a":1}') },
+          { seq: 2, message: 'hello', dataBuffer: encode('hello') }
+        ]
+      })
+    );
+
+    const { response } = next.collections[0].items[0];
+    expect(response.data).toEqual([
+      { seq: 1, message: '{"a":1}', dataBuffer: encode('{"a":1}'), type: 'incoming', timestamp: 1000 },
+      { seq: 2, message: 'hello', dataBuffer: encode('hello'), type: 'incoming', timestamp: 1000 }
+    ]);
+    expect(Buffer.from(response.dataBuffer).toString()).toBe(chunk);
+    expect(response.size).toBe(Buffer.byteLength(chunk));
+  });
+
+  it('adds the messages and leaves the response buffer unchanged when the payload has no chunk', () => {
+    const chunk = 'data: first\n\n';
+    const afterChunk = reducer(
+      makeStateWith(makeStreamItem()),
+      streamDataReceived({
+        itemUid: 'item1',
+        collectionUid: 'col1',
+        timestamp: 1000,
+        dataBuffer: Buffer.from(chunk).toJSON(),
+        messages: [{ seq: 1, message: 'first', dataBuffer: encode('first') }]
+      })
+    );
+
+    const next = reducer(
+      afterChunk,
+      streamDataReceived({
+        itemUid: 'item1',
+        collectionUid: 'col1',
+        timestamp: 2000,
+        messages: [{ seq: 2, message: 'last', dataBuffer: encode('last') }]
+      })
+    );
+
+    const { response } = next.collections[0].items[0];
+    expect(response.data.map(({ message }) => message)).toEqual(['first', 'last']);
+    expect(Buffer.from(response.dataBuffer).toString()).toBe(chunk);
+    expect(response.size).toBe(Buffer.byteLength(chunk));
   });
 });
 

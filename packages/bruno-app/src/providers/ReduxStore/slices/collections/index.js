@@ -2,7 +2,6 @@ import { parseQueryParams, buildQueryString as stringifyQueryParams, getDataType
 import { uuid } from 'utils/common';
 import { find, map, concat, filter, each, cloneDeep, get, set, unset, pick, isEqual, isEmpty } from 'lodash';
 import { createSlice, current } from '@reduxjs/toolkit';
-import { hexy as hexdump } from 'hexy';
 import {
   areItemsTheSameExceptSeqUpdate,
   collapseAllItemsInCollection,
@@ -4039,25 +4038,24 @@ export const collectionsSlice = createSlice({
       }
     },
     streamDataReceived: (state, action) => {
-      const { itemUid, collectionUid, seq, timestamp, data } = action.payload;
+      const { itemUid, collectionUid, timestamp, dataBuffer, messages } = action.payload;
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
         const item = findItemInCollection(collection, itemUid);
-        if (data.data) {
-          item.response.data ||= [];
+        item.response.data ||= [];
+        messages.forEach((message) => {
           item.response.data.push({
+            ...message,
             type: 'incoming',
-            seq,
-            message: data.data,
-            messageHexdump: hexdump(data.data),
             timestamp: timestamp || Date.now()
           });
+        });
+        if (dataBuffer) {
+          const chunk = Buffer.from(dataBuffer);
+          item.response.dataBuffer = Buffer.concat([Buffer.from(item.response.dataBuffer), chunk]);
+          item.response.size = chunk.length + (item.response.size || 0);
         }
-        if (data.dataBuffer) {
-          item.response.dataBuffer = Buffer.concat([Buffer.from(item.response.dataBuffer), Buffer.from(data.dataBuffer)]);
-        }
-        item.response.size = data.data?.length + (item.response.size || 0);
       }
     },
     addRequestTag: (state, action) => {
