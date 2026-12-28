@@ -2166,4 +2166,35 @@ describe('Python requests multipart file snippet', () => {
       '}'
     ].join('\n'));
   });
+
+  it('handles double quotes and Unicode line separators in filenames', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'files = {',
+        '    "dq": "open(\'a\\"b.png\', \'rb\')",',
+        '    "ls": "open(\'a\u2028b.png\', \'rb\')",',
+        '    "ps": "open(\'a\u2029b.png\', \'rb\')"',
+        '}'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'dq', value: 'a"b.png', type: 'file', enabled: true },
+        { name: 'ls', value: 'a\u2028b.png', type: 'file', enabled: true },
+        { name: 'ps', value: 'a\u2029b.png', type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'files = {',
+      '    "dq": open(\'a"b.png\', \'rb\'),',
+      '    "ls": open(\'a\u2028b.png\', \'rb\'),',
+      '    "ps": open(\'a\u2029b.png\', \'rb\')',
+      '}'
+    ].join('\n'));
+  });
 });

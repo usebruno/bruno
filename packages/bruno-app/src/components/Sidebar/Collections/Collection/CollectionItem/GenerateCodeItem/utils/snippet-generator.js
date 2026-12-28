@@ -70,7 +70,7 @@ const unwrapPythonOpenCalls = (snippet, postData) => {
   }
 
   const toPythonOpenCall = (match, filePath) => {
-    const unescaped = filePath.replace(/\\'/g, '\'').replace(/\\\\/g, '\\');
+    const unescaped = filePath.replace(/\\(["'\\])/g, '$1');
     const fileName = fileNames.has(filePath) ? filePath : unescaped;
     if (!fileNames.has(fileName)) {
       return match;
@@ -112,7 +112,7 @@ const unwrapPythonOpenCalls = (snippet, postData) => {
       }
     }
 
-    const updated = line.replace(/"open\('(.+?)', 'rb'\)"/g, toPythonOpenCall);
+    const updated = line.replace(/"open\('(.+?)', 'rb'\)"/gs, toPythonOpenCall);
 
     if (bracketDepth <= 0) {
       inFilesBlock = false;
