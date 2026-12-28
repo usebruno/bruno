@@ -17,6 +17,7 @@ const buildFileBodyRow = (page: Page, index: number) =>
  */
 export const buildRequestLocators = (page: Page) => ({
   urlInput: () => page.getByTestId('request-url').locator('.CodeMirror'),
+  urlTextarea: () => page.getByTestId('request-url').locator('textarea'),
   urlLine: () => page.getByTestId('request-url').locator('.CodeMirror-line'),
   protocolUrlLine: () => page.locator('.query-url-wrapper .CodeMirror-line').first(),
   protocolUrlEditor: () => page.locator('.query-url-wrapper .CodeMirror').first(),

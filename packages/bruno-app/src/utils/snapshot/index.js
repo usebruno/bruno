@@ -54,6 +54,7 @@ export const SAVE_TRIGGERS = new Map([
   ['tabs/addTab', null],
   ['tabs/closeTabs', null],
   ['tabs/focusTab', null],
+  ['tabs/finishRecentTabCycle', null],
   ['tabs/closeAllCollectionTabs', null],
   ['tabs/reorderTabs', null],
   ['tabs/makeTabPermanent', null],
