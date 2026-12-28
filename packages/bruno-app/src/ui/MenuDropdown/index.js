@@ -7,6 +7,13 @@ import StyledWrapper from './StyledWrapper';
 const NAVIGATION_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'];
 const ACTION_KEYS = ['Enter', ' '];
 
+// When a menu fits neither below nor above its trigger, open it beside the trigger instead.
+// Popper then moves it up or down to keep it in the window, without covering the trigger.
+const openBesideModifier = {
+  name: 'flip',
+  options: { fallbackPlacements: ['bottom-end', 'top-start', 'top-end', 'right-start', 'left-start'] }
+};
+
 const getNextIndex = (currentIndex, total, key, noFocus) => {
   if (key === 'Home') return 0;
   if (key === 'End') return total - 1;
@@ -50,6 +57,7 @@ const getNextIndex = (currentIndex, total, key, noFocus) => {
  * @param {string} props.submenuPlacement - 'right' or 'left'
  * @param {boolean} props.disabled - Prevent the dropdown from opening
  * @param {string} props.menuClassName - Menu container class name
+ * @param {Object} props.popperOptions - Popper options, whose modifiers override the menu's own
  * @param {React.Ref} ref - Exposes show, hide and toggle methods
  */
 const MenuDropdown = forwardRef(({
@@ -71,6 +79,7 @@ const MenuDropdown = forwardRef(({
   disabled = false,
   'data-testid': testId = 'menu-dropdown',
   menuClassName,
+  popperOptions,
   ...dropdownProps
 }, ref) => {
   const tippyRef = useRef();
@@ -460,6 +469,13 @@ const MenuDropdown = forwardRef(({
     });
   };
 
+  // Open only fixed menus beside the trigger to avoid hiding items in scrollable containers.
+  // Caller modifiers take precedence over default modifiers.
+  const isFixed = popperOptions?.strategy === 'fixed';
+  const menuPopperOptions = isFixed
+    ? { ...popperOptions, modifiers: [openBesideModifier, ...(popperOptions.modifiers || [])] }
+    : popperOptions;
+
   const disabledTriggerClassName = disabled ? 'cursor-not-allowed opacity-50' : undefined;
 
   const triggerElement = React.isValidElement(children)
@@ -494,6 +510,7 @@ const MenuDropdown = forwardRef(({
       className={className}
       visible={isOpen && !disabled}
       onClickOutside={handleClickOutside}
+      popperOptions={menuPopperOptions}
       {...dropdownProps}
     >
       <StyledWrapper {...(testId && { 'data-testid': testId + '-dropdown' })}>

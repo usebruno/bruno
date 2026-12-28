@@ -18,7 +18,7 @@ jest.mock('providers/ReduxStore/slices/apiSpec', () => ({
   clearApiSpecDraft: jest.fn(() => ({ type: 'test/clearApiSpecDraft' }))
 }));
 
-jest.mock('components/Modal', () => ({ children }) => <div>{children}</div>);
+jest.mock('ui/Modal', () => ({ children }) => <div>{children}</div>);
 
 jest.mock('ui/Button', () => ({
   __esModule: true,

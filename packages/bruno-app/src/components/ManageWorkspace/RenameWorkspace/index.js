@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import Portal from 'components/Portal/index';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import toast from 'react-hot-toast';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';

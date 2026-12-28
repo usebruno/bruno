@@ -7,7 +7,7 @@ import { IconCaretDown } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import { sanitizeName, validateName, validateNameError } from 'utils/common/regex';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Popover from 'ui/Popover';
 import { browseDirectory, exportCollectionToPostman } from 'providers/ReduxStore/slices/collections/actions';
 import { exportPostmanCollection } from 'utils/exporters/postman-collection';
