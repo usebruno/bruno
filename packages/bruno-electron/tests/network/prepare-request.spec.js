@@ -201,6 +201,30 @@ describe('prepare-request: prepareRequest', () => {
     });
   });
 
+  describe('API key auth', () => {
+    const request = { method: 'GET', url: 'https://example.com', headers: [], body: { mode: 'none' } };
+    const emptyApiKey = { mode: 'apikey', apikey: { key: null, value: null, placement: 'header' } };
+
+    it('sends the request without auth when the request has no key', async () => {
+      const result = await prepareRequest({ request: { ...request, auth: emptyApiKey } });
+      expect(result.headers).not.toHaveProperty('null');
+      expect(result.apiKeyHeaderName).toBeUndefined();
+    });
+
+    it('sends the request without auth when the collection has no key', async () => {
+      const collection = { root: { request: { auth: emptyApiKey } } };
+      const result = await prepareRequest({ request: { ...request, auth: { mode: 'inherit' } } }, collection);
+      expect(result.headers).not.toHaveProperty('null');
+      expect(result.apiKeyHeaderName).toBeUndefined();
+    });
+
+    it('adds the header when a key is set', async () => {
+      const auth = { mode: 'apikey', apikey: { key: 'x-api-key', value: 'secret', placement: 'header' } };
+      const result = await prepareRequest({ request: { ...request, auth } });
+      expect(result.headers['x-api-key']).toBe('secret');
+    });
+  });
+
   describe('GraphQL request', () => {
     it('keeps variables as string for interpolation', async () => {
       const item = {
