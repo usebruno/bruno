@@ -376,10 +376,12 @@ describe('request-logs service', () => {
       await send({ requestUid: 'req-2', views: ['network'], workspaceUid: 'ws-2', createdAt: 2000 });
 
       expect(requestLogs.network.list({ methods: ['POST'], limit: 10, offset: 0 }).map((row) => row.requestUid)).toEqual(['req-2', 'req-1']);
+      expect(requestLogs.network.countByMethod()).toEqual({ POST: 2 });
 
       await requestLogs.network.clear();
 
       expect(logUids()).toEqual([]);
+      expect(requestLogs.network.countByMethod()).toEqual({});
     });
 
     it('clears the runner entries of one collection only', async () => {

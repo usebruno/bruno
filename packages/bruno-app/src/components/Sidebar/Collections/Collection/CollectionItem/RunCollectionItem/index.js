@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import get from 'lodash/get';
 import { uuid } from 'utils/common';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { useDispatch, useSelector } from 'react-redux';
 import { clearRunnerEntries } from 'utils/request-logs';
 import { addTab } from 'providers/ReduxStore/slices/tabs';

@@ -11,7 +11,7 @@ import {
   openMultipleCollections
 } from 'providers/ReduxStore/slices/collections/actions';
 import { removeGitOperationProgress } from 'providers/ReduxStore/slices/app';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import SelectionFooter from 'components/SelectionFooter';
 import path, { getRelativePath } from 'utils/common/path';
 import Portal from 'components/Portal';

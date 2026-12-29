@@ -2,6 +2,7 @@ import { useRef, useEffect, useState } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { IconChevronUp, IconChevronDown } from '@tabler/icons';
 import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import StatusBadge from 'ui/StatusBadge';
 import Spinner from 'ui/Spinner';
 import { buildRows, wrapIndex } from './buildRows';

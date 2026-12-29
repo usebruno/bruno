@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState, useMemo, useRef } from 'react';
+import React, { useLayoutEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Virtuoso } from 'react-virtuoso';
 import StyledWrapper from './StyledWrapper';
@@ -12,7 +12,8 @@ import { flattenSidebarTree } from 'utils/collections/flattenSidebarTree';
 import { CollectionItemDragPreview } from './Collection/CollectionItem/CollectionItemDragPreview';
 import useBulkActionsMenu from 'hooks/useBulkActionsMenu';
 import useCollectionsSearch from 'hooks/useCollectionsSearch';
-import { SIDEBAR_ROW_HEIGHT } from 'utils/common/constants';
+import { SIDEBAR_ROW_HEIGHT, SIDEBAR_MOUNTING_TOOLTIP_ID } from 'utils/common/constants';
+import Tooltip from 'ui/Tooltip';
 import useSidebarAutoReveal from 'hooks/useSidebarAutoReveal';
 import BulkActionsMenu from 'components/Sidebar/Collections/BulkActionsMenu';
 import { selectCollections, selectCollectionSortOrder, selectSelectedSidebarUids } from 'src/selectors/collections';
@@ -20,6 +21,7 @@ import { selectCollections, selectCollectionSortOrder, selectSelectedSidebarUids
 const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismissCreate, onOpenAdvancedCreate }) => {
   const [searchText, setSearchText] = useState('');
   const [searchCollapsedCollectionUids, setSearchCollapsedCollectionUids] = useState(() => new Set());
+  const [searchCollapsedFolderUids, setSearchCollapsedFolderUids] = useState(() => new Set());
   const collections = useSelector(selectCollections);
   const collectionSortOrder = useSelector(selectCollectionSortOrder);
   const selectedSidebarUids = useSelector(selectSelectedSidebarUids);
@@ -54,23 +56,47 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
 
   const handleSearchTextChange = (text) => {
     setSearchCollapsedCollectionUids((collapsed) => (collapsed.size ? new Set() : collapsed));
+    setSearchCollapsedFolderUids((collapsed) => (collapsed.size ? new Set() : collapsed));
     setSearchText(text);
     setQuery(text);
   };
 
-  const toggleSearchCollection = (uid) => {
+  const toggleSearchCollection = useCallback((uid) => {
     setSearchCollapsedCollectionUids((collapsed) => {
       const next = new Set(collapsed);
       next.has(uid) ? next.delete(uid) : next.add(uid);
       return next;
     });
-  };
+  }, []);
+
+  const toggleSearchFolder = useCallback((uid) => {
+    setSearchCollapsedFolderUids((collapsed) => {
+      const next = new Set(collapsed);
+      next.has(uid) ? next.delete(uid) : next.add(uid);
+      return next;
+    });
+  }, []);
+
+  const isSearchEntryCollapsed = useCallback((entry) =>
+    (entry.type === 'collection' ? searchCollapsedCollectionUids : searchCollapsedFolderUids).has(entry.uid),
+  [searchCollapsedCollectionUids, searchCollapsedFolderUids]);
+
+  const setSearchEntriesCollapsed = useCallback((entries, isCollapsed) => {
+    const updateCollapsedUids = (type) => (collapsed) => {
+      const next = new Set(collapsed);
+      entries.filter((entry) => entry.type === type).forEach((entry) => (isCollapsed ? next.add(entry.uid) : next.delete(entry.uid)));
+      return next;
+    };
+    setSearchCollapsedCollectionUids(updateCollapsedUids('collection'));
+    setSearchCollapsedFolderUids(updateCollapsedUids('folder'));
+  }, []);
 
   const renderedSidebarEntries = useMemo(
     () => sidebarEntries.map((entry) => {
-      // A collection turns 'mounted' before the watcher has delivered its items, so keep showing
-      // the search index's items until loading finishes; switching early empties the list.
-      const isReady = entry.collection?.mountStatus === 'mounted' && !entry.collection.isLoading;
+      /* A collection turns 'mounted' before the watcher has delivered its items, and isLoading stays
+         unset until the first loading-state event. Keep showing the search index's items until
+         isLoading is explicitly false, since switching early empties the list. */
+      const isReady = entry.collection?.mountStatus === 'mounted' && entry.collection.isLoading === false;
       if (entry.kind !== 'loaded' || isReady) return entry;
       const items = itemsByRoot.get(entry.collection.pathname);
       if (items === undefined) return entry;
@@ -79,13 +105,21 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
     [sidebarEntries, itemsByRoot]
   );
 
+  const searchResultCollections = useMemo(
+    () => debouncedSearchText
+      ? renderedSidebarEntries.filter((entry) => entry.kind === 'loaded').map((entry) => entry.collection)
+      : null,
+    [debouncedSearchText, renderedSidebarEntries]
+  );
+
   // Flatten the tree into ordered rows. itemsByUid / collectionsByUid resolve a row's live object.
   const { rows, itemsByUid, collectionsByUid, rowIndexByItemUid, rowIndexByCollectionUid } = useMemo(
     () => flattenSidebarTree(renderedSidebarEntries, {
       searchText: debouncedSearchText,
-      searchCollapsedCollectionUids
+      searchCollapsedCollectionUids,
+      searchCollapsedFolderUids
     }),
-    [renderedSidebarEntries, debouncedSearchText, searchCollapsedCollectionUids]
+    [renderedSidebarEntries, debouncedSearchText, searchCollapsedCollectionUids, searchCollapsedFolderUids]
   );
   // Syncs the rows into the search store, which lives outside React, before paint so the scroll range
   // it searches never lags the rendered list. Doing this in the useMemo above would be a render-time side effect.
@@ -104,8 +138,8 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
 
   // Multi-select drag context, computed once for the whole list and threaded to rows via SidebarRow.
   const selectionInfo = useMemo(
-    () => (selectedSidebarUids.length > 1 ? getSelectionInfo({ collections, selectedUids: selectedSidebarUids }) : null),
-    [collections, selectedSidebarUids]
+    () => (selectedSidebarUids.length > 1 ? getSelectionInfo({ collections: searchResultCollections || collections, selectedUids: selectedSidebarUids }) : null),
+    [collections, searchResultCollections, selectedSidebarUids]
   );
 
   // A collection can't be dragged together with folders/requests/apps from inside it.
@@ -195,6 +229,8 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
               searchText={debouncedSearchText}
               searchCollapsedCollectionUids={searchCollapsedCollectionUids}
               toggleSearchCollection={toggleSearchCollection}
+              searchCollapsedFolderUids={searchCollapsedFolderUids}
+              toggleSearchFolder={toggleSearchFolder}
               openBulkMenu={openBulkMenu}
               itemsByUid={itemsByUid}
               collectionsByUid={collectionsByUid}
@@ -208,7 +244,13 @@ const Collections = ({ showSearch, isCreatingCollection, onCreateClick, onDismis
         />
       </div>
       <CollectionItemDragPreview />
-      <BulkActionsMenu menuProps={menuProps} />
+      <Tooltip id={SIDEBAR_MOUNTING_TOOLTIP_ID} place="bottom" />
+      <BulkActionsMenu
+        menuProps={menuProps}
+        searchResultCollections={searchResultCollections}
+        isSearchEntryCollapsed={isSearchEntryCollapsed}
+        setSearchEntriesCollapsed={setSearchEntriesCollapsed}
+      />
     </StyledWrapper>
   );
 };

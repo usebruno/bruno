@@ -12,7 +12,7 @@ import {
   IconShieldLock,
   IconTerminal2
 } from '@tabler/icons';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Button from 'ui/Button';
 import Spinner from 'ui/Spinner';
 import { saveCollectionSecurityConfig } from 'providers/ReduxStore/slices/collections/actions';
