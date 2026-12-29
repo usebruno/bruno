@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IconFile, IconTag } from '@tabler/icons';
+import { IconTag } from '@tabler/icons';
 import Chip from './index';
 
 export default {
@@ -72,49 +72,22 @@ export const States = {
 export const Removable = {
   render: () => {
     const [tags, setTags] = useState(['smoke', 'login', 'a-very-long-tag-name-that-gets-cut-off']);
-    const remove = (tag) => setTags(tags.filter((t) => t !== tag));
+    const [selected, setSelected] = useState(false);
 
     return (
       <div className="flex items-center gap-2">
         {tags.map((tag) => (
-          <Chip key={tag} leftSection={<IconTag size={14} />} onRemove={() => remove(tag)}>{tag}</Chip>
-        ))}
-        <Chip size="sm" leftSection={<IconFile size={12} />} onRemove={() => {}}>avatar.png</Chip>
-      </div>
-    );
-  }
-};
-
-export const ClickableAndRemovable = {
-  render: () => {
-    const [selected, setSelected] = useState(false);
-
-    return (
-      <Chip selected={selected} onClick={() => setSelected(!selected)} onRemove={() => {}}>
-        Click or remove
-      </Chip>
-    );
-  }
-};
-
-export const Filters = {
-  render: () => {
-    const [active, setActive] = useState('All');
-    const counts = { All: 12, Request: 8, OAuth: 4 };
-
-    return (
-      <div className="flex items-center gap-2">
-        {Object.entries(counts).map(([name, count]) => (
           <Chip
-            key={name}
-            variant="ghost"
-            selected={active === name}
-            rightSection={count}
-            onClick={() => setActive(name)}
+            key={tag}
+            leftSection={<IconTag size={14} />}
+            onRemove={() => setTags(tags.filter((t) => t !== tag))}
           >
-            {name}
+            {tag}
           </Chip>
         ))}
+        <Chip selected={selected} onClick={() => setSelected(!selected)} onRemove={() => {}}>
+          Click or remove
+        </Chip>
       </div>
     );
   }
