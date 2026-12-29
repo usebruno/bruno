@@ -105,8 +105,6 @@ export const openPreferences = async (page: Page) => {
     const preferences = buildPreferencesLocators(page);
     await page.locator('[data-app-state="loaded"]').waitFor();
     await preferences.statusBarTrigger().waitFor({ state: 'visible', timeout: 15000 });
-    // Workspace Overview means scratch collection tabs are mounted — Preferences needs that uid.
-    await page.getByTestId('request-tab-workspaceOverview').waitFor({ state: 'visible', timeout: 30000 }).catch(() => undefined);
     if (!(await preferences.panelOpen().isVisible().catch(() => false))) {
       await preferences.statusBarTrigger().click({ force: true });
     }
@@ -141,7 +139,7 @@ export const closePreferences = async (page: Page) => {
       } else {
         await tab.locator('.close-icon').click({ force: true });
       }
-      await tab.waitFor({ state: 'hidden' }).catch(() => undefined);
+      await tab.waitFor({ state: 'hidden' });
       return;
     }
 
