@@ -18,6 +18,9 @@ const moduleRequireGraph = new Map();
 let sharedNpmSandbox = null;
 let sharedNpmContext = null;
 
+// Scripts compiled while resolving, reused when the module is evaluated right after
+const checkedScripts = new Map();
+
 function compileNpmModule(moduleSource, filename) {
   const wrappedCode = `(function(module, exports, require, __filename, __dirname) {\n${moduleSource}\n})`;
   return new vm.Script(wrappedCode, { filename });
@@ -26,7 +29,7 @@ function compileNpmModule(moduleSource, filename) {
 function canCompile(filePath) {
   if (filePath.endsWith('.node') || filePath.endsWith('.json')) return true;
   try {
-    compileNpmModule(fs.readFileSync(filePath, 'utf8'), filePath);
+    checkedScripts.set(filePath, compileNpmModule(fs.readFileSync(filePath, 'utf8'), filePath));
     return true;
   } catch (error) {
     return error.name !== 'SyntaxError';
@@ -591,7 +594,9 @@ function evaluateNpmModule({
     return result;
   }
 
-  const moduleSource = fs.readFileSync(resolvedPath, 'utf8');
+  const checkedScript = checkedScripts.get(resolvedPath);
+  checkedScripts.delete(resolvedPath);
+  const moduleSource = checkedScript ? null : fs.readFileSync(resolvedPath, 'utf8');
   const moduleDir = path.dirname(resolvedPath);
   const moduleObj = { exports: {} };
   const moduleCache = useSharedContext ? sharedNpmModuleCache : localModuleCache;
@@ -610,7 +615,7 @@ function evaluateNpmModule({
   const evalStore = { resolvedPath, touched: new Set() };
 
   try {
-    const compiledScript = compileNpmModule(moduleSource, resolvedPath);
+    const compiledScript = checkedScript ?? compileNpmModule(moduleSource, resolvedPath);
     const moduleFunction = compiledScript.runInContext(vmContext);
     const runModule = () => {
       moduleFunction(moduleObj, moduleObj.exports, moduleRequire, resolvedPath, moduleDir);
