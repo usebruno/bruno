@@ -1,4 +1,5 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -1694,6 +1695,46 @@ describe('node-vm sandbox', () => {
         await expect(
           runScriptInNodeVm({ script, context, collectionPath, scriptingConfig: {} })
         ).rejects.toThrow();
+      });
+
+      it('should load the CommonJS entry of packages with a module-sync export', () => {
+        const nodeModulesDir = path.join(collectionPath, 'node_modules');
+        makePkg(nodeModulesDir, 'dual-leaf', {
+          'package.json': JSON.stringify({
+            name: 'dual-leaf',
+            exports: { 'module-sync': './index.mjs', 'default': './index.js' }
+          }),
+          'index.mjs': 'export default "esm";',
+          'index.js': 'module.exports = "cjs";'
+        });
+        makePkg(nodeModulesDir, 'dual-parent', {
+          'package.json': JSON.stringify({ name: 'dual-parent', main: 'index.js' }),
+          'index.js': 'module.exports = require("dual-leaf");'
+        });
+        // Same name as a package bundled with Bruno, which must not replace it
+        makePkg(nodeModulesDir, 'lodash', {
+          'package.json': JSON.stringify({ name: 'lodash', exports: { 'module-sync': './index.js' } }),
+          'index.js': 'module.exports = "local";'
+        });
+
+        // Jest replaces createRequire with its own resolver, which ignores module-sync, so run this in plain Node.
+        const runner = `
+          const { runScriptInNodeVm } = require(process.argv[1]);
+          runScriptInNodeVm({
+            script: 'console.log(require("dual-leaf"), require("dual-parent"), require("lodash"))',
+            context: { console },
+            collectionPath: process.argv[2],
+            scriptingConfig: {}
+          }).catch((err) => {
+            console.error(err);
+            process.exitCode = 1;
+          });
+        `;
+        const output = execFileSync(process.execPath, ['-e', runner, require.resolve('./index'), collectionPath], {
+          encoding: 'utf8'
+        });
+
+        expect(output.trim()).toBe('cjs cjs local');
       });
 
       it('should load module with package.json main field', async () => {

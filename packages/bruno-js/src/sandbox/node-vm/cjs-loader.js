@@ -18,6 +18,18 @@ const moduleRequireGraph = new Map();
 let sharedNpmSandbox = null;
 let sharedNpmContext = null;
 
+// vm.Script only runs CommonJS, so leave out Node's default `module-sync` condition, which can resolve to ES modules.
+const CJS_CONDITIONS = new Set(['node', 'require', 'node-addons']);
+
+function resolveNpmModule(npmRequire, moduleName, options) {
+  try {
+    return npmRequire.resolve(moduleName, { ...options, conditions: CJS_CONDITIONS });
+  } catch {
+    // No CommonJS entry: keep Node's default resolution
+    return npmRequire.resolve(moduleName, options);
+  }
+}
+
 const BRUNO_CONTEXT_KEYS = [
   'bru',
   'req',
@@ -611,7 +623,7 @@ function loadNpmModule({
   if (currentModuleDir) {
     try {
       const callerRequire = nodeModule.createRequire(path.join(currentModuleDir, 'package.json'));
-      resolvedPath = callerRequire.resolve(moduleName);
+      resolvedPath = resolveNpmModule(callerRequire, moduleName);
     } catch {
       // Not found via walk-up, continue to fallbacks
     }
@@ -620,7 +632,7 @@ function loadNpmModule({
   if (!resolvedPath && collectionPath) {
     try {
       const collectionRequire = nodeModule.createRequire(path.join(collectionPath, 'package.json'));
-      resolvedPath = collectionRequire.resolve(moduleName);
+      resolvedPath = resolveNpmModule(collectionRequire, moduleName);
     } catch {
       // Module not found in collection, continue to fallback
     }
@@ -629,7 +641,7 @@ function loadNpmModule({
   // Fall back to Bruno's bundled node_modules
   if (!resolvedPath) {
     try {
-      resolvedPath = require.resolve(moduleName, { paths: module.paths });
+      resolvedPath = resolveNpmModule(require, moduleName, { paths: module.paths });
     } catch (mainError) {
       throw new Error(
         `Could not resolve module "${moduleName}": ${mainError.message}\n\n`
@@ -704,7 +716,7 @@ function createNpmModuleRequire({
     }
 
     // Handle npm dependencies - resolve from current module's directory
-    const resolvedPath = moduleRequire.resolve(moduleName);
+    const resolvedPath = resolveNpmModule(moduleRequire, moduleName);
     const exports = executeModuleInVmContext({
       resolvedPath,
       moduleName,
