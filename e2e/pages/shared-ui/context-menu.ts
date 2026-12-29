@@ -1,4 +1,4 @@
-import { test, Page, Locator } from '../../playwright';
+import { test, type Page, type Locator } from '../../playwright';
 import { closeAllCollections } from '../collection/manage';
 
 /**
@@ -8,7 +8,9 @@ import { closeAllCollections } from '../collection/manage';
  */
 export const boxOf = async (locator: Locator) => {
   const box = await locator.boundingBox();
-  if (!box) throw new Error('element has no bounding box (not visible)');
+  if (!box) {
+    throw new Error('element has no bounding box (not visible)');
+  }
   return box;
 };
 
