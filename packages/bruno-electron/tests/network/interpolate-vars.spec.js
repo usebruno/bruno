@@ -789,3 +789,21 @@ describe('interpolate-vars: interpolateVars', () => {
     });
   });
 });
+
+describe('interpolate-vars: credentials in the URL', () => {
+  it.each([
+    ['http://user:pass@example.com/users/:id', 'http://user:pass@example.com/users/42'],
+    ['https://user:pass@example.com:8443/users/:id/?page=1', 'https://user:pass@example.com:8443/users/42/?page=1'],
+    ['https://token@example.com/users/:id', 'https://token@example.com/users/42'],
+    ['https://:secret@example.com/users/:id', 'https://:secret@example.com/users/42'],
+    ['https://user%40mail.com:p%23ss@example.com/users/:id', 'https://user%40mail.com:p%23ss@example.com/users/42'],
+    ['user:pass@example.com/users/:id', 'http://user:pass@example.com/users/42'],
+    ['https://example.com/users/:id', 'https://example.com/users/42']
+  ])('keeps the credentials of %s when it has a path param', (url, expected) => {
+    const request = { method: 'GET', url, headers: {}, pathParams: [{ name: 'id', value: '42' }] };
+
+    interpolateVars(request, {}, {}, {});
+
+    expect(request.url).toBe(expected);
+  });
+});

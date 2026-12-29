@@ -237,7 +237,10 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
       .join('');
 
     const trailingSlash = url.pathname.endsWith('/') ? '/' : '';
-    request.url = url.origin + urlPathnameInterpolatedWithPathParams + trailingSlash + urlSearchRaw;
+    // url.origin leaves out the user name and password, so build the authority from its parts
+    const password = url.password ? `:${url.password}` : '';
+    const credentials = url.username || url.password ? `${url.username}${password}@` : '';
+    request.url = `${url.protocol}//${credentials}${url.host}` + urlPathnameInterpolatedWithPathParams + trailingSlash + urlSearchRaw;
   }
 
   if (request.proxy) {
