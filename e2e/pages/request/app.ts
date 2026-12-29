@@ -138,7 +138,7 @@ export const selectViewMode = async (page: Page, mode: 'request' | 'app' | 'file
  * polling for a guest should catch and retry.
  */
 export const getAppWebviewSrc = async (page: Page): Promise<string> => {
-  const webview = activeAppView(page).locator('webview');
+  const webview = activeAppPreviewSlot(page).locator('webview');
   await webview.waitFor({ state: 'attached', timeout: 5000 });
   return (await webview.getAttribute('src')) || '';
 };
@@ -187,6 +187,33 @@ export const waitForAppGuestReady = async (page: Page, electronApp: ElectronAppl
       timeout: options.timeout ?? 15000
     })
     .toBe('object');
+};
+
+/**
+ * Click a button inside the active app guest. Probe apps render their own
+ * buttons in the webview, so host-page locators cannot reach them.
+ * @param buttonId - The fixture button id, for example `send` or `setVar`
+ */
+export const clickActiveAppGuestButton = async (
+  page: Page,
+  electronApp: ElectronApplication,
+  buttonId: string
+) => {
+  await test.step(`Click app guest button "${buttonId}"`, async () => {
+    const clicked = await evalInActiveAppGuest(
+      page,
+      electronApp,
+      `(() => {
+        const button = document.getElementById(${JSON.stringify(buttonId)});
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`
+    );
+    if (clicked !== true) {
+      throw new Error(`App guest button "${buttonId}" was not found`);
+    }
+  });
 };
 
 /**
