@@ -9,7 +9,7 @@ jest.mock('../services/request-logs', () => ({
     read: jest.fn(),
     readSummary: jest.fn(),
     timeline: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
-    network: { list: jest.fn(), get: jest.fn(), clear: jest.fn() },
+    network: { list: jest.fn(), get: jest.fn(), countByMethod: jest.fn(), clear: jest.fn() },
     runner: { clear: jest.fn(), list: jest.fn(), get: jest.fn() }
   }
 }));
@@ -47,6 +47,7 @@ describe('registerSqliteIpc', () => {
       'datastore:timeline_entries:get_timeline_entry',
       'datastore:network_entries:list_network_entries',
       'datastore:network_entries:get_network_entry',
+      'datastore:network_entries:count_network_entries_by_method',
       'datastore:timeline_entries:delete_item_timeline_entries',
       'datastore:network_entries:delete_all_network_entries'
     ]);
@@ -265,6 +266,12 @@ describe('registerSqliteIpc', () => {
 
     expect(() => invoke('datastore:network_entries:get_network_entry', params)).toThrow(message);
     expect(requestLogs.network.get).not.toHaveBeenCalled();
+  });
+
+  it('counts the network entries of every method', () => {
+    requestLogs.network.countByMethod.mockReset().mockReturnValue({ GET: 2 });
+
+    expect(invoke('datastore:network_entries:count_network_entries_by_method')).toEqual({ GET: 2 });
   });
 
   it('lists network entries with no method enabled', () => {

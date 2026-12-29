@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { IconAlertTriangle, IconArrowUpRight, IconDownload, IconLink, IconLoader2 } from '@tabler/icons';
+import { IconAlertTriangle, IconArrowUpRight, IconDownload, IconLink } from '@tabler/icons';
 import { loadImportFiles, loadImportText } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import DropZone from '../DropZone';
 import { useImportHandoff } from '../ImportHandoff';
 import { isDraggingFiles } from '../utils/dropped-items';
 import StyledWrapper from './StyledWrapper';
 import { isZipUrl, tidyPastedText } from '../utils/import-text';
+import Spinner from 'ui/Spinner';
 
 const ACCEPTED_FILE_TYPES = [
   '.json',
@@ -84,7 +85,7 @@ const Import = () => {
         />
         {isLoading ? (
           <span className="import-text-status" role="status" aria-label="Loading" data-testid="import-page-loading">
-            <IconLoader2 size={14} strokeWidth={2} className="animate-spin" aria-hidden="true" />
+            <Spinner size="sm" />
           </span>
         ) : null}
       </div>

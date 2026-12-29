@@ -7,7 +7,6 @@ import {
   IconChevronDown,
   IconEye,
   IconEyeOff,
-  IconLoader2,
   IconPencil,
   IconPlus,
   IconServer,
@@ -16,6 +15,7 @@ import {
 } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import { clearAiApiKey, getAiApiKey, setAiApiKey, testAiProvider } from 'utils/ai';
+import Spinner from 'ui/Spinner';
 
 const stopBubble = (e) => e.stopPropagation();
 
@@ -259,7 +259,7 @@ const CompatEndpointCard = ({
                       aria-label="Test connection"
                       data-testid={`ai-endpoint-${endpoint.id}-test`}
                     >
-                      {testing ? <IconLoader2 size={15} className="spin" /> : <IconBolt size={15} />}
+                      {testing ? <Spinner size="sm" /> : <IconBolt size={15} />}
                     </button>
                     <button
                       type="button"
@@ -323,7 +323,7 @@ const CompatEndpointCard = ({
                     onClick={handleSaveKey}
                     data-testid={`ai-endpoint-${endpoint.id}-save-key`}
                   >
-                    {saving ? <IconLoader2 size={13} className="spin" /> : <IconCheck size={13} />}
+                    {saving ? <Spinner size="sm" /> : <IconCheck size={13} />}
                     Save
                   </button>
                   <button
@@ -339,7 +339,7 @@ const CompatEndpointCard = ({
 
               {pending && (
                 <div className="feedback flex items-center gap-1.5 text-[11px] px-2 py-1 mt-1.5" role="status">
-                  <IconLoader2 size={12} className="spin" />
+                  <Spinner size="sm" />
                   Saving endpoint…
                 </div>
               )}
