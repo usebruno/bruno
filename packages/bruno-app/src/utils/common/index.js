@@ -247,7 +247,7 @@ const applyJSONPathFilter = (data, filter) => {
 };
 
 export const formatResponse = (data, dataBufferString, mode, filter, bufferThreshold = LARGE_BUFFER_THRESHOLD) => {
-  if (data === undefined || !dataBufferString || !mode) {
+  if (data === undefined || dataBufferString == null || !mode) {
     return '';
   }
 
@@ -394,7 +394,12 @@ export const formatResponse = (data, dataBufferString, mode, filter, bufferThres
       }
       return String(data);
     }
-    // Return the raw decoded buffer data
+    // Return the raw decoded buffer data. An empty buffer (e.g. a
+    // content-length: 0 response) still carries the body set via
+    // res.setBody() in `data`, so fall back to it.
+    if (!rawData && typeof data === 'string') {
+      return data;
+    }
     return rawData;
   }
 

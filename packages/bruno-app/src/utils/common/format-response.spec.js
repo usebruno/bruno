@@ -25,6 +25,14 @@ describe('formatResponse', () => {
     });
   });
 
+  describe('empty buffer', () => {
+    it('should show the body set via res.setBody() for a content-length: 0 response', () => {
+      expect(formatResponse('custom body', '', 'text/plain')).toBe('custom body');
+      expect(formatResponse('custom body', '', 'application/json')).toBe('custom body');
+      expect(formatResponse('', '', 'text/plain')).toBe('');
+    });
+  });
+
   describe('JSON mode', () => {
     it('should format JSON data with JSONPath filter', () => {
       const data = { users: [{ name: 'John' }, { name: 'Jane' }] };
