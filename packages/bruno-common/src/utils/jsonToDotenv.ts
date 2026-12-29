@@ -24,34 +24,25 @@ export const serializeDotenvValue = (value: string): string => {
     return `"${escapedValue}"`;
   }
 
-  // Hash (#) requires quoting — dotenv treats it as comment start in unquoted values
-  if (value.includes('#')) {
-    // Prefer single quotes (fully literal)
-    if (!value.includes('\'')) {
-      return `'${value}'`;
-    }
-    // Fall back to backtick quotes (also fully literal, supports both ' and ")
-    if (!value.includes('`')) {
-      return `\`${value}\``;
-    }
-    // Extremely rare: value has #, ', and ` — escape " for double quotes
-    const escapedValue = value.replace(/"/g, '\\"');
-    return `"${escapedValue}"`;
+  // Hash (#) starts a comment in unquoted values and leading/trailing whitespace is trimmed
+  const hasHash = value.includes('#');
+  if (!hasHash && value === value.trim()) {
+    return value;
   }
 
-  // Leading/trailing whitespace requires quoting — dotenv trims unquoted values
-  if (value !== value.trim()) {
-    if (!value.includes('\'')) {
-      return `'${value}'`;
-    }
-    if (!value.includes('`')) {
-      return `\`${value}\``;
-    }
-    return `"${value}"`;
+  // Prefer single quotes (fully literal), then backtick quotes (supports both ' and ")
+  if (!value.includes('\'')) {
+    return `'${value}'`;
+  }
+  if (!value.includes('`')) {
+    return `\`${value}\``;
   }
 
-  // Everything else can be unquoted — dotenv preserves \, ", ' in unquoted values
-  return value;
+  // Fallback to double quotes (escape " when hash forced quoting)
+  if (hasHash) {
+    return `"${value.replace(/"/g, '\\"')}"`;
+  }
+  return `"${value}"`;
 };
 
 /**
