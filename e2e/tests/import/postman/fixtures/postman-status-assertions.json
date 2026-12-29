@@ -1,0 +1,92 @@
+{
+  "info": {
+    "name": "Postman Status Assertions",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Positive status assertions",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.response.to.be.info;",
+              "pm.response.to.be.accepted;",
+              "pm.response.to.be.badRequest;",
+              "pm.response.to.be.unauthorized;",
+              "pm.response.to.be.forbidden;",
+              "pm.response.to.be.notFound;",
+              "pm.response.to.be.rateLimited;",
+              "pm.response.to.be.withBody;"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8081/ping"
+      }
+    },
+    {
+      "name": "Negated status assertions",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.response.to.not.be.ok;",
+              "pm.response.to.not.be.error;",
+              "pm.response.to.not.be.serverError;"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8081/ping"
+      }
+    },
+    {
+      "name": "Negated status header and body assertions",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.response.to.not.have.status(404);",
+              "pm.response.to.not.have.header(\"X-Error\");",
+              "pm.response.to.not.have.body(\"error\");"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8081/ping"
+      }
+    },
+    {
+      "name": "Success and redirection assertions",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.response.to.be.success;",
+              "pm.response.to.be.redirection;"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8081/ping"
+      }
+    }
+  ]
+}

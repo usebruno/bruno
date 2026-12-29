@@ -4,10 +4,10 @@ import { useTheme } from 'providers/Theme';
 import { saveFolderRoot } from 'providers/ReduxStore/slices/collections/actions';
 import { updateTableColumnWidths } from 'providers/ReduxStore/slices/tabs';
 import MultiLineEditor from 'components/MultiLineEditor';
-import InfoTip from 'components/InfoTip';
+import Help from 'components/Help';
 import DataTypeSelector from 'components/DataTypeSelector';
 import VarValueCell from 'components/VarValueCell';
-import SensitiveFieldWarning from 'components/SensitiveFieldWarning';
+import SensitiveWarningPopover from 'components/SensitiveFieldWarning/SensitiveWarningPopover';
 import { valueToString } from '@usebruno/common/utils';
 import EditableTable from 'components/EditableTable';
 import { createDescriptionColumn } from 'components/EditableTable/descriptionColumn';
@@ -85,7 +85,7 @@ const VarsTable = ({ folder, collection, vars, varType, initialScroll = 0, isDra
       name: varType === 'request' ? 'Value' : (
         <div className="flex items-center">
           <span>Expr</span>
-          <InfoTip content="You can write any valid JS expression here" infotipId={`folder-${varType}-var`} />
+          <Help placement="top" className="ml-2">You can write any valid JS expression here</Help>
         </div>
       ),
       placeholder: varType === 'request' ? 'Value' : 'Expr',
@@ -119,7 +119,7 @@ const VarsTable = ({ folder, collection, vars, varType, initialScroll = 0, isDra
               )
             : null}
           leadingContent={!isLastEmptyRow && usedVariableUids.has(row.uid) ? (
-            <SensitiveFieldWarning fieldName={row.name} warningMessage={plainVariableUsageWarning(row.name)} />
+            <SensitiveWarningPopover fieldName={row.name} warningMessage={plainVariableUsageWarning(row.name)} scope="folder" variableName={row.name} value={row.value} collection={collection} variableUid={row.uid} item={folder} />
           ) : null}
         />
       )

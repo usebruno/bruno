@@ -1,0 +1,30 @@
+info:
+  name: Cookies sent back over h2
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{dual}}/cookies"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("both cookies sent", function () {
+          expect(res.getBody().cookies.h2a).to.equal("alpha");
+          expect(decodeURIComponent(res.getBody().cookies.h2b)).to.equal("beta gamma");
+        });
+        test("h2: single cookie header (or record split)", function () { console.log("raw cookie header: " + res.getBody().rawCookieHeader); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

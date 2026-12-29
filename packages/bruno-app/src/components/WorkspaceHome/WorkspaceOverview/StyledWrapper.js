@@ -51,6 +51,37 @@ const StyledWrapper = styled.div`
     margin-bottom: 16px;
   }
 
+  .bru-format-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border: 1px solid ${(props) => props.theme.border.border1};
+    border-radius: ${(props) => props.theme.border.radius.md};
+    background-color: ${(props) => props.theme.background.mantle};
+  }
+
+  .bru-format-banner-icon {
+    flex-shrink: 0;
+    color: ${(props) => props.theme.colors.text.muted};
+  }
+
+  .bru-format-banner-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .bru-format-banner-title {
+    color: ${(props) => props.theme.text};
+    font-weight: 500;
+  }
+
+  .bru-format-banner-description {
+    font-size: ${(props) => props.theme.font.size.xs};
+    color: ${(props) => props.theme.colors.text.muted};
+  }
+
   .section-title {
     font-size: ${(props) => props.theme.font.size.sm};
     font-weight: 500;

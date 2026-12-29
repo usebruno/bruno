@@ -107,6 +107,29 @@ describe('FileStore', () => {
     });
   });
 
+  describe('findMany', () => {
+    it('finds inline and spilled files in one query and reads each on demand', async () => {
+      const spilledPayload = Buffer.alloc(INLINE_MAX + 1, 0x62);
+      const inline = await files.write('hello', { contentType: 'text/plain' });
+      const spilled = await files.write(spilledPayload);
+      const execute = jest.spyOn(files._statements, 'execute');
+
+      const found = files.findMany([inline.id, spilled.id]);
+
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(found.get(inline.id)).toMatchObject({ size: 5, inline: true, path: null, contentType: 'text/plain' });
+      expect(found.get(spilled.id)).toMatchObject({ size: INLINE_MAX + 1, inline: false });
+      expect(Buffer.from(await found.get(inline.id)!.read()).toString()).toBe('hello');
+      expect(Buffer.from(await found.get(spilled.id)!.read())).toEqual(spilledPayload);
+    });
+
+    it('leaves out ids it does not know', async () => {
+      const { id } = await files.write('hello');
+
+      expect([...files.findMany([id, 9999]).keys()]).toEqual([id]);
+    });
+  });
+
   describe('remove', () => {
     it('drops the row and the spilled file', async () => {
       const { id } = await files.write(Buffer.alloc(INLINE_MAX + 1));

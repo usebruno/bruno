@@ -1,0 +1,30 @@
+info:
+  name: res API shape on h2
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{dual}}/json"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("getStatusText non-empty", function () { expect(res.getStatusText()).to.equal("OK"); });
+        test("getHeaders keys lowercase, no pseudo-headers", function () {
+          Object.keys(res.getHeaders()).forEach(function (k) { expect(k).to.equal(k.toLowerCase()); expect(k.charAt(0)).to.not.equal(":"); });
+        });
+        test("getHeader case-insensitive", function () { expect(res.getHeader("Content-Type")).to.contain("application/json"); });
+        test("getSize sensible", function () { var s = res.getSize(); expect(s.body).to.be.greaterThan(0); });
+        test("getUrl", function () { expect(res.getUrl()).to.contain("/json"); });
+        test("getResponseTime number", function () { expect(res.getResponseTime()).to.be.a("number"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

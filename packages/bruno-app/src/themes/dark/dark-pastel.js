@@ -474,8 +474,9 @@ const darkPastelTheme = {
 
   infoTip: {
     bg: colors.GRAY_2,
-    border: colors.GRAY_4,
-    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.4)'
+    border: palette.border.BORDER0,
+    subtext: colors.GRAY_7,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {

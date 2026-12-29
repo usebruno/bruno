@@ -1,0 +1,51 @@
+info:
+  name: JSON body
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{dual}}/echo"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Bruno",
+        "unicode": "héllo 世界 🐶",
+        "nested": {
+          "arr": [
+            1,
+            2,
+            3
+          ],
+          "ok": true,
+          "nil": null
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("JSON parsed by server", function () {
+          var b = res.getBody().body;
+          expect(b.contentType).to.contain("application/json");
+          expect(b.json.unicode).to.equal("héllo 世界 🐶");
+          expect(b.json.nested.arr).to.eql([1, 2, 3]);
+        });
+        test("content-length header matches bytes received (if sent)", function () {
+          var j = res.getBody();
+          if (j.headers["content-length"]) expect(Number(j.headers["content-length"])).to.equal(j.body.size);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

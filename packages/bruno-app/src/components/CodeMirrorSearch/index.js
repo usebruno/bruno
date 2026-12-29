@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback, forwardRef } from 'react';
 import { IconRegex, IconArrowUp, IconArrowDown, IconX, IconLetterCase, IconLetterW, IconChevronRight, IconReplace, IconArrowsExchange2 } from '@tabler/icons';
-import ToolHint from 'components/ToolHint';
+import Tooltip from 'ui/Tooltip';
 import StyledWrapper from './StyledWrapper';
 import useDebounce from 'hooks/useDebounce';
 import { replaceSingle, replaceAll } from './replaceUtils';
-import { findSearchMatches, createCacheKey } from './searchUtils';
+import { findSearchMatches, createCacheKey, findMatchIndexAtOrAfter } from './searchUtils';
 import { markViewportMatches, clearMarks } from './markingUtils';
 import { useSearchBarHandle } from './useSearchBarHandle';
 
@@ -38,7 +38,7 @@ const CodeMirrorSearch = forwardRef(({ visible, editor, readOnly, onClose }, ref
     markViewportMatches(editor, searchMatches.current, currentMatchIndex.current, searchMarks.current);
   }, [editor]);
 
-  const doSearch = useCallback((text, newIndex = 0, preferLine = null, shouldScroll = false) => {
+  const doSearch = useCallback((text, newIndex = 0, preferPos = null, shouldScroll = false, moveSelection = true) => {
     if (!editor || !visible) {
       return;
     }
@@ -69,9 +69,8 @@ const CodeMirrorSearch = forwardRef(({ visible, editor, readOnly, onClose }, ref
         searchCacheKey.current = newCacheKey;
         setMatchCount(matches.length);
 
-        if (preferLine !== null && newIndex === 0) {
-          const nearestIdx = matches.findIndex((m) => m.from.line >= preferLine);
-          newIndex = nearestIdx >= 0 ? nearestIdx : 0;
+        if (preferPos && newIndex === 0) {
+          newIndex = findMatchIndexAtOrAfter(matches, preferPos);
         }
       }
 
@@ -95,7 +94,9 @@ const CodeMirrorSearch = forwardRef(({ visible, editor, readOnly, onClose }, ref
       if (shouldScroll) {
         editor.scrollIntoView(matches[resolvedIndex].from, 100);
       }
-      editor.setSelection(matches[resolvedIndex].from, matches[resolvedIndex].to, { scroll: false });
+      if (moveSelection) {
+        editor.setSelection(matches[resolvedIndex].from, matches[resolvedIndex].to, { scroll: false });
+      }
     } catch (e) {
       console.error('Search error:', e);
       setMatchCount(0);
@@ -157,16 +158,16 @@ const CodeMirrorSearch = forwardRef(({ visible, editor, readOnly, onClose }, ref
     }
 
     if (initialIndexRef.current && initialIndexRef.current.forText === debouncedSearchText) {
-      // Pre-populated index still matches — honour it and consume it.
+      // Pre-populated index still matches - honour it and consume it.
       const idx = initialIndexRef.current.idx;
       initialIndexRef.current = null;
       doSearch(debouncedSearchText, idx);
     } else {
-      // Stale or absent initial index — discard and run a normal cursor-anchored search.
+      // Stale or absent initial index - discard and run a normal cursor-anchored search.
       initialIndexRef.current = null;
       const cursor = editor?.getCursor('from');
-      const cursorLine = cursor ? cursor.line : null;
-      doSearch(debouncedSearchText, 0, cursorLine);
+      const cursorLineStart = cursor ? { line: cursor.line, ch: 0 } : null;
+      doSearch(debouncedSearchText, 0, cursorLineStart);
     }
   }, [debouncedSearchText, doSearch, editor]);
 
@@ -224,12 +225,17 @@ const CodeMirrorSearch = forwardRef(({ visible, editor, readOnly, onClose }, ref
     let timeoutId;
     const handleChange = () => {
       docVersion.current += 1;
+      pendingSearchIndexRef.current = null;
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => {
         searchCacheKey.current = '';
-        const idx = pendingSearchIndexRef.current ?? 0;
+        const idx = pendingSearchIndexRef.current;
         pendingSearchIndexRef.current = null;
-        doSearch(debouncedSearchText, idx);
+        if (idx !== null) {
+          doSearch(debouncedSearchText, idx);
+        } else {
+          doSearch(debouncedSearchText, 0, editor.getCursor('from'), false, false);
+        }
       }, 100);
     };
 
@@ -284,10 +290,7 @@ const CodeMirrorSearch = forwardRef(({ visible, editor, readOnly, onClose }, ref
     searchCacheKey.current = createCacheKey(docVersion.current, debouncedSearchText, regex, caseSensitive, wholeWord);
     setMatchCount(newMatches.length);
 
-    const nextIdx = newMatches.findIndex(
-      (m) => m.from.line > endLine || (m.from.line === endLine && m.from.ch >= endCh)
-    );
-    const resolvedNextIdx = nextIdx >= 0 ? nextIdx : 0;
+    const resolvedNextIdx = findMatchIndexAtOrAfter(newMatches, { line: endLine, ch: endCh });
     pendingSearchIndexRef.current = resolvedNextIdx;
     doSearch(debouncedSearchText, resolvedNextIdx, null, true);
   }, [isReplaceDisabled, editor, matchIndex, replaceText, debouncedSearchText, regex, caseSensitive, wholeWord, doSearch]);
@@ -348,15 +351,15 @@ const CodeMirrorSearch = forwardRef(({ visible, editor, readOnly, onClose }, ref
               }}
             />
             <span className="searchbar-result-count" data-testid="codemirror-search-result-count">{isDebouncing ? '...' : matchCount > 0 ? `${matchIndex + 1} / ${matchCount}` : '0 results'}</span>
-            <ToolHint text="Regex search" toolhintId="searchbar-regex-toolhint" place="top">
-              <button type="button" className={`searchbar-icon-btn ${regex ? 'active' : ''}`} onClick={handleToggleRegex} data-testid="codemirror-search-regex-btn"><IconRegex size={16} /></button>
-            </ToolHint>
-            <ToolHint text="Case sensitive" toolhintId="searchbar-case-toolhint" place="top">
-              <button type="button" className={`searchbar-icon-btn ${caseSensitive ? 'active' : ''}`} onClick={handleToggleCase} data-testid="codemirror-search-case-btn"><IconLetterCase size={14} /></button>
-            </ToolHint>
-            <ToolHint text="Whole word" toolhintId="searchbar-wholeword-toolhint" place="top">
-              <button type="button" className={`searchbar-icon-btn ${wholeWord ? 'active' : ''}`} onClick={handleToggleWholeWord} data-testid="codemirror-search-wholeword-btn"><IconLetterW size={14} /></button>
-            </ToolHint>
+            <Tooltip content="Regex search">
+              <button type="button" aria-label="Regex search" className={`searchbar-icon-btn ${regex ? 'active' : ''}`} onClick={handleToggleRegex} data-testid="codemirror-search-regex-btn"><IconRegex size={16} /></button>
+            </Tooltip>
+            <Tooltip content="Case sensitive">
+              <button type="button" aria-label="Case sensitive" className={`searchbar-icon-btn ${caseSensitive ? 'active' : ''}`} onClick={handleToggleCase} data-testid="codemirror-search-case-btn"><IconLetterCase size={14} /></button>
+            </Tooltip>
+            <Tooltip content="Whole word">
+              <button type="button" aria-label="Whole word" className={`searchbar-icon-btn ${wholeWord ? 'active' : ''}`} onClick={handleToggleWholeWord} data-testid="codemirror-search-wholeword-btn"><IconLetterW size={14} /></button>
+            </Tooltip>
             <button type="button" className="searchbar-icon-btn" title="Previous (Shift+Enter)" onClick={handlePrev} data-testid="codemirror-search-prev-btn"><IconArrowUp size={14} /></button>
             <button type="button" className="searchbar-icon-btn" title="Next (Enter)" onClick={handleNext} data-testid="codemirror-search-next-btn"><IconArrowDown size={14} /></button>
             <button type="button" className="searchbar-icon-btn" title="Close" onClick={handleSearchBarClose} data-testid="codemirror-search-close-btn"><IconX size={14} /></button>
@@ -384,12 +387,12 @@ const CodeMirrorSearch = forwardRef(({ visible, editor, readOnly, onClose }, ref
                   }
                 }}
               />
-              <ToolHint text="Replace" toolhintId="searchbar-replace-toolhint" place="top">
+              <Tooltip content="Replace">
                 <button type="button" aria-label="Replace" aria-disabled={isReplaceDisabled} className="searchbar-icon-btn searchbar-replace-btn" onClick={handleReplace} data-testid="codemirror-search-replace-btn"><IconReplace size={15} /></button>
-              </ToolHint>
-              <ToolHint text="Replace all" toolhintId="searchbar-replaceall-toolhint" place="top">
+              </Tooltip>
+              <Tooltip content="Replace all">
                 <button type="button" aria-label="Replace all" aria-disabled={isReplaceDisabled} className="searchbar-icon-btn searchbar-replace-btn" onClick={handleReplaceAll} data-testid="codemirror-search-replaceall-btn"><IconArrowsExchange2 size={15} /></button>
-              </ToolHint>
+              </Tooltip>
             </div>
           )}
         </div>

@@ -37,7 +37,7 @@ jest.mock('ui/Portal', () => ({ children }) => <div>{children}</div>);
 jest.mock('./StyledWrapper', () => ({ children }) => <div>{children}</div>);
 
 // Mock Modal to prevent theme errors
-jest.mock('components/Modal', () => ({ children, handleConfirm }) => (
+jest.mock('ui/Modal', () => ({ children, handleConfirm }) => (
   <div>
     {children}
     <button onClick={handleConfirm}>Remove All</button>

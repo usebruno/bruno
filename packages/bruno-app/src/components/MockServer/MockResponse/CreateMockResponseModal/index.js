@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import statusCodePhraseMap from 'components/ResponsePane/StatusCode/get-status-code-phrase';
 import {
   collectCollectionExamples,
@@ -47,6 +47,7 @@ const CreateMockResponseModal = ({ collection, existingResponses = [], onCreate,
   const trimmedName = nameValue.trim();
   const statusValue = Number(linkedExample?.example?.response?.status) || statusCode;
   const bodyTypeValue = linkedExample?.example?.response?.body?.type || bodyType;
+  const exampleStatusError = statusValue < 200 ? `Examples with status ${statusValue} cannot be copied: a mock response needs a status of 200 or higher` : '';
   const descriptionError = getMockResponseDescriptionError(description);
 
   const inputNameError = getMockResponseNameInputError(nameValue)
@@ -103,7 +104,7 @@ const CreateMockResponseModal = ({ collection, existingResponses = [], onCreate,
         size="md"
         title="Create Mock Response"
         confirmText={isSaving ? 'Creating...' : 'Create'}
-        confirmDisabled={isSaving || !trimmedName || Boolean(inputNameError) || Boolean(descriptionError)}
+        confirmDisabled={isSaving || !trimmedName || Boolean(inputNameError) || Boolean(descriptionError) || Boolean(exampleStatusError)}
         handleConfirm={handleConfirm}
         handleCancel={() => {
           if (!isSaving) {
@@ -168,7 +169,7 @@ const CreateMockResponseModal = ({ collection, existingResponses = [], onCreate,
                 disabled={Boolean(linkedExample)}
                 data-testid="mock-response-create-status-input"
               >
-                {Object.entries(statusCodePhraseMap).map(([code, phrase]) => (
+                {Object.entries(statusCodePhraseMap).filter(([code]) => Number(code) >= 200).map(([code, phrase]) => (
                   <option key={code} value={code}>{code} {phrase}</option>
                 ))}
               </select>
@@ -234,8 +235,8 @@ const CreateMockResponseModal = ({ collection, existingResponses = [], onCreate,
                       </option>
                     ))}
                   </select>
-                  {exampleError ? (
-                    <div className="text-red-500 mt-1">{exampleError}</div>
+                  {exampleError || exampleStatusError ? (
+                    <div className="text-red-500 mt-1" data-testid="mock-response-example-error">{exampleError || exampleStatusError}</div>
                   ) : null}
                 </>
               ) : null}

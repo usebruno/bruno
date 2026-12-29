@@ -11,7 +11,7 @@ const config = {
       builtAt: new Date().toISOString()
     }
   },
-  electronVersion: '37.6.1',
+  electronVersion: '43.8.4',
   directories: {
     buildResources: 'resources',
     output: 'out'
@@ -23,6 +23,8 @@ const config = {
     }
   ],
   files: ['**/*'],
+  // ripgrep is spawned as a child process, which cannot execute from inside app.asar
+  asarUnpack: ['**/node_modules/@vscode/ripgrep-universal/bin/**'],
   afterSign: 'notarize.js',
   mac: {
     artifactName: '${name}_${version}_${arch}_${os}.${ext}',
@@ -82,7 +84,9 @@ const config = {
     ],
     category: 'Development',
     desktop: {
-      MimeType: 'x-scheme-handler/bruno;'
+      entry: {
+        MimeType: 'x-scheme-handler/bruno;'
+      }
     }
   },
   deb: {
@@ -118,8 +122,9 @@ const config = {
         arch: ['x64', 'arm64']
       }
     ],
-    sign: null,
-    publisherName: 'Bruno Software Inc'
+    signtoolOptions: {
+      publisherName: 'Bruno Software Inc'
+    }
   },
   nsis: {
     include: 'resources/installer.nsh',

@@ -1,6 +1,5 @@
 const qs = require('qs');
 const chalk = require('chalk');
-const decomment = require('decomment');
 const fs = require('fs');
 const { forOwn, each, extend, get, compact } = require('lodash');
 const prepareRequest = require('./prepare-request');
@@ -11,7 +10,7 @@ const { stripExtension } = require('../utils/filesystem');
 const { getOptions } = require('../utils/bru');
 const { applyVariableUpdates, persistVariableUpdates } = require('../utils/persist-variables');
 const { makeAxiosInstance } = require('../utils/axios-instance');
-const { refreshExplicitHeaderNames, shouldOmitConnection } = require('@usebruno/common');
+const { refreshExplicitHeaderNames, shouldOmitConnection, HttpVersionMode } = require('@usebruno/common');
 const { addAwsV4Interceptor, resolveAwsV4Credentials } = require('./awsv4auth-helper');
 const { setupProxyAgents } = require('../utils/proxy-util');
 const path = require('path');
@@ -21,7 +20,7 @@ const { createFormData } = require('../utils/form-data');
 const axios = require('axios');
 const { NtlmClient } = require('axios-ntlm');
 const { addDigestInterceptor, addEdgeGridInterceptor, getHttpHttpsAgents, makeAxiosInstance: makeAxiosInstanceForOauth2, applyOAuth1ToRequest } = require('@usebruno/requests');
-const { getCACertificates, transformProxyConfig, applySentHeadersToRequest, measureResponseTime } = require('@usebruno/requests');
+const { getCACertificates, transformProxyConfig, applySentHeadersToRequest, measureResponseTime, resolveHttpVersion, resolveRequestHttpVersion, getCollectionHttpVersion, getHttp2RequestDetails } = require('@usebruno/requests');
 const { getOAuth2Token, getFormattedOauth2Credentials } = require('../utils/oauth2');
 const tokenStore = require('../store/tokenStore');
 const { encodeUrl, buildFormUrlEncodedPayload, extractPromptVariables, isFormData, getMediaType, extractBoundaryFromContentType, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
@@ -84,7 +83,7 @@ const extractPromptVariablesForRequest = ({ request, collection, envVariables, r
 
   // client certificate config
   const clientCertConfig = get(brunoConfig, 'clientCertificates.certs', []);
-  for (let clientCert of clientCertConfig) {
+  for (const clientCert of clientCertConfig) {
     if (clientCert?.disabled) {
       continue;
     }
@@ -172,17 +171,24 @@ const runSingleRequest = async function (
     }
   };
 
+  // Declared outside the try so a stopExecution() from the pre-request script is still honored
+  // if preparing the request fails afterwards (e.g. invalid GraphQL variables)
+  let shouldStopRunnerExecution = false;
+  // Also declared outside the try so finished pre-request test results are kept (and printed) on that path
+  let request;
+  let preRequestTestResults = [];
+  let preRequestResultsLogged = false;
+
   try {
-    let request;
     let nextRequestName;
-    let shouldStopRunnerExecution = false;
-    let preRequestTestResults = [];
     let postResponseTestResults = [];
 
     request = await prepareRequest(item, collection);
 
     // Set global environment variables on the request for scripts to access via bru.getGlobalEnvVar()
     request.globalEnvironmentVariables = globalEnvVars;
+    // Expose the active global environment name via bru.getGlobalEnvName()
+    request.globalEnvironmentName = globalEnvVars?.__name__;
 
     // Detect prompt variables before proceeding
     const promptVars = extractPromptVariablesForRequest({ request, collection, envVariables, runtimeVariables, processEnvVars, brunoConfig });
@@ -251,7 +257,8 @@ const runSingleRequest = async function (
       },
       clientCertificates: rawClientCertificates ? interpolateObject(rawClientCertificates, sendRequestInterpolationOptions) : undefined,
       collectionLevelProxy: transformProxyConfig(interpolateObject(rawProxyConfig, sendRequestInterpolationOptions)),
-      systemProxyConfig
+      systemProxyConfig,
+      httpVersion: get(options, 'httpVersion') || resolveHttpVersion(get(brunoConfig, 'requestSettings.http.httpVersion'), HttpVersionMode.Http1)
     };
 
     // Add certsAndProxyConfig to request object for bru.sendRequest
@@ -263,7 +270,7 @@ const runSingleRequest = async function (
     if (requestScriptFile?.length) {
       const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime });
       try {
-        const result = await scriptRuntime.runRequestScript(decomment(requestScriptFile, { space: true }),
+        const result = await scriptRuntime.runRequestScript(requestScriptFile,
           request,
           envVariables,
           runtimeVariables,
@@ -408,8 +415,8 @@ const runSingleRequest = async function (
       httpsAgentRequestFields['rejectUnauthorized'] = false;
     } else {
       const caCertFilePath = options['cacert'];
-      let caCertificatesData = getCACertificates({ caCertFilePath, shouldKeepDefaultCerts: !options['ignoreTruststore'] });
-      let caCertificates = caCertificatesData.caCertificates;
+      const caCertificatesData = getCACertificates({ caCertFilePath, shouldKeepDefaultCerts: !options['ignoreTruststore'] });
+      const caCertificates = caCertificatesData.caCertificates;
       httpsAgentRequestFields['ca'] = caCertificates || [];
     }
 
@@ -422,7 +429,7 @@ const runSingleRequest = async function (
 
     // client certificate config
     const clientCertConfig = get(brunoConfig, 'clientCertificates.certs', []);
-    for (let clientCert of clientCertConfig) {
+    for (const clientCert of clientCertConfig) {
       if (clientCert?.disabled) {
         continue;
       }
@@ -557,7 +564,7 @@ const runSingleRequest = async function (
         request._originalMultipartData = request.data;
         request.collectionPath = collectionPath;
         const existingBoundary = extractBoundaryFromContentType(contentType);
-        let form = createFormData(request.data, collectionPath, existingBoundary);
+        const form = createFormData(request.data, collectionPath, existingBoundary);
         request.data = form;
 
         if (contentType !== 'multipart/form-data') {
@@ -695,7 +702,14 @@ const runSingleRequest = async function (
         systemProxyConfig: cachedSystemProxy,
         httpsAgentRequestFields,
         interpolationOptions,
-        disableCache
+        disableCache,
+        // NTLM always uses HTTP/1.1, even with --http-version.
+        httpVersion: resolveRequestHttpVersion({
+          usesNtlm: Boolean(request.ntlmConfig),
+          override: get(options, 'httpVersion'),
+          collectionHttpVersion: getCollectionHttpVersion(brunoConfig, request.mode),
+          fallback: HttpVersionMode.Http1
+        })
       });
 
       if (request.ntlmConfig) {
@@ -746,6 +760,11 @@ const runSingleRequest = async function (
 
       /** @type {import('axios').AxiosResponse} */
       response = await axiosInstance(refreshExplicitHeaderNames(request));
+      try {
+        if (response && getHttp2RequestDetails(response.request)) {
+          response.httpVersion = '2.0';
+        }
+      } catch (_) {}
       responseTime = measureResponseTime(response.config.metadata);
 
       const { data, dataBuffer } = parseDataFromResponse(response, request.__brunoDisableParsingResponseJson);
@@ -818,6 +837,7 @@ const runSingleRequest = async function (
 
     // Log pre-request test results
     logResults(preRequestTestResults, 'Pre-Request Tests', SCRIPT_TYPES.PRE_REQUEST, request);
+    preRequestResultsLogged = true;
 
     // run post-response vars
     const postResponseVars = get(item, 'request.vars.res');
@@ -843,7 +863,7 @@ const runSingleRequest = async function (
       const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig?.runtime });
       try {
         const result = await scriptRuntime.runResponseScript(
-          decomment(responseScriptFile, { space: true }),
+          responseScriptFile,
           request,
           response,
           envVariables,
@@ -922,7 +942,7 @@ const runSingleRequest = async function (
       const testRuntime = new TestRuntime({ runtime: scriptingConfig?.runtime });
       try {
         const result = await testRuntime.runTests(
-          decomment(testFile, { space: true }),
+          testFile,
           request,
           response,
           envVariables,
@@ -996,6 +1016,7 @@ const runSingleRequest = async function (
       response: {
         status: response.status,
         statusText: response.statusText,
+        httpVersion: response.httpVersion || response?.request?.res?.httpVersion || '1.1',
         headers: response.headers,
         data: response.data,
         url: response.request ? response.request.protocol + '//' + response.request.host + response.request.path : null,
@@ -1014,6 +1035,9 @@ const runSingleRequest = async function (
     };
   } catch (err) {
     console.log(chalk.red(stripExtension(relativeItemPathname)) + chalk.dim(` (${err.message})`));
+    if (!preRequestResultsLogged) {
+      logResults(preRequestTestResults, 'Pre-Request Tests', SCRIPT_TYPES.PRE_REQUEST, request);
+    }
     return {
       test: {
         filename: relativeItemPathname
@@ -1038,8 +1062,9 @@ const runSingleRequest = async function (
       error: err.message,
       assertionResults: [],
       testResults: [],
-      preRequestTestResults: [],
-      postResponseTestResults: []
+      preRequestTestResults,
+      postResponseTestResults: [],
+      shouldStopRunnerExecution
     };
   }
 };

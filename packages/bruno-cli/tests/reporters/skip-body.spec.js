@@ -52,11 +52,9 @@ describe('reporter-skip-body', () => {
 
   describe('HTML report', () => {
     const extractEmbeddedData = (htmlString) => {
-      const match = htmlString.match(/JSON\.parse\(decodeBase64\('([^']+)'\)\)/);
+      const match = htmlString.match(/const rawResults = ([\s\S]*?);\s*\n\s*const res = computed/);
       expect(match).not.toBeNull();
-      const binary = atob(match[1]);
-      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-      return JSON.parse(new TextDecoder().decode(bytes));
+      return JSON.parse(match[1]);
     };
 
     const generateHtml = (results) => generateHtmlReport({
@@ -65,7 +63,7 @@ describe('reporter-skip-body', () => {
         results,
         summary: { totalRequests: 1, passedRequests: 1, failedRequests: 0, errorRequests: 0, skippedRequests: 0, totalAssertions: 1, passedAssertions: 1, failedAssertions: 0, totalTests: 1, passedTests: 1, failedTests: 0 }
       }],
-      version: 'usebruno v1.16.0',
+      version: 'v1.16.0',
       environment: null,
       runCompletionTime: '2024-01-15T14:30:45.123Z'
     });
@@ -124,11 +122,9 @@ describe('reporter-skip-request-body and reporter-skip-response-body', () => {
   // --- HTML Report ---
   describe('HTML report', () => {
     const extractEmbeddedData = (htmlString) => {
-      const match = htmlString.match(/JSON\.parse\(decodeBase64\('([^']+)'\)\)/);
+      const match = htmlString.match(/const rawResults = ([\s\S]*?);\s*\n\s*const res = computed/);
       expect(match).not.toBeNull();
-      const binary = atob(match[1]);
-      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-      return JSON.parse(new TextDecoder().decode(bytes));
+      return JSON.parse(match[1]);
     };
 
     const generateHtml = (results) => generateHtmlReport({
@@ -137,7 +133,7 @@ describe('reporter-skip-request-body and reporter-skip-response-body', () => {
         results,
         summary: { totalRequests: 1, passedRequests: 1, failedRequests: 0, errorRequests: 0, skippedRequests: 0, totalAssertions: 1, passedAssertions: 1, failedAssertions: 0, totalTests: 1, passedTests: 1, failedTests: 0 }
       }],
-      version: 'usebruno v1.16.0',
+      version: 'v1.16.0',
       environment: null,
       runCompletionTime: '2024-01-15T14:30:45.123Z'
     });

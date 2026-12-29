@@ -1,0 +1,27 @@
+info:
+  name: Custom CA trusted (TLS details)
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("TLS 1.2+ negotiated", function () { expect(res.getBody().tls.protocol).to.match(/TLSv1\.[23]/); });
+        test("SNI = localhost", function () { expect(res.getBody().tls.servername).to.equal("localhost"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

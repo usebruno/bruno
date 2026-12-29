@@ -6,12 +6,12 @@ import path from 'utils/common/path';
 import { browseDirectory, createCollection } from 'providers/ReduxStore/slices/collections/actions';
 import toast from 'react-hot-toast';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { sanitizeName, validateName, validateNameError } from 'utils/common/regex';
 import PathDisplay from 'components/PathDisplay/index';
 import { IconArrowBackUp, IconEdit, IconCaretDown } from '@tabler/icons';
 import Help from 'components/Help';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { multiLineMsg } from 'utils/common';
 import { formatIpcError } from 'utils/common/error';
 import { DEFAULT_COLLECTION_FORMAT } from 'utils/common/constants';
@@ -277,7 +277,7 @@ const CreateCollection = ({ onClose, defaultLocation: propDefaultLocation, initi
             </div>
             <div className="flex justify-between items-center mt-8 bruno-modal-footer">
               <div className="flex advanced-options">
-                <Dropdown onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+                <Popover onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                   <div
                     className="dropdown-item"
                     key="show-advanced-options"
@@ -289,7 +289,7 @@ const CreateCollection = ({ onClose, defaultLocation: propDefaultLocation, initi
                   >
                     {showAdvancedOptions ? 'Hide Advanced Options' : 'Show Advanced Options'}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
               <div className="flex justify-end">
                 <Button type="button" color="secondary" variant="ghost" onClick={onClose} className="mr-2">

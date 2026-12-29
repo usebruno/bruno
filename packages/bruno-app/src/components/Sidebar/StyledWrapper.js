@@ -165,6 +165,18 @@ const Wrapper = styled.div`
     &:hover div.drag-request-border {
       border-left: solid 1px ${(props) => props.theme.sidebar.dragbar.activeBorder};
     }
+
+    &.collapsed {
+      left: 4px;
+      right: auto;
+      width: 4px;
+      z-index: 10;
+
+      div.drag-request-border,
+      &:hover div.drag-request-border {
+        border-left: none;
+      }
+    }
   }
 `;
 

@@ -7,7 +7,7 @@ import jsesc from 'jsesc';
 import toast from 'react-hot-toast';
 import { IconBook, IconCheck, IconAlertTriangle, IconLoader2 } from '@tabler/icons';
 
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Portal from 'components/Portal';
 import StyledWrapper from './StyledWrapper';
 import CollectionVersionInfo from './CollectionVersionInfo';

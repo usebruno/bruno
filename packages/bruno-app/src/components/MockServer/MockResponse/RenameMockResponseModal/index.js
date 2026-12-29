@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import {
   getMockResponseNameError,
   getMockResponseNameInputError,
@@ -28,7 +28,6 @@ const RenameMockResponseModal = ({
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.focus();
-      inputRef.current.select();
     }
   }, []);
 

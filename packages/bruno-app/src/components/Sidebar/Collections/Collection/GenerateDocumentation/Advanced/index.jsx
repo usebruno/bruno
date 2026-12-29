@@ -1,9 +1,9 @@
 import React, { useId, useState } from 'react';
 import { IconChevronRight, IconListCheck, IconGitBranch, IconInfoCircle } from '@tabler/icons';
-import { Tooltip } from 'react-tooltip';
+import Tooltip from 'ui/Tooltip';
 import ToggleSwitch from 'components/ToggleSwitch';
-import RadioButton from 'components/RadioButton';
-import IncludeExcludeTags from './IncludeExcludeTags';
+import Radio from 'ui/Radio';
+import IncludeExcludeTags from 'components/IncludeExcludeTags';
 import StyledWrapper from './StyledWrapper';
 
 const TAGS_HINT = 'Tags are labels on requests and folders (e.g. smoke, WIP), and a request also matches its folders\' tags. Manage them in Request › Settings and Folder › Settings';
@@ -48,7 +48,7 @@ const Advanced = ({
 
               <div className="adv-radio-group" role="radiogroup" aria-labelledby={requestsLabelId}>
                 <div className="adv-radio">
-                  <RadioButton
+                  <Radio
                     id={allRequestsId}
                     name={requestsModeName}
                     checked={!filterByTags}
@@ -60,7 +60,7 @@ const Advanced = ({
                   </label>
                 </div>
                 <div className="adv-radio">
-                  <RadioButton
+                  <Radio
                     id={filterByTagsId}
                     name={requestsModeName}
                     checked={filterByTags}
@@ -80,10 +80,11 @@ const Advanced = ({
                 </div>
               </div>
 
-              <Tooltip id="docs-tags-hint" className="adv-hint-tooltip" />
+              <Tooltip id="docs-tags-hint" maxWidth="16rem" />
 
               {filterByTags && (
                 <IncludeExcludeTags
+                  dataTestId="docs-tags"
                   className="adv-tags"
                   tags={tags}
                   availableTags={availableTags}

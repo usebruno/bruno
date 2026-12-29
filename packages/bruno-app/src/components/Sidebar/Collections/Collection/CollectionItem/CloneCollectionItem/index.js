@@ -2,18 +2,17 @@ import React, { useState, useRef, useEffect, forwardRef } from 'react';
 import toast from 'react-hot-toast';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { useDispatch, useSelector } from 'react-redux';
 import { isItemAFolder } from 'utils/tabs';
-import { getItemTypeLabel } from 'utils/collections';
+import { getCloneDisplayName, getItemTypeLabel } from 'utils/collections';
 import { cloneItem } from 'providers/ReduxStore/slices/collections/actions';
 import { IconArrowBackUp, IconEdit, IconCaretDown } from '@tabler/icons';
 import { sanitizeName, validateName, validateNameError } from 'utils/common/regex';
 import Help from 'components/Help';
 import PathDisplay from 'components/PathDisplay/index';
-import path from 'utils/common/path';
 import Portal from 'components/Portal';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import StyledWrapper from './StyledWrapper';
 import Button from 'ui/Button';
 
@@ -23,9 +22,9 @@ const CloneCollectionItem = ({ collectionUid, item, onClose }) => {
   const isFolder = isItemAFolder(item);
   const inputRef = useRef();
   const [isEditing, toggleEditing] = useState(false);
-  const itemName = item?.name;
   const itemType = item?.type;
   const itemTypeLabel = getItemTypeLabel(item);
+  const cloneName = getCloneDisplayName(collection, item);
   const [showFilesystemName, toggleShowFilesystemName] = useState(false);
 
   const dropdownTippyRef = useRef();
@@ -34,8 +33,8 @@ const CloneCollectionItem = ({ collectionUid, item, onClose }) => {
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: {
-      name: `${itemName} copy`,
-      filename: `${sanitizeName(itemName)} copy`
+      name: cloneName,
+      filename: sanitizeName(cloneName)
     },
     validationSchema: Yup.object({
       name: Yup.string()
@@ -188,7 +187,7 @@ const CloneCollectionItem = ({ collectionUid, item, onClose }) => {
 
             <div className="flex justify-between items-center mt-8 bruno-modal-footer">
               <div className="flex advanced-options">
-                <Dropdown onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+                <Popover onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                   <div
                     className="dropdown-item"
                     key="show-filesystem-name"
@@ -199,7 +198,7 @@ const CloneCollectionItem = ({ collectionUid, item, onClose }) => {
                   >
                     {showFilesystemName ? 'Hide Filesystem Name' : 'Show Filesystem Name'}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
               <div className="flex justify-end">
                 <Button type="button" color="secondary" variant="ghost" onClick={onClose} className="mr-2">

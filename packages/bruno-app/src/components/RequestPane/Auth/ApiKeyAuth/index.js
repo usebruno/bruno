@@ -1,25 +1,20 @@
-import React, { useRef, forwardRef, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useDispatch } from 'react-redux';
 import get from 'lodash/get';
 import { IconCaretDown } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import MenuDropdown from 'ui/MenuDropdown';
 import { useTheme } from 'providers/Theme';
 import SingleLineEditor from 'components/SingleLineEditor';
 import SensitiveFieldWarning from 'components/SensitiveFieldWarning';
-import { useDetectSensitiveField } from 'hooks/useDetectSensitiveField';
 import { sendRequest } from 'providers/ReduxStore/slices/collections/actions';
 import StyledWrapper from './StyledWrapper';
 import { humanizeRequestAPIKeyPlacement } from 'utils/collections';
 
-const ApiKeyAuth = ({ item, collection, updateAuth, request, save, disabled }) => {
+const ApiKeyAuth = ({ item, collection, updateAuth, request, save, readOnly }) => {
   const dispatch = useDispatch();
   const { storedTheme } = useTheme();
-  const dropdownTippyRef = useRef();
-  const onDropdownCreate = (ref) => (dropdownTippyRef.current = ref);
 
   const apikeyAuth = get(request, 'auth.apikey', {});
-  const { isSensitive } = useDetectSensitiveField(collection);
-  const apiKeyValueSensitive = isSensitive(apikeyAuth.value, item);
 
   const handleRun = () => dispatch(sendRequest(item, collection.uid));
 
@@ -27,17 +22,8 @@ const ApiKeyAuth = ({ item, collection, updateAuth, request, save, disabled }) =
     save();
   };
 
-  const Icon = forwardRef((props, ref) => {
-    return (
-      <div ref={ref} data-testid="auth-placement-label" className="flex items-center justify-end auth-type-label select-none">
-        {humanizeRequestAPIKeyPlacement(apikeyAuth?.placement)}
-        <IconCaretDown className="caret ml-1 mr-1" size={14} strokeWidth={2} />
-      </div>
-    );
-  });
-
   const handleAuthChange = (property, value) => {
-    if (disabled) {
+    if (readOnly) {
       return;
     }
     dispatch(
@@ -54,7 +40,7 @@ const ApiKeyAuth = ({ item, collection, updateAuth, request, save, disabled }) =
   };
 
   useEffect(() => {
-    !disabled
+    !readOnly
     && !apikeyAuth?.placement
     && dispatch(
       updateAuth({
@@ -66,12 +52,17 @@ const ApiKeyAuth = ({ item, collection, updateAuth, request, save, disabled }) =
         }
       })
     );
-  }, [apikeyAuth, disabled]);
+  }, [apikeyAuth, readOnly]);
+
+  const placementItems = [
+    { id: 'header', label: 'Header', onClick: () => handleAuthChange('placement', 'header') },
+    { id: 'queryparams', label: 'Query Param', onClick: () => handleAuthChange('placement', 'queryparams') }
+  ];
 
   return (
     <StyledWrapper className="w-full">
       <label className="block mb-1">Key</label>
-      <div className="single-line-editor-wrapper mb-3">
+      <div className="single-line-editor-wrapper mb-3" data-testid="auth-apikey-key">
         <SingleLineEditor
           value={apikeyAuth.key || ''}
           theme={storedTheme}
@@ -80,13 +71,13 @@ const ApiKeyAuth = ({ item, collection, updateAuth, request, save, disabled }) =
           onRun={handleRun}
           collection={collection}
           item={item}
-          readOnly={disabled}
+          readOnly={readOnly}
           isCompact
         />
       </div>
 
       <label className="block mb-1">Value</label>
-      <div className="single-line-editor-wrapper mb-3 flex items-center">
+      <div className="single-line-editor-wrapper mb-3 flex items-center" data-testid="auth-apikey-value">
         <SingleLineEditor
           value={apikeyAuth.value || ''}
           theme={storedTheme}
@@ -97,35 +88,25 @@ const ApiKeyAuth = ({ item, collection, updateAuth, request, save, disabled }) =
           item={item}
           isSecret={true}
           isCompact
-          readOnly={disabled}
+          readOnly={readOnly}
         />
-        {apiKeyValueSensitive.showWarning && (
-          <SensitiveFieldWarning fieldName="apikey-value" warningMessage={apiKeyValueSensitive.warningMessage} />
-        )}
+        <SensitiveFieldWarning fieldName="apikey-value" secretName="value" value={apikeyAuth.value} collection={collection} item={item} fieldKey="value" onReplaceValue={(val) => handleAuthChange('value', val)} />
       </div>
 
       <label className="block mb-1">Add To</label>
-      <div data-testid="auth-placement-selector" className="inline-flex items-center cursor-pointer auth-placement-selector w-fit">
-        <Dropdown onCreate={onDropdownCreate} icon={<Icon />} placement="bottom-end">
-          <div
-            className="dropdown-item"
-            onClick={() => {
-              dropdownTippyRef?.current?.hide();
-              handleAuthChange('placement', 'header');
-            }}
-          >
-            Header
+      <div data-testid="auth-placement-selector" className={`inline-flex items-center ${readOnly ? 'cursor-not-allowed' : 'cursor-pointer'} auth-placement-selector w-fit`}>
+        <MenuDropdown
+          items={placementItems}
+          selectedItemId={apikeyAuth?.placement}
+          placement="bottom-end"
+          disabled={readOnly}
+          data-testid="auth-placement"
+        >
+          <div data-testid="auth-placement-label" className="flex items-center justify-end auth-type-label select-none">
+            {humanizeRequestAPIKeyPlacement(apikeyAuth?.placement)}
+            <IconCaretDown className="caret ml-1 mr-1" size={14} strokeWidth={2} />
           </div>
-          <div
-            className="dropdown-item"
-            onClick={() => {
-              dropdownTippyRef?.current?.hide();
-              handleAuthChange('placement', 'queryparams');
-            }}
-          >
-            Query Param
-          </div>
-        </Dropdown>
+        </MenuDropdown>
       </div>
     </StyledWrapper>
   );

@@ -9,7 +9,7 @@ import {
   IconEyeOff,
   IconInfoCircle
 } from '@tabler/icons';
-import { BRUNO_DEFAULT_HEADERS, getBrunoRuntimeUserAgent } from '@usebruno/common';
+import { getBrunoDefaultHeaders, getBrunoRuntimeUserAgent, HttpVersionMode, isHttpVersionMode } from '@usebruno/common';
 import { useTheme } from 'providers/Theme';
 import {
   moveRequestHeader,
@@ -20,14 +20,13 @@ import {
 } from 'providers/ReduxStore/slices/collections';
 import { sendRequest, saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { addTab, setFocusTableRow, updateTableColumnWidths } from 'providers/ReduxStore/slices/tabs';
-import { Tooltip } from 'react-tooltip';
 import SingleLineEditor from 'components/SingleLineEditor';
 import EditableTable from 'components/EditableTable';
 import { createDescriptionColumn } from 'components/EditableTable/descriptionColumn';
 import StyledWrapper from './StyledWrapper';
 import { headers as StandardHTTPHeaders } from 'know-your-http-well';
 import { MimeTypes } from 'utils/codemirror/autocompleteConstants';
-import Portal from 'ui/Portal';
+import Tooltip from 'ui/Tooltip';
 import BulkEditor from '../../BulkEditor';
 import { headerNameRegex, headerValueRegex } from 'utils/common/regex';
 import { usePersistedState } from 'hooks/usePersistedState';
@@ -45,34 +44,6 @@ const ROW_TYPE = {
 };
 
 const isRequestRow = (row) => !row.rowType || row.rowType === ROW_TYPE.REQUEST;
-
-/** Portaled so overflow-hidden table cells cannot clip the hint. */
-const HEADER_HINT_STYLE = {
-  maxWidth: 220,
-  whiteSpace: 'normal',
-  overflowWrap: 'break-word',
-  wordWrap: 'break-word'
-};
-
-const HeaderHint = ({ id, text, className, place = 'top', testId, tooltipTestId, children }) => (
-  <>
-    <span id={id} className={className} data-testid={testId}>
-      {children}
-    </span>
-    <Portal>
-      <Tooltip
-        anchorId={id}
-        className="tooltip-mod"
-        content={text}
-        place={place}
-        positionStrategy="fixed"
-        opacity={1}
-        style={HEADER_HINT_STYLE}
-        render={tooltipTestId ? ({ content }) => <span data-testid={tooltipTestId}>{content}</span> : undefined}
-      />
-    </Portal>
-  </>
-);
 
 const getDefaultHeaderValue = (header, requestUrl) => {
   if (header.name === 'User-Agent') {
@@ -164,7 +135,14 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
     [collection, isHttpRequest, item, requestHeaderNames]
   );
 
-  const defaultHeaders = useMemo(() => filterUnclaimedHeaders(BRUNO_DEFAULT_HEADERS, [
+  const appHttpVersion = useSelector((state) => get(state, 'app.preferences.request.httpVersion', HttpVersionMode.Http1));
+  // graphql requests use the collection's GraphQL setting, others the HTTP setting; Inherit → app preference
+  const brunoConfigPath = collection?.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
+  const settingPath = item.type === 'graphql-request' ? 'requestSettings.graphql.httpVersion' : 'requestSettings.http.httpVersion';
+  const collectionHttpVersion = get(collection, `${brunoConfigPath}.${settingPath}`);
+  const httpVersion = [collectionHttpVersion, appHttpVersion].find(isHttpVersionMode) ?? HttpVersionMode.Http1;
+
+  const defaultHeaders = useMemo(() => filterUnclaimedHeaders(getBrunoDefaultHeaders({ httpVersion }), [
     ...requestHeaderNames,
     ...inheritedHeaders.map((header) => header.name)
   ]).map((header) => {
@@ -176,9 +154,10 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
       name: header.name,
       value: getDefaultHeaderValue(header, request?.url),
       enabled: !omittedHeaderNames.has(normalizedName),
-      omittable: header.omittable
+      omittable: header.omittable,
+      note: header.note
     };
-  }), [inheritedHeaders, omittedHeaderNames, request?.url, requestHeaderNames]);
+  }), [httpVersion, inheritedHeaders, omittedHeaderNames, request?.url, requestHeaderNames]);
 
   const allInheritedHeaders = useMemo(
     () => [...inheritedHeaders, ...defaultHeaders],
@@ -366,12 +345,7 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
         : `collection “${sourceName}”`;
 
       return (
-        <HeaderHint
-          id={`inherited-header-source-hint-${row.uid}`}
-          text={`Open headers in ${sourceLabel}`}
-          className="inherited-header-source"
-          place="top-end"
-        >
+        <Tooltip content={`Open headers in ${sourceLabel}`} className="inherited-header-source" place="top-end" offset={8}>
           <button
             type="button"
             aria-label={`Open headers in ${sourceLabel}`}
@@ -380,7 +354,7 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
           >
             <IconExternalLink size={16} strokeWidth={1.5} />
           </button>
-        </HeaderHint>
+        </Tooltip>
       );
     }
 
@@ -388,26 +362,27 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
       return null;
     }
 
+    const baseDefaultHint = row.omittable
+      ? 'Automatically added at runtime'
+      : 'Automatically added at runtime. Required by HTTP, cannot be omitted';
+    const defaultHeaderHint = row.note ? `${baseDefaultHint}. ${row.note}` : baseDefaultHint;
+
     return (
-      <HeaderHint
-        id={`default-header-info-hint-${row.uid}`}
-        text={row.omittable
-          ? 'Automatically added at runtime'
-          : 'Automatically added at runtime. Required by HTTP, cannot be omitted'}
+      <Tooltip
+        content={defaultHeaderHint}
         className="default-header-info"
-        testId={`default-header-info-${row.name.toLowerCase()}`}
-        tooltipTestId={`default-header-info-tooltip-${row.name.toLowerCase()}`}
+        data-testid={`default-header-info-${row.name.toLowerCase()}`}
         place="top-end"
+        // The button has 4px padding around the icon, so this lands 8px from the icon, matching the inherited row.
+        offset={4}
       >
         <button
           type="button"
-          aria-label={row.omittable
-            ? 'Automatically added at runtime'
-            : 'Automatically added at runtime. Required by HTTP, cannot be omitted'}
+          aria-label={defaultHeaderHint}
         >
           <IconInfoCircle size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>
-      </HeaderHint>
+      </Tooltip>
     );
   }, [navigateToHeaderSource]);
 

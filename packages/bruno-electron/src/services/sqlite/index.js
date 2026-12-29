@@ -29,7 +29,7 @@ class SqliteService {
   constructor() {
     const userData = app.getPath('userData');
     const { db, statements, files } = createDatabase(path.join(userData, 'bruno.db'), {
-      pragmas: { auto_vacuum: 'INCREMENTAL', journal_mode: 'WAL' },
+      pragmas: { auto_vacuum: 'INCREMENTAL', journal_mode: 'WAL', synchronous: 'NORMAL' },
       filesDir: path.join(userData, 'sqlite-files'),
       inlineMaxBytes: 1024 * 1024
     });
@@ -37,7 +37,6 @@ class SqliteService {
     this._statements = statements;
     this._files = files;
     removeLegacyFileIndex();
-    files?.collect().catch((err) => console.warn('failed to collect orphaned files: ', err));
   }
 
   get statements() {
@@ -144,11 +143,8 @@ const unavailableFiles = {
   async write() {
     throw unavailable('a file write');
   },
-  stat(id) {
-    throw unavailable(`a stat of file ${id}`);
-  },
-  async read(id) {
-    throw unavailable(`a read of file ${id}`);
+  findMany(ids) {
+    throw unavailable(`a read of files ${ids.join(', ')}`);
   },
   async remove(id) {
     throw unavailable(`a removal of file ${id}`);
@@ -168,6 +164,8 @@ const transaction = (callback) => {
 
 const withSecureDelete = (callback) => (service ? service.withSecureDelete(callback) : callback());
 
+const collectOrphanedFiles = () => withSecureDelete(() => getFiles().collect());
+
 const reclaimDiskSpace = (options) => (service ? service.reclaimDiskSpace(options) : Promise.resolve());
 
-module.exports = { openDatabase, shutdown, getStatements, getFiles, transaction, withSecureDelete, reclaimDiskSpace };
+module.exports = { openDatabase, shutdown, getStatements, getFiles, transaction, withSecureDelete, collectOrphanedFiles, reclaimDiskSpace };

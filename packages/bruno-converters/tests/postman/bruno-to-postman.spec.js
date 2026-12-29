@@ -21,11 +21,12 @@ describe('transformUrl', () => {
     });
   });
 
-  it('should handle URL with query parameters', () => {
+  it('should mark only explicitly disabled query parameters as disabled', () => {
     const url = 'https://example.com/api/resource?limit=10&offset=20';
     const params = [
-      { name: 'limit', value: '10', type: 'query' },
-      { name: 'offset', value: '20', type: 'query' }
+      { name: 'limit', value: '10', type: 'query', enabled: true },
+      { name: 'offset', value: '20', type: 'query' },
+      { name: 'debug', value: 'true', type: 'query', enabled: false, description: 'Show details' }
     ];
 
     const result = transformUrl(url, params);
@@ -37,7 +38,8 @@ describe('transformUrl', () => {
       path: ['api', 'resource'],
       query: [
         { key: 'limit', value: '10' },
-        { key: 'offset', value: '20' }
+        { key: 'offset', value: '20' },
+        { key: 'debug', value: 'true', description: 'Show details', disabled: true }
       ],
       variable: []
     });
@@ -435,6 +437,76 @@ describe('brunoToPostman collection variables', () => {
       { key: 'resEnabled', value: 'r1', type: 'default' },
       { key: 'resDisabled', value: 'r2', type: 'default', disabled: true }
     ]);
+  });
+
+  it('should write each collection variable\'s description', () => {
+    const collection = {
+      items: [],
+      root: {
+        request: {
+          vars: {
+            req: [{ name: 'baseUrl', value: 'https://example.com', description: 'API host' }],
+            res: [{ name: 'token', value: 'abc123', description: 'Auth token' }]
+          }
+        }
+      }
+    };
+
+    const result = brunoToPostman(collection);
+
+    expect(result.variable).toEqual([
+      { key: 'baseUrl', value: 'https://example.com', type: 'default', description: 'API host' },
+      { key: 'token', value: 'abc123', type: 'default', description: 'Auth token' }
+    ]);
+  });
+
+  it('should omit the description when a variable has none', () => {
+    const collection = {
+      items: [],
+      root: {
+        request: {
+          vars: {
+            req: [
+              { name: 'missing', value: '1' },
+              { name: 'blank', value: '2', description: '' }
+            ]
+          }
+        }
+      }
+    };
+
+    const result = brunoToPostman(collection);
+
+    expect(result.variable).toEqual([
+      { key: 'missing', value: '1', type: 'default' },
+      { key: 'blank', value: '2', type: 'default' }
+    ]);
+  });
+});
+
+describe('brunoToPostman folder docs', () => {
+  it('should write the folder\'s docs as its Postman description', () => {
+    const collection = {
+      items: [{ type: 'folder', name: 'Users', items: [], root: { docs: 'Endpoints for accounts' } }]
+    };
+
+    const result = brunoToPostman(collection);
+
+    expect(result.item[0].description).toBe('Endpoints for accounts');
+  });
+
+  it('should omit the description when the folder has no docs', () => {
+    const collection = {
+      items: [
+        { type: 'folder', name: 'Missing', items: [] },
+        { type: 'folder', name: 'Blank', items: [], root: { docs: '' } }
+      ]
+    };
+
+    const result = brunoToPostman(collection);
+
+    expect(result.item[0]).not.toHaveProperty('description');
+    expect(result.item[1]).not.toHaveProperty('description');
   });
 });
 

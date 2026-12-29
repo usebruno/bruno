@@ -1,14 +1,20 @@
 import {
   DEFAULT_MOCK_SERVER_PORT,
+  findMockServerInstance,
+  getAvailableMockServerCloneName,
+  getMockServerInstances,
   getMockServerNameError,
   getMockServerPortError,
   getMockServerPortRangeError,
   isMockServerRelatedTab,
   isMockServerNameTaken,
   isMockServerPortTaken,
-  normalizeMockTabType,
+  openMockServerDashboard,
   suggestNextMockServerPort
 } from './mock-server-instances';
+import { normalizeMockTabType } from './mock-tab-type';
+import { addTab } from 'providers/ReduxStore/slices/tabs';
+import * as workspaceActions from 'providers/ReduxStore/slices/workspaces/actions';
 
 describe('mock server tab helpers', () => {
   it('normalizes legacy mock-server-dashboard and mocker tab types to mock-server', () => {
@@ -62,6 +68,13 @@ describe('mock server instance validation helpers', () => {
     expect(isMockServerNameTaken(instances, 'shop mock')).toBe(true);
     expect(isMockServerNameTaken(instances, 'Shop Mock', 'a')).toBe(false);
     expect(isMockServerNameTaken(instances, 'Checkout Mock')).toBe(false);
+  });
+
+  it('suggests a clone name that is not taken yet', () => {
+    expect(getAvailableMockServerCloneName(instances, 'Shop Mock')).toBe('Shop Mock copy');
+
+    const withCopies = [...instances, { uid: 'c', name: 'Shop Mock copy' }, { uid: 'd', name: 'shop mock copy 2' }];
+    expect(getAvailableMockServerCloneName(withCopies, 'Shop Mock')).toBe('Shop Mock copy 3');
   });
 
   it('detects duplicate mock server ports', () => {
@@ -121,6 +134,76 @@ describe('getMockServerPortError', () => {
   });
 });
 
+describe('openMockServerDashboard', () => {
+  const instance = { uid: 'ms-1', name: 'Pets', collectionUid: 'col-1' };
+
+  const stateWith = (workspace) => () => ({
+    workspaces: {
+      activeWorkspaceUid: workspace ? workspace.uid : 'missing',
+      workspaces: workspace ? [workspace] : []
+    }
+  });
+
+  const dispatchThunks = (dispatch, getState) => jest.fn((action) => (
+    typeof action === 'function' ? action(dispatch, getState) : action
+  ));
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('opens the tab on the workspace scratch collection', async () => {
+    const getState = stateWith({ uid: 'ws-1', scratchCollectionUid: 'scratch-1' });
+    const dispatch = jest.fn();
+
+    await openMockServerDashboard(instance)(dispatch, getState);
+
+    expect(dispatch).toHaveBeenCalledWith(addTab({
+      uid: 'ms-1',
+      collectionUid: 'scratch-1',
+      mockServerUid: 'ms-1',
+      tabName: 'Pets',
+      type: 'mock-server'
+    }));
+  });
+
+  it('does nothing when no workspace is active', async () => {
+    const dispatch = jest.fn();
+
+    await openMockServerDashboard(instance)(dispatch, stateWith(null));
+
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('mounts the scratch collection when the workspace has none', async () => {
+    const getState = stateWith({ uid: 'ws-1' });
+    const dispatch = dispatchThunks(jest.fn(), getState);
+    jest.spyOn(workspaceActions, 'mountScratchCollection').mockImplementation(
+      () => () => Promise.resolve({ uid: 'scratch-mounted' })
+    );
+
+    await openMockServerDashboard(instance)(dispatch, getState);
+
+    expect(workspaceActions.mountScratchCollection).toHaveBeenCalledWith('ws-1');
+    expect(dispatch).toHaveBeenCalledWith(addTab(expect.objectContaining({
+      collectionUid: 'scratch-mounted',
+      type: 'mock-server'
+    })));
+  });
+
+  it('does not open a tab when the scratch collection cannot be mounted', async () => {
+    const getState = stateWith({ uid: 'ws-1' });
+    const dispatch = dispatchThunks(jest.fn(), getState);
+    jest.spyOn(workspaceActions, 'mountScratchCollection').mockImplementation(
+      () => () => Promise.resolve(null)
+    );
+
+    await openMockServerDashboard(instance)(dispatch, getState);
+
+    expect(dispatch.mock.calls.some(([action]) => action?.payload?.type === 'mock-server')).toBe(false);
+  });
+});
+
 describe('mock server name validation', () => {
   it('follows collection-name rules: any characters are allowed', () => {
     expect(getMockServerNameError('Shop Mock')).toBe('');
@@ -136,5 +219,38 @@ describe('mock server name validation', () => {
     expect(getMockServerNameError(null)).toBe('Name is required');
     expect(getMockServerNameError('a'.repeat(256))).toBe('Must be 255 characters or less');
     expect(getMockServerNameError('a'.repeat(255))).toBe('');
+  });
+});
+
+describe('mock server instance collection links', () => {
+  const instance = {
+    uid: 'mock-1',
+    sourceType: 'collection',
+    collectionUid: 'hash-of-backslash-path',
+    collectionPathname: 'C:\\Users\\x\\collections\\dog-api'
+  };
+  const buildState = (collections) => ({
+    mockServer: { instancesByWorkspace: { ws: [instance] } },
+    collections: { collections }
+  });
+
+  it('links an instance to the open collection whose path differs only in separators', () => {
+    const state = buildState([{ uid: 'open-dog-api', pathname: 'C:/Users/x/collections/dog-api' }]);
+
+    expect(getMockServerInstances(state, 'ws')[0].collectionUid).toBe('open-dog-api');
+    expect(getMockServerInstances(state)[0].collectionUid).toBe('open-dog-api');
+    expect(findMockServerInstance(state, 'mock-1').collectionUid).toBe('open-dog-api');
+  });
+
+  it('returns the same instances when no open collection needs relinking', () => {
+    const state = buildState([{ uid: 'other', pathname: 'C:/Users/x/collections/other' }]);
+
+    expect(getMockServerInstances(state, 'ws')).toBe(state.mockServer.instancesByWorkspace.ws);
+  });
+
+  it('returns a stable result for the same instances and collections', () => {
+    const state = buildState([{ uid: 'open-dog-api', pathname: 'C:/Users/x/collections/dog-api' }]);
+
+    expect(getMockServerInstances(state, 'ws')).toBe(getMockServerInstances(state, 'ws'));
   });
 });

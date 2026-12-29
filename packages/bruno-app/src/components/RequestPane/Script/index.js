@@ -8,7 +8,7 @@ import { sendRequest, saveRequest } from 'providers/ReduxStore/slices/collection
 import { updateScriptPaneTab } from 'providers/ReduxStore/slices/tabs';
 import { useTheme } from 'providers/Theme';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from 'components/Tabs';
-import StatusDot from 'components/StatusDot';
+import StatusDot from 'ui/StatusDot';
 import { usePersistedState } from 'hooks/usePersistedState';
 import { useFocusErrorLine } from 'hooks/useFocusErrorLine';
 import { getActiveScriptTab } from 'utils/tabs';
@@ -100,7 +100,7 @@ const Script = ({ item, collection }) => {
   return (
     <div className="w-full h-full flex flex-col">
       <Tabs value={activeTab} onValueChange={onScriptTabChange}>
-        <TabsList>
+        <TabsList dataTestId="script-sub-tabs">
           <TabsTrigger value="pre-request">
             Pre Request
             {hasPreRequestScript && (
