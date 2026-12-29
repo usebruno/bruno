@@ -18,5 +18,6 @@ export const waitForToastsToClear = async (page: Page) => {
   await page.mouse.move(0, 0);
   const onScreen = () => buildToastLocators(page).all()
     .evaluateAll((toasts) => toasts.filter((t) => t.getBoundingClientRect().bottom > 0).length);
+  // waitFor cannot check position, so it would also wait for closed toasts still in the DOM
   await expect.poll(onScreen).toBe(0);
 };

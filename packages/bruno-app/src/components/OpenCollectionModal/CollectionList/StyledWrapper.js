@@ -17,19 +17,30 @@ const StyledWrapper = styled.div`
     }
 
     .collection-list-choose-folder button {
-      height: 1.875rem;
-      border-color: ${(props) => props.theme.border.border0};
+      height: 2rem;
+      border-color: ${(props) => props.theme.input.border};
     }
   }
 
   .collection-list-search {
     flex: 1;
     min-width: 0;
+
+    > svg {
+      width: 0.9375rem;
+      height: 0.9375rem;
+    }
+
+    input {
+      height: 2rem;
+      padding-left: 2rem;
+      font-size: ${(props) => props.theme.font.size.base};
+    }
   }
 
   .collection-list-search-clear {
     position: absolute;
-    top: 0.25rem;
+    top: 0.3125rem;
     right: 0.75rem;
 
     &:hover {

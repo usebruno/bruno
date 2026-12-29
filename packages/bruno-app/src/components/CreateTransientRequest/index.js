@@ -46,8 +46,7 @@ const CreateTransientRequest = ({ collectionUid }) => {
       onClick={handleLeftClick}
       onContextMenu={handleRightClick}
       aria-label="New Transient Request"
-      size="lg"
-      style={{ marginBottom: '3px' }}
+      size="md"
     >
       <IconPlus size={18} strokeWidth={1.5} />
     </ActionIcon>

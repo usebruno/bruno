@@ -78,4 +78,27 @@ router.get('/finite', (req, res) => {
   req.on('close', () => clearInterval(interval));
 });
 
+// GET /api/sse/mixed-formats - Sends a JSON event and a plain text event, then closes.
+router.get('/mixed-formats', (req, res) => {
+  const messages = ['{"state":"ready","count":2}', 'plain text event'];
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive'
+  });
+
+  let index = 0;
+  const interval = setInterval(() => {
+    res.write(`data: ${messages[index]}\n\n`);
+    index += 1;
+    if (index >= messages.length) {
+      clearInterval(interval);
+      res.end();
+    }
+  }, 50);
+
+  req.on('close', () => clearInterval(interval));
+});
+
 module.exports = router;

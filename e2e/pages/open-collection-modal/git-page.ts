@@ -22,6 +22,9 @@ export const buildGitPageLocators = (page: Page) => {
     branchList: (): Locator => panel().getByTestId('clone-git-repository-branch-select-listbox'),
     branchOption: (name: string): Locator =>
       panel().getByTestId('clone-git-repository-branch-select-listbox').getByRole('option', { name, exact: true }),
+    sshAccessHint: (): Locator => panel().getByTestId('clone-git-repository-ssh-access-hint'),
+    branchesNotListedHint: (): Locator =>
+      panel().getByText('Branches could not be listed for this repository. Cloning will use the default branch.'),
     inlineBody: (): Locator => panel().getByTestId('clone-git-inline-body'),
     inlineFooter: (): Locator => panel().getByTestId('clone-git-inline-footer'),
     confirmButton: (): Locator => panel().getByTestId('clone-git-inline-confirm'),

@@ -807,13 +807,14 @@ describe('OpenCollectionModal', () => {
       await waitFor(() => expect(screen.getByTestId('page-link')).toHaveFocus());
     });
 
-    it('goes to Import when its shortcut is pressed in a search box, putting focus in its text box', async () => {
+    it('stays on the page when the open or import shortcut is pressed in a search box or on a control', () => {
       const { store, search } = renderOnMyComputer();
 
-      pressO(search, shortcutModifier);
+      expect(pressO(search, shortcutModifier)).toBe(true);
+      expect(pressO(screen.getByTestId('open-collection-menu-item-recents'), shortcutModifier)).toBe(true);
 
-      expect(currentPage(store)).toBe(OPEN_COLLECTION_PAGE.IMPORT);
-      await waitFor(() => expect(screen.getByTestId('import-page-text')).toHaveFocus());
+      expect(currentPage(store)).toBe(OPEN_COLLECTION_PAGE.MY_COMPUTER);
+      expect(search).toHaveFocus();
     });
 
     it('leaves a shortcut without Ctrl or Cmd to typing in a search box', () => {

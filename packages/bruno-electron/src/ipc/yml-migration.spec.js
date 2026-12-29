@@ -234,8 +234,12 @@ describe('migrateCollectionOnDisk', () => {
     fs.writeFileSync(filePath('broken.bru'), 'meta { this is not parseable');
     const before = snapshotDisk();
 
-    await expect(runMigration()).rejects.toThrow(/failed to parse/);
+    const error = await runMigration().catch((err) => err);
+    const [summary, fileLine, ...rest] = error.message.split('\n');
 
+    expect(summary).toBe('1 file failed to parse:');
+    expect(fileLine).toMatch(/^broken\.bru, line \d+: \S/);
+    expect(rest).toEqual([]);
     expect(snapshotDisk()).toEqual(before);
   });
 
@@ -243,7 +247,7 @@ describe('migrateCollectionOnDisk', () => {
     fs.writeFileSync(filePath('ping.yml'), 'pre-existing file\n');
     const before = snapshotDisk();
 
-    await expect(runMigration()).rejects.toThrow(/already exist/);
+    await expect(runMigration()).rejects.toThrow('1 file already exists and would be overwritten:\nping.yml');
 
     expect(snapshotDisk()).toEqual(before);
     expect(fs.readFileSync(filePath('ping.yml'), 'utf8')).toBe('pre-existing file\n');
@@ -567,7 +571,7 @@ describe('migrateCollectionToYml reopen', () => {
     fsExtra.removeSync(collectionDir);
   });
 
-  it('fails the success path when openCollection returns opened: false', async () => {
+  it('reports the reopen failure separately when the disk migration completed', async () => {
     openCollection.mockResolvedValue({
       opened: false,
       error: 'broken opencollection.yml'
@@ -580,7 +584,7 @@ describe('migrateCollectionToYml reopen', () => {
         collectionPathname: collectionDir,
         collectionUid
       })
-    ).rejects.toThrow('broken opencollection.yml');
+    ).resolves.toEqual({ reopenError: 'broken opencollection.yml' });
 
     // Disk migration still completed (yml present); reopen failure must not look like success.
     expect(fs.existsSync(path.join(collectionDir, 'opencollection.yml'))).toBe(true);

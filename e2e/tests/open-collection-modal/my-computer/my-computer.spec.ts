@@ -10,8 +10,12 @@ import {
   wasBrowseFilesMockUsed
 } from '../../../pages';
 import { initBruCollection, restoreDocumentsPath, stubDocumentsPath, waitForReadyPage } from '../../../utils';
-import { buildOpenCollectionModalLocators, closeOpenCollectionModal, pressOpenCollectionShortcut } from '../../../pages/open-collection-modal/shell';
-import { buildImportPageLocators } from '../../../pages/open-collection-modal/import-page';
+import {
+  buildOpenCollectionModalLocators,
+  closeOpenCollectionModal,
+  pressOpenCollectionShortcut,
+  pressOpenOrImportShortcut
+} from '../../../pages/open-collection-modal/shell';
 import { buildChooseFolderLocators } from '../../../pages/open-collection-modal/choose-folder';
 import {
   buildMyComputerLocators,
@@ -178,7 +182,7 @@ test.describe('My computer', () => {
       await expect(myComputer.searchInput()).toBeFocused();
     });
 
-    await pressOpenCollectionShortcut(page, 'choose-folder', { keepFocus: true });
+    await pressOpenCollectionShortcut(page, { keepFocus: true });
 
     await test.step('Verify the folder picker opened', async () => {
       await expect.poll(() => wasBrowseFilesMockUsed(electronApp)).toBe(true);
@@ -190,9 +194,9 @@ test.describe('My computer', () => {
     });
   });
 
-  test('goes to Import when its shortcut is pressed in the search box, with focus in its text box', async ({ pageWithUserData: page }) => {
+  test('stays on My computer when the open or import shortcut is pressed in the search box, keeping the search', async ({ pageWithUserData: page }) => {
     const myComputer = buildMyComputerLocators(page);
-    const importPage = buildImportPageLocators(page);
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
 
     await showMyComputer(page);
 
@@ -204,10 +208,12 @@ test.describe('My computer', () => {
       await expect(myComputer.searchInput()).toBeFocused();
     });
 
-    await pressOpenCollectionShortcut(page, 'import', { keepFocus: true });
+    await pressOpenOrImportShortcut(page, { keepFocus: true });
 
-    await test.step('Verify the Import text box has focus', async () => {
-      await expect(importPage.textInput()).toBeFocused();
+    await test.step('Verify My computer still shows the search, with focus in the search box', async () => {
+      await expect(openCollectionModal.menuItem('my-computer')).toHaveAttribute('aria-current', 'page');
+      await expect(myComputer.searchInput()).toHaveValue('Beta API');
+      await expect(myComputer.searchInput()).toBeFocused();
     });
   });
 

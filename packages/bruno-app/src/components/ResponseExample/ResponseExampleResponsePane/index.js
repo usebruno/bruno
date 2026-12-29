@@ -20,7 +20,8 @@ const ResponseExampleResponsePane = ({
   exampleUid,
   onSave,
   expectedResponseLabel = 'Response',
-  tryResult = null
+  tryResult = null,
+  minStatusCode
 }) => {
   const dispatch = useDispatch();
   const tabs = useSelector((state) => state.tabs.tabs);
@@ -119,6 +120,7 @@ const ResponseExampleResponsePane = ({
               exampleUid={exampleUid}
               status={exampleData?.response?.status}
               statusText={exampleData?.response?.statusText}
+              minStatusCode={minStatusCode}
             />
           ) : activeTab === 'try-result' && tryResult ? (
             <StatusCode status={tryResult.status} statusText={tryResult.statusText} />

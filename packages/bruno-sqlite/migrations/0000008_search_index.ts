@@ -5,10 +5,10 @@ export const up = (): string => {
       collection_path TEXT NOT NULL,
       relative_path TEXT NOT NULL,
       entity_type TEXT NOT NULL,
-      collection_display_name TEXT NOT NULL,
+      collection_name TEXT NOT NULL,
       folder_path TEXT,
-      folder_display_name TEXT,
-      request_display_name TEXT NOT NULL,
+      folder_name TEXT,
+      request_name TEXT NOT NULL,
       sequence INTEGER,
       protocol TEXT,
       request_method TEXT,
@@ -21,7 +21,7 @@ export const up = (): string => {
       UNIQUE (collection_path, relative_path)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_search_index_folders ON search_index(collection_path, relative_path, request_display_name, sequence) WHERE entity_type = 'folder';
+    CREATE INDEX IF NOT EXISTS idx_search_index_folders ON search_index(collection_path, relative_path, request_name, sequence) WHERE entity_type = 'folder';
     CREATE INDEX IF NOT EXISTS idx_search_index_request_folders ON search_index(collection_path, folder_path) WHERE entity_type = 'request';
   `;
 };

@@ -109,7 +109,7 @@ Import Options:
 | --env [string]               | Specify environment to run with                                               |
 | --env-var [string]           | Overwrite a single environment variable, multiple usages possible             |
 | -o, --output [string]        | Path to write file results to                                                 |
-| -f, --format [string]        | Format of the file results; available formats are "json" (default) or "junit" |
+| -f, --format [string]        | Format of the file results: "json" (default), "junit", or "html"              |
 | --reporter-json [string]     | Path to generate a JSON report                                                |
 | --reporter-junit [string]    | Path to generate a JUnit report                                               |
 | --reporter-html [string]     | Path to generate an HTML report                                               |
