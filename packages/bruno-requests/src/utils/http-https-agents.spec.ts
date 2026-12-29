@@ -5,6 +5,11 @@ import http from 'node:http';
 import net from 'node:net';
 import { PatchedHttpProxyAgent, getHttpHttpsAgents } from './http-https-agents';
 
+// The real resolver evaluates PAC scripts in QuickJS WASM, which Jest cannot load without --experimental-vm-modules
+jest.mock('./pac-resolver', () => ({
+  getPacResolver: jest.fn(async () => ({ resolve: async () => ['PROXY 127.0.0.1:8080', 'DIRECT'] }))
+}));
+
 const HEADER_END = '\r\n\r\n';
 
 type CapturedRequest = {
@@ -153,6 +158,22 @@ describe('PatchedHttpProxyAgent', () => {
         shouldKeepDefaultCaCertificates: true
       },
       ...proxySettings
+    });
+    agent = httpAgent;
+    expect(httpAgent).toBeInstanceOf(PatchedHttpProxyAgent);
+  });
+
+  it('uses PatchedHttpProxyAgent for http:// requests when a PAC script returns a PROXY directive', async () => {
+    const { httpAgent } = await getHttpHttpsAgents({
+      requestUrl: 'http://example.test/upload',
+      collectionPath: os.tmpdir(),
+      options: {
+        noproxy: false,
+        shouldVerifyTls: false,
+        shouldUseCustomCaCertificate: false,
+        shouldKeepDefaultCaCertificates: true
+      },
+      systemProxyConfig: { pac_url: 'http://pac.test/proxy.pac' }
     });
     agent = httpAgent;
     expect(httpAgent).toBeInstanceOf(PatchedHttpProxyAgent);
