@@ -8,6 +8,7 @@ import useCacheSize from 'hooks/useCacheSize';
 import { useTheme } from 'providers/Theme';
 import ToggleSwitch from 'components/ToggleSwitch';
 import ActionIcon from 'ui/ActionIcon';
+import StatusBadge from 'ui/StatusBadge';
 import StyledWrapper from './StyledWrapper';
 import { formatSize } from 'utils/common';
 
@@ -81,7 +82,7 @@ const Cache = () => {
         <div className="cache-item-header">
           <div className="cache-item-title-group">
             <span className="cache-item-title">File cache</span>
-            <span className="beta-badge">Beta</span>
+            <StatusBadge status="info" size="xs">Beta</StatusBadge>
           </div>
           <ToggleSwitch
             data-testid="cache.file.enabled"

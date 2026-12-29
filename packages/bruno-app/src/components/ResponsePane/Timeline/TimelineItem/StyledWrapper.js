@@ -53,10 +53,6 @@ const StyledWrapper = styled.div`
     min-width: 0;
   }
 
-  .tl-col-status .timeline-status {
-    font-size: 11px;
-  }
-
   .tl-col-method {
     padding-right: 14px;
   }

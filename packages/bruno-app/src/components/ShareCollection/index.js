@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import Modal from 'ui/Modal';
 import Button from 'ui/Button';
+import StatusBadge from 'ui/StatusBadge';
 import { IconCheck, IconAlertTriangle, IconFileExport } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
 import ExportToPostman from 'components/Sidebar/Collections/Collection/ExportCollection/ExportToPostman';
@@ -144,7 +145,7 @@ const ShareCollection = ({ onClose, collectionUid }) => {
             >
               <div className="card-header">
                 <span className="card-title">Bruno Collection (ZIP)</span>
-                <span className="recommended-badge">Recommended</span>
+                <StatusBadge status="success" size="md">Recommended</StatusBadge>
               </div>
               <p className="card-description">OpenCollection format organized as folders and files</p>
               <div className="feature-list">
