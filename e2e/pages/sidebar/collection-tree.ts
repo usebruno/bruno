@@ -24,6 +24,7 @@ export const buildSidebarLocators = (page: Page) => {
 
   const collectionRow = (name: string) => page.getByTestId('sidebar-collection-row').filter({ hasText: name });
   const itemRow = (name: string) => page.getByTestId('sidebar-collection-item-row').filter({ hasText: name });
+  const exampleRow = (name: string) => page.getByTestId('sidebar-response-example-item').filter({ hasText: name });
   const item = (name: string) => page.locator('.collection-item-name').filter({ hasText: name });
 
   const collectionScope = (name: string) => page.locator(`[data-collection-id="${collectionSlug(name)}"]`);
@@ -96,11 +97,12 @@ export const buildSidebarLocators = (page: Page) => {
 
     // The "..." menu on a sidebar row. `type` picks the row and the testid prefix:
     // 'item' for a collection item row (`collection-item-menu-*`), 'collection' for a
-    // top-level collection row (`collection-actions-*`). Trigger is in the row; the menu
-    // is portaled to <body>, so page-scoped.
-    rowMenu: (name: string, type: 'item' | 'collection' = 'item') => {
-      const row = type === 'collection' ? collectionRow(name) : itemRow(name);
-      const testId = type === 'collection' ? 'collection-actions' : 'collection-item-menu';
+    // top-level collection row (`collection-actions-*`), 'example' for a response example
+    // row (`response-example-menu-*`). Trigger is in the row; the menu is portaled to <body>,
+    // so page-scoped.
+    rowMenu: (name: string, type: 'item' | 'collection' | 'example' = 'item') => {
+      const row = type === 'collection' ? collectionRow(name) : type === 'example' ? exampleRow(name) : itemRow(name);
+      const testId = type === 'collection' ? 'collection-actions' : type === 'example' ? 'response-example-menu' : 'collection-item-menu';
       return {
         trigger: () => row.getByTestId(testId),
         // The menu frame Tippy positions, which holds the `${testId}-dropdown` content
@@ -112,7 +114,7 @@ export const buildSidebarLocators = (page: Page) => {
       page.getByTestId('sidebar-collection-item-row').filter({ hasText: requestName }).getByTestId('request-item-chevron'),
     requestExamplesToggleIn: (collectionName: string, requestName: string): Locator =>
       itemRowIn(collectionName, requestName).getByTestId('request-item-chevron'),
-    example: (name: string) => page.getByTestId('sidebar-response-example-item').filter({ hasText: name }),
+    example: exampleRow,
     exampleIn: (collectionName: string, exampleName: string): Locator =>
       collectionScope(collectionName).getByTestId('sidebar-response-example-item').filter({ has: page.getByText(exampleName, { exact: true }) }),
     collectionScope,

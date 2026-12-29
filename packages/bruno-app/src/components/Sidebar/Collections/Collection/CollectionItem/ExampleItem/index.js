@@ -205,6 +205,12 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
 
   // Handle right-click context menu
   const handleContextMenu = (e) => {
+    // The row's modals are rendered inside it, so a right-click in one of them bubbles up to here.
+    // It must not open the menu of the row that sits behind the modal.
+    if (e.target.closest('.bruno-modal')) {
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
 

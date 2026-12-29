@@ -1,9 +1,17 @@
 import { test, expect, type Locator } from '../../playwright';
-import { buildCommonLocators, createCollection, createRequest } from '../../pages';
+import {
+  buildCommonLocators,
+  buildModalLocators,
+  createCollection,
+  createExampleFromSidebar,
+  createRequest,
+  toggleRequestExamples
+} from '../../pages';
 import { boxOf, closeAllCollectionsAndMenus, rightClickRow } from '../../pages/shared-ui/context-menu';
 
 const COLLECTION = 'Context Menu Position';
 const REQUEST = 'Context Menu Request';
+const EXAMPLE = 'Context Menu Example';
 
 // Tippy rounds the menu position to whole pixels, so allow a pixel or two of slack.
 const MAX_OFFSET = 2;
@@ -136,6 +144,43 @@ test.describe('Request tab context menu position', () => {
     await test.step('The menu opens with its top-left corner on the pointer', async () => {
       await expect(tabMenu).toBeVisible();
       await expectMenuOnPoint(tabMenu, point);
+    });
+  });
+});
+
+// An example row renders its modals inside the row, so a right-click in one of them reaches the same
+// handler as a right-click on the row itself.
+test.describe('Context menus inside modals', () => {
+  test.afterEach(async ({ page }) => {
+    await closeAllCollectionsAndMenus(page);
+  });
+
+  test('Right-clicking inside the rename modal of an example does not open the row menu', async ({ page, createTmpDir }) => {
+    const { sidebar } = buildCommonLocators(page);
+    const modal = buildModalLocators(page);
+    const rowMenu = sidebar.rowMenu(EXAMPLE, 'example');
+    const testDir = await createTmpDir('context-menu-in-rename-modal');
+
+    await createCollection(page, COLLECTION, testDir);
+    await createRequest(page, REQUEST, COLLECTION, { url: 'https://echo.usebruno.com', method: 'GET' });
+    await createExampleFromSidebar(page, REQUEST, EXAMPLE);
+    await toggleRequestExamples(page, REQUEST, true);
+
+    await test.step('Open the rename modal from the example row menu', async () => {
+      await rightClickRow(page, sidebar.example(EXAMPLE));
+      await expect(rowMenu.popup()).toBeVisible();
+      await rowMenu.item('rename').click();
+      await expect(modal.byTitle('Rename Example')).toBeVisible();
+      await expect(rowMenu.popup()).toBeHidden();
+    });
+
+    await test.step('Right-click on the modal and on its backdrop', async () => {
+      await modal.card().click({ button: 'right' });
+      await expect(rowMenu.popup()).toBeHidden();
+
+      await modal.backdrop().click({ button: 'right', position: { x: 10, y: 10 } });
+      await expect(rowMenu.popup()).toBeHidden();
+      await expect(modal.byTitle('Rename Example')).toBeVisible();
     });
   });
 });
