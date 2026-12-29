@@ -67,15 +67,10 @@ if [ "$SKIP_WEB" = false ]; then
   npm run build:web
 fi
 
-[ -d packages/bruno-app/dist ] || { echo "packages/bruno-app/dist is missing; run without --skip-web" >&2; exit 1; }
+[ -f packages/bruno-app/dist/index.html ] || { echo "packages/bruno-app/dist/index.html is missing; run without --skip-web" >&2; exit 1; }
 
-# Same web staging as scripts/build-electron.sh
-rm -rf "$ELECTRON_DIR/out" "$ELECTRON_DIR/web"
-mkdir "$ELECTRON_DIR/web"
-cp -r packages/bruno-app/dist/* "$ELECTRON_DIR/web"
-sed -i'' -e 's@/static/@static/@g' "$ELECTRON_DIR"/web/**.html
-sed -i'' -e 's@/static/font@../../static/font@g' "$ELECTRON_DIR"/web/static/css/**.**.css
-find "$ELECTRON_DIR/web" -name '*.map' -type f -delete
+node scripts/stage-electron-web.js
+rm -rf "$ELECTRON_DIR/out"
 
 # Wrap the real config so the base override never touches the tracked file
 TMP_CONFIG="$(mktemp --suffix=.js)"

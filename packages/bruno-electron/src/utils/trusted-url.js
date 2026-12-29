@@ -1,16 +1,13 @@
 const path = require('path');
-const { format, fileURLToPath } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
 const isDev = require('electron-is-dev');
 
 const getAppUrl = () => {
   const devPort = process.env.BRUNO_DEV_PORT || 3000;
   return isDev
     ? `http://localhost:${devPort}`
-    : format({
-        pathname: path.join(__dirname, '../../web/index.html'),
-        protocol: 'file:',
-        slashes: true
-      });
+    // Issue #10043: Use pathToFileURL so special characters (#, spaces, Windows drives) match fileURLToPath
+    : pathToFileURL(path.join(__dirname, '../../web/index.html')).href;
 };
 
 /**

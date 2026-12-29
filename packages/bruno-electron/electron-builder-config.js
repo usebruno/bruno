@@ -1,3 +1,6 @@
+const fs = require('fs');
+const path = require('path');
+
 require('dotenv').config({ path: process.env.DOTENV_PATH });
 
 const isBenchmark = process.env.BRUNO_BENCHMARK === 'true';
@@ -25,6 +28,29 @@ const config = {
   files: ['**/*'],
   // ripgrep is spawned as a child process, which cannot execute from inside app.asar
   asarUnpack: ['**/node_modules/@vscode/ripgrep-universal/bin/**'],
+  // Issue #10043: Ensure staged renderer entry exists before and after packaging
+  beforePack: async (context) => {
+    const appDir = context?.packager?.info?.appDir || context?.appDir || __dirname;
+    const webIndexHtml = path.join(appDir, 'web', 'index.html');
+    if (!fs.existsSync(webIndexHtml)) {
+      throw new Error(`Missing staged Electron renderer entry point at ${webIndexHtml}. Run \`npm run build:web\` and stage \`packages/bruno-electron/web\` before packaging.`);
+    }
+    const stat = fs.statSync(webIndexHtml);
+    if (!stat.isFile() || stat.size === 0) {
+      throw new Error(`Staged Electron renderer entry point is empty or invalid at ${webIndexHtml}.`);
+    }
+  },
+  afterPack: async (context) => {
+    const resourcesDir = context.packager.getResourcesDir(context.appOutDir);
+    const isAsar = fs.existsSync(path.join(resourcesDir, 'app.asar'));
+    await context.packager.checkFileInPackage(resourcesDir, 'web/index.html', 'Renderer entry file', isAsar, false);
+    if (!isAsar) {
+      const unpackedIndex = path.join(resourcesDir, 'app', 'web', 'index.html');
+      if (fs.statSync(unpackedIndex).size === 0) {
+        throw new Error(`Renderer entry file "${unpackedIndex}" is empty.`);
+      }
+    }
+  },
   afterSign: 'notarize.js',
   mac: {
     artifactName: '${name}_${version}_${arch}_${os}.${ext}',

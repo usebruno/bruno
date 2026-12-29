@@ -1,6 +1,6 @@
 const path = require('path');
-const { pathToFileURL } = require('url');
-const { isAppUrl, isTrustedSender, restrictIpcToAppFrames } = require('./trusted-url');
+const { pathToFileURL, fileURLToPath } = require('url');
+const { getAppUrl, isAppUrl, isTrustedSender, restrictIpcToAppFrames } = require('./trusted-url');
 
 jest.mock('electron-is-dev', () => false);
 
@@ -10,7 +10,9 @@ const DEV_APP = 'http://localhost:3000';
 
 describe('isAppUrl', () => {
   it('accepts the app document, ignoring hash/query', () => {
+    const hashApp = pathToFileURL(path.resolve('/bruno #1/web/index.html')).href;
     expect(isAppUrl(`${FILE_APP}#x`, FILE_APP)).toBe(true);
+    expect(isAppUrl(`${hashApp}#route`, hashApp)).toBe(true);
     expect(isAppUrl(`${DEV_APP}/?a=1#b`, DEV_APP)).toBe(true);
   });
 
@@ -75,5 +77,33 @@ describe('restrictIpcToAppFrames', () => {
     ipcMain.on('terminal:input', fn);
     registered['o:terminal:input']({ sender: { mainFrame: foreignFrame }, senderFrame: foreignFrame }, 'id', 'rm -rf');
     expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('getAppUrl', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('resolves packages/bruno-electron/web/index.html as a file:// URL satisfying isAppUrl', () => {
+    const appUrl = getAppUrl();
+    const expectedPath = path.resolve(__dirname, '../../web/index.html');
+
+    expect(appUrl).toBe(pathToFileURL(expectedPath).href);
+    expect(fileURLToPath(appUrl)).toBe(expectedPath);
+    expect(isAppUrl(appUrl)).toBe(true);
+    expect(isAppUrl(`${appUrl}#route`)).toBe(true);
+  });
+
+  it('encodes URI-significant characters such as # and spaces identically to pathToFileURL', () => {
+    const specialPath = path.resolve('/tmp/bruno #1/web/index.html');
+    jest.spyOn(path, 'join').mockReturnValueOnce(specialPath);
+
+    const appUrl = getAppUrl();
+
+    expect(appUrl).toBe(pathToFileURL(specialPath).href);
+    expect(fileURLToPath(appUrl)).toBe(specialPath);
+    expect(isAppUrl(appUrl, appUrl)).toBe(true);
+    expect(isAppUrl(`${appUrl}#route`, appUrl)).toBe(true);
   });
 });

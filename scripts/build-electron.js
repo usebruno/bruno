@@ -1,57 +1,35 @@
 const os = require('os');
-const fs = require('fs-extra');
-const util = require('util');
-const spawn = util.promisify(require('child_process').spawn);
+const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
+const { ROOT_DIR, stageElectronWeb } = require('./stage-electron-web');
 
-async function deleteFileIfExists(filePath) {
-  try {
-    const exists = await fs.pathExists(filePath);
-    if (exists) {
-      await fs.remove(filePath);
-      console.log(`${filePath} has been successfully deleted.`);
-    } else {
-      console.log(`${filePath} does not exist.`);
+const VALID_TARGETS = new Set(['mac', 'win', 'linux', 'deb', 'rpm', 'snap']);
+
+function resolveTarget(targetArg, platform = os.platform()) {
+  if (targetArg) {
+    if (!VALID_TARGETS.has(targetArg)) {
+      throw new Error(`Invalid build distribution target "${targetArg}". Expected one of: ${[...VALID_TARGETS].join(', ')}`);
     }
-  } catch (err) {
-    console.error(`Error while checking the existence of ${filePath}: ${err}`);
+    return targetArg;
   }
+
+  if (platform === 'win32') {
+    return 'win';
+  }
+  if (platform === 'darwin') {
+    return 'mac';
+  }
+  return 'linux';
 }
 
-async function copyFolderIfExists(srcPath, destPath) {
-  try {
-    const exists = await fs.pathExists(srcPath);
-    if (exists) {
-      await fs.copy(srcPath, destPath);
-      console.log(`${srcPath} has been successfully copied.`);
-    } else {
-      console.log(`${srcPath} was not copied as it does not exist.`);
-    }
-  } catch (err) {
-    console.error(`Error while checking the existence of ${srcPath}: ${err}`);
-  }
-}
-
-async function removeSourceMapFiles(directory) {
-  try {
-    const files = await fs.readdir(directory);
-    for (const file of files) {
-      if (file.endsWith('.map')) {
-        const filePath = path.join(directory, file);
-        await fs.remove(filePath);
-        console.log(`${filePath} has been successfully deleted.`);
-      }
-    }
-  } catch (error) {
-    console.error(`Error while deleting .map files: ${error}`);
-  }
-}
-
-async function execCommandWithOutput(command) {
-  return new Promise(async (resolve, reject) => {
-    const childProcess = await spawn(command, {
+function execCommandWithOutput(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const childProcess = spawn(command, args, {
+      cwd: ROOT_DIR,
       stdio: 'inherit',
-      shell: true
+      shell: process.platform === 'win32',
+      ...options
     });
     childProcess.on('error', (error) => {
       reject(error);
@@ -60,73 +38,40 @@ async function execCommandWithOutput(command) {
       if (code === 0) {
         resolve();
       } else {
-        reject(new Error(`Command exited with code ${code}.`));
+        reject(new Error(`Command "${command} ${args.join(' ')}" exited with code ${code}.`));
       }
     });
   });
 }
 
-async function main() {
-  try {
-    // Remove out directory
-    await deleteFileIfExists('packages/bruno-electron/out');
+// Issue #10043: Fail fast before wiping outDir/web and propagate staging/packaging errors to exit code 1
+async function main({
+  targetArg = process.argv[2],
+  srcDir,
+  destDir,
+  outDir = path.join(ROOT_DIR, 'packages', 'bruno-electron', 'out'),
+  exec = execCommandWithOutput
+} = {}) {
+  const target = resolveTarget(targetArg);
 
-    // Remove web directory
-    await deleteFileIfExists('packages/bruno-electron/web');
+  await stageElectronWeb({ srcDir, destDir });
 
-    // Create a new web directory
-    await fs.ensureDir('packages/bruno-electron/web');
-    console.log('The directory has been created successfully!');
+  await fs.promises.rm(outDir, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 100
+  });
 
-    // Copy build
-    await copyFolderIfExists('packages/bruno-app/dist', 'packages/bruno-electron/web');
-
-    // Update static paths
-    const files = await fs.readdir('packages/bruno-electron/web');
-    for (const file of files) {
-      if (file.endsWith('.html')) {
-        let content = await fs.readFile(`packages/bruno-electron/web/${file}`, 'utf8');
-        content = content.replace(/\/static/g, './static');
-        await fs.writeFile(`packages/bruno-electron/web/${file}`, content);
-      }
-    }
-
-    // update font load paths
-    const cssDir = path.join('packages/bruno-electron/web/static/css');
-    try {
-      const cssFiles = await fs.readdir(cssDir);
-      for (const file of cssFiles) {
-        if (file.endsWith('.css')) {
-          const filePath = path.join(cssDir, file);
-          let content = await fs.readFile(filePath, 'utf8');
-          content = content.replace(/\/static\/font/g, '../../static/font');
-          await fs.writeFile(filePath, content);
-        }
-      }
-    } catch (error) {
-      console.error(`Error updating font paths: ${error}`);
-    }
-
-    // Remove sourcemaps
-    await removeSourceMapFiles('packages/bruno-electron/web');
-
-    // Run npm dist command
-    console.log('Building the Electron distribution');
-
-    // Determine the OS and set the appropriate argument
-    let osArg;
-    if (os.platform() === 'win32') {
-      osArg = 'win';
-    } else if (os.platform() === 'darwin') {
-      osArg = 'mac';
-    } else {
-      osArg = 'linux';
-    }
-
-    await execCommandWithOutput(`npm run dist:${osArg} --workspace=packages/bruno-electron`);
-  } catch (error) {
-    console.error('An error occurred:', error);
-  }
+  console.log(`Building the Electron distribution (${target})`);
+  await exec('npm', ['run', `dist:${target}`, '--workspace=packages/bruno-electron']);
 }
 
-main();
+if (require.main === module) {
+  main({ targetArg: process.argv[2] }).catch((error) => {
+    console.error('Electron build failed:', error.message || error);
+    process.exit(1);
+  });
+}
+
+module.exports = { main, resolveTarget, execCommandWithOutput };

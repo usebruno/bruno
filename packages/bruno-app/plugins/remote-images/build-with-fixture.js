@@ -11,6 +11,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { stageElectronWeb } = require('../../../../scripts/stage-electron-web');
 const { start, DEFAULT_PORT } = require('./serve-fixture');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
@@ -36,20 +37,6 @@ function run(command, args, env) {
       else reject(new Error(`${command} ${args.join(' ')} exited with ${code}`));
     });
   });
-}
-
-async function rmrf(target) {
-  await fs.promises.rm(target, {
-    recursive: true,
-    force: true,
-    maxRetries: 5,
-    retryDelay: 100
-  });
-}
-
-async function copyDir(src, dest) {
-  await fs.promises.mkdir(dest, { recursive: true });
-  await fs.promises.cp(src, dest, { recursive: true });
 }
 
 function stripFixtureBlock(content) {
@@ -79,19 +66,9 @@ async function withChangelogFixture(port, fn) {
   }
 }
 
-async function copyDistToElectronWeb() {
-  await rmrf(ELECTRON_WEB);
-  await copyDir(DIST, ELECTRON_WEB);
-
-  // Match scripts/build-electron.js: rewrite absolute /static to relative for file://
-  const files = await fs.promises.readdir(ELECTRON_WEB);
-  for (const file of files) {
-    if (!file.endsWith('.html')) continue;
-    const filePath = path.join(ELECTRON_WEB, file);
-    let content = await fs.promises.readFile(filePath, 'utf8');
-    content = content.replace(/\/static/g, './static');
-    await fs.promises.writeFile(filePath, content);
-  }
+// Issue #10043: Delegate staging to shared fail-fast stageElectronWeb helper
+async function copyDistToElectronWeb({ srcDir = DIST, destDir = ELECTRON_WEB } = {}) {
+  await stageElectronWeb({ srcDir, destDir });
 }
 
 async function main() {

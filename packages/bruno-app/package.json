@@ -5,13 +5,16 @@
   "private": true,
   "scripts": {
     "dev": "rsbuild dev",
+    "prebuild": "npm run generate:script-api-manifest",
     "build": "rsbuild build -m production",
+    "prebuild:benchmark": "npm run generate:script-api-manifest",
     "build:benchmark": "cross-env BRUNO_BENCHMARK=true rsbuild build -m production",
     "preview": "rsbuild preview",
     "test": "jest",
     "storybook": "storybook dev -p 6006 --config-dir storybook",
-    "prebuild-storybook": "npm --prefix ../.. run generate:script-api-manifest",
-    "build-storybook": "storybook build --config-dir storybook"
+    "prebuild-storybook": "npm run generate:script-api-manifest",
+    "build-storybook": "storybook build --config-dir storybook",
+    "generate:script-api-manifest": "node -e \"const path = require('path'); require('child_process').execFileSync(process.execPath, [path.resolve('..', 'bruno-js', 'scripts', 'generate-script-api.js'), '--manifest-only', '--manifest-out', path.resolve('src', 'utils', 'codemirror', 'generated', 'script-api-manifest.json')], { stdio: 'inherit' })\""
   },
   "dependencies": {
     "@fontsource/inter": "^5.0.15",
