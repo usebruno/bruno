@@ -1716,12 +1716,20 @@ describe('node-vm sandbox', () => {
           'package.json': JSON.stringify({ name: 'lodash', exports: { 'module-sync': './index.js' } }),
           'index.js': 'module.exports = "local";'
         });
+        makePkg(nodeModulesDir, 'native-or-js', {
+          'package.json': JSON.stringify({
+            name: 'native-or-js',
+            exports: { 'node-addons': './native.js', 'default': './index.js' }
+          }),
+          'native.js': 'module.exports = "native";',
+          'index.js': 'module.exports = "js";'
+        });
 
         // Jest replaces createRequire with its own resolver, which ignores module-sync, so run this in plain Node.
         const runner = `
           const { runScriptInNodeVm } = require(process.argv[1]);
           runScriptInNodeVm({
-            script: 'console.log(require("dual-leaf"), require("dual-parent"), require("lodash"))',
+            script: 'console.log(require("dual-leaf"), require("dual-parent"), require("lodash"), require("native-or-js"))',
             context: { console },
             collectionPath: process.argv[2],
             scriptingConfig: {}
@@ -1730,11 +1738,13 @@ describe('node-vm sandbox', () => {
             process.exitCode = 1;
           });
         `;
-        const output = execFileSync(process.execPath, ['-e', runner, require.resolve('./index'), collectionPath], {
-          encoding: 'utf8'
-        });
+        const run = (...nodeArgs) =>
+          execFileSync(process.execPath, [...nodeArgs, '-e', runner, require.resolve('./index'), collectionPath], {
+            encoding: 'utf8'
+          }).trim();
 
-        expect(output.trim()).toBe('cjs cjs local');
+        expect(run()).toBe('cjs cjs local native');
+        expect(run('--no-addons')).toBe('cjs cjs local js');
       });
 
       it('should load module with package.json main field', async () => {

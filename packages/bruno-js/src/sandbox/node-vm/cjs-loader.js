@@ -19,7 +19,9 @@ let sharedNpmSandbox = null;
 let sharedNpmContext = null;
 
 // vm.Script only runs CommonJS, so leave out Node's default `module-sync` condition, which can resolve to ES modules.
-const CJS_CONDITIONS = new Set(['node', 'require', 'node-addons']);
+// Like Node, leave out `node-addons` when native addons are disabled.
+const addonsDisabled = `${process.execArgv} ${process.env.NODE_OPTIONS}`.includes('--no-addons');
+const CJS_CONDITIONS = new Set(['node', 'require', ...(addonsDisabled ? [] : ['node-addons'])]);
 
 function resolveNpmModule(npmRequire, moduleName, options) {
   try {
