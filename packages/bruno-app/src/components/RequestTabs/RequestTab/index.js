@@ -41,7 +41,6 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
   const dispatch = useDispatch();
   const { theme } = useTheme();
   const tabNameRef = useRef(null);
-  const tabLabelRef = useRef(null);
   const lastOverflowStateRef = useRef(null);
   const [showConfirmClose, setShowConfirmClose] = useState(false);
   const [showConfirmCollectionClose, setShowConfirmCollectionClose] = useState(false);
@@ -683,7 +682,6 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
       )}
       {newRequestModal}
       <div
-        ref={tabLabelRef}
         className={`flex items-baseline tab-label ${tab.preview ? 'italic' : ''}`}
         data-testid="request-tab-label"
         onDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))}
@@ -712,7 +710,6 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
         </span>
         <RequestTabMenu
           menuDropdownRef={menuDropdownRef}
-          tabLabelRef={tabLabelRef}
           tabIndex={tabIndex}
           isActive={isActive}
           showNewRequestShortcut={isNewRequestShortcutEnabled}
@@ -740,19 +737,10 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
   );
 };
 
-function RequestTabMenu({ menuDropdownRef, tabLabelRef, collectionRequestTabs, tabIndex, isActive, showNewRequestShortcut, onNewRequest, collection, dispatch, dropdownContainerRef }) {
+function RequestTabMenu({ menuDropdownRef, collectionRequestTabs, tabIndex, isActive, showNewRequestShortcut, onNewRequest, collection, dispatch, dropdownContainerRef }) {
   const [showCloneRequestModal, setShowCloneRequestModal] = useState(false);
   const [tabUidsToClose, setTabUidsToClose] = useState([]);
   const getKeybindingDisplayText = useKeybindingDisplayText();
-
-  // Returns the tab-label's position for dropdown positioning.
-  // Returns zero-sized rect if element isn't mounted yet (prevents Tippy errors).
-  const getTabLabelRect = () => {
-    if (!tabLabelRef.current) {
-      return { width: 0, height: 0, top: 0, bottom: 0, left: 0, right: 0 };
-    }
-    return tabLabelRef.current.getBoundingClientRect();
-  };
 
   const totalTabs = collectionRequestTabs.length || 0;
   const currentTabUid = collectionRequestTabs[tabIndex]?.uid;
@@ -891,7 +879,6 @@ function RequestTabMenu({ menuDropdownRef, tabLabelRef, collectionRequestTabs, t
       items={menuItems}
       placement="bottom-start"
       appendTo={dropdownContainerRef?.current || document.body}
-      getReferenceClientRect={getTabLabelRect}
     >
       <span></span>
     </MenuDropdown>
