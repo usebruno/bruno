@@ -261,19 +261,6 @@ const StyledWrapper = styled.div`
     line-height: 1.5;
   }
 
-  .animate-spin {
-    animation: spin 1s linear infinite;
-  }
-
-  @keyframes spin {
-    from {
-      transform: rotate(0deg);
-    }
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   .icon-success {
     color: ${(props) => props.theme.colors.success};
   }

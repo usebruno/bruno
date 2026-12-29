@@ -6,7 +6,6 @@ import { getEmptyImage } from 'react-dnd-html5-backend';
 import {
   IconChevronRight,
   IconDots,
-  IconLoader2,
   IconFilePlus,
   IconFolderPlus,
   IconCopy,
@@ -53,6 +52,7 @@ import { getRevealInFolderLabel } from 'utils/common/platform';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import ActionIcon from 'ui/ActionIcon';
 import MenuDropdown from 'ui/MenuDropdown';
+import Spinner from 'ui/Spinner';
 import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import useKeybinding from 'hooks/useKeybinding';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
@@ -659,7 +659,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
             {collection.name}
           </div>
           <InvalidFilesBadge count={invalidItemCount} collectionUid={collection.uid} rowUid={collection.uid} />
-          {isLoading ? <IconLoader2 className="animate-spin flex-shrink-0 mx-1 ml-auto" size={18} strokeWidth={1.5} /> : null}
+          {isLoading ? <Spinner label="Loading collection" className="mx-1 ml-auto" /> : null}
         </div>
         {!isDragging && !isMultiSelected && (
           <div>

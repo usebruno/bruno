@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, forwardRef } from 'react';
 import useGraphqlSchema from './useGraphqlSchema';
-import { IconBook, IconDownload, IconLoader2, IconRefresh } from '@tabler/icons';
+import { IconBook, IconDownload, IconRefresh } from '@tabler/icons';
 import get from 'lodash/get';
 import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { findEnvironmentInCollection } from 'utils/collections';
 import Popover from 'ui/Popover';
+import Spinner from 'ui/Spinner';
 
 const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) => {
   const url = item.draft ? get(item, 'draft.request.url', '') : get(item, 'request.url', '');
@@ -39,7 +40,7 @@ const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) =>
   const MenuIcon = forwardRef((props, ref) => {
     return (
       <div ref={ref} className="dropdown-icon cursor-pointer flex hover:underline ml-2">
-        {isSchemaLoading && <IconLoader2 className="animate-spin" size={18} strokeWidth={1.5} />}
+        {isSchemaLoading && <Spinner />}
         {!isSchemaLoading && schema && <IconRefresh size={18} strokeWidth={1.5} />}
         {!isSchemaLoading && !schema && <IconDownload size={18} strokeWidth={1.5} />}
         <span className="ml-1">Schema</span>

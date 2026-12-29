@@ -424,7 +424,7 @@ erDiagram
 
 **Indexes**
 
-- `idx_recent_collections_opened_or_removed_at` on (`null`)
+- `idx_recent_collections_opened_or_removed_at` on (`(expression)`)
 
 ## `request_logs`
 
