@@ -90,7 +90,7 @@ const Preferences = () => {
   return (
     <StyledWrapper className="h-full">
       <div className="flex flex-row gap-2 h-full">
-        <div className="flex flex-col items-center tabs tablist" role="tablist" data-testid="preferences-tablist">
+        <div className="flex flex-col items-center tabs tablist" role="tablist">
           <div className={getTabClassname('general')} role="tab" onClick={() => setTab('general')}>
             <IconSettings size={16} strokeWidth={1.5} />
             General

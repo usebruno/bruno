@@ -77,8 +77,6 @@ export const buildPreferencesLocators = (page: Page) => {
     openTab: () => page.getByTestId('request-tab-preferences'),
     /** Close control on the open Preferences tab */
     openTabCloseIcon: () => page.getByTestId('request-tab-preferences').getByTestId('request-tab-close-icon'),
-    /** True when the Preferences panel (sidebar tabs like General) is showing */
-    panelOpen: () => page.getByTestId('preferences-tablist'),
 
     /** Locators for the System Proxy panel */
     systemProxy: buildSystemProxyModeLocators(page)
@@ -96,19 +94,13 @@ const buildSystemProxyModeLocators = (page: Page) => ({
 
 /**
  * Open the Preferences dialog via the status bar. Waits for the app to finish
- * loading first so the status bar is interactive. Idempotent when already open.
- * Waits for the Preferences panel (not just the request-tab chrome), because the
- * tab chrome can lag when the scratch collection is still hydrating.
+ * loading first so the status bar is interactive.
  */
 export const openPreferences = async (page: Page) => {
   await test.step('Open Preferences', async () => {
     const preferences = buildPreferencesLocators(page);
     await page.locator('[data-app-state="loaded"]').waitFor();
-    await preferences.statusBarTrigger().waitFor({ state: 'visible', timeout: 15000 });
-    if (!(await preferences.panelOpen().isVisible().catch(() => false))) {
-      await preferences.statusBarTrigger().click({ force: true });
-    }
-    await preferences.panelOpen().waitFor({ state: 'visible', timeout: 15000 });
+    await preferences.statusBarTrigger().click();
   });
 };
 
@@ -118,38 +110,19 @@ export const openPreferences = async (page: Page) => {
 export const selectPreferencesTab = async (page: Page, name: string) => {
   await test.step(`Select Preferences tab "${name}"`, async () => {
     const preferences = buildPreferencesLocators(page);
-    const tab = preferences.tab(name);
-    await tab.waitFor({ state: 'visible', timeout: 15000 });
-    await tab.click();
+    await preferences.tab(name).click();
   });
 };
 
 /**
  * Close the (open) Preferences dialog by closing its request tab.
- * Falls back to focusing Overview when the Preferences request-tab chrome is missing.
  */
 export const closePreferences = async (page: Page) => {
   await test.step('Close Preferences', async () => {
     const preferences = buildPreferencesLocators(page);
     const tab = preferences.requestTab();
-    if (await tab.isVisible().catch(() => false)) {
-      const closeIcon = preferences.openTabCloseIcon();
-      if (await closeIcon.count()) {
-        await closeIcon.click({ force: true });
-      } else {
-        await tab.locator('.close-icon').click({ force: true });
-      }
-      await tab.waitFor({ state: 'hidden' });
-      return;
-    }
-
-    if (await preferences.panelOpen().isVisible().catch(() => false)) {
-      const overview = page.getByTestId('request-tab-workspaceOverview');
-      if (await overview.isVisible().catch(() => false)) {
-        await overview.click();
-      }
-      await preferences.panelOpen().waitFor({ state: 'hidden' }).catch(() => undefined);
-    }
+    await tab.hover();
+    await tab.locator('.close-icon').click({ force: true });
   });
 };
 
@@ -196,7 +169,9 @@ export const setRequestTimeoutPreference = async (page: Page, value: string) => 
     await preferences.general.requestTimeoutInput().fill(value);
     // Wait for the value to commit before closing so the debounced save flushes the new value on unmount
     await expect(preferences.general.requestTimeoutInput()).toHaveValue(value, { timeout: 5000 });
-    await closePreferences(page);
+    await preferences.openTab().hover();
+    await preferences.openTabCloseIcon().click({ force: true });
+    await preferences.openTab().waitFor({ state: 'detached' });
   });
 };
 
@@ -216,7 +191,9 @@ export const setHttpVersionPreference = async (page: Page, version: HttpVersionP
     await preferences.general.httpVersionOption(label).click();
     // Wait for the value to commit before closing so the debounced save flushes the new value on unmount
     await expect(preferences.general.httpVersionTrigger()).toHaveText(label);
-    await closePreferences(page);
+    await preferences.openTab().hover();
+    await preferences.openTabCloseIcon().click({ force: true });
+    await preferences.openTab().waitFor({ state: 'detached' });
   });
 };
 
