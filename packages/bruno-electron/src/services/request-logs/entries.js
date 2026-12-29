@@ -73,6 +73,10 @@ class NetworkEntries extends Entries {
     return getStatements().execute('get_network_entry', { methods: JSON.stringify(methods), request_uid: requestUid });
   }
 
+  countByMethod() {
+    return Object.fromEntries(getStatements().execute('count_network_entries_by_method').map(({ method, count }) => [method, Number(count)]));
+  }
+
   clear() {
     return this.clearWith(() => this.deleteAll());
   }
