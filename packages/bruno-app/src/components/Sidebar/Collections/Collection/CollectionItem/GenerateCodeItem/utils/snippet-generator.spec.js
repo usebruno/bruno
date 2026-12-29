@@ -2056,3 +2056,68 @@ describe('generateSnippet – URL with a query but no path (real httpsnippet tar
     expect(result).toContain('GET /api?x=1&y=2 HTTP/1.1');
   });
 });
+
+describe('generateSnippet – JSON number literals with real HTTPSnippet clients', () => {
+  const original = require('httpsnippet').HTTPSnippet;
+  beforeAll(() => {
+    require('httpsnippet').HTTPSnippet = jest.requireActual('httpsnippet').HTTPSnippet;
+  });
+  afterAll(() => {
+    require('httpsnippet').HTTPSnippet = original;
+  });
+
+  const render = (target, client, json, shouldInterpolate = false) => generateSnippet({
+    language: { target, client },
+    item: {
+      uid: 'numbers',
+      request: {
+        method: 'POST', url: 'https://example.com/orders', headers: [], params: [],
+        auth: { mode: 'none' }, body: { mode: 'json', json }
+      }
+    },
+    collection: { root: { request: { auth: { mode: 'none' }, headers: [] } } },
+    shouldInterpolate
+  });
+
+  it.each([
+    ['javascript', 'fetch'],
+    ['javascript', 'axios'],
+    ['node', 'axios'],
+    ['python', 'requests'],
+    ['php', 'curl']
+  ])('%s/%s preserves the supplied JSON numbers and content type', async (target, client) => {
+    const json = '{"id":9007199254740993,"items":[10.00,1e3,-0]}';
+    const result = await render(target, client, json);
+    expect(result).toContain('application/json');
+    for (const token of ['9007199254740993', '10.00', '1e3', '-0']) {
+      expect(result).toContain(token);
+    }
+  });
+
+  it.each(['9007199254740993', '10.00', '1e3', '-0', '0.00001', '1e999'])('keeps %s as the only number in a body', async (literal) => {
+    const json = '{"price":' + literal + '}';
+    const result = await render('php', 'curl', json);
+    expect(result).toContain(JSON.stringify(json));
+  });
+
+  it('escapes PHP variables and preserves quotes and backslashes in raw JSON', async () => {
+    const json = String.raw`{"id":9007199254740993,"text":"$ref \\ \"it's\" \n"}`;
+    const php = await render('php', 'curl', json);
+    expect(php).toContain(JSON.stringify(json).replace('$ref', '\\$ref'));
+    const js = await render('javascript', 'fetch', json);
+    expect(js).toContain(JSON.stringify(json));
+  });
+
+  it('keeps numeric root values and leaves unresolved variables intact', async () => {
+    const root = await render('python', 'requests', '1e999');
+    expect(root).toContain('payload = "1e999"');
+    expect(root).toContain('data=payload');
+    const template = await render('javascript', 'fetch', '{"id":{{id}}}');
+    expect(template).toContain('{{id}}');
+  });
+
+  it('keeps object syntax for ordinary numbers and numeric strings', async () => {
+    const result = await render('python', 'requests', '{"id":"9007199254740993","count":12}');
+    expect(result).toContain('json=payload');
+  });
+});

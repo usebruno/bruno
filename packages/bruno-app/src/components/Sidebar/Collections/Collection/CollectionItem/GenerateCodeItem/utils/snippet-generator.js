@@ -3,6 +3,7 @@ import { stripOrigin } from '@usebruno/common/utils';
 import { getAllVariables, getTreePathFromCollectionToItem, mergeHeaders } from 'utils/collections/index';
 import { resolveInheritedAuth } from 'utils/auth';
 import { get } from 'lodash';
+import { nanoid } from 'nanoid';
 import { interpolateUrl, interpolateUrlPathParams, prependDefaultScheme } from 'utils/url/index';
 import { parse } from 'url';
 import { stringify } from 'query-string';
@@ -49,6 +50,30 @@ const addCurlAuthFlags = (curlCommand, auth) => {
   }
 
   return curlCommand;
+};
+
+// These clients parse JSON a second time, even when interpolation is disabled.
+// Keep native object syntax unless that round trip would change a number.
+const needsRawJson = ({ target, client }, postData) => {
+  if (postData?.mimeType !== 'application/json' || !postData.text) return false;
+  if (!['javascript/fetch', 'javascript/axios', 'node/axios', 'php/curl', 'python/requests'].includes(`${target}/${client}`)) {
+    return false;
+  }
+
+  let lossy = false;
+  try {
+    JSON.parse(postData.text, (_, value, context) => {
+      // Native encoders can also reformat decimals and large integers (e.g. PHP's 0.00001).
+      if (typeof value === 'number' && (!Number.isSafeInteger(value) || context?.source !== String(value))) {
+        lossy = true;
+      }
+      return value;
+    });
+  } catch {
+    // Leave invalid JSON and unresolved templates to HTTPSnippet.
+    return false;
+  }
+  return lossy;
 };
 
 const generateSnippet = async ({ language, item, collection, shouldInterpolate = false }) => {
@@ -100,8 +125,14 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const isCurl = language.target === 'shell' && language.client === 'curl';
     const isLibcurl = language.target === 'c' && language.client === 'libcurl';
 
-    // Generate snippet using HTTPSnippet
-    const snippet = new HTTPSnippet({ ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) });
+    // Render a quoted placeholder as plain text, keeping the actual Content-Type header.
+    // Insert the JSON after URL rewriting so paths inside the payload remain untouched.
+    const bodyToken = needsRawJson(language, har.postData) ? `bruno-json-${nanoid()}` : null;
+    const snippet = new HTTPSnippet({
+      ...har,
+      headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl),
+      postData: bodyToken ? { mimeType: 'text/plain', text: bodyToken } : har.postData
+    });
     let result = snippet.convert(language.target, language.client);
 
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
@@ -153,7 +184,15 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     }
 
     // Restore `{{var}}` placeholders that buildHar hashed during processing.
-    return unhash(result);
+    result = unhash(result);
+    if (bodyToken) {
+      const literal = JSON.stringify(har.postData.text);
+      // PHP expands dollar-prefixed variables inside double-quoted strings.
+      const body = language.target === 'php' ? literal.replaceAll('$', '\\$') : literal;
+      const quotedToken = new RegExp(`['"]${bodyToken}['"]`);
+      result = result.replace(quotedToken, () => body);
+    }
+    return result;
   } catch (error) {
     console.error('Error generating code snippet:', error);
     return 'Error generating code snippet';
