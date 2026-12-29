@@ -6,7 +6,7 @@ import {
 } from '../../playwright';
 import { buildDropdownLocators } from '../shared-ui/dropdown';
 import { buildModalLocators } from '../shared-ui/modal';
-import { buildSidebarLocators, openCollectionsMenu, scrollSidebarListTo } from '../sidebar/collection-tree';
+import { buildSidebarLocators, closeCollectionsMenu, openCollectionsMenu, scrollSidebarListTo } from '../sidebar/collection-tree';
 import { buildOpenCollectionModalLocators } from '../open-collection-modal/shell';
 import { chooseFolders } from '../open-collection-modal/choose-folder';
 
@@ -30,11 +30,15 @@ export const closeAllCollections = async (page: Page) => {
 
     // Opening the menu also expands the Collections section if it is collapsed
     await openCollectionsMenu(page);
-    await sidebar.closeAllCollectionsButton().click();
-
-    // With no collections there is no list, and "Close all" opens no dialog
     await sidebar.collectionsContainer().waitFor({ state: 'visible' });
-    if (!(await sidebar.collectionsScroller().isVisible())) return;
+
+    // The sidebar only renders the list when at least one collection is open
+    if (!(await sidebar.collectionsScroller().isVisible())) {
+      await closeCollectionsMenu(page);
+      return;
+    }
+
+    await sidebar.closeAllCollectionsButton().click();
 
     // With unsaved changes the dialog has a discard button instead of the usual submit button
     const confirmButton = modal.submitButton().or(modal.button('Discard All and Remove'));
