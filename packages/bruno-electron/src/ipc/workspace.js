@@ -16,6 +16,7 @@ const { resolveLastOpenedWorkspacePaths } = require('../utils/workspace-startup'
 const { removeRecentCollections } = require('../app/recent-collections');
 const { isWorkspaceZip } = require('../utils/workspace-detection');
 const { requestLogs } = require('../services/request-logs');
+const { collectionRuns } = require('../services/collection-runs');
 const { notifyRequestLogsChanged } = require('./sqlite');
 
 const {
@@ -61,7 +62,13 @@ const prepareWorkspaceConfigForClient = (workspaceConfig, workspacePath, isDefau
 };
 
 // The stored requests can hold credentials, so they go with the workspace's folder.
-const forgetWorkspaceRequestLogs = async (mainWindow, workspaceUid) => {
+const forgetWorkspaceRunsAndRequestLogs = async (mainWindow, workspaceUid) => {
+  try {
+    await collectionRuns.removeWorkspace(workspaceUid);
+  } catch (error) {
+    console.error('[workspace] failed to remove the runs of a deleted workspace', error);
+  }
+
   try {
     await requestLogs.removeWorkspace(workspaceUid);
     notifyRequestLogsChanged(mainWindow);
@@ -345,7 +352,7 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => 
       }
     });
     if (result.success) {
-      await forgetWorkspaceRequestLogs(mainWindow, getWorkspaceUid(workspacePath));
+      await forgetWorkspaceRunsAndRequestLogs(mainWindow, getWorkspaceUid(workspacePath));
     }
     return result;
   });
