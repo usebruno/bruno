@@ -12,6 +12,7 @@ const useCopyToClipboard = (resetDelay = 2000) => {
 
   const copyToClipboard = useCallback((text) => {
     return navigator.clipboard.writeText(text).then(() => {
+      clearTimeout(resetTimeoutRef.current);
       setCopied(true);
       resetTimeoutRef.current = setTimeout(() => setCopied(false), resetDelay);
     });
