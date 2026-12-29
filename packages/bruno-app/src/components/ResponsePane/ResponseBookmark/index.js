@@ -4,7 +4,7 @@ import { IconBookmark } from '@tabler/icons';
 import { addResponseExample } from 'providers/ReduxStore/slices/collections';
 import { saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { insertTaskIntoQueue } from 'providers/ReduxStore/slices/app';
-import { uuid, formatResponse } from 'utils/common';
+import { uuid, formatResponse, getEncoding } from 'utils/common';
 import toast from 'react-hot-toast';
 import CreateExampleModal from 'components/ResponseExample/CreateExampleModal';
 import { getExampleBodyType } from 'utils/responseBodyProcessor';
@@ -87,7 +87,7 @@ const ResponseBookmark = forwardRef(({ item, collection, responseSize, children 
 
     const content = bodyType === 'binary'
       ? response.dataBuffer
-      : formatResponse(response.data, response.dataBuffer, bodyType);
+      : formatResponse(response.data, response.dataBuffer, bodyType, null, undefined, getEncoding(response.headers));
 
     const exampleData = {
       name: name,

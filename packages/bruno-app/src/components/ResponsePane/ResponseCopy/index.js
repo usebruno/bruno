@@ -4,17 +4,17 @@ import toast from 'react-hot-toast';
 import { IconCopy, IconCheck } from '@tabler/icons';
 import classnames from 'classnames';
 import ActionIcon from 'ui/ActionIcon/index';
-import { formatResponse } from 'utils/common';
+import { formatResponse, getEncoding } from 'utils/common';
 
 // Helper function to get text to copy
-const getTextToCopy = (selectedTab, selectedFormat, data, dataBuffer) => {
+const getTextToCopy = (selectedTab, selectedFormat, data, dataBuffer, charset) => {
   // If preview is on, copy raw data (what's shown in TextPreview)
   if (selectedTab === 'preview') {
     return typeof data === 'string' ? data : JSON.stringify(data, null, 2);
   }
   // If editor is on, copy formatted data based on selected format
   if (selectedFormat && data && dataBuffer) {
-    return formatResponse(data, dataBuffer, selectedFormat, null);
+    return formatResponse(data, dataBuffer, selectedFormat, null, undefined, charset);
   }
   return typeof data === 'string' ? data : JSON.stringify(data, null, 2);
 };
@@ -34,14 +34,14 @@ export const useResponseCopy = (item, selectedFormat, selectedTab, data, dataBuf
 
   const copyResponse = useCallback(async () => {
     try {
-      const textToCopy = getTextToCopy(selectedTab, selectedFormat, data, dataBuffer);
+      const textToCopy = getTextToCopy(selectedTab, selectedFormat, data, dataBuffer, getEncoding(item.response.headers));
       await navigator.clipboard.writeText(textToCopy);
       toast.success('Response copied to clipboard');
       setCopied(true);
     } catch (error) {
       toast.error('Failed to copy response');
     }
-  }, [selectedTab, selectedFormat, data, dataBuffer]);
+  }, [selectedTab, selectedFormat, data, dataBuffer, item]);
 
   return { copyResponse, copied, hasData: !!data };
 };

@@ -162,4 +162,34 @@ describe('formatResponse', () => {
       });
     });
   });
+
+  describe('charset handling', () => {
+    // "Γειά σου" encoded as windows-1253
+    const greekWin1253 = Buffer.from([0xC3, 0xE5, 0xE9, 0xDC, 0x20, 0xF3, 0xEF, 0xF5]);
+    const greekBase64 = greekWin1253.toString('base64');
+    const expected = 'Γειά σου';
+
+    it('decodes raw output using the given charset', () => {
+      const charset = 'windows-1253';
+      expect(formatResponse(expected, greekBase64, 'raw', null, undefined, charset)).toBe(expected);
+    });
+
+    it('decodes html output using the given charset', () => {
+      const html = Buffer.concat([Buffer.from('<p>'), greekWin1253, Buffer.from('</p>')]).toString('base64');
+      const charset = 'windows-1253';
+      expect(formatResponse(expected, html, 'html', null, undefined, charset)).toContain(expected);
+    });
+
+    it('decodes json output using the given charset', () => {
+      const json = Buffer.concat([Buffer.from('{"msg":"'), greekWin1253, Buffer.from('"}')]).toString('base64');
+      const charset = 'windows-1253';
+      expect(formatResponse({ msg: expected }, json, 'json', null, undefined, charset)).toContain(expected);
+    });
+
+    it('falls back to utf-8 for missing or unknown charsets', () => {
+      const utf8 = Buffer.from('héllo').toString('base64');
+      expect(formatResponse('héllo', utf8, 'raw', null, undefined, 'bogus-1')).toBe('héllo');
+      expect(formatResponse('héllo', utf8, 'raw')).toBe('héllo');
+    });
+  });
 });
