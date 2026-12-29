@@ -24,7 +24,7 @@ Projects: `default` (main), `system-pac` (depends on `default`), `mock-server`, 
 
 `BRUNO_APP` runs the suite against a built app instead of the checkout: `e2e/playwright/setup.ts` fetches it
 through `e2e/playwright/builds.ts` and the fixtures launch it with `--user-data-dir`. Accepted values and
-details: [the guide](../../docs/playwright-testing-guide.md#running-against-a-built-app).
+details: [the built-app doc](../../docs/playwright-built-app.md).
 
 ## Test Fixtures (e2e/playwright/index.ts)
 

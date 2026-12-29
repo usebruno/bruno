@@ -6,8 +6,8 @@ import { pipeline } from 'node:stream/promises';
 import { extractFile } from '@electron/asar';
 
 /**
- * Turns `BRUNO_APP` into a Bruno app the suite can launch. Accepted values: docs/playwright-testing-guide.md,
- * "Running Against a Built App". Archives are unpacked into CACHE_DIR and reused by later runs.
+ * Turns `BRUNO_APP` into a Bruno app the suite can launch. Accepted values: docs/playwright-built-app.md.
+ * Archives are unpacked into CACHE_DIR and reused by later runs.
  */
 
 const NIGHTLY_REPO = 'usebruno/bruno-nightly-builds';

@@ -9,7 +9,8 @@ if (process.env.CI) {
   reporter.push(['blob']);
 }
 
-// The servers start before playwright/setup.ts, which removes the tokens for everything after it
+// GitHub tokens are only for downloading the app under test (BRUNO_APP). These servers start before
+// playwright/setup.ts removes the tokens, so blank them here or the servers would inherit them
 const withoutTokens = { GITHUB_TOKEN: '', GH_TOKEN: '' };
 
 export default defineConfig({

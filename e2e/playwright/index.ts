@@ -305,7 +305,8 @@ export const test = baseTest.extend<
               'utf-8'
             );
           } else if (builtAppPath) {
-            // A spec's own preferences rarely turn updates off, and an installed build would then update itself
+            // The spec wrote its own preferences, which skip the defaults above. Released apps update themselves unless
+            // told not to, so turn that off here too; a spec that sets `autoupdate` itself keeps its value
             const { autoupdate } = defaultPreferences.preferences;
             const prefs = JSON.parse(await fs.promises.readFile(prefsPath, 'utf-8'));
             await fs.promises.writeFile(prefsPath, JSON.stringify(merge({}, { preferences: { autoupdate } }, prefs), null, 2), 'utf-8');
@@ -313,7 +314,8 @@ export const test = baseTest.extend<
         }
 
         const app = await playwright._electron.launch({
-          // A packaged build ignores ELECTRON_USER_DATA_PATH (dev mode only), so it gets --user-data-dir instead
+          // A packaged build ignores ELECTRON_USER_DATA_PATH (dev mode only), so it gets Chromium's own
+          // --user-data-dir flag instead
           ...(builtAppPath
             ? {
                 executablePath: builtAppPath,
