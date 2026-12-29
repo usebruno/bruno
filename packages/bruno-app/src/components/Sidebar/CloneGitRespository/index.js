@@ -19,12 +19,13 @@ import InlineLayout from './InlineLayout';
 import GitRepoHeader from 'components/GitRepoHeader';
 import { tildify } from 'utils/common/home-path';
 import useBranchListing from './useBranchListing';
-import { IconRefresh, IconAlertCircle, IconBrandGit, IconChevronDown } from '@tabler/icons';
+import { IconAlertCircle, IconBrandGit, IconChevronDown } from '@tabler/icons';
 import { uuid } from 'utils/common/index';
 import StyledWrapper from './StyledWrapper';
 import SelectionList from 'components/SelectionList';
 import Button from 'ui/Button';
 import Select from 'ui/Select';
+import Spinner from 'ui/Spinner';
 import {
   getMissingHttpsCredentialsReason,
   getRepoNameFromUrl,
@@ -529,7 +530,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                           {step.error ? (
                             <IconAlertCircle className="clone-step-error-icon" size={18} strokeWidth={1.5} />
                           ) : (
-                            <IconRefresh className="clone-step-progress-icon animate-spin" size={18} strokeWidth={1.5} />
+                            <Spinner className="clone-step-progress-icon mx-px" />
                           )}
                           <span className="ml-2">{step.title}</span>
                         </div>
