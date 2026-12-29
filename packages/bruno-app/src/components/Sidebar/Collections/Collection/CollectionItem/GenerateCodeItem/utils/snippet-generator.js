@@ -6,6 +6,7 @@ import { get } from 'lodash';
 import { interpolateUrl, interpolateUrlPathParams, prependDefaultScheme } from 'utils/url/index';
 import { parse } from 'url';
 import { stringify } from 'query-string';
+import { replacePythonRequestsJsonPayload } from './python-literal';
 
 // Folds any `cookie`/`Cookie` header into a single header.
 const mergeCookieHeaders = (headers, capitalizeCookieHeaderName) => {
@@ -101,8 +102,22 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const isLibcurl = language.target === 'c' && language.client === 'libcurl';
 
     // Generate snippet using HTTPSnippet
-    const snippet = new HTTPSnippet({ ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) });
+    const snippetHar = { ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) };
+    const snippet = new HTTPSnippet(snippetHar);
+
+    // HTTPSnippet builds postData.jsonObj on the object it was given. Its Python Requests
+    // target turns that object into a Python literal without escaping line breaks,
+    // backslashes, tabs or quotes in keys (#4891), so render the payload ourselves with
+    // the same layout but correct escaping, and swap it into the generated snippet.
+    const isPythonRequests = language.target === 'python' && language.client === 'requests';
     let result = snippet.convert(language.target, language.client);
+
+    // jsonObj is only available after convert(), which is when HTTPSnippet parses the body.
+    const jsonObj = isPythonRequests ? snippetHar.postData?.jsonObj : undefined;
+
+    if (jsonObj !== undefined) {
+      result = replacePythonRequestsJsonPayload(result, jsonObj);
+    }
 
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {
