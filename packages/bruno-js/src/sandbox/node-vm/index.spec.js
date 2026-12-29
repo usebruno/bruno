@@ -1699,38 +1699,42 @@ describe('node-vm sandbox', () => {
 
       it('should load the CommonJS entry of packages with a module-sync export', () => {
         const nodeModulesDir = path.join(collectionPath, 'node_modules');
-        makePkg(nodeModulesDir, 'dual-leaf', {
-          'package.json': JSON.stringify({
-            name: 'dual-leaf',
-            exports: { 'module-sync': './index.mjs', 'default': './index.js' }
-          }),
-          'index.mjs': 'export default "esm";',
-          'index.js': 'module.exports = "cjs";'
+        const files = {
+          'esm.mjs': 'export default "esm";',
+          'sync.cjs': 'module.exports = "sync";',
+          'native.cjs': 'module.exports = "native";',
+          'custom.cjs': 'module.exports = "custom";',
+          'index.cjs': 'module.exports = "cjs";'
+        };
+        const makeDualPkg = (name, exports, extra = {}) =>
+          makePkg(nodeModulesDir, name, { 'package.json': JSON.stringify({ name, exports, ...extra }), ...files });
+
+        makeDualPkg('esm-sync', { 'module-sync': './esm.mjs', 'default': './index.cjs' });
+        makeDualPkg('esm-type-module', { 'module-sync': './index.js', 'require': './index.cjs' }, { type: 'module' });
+        fs.writeFileSync(path.join(nodeModulesDir, 'esm-type-module', 'index.js'), 'export default "esm";');
+        makePkg(nodeModulesDir, 'parent', {
+          'package.json': JSON.stringify({ name: 'parent', main: 'index.js' }),
+          'index.js': 'module.exports = require("esm-sync");'
         });
-        makePkg(nodeModulesDir, 'dual-parent', {
-          'package.json': JSON.stringify({ name: 'dual-parent', main: 'index.js' }),
-          'index.js': 'module.exports = require("dual-leaf");'
-        });
+        // module-sync can also point to CommonJS, which must be kept
+        makeDualPkg('cjs-sync', { 'module-sync': './sync.cjs', 'default': './esm.mjs' });
         // Same name as a package bundled with Bruno, which must not replace it
-        makePkg(nodeModulesDir, 'lodash', {
-          'package.json': JSON.stringify({ name: 'lodash', exports: { 'module-sync': './index.js' } }),
-          'index.js': 'module.exports = "local";'
-        });
-        makePkg(nodeModulesDir, 'native-or-js', {
-          'package.json': JSON.stringify({
-            name: 'native-or-js',
-            exports: { 'node-addons': './native.js', 'default': './index.js' }
-          }),
-          'native.js': 'module.exports = "native";',
-          'index.js': 'module.exports = "js";'
+        makeDualPkg('lodash', { 'module-sync': './sync.cjs' });
+        // Only module-sync is left out, other active conditions still apply
+        makeDualPkg('conditions', {
+          'module-sync': './esm.mjs',
+          'custom': './custom.cjs',
+          'node-addons': './native.cjs',
+          'default': './index.cjs'
         });
 
         // Jest replaces createRequire with its own resolver, which ignores module-sync, so run this in plain Node.
         const runner = `
           const { runScriptInNodeVm } = require(process.argv[1]);
+          const names = ['esm-sync', 'esm-type-module', 'parent', 'cjs-sync', 'lodash', 'conditions'];
           runScriptInNodeVm({
-            script: 'console.log(require("dual-leaf"), require("dual-parent"), require("lodash"), require("native-or-js"))',
-            context: { console },
+            script: 'console.log(names.map((name) => require(name)).join(" "))',
+            context: { console, names },
             collectionPath: process.argv[2],
             scriptingConfig: {}
           }).catch((err) => {
@@ -1738,13 +1742,16 @@ describe('node-vm sandbox', () => {
             process.exitCode = 1;
           });
         `;
-        const run = (...nodeArgs) =>
+        const run = (nodeArgs = [], NODE_OPTIONS = '') =>
           execFileSync(process.execPath, [...nodeArgs, '-e', runner, require.resolve('./index'), collectionPath], {
-            encoding: 'utf8'
+            encoding: 'utf8',
+            env: { ...process.env, NODE_OPTIONS }
           }).trim();
 
-        expect(run()).toBe('cjs cjs local native');
-        expect(run('--no-addons')).toBe('cjs cjs local js');
+        expect(run()).toBe('cjs cjs cjs sync sync native');
+        expect(run(['--no-addons'])).toBe('cjs cjs cjs sync sync cjs');
+        expect(run(['--addons'], '--no-addons')).toBe('cjs cjs cjs sync sync native');
+        expect(run(['--conditions=custom'])).toBe('cjs cjs cjs sync sync custom');
       });
 
       it('should load module with package.json main field', async () => {
