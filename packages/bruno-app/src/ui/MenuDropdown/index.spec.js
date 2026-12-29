@@ -102,15 +102,39 @@ describe('MenuDropdown position', () => {
   });
 
   it('goes back to the reference rect passed by the caller once it has been closed', () => {
-    const tabLabelRect = { width: 40, height: 20, top: 6, bottom: 26, left: 100, right: 140 };
-    const menuRef = renderMenu({ getReferenceClientRect: () => tabLabelRect });
+    const callerRect = { width: 40, height: 20, top: 6, bottom: 26, left: 100, right: 140 };
+    const menuRef = renderMenu({ getReferenceClientRect: () => callerRect });
 
     act(() => menuRef.current.show({ x: 120, y: 80 }));
     expect(popoverProps.getReferenceClientRect()).toMatchObject({ top: 80, left: 120 });
 
     act(() => menuRef.current.hide());
 
-    expect(popoverProps.getReferenceClientRect()).toEqual(tabLabelRect);
+    expect(popoverProps.getReferenceClientRect()).toEqual(callerRect);
+  });
+
+  it('drops the point when a controlled menu is closed by its parent', () => {
+    const onChange = jest.fn();
+    const menuRef = createRef();
+    const ui = (opened) => (
+      <ThemeProvider>
+        <MenuDropdown ref={menuRef} items={ITEMS} placement="bottom-start" opened={opened} onChange={onChange}>
+          <button type="button">trigger</button>
+        </MenuDropdown>
+      </ThemeProvider>
+    );
+    const { rerender } = render(ui(true));
+
+    act(() => menuRef.current.show({ x: 120, y: 80 }));
+    expect(popoverProps.getReferenceClientRect()).toMatchObject({ top: 80, left: 120 });
+
+    // The parent closes the menu itself, then opens it again without passing a point
+    rerender(ui(false));
+    expect(popoverProps.getReferenceClientRect).toBeNull();
+
+    rerender(ui(true));
+    expect(popoverProps.getReferenceClientRect).toBeNull();
+    expect(popoverProps.offset).toEqual([0, 10]);
   });
 
   it('keeps the menu where it opened when one of its items is right-clicked', () => {
