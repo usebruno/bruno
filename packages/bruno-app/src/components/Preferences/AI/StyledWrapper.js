@@ -545,38 +545,7 @@ const StyledWrapper = styled.div`
   }
 
   .security-chip {
-    padding: 3px 4px 3px 8px;
-    font-size: 11px;
     font-family: ${(props) => props.theme.font.monospace || 'monospace'};
-    border: 1px solid ${(props) => props.theme.input.border};
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    background: ${(props) => props.theme.bg};
-    color: ${(props) => props.theme.text};
-  }
-
-  .security-chip-text {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-  }
-
-  .security-chip-remove {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2px;
-    border: none;
-    background: transparent;
-    color: ${(props) => props.theme.colors.text.muted};
-    cursor: pointer;
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    transition: color 0.15s ease, background-color 0.15s ease;
-
-    &:hover {
-      color: ${(props) => props.theme.colors.text.danger};
-      background: ${(props) => props.theme.colors.bg.danger}15;
-    }
   }
 
   .security-builtin-chip {

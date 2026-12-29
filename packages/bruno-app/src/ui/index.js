@@ -3,6 +3,7 @@ export { default as Accordion } from './Accordion';
 export { default as ActionIcon } from './ActionIcon';
 export { default as Button } from './Button';
 export { default as Checkbox } from './Checkbox';
+export { default as Chip } from './Chip';
 export { default as ColorBadge } from './ColorBadge';
 export { default as ContextMenu } from './ContextMenu';
 export { default as CountBadge } from './CountBadge';
