@@ -3144,8 +3144,11 @@ export const updateBrunoConfig = (brunoConfig, collectionUid) => (dispatch, getS
     }
 
     const { ipcRenderer } = window;
+    // In yml format this rewrites opencollection.yml (root + config) from the root
+    // argument, so pass the draft-aware root like saveCollectionSettings does —
+    // collection.root alone would drop unsaved docs/vars from the file.
     ipcRenderer
-      .invoke('renderer:update-bruno-config', brunoConfig, collection.pathname, collection.root)
+      .invoke('renderer:update-bruno-config', brunoConfig, collection.pathname, transformCollectionRootToSave(collection))
       .then(resolve)
       .catch(reject);
   });
