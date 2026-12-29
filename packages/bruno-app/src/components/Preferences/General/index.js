@@ -252,6 +252,7 @@ const General = () => {
               id="timeout"
               type="text"
               name="timeout"
+              data-testid="general-request-timeout"
               className="textbox numeric-input"
               autoComplete="off"
               autoCorrect="off"
@@ -268,6 +269,7 @@ const General = () => {
           <CheckboxSetting
             id="sslVerification"
             name="sslVerification"
+            data-testid="general-ssl-verification"
             label="SSL/TLS Certificate Verification"
             checked={formik.values.sslVerification}
             onChange={formik.handleChange}
@@ -275,6 +277,7 @@ const General = () => {
           <CheckboxSetting
             id="customCaCertificateEnabled"
             name="customCaCertificate.enabled"
+            data-testid="general-custom-ca-certificate"
             label="Use Custom CA Certificate"
             checked={customCaCertificateEnabled}
             onChange={formik.handleChange}
@@ -321,6 +324,7 @@ const General = () => {
             <CheckboxSetting
               id="keepDefaultCaCertificatesEnabled"
               name="keepDefaultCaCertificates.enabled"
+              data-testid="general-keep-default-ca-certificates"
               label="Keep Default CA Certificates"
               checked={formik.values.keepDefaultCaCertificates.enabled}
               onChange={formik.handleChange}
@@ -333,6 +337,7 @@ const General = () => {
           <CheckboxSetting
             id="storeCookies"
             name="storeCookies"
+            data-testid="general-store-cookies"
             label="Store Cookies automatically"
             checked={formik.values.storeCookies}
             onChange={formik.handleChange}
@@ -340,6 +345,7 @@ const General = () => {
           <CheckboxSetting
             id="sendCookies"
             name="sendCookies"
+            data-testid="general-send-cookies"
             label="Send Cookies automatically"
             checked={formik.values.sendCookies}
             onChange={formik.handleChange}
@@ -347,6 +353,7 @@ const General = () => {
           <CheckboxSetting
             id="oauth2.useSystemBrowser"
             name="oauth2.useSystemBrowser"
+            data-testid="general-oauth2-system-browser"
             label="Use System Browser for OAuth2 Authorization"
             checked={formik.values.oauth2.useSystemBrowser}
             onChange={formik.handleChange}
@@ -357,6 +364,7 @@ const General = () => {
           <CheckboxSetting
             id="autoSaveEnabled"
             name="autoSave.enabled"
+            data-testid="general-auto-save"
             label="Enable Auto Save"
             checked={autoSaveEnabled}
             onChange={formik.handleChange}
@@ -371,6 +379,7 @@ const General = () => {
               id="autoSaveInterval"
               type="text"
               name="autoSave.interval"
+              data-testid="general-auto-save-interval"
               className="textbox numeric-input"
               autoComplete="off"
               autoCorrect="off"
@@ -403,6 +412,7 @@ const General = () => {
               id="maxPreviewSizeMB"
               type="text"
               name="response.maxPreviewSizeMB"
+              data-testid="general-max-preview-size"
               className="textbox numeric-input"
               autoComplete="off"
               autoCorrect="off"
