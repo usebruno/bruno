@@ -73,6 +73,17 @@ const StyledWrapper = styled.div`
     background-color: transparent;
     box-shadow: none;
     color: ${(props) => props.theme.colors.text.subtext2};
+    cursor: pointer;
+
+    &:hover {
+      background-color: ${(props) => props.theme.background.surface2};
+      color: ${(props) => props.theme.text};
+    }
+
+    &:focus-visible {
+      outline: 2px solid ${(props) => props.theme.text};
+      outline-offset: 2px;
+    }
   }
 
   .tag-icon {

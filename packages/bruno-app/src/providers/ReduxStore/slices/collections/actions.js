@@ -127,7 +127,7 @@ import { resolveInheritedAuth } from 'utils/auth';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
 import { getNeighbourCollectionUid, getWorkspaceTab } from 'utils/tabs';
-import { updateSettingsSelectedTab, updateSettingsSection } from './index';
+import { updateSettingsSelectedTab, updateSettingsSection, updatedFolderSettingsSelectedTab } from './index';
 import { migrationStarted, migrationCancelRequested, migrationEnded } from 'providers/ReduxStore/slices/collection-migration';
 import {
   bulkMigrationStarted,
@@ -3910,6 +3910,11 @@ export const openCollectionSettings
         resolve();
       });
     };
+
+export const openFolderSettings = (collectionUid, folder, tabName) => (dispatch) => {
+  dispatch(updatedFolderSettingsSelectedTab({ collectionUid, folderUid: folder.uid, tab: tabName }));
+  dispatch(addTab({ uid: folder.uid, collectionUid, type: 'folder-settings', pathname: folder.pathname }));
+};
 
 export const saveDotEnvVariables = (collectionUid, variables, filename = '.env') => (dispatch, getState) => {
   const { ipcRenderer } = window;

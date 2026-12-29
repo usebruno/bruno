@@ -5,7 +5,7 @@ import { addRequestTag, deleteRequestTag, updateCollectionTagsList } from 'provi
 import { makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
 import TagList from 'components/TagList/index';
 import { getInheritedTagSourcesForItem } from 'utils/collections/index';
-import { saveRequest } from 'providers/ReduxStore/slices/collections/actions';
+import { openFolderSettings, saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 
 const Tags = ({ item, collection }) => {
   const dispatch = useDispatch();
@@ -63,6 +63,7 @@ const Tags = ({ item, collection }) => {
         handleRemoveTag={handleRemove}
         tags={tags}
         inheritedTags={inheritedTags}
+        onInheritedTagClick={(sourceFolder) => dispatch(openFolderSettings(collection.uid, sourceFolder, 'settings'))}
         onSave={handleRequestSave}
         collectionFormat={collection.format}
       />

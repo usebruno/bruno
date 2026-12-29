@@ -1,6 +1,7 @@
 import {
   findCollectionsInClonedRepository,
   newHttpRequest,
+  openFolderSettings,
   removeCollection,
   revealItemInSidebar,
   revealTabInSidebar,
@@ -35,6 +36,30 @@ describe('collection actions', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('openFolderSettings', () => {
+    it('should select the given tab and open the folder settings', () => {
+      const dispatch = jest.fn();
+
+      openFolderSettings('collection-uid', { uid: 'folder-uid', pathname: '/collection/folder' }, 'vars')(dispatch);
+
+      expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
+        {
+          type: 'collections/updatedFolderSettingsSelectedTab',
+          payload: { collectionUid: 'collection-uid', folderUid: 'folder-uid', tab: 'vars' }
+        },
+        {
+          type: 'tabs/addTab',
+          payload: {
+            uid: 'folder-uid',
+            collectionUid: 'collection-uid',
+            type: 'folder-settings',
+            pathname: '/collection/folder'
+          }
+        }
+      ]);
+    });
   });
 
   describe('newHttpRequest', () => {

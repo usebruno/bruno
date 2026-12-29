@@ -5,15 +5,16 @@ import StyledWrapper from './StyledWrapper';
 import SingleLineEditor from 'components/SingleLineEditor/index';
 import Tooltip from 'ui/Tooltip';
 import { useTheme } from 'providers/Theme/index';
+import { usePersistedState } from 'hooks/usePersistedState';
 import { AUTOCOMPLETE_TRIGGER } from 'utils/common/constants';
 
-const TagList = ({ tagsHintList = [], handleAddTag, tags, handleRemoveTag, onSave, handleValidation, collectionFormat, inheritedTags = [] }) => {
+const TagList = ({ tagsHintList = [], handleAddTag, tags, handleRemoveTag, onSave, handleValidation, collectionFormat, inheritedTags = [], onInheritedTagClick }) => {
   const { displayedTheme } = useTheme();
   const isBruFormat = collectionFormat === 'bru';
   const tagNameRegex = isBruFormat ? /^[\p{L}\p{N}_-]+$/u : /^[\p{L}\p{N}_-](?:[\p{L}\p{N}_\s-]*[\p{L}\p{N}_-])?$/u;
   const [text, setText] = useState('');
   const [error, setError] = useState('');
-  const [showInheritedTags, setShowInheritedTags] = useState(false);
+  const [showInheritedTags, setShowInheritedTags] = usePersistedState({ key: 'inherited-tags-expanded', default: false });
 
   const handleInputChange = (value) => {
     setError('');
@@ -114,11 +115,16 @@ const TagList = ({ tagsHintList = [], handleAddTag, tags, handleRemoveTag, onSav
                 <li key={`inherited-${tag}`}>
                   <Tooltip
                     content={`Inherited from folder "${folder.name}"`}
-                    className="tag-item inherited"
                     data-testid="inherited-tag"
                   >
-                    <IconTag size={12} className="tag-icon" aria-hidden="true" />
-                    <span className="tag-text">{tag}</span>
+                    <button
+                      type="button"
+                      className="tag-item inherited"
+                      onClick={() => onInheritedTagClick(folder)}
+                    >
+                      <IconTag size={12} className="tag-icon" aria-hidden="true" />
+                      <span className="tag-text">{tag}</span>
+                    </button>
                   </Tooltip>
                 </li>
               ))}
