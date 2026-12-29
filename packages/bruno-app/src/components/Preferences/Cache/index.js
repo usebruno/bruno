@@ -85,11 +85,12 @@ const Cache = () => {
               changes. Clearing it won't affect your original files.
             </p>
             <p className="cache-item-size">
-              Cache size <strong>{fileCacheSize == null ? '—' : formatSize(fileCacheSize)}</strong>
+              Cache size <strong data-testid="cache.file.size">{fileCacheSize == null ? '—' : formatSize(fileCacheSize)}</strong>
             </p>
           </div>
           <ActionIcon
             label="Clear cache"
+            data-testid="cache.file.clear"
             onClick={handleClearFileCache}
             disabled={!fileCacheSize}
             colorOnHover={theme.colors.text.danger}
