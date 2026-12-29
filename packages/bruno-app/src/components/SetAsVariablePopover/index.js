@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import toast from 'react-hot-toast';
 import { IconCheck, IconChevronDown, IconCopy } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import Button from 'ui/Button';
 import useCopyToClipboard from 'hooks/useCopyToClipboard';
 import VariableScopeIcon from 'components/VariableScopeIcon';
@@ -89,26 +89,14 @@ const SetAsVariablePopover = ({ selection, onClose }) => {
       .then(() => {
         const replaced = replaceSelectionWithVariable(selection, name, scopeType);
         const persisted = replaced && scopeType === VARIABLE_ADD_SCOPES.REQUEST
-          ? dispatch(saveRequest(selection.item.uid, selection.collection.uid, true)).then(() => true, () => false)
-          : Promise.resolve(replaced ? false : null);
+          ? dispatch(saveRequest(selection.item.uid, selection.collection.uid, true)).catch(() => {})
+          : Promise.resolve();
 
-        return persisted.then((rewriteSaved) => {
-          const rewritePending = rewriteSaved === false;
-          const selectionChanged = rewriteSaved === null && selection.editable;
-
-          toast.success(
-            rewritePending
-              ? `Variable "${name}" saved (reference inserted, save your changes to persist it)`
-              : selectionChanged
-                ? `Variable "${name}" saved (selection changed, text not replaced)`
-                : `Variable "${name}" saved`
-          );
-          onClose();
-        });
+        return persisted.then(() => onClose());
       })
       .catch((error) => {
         setSaving(false);
-        toast.error(error.message);
+        toast.error(error?.message || 'Failed to save variable');
       });
   };
 
@@ -130,7 +118,7 @@ const SetAsVariablePopover = ({ selection, onClose }) => {
   };
 
   return (
-    <Dropdown
+    <Popover
       visible={true}
       placement="bottom-start"
       appendTo={document.body}
@@ -241,7 +229,7 @@ const SetAsVariablePopover = ({ selection, onClose }) => {
           </Button>
         </div>
       </StyledWrapper>
-    </Dropdown>
+    </Popover>
   );
 };
 

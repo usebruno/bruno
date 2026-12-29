@@ -25,7 +25,7 @@ const resolveRowObject = ({ row, itemsByUid, collectionsByUid, ghostsByPath }) =
 };
 
 const renderRow = (props) => {
-  const { row, searchText, openBulkMenu, collectionsByUid, isCollectionMultiDragDisabled, isItemMultiDragDisabled, multiDragCollections, multiDragItems } = props;
+  const { row, searchText, searchCollapsedCollectionUids, toggleSearchCollection, searchCollapsedFolderUids, toggleSearchFolder, openBulkMenu, collectionsByUid, isCollectionMultiDragDisabled, isItemMultiDragDisabled, multiDragCollections, multiDragItems } = props;
   const resolved = resolveRowObject(props);
 
   switch (row.kind) {
@@ -35,6 +35,8 @@ const renderRow = (props) => {
         <CollectionRow
           collection={resolved}
           searchText={searchText}
+          isSearchCollapsed={searchCollapsedCollectionUids.has(resolved.uid)}
+          toggleSearchCollection={toggleSearchCollection}
           openBulkMenu={openBulkMenu}
           isCollectionMultiDragDisabled={isCollectionMultiDragDisabled}
           multiDragCollections={multiDragCollections}
@@ -52,6 +54,8 @@ const renderRow = (props) => {
           collectionUid={row.collectionUid}
           collectionPathname={row.collectionPathname}
           searchText={searchText}
+          isSearchCollapsed={searchCollapsedFolderUids.has(resolved.uid)}
+          toggleSearchFolder={toggleSearchFolder}
           openBulkMenu={openBulkMenu}
           isItemMultiDragDisabled={isItemMultiDragDisabled}
           multiDragCollections={multiDragCollections}
@@ -124,6 +128,8 @@ const areEqual = (prev, next) => {
     && a.collectionPathname === b.collectionPathname
     && a.exampleIndex === b.exampleIndex
     && prev.searchText === next.searchText
+    && prev.searchCollapsedCollectionUids === next.searchCollapsedCollectionUids
+    && prev.searchCollapsedFolderUids === next.searchCollapsedFolderUids
     && prev.isCollectionMultiDragDisabled === next.isCollectionMultiDragDisabled
     && prev.isItemMultiDragDisabled === next.isItemMultiDragDisabled
     && prev.multiDragCollections === next.multiDragCollections

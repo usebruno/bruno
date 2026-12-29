@@ -1,0 +1,29 @@
+info:
+  name: POST then 307 keeps method and body
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{dual}}/redirect-to?status=307&url=/echo"
+  body:
+    type: json
+    data: '{"kept": true}'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test("method POST and body re-sent", function () { expect(res.getBody().method).to.equal("POST"); expect(res.getBody().body.json).to.eql({ kept: true }); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

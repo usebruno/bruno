@@ -5,7 +5,7 @@ import { pluralizeWord } from 'utils/common';
 import { saveRequest, saveMultipleRequests, moveCollectionToWorkspace } from 'providers/ReduxStore/slices/collections/actions';
 import { deleteRequestDraft } from 'providers/ReduxStore/slices/collections';
 import { IconAlertTriangle, IconDeviceFloppy } from '@tabler/icons';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import toast from 'react-hot-toast';
 import Button from 'ui/Button';
 import StyledWrapper from './StyledWrapper';

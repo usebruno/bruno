@@ -433,7 +433,7 @@ const TerminalTab = () => {
       <div className="terminal-content">
         {/* Left Sidebar */}
         <div className="terminal-sessions-sidebar">
-          <div className="terminal-sessions-header">
+          <div className="terminal-sessions-header" data-testid="terminal-sessions-header">
             <span>Sessions</span>
             <IconPlus
               size={16}
@@ -443,6 +443,7 @@ const TerminalTab = () => {
                 createNewSession();
               }}
               title="New Terminal Session"
+              data-testid="new-terminal-session"
             />
           </div>
           <div className="terminal-sessions-list">

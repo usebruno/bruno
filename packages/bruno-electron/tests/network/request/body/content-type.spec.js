@@ -74,7 +74,7 @@ describe('send-http-request: request body encoding by Content-Type', () => {
   const runRequest = ({ url, headers, data }) => {
     prepareRequest.mockResolvedValue({ method: 'POST', url, headers, data });
 
-    return sendHttpRequestHandler({}, ITEM, COLLECTION, undefined, {});
+    return sendHttpRequestHandler({}, ITEM, COLLECTION, undefined, {}, 'ws-1');
   };
 
   // Runs the request through the IPC handler and returns the config handed to axios.

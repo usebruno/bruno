@@ -15,6 +15,10 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    - name: Set Windows display resolution
+      if: inputs.os == 'windows'
+      uses: ./.github/actions/tests/set-windows-display
+
     - name: Install Test Collection Dependencies
       shell: ${{ inputs.shell }}
       run: npm ci --prefix packages/bruno-tests/collection

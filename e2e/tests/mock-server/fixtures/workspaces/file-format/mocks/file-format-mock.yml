@@ -1,0 +1,45 @@
+mockserver: 2.0.0
+info:
+  name: File Format Mock
+  summary: Pets and carts
+  version: 1.2.0
+  type: mock
+config:
+  port: 4712
+  source:
+    type: openapi
+    url: https://api.example.com/openapi.json
+routes:
+  - info:
+      name: List pets
+      type: http
+    http:
+      request:
+        method: GET
+        url: /pets
+      response:
+        status: 200
+        body:
+          type: json
+          data: '[{"id":1}]'
+    origin:
+      type: postman
+      collection: pets.json
+      item: List pets
+    docs: Used by the pets page
+  - info:
+      name: Cart query
+      type: graphql
+    graphql:
+      request:
+        method: POST
+        url: /graphql
+        operationType: query
+        operationName: GetCart
+      response:
+        status: 200
+        body:
+          type: json
+          data: '{"data":{"cart":{"total":42}}}'
+extensions:
+  x-team: storefront
