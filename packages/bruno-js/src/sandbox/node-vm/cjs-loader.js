@@ -2,6 +2,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const nodeModule = require('node:module');
+const { fileURLToPath } = require('node:url');
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const { isBuiltinModule, isPathWithinAllowedRoots } = require('./utils');
@@ -18,6 +19,13 @@ const moduleRequireGraph = new Map();
 let sharedNpmSandbox = null;
 let sharedNpmContext = null;
 
+// The errors V8 reports when ES module syntax is compiled as CommonJS
+const ESM_SYNTAX_ERRORS = [
+  'Cannot use import statement outside a module',
+  'Unexpected token \'export\'',
+  'Cannot use \'import.meta\' outside a module'
+];
+
 // Scripts compiled while resolving, reused when the module is evaluated right after
 const checkedScripts = new Map();
 
@@ -26,42 +34,51 @@ function compileNpmModule(moduleSource, filename) {
   return new vm.Script(wrappedCode, { filename });
 }
 
-function canCompile(filePath) {
-  if (filePath.endsWith('.node') || filePath.endsWith('.json')) return true;
+function isEsModule(filePath) {
+  if (filePath.endsWith('.node') || filePath.endsWith('.json')) return false;
   try {
     checkedScripts.set(filePath, compileNpmModule(fs.readFileSync(filePath, 'utf8'), filePath));
-    return true;
+    return false;
   } catch (error) {
-    return error.name !== 'SyntaxError';
+    return filePath.endsWith('.mjs') || ESM_SYNTAX_ERRORS.includes(error.message);
   }
 }
 
-function resolveWithoutModuleSync(npmRequire, moduleName, options) {
+function resolveWithoutModuleSync(npmRequire, moduleName) {
+  let resolvedUrl;
   const hooks = nodeModule.registerHooks({
-    resolve: (specifier, context, nextResolve) =>
-      nextResolve(specifier, {
-        ...context,
-        conditions: context.conditions.filter((condition) => condition !== 'module-sync')
-      })
+    resolve(_specifier, context, nextResolve) {
+      const names = [...context.conditions].filter((name) => name !== 'module-sync');
+      // The first Node versions with registerHooks use a Set here
+      const conditions = Array.isArray(context.conditions) ? names : new Set(names);
+      resolvedUrl = nextResolve(moduleName, { ...context, conditions }).url;
+      throw new Error('Only the path is needed, do not load the module');
+    }
   });
   try {
-    // Older Node versions do not run hooks in require.resolve, but accept `conditions`
-    return npmRequire.resolve(moduleName, { ...options, conditions: new Set(['node', 'require']) });
+    // require.resolve skips the hooks in older Node versions, and require skips them for modules
+    // that are already loaded, so require a name that never is
+    npmRequire('bruno-resolve-only');
+  } catch {
+    // Expected, see the hook above
   } finally {
     hooks.deregister();
   }
+  return fileURLToPath(resolvedUrl);
 }
 
 // Node's `module-sync` condition can resolve to an ES module, but vm.Script only runs CommonJS.
-// When the resolved file does not compile, look for the package's CommonJS entry.
+// In that case, look for the package's CommonJS entry.
 function resolveNpmModule(npmRequire, moduleName, localModuleCache, options) {
+  const canLoad = (filePath) =>
+    sharedNpmModuleCache.has(filePath) || localModuleCache?.has(filePath) || !isEsModule(filePath);
+
   const resolvedPath = npmRequire.resolve(moduleName, options);
-  const isLoaded = sharedNpmModuleCache.has(resolvedPath) || localModuleCache?.has(resolvedPath);
-  if (isLoaded || canCompile(resolvedPath)) return resolvedPath;
+  if (canLoad(resolvedPath)) return resolvedPath;
 
   try {
-    const cjsPath = resolveWithoutModuleSync(npmRequire, moduleName, options);
-    if (canCompile(cjsPath)) return cjsPath;
+    const cjsPath = resolveWithoutModuleSync(npmRequire, moduleName);
+    if (canLoad(cjsPath)) return cjsPath;
   } catch {
     // Keep the original entry, and its error, when there is no other one
   }

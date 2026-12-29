@@ -1718,6 +1718,9 @@ describe('node-vm sandbox', () => {
         });
         // module-sync can also point to CommonJS, which must be kept
         makeDualPkg('cjs-sync', { 'module-sync': './sync.cjs', 'default': './esm.mjs' });
+        // A real syntax error must be reported, not hidden by the other entry
+        makeDualPkg('broken', { 'module-sync': './broken.cjs', 'default': './index.cjs' });
+        fs.writeFileSync(path.join(nodeModulesDir, 'broken', 'broken.cjs'), 'const value = ;');
         // Same name as a package bundled with Bruno, which must not replace it
         makeDualPkg('lodash', { 'module-sync': './sync.cjs' });
         // Only module-sync is left out, other active conditions still apply
@@ -1731,7 +1734,9 @@ describe('node-vm sandbox', () => {
         // Jest replaces createRequire with its own resolver, which ignores module-sync, so run this in plain Node.
         const runner = `
           const { runScriptInNodeVm } = require(process.argv[1]);
-          const names = ['esm-sync', 'esm-type-module', 'parent', 'cjs-sync', 'lodash', 'conditions'];
+          const names = process.argv[3].split(',');
+          // Bruno itself may have loaded the package before, as it does with axios
+          require('module').createRequire(process.argv[2] + '/package.json')('esm-sync');
           runScriptInNodeVm({
             script: 'console.log(names.map((name) => require(name)).join(" "))',
             context: { console, names },
@@ -1742,16 +1747,19 @@ describe('node-vm sandbox', () => {
             process.exitCode = 1;
           });
         `;
-        const run = (nodeArgs = [], NODE_OPTIONS = '') =>
-          execFileSync(process.execPath, [...nodeArgs, '-e', runner, require.resolve('./index'), collectionPath], {
-            encoding: 'utf8',
-            env: { ...process.env, NODE_OPTIONS }
-          }).trim();
+        const names = 'esm-sync,esm-type-module,parent,cjs-sync,lodash,conditions';
+        const run = (nodeArgs = [], NODE_OPTIONS = '', packages = names) =>
+          execFileSync(
+            process.execPath,
+            [...nodeArgs, '-e', runner, require.resolve('./index'), collectionPath, packages],
+            { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, NODE_OPTIONS } }
+          ).trim();
 
         expect(run()).toBe('cjs cjs cjs sync sync native');
         expect(run(['--no-addons'])).toBe('cjs cjs cjs sync sync cjs');
         expect(run(['--addons'], '--no-addons')).toBe('cjs cjs cjs sync sync native');
         expect(run(['--conditions=custom'])).toBe('cjs cjs cjs sync sync custom');
+        expect(() => run([], '', 'broken')).toThrow('Error loading module broken: Unexpected token \';\'');
       });
 
       it('should load module with package.json main field', async () => {
