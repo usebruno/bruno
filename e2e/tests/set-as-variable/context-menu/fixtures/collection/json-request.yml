@@ -1,0 +1,11 @@
+info:
+  name: json-request
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: http://localhost:8081/api/echo/custom
+  body:
+    type: json
+    data: '{"content": "bruno", "type": "text/plain"}'
