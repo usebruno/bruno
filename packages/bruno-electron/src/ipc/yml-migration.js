@@ -45,11 +45,13 @@ const migrationCancellations = new Set();
 //   - regex literals are detected by lookback (whether the position expects a value
 //     or an operator) and skipped as opaque, so patterns like `/bru\.runRequest\(/`
 //     never trigger a false match
-// Only calls at code level whose sole argument is one string literal ending in
-// `.bru` are rewritten — commented-out calls, matches embedded in an outer literal,
-// and compound arguments such as `bru.runRequest("a.bru" + suffix)` are emitted
-// verbatim. Linear-time on script length; a cheap `indexOf` fast path skips scripts
-// that don't mention runRequest.
+// Calls at code level whose sole argument is one string literal ending in `.bru` are
+// always rewritten. Scripts also keep the path away from the call, e.g.
+// `const p = "foo.bru"; bru.runRequest(p)`, so any other string literal is rewritten
+// too, but only when `isRequestPath` confirms it names a request of the collection —
+// an arbitrary string that happens to end in `.bru` is user data. Commented-out code
+// and matches embedded in an outer literal are emitted verbatim. Linear-time on script
+// length; a cheap `includes` fast path skips scripts that don't mention `.bru`.
 
 const RUN_REQUEST_CALL_TOKEN = 'bru.runRequest';
 const BRU_EXTENSION = '.bru';
@@ -185,9 +187,21 @@ const findTemplateOrStringEnd = (code, start, quote) => {
   return n;
 };
 
-const stripBruExtInRunRequest = (code) => {
+// Attempts to rewrite the string literal starting at `start` as a request path.
+// Returns `{ text, next }` only when its whole content is a path accepted by
+// `isRequestPath`; otherwise returns null and the caller copies the literal verbatim.
+const tryRewriteRequestPathLiteral = (code, start, isRequestPath) => {
+  const quote = code[start];
+  const end = findTemplateOrStringEnd(code, start, quote);
+  if (code[end - 1] !== quote) return null;
+  const content = code.slice(start + 1, end - 1);
+  if (!content.endsWith(BRU_EXTENSION) || !isRequestPath(content)) return null;
+  return { text: `${quote}${content.slice(0, -BRU_EXTENSION.length)}${quote}`, next: end };
+};
+
+const stripBruExtInRunRequest = (code, isRequestPath = () => false) => {
   if (typeof code !== 'string' || code.length === 0) return code;
-  if (code.indexOf('runRequest') === -1) return code;
+  if (!code.includes(BRU_EXTENSION)) return code;
 
   const n = code.length;
   let out = '';
@@ -257,6 +271,16 @@ const stripBruExtInRunRequest = (code) => {
       }
     }
 
+    if (c === '"' || c === '\'' || c === '`') {
+      const rewrite = tryRewriteRequestPathLiteral(code, i, isRequestPath);
+      if (rewrite) {
+        out += rewrite.text;
+        i = rewrite.next;
+        prevSignificant = c;
+        continue;
+      }
+    }
+
     if (c === '"' || c === '\'') {
       const end = findStringLiteralEnd(code, i, c);
       out += code.slice(i, end);
@@ -315,14 +339,14 @@ const stripBruExtInRunRequest = (code) => {
   return out;
 };
 
-const stripBruExtInParsedScripts = (parsed) => {
+const stripBruExtInParsedScripts = (parsed, isRequestPath) => {
   const request = parsed?.request;
   if (!request) return;
   if (request.script) {
-    request.script.req = stripBruExtInRunRequest(request.script.req);
-    request.script.res = stripBruExtInRunRequest(request.script.res);
+    request.script.req = stripBruExtInRunRequest(request.script.req, isRequestPath);
+    request.script.res = stripBruExtInRunRequest(request.script.res, isRequestPath);
   }
-  request.tests = stripBruExtInRunRequest(request.tests);
+  request.tests = stripBruExtInRunRequest(request.tests, isRequestPath);
 };
 
 const collectBruFilesForMigration = (root, extraIgnored = []) => {
@@ -350,6 +374,21 @@ const collectBruFilesForMigration = (root, extraIgnored = []) => {
 
   walk(root);
   return results;
+};
+
+// Builds the predicate that tells whether a path written in a script names one of the
+// collection's requests. Paths resolve against the collection root, as bru.runRequest does.
+const createRequestPathMatcher = (collectionPathname, bruFiles) => {
+  const envDirPath = path.join(collectionPathname, 'environments');
+  const collectionBruPath = path.join(collectionPathname, 'collection.bru');
+  const requestPaths = new Set(
+    bruFiles.filter((bruFile) =>
+      bruFile !== collectionBruPath
+      && path.basename(bruFile) !== 'folder.bru'
+      && path.dirname(bruFile) !== envDirPath
+    )
+  );
+  return (scriptPath) => requestPaths.has(path.join(collectionPathname, scriptPath));
 };
 
 const countFiles = (count) => `${count} ${count === 1 ? 'file' : 'files'}`;
@@ -401,10 +440,14 @@ const migrateCollectionOnDisk = async ({
   const fileDelayMs = Number(process.env.BRUNO_MIGRATE_TO_YML_FILE_DELAY_MS) || 0;
 
   try {
+    const userIgnored = Array.isArray(brunoConfig?.ignore) ? brunoConfig.ignore : [];
+    const bruFiles = collectBruFilesForMigration(collectionPathname, userIgnored);
+    const isRequestPath = createRequestPathMatcher(collectionPathname, bruFiles);
+
     let collectionRoot = {};
     if (fs.existsSync(collectionBruPath)) {
       collectionRoot = parseCollection(fs.readFileSync(collectionBruPath, 'utf8'), { format: 'bru' });
-      stripBruExtInParsedScripts(collectionRoot);
+      stripBruExtInParsedScripts(collectionRoot, isRequestPath);
     }
 
     const ymlBrunoConfig = { ...brunoConfig };
@@ -422,9 +465,6 @@ const migrateCollectionOnDisk = async ({
 
     // bruno.json + collection.bru merge into a single opencollection.yml
     const ymlCollectionContent = stringifyCollection(collectionRoot, ymlBrunoConfig, { format: 'yml' });
-
-    const userIgnored = Array.isArray(brunoConfig?.ignore) ? brunoConfig.ignore : [];
-    const bruFiles = collectBruFilesForMigration(collectionPathname, userIgnored);
 
     // Phase 1: read → parse → convert in memory; nothing is written until every file
     // converted cleanly. Parse/stringify runs on the filestore worker pool so the main
@@ -464,12 +504,12 @@ const migrateCollectionOnDisk = async ({
           ymlContent = await stringifyEnvironmentViaWorker(envData, { format: 'yml' });
         } else if (basename === 'folder.bru') {
           const folderData = await parseFolderViaWorker(bruContent, { format: 'bru' });
-          stripBruExtInParsedScripts(folderData);
+          stripBruExtInParsedScripts(folderData, isRequestPath);
           ymlPath = path.join(dirname, 'folder.yml');
           ymlContent = await stringifyFolderViaWorker(folderData, { format: 'yml' });
         } else {
           const requestData = await parseRequestViaWorker(bruContent, { format: 'bru' });
-          stripBruExtInParsedScripts(requestData);
+          stripBruExtInParsedScripts(requestData, isRequestPath);
           ymlPath = bruFilePath.replace(/\.bru$/, '.yml');
           ymlContent = await stringifyRequestViaWorker(requestData, { format: 'yml' });
         }

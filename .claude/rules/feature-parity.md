@@ -70,8 +70,8 @@ hand:
 | OpenCollection import/export | `bruno-converters/src/opencollection/items/{http,graphql,grpc,websocket}.ts`, `folder.ts`, `environment.ts` — **both** directions; app entry `bruno-app/src/utils/exporters/opencollection.js` | lost on export or import |
 | Other converters | `postman/{postman-to-bruno,bruno-to-postman}.js`, `insomnia/`, `openapi/`, `wsdl/`; app exporters `postman-collection.js`, `openapi-spec.js`, `bruno-environment.js` | lost on import/export where the target can represent it |
 
-The migration also rewrites content, not just shape: `bru.runRequest("x.bru")` paths are stripped
-of `.bru`, and tab snapshots are remapped. A new script API that takes a file path, a new file
+The migration also rewrites content, not just shape: `bru.runRequest("x.bru")` paths, and other
+script string literals that name a request of the collection, are stripped of `.bru`, and tab snapshots are remapped. A new script API that takes a file path, a new file
 type, or a new `bruno.json` key needs a matching migration step.
 
 ## 3. Scripting API ↔ QuickJS shim
