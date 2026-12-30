@@ -1,5 +1,4 @@
 import styled from 'styled-components';
-import { rgba } from 'polished';
 
 const StyledWrapper = styled.div`
   display: flex;
@@ -82,29 +81,7 @@ const StyledWrapper = styled.div`
       background-color: ${(props) => props.theme.brand};
       color: ${(props) => props.theme.background.base};
       font-weight: 500;
-
-      .notif-tab-badge {
-        background-color: ${(props) => props.theme.background.base};
-        color: ${(props) => props.theme.brand};
-        border-color: ${(props) => props.theme.background.base};
-      }
     }
-  }
-
-  .notif-tab-badge {
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 999px;
-    border: 1px solid ${(props) => props.theme.notifications.list.borderBottom};
-    background-color: ${(props) => rgba(props.theme.brand, 0.1)};
-    color: ${(props) => props.theme.brand};
-    font-size: 11px;
-    line-height: 14px;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .notif-menu-trigger {

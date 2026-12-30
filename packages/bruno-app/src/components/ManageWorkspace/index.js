@@ -16,6 +16,7 @@ import DeleteWorkspace from './DeleteWorkspace';
 import StyledWrapper from './StyledWrapper';
 import MenuDropdown from 'ui/MenuDropdown/index';
 import Button from 'ui/Button';
+import StatusBadge from 'ui/StatusBadge';
 import { getRevealInFolderLabel } from 'utils/common/platform';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 
@@ -138,7 +139,7 @@ const ManageWorkspace = () => {
                       )}
                     </span>
                     <span className="workspace-name" data-testid="workspace-row-name">{workspace.name}</span>
-                    {isDefault && <span className="default-badge" data-testid="workspace-default-badge">Default</span>}
+                    {isDefault && <StatusBadge size="md" data-testid="workspace-default-badge">Default</StatusBadge>}
                   </div>
                   {workspace.pathname && (
                     <div className="workspace-path" data-testid="workspace-path">{workspace.pathname}</div>

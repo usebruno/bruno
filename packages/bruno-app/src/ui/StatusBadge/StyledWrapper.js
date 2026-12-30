@@ -111,14 +111,13 @@ const sizeStyles = {
   `
 };
 
-const StyledWrapper = styled.div`
+const StyledWrapper = styled.span`
   display: inline-flex;
   align-items: center;
   position: relative;
   gap: 3px;
   font-weight: 500;
   white-space: nowrap;
-  cursor: default;
   border-radius: ${resolveRadius};
   ${(props) => sizeStyles[props.$size] || sizeStyles.sm}
   ${(props) => getVariantStyles(props)}
