@@ -24,7 +24,13 @@ const defaults = () => ({
   tabs: {
     tabs: [],
     activeTabUid: null,
-    recentlyClosedTabs: []
+    recentlyClosedTabs: [],
+    hasRestoredSavedTabs: false,
+    collectionUidsWithRestoredTabs: [],
+    tabBarView: 'allTabs',
+    sidebarRevealRequest: null,
+    onScreenWorkspaceUid: null,
+    tabBarsOfOtherWorkspaces: {}
   },
   workspaces: {
     workspaces: [],
@@ -34,6 +40,7 @@ const defaults = () => ({
     globalEnvironments: [],
     activeGlobalEnvironmentUid: null,
     globalEnvironmentDraft: null,
+    globalEnvironmentDraftsOfOtherWorkspaces: {},
     _scriptGlobalEnvBaseline: null
   },
   app: {

@@ -69,7 +69,11 @@ const makeState = (collectionOverrides = {}) => ({
   },
   tabs: {
     tabs: [],
-    activeTabUid: null
+    activeTabUid: null,
+    onScreenWorkspaceUid: 'ws-1',
+    hasRestoredSavedTabs: true,
+    collectionUidsWithRestoredTabs: ['collection-1'],
+    tabBarView: 'allTabs'
   },
   logs: {
     isConsoleOpen: false,
@@ -319,5 +323,72 @@ describe('serializeSnapshot collection environment preservation', () => {
       environmentPath: '',
       selectedEnvironment: ''
     });
+  });
+});
+
+describe('serializeSnapshot tab bar', () => {
+  const REQUEST_PATH = `${COLLECTION_PATH}/get-users.bru`;
+
+  const makeStateWithTabs = () => {
+    const state = makeState({ uid: 'collection-1', mountStatus: 'mounted', items: [{ uid: 'req-1', type: 'http-request', name: 'Get users', pathname: REQUEST_PATH, request: { method: 'GET' }, draft: { request: { method: 'POST' } } }] });
+    state.workspaces.workspaces[0].scratchCollectionUid = 'scratch-1';
+    state.tabs.tabs = [
+      { uid: 'scratch-1-overview', collectionUid: 'scratch-1', type: 'workspaceOverview' },
+      { uid: 'req-1', collectionUid: 'collection-1', type: 'http-request', preview: false },
+      { uid: 'scratch-1-global-environment-settings', collectionUid: 'scratch-1', type: 'global-environment-settings', tabState: { environment: { tab: 'secrets' } } }
+    ];
+    state.tabs.activeTabUid = 'req-1';
+    return state;
+  };
+
+  it('writes each tab\'s bar position, the saved method and the workspace\'s tab bar', async () => {
+    const snapshot = await serializeSnapshot(makeStateWithTabs(), { getExistingSnapshot: async () => null });
+
+    expect(snapshot.collections[0]).toMatchObject({
+      tabsSaveNumber: 1,
+      tabs: [expect.objectContaining({ pathname: REQUEST_PATH, barPosition: 1, savedRequestMethod: 'GET' })]
+    });
+    expect(snapshot.workspaces[0].workspaceTabs).toEqual(['workspaceOverview', 'global-environment-settings']);
+    expect(snapshot.workspaces[0].tabBar).toEqual({
+      workspaceTabPositions: { 'workspaceOverview': 0, 'global-environment-settings': 2 },
+      workspaceTabState: { 'global-environment-settings': { environment: { tab: 'secrets' } } },
+      lastSaveNumber: 1,
+      tabBarView: 'allTabs',
+      activeTabPosition: 1
+    });
+  });
+
+  it('counts saves up from the last saved number and keeps tab bar keys it does not know', async () => {
+    const existing = makeExistingSnapshot();
+    existing.workspaces[0].tabBar = { lastSaveNumber: 4, customTabGroups: [{ id: 'g1' }] };
+
+    const snapshot = await serializeSnapshot(makeStateWithTabs(), { getExistingSnapshot: async () => existing });
+
+    expect(snapshot.workspaces[0].tabBar).toMatchObject({ lastSaveNumber: 5, customTabGroups: [{ id: 'g1' }] });
+    expect(snapshot.collections[0].tabsSaveNumber).toBe(5);
+  });
+
+  it('keeps a collection\'s saved tabs until its tabs have been restored', async () => {
+    const existing = makeExistingSnapshot();
+    existing.collections[0].tabs = [{ type: 'collection-runner', accessor: 'type', permanent: true }];
+    const state = makeStateWithTabs();
+    state.tabs.collectionUidsWithRestoredTabs = [];
+
+    const snapshot = await serializeSnapshot(state, { getExistingSnapshot: async () => existing });
+
+    expect(snapshot.collections[0].tabs).toEqual([{ type: 'collection-runner', accessor: 'type', permanent: true }]);
+  });
+
+  it('keeps the workspace\'s saved tab fields while its tab bar is not restored yet', async () => {
+    const existing = makeExistingSnapshot();
+    existing.workspaces[0].workspaceTabs = ['workspaceEnvironments'];
+    existing.workspaces[0].tabBar = { lastSaveNumber: 2 };
+    const state = makeStateWithTabs();
+    state.tabs.hasRestoredSavedTabs = false;
+
+    const snapshot = await serializeSnapshot(state, { getExistingSnapshot: async () => existing });
+
+    expect(snapshot.workspaces[0].workspaceTabs).toEqual(['workspaceEnvironments']);
+    expect(snapshot.workspaces[0].tabBar).toEqual({ lastSaveNumber: 2 });
   });
 });

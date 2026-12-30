@@ -191,14 +191,15 @@ describe('reopening API spec tabs when a workspace is opened', () => {
     expect(specTabPaths(store)).toEqual([PETSTORE]);
   });
 
-  it('falls back to the workspace overview when the spec that was active is gone', async () => {
+  it('focuses a restored tab, without adding the overview, when the spec that was active is gone', async () => {
     workspaceApiSpecPaths = [PETSTORE];
     snapshot = snapshotWith({ apiSpecTabs: [PETSTORE, ORDERS], activeApiSpecTabPathname: ORDERS });
     const store = createStore();
 
     await store.dispatch(switchWorkspace(WORKSPACE_UID));
 
-    expect(activeTabType(store)).toBe('workspaceOverview');
+    expect(activeTabType(store)).toBe('api-spec');
+    expect(store.getState().tabs.tabs.map((tab) => tab.type)).not.toContain('workspaceOverview');
   });
 
   it('opens no spec tabs when the workspace has none saved', async () => {

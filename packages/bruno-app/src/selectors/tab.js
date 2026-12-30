@@ -1,48 +1,44 @@
 import { createSelector } from '@reduxjs/toolkit';
+import { findCollectionByUid } from 'utils/collections';
+import { DEFAULT_TAB_BAR_VIEW, getVisibleTabs } from 'utils/tabs/visible';
 
 // The full tab array. Use only when the component needs to render all tabs.
 export const selectTabs = (state) => state.tabs.tabs;
 
 export const selectActiveTabUid = (state) => state.tabs.activeTabUid;
 
+export const selectTabBarView = (state) => state.tabs.tabBarView || DEFAULT_TAB_BAR_VIEW;
+
+export const selectOnScreenWorkspaceUid = (state) => state.tabs.onScreenWorkspaceUid ?? null;
+
+export const selectHasRestoredSavedTabs = (state) => Boolean(state.tabs.hasRestoredSavedTabs);
+
+export const selectVisibleTabs = createSelector(
+  [selectTabs, selectActiveTabUid, selectTabBarView],
+  (tabs, activeTabUid, tabBarView) => getVisibleTabs({ tabs, activeTabUid, tabBarView })
+);
+
+export const selectTabsOfAllBars = createSelector(
+  [selectTabs, (state) => state.tabs.tabBarsOfOtherWorkspaces],
+  (tabs, tabBarsOfOtherWorkspaces) => [
+    ...tabs,
+    ...Object.values(tabBarsOfOtherWorkspaces || {}).flatMap((tabBar) => tabBar.tabs)
+  ]
+);
+
+export const selectTabOwnerName = (state, collectionUid) => {
+  const workspace = state.workspaces.workspaces.find((candidate) => candidate.scratchCollectionUid === collectionUid);
+  if (workspace) {
+    return workspace.name || 'Untitled Workspace';
+  }
+  return findCollectionByUid(state.collections.collections, collectionUid)?.name || '';
+};
+
 export const selectTabByUid = (state, tabUid) =>
   tabUid ? state.tabs.tabs.find((t) => t.uid === tabUid) : undefined;
 
 export const selectActiveTab = (state) =>
   selectTabByUid(state, state.tabs.activeTabUid);
-
-// Number of open tabs per collection uid. Memoized on the tabs array, so it
-// keeps the same reference until a tab is opened, closed or moved.
-export const selectTabCountsByCollection = createSelector([selectTabs], (tabs) => {
-  const counts = {};
-  for (const t of tabs) {
-    counts[t.collectionUid] = (counts[t.collectionUid] || 0) + 1;
-  }
-  return counts;
-});
-
-// Uid of the first open tab (in tab-strip order) per collection uid.
-export const selectFirstTabUidByCollection = createSelector([selectTabs], (tabs) => {
-  const firstTabs = {};
-  for (const t of tabs) {
-    if (!(t.collectionUid in firstTabs)) {
-      firstTabs[t.collectionUid] = t.uid;
-    }
-  }
-  return firstTabs;
-});
-
-/**
- * Creates a memoized selector for tabs belonging to a collection.
- *
- * The selector is created per component instance so each consumer maintains
- * its own cache. Create it with `useMemo` when used inside a component.
- */
-export const makeSelectTabsForCollection = () =>
-  createSelector(
-    [selectTabs, (_state, collectionUid) => collectionUid],
-    (tabs, collectionUid) => tabs.filter((t) => t.collectionUid === collectionUid)
-  );
 
 export const getTabUidForItem = ({ itemUid, itemPathname, collectionUid }) => createSelector([
   (state) => state.tabs.tabs

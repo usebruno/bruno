@@ -127,19 +127,6 @@ describe('runWithMountedCollections', () => {
     expect(ipc.listenerCount()).toBe(0);
   });
 
-  it('skips restoring tabs when skipTabRestore is passed as a mount option', async () => {
-    const ipc = mockIpc();
-    const store = buildStore([buildCollection('col-a')]);
-
-    const run = store.dispatch(runWithMountedCollections(['col-a'], jest.fn(), { skipTabRestore: true }));
-    await flush();
-    await ipc.finishMount('col-a');
-    await run;
-
-    const channels = window.ipcRenderer.invoke.mock.calls.map(([channel]) => channel);
-    expect(channels).not.toContain('renderer:snapshot:get-tabs');
-  });
-
   it('waits for a collection that is already mounting without mounting it again', async () => {
     const ipc = mockIpc();
     const store = buildStore([buildCollection('col-a', { mountStatus: 'mounting' })]);

@@ -31,13 +31,21 @@ const WORKSPACE_PATH = '/workspaces/team';
 const COLLECTION_UID = 'collection-a';
 const COLLECTION_PATH = `${WORKSPACE_PATH}/collections/pets`;
 
-const tabsSnapshot = {
-  tabs: [
-    { type: 'collection-runner', accessor: 'type', permanent: true },
-    { type: 'mock-server', mockServerUid: 'mock-server-1', name: 'Pets Mock', permanent: true },
-    { type: 'mock-response', mockServerUid: 'mock-server-1', responseUid: 'mock-response-1', name: 'Get pet', permanent: true }
-  ],
-  activeTab: { accessor: 'type::mockResponseUid', value: 'mock-response-1' }
+const snapshot = {
+  workspaces: [{ pathname: WORKSPACE_PATH, collections: [COLLECTION_PATH] }],
+  collections: [{
+    pathname: COLLECTION_PATH,
+    workspacePathname: WORKSPACE_PATH,
+    environment: { collection: '', global: '' },
+    isOpen: true,
+    isMounted: true,
+    tabs: [
+      { type: 'collection-runner', accessor: 'type', permanent: true },
+      { type: 'mock-server', accessor: 'type::mockServerUid', mockServerUid: 'mock-server-1', name: 'Pets Mock', permanent: true },
+      { type: 'mock-response', accessor: 'type::mockResponseUid', mockServerUid: 'mock-server-1', responseUid: 'mock-response-1', name: 'Get pet', permanent: true }
+    ],
+    activeTab: { accessor: 'type::mockResponseUid', value: 'mock-response-1' }
+  }]
 };
 
 const createStore = () => configureStore({
@@ -78,7 +86,7 @@ const createStore = () => configureStore({
       },
       preferences: {}
     },
-    tabs: { tabs: [], activeTabUid: null, recentlyClosedTabs: [] }
+    tabs: { tabs: [], activeTabUid: null, recentlyClosedTabs: [], hasRestoredSavedTabs: true, collectionUidsWithRestoredTabs: [] }
   }
 });
 
@@ -92,7 +100,7 @@ const activeTabType = (store) => {
 describe('restoring a collection opened during snapshot hydration', () => {
   beforeEach(() => {
     window.ipcRenderer = {
-      invoke: jest.fn((channel) => Promise.resolve(channel === 'renderer:snapshot:get-tabs' ? tabsSnapshot : null)),
+      invoke: jest.fn((channel) => Promise.resolve(channel === 'renderer:snapshot:get' ? snapshot : null)),
       on: jest.fn(() => () => {})
     };
   });

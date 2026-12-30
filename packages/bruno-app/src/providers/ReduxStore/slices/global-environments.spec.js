@@ -576,3 +576,41 @@ describe('updateGlobalEnvironments — activeGlobalEnvironmentUid resolution', (
     expect(result).toBeNull();
   });
 });
+
+describe('global environment drafts across workspaces', () => {
+  const { default: reducer, setGlobalEnvironmentDraft, setAsideGlobalEnvironmentDraft, takeBackGlobalEnvironmentDraft, updateGlobalEnvironments } = require('./global-environments');
+  const draft = { environmentUid: 'env-a', variables: [{ name: 'host', value: 'a' }] };
+
+  it('sets the draft aside when leaving a workspace and gives it back on return', () => {
+    let state = reducer(undefined, updateGlobalEnvironments({ globalEnvironments: [{ uid: 'env-a', name: 'A', variables: [] }] }));
+    state = reducer(state, setGlobalEnvironmentDraft(draft));
+
+    state = reducer(state, setAsideGlobalEnvironmentDraft({ workspaceUid: 'ws-a' }));
+    expect(state.globalEnvironmentDraft).toBeNull();
+
+    state = reducer(state, takeBackGlobalEnvironmentDraft({ workspaceUid: 'ws-a' }));
+    expect(state.globalEnvironmentDraft).toEqual(draft);
+    expect(state.globalEnvironmentDraftsOfOtherWorkspaces).toEqual({});
+  });
+
+  it('does not give back a draft whose environment no longer exists', () => {
+    let state = reducer(undefined, setGlobalEnvironmentDraft(draft));
+    state = reducer(state, setAsideGlobalEnvironmentDraft({ workspaceUid: 'ws-a' }));
+    state = reducer(state, updateGlobalEnvironments({ globalEnvironments: [] }));
+
+    state = reducer(state, takeBackGlobalEnvironmentDraft({ workspaceUid: 'ws-a' }));
+
+    expect(state.globalEnvironmentDraft).toBeNull();
+  });
+
+  it('keeps each workspace\'s draft apart', () => {
+    let state = reducer(undefined, updateGlobalEnvironments({ globalEnvironments: [{ uid: 'env-a', name: 'A', variables: [] }] }));
+    state = reducer(state, setGlobalEnvironmentDraft(draft));
+    state = reducer(state, setAsideGlobalEnvironmentDraft({ workspaceUid: 'ws-a' }));
+
+    state = reducer(state, takeBackGlobalEnvironmentDraft({ workspaceUid: 'ws-b' }));
+
+    expect(state.globalEnvironmentDraft).toBeNull();
+    expect(state.globalEnvironmentDraftsOfOtherWorkspaces).toEqual({ 'ws-a': draft });
+  });
+});

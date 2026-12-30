@@ -11,9 +11,7 @@ import {
 } from 'providers/ReduxStore/slices/mock-server/index';
 import { isMockServerLogListening } from 'utils/mock-server/mock-server-log-subscription';
 import { mockServerFileEvent, mockServerFileDeletedEvent } from 'utils/mock-server/mock-server-instances';
-import {
-  addTab
-} from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import {
   brunoConfigUpdateEvent,
   collectionAddBatchEvent,
@@ -335,23 +333,7 @@ const useIpcEvents = () => {
     );
 
     const removeShowPreferencesListener = ipcRenderer.on('main:open-preferences', () => {
-      const state = store.getState();
-      const activeWorkspaceUid = state.workspaces?.activeWorkspaceUid;
-      const workspaces = state.workspaces?.workspaces;
-      const tabs = state.tabs?.tabs;
-      const activeTabUid = state.tabs?.activeTabUid;
-      const activeTab = tabs?.find((t) => t.uid === activeTabUid);
-
-      const activeWorkspace = workspaces?.find((w) => w.uid === activeWorkspaceUid);
-      const collectionUid = activeTab?.collectionUid || activeWorkspace?.scratchCollectionUid;
-
-      dispatch(
-        addTab({
-          type: 'preferences',
-          uid: collectionUid ? `${collectionUid}-preferences` : 'preferences',
-          collectionUid
-        })
-      );
+      dispatch(openAppTab('preferences'));
     });
 
     const removePreferencesUpdatesListener = ipcRenderer.on('main:load-preferences', (val) => {
