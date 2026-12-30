@@ -59,7 +59,7 @@ describe('MyComputerSubtitle', () => {
 
     expect(screen.queryByTestId('my-computer-subtitle')).not.toBeInTheDocument();
     expect(container.firstChild).toBeEmptyDOMElement();
-    expect(container.firstChild).toHaveStyle({ minHeight: '1.5rem' });
+    expect(container.firstChild).toHaveStyle({ minHeight: '1lh' });
   });
 
   it.each([
@@ -128,7 +128,7 @@ describe('MyComputerSubtitle', () => {
     expect(rescan).toHaveAttribute('aria-disabled', 'true');
     expect(rescan).not.toBeDisabled();
     expect(rescan).toHaveFocus();
-    expect(rescan.querySelector('svg')).toHaveClass('animate-spin');
+    expect(rescan.querySelector('svg')).toHaveClass('scanning');
     expect(callIpc).not.toHaveBeenCalled();
   });
 
@@ -136,7 +136,7 @@ describe('MyComputerSubtitle', () => {
     const { store } = renderSubtitle({ status: 'done', locations: searchedLocations });
     const rescan = rescanButton();
     expect(rescan).toHaveAttribute('aria-disabled', 'false');
-    expect(rescan.querySelector('svg')).not.toHaveClass('animate-spin');
+    expect(rescan.querySelector('svg')).not.toHaveClass('scanning');
     rescan.focus();
 
     fireEvent.click(rescan);

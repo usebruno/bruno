@@ -3,10 +3,10 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import themes from 'themes/index';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import Select from './index';
 
-jest.mock('components/Dropdown', () => jest.fn(() => null));
+jest.mock('ui/Popover', () => jest.fn(() => null));
 
 const renderSelect = (props = {}) =>
   render(
@@ -15,45 +15,45 @@ const renderSelect = (props = {}) =>
     </ThemeProvider>
   );
 
-const lastDropdownProps = () => Dropdown.mock.calls[Dropdown.mock.calls.length - 1][0];
+const lastPopoverProps = () => Popover.mock.calls[Popover.mock.calls.length - 1][0];
 
 describe('Select popper options', () => {
-  beforeEach(() => Dropdown.mockClear());
+  beforeEach(() => Popover.mockClear());
 
   it('registers only the sameWidth modifier and keeps the default strategy without fitToSpace', () => {
     renderSelect();
 
-    expect(lastDropdownProps().popperOptions.modifiers.map((modifier) => modifier.name)).toEqual(['sameWidth']);
-    expect(lastDropdownProps().popperOptions.strategy).toBeUndefined();
+    expect(lastPopoverProps().popperOptions.modifiers.map((modifier) => modifier.name)).toEqual(['sameWidth']);
+    expect(lastPopoverProps().popperOptions.strategy).toBeUndefined();
   });
 
   it('adds the fit modifiers and the fixed strategy with fitToSpace', () => {
     renderSelect({ fitToSpace: true });
 
-    expect(lastDropdownProps().popperOptions.modifiers.map((modifier) => modifier.name)).toEqual([
+    expect(lastPopoverProps().popperOptions.modifiers.map((modifier) => modifier.name)).toEqual([
       'sameWidth',
       'fitToSpace',
       'flip'
     ]);
-    expect(lastDropdownProps().popperOptions.strategy).toBe('fixed');
+    expect(lastPopoverProps().popperOptions.strategy).toBe('fixed');
   });
 
   it('keeps the dropdown attached next to the trigger', () => {
     renderSelect({ fitToSpace: true });
 
-    expect(lastDropdownProps().appendTo).toBeUndefined();
+    expect(lastPopoverProps().appendTo).toBeUndefined();
   });
 
   it('gives the listbox a test id built from the select test id', () => {
     renderSelect({ 'data-testid': 'branch-select' });
-    const { getByRole } = render(lastDropdownProps().children);
+    const { getByRole } = render(lastPopoverProps().children);
 
     expect(getByRole('listbox')).toHaveAttribute('data-testid', 'branch-select-listbox');
   });
 
   it('leaves the listbox without a test id when the select has none', () => {
     renderSelect();
-    const { getByRole } = render(lastDropdownProps().children);
+    const { getByRole } = render(lastPopoverProps().children);
 
     expect(getByRole('listbox')).not.toHaveAttribute('data-testid');
   });
@@ -62,7 +62,7 @@ describe('Select popper options', () => {
 describe('Select scrolling while open', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = jest.fn();
-    Dropdown.mockImplementation(({ icon, children }) => (
+    Popover.mockImplementation(({ icon, children }) => (
       <div>
         {icon}
         {children}
@@ -71,7 +71,7 @@ describe('Select scrolling while open', () => {
   });
 
   afterEach(() => {
-    Dropdown.mockImplementation(() => null);
+    Popover.mockImplementation(() => null);
     delete Element.prototype.scrollIntoView;
   });
 
@@ -102,7 +102,7 @@ describe('Select scrolling while open', () => {
   });
 
   it('stays open with fitToSpace on a scroll over the padding around the list', () => {
-    Dropdown.mockImplementation(({ icon, children, onCreate }) => (
+    Popover.mockImplementation(({ icon, children, onCreate }) => (
       <>
         {icon}
         <div ref={(popper) => popper && onCreate?.({ popper })}>

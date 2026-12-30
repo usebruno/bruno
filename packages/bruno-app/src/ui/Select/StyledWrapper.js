@@ -1,10 +1,5 @@
-import styled, { keyframes } from 'styled-components';
+import styled from 'styled-components';
 import { INPUT_SIZES } from 'ui/InputWrapper/constants';
-
-const spin = keyframes`
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-`;
 
 const StyledWrapper = styled.div`
   position: relative;
@@ -90,10 +85,6 @@ const StyledWrapper = styled.div`
     &:hover {
       opacity: 0.8;
     }
-  }
-
-  .select-spinner {
-    animation: ${spin} 0.75s linear infinite;
   }
 
   .select-search-input {

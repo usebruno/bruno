@@ -1,5 +1,6 @@
 import React from 'react';
 import { IconChevronRight } from '@tabler/icons';
+import CountBadge from 'ui/CountBadge';
 import StyledWrapper from './StyledWrapper';
 
 const CollapsibleSection = ({
@@ -26,7 +27,7 @@ const CollapsibleSection = ({
           />
           <span className="section-title">{title}</span>
           {badge !== undefined && badge !== null && (
-            <span className="section-badge">{badge}</span>
+            <CountBadge data-testid="section-badge">{badge}</CountBadge>
           )}
         </div>
         {actions && (

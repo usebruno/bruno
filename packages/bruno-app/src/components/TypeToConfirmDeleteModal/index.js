@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import StyledWrapper from './StyledWrapper';
 
 const CONFIRM_KEYWORD = 'delete';

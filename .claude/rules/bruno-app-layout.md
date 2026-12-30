@@ -22,6 +22,5 @@ not a style nit — a breach blocks, the same as a dependency-direction violatio
   extension, a plugin, a node view, a keymap — is behavior or configuration, and filing it under
   `utils/` hides that it's part of a schema or document contract. Give those their own directory.
 
-Existing breaches — bare `PascalCase.js(x)` component files, and `ui/MenuDropdown`'s import of
-`components/Dropdown` — are drift, not a second pattern. Don't extend them, and don't raise an
-untouched one as a finding.
+Existing breaches — bare `PascalCase.js(x)` component files — are drift, not a second pattern. Don't
+extend them, and don't raise an untouched one as a finding.

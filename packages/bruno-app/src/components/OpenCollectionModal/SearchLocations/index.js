@@ -1,8 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { IconAlertTriangle, IconInfoCircle, IconPlus } from '@tabler/icons';
-import ToggleSwitch from 'components/ToggleSwitch';
-import ToolHint from 'components/ToolHint';
-import { useTheme } from 'providers/Theme';
+import Toggle from 'ui/Toggle';
+import Tooltip from 'ui/Tooltip';
 import {
   pickSearchFolder,
   removeSearchFolder,
@@ -13,11 +12,10 @@ import { toLocationRows } from '../utils/search-locations';
 import LocationRow from './LocationRow';
 import StyledWrapper from './StyledWrapper';
 
-const SKIPS_TEXT = 'Bruno skips system and hidden folders, dependency caches, network drives and cloud folders like iCloud Drive, OneDrive and Dropbox.';
+const SKIPS_TEXT = 'Bruno skips system and hidden folders, dependency caches, network drives\nand cloud folders like iCloud Drive, OneDrive and Dropbox.';
 
 const SearchLocations = () => {
   const dispatch = useDispatch();
-  const { theme } = useTheme();
   const { locations, error } = useSelector((state) => state.openCollectionModal.myComputer);
   const searchWholeComputer = useSelector(selectSearchWholeComputer);
   const homePath = useSelector(selectHomePath);
@@ -37,11 +35,10 @@ const SearchLocations = () => {
           <span className="locations-switch-title">Search my whole computer</span>
           <span className="locations-switch-hint">A best-effort search of your whole computer.</span>
         </span>
-        <ToggleSwitch
-          isOn={searchWholeComputer}
-          handleToggle={() => dispatch(saveSearchWholeComputer(!searchWholeComputer))}
-          size="2xs"
-          activeColor={theme.textLink}
+        <Toggle
+          checked={searchWholeComputer}
+          onChange={() => dispatch(saveSearchWholeComputer(!searchWholeComputer))}
+          size="small"
           data-testid="locations-search-whole-computer"
         />
       </label>
@@ -49,19 +46,18 @@ const SearchLocations = () => {
       <div>
         <div className="locations-section-title">
           <h4>Search locations</h4>
-          <ToolHint anchorSelect="#locations-skips-info" place="right">
-            <button
-              id="locations-skips-info"
-              type="button"
-              className="locations-skips-info"
-              aria-label="What Bruno skips"
-              aria-describedby="locations-skips-text"
-              data-tooltip-content={SKIPS_TEXT}
-              data-testid="locations-skips-info"
-            >
-              <IconInfoCircle size={14} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-          </ToolHint>
+          <button
+            id="locations-skips-info"
+            type="button"
+            className="locations-skips-info"
+            aria-label="What Bruno skips"
+            aria-describedby="locations-skips-text"
+            data-tooltip-content={SKIPS_TEXT}
+            data-testid="locations-skips-info"
+          >
+            <IconInfoCircle size={14} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          <Tooltip anchorSelect="#locations-skips-info" place="right" maxWidth="520px" />
           <span id="locations-skips-text" hidden>{SKIPS_TEXT}</span>
         </div>
         <p className="locations-section-hint">Folders Bruno searches for collections.</p>

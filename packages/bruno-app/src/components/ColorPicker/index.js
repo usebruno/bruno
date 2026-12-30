@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { IconBan, IconBrush } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
-import ColorBadge from 'components/ColorBadge';
+import Popover from 'ui/Popover';
+import ColorBadge from 'ui/ColorBadge';
 import StyledWrapper from './StyledWrapper';
 import { parseToRgb, toColorString } from 'polished';
 import ColorRangePicker from 'components/ColorRange/index';
@@ -155,9 +155,9 @@ const ColorPicker = ({ color, onChange, icon }) => {
   );
 
   return (
-    <Dropdown icon={icon || defaultIcon} placement="bottom-start">
+    <Popover icon={icon || defaultIcon} placement="bottom-start">
       {colorPickerContent}
-    </Dropdown>
+    </Popover>
   );
 };
 

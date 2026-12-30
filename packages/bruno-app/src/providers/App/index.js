@@ -3,7 +3,7 @@ import { get } from 'lodash';
 import { useDispatch } from 'react-redux';
 import { refreshScreenWidth, hydrateSidebarState } from 'providers/ReduxStore/slices/app';
 import ConfirmAppClose from './ConfirmAppClose';
-import MigrateCollectionToYmlModal from 'components/MigrateCollectionToYmlModal';
+import YmlMigrationModal from 'components/YmlMigrationModal';
 import useIpcEvents from './useIpcEvents';
 import useTelemetry from './useTelemetry';
 import StyledWrapper from './StyledWrapper';
@@ -85,7 +85,7 @@ export const AppProvider = (props) => {
     <AppContext.Provider {...props} value={{ version }}>
       <StyledWrapper>
         <ConfirmAppClose />
-        <MigrateCollectionToYmlModal />
+        <YmlMigrationModal />
         {props.children}
       </StyledWrapper>
     </AppContext.Provider>

@@ -908,7 +908,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       validatePathIsInsideCollection(collectionPathname);
 
       const dotEnvPath = path.join(collectionPathname, filename);
-      const content = utils.jsonToDotenv(variables);
+      const content = fs.existsSync(dotEnvPath)
+        ? utils.patchDotenv(fs.readFileSync(dotEnvPath, 'utf8'), variables)
+        : utils.jsonToDotenv(variables);
       await writeFile(dotEnvPath, content);
 
       return { success: true };
@@ -2425,24 +2427,25 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         collectionPath: collectionPathname
       };
       fs.writeFileSync(path.join(tempDirectoryPath, 'metadata.json'), JSON.stringify(metadata));
+      const {
+        size,
+        filesCount,
+        maxFileSize
+      } = await getCollectionStats(collectionPathname);
+
+      const shouldLoadCollectionAsync
+        = (size > MAX_COLLECTION_SIZE_IN_MB)
+          || (filesCount > MAX_COLLECTION_FILES_COUNT)
+          || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
+
+      watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
+
+      // Add watcher for transient directory
+      watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
     } catch (error) {
+      mainWindow.webContents.send('main:collection-mounted', { collectionUid, error: error?.message || 'Failed to mount collection' });
       throw error;
     }
-    const {
-      size,
-      filesCount,
-      maxFileSize
-    } = await getCollectionStats(collectionPathname);
-
-    const shouldLoadCollectionAsync
-      = (size > MAX_COLLECTION_SIZE_IN_MB)
-        || (filesCount > MAX_COLLECTION_FILES_COUNT)
-        || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
-
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
-
-    // Add watcher for transient directory
-    watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
 
     return tempDirectoryPath;
   });

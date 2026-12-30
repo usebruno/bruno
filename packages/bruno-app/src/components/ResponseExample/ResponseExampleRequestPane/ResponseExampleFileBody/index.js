@@ -11,7 +11,7 @@ import { createDescriptionColumn } from 'components/EditableTable/descriptionCol
 import StyledWrapper from './StyledWrapper';
 import FilePickerEditor from 'components/FilePickerEditor/index';
 import SingleLineEditor from 'components/SingleLineEditor/index';
-import RadioButton from 'components/RadioButton';
+import Radio from 'ui/Radio';
 import { AUTOCOMPLETE_TRIGGER } from 'utils/common/constants';
 
 const ResponseExampleFileBody = ({ item, collection, exampleUid, editMode = false }) => {
@@ -174,7 +174,7 @@ const ResponseExampleFileBody = ({ item, collection, exampleUid, editMode = fals
       readOnly: !editMode,
       render: ({ row, rowIndex }) => (
         <div className="flex items-center justify-center pl-4">
-          <RadioButton
+          <Radio
             key={row.uid}
             id={`file-${row.uid}`}
             name="selectedFile"
