@@ -1,6 +1,7 @@
 // Prefer this over deep paths, and don't reach into a component's internals.
 export { default as Accordion } from './Accordion';
 export { default as ActionIcon } from './ActionIcon';
+export { default as Alert } from './Alert';
 export { default as Button } from './Button';
 export { default as Checkbox } from './Checkbox';
 export { default as Chip } from './Chip';
