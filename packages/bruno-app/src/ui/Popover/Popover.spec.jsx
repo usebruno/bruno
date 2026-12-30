@@ -141,14 +141,4 @@ describe('Popover', () => {
     expect(onMouseEnter).toHaveBeenCalledTimes(1);
     expect(onMouseLeave).toHaveBeenCalledTimes(1);
   });
-
-  it('forwards the context-menu event on the box', async () => {
-    const onContextMenu = jest.fn();
-    renderPopover({ onContextMenu });
-    await user.click(trigger());
-
-    fireEvent.contextMenu(box());
-
-    expect(onContextMenu).toHaveBeenCalledTimes(1);
-  });
 });

@@ -6,8 +6,6 @@ import StyledWrapper from './StyledWrapper';
 
 const NAVIGATION_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'];
 const ACTION_KEYS = ['Enter', ' '];
-// Gap Tippy keeps by default between a trigger element and the menu
-const TRIGGER_OFFSET = [0, 10];
 
 // When a menu fits neither below nor above its trigger, open it beside the trigger instead.
 // Popper then moves it up or down to keep it in the window, without covering the trigger.
@@ -60,8 +58,7 @@ const getNextIndex = (currentIndex, total, key, noFocus) => {
  * @param {boolean} props.disabled - Prevent the dropdown from opening
  * @param {string} props.menuClassName - Menu container class name
  * @param {Object} props.popperOptions - Popper options, whose modifiers override the menu's own
- * @param {React.Ref} ref - Exposes show, hide and toggle methods. `show(position)` and `toggle(position)`
- *   accept `{ x, y }` viewport coordinates to open the menu at that point instead of the trigger element
+ * @param {React.Ref} ref - Exposes show, hide and toggle methods
  */
 const MenuDropdown = forwardRef(({
   items = [],
@@ -89,8 +86,6 @@ const MenuDropdown = forwardRef(({
   const selectedItemIdRef = useRef(selectedItemId);
   const autoFocusFirstOptionRef = useRef(autoFocusFirstOption);
   const [internalIsOpen, setInternalIsOpen] = useState(false);
-  // Viewport point the menu was opened at through the ref. Null anchors the menu to the trigger element.
-  const [anchorPosition, setAnchorPosition] = useState(null);
 
   // Keep the latest values available to Tippy's lifecycle callbacks.
   useEffect(() => {
@@ -116,10 +111,7 @@ const MenuDropdown = forwardRef(({
     );
   }, []);
 
-  // `position` anchors the menu being opened at a viewport point; closing drops it so the next open
-  // falls back to the trigger element.
-  const updateOpenState = useCallback((newState, position = null) => {
-    setAnchorPosition(newState ? position : null);
+  const updateOpenState = useCallback((newState) => {
     if (isControlled) {
       onChange?.(newState);
     } else {
@@ -299,39 +291,17 @@ const MenuDropdown = forwardRef(({
     updateOpenState(false);
   }, [updateOpenState]);
 
-  // `show(position)` and `toggle(position)` anchor the menu at `{ x, y }` viewport coordinates instead
-  // of the trigger element, e.g. the `clientX` / `clientY` of a `contextmenu` event.
   useImperativeHandle(ref, () => ({
-    show: (position) => {
-      updateOpenState(true, position);
+    show: () => {
+      updateOpenState(true);
     },
     hide: () => {
       updateOpenState(false);
     },
-    toggle: (position) => {
-      updateOpenState(!isOpen, position);
+    toggle: () => {
+      updateOpenState(!isOpen);
     }
   }), [updateOpenState, isOpen]);
-
-  // A zero-sized rect at the anchor point, so a `bottom-start` menu opens with its corner on the pointer
-  const getReferenceClientRect = anchorPosition
-    ? () => ({
-        width: 0,
-        height: 0,
-        top: anchorPosition.y,
-        bottom: anchorPosition.y,
-        left: anchorPosition.x,
-        right: anchorPosition.x
-      })
-    : null;
-
-  // The menu is portaled, so React still bubbles its events to the owner. A right-click inside an open
-  // menu must not reach the owner's context-menu handler, or a menu anchored at the pointer would
-  // follow it.
-  const handleMenuContextMenu = (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
 
   const onDropdownCreate = useCallback((ref) => {
     tippyRef.current = ref;
@@ -372,10 +342,6 @@ const MenuDropdown = forwardRef(({
           });
         },
         onHide: () => {
-          // A close by the parent does not go through updateOpenState, so drop the point here, where every
-          // close ends up. The next opening without a point then falls back to the trigger element.
-          setAnchorPosition(null);
-
           const menuContainer = ref.popper?.querySelector('[role="menu"]');
           clearFocusedClass(menuContainer);
         }
@@ -544,14 +510,8 @@ const MenuDropdown = forwardRef(({
       className={className}
       visible={isOpen && !disabled}
       onClickOutside={handleClickOutside}
-      onContextMenu={handleMenuContextMenu}
       popperOptions={menuPopperOptions}
       {...dropdownProps}
-      // The point the menu was opened at wins, then the reference rect passed by the caller. Explicit
-      // `null` falls back to the trigger element, because Tippy keeps the previous value for `undefined`.
-      getReferenceClientRect={getReferenceClientRect ?? dropdownProps.getReferenceClientRect ?? null}
-      // A menu opened at the pointer sits on it, without the gap kept from a trigger
-      offset={anchorPosition ? [0, 0] : dropdownProps.offset ?? TRIGGER_OFFSET}
     >
       <StyledWrapper {...(testId && { 'data-testid': testId + '-dropdown' })}>
         {header && (

@@ -19,7 +19,7 @@ const sameWidthModifier = {
 };
 
 // Use for custom content in a panel opened by a click. Use MenuDropdown for a list of actions and Select to pick a value.
-const Popover = ({ icon, children, onCreate, placement, transparent, visible, appendTo, onMouseEnter, onMouseLeave, onContextMenu, sameWidth = false, popperOptions, noPadding, hideOnReferenceClip = false, ...props }) => {
+const Popover = ({ icon, children, onCreate, placement, transparent, visible, appendTo, onMouseEnter, onMouseLeave, sameWidth = false, popperOptions, noPadding, hideOnReferenceClip = false, ...props }) => {
   // Merge the caller's popperOptions with the sameWidth modifier when requested.
   const resolvedPopperOptions = sameWidth
     ? {
@@ -50,7 +50,6 @@ const Popover = ({ icon, children, onCreate, placement, transparent, visible, ap
           tabIndex={-1}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
-          onContextMenu={onContextMenu}
           {...attrs}
         >
           {children}

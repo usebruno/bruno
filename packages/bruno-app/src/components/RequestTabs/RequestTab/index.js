@@ -20,7 +20,7 @@ import RequestTabLoading from './RequestTabLoading';
 import SpecialTab from './SpecialTab';
 import { IconAppWindow } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
-import MenuDropdown from 'ui/MenuDropdown';
+import ContextMenu from 'ui/ContextMenu';
 import CloneCollectionItem from 'components/Sidebar/Collections/Collection/CollectionItem/CloneCollectionItem/index';
 import NewRequest from 'components/Sidebar/NewRequest/index';
 import GradientCloseButton from './GradientCloseButton';
@@ -50,7 +50,7 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
   const [showConfirmApiSpecClose, setShowConfirmApiSpecClose] = useState(false);
   const [newRequestTarget, setNewRequestTarget] = useState(null);
 
-  const menuDropdownRef = useRef();
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
 
   let item = findItemInCollection(collection, tab.uid);
   if (!item && tab.pathname) {
@@ -141,7 +141,7 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
 
     event.preventDefault();
     event.stopPropagation();
-    menuDropdownRef.current?.show({ x: event.clientX, y: event.clientY });
+    setContextMenuPosition({ x: event.clientX, y: event.clientY });
   };
 
   // Prevent the browser's autoscroll (triggered on middle-button mousedown)
@@ -709,7 +709,8 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
           {item.name}
         </span>
         <RequestTabMenu
-          menuDropdownRef={menuDropdownRef}
+          contextMenuPosition={contextMenuPosition}
+          onCloseContextMenu={() => setContextMenuPosition(null)}
           tabIndex={tabIndex}
           isActive={isActive}
           showNewRequestShortcut={isNewRequestShortcutEnabled}
@@ -737,7 +738,7 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
   );
 };
 
-function RequestTabMenu({ menuDropdownRef, collectionRequestTabs, tabIndex, isActive, showNewRequestShortcut, onNewRequest, collection, dispatch, dropdownContainerRef }) {
+function RequestTabMenu({ contextMenuPosition, onCloseContextMenu, collectionRequestTabs, tabIndex, isActive, showNewRequestShortcut, onNewRequest, collection, dispatch, dropdownContainerRef }) {
   const [showCloneRequestModal, setShowCloneRequestModal] = useState(false);
   const [tabUidsToClose, setTabUidsToClose] = useState([]);
   const getKeybindingDisplayText = useKeybindingDisplayText();
@@ -873,15 +874,16 @@ function RequestTabMenu({ menuDropdownRef, collectionRequestTabs, tabIndex, isAc
     }
   ], [currentTabUid, currentTabItem, hasOtherTabs, hasLeftTabs, hasRightTabs, collection, collectionRequestTabs, tabIndex, isActive, showNewRequestShortcut, onNewRequest, dispatch, getKeybindingDisplayText]);
 
-  const menuDropdown = (
-    <MenuDropdown
-      ref={menuDropdownRef}
+  const contextMenu = contextMenuPosition && (
+    <ContextMenu
+      visible
+      position={contextMenuPosition}
       items={menuItems}
+      onClose={onCloseContextMenu}
       placement="bottom-start"
+      offset={[0, 0]}
       appendTo={dropdownContainerRef?.current || document.body}
-    >
-      <span></span>
-    </MenuDropdown>
+    />
   );
 
   return (
@@ -904,7 +906,7 @@ function RequestTabMenu({ menuDropdownRef, collectionRequestTabs, tabIndex, isAc
         </Portal>
       )}
 
-      {menuDropdown}
+      {contextMenu}
     </Fragment>
   );
 }

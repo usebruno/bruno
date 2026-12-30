@@ -51,6 +51,7 @@ import GenerateDocumentation from '../GenerateDocumentation';
 import { getRevealInFolderLabel } from 'utils/common/platform';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import ActionIcon from 'ui/ActionIcon';
+import ContextMenu from 'ui/ContextMenu';
 import MenuDropdown from 'ui/MenuDropdown';
 import Spinner from 'ui/Spinner';
 import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
@@ -90,7 +91,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
   const isSelected = selectedSidebarUids.includes(collection.uid);
   const isMultiSelected = isSelected && selectedSidebarUids.length > 1;
   const handleSelectionClick = useSidebarSelectionClick({ uid: collection.uid, searchText });
-  const menuDropdownRef = useRef(null);
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
 
   // 'Move into Workspace' is available for collections opened from outside the current workspace.
   const activeWorkspace = useSelector((state) =>
@@ -205,6 +206,11 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
   };
 
   const handleRightClick = (event) => {
+    // The menu is rendered outside the row, but a right-click on one of its items still bubbles up through React.
+    if (!event.currentTarget.contains(event.target)) {
+      return;
+    }
+
     event.preventDefault();
     event.stopPropagation();
 
@@ -215,11 +221,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
       return;
     }
 
-    // Otherwise, show the regular menu dropdown
-    const _menuDropdown = menuDropdownRef.current;
-    if (_menuDropdown) {
-      _menuDropdown.toggle({ x: event.clientX, y: event.clientY });
-    }
+    setContextMenuPosition({ x: event.clientX, y: event.clientY });
   };
 
   const handleCollapseFullCollection = () => {
@@ -628,6 +630,19 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
           onClose={() => setShowCreateMockServerModal(false)}
         />
       )}
+      {contextMenuPosition && (
+        <ContextMenu
+          visible
+          position={contextMenuPosition}
+          items={menuItems}
+          onClose={() => setContextMenuPosition(null)}
+          placement="bottom-start"
+          offset={[0, 0]}
+          appendTo={dropdownContainerRef?.current || document.body}
+          popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
+          data-testid="collection-actions"
+        />
+      )}
       <div
         className={collectionRowClassName}
         ref={collectionRef}
@@ -665,7 +680,6 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
           <div>
             <div className="pr-2">
               <MenuDropdown
-                ref={menuDropdownRef}
                 items={menuItems}
                 placement="bottom-start"
                 appendTo={dropdownContainerRef?.current || document.body}

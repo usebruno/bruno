@@ -70,6 +70,7 @@ import { getRevealInFolderLabel } from 'utils/common/platform';
 import CreateExampleModal from 'components/ResponseExample/CreateExampleModal';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import ActionIcon from 'ui/ActionIcon';
+import ContextMenu from 'ui/ContextMenu';
 import MenuDropdown from 'ui/MenuDropdown';
 import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import useKeybinding from 'hooks/useKeybinding';
@@ -123,7 +124,7 @@ const CollectionItemRow = ({
 
   // We use a single ref for drag and drop.
   const ref = useRef(null);
-  const menuDropdownRef = useRef(null);
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
 
   const [renameItemModalOpen, setRenameItemModalOpen] = useState(false);
   const [deleteItemModalOpen, setDeleteItemModalOpen] = useState(false);
@@ -454,6 +455,11 @@ const CollectionItemRow = ({
 
   // Handle right-click context menu
   const handleContextMenu = (e) => {
+    // The menu is rendered outside the row, but a right-click on one of its items still bubbles up through React.
+    if (!e.currentTarget.contains(e.target)) {
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
 
@@ -464,7 +470,7 @@ const CollectionItemRow = ({
       return;
     }
 
-    menuDropdownRef.current?.show({ x: e.clientX, y: e.clientY });
+    setContextMenuPosition({ x: e.clientX, y: e.clientY });
   };
 
   const indents = range(depth);
@@ -836,6 +842,19 @@ const CollectionItemRow = ({
         title="Create Response Example"
         initialName={getInitialExampleName(item)}
       />
+      {contextMenuPosition && (
+        <ContextMenu
+          visible
+          position={contextMenuPosition}
+          items={buildMenuItems()}
+          onClose={() => setContextMenuPosition(null)}
+          placement="bottom-start"
+          offset={[0, 0]}
+          appendTo={dropdownContainerRef?.current || document.body}
+          popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
+          data-testid="collection-item-menu"
+        />
+      )}
       <div
         className={itemRowClassName}
         ref={ref}
@@ -905,7 +924,6 @@ const CollectionItemRow = ({
           {!isDragging && !isMultiSelected && (
             <div className="pr-2 collection-actions">
               <MenuDropdown
-                ref={menuDropdownRef}
                 items={buildMenuItems()}
                 placement="bottom-start"
                 data-testid="collection-item-menu"

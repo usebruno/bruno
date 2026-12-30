@@ -27,20 +27,20 @@ jest.mock('components/Sidebar/SidebarAccordionContext', () => ({
 
 jest.mock('utils/common/platform', () => ({ getRevealInFolderLabel: () => 'Reveal in Finder' }));
 
-const mockToggleMenu = jest.fn();
-jest.mock('ui/MenuDropdown', () => {
-  const { forwardRef, useImperativeHandle } = jest.requireActual('react');
-  return forwardRef(({ items }, ref) => {
-    useImperativeHandle(ref, () => ({ toggle: mockToggleMenu }));
-    return (
-      <div>
-        {items.filter((item) => item.type !== 'divider').map((item) => (
-          <button key={item.id} type="button" onClick={item.onClick}>{item.id}</button>
-        ))}
-      </div>
-    );
-  });
-});
+jest.mock('ui/MenuDropdown', () => ({ items }) => (
+  <div>
+    {items.filter((item) => item.type !== 'divider').map((item) => (
+      <button key={item.id} type="button" onClick={item.onClick}>{item.id}</button>
+    ))}
+  </div>
+));
+jest.mock('ui/ContextMenu', () => ({ visible, position }) => (
+  <div
+    data-testid="context-menu"
+    data-visible={String(visible)}
+    data-position={position && `${position.x},${position.y}`}
+  />
+));
 
 jest.mock('ui/ActionIcon', () => ({ children }) => <span>{children}</span>);
 jest.mock('components/Sidebar/ApiSpecs/RenameApiSpec', () => ({ apiSpec }) => <div data-testid="rename-dialog">{apiSpec.uid}</div>);
@@ -89,14 +89,15 @@ describe('ApiSpecItem', () => {
     jest.restoreAllMocks();
   });
 
-  it('opens the actions menu at the pointer on right-click', () => {
+  it('opens the context menu at the pointer on right-click', () => {
     renderRow(OPENAPI_SPEC);
 
     const defaultAllowed = fireEvent.contextMenu(screen.getByText(OPENAPI_SPEC.name), { clientX: 12, clientY: 34 });
 
     expect(defaultAllowed).toBe(false);
-    expect(mockToggleMenu).toHaveBeenCalledTimes(1);
-    expect(mockToggleMenu).toHaveBeenCalledWith({ x: 12, y: 34 });
+    const contextMenu = screen.getByTestId('context-menu');
+    expect(contextMenu.getAttribute('data-visible')).toBe('true');
+    expect(contextMenu.getAttribute('data-position')).toBe('12,34');
   });
 
   it('leaves the open menu alone when one of its items is right-clicked', () => {
@@ -104,7 +105,7 @@ describe('ApiSpecItem', () => {
 
     fireEvent.contextMenu(screen.getByText('reveal'));
 
-    expect(mockToggleMenu).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('context-menu')).toBeNull();
   });
 
   it('opens the spec tab with Enter on the focused row', () => {

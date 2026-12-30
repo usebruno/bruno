@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { IconBrandGit, IconCopy, IconDots, IconUnlink } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import ActionIcon from 'ui/ActionIcon';
+import ContextMenu from 'ui/ContextMenu';
 import MenuDropdown from 'ui/MenuDropdown';
 import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import CloneGitRepository from 'components/Sidebar/CloneGitRespository';
@@ -10,9 +11,9 @@ import StyledWrapper from './StyledWrapper';
 
 const GitRemoteCollectionRow = ({ entry }) => {
   const { dropdownContainerRef } = useSidebarAccordion();
-  const menuDropdownRef = useRef(null);
   const [showCloneModal, setShowCloneModal] = useState(false);
   const [showRemoveGitModal, setShowRemoveGitModal] = useState(false);
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
 
   const openCloneModal = () => setShowCloneModal(true);
   const closeCloneModal = () => setShowCloneModal(false);
@@ -27,8 +28,13 @@ const GitRemoteCollectionRow = ({ entry }) => {
   };
 
   const handleRightClick = (event) => {
+    // The menu is rendered outside the row, but a right-click on one of its items still bubbles up through React.
+    if (!event.currentTarget.contains(event.target)) {
+      return;
+    }
+
     event.preventDefault();
-    menuDropdownRef.current?.show({ x: event.clientX, y: event.clientY });
+    setContextMenuPosition({ x: event.clientX, y: event.clientY });
   };
 
   const menuItems = [
@@ -69,6 +75,18 @@ const GitRemoteCollectionRow = ({ entry }) => {
           onClose={() => setShowRemoveGitModal(false)}
         />
       )}
+      {contextMenuPosition && (
+        <ContextMenu
+          visible
+          position={contextMenuPosition}
+          items={menuItems}
+          onClose={() => setContextMenuPosition(null)}
+          placement="bottom-start"
+          offset={[0, 0]}
+          appendTo={dropdownContainerRef?.current || document.body}
+          popperOptions={{ strategy: 'fixed' }}
+        />
+      )}
       <div
         className="git-collection-row"
         onClick={openCloneModal}
@@ -85,7 +103,6 @@ const GitRemoteCollectionRow = ({ entry }) => {
         <div>
           <div className="pr-2" onClick={(e) => e.stopPropagation()}>
             <MenuDropdown
-              ref={menuDropdownRef}
               items={menuItems}
               placement="bottom-start"
               appendTo={dropdownContainerRef?.current || document.body}

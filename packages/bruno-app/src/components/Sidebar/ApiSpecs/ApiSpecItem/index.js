@@ -1,5 +1,6 @@
 import { openApiSpecTab } from 'providers/ReduxStore/slices/apiSpec';
 import { showInFolder } from 'providers/ReduxStore/slices/collections/actions';
+import ContextMenu from 'ui/ContextMenu';
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
 import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
@@ -8,7 +9,7 @@ import { isApiSpecTabForPathname } from 'utils/api-specs';
 import { isOpenApiSpec } from 'utils/importers/openapi-collection';
 import brunoPath from 'utils/common/path';
 import { IconDots } from '@tabler/icons';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
@@ -23,7 +24,7 @@ const ApiSpecItem = ({ apiSpec }) => {
   const dispatch = useDispatch();
   const { dropdownContainerRef } = useSidebarAccordion();
   const isMockServerEnabled = useIsMockServerEnabled();
-  const menuDropdownRef = useRef(null);
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
 
   const isActive = useSelector((state) => {
     const activeTab = state.tabs.tabs.find((tab) => tab.uid === state.tabs.activeTabUid);
@@ -50,9 +51,14 @@ const ApiSpecItem = ({ apiSpec }) => {
   };
 
   const handleRightClick = (e) => {
+    // The menu is rendered outside the row, but a right-click on one of its items still bubbles up through React.
+    if (!e.currentTarget.contains(e.target)) {
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
-    menuDropdownRef.current?.toggle({ x: e.clientX, y: e.clientY });
+    setContextMenuPosition({ x: e.clientX, y: e.clientY });
   };
 
   const handleReveal = () => {
@@ -99,6 +105,19 @@ const ApiSpecItem = ({ apiSpec }) => {
           onClose={() => setMockServerModal(false)}
         />
       )}
+      {contextMenuPosition && (
+        <ContextMenu
+          visible
+          position={contextMenuPosition}
+          items={menuItems}
+          onClose={() => setContextMenuPosition(null)}
+          placement="bottom-start"
+          offset={[0, 0]}
+          appendTo={dropdownContainerRef?.current || document.body}
+          popperOptions={{ strategy: 'fixed' }}
+          data-testid="api-spec-actions"
+        />
+      )}
       <div
         className={`flex flex-grow api-spec-item items-center overflow-hidden w-full justify-between ${
           isActive && !isKeyboardFocused ? 'active' : ''
@@ -121,7 +140,6 @@ const ApiSpecItem = ({ apiSpec }) => {
         </div>
         <div className="pr-2">
           <MenuDropdown
-            ref={menuDropdownRef}
             items={menuItems}
             placement="bottom-start"
             appendTo={dropdownContainerRef?.current || document.body}

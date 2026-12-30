@@ -14,6 +14,7 @@ import { IconDots, IconEdit, IconCopy, IconTrash, IconCode } from '@tabler/icons
 import ExampleIcon from 'components/Icons/ExampleIcon';
 import range from 'lodash/range';
 import classnames from 'classnames';
+import ContextMenu from 'ui/ContextMenu';
 import MenuDropdown from 'ui/MenuDropdown';
 import Modal from 'ui/Modal';
 import DeleteResponseExampleModal from './DeleteResponseExampleModal';
@@ -34,7 +35,7 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [generateCodeItemModalOpen, setGenerateCodeItemModalOpen] = useState(false);
   const exampleRef = useRef(null);
-  const menuDropdownRef = useRef(null);
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
 
   const selectedSidebarUids = useSelector((state) => state.collections.selectedSidebarUids);
   const isSelected = selectedSidebarUids.includes(example.uid);
@@ -211,6 +212,11 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
       return;
     }
 
+    // The menu is rendered outside the row, but a right-click on one of its items still bubbles up through React.
+    if (!e.currentTarget.contains(e.target)) {
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
 
@@ -219,7 +225,7 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
       return;
     }
 
-    menuDropdownRef.current?.show({ x: e.clientX, y: e.clientY });
+    setContextMenuPosition({ x: e.clientX, y: e.clientY });
   };
 
   const itemRowClassName = classnames('flex collection-item-name relative items-center', {
@@ -239,6 +245,19 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
     >
+      {contextMenuPosition && (
+        <ContextMenu
+          visible
+          position={contextMenuPosition}
+          items={buildMenuItems()}
+          onClose={() => setContextMenuPosition(null)}
+          placement="bottom-start"
+          offset={[0, 0]}
+          appendTo={dropdownContainerRef?.current || document.body}
+          popperOptions={{ strategy: 'fixed' }}
+          data-testid="response-example-menu"
+        />
+      )}
       {indents && indents.length
         ? indents.map((i) => (
             <div
@@ -261,7 +280,6 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
       {!isMultiSelected && (
         <div className="menu-icon pr-2">
           <MenuDropdown
-            ref={menuDropdownRef}
             items={buildMenuItems()}
             placement="bottom-start"
             appendTo={dropdownContainerRef?.current || document.body}
