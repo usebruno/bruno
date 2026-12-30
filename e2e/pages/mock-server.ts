@@ -224,7 +224,7 @@ export const createMockServerFromCollectionThroughModal = async (
   page: Page,
   collectionName: string,
   serverName: string,
-  options?: { port?: string; syncOnCreate?: boolean }
+  options?: { syncOnCreate?: boolean }
 ) => {
   await test.step(`Create mock server "${serverName}" for "${collectionName}" through modal`, async () => {
     const ms = buildMockServerLocators(page);
@@ -235,11 +235,6 @@ export const createMockServerFromCollectionThroughModal = async (
     await ms.collectionSelect().selectOption({ label: collectionName });
     if (options?.syncOnCreate === false) {
       await ms.syncOnCreateCheckbox().uncheck();
-    }
-    if (options?.port) {
-      await ms.advancedSettingsToggle().click();
-      await ms.portInput().fill(options.port);
-      await ms.portInput().blur();
     }
     await ms.modalSubmit().click();
     await ms.dashboard().waitFor({ state: 'visible', timeout: 10000 });
@@ -293,6 +288,7 @@ export const createMockServerFromSpecFile = async (
 export const deleteMockServerFromSidebar = async (page: Page, serverName: string) => {
   await test.step(`Delete mock server "${serverName}" from the sidebar`, async () => {
     const ms = buildMockServerLocators(page);
+    await ms.sidebarItem(serverName).scrollIntoViewIfNeeded();
     await ms.sidebarItem(serverName).hover();
     await ms.sidebarItemActions(serverName).click();
     await ms.sidebarMenuItem('Delete').click();

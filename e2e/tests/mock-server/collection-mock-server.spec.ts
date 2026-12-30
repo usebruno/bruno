@@ -465,15 +465,13 @@ test.describe.serial('Mock Server', () => {
 });
 
 test.describe('Create mock server from collection', () => {
-  let createdMockServerName: string | null = null;
-
   test.afterEach(async ({ pageWithUserData: page }) => {
-    if (!createdMockServerName) return;
     const ms = buildMockServerLocators(page);
-    if (await ms.sidebarItem(createdMockServerName).isVisible()) {
-      await deleteMockServerFromSidebar(page, createdMockServerName);
+    for (const name of [COLLECTION_MOCK_SERVER_NAME, EMPTY_MOCK_SERVER_NAME, SYNC_MOCK_SERVER_NAME]) {
+      if (await ms.sidebarItem(name).isVisible()) {
+        await deleteMockServerFromSidebar(page, name);
+      }
     }
-    createdMockServerName = null;
   });
 
   test('TC-4907: Create mock server linked to a collection', { tag: '@sanity' }, async ({
