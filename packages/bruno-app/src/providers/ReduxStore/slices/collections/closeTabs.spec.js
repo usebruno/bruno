@@ -42,30 +42,30 @@ const runRemoveCollection = async (tabs, activeTabUid, collectionUid) => {
   return state.tabs;
 };
 
-describe('closeTabs — moving on after a collection\'s last tab closes', () => {
+describe('closeTabs — focus after a close', () => {
   beforeEach(() => {
     window.ipcRenderer = { invoke: jest.fn().mockResolvedValue({}) };
   });
 
-  it('focuses the first tab of the next collection in the switcher', async () => {
+  it('focuses the nearest tab to the right, even in another collection', async () => {
     const tabs = [tab('p1', 'payments'), tab('u1', 'users'), tab('u2', 'users')];
     const result = await runClose(tabs, 'p1', 'p1');
 
     expect(result.activeTabUid).toBe('u1');
   });
 
-  it('focuses the last tab of the previous collection when none follows', async () => {
+  it('focuses the nearest tab to the left when none follows', async () => {
     const tabs = [tab('u1', 'users'), tab('u2', 'users'), tab('p1', 'payments')];
     const result = await runClose(tabs, 'p1', 'p1');
 
     expect(result.activeTabUid).toBe('u2');
   });
 
-  it('opens the workspace overview when no other tab is left', async () => {
+  it('shows the start page when no other tab is left, without opening the overview', async () => {
     const result = await runClose([tab('p1', 'payments')], 'p1', 'p1');
 
-    expect(result.activeTabUid).toBe('scratch-overview');
-    expect(result.tabs.map((t) => t.type)).toEqual(['workspaceOverview']);
+    expect(result.activeTabUid).toBeNull();
+    expect(result.tabs).toEqual([]);
   });
 
   it('shows the start page after closing the overview as the last tab', async () => {
@@ -75,11 +75,11 @@ describe('closeTabs — moving on after a collection\'s last tab closes', () => 
     expect(result.tabs).toEqual([]);
   });
 
-  it('moves from the workspace to the first collection with tabs when Overview is closed', async () => {
+  it('moves from the workspace to its nearest neighbour when Overview is closed', async () => {
     const tabs = [tab('p1', 'payments'), tab('u1', 'users'), tab('scratch-overview', 'scratch', 'workspaceOverview')];
     const result = await runClose(tabs, 'scratch-overview', 'scratch-overview');
 
-    expect(result.activeTabUid).toBe('p1');
+    expect(result.activeTabUid).toBe('u1');
   });
 
   it('stays in the same collection while it still has tabs', async () => {
@@ -99,12 +99,12 @@ describe('closeTabs — moving on after a collection\'s last tab closes', () => 
   });
 });
 
-describe('removeCollection — moving on when the active collection is removed', () => {
+describe('removeCollection — focus when the active collection is removed', () => {
   beforeEach(() => {
     window.ipcRenderer = { invoke: jest.fn().mockResolvedValue(['other-workspace']) };
   });
 
-  it('focuses the next collection when the active collection is removed', async () => {
+  it('focuses the nearest remaining tab when the active collection is removed', async () => {
     const tabs = [tab('p1', 'payments'), tab('u1', 'users')];
     const result = await runRemoveCollection(tabs, 'p1', 'payments');
 

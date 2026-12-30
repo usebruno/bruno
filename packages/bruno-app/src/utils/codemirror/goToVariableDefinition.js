@@ -2,6 +2,7 @@ import store from 'providers/ReduxStore';
 import { openCollectionSettings } from 'providers/ReduxStore/slices/collections/actions';
 import { updatedFolderSettingsSelectedTab } from 'providers/ReduxStore/slices/collections';
 import { addTab, focusTab, updateRequestPaneTab, updateTabState } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { VARIABLE_ADD_SCOPES } from 'utils/common/constants';
 
 const DEFINITION_SCROLL_POLL_TIMEOUT_MS = 1500;
@@ -130,26 +131,11 @@ export const goToVariableDefinition = (scopeInfo, collection, item, variableName
     }
 
     case VARIABLE_ADD_SCOPES.GLOBAL: {
-      const state = store.getState();
-      const tabsState = state.tabs || {};
-      const activeTab = (tabsState.tabs || []).find((t) => t.uid === tabsState.activeTabUid);
-
-      const matchesCollection = (tab) => !collection.uid || tab.collectionUid === collection.uid;
-      const existingGlobalTab = activeTab?.type === 'global-environment-settings' && matchesCollection(activeTab)
-        ? activeTab
-        : (tabsState.tabs || []).find((t) => t.type === 'global-environment-settings' && matchesCollection(t));
-
-      const fallbackCollectionUid = collection.uid || activeTab?.collectionUid;
-      const globalEnvironmentTabUid = existingGlobalTab?.uid || `${fallbackCollectionUid}-global-environment-settings`;
-      const environmentUid = scopeInfo.inheritedFrom?.uid || state.globalEnvironments?.activeGlobalEnvironmentUid;
-
-      dispatch(addTab({
-        uid: globalEnvironmentTabUid,
-        collectionUid: existingGlobalTab?.collectionUid || fallbackCollectionUid,
-        type: 'global-environment-settings'
-      }));
-
-      pinEnvironmentTabState(dispatch, globalEnvironmentTabUid, environmentUid, scopeInfo);
+      const environmentUid = scopeInfo.inheritedFrom?.uid || store.getState().globalEnvironments?.activeGlobalEnvironmentUid;
+      const globalEnvironmentTabUid = dispatch(openAppTab('global-environment-settings'));
+      if (globalEnvironmentTabUid) {
+        pinEnvironmentTabState(dispatch, globalEnvironmentTabUid, environmentUid, scopeInfo);
+      }
       break;
     }
 

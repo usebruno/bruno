@@ -1,6 +1,6 @@
 import { saveMockResponse } from 'providers/ReduxStore/slices/mock-server/index';
 import { syncMockResponseEditorSaved } from 'providers/ReduxStore/slices/collections';
-import { restoreTabs, updateTabMeta } from 'providers/ReduxStore/slices/tabs';
+import { updateTabMeta } from 'providers/ReduxStore/slices/tabs';
 import { resolveMockResponseLocation, getMockResponseNameError, getMockResponseDescriptionError } from 'utils/mock-server/mock-responses';
 import { findMockServerInstance, isMockServerTab } from 'utils/mock-server/mock-server-instances';
 import { isMockServerEnabled } from 'utils/mock-server/is-enabled';
@@ -46,11 +46,6 @@ export const saveMockResponseEditor = (responseUid) => async (dispatch, getState
 };
 
 export const isDisabledMockServerTab = (_state, tab) => !isMockServerEnabled() && isMockServerTab(tab);
-
-export const restoreCollectionTabs = (payload) => (dispatch, getState) => {
-  const tabs = payload.tabs.filter((tab) => !isDisabledMockServerTab(getState(), tab));
-  dispatch(restoreTabs({ ...payload, tabs }));
-};
 
 export const browseMockServerSpec = () => async () => {
   const result = await window.ipcRenderer.invoke('renderer:mock-server-browse-spec');

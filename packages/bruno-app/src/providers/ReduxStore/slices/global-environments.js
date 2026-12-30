@@ -10,6 +10,7 @@ const initialState = {
   globalEnvironments: [],
   activeGlobalEnvironmentUid: null,
   globalEnvironmentDraft: null,
+  globalEnvironmentDraftsOfOtherWorkspaces: {},
   _scriptGlobalEnvBaseline: null
 };
 
@@ -117,6 +118,26 @@ export const globalEnvironmentsSlice = createSlice({
     clearGlobalEnvironmentDraft: (state) => {
       state.globalEnvironmentDraft = null;
     },
+    setAsideGlobalEnvironmentDraft: (state, action) => {
+      const { workspaceUid } = action.payload;
+      state.globalEnvironmentDraftsOfOtherWorkspaces = state.globalEnvironmentDraftsOfOtherWorkspaces || {};
+      if (workspaceUid && state.globalEnvironmentDraft) {
+        state.globalEnvironmentDraftsOfOtherWorkspaces[workspaceUid] = state.globalEnvironmentDraft;
+      }
+      state.globalEnvironmentDraft = null;
+    },
+    takeBackGlobalEnvironmentDraft: (state, action) => {
+      const { workspaceUid } = action.payload;
+      const draft = state.globalEnvironmentDraftsOfOtherWorkspaces?.[workspaceUid];
+      if (!draft) {
+        return;
+      }
+      delete state.globalEnvironmentDraftsOfOtherWorkspaces[workspaceUid];
+      const isDotEnvDraft = draft.environmentUid?.startsWith('dotenv:');
+      if (isDotEnvDraft || state.globalEnvironments.some((environment) => environment?.uid === draft.environmentUid)) {
+        state.globalEnvironmentDraft = draft;
+      }
+    },
     _setScriptGlobalEnvBaseline: (state, action) => {
       state._scriptGlobalEnvBaseline = action.payload;
     },
@@ -144,6 +165,8 @@ export const {
   _updateGlobalEnvironmentColor,
   setGlobalEnvironmentDraft,
   clearGlobalEnvironmentDraft,
+  setAsideGlobalEnvironmentDraft,
+  takeBackGlobalEnvironmentDraft,
   _setScriptGlobalEnvBaseline,
   _clearScriptGlobalEnvBaseline
 } = globalEnvironmentsSlice.actions;

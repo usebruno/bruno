@@ -5,9 +5,11 @@ const yup = require('yup');
 
 const SNAPSHOT_VERSION = '0.0.1';
 const ENV_FILE_EXTENSIONS = ['bru', 'yml', 'yaml'];
-const WORKSPACE_TAB_TYPES = ['workspaceOverview', 'workspaceEnvironments'];
+const TAB_BAR_VIEWS = ['allTabs', 'byCollection'];
 
 const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
+const isBarPosition = (value) => Number.isInteger(value) && value >= 0;
+const isNonEmptyString = (value) => typeof value === 'string' && value.length > 0;
 
 const normalizeLookupKey = (pathname) => {
   if (typeof pathname !== 'string' || !pathname) {
@@ -58,7 +60,9 @@ const tabSchema = yup.object({
   }).optional(),
   environment: yup.object({
     tab: yup.string()
-  }).optional()
+  }).optional(),
+  barPosition: yup.number().integer().min(0).optional(),
+  savedRequestMethod: yup.string().optional()
 });
 
 const activeTabSchema = yup.object({
@@ -84,6 +88,7 @@ const collectionSchema = yup.object({
   selectedEnvironment: yup.string().optional(),
   isOpen: yup.boolean().required(),
   isMounted: yup.boolean().required(),
+  tabsSaveNumber: yup.number().integer().min(0).optional(),
   activeTab: activeTabSchema.nullable(),
   tabs: yup.array().of(tabSchema).required()
 });
@@ -92,11 +97,12 @@ const workspaceSchema = yup.object({
   pathname: yup.string().required(),
   environment: yup.string().defined(),
   lastActiveCollectionPathname: yup.string().nullable(),
-  activeWorkspaceTabType: yup.string().oneOf([...WORKSPACE_TAB_TYPES, null]).nullable(),
+  activeWorkspaceTabType: yup.string().nullable(),
   sorting: yup.mixed().oneOf(['alphabetical', 'reverseAlphabetical', 'default']),
   apiSpecTabs: yup.array().of(yup.string()).optional(),
   activeApiSpecTabPathname: yup.string().nullable(),
-  workspaceTabs: yup.array().of(yup.string().oneOf(WORKSPACE_TAB_TYPES)).optional(),
+  workspaceTabs: yup.array().of(yup.string()).optional(),
+  tabBar: yup.object().optional(),
   collections: yup.array().of(yup.string()).optional()
 });
 
@@ -181,30 +187,6 @@ class SnapshotManager {
     };
   }
 
-  getTabs(collectionPathname, workspacePathname = null) {
-    const normalizedPath = normalizeLookupKey(collectionPathname);
-    if (!normalizedPath) {
-      return null;
-    }
-
-    const { tabsByCollectionPath, tabsByWorkspaceAndCollectionPath } = this._buildLookupMaps();
-    const workspaceCollectionKey = buildWorkspaceCollectionLookupKey(workspacePathname, collectionPathname);
-
-    let tabsEntry = workspaceCollectionKey ? tabsByWorkspaceAndCollectionPath[workspaceCollectionKey] : null;
-    if (!tabsEntry) {
-      tabsEntry = tabsByCollectionPath[normalizedPath];
-    }
-
-    if (!tabsEntry) {
-      return null;
-    }
-
-    return {
-      activeTab: tabsEntry.activeTab,
-      tabs: tabsEntry.tabs
-    };
-  }
-
   getSidebar() {
     const snapshot = this._normalizeSnapshot(this.store.store);
     return snapshot?.extras?.sidebar || null;
@@ -215,7 +197,12 @@ class SnapshotManager {
   saveSnapshot(data) {
     try {
       const normalizedSnapshot = this._normalizeSnapshot(data);
-      snapshotSchema.validateSync(normalizedSnapshot, { strict: false });
+      try {
+        snapshotSchema.validateSync(normalizedSnapshot, { strict: false });
+      } catch (err) {
+        this._dropInvalidTabs(normalizedSnapshot);
+        snapshotSchema.validateSync(normalizedSnapshot, { strict: false });
+      }
       this.store.store = normalizedSnapshot;
       this._lookupCache = null;
       return true;
@@ -223,6 +210,18 @@ class SnapshotManager {
       console.error('Failed to save snapshot:', err.message);
       return false;
     }
+  }
+
+  _dropInvalidTabs(snapshot) {
+    (snapshot.collections || []).forEach((collection) => {
+      collection.tabs = (collection.tabs || []).filter((tab) => {
+        if (tabSchema.isValidSync(tab)) {
+          return true;
+        }
+        console.warn(`Dropping an invalid saved tab of type "${tab?.type}" from ${collection.pathname}`);
+        return false;
+      });
+    });
   }
 
   resetSnapshot() {
@@ -233,6 +232,7 @@ class SnapshotManager {
       d.apiSpecTabs = undefined;
       d.activeApiSpecTabPathname = undefined;
       d.workspaceTabs = undefined;
+      d.tabBar = undefined;
       return d;
     }));
     this.store.set('collections', (this.store.store?.collections ?? []).map((d) => {
@@ -242,6 +242,7 @@ class SnapshotManager {
       if ('activeTab' in d) {
         d.activeTab = undefined;
       }
+      d.tabsSaveNumber = undefined;
       return d;
     }));
   }
@@ -515,6 +516,7 @@ class SnapshotManager {
 
   _normalizeWorkspaceEntry(pathname, workspace = {}) {
     const collections = this._normalizePathList(workspace.collections);
+    const tabBar = this._normalizeTabBar(workspace.tabBar);
 
     return {
       pathname,
@@ -522,7 +524,7 @@ class SnapshotManager {
       lastActiveCollectionPathname: typeof workspace.lastActiveCollectionPathname === 'string'
         ? workspace.lastActiveCollectionPathname
         : null,
-      activeWorkspaceTabType: WORKSPACE_TAB_TYPES.includes(workspace.activeWorkspaceTabType)
+      activeWorkspaceTabType: isNonEmptyString(workspace.activeWorkspaceTabType)
         ? workspace.activeWorkspaceTabType
         : null,
       sorting: typeof workspace.sorting === 'string' ? workspace.sorting : 'default',
@@ -531,9 +533,50 @@ class SnapshotManager {
         ? workspace.activeApiSpecTabPathname
         : null,
       workspaceTabs: Array.isArray(workspace.workspaceTabs)
-        ? workspace.workspaceTabs.filter((type) => WORKSPACE_TAB_TYPES.includes(type))
+        ? [...new Set(workspace.workspaceTabs.filter(isNonEmptyString))]
         : [],
+      ...(tabBar ? { tabBar } : {}),
       collections
+    };
+  }
+
+  _normalizeTabBar(tabBar) {
+    if (!isObject(tabBar)) {
+      return null;
+    }
+
+    const { workspaceTabPositions, activeTabPosition, lastSaveNumber, tabBarView, workspaceTabState, ...unknownKeys } = tabBar;
+    const normalized = { ...unknownKeys };
+
+    if (isObject(workspaceTabPositions)) {
+      normalized.workspaceTabPositions = Object.fromEntries(
+        Object.entries(workspaceTabPositions).filter(([, position]) => isBarPosition(position))
+      );
+    }
+    if (isBarPosition(activeTabPosition)) {
+      normalized.activeTabPosition = activeTabPosition;
+    }
+    if (isBarPosition(lastSaveNumber)) {
+      normalized.lastSaveNumber = lastSaveNumber;
+    }
+    if (TAB_BAR_VIEWS.includes(tabBarView)) {
+      normalized.tabBarView = tabBarView;
+    }
+    if (isObject(workspaceTabState)) {
+      normalized.workspaceTabState = Object.fromEntries(
+        Object.entries(workspaceTabState).filter(([, state]) => isObject(state))
+      );
+    }
+
+    return normalized;
+  }
+
+  _normalizeSavedTab(tab) {
+    const { barPosition, savedRequestMethod, ...otherFields } = tab;
+    return {
+      ...otherFields,
+      ...(isBarPosition(barPosition) ? { barPosition } : {}),
+      ...(isNonEmptyString(savedRequestMethod) ? { savedRequestMethod } : {})
     };
   }
 
@@ -632,9 +675,10 @@ class SnapshotManager {
     const collectionEnvironmentRef = environment.collection ?? collection.environmentPath ?? collection.selectedEnvironment;
     const normalizedEnvironmentPath = this._normalizeCollectionEnvironmentRef(pathname, collectionEnvironmentRef);
 
-    const tabs = Array.isArray(tabsEntryObject.tabs)
-      ? tabsEntryObject.tabs.filter((tab) => isObject(tab))
-      : (Array.isArray(collection.tabs) ? collection.tabs.filter((tab) => isObject(tab)) : []);
+    const savedTabs = Array.isArray(tabsEntryObject.tabs)
+      ? tabsEntryObject.tabs
+      : (Array.isArray(collection.tabs) ? collection.tabs : []);
+    const tabs = savedTabs.filter((tab) => isObject(tab)).map((tab) => this._normalizeSavedTab(tab));
 
     return {
       pathname,
@@ -647,6 +691,7 @@ class SnapshotManager {
       selectedEnvironment: typeof collection.selectedEnvironment === 'string' ? collection.selectedEnvironment : '',
       isOpen: typeof collection.isOpen === 'boolean' ? collection.isOpen : false,
       isMounted: typeof collection.isMounted === 'boolean' ? collection.isMounted : false,
+      ...(isBarPosition(collection.tabsSaveNumber) ? { tabsSaveNumber: collection.tabsSaveNumber } : {}),
       activeTab: this._normalizeActiveTab(tabsEntryObject.activeTab ?? collection.activeTab),
       tabs
     };
@@ -747,8 +792,6 @@ class SnapshotManager {
     const workspacesByPath = {};
     const collectionsByPath = {};
     const collectionsByWorkspaceAndPath = {};
-    const tabsByCollectionPath = {};
-    const tabsByWorkspaceAndCollectionPath = {};
     const activeWorkspacePath = typeof normalizedSnapshot.activeWorkspacePath === 'string'
       ? normalizeLookupKey(normalizedSnapshot.activeWorkspacePath)
       : null;
@@ -782,28 +825,18 @@ class SnapshotManager {
 
       if (shouldWritePath) {
         collectionsByPath[normalizedPath] = collection;
-        tabsByCollectionPath[normalizedPath] = {
-          activeTab: collection.activeTab,
-          tabs: collection.tabs
-        };
       }
 
       const workspaceCollectionKey = buildWorkspaceCollectionLookupKey(collection.workspacePathname, collection.pathname);
       if (workspaceCollectionKey) {
         collectionsByWorkspaceAndPath[workspaceCollectionKey] = collection;
-        tabsByWorkspaceAndCollectionPath[workspaceCollectionKey] = {
-          activeTab: collection.activeTab,
-          tabs: collection.tabs
-        };
       }
     });
 
     this._lookupCache = {
       workspacesByPath,
       collectionsByPath,
-      collectionsByWorkspaceAndPath,
-      tabsByCollectionPath,
-      tabsByWorkspaceAndCollectionPath
+      collectionsByWorkspaceAndPath
     };
 
     return this._lookupCache;

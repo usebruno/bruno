@@ -8,19 +8,17 @@ import {
   updateWorkspaceLoadingState,
   setWorkspaceScratchCollection
 } from '../workspaces';
-import { createCollection, openMultipleCollections, openScratchCollectionEvent, mountCollection, hydrateCollectionWithUiStateSnapshot, closeTabs as closeTabsAndDeleteTransientFiles } from '../collections/actions';
+import { createCollection, openMultipleCollections, openScratchCollectionEvent, hydrateCollectionWithUiStateSnapshot, closeTabs as closeTabsAndDeleteTransientFiles } from '../collections/actions';
 import { removeCollection, addTransientDirectory, updateCollectionMountStatus, expandCollection, sortCollections } from '../collections';
 import { sanitizeName } from 'utils/common/regex';
 import { clearCollectionState } from '../openapi-sync';
-import { updateGlobalEnvironments } from '../global-environments';
-import { addTab, closeTabs, focusTab } from '../tabs';
-import { getWorkspaceTab } from 'utils/tabs';
-import { isDisabledMockServerTab, restoreCollectionTabs } from '../mock-server/actions';
+import { updateGlobalEnvironments, setAsideGlobalEnvironmentDraft, takeBackGlobalEnvironmentDraft } from '../global-environments';
+import { closeTabs } from '../tabs';
+import { mergeSavedTabsOfCollection, restoreSavedTabBar } from '../tabs/actions';
 import {
   API_SPEC_TAB_TYPE,
   findApiSpecByPathname,
   getApiSpecPathKey,
-  getApiSpecTabUid,
   hasUnsavedApiSpecChanges
 } from 'utils/api-specs';
 import {
@@ -32,7 +30,7 @@ import {
 import { openConsole, closeConsole, setActiveTab as setActiveDevToolsTab, TAB_IDENFIERS as DEVTOOL_TABS } from '../logs';
 import { normalizePath } from 'utils/common/path';
 import { hydrateMockServerInstances } from 'utils/mock-server/mock-server-instances';
-import { hydrateTabs, getActiveTabFromSnapshot, hydrateSnapshotLookups, getCollectionSnapshotFromLookups, WORKSPACE_TAB_UID_SUFFIX_BY_TYPE } from 'utils/snapshot';
+import { hydrateSnapshotLookups, getCollectionSnapshotFromLookups } from 'utils/snapshot';
 import toast from 'react-hot-toast';
 import { closeAiSidebar } from '../chat';
 
@@ -516,26 +514,16 @@ export const hydrateSnapshotForOpenedCollection = (collectionPathname) => {
 
     const state = getState();
     const snapshotHydration = state.app.snapshotHydration;
+    const hasHydrationSession = Boolean(snapshotHydration?.workspaceUid);
+    const isHydrationSessionOfActiveWorkspace = hasHydrationSession
+      && state.workspaces.activeWorkspaceUid === snapshotHydration.workspaceUid;
 
-    if (!snapshotHydration?.workspaceUid) {
-      return;
-    }
-
-    if (state.workspaces.activeWorkspaceUid !== snapshotHydration.workspaceUid) {
+    if (hasHydrationSession && !isHydrationSessionOfActiveWorkspace) {
       clearSnapshotHydrationTimeout();
       dispatch(clearSnapshotHydrationSession());
-      return;
     }
 
     const normalizedCollectionPath = normalizePath(collectionPathname);
-    const isPendingHydration = snapshotHydration.pendingCollectionPathnames.some(
-      (pathname) => normalizePath(pathname) === normalizedCollectionPath
-    );
-
-    if (!isPendingHydration) {
-      return;
-    }
-
     const collection = state.collections.collections.find(
       (c) => c.pathname && normalizePath(c.pathname) === normalizedCollectionPath
     );
@@ -544,44 +532,23 @@ export const hydrateSnapshotForOpenedCollection = (collectionPathname) => {
       return;
     }
 
-    const activeWorkspace = state.workspaces.workspaces.find((w) => w.uid === snapshotHydration.workspaceUid);
-    const activeWorkspacePathname = activeWorkspace?.pathname || null;
+    const isPendingHydration = isHydrationSessionOfActiveWorkspace
+      && snapshotHydration.pendingCollectionPathnames.some(
+        (pathname) => normalizePath(pathname) === normalizedCollectionPath
+      );
 
-    await hydrateTabs([collection], dispatch, restoreCollectionTabs, null, activeWorkspacePathname);
+    if (!isPendingHydration) {
+      await dispatch(mergeSavedTabsOfCollection(collection, { strictWorkspaceScope: true }));
+      return;
+    }
+
+    await dispatch(mergeSavedTabsOfCollection(collection));
 
     if (
       snapshotHydration.activeCollectionPathname
       && normalizePath(snapshotHydration.activeCollectionPathname) === normalizedCollectionPath
     ) {
       dispatch(expandCollection(collection.uid));
-
-      const needsMount = collection.mountStatus !== 'mounted' && collection.mountStatus !== 'mounting';
-      if (needsMount) {
-        await dispatch(mountCollection({
-          collectionUid: collection.uid,
-          collectionPathname: collection.pathname,
-          brunoConfig: collection.brunoConfig,
-          skipTabRestore: true,
-          workspacePathname: activeWorkspacePathname
-        })).catch((err) => console.error('Failed to mount active collection:', err));
-      }
-
-      const activeTab = await getActiveTabFromSnapshot(
-        collection.pathname,
-        collection,
-        null,
-        activeWorkspacePathname
-      );
-      if (activeTab && !isDisabledMockServerTab(getState(), activeTab)) {
-        dispatch(addTab(activeTab));
-      }
-    }
-
-    if (!getState().tabs.activeTabUid) {
-      const restoredTab = getState().tabs.tabs.find((t) => t.collectionUid === collection.uid);
-      if (restoredTab) {
-        dispatch(focusTab({ uid: restoredTab.uid }));
-      }
     }
 
     dispatch(markSnapshotCollectionHydrated({ pathname: collection.pathname }));
@@ -660,6 +627,10 @@ export const switchWorkspace = (workspaceUid) => {
     dispatch(setSnapshotReady(false));
     dispatch(clearSnapshotHydrationSession());
     try {
+      const previousWorkspaceUid = getState().workspaces.activeWorkspaceUid;
+      if (previousWorkspaceUid !== workspaceUid) {
+        dispatch(setAsideGlobalEnvironmentDraft({ workspaceUid: previousWorkspaceUid }));
+      }
       dispatch(setActiveWorkspace(workspaceUid));
 
       const workspace = getState().workspaces.workspaces.find((w) => w.uid === workspaceUid);
@@ -685,6 +656,7 @@ export const switchWorkspace = (workspaceUid) => {
         globalEnvironments: envResult?.globalEnvironments || [],
         activeGlobalEnvironmentUid: envResult?.activeGlobalEnvironmentUid || null
       }));
+      dispatch(takeBackGlobalEnvironmentDraft({ workspaceUid }));
 
       // Mount scratch collection and load workspace collections
       const scratchCollection = await dispatch(mountScratchCollection(workspaceUid));
@@ -705,13 +677,22 @@ export const switchWorkspace = (workspaceUid) => {
         workspaceCollectionPaths.map((collectionPath) => normalizePath(collectionPath))
       );
 
-      // Hydrate tabs for workspace collections currently present in Redux
       const collections = getState().collections.collections.filter(
         (c) => c.pathname
           && c.uid !== scratchCollection?.uid
           && workspaceCollectionPathSet.has(normalizePath(c.pathname))
       );
-      await hydrateTabs(collections, dispatch, restoreCollectionTabs, snapshotLookups, workspace.pathname || null);
+      const lastActiveCollectionPathname = workspaceSnapshot?.lastActiveCollectionPathname || null;
+
+      const restoredCollectionPathSet = new Set(collections.map((collection) => normalizePath(collection.pathname)));
+      if (!getState().tabs.hasRestoredSavedTabs) {
+        dispatch(restoreSavedTabBar({
+          workspace: getState().workspaces.workspaces.find((w) => w.uid === workspaceUid) || latestWorkspace || workspace,
+          scratchCollectionUid: scratchCollection?.uid,
+          collections,
+          snapshotLookups
+        }));
+      }
 
       // Restore each collection's workspace-scoped selected environment, so the same
       // collection open under two workspaces restores its own environment per workspace.
@@ -728,88 +709,11 @@ export const switchWorkspace = (workspaceUid) => {
         ));
       }));
 
-      let requestedWorkspaceTabType = null;
-      let requestedApiSpecTabUid = null;
-
-      // Restore workspace tabs
-      if (scratchCollection?.uid) {
-        const workspaceApiSpecPathsByKey = new Map(
-          (getState().workspaces.workspaces.find((w) => w.uid === workspaceUid)?.apiSpecs || [])
-            .map((apiSpec) => normalizePath(apiSpec?.path))
-            .filter(Boolean)
-            .map((apiSpecPath) => [getApiSpecPathKey(apiSpecPath), apiSpecPath])
-        );
-        const reopenedApiSpecTabUids = new Set();
-
-        (workspaceSnapshot?.apiSpecTabs || []).forEach((apiSpecPathname) => {
-          const workspaceApiSpecPath = workspaceApiSpecPathsByKey.get(getApiSpecPathKey(apiSpecPathname));
-          if (!workspaceApiSpecPath) return;
-
-          const uid = getApiSpecTabUid(scratchCollection.uid, workspaceApiSpecPath);
-          if (!uid) return;
-
-          reopenedApiSpecTabUids.add(uid);
-          dispatch(addTab({
-            uid,
-            collectionUid: scratchCollection.uid,
-            type: API_SPEC_TAB_TYPE,
-            apiSpecPathname: workspaceApiSpecPath,
-            tabName: path.basename(workspaceApiSpecPath)
-          }));
-        });
-
-        const activeApiSpecTabUid = getApiSpecTabUid(scratchCollection.uid, workspaceSnapshot?.activeApiSpecTabPathname);
-        requestedApiSpecTabUid = reopenedApiSpecTabUids.has(activeApiSpecTabUid) ? activeApiSpecTabUid : null;
-        (workspaceSnapshot?.workspaceTabs || []).forEach((type) => {
-          dispatch(addTab(getWorkspaceTab(scratchCollection.uid, type)));
-        });
-
-        requestedWorkspaceTabType = workspaceSnapshot?.activeWorkspaceTabType;
-        if (WORKSPACE_TAB_UID_SUFFIX_BY_TYPE[requestedWorkspaceTabType]) {
-          dispatch(addTab(getWorkspaceTab(scratchCollection.uid, requestedWorkspaceTabType)));
-        }
-      }
-
-      // Restore active collection from snapshot using lastActiveCollectionPathname
-      const lastActiveCollectionPathname = workspaceSnapshot?.lastActiveCollectionPathname || null;
       const activeCollection = lastActiveCollectionPathname
-        ? getState().collections.collections.find((c) => normalizePath(c.pathname) === normalizePath(lastActiveCollectionPathname))
+        ? collections.find((c) => normalizePath(c.pathname) === normalizePath(lastActiveCollectionPathname))
         : null;
-
       if (activeCollection) {
         dispatch(expandCollection(activeCollection.uid));
-
-        const needsMount = activeCollection.mountStatus !== 'mounted' && activeCollection.mountStatus !== 'mounting';
-        if (needsMount) {
-          await dispatch(mountCollection({
-            collectionUid: activeCollection.uid,
-            collectionPathname: activeCollection.pathname,
-            brunoConfig: activeCollection.brunoConfig,
-            skipTabRestore: true,
-            workspacePathname: workspace.pathname || null
-          })).catch((err) => console.error('Failed to mount active collection:', err));
-        }
-
-        // Focus the active tab from the collection's tab snapshot
-        const activeTab = await getActiveTabFromSnapshot(
-          activeCollection.pathname,
-          activeCollection,
-          snapshotLookups,
-          workspace.pathname || null
-        );
-
-        if (activeTab && !isDisabledMockServerTab(getState(), activeTab)) {
-          dispatch(addTab(activeTab));
-        } else if (scratchCollection?.uid && !requestedWorkspaceTabType && !requestedApiSpecTabUid) {
-          dispatch(addTab(getWorkspaceTab(scratchCollection.uid, 'workspaceOverview')));
-        }
-      } else if (scratchCollection?.uid && !requestedWorkspaceTabType && !requestedApiSpecTabUid) {
-        // No active collection, focus the workspace overview tab
-        dispatch(addTab(getWorkspaceTab(scratchCollection.uid, 'workspaceOverview')));
-      }
-
-      if (requestedApiSpecTabUid) {
-        dispatch(focusTab({ uid: requestedApiSpecTabUid }));
       }
 
       const openWorkspaceCollectionPaths = new Set(
@@ -830,6 +734,13 @@ export const switchWorkspace = (workspaceUid) => {
         pendingCollectionPathnames,
         activeCollectionPathname: lastActiveCollectionPathname || null
       }));
+
+      getState().collections.collections
+        .filter((c) => c.pathname
+          && c.uid !== scratchCollection?.uid
+          && workspaceCollectionPathSet.has(normalizePath(c.pathname))
+          && !restoredCollectionPathSet.has(normalizePath(c.pathname)))
+        .forEach((collectionOpenedDuringRestore) => dispatch(mergeSavedTabsOfCollection(collectionOpenedDuringRestore)));
 
       const completed = maybeCompleteSnapshotHydrationSession(dispatch, getState);
       if (!completed && pendingCollectionPathnames.length > 0) {

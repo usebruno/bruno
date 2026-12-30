@@ -8,6 +8,41 @@ import {
 } from 'utils/snapshot';
 import { normalizePath } from 'utils/common/path';
 import { API_SPEC_TAB_TYPE } from 'utils/api-specs';
+import { getApiSpecPositionKey } from 'utils/tabs/restore';
+
+const ENVIRONMENT_TAB_TYPES = ['global-environment-settings', 'workspaceEnvironments'];
+
+const buildTabBarSnapshot = ({ tabs, scratchCollectionUid, existingTabBar }) => {
+  const workspaceTabPositions = {};
+  const workspaceTabState = {};
+  tabs.tabs.forEach((tab, barPosition) => {
+    if (tab.collectionUid !== scratchCollectionUid) {
+      return;
+    }
+    if (WORKSPACE_TAB_TYPES.has(tab.type)) {
+      workspaceTabPositions[tab.type] = barPosition;
+      if (ENVIRONMENT_TAB_TYPES.includes(tab.type) && tab.tabState?.environment?.tab) {
+        workspaceTabState[tab.type] = { environment: { tab: tab.tabState.environment.tab } };
+      }
+    } else if (tab.type === API_SPEC_TAB_TYPE && tab.apiSpecPathname) {
+      workspaceTabPositions[getApiSpecPositionKey(tab.apiSpecPathname)] = barPosition;
+    }
+  });
+
+  const activeTabPosition = tabs.tabs.findIndex((tab) => tab.uid === tabs.activeTabUid);
+  const tabBar = {
+    ...existingTabBar,
+    workspaceTabPositions,
+    workspaceTabState,
+    lastSaveNumber: (existingTabBar?.lastSaveNumber ?? 0) + 1,
+    tabBarView: tabs.tabBarView,
+    activeTabPosition
+  };
+  if (activeTabPosition === -1) {
+    delete tabBar.activeTabPosition;
+  }
+  return tabBar;
+};
 
 const { ipcRenderer } = window;
 
@@ -71,7 +106,6 @@ const shouldPreserveCollectionEnvironmentInSnapshot = ({
 export const serializeSnapshot = async (state, options = {}) => {
   const { getExistingSnapshot } = options;
   const { workspaces, collections, tabs, logs, globalEnvironments } = state;
-  const snapshotHydration = state.app?.snapshotHydration;
   const activeWorkspaceCollectionSortOrder = normalizeCollectionSortOrder(collections.collectionSortOrder);
 
   let existingSnapshot = null;
@@ -103,6 +137,20 @@ export const serializeSnapshot = async (state, options = {}) => {
       .filter(Boolean)
       .map((collectionPath) => normalizePath(collectionPath))
   );
+
+  const isTabBarOfActiveWorkspaceRestored = Boolean(activeWorkspace)
+    && tabs.onScreenWorkspaceUid === activeWorkspace.uid
+    && Boolean(tabs.hasRestoredSavedTabs);
+  const collectionUidsWithRestoredTabs = new Set(isTabBarOfActiveWorkspaceRestored ? tabs.collectionUidsWithRestoredTabs || [] : []);
+  const barPositionByTabUid = new Map((tabs.tabs || []).map((tab, barPosition) => [tab.uid, barPosition]));
+  const tabsByCollectionUid = new Map();
+  (tabs.tabs || []).forEach((tab) => {
+    if (!tabsByCollectionUid.has(tab.collectionUid)) {
+      tabsByCollectionUid.set(tab.collectionUid, []);
+    }
+    tabsByCollectionUid.get(tab.collectionUid).push(tab);
+  });
+  let activeWorkspaceTabBar = null;
 
   const existingDevTools = existingSnapshot?.extras?.devTools ?? {};
   const resolvedDevToolsActiveTab = logs.activeTab ?? existingDevTools.activeTab ?? 'terminal';
@@ -143,8 +191,9 @@ export const serializeSnapshot = async (state, options = {}) => {
     let apiSpecTabs = [];
     let activeApiSpecTabPathname = null;
     let workspaceTabs = [];
+    let tabBar = existingWorkspace?.tabBar || null;
 
-    if (isActiveWorkspace) {
+    if (isActiveWorkspace && isTabBarOfActiveWorkspaceRestored) {
       const activeTab = tabs.tabs.find((t) => t.uid === tabs.activeTabUid);
       const activeCollection = activeTab
         ? (collections.collections || []).find((c) => c.uid === activeTab.collectionUid)
@@ -186,6 +235,9 @@ export const serializeSnapshot = async (state, options = {}) => {
           activeApiSpecTabPathname = normalizePath(activeTab.apiSpecPathname);
         }
       }
+
+      tabBar = buildTabBarSnapshot({ tabs, scratchCollectionUid: workspace.scratchCollectionUid, existingTabBar: existingWorkspace?.tabBar });
+      activeWorkspaceTabBar = tabBar;
     } else {
       lastActiveCollectionPathname = existingWorkspace?.lastActiveCollectionPathname || null;
       activeWorkspaceTabType = existingWorkspace?.activeWorkspaceTabType || null;
@@ -207,6 +259,7 @@ export const serializeSnapshot = async (state, options = {}) => {
       apiSpecTabs,
       activeApiSpecTabPathname,
       workspaceTabs,
+      ...(tabBar ? { tabBar } : {}),
       collections: [...workspaceCollectionPaths]
     });
   });
@@ -232,14 +285,20 @@ export const serializeSnapshot = async (state, options = {}) => {
     }
 
     const transientDirectory = collections.tempDirectories?.[collection.uid];
+    const existingTabsEntry = collectionSnapshotKey ? existingSnapshotLookups.tabsByWorkspaceAndCollectionPath?.[collectionSnapshotKey] : null;
+    const writesTabsFromMemory = collectionUidsWithRestoredTabs.has(collection.uid) || !existingTabsEntry;
 
-    const collectionTabs = (tabs.tabs || [])
-      .filter((t) => t.collectionUid === collection.uid && !shouldExcludeTab(t, transientDirectory))
-      .map((t) => serializeTab(t, collection));
-
-    const activeTabInCollection = (tabs.tabs || []).find(
-      (t) => t.collectionUid === collection.uid && t.uid === tabs.activeTabUid && !shouldExcludeTab(t, transientDirectory)
-    );
+    let collectionTabs = existingTabsEntry?.tabs || [];
+    let activeTabOfCollection = existingTabsEntry?.activeTab || null;
+    let tabsSaveNumber = existingTabsEntry?.tabsSaveNumber ?? null;
+    if (writesTabsFromMemory) {
+      const savedTabsOfCollection = (tabsByCollectionUid.get(collection.uid) || []).filter((t) => !shouldExcludeTab(t, transientDirectory));
+      collectionTabs = savedTabsOfCollection.map((t) => serializeTab(t, collection, {
+        barPosition: activeWorkspaceTabBar ? barPositionByTabUid.get(t.uid) : undefined
+      }));
+      activeTabOfCollection = serializeActiveTab(savedTabsOfCollection.find((t) => t.uid === tabs.activeTabUid), collection);
+      tabsSaveNumber = activeWorkspaceTabBar ? activeWorkspaceTabBar.lastSaveNumber : null;
+    }
 
     const selectedEnvironment = (collection.environments || []).find((env) => env.uid === collection.activeEnvironmentUid);
     const environmentPathFromRedux = getCollectionEnvironmentPath(collection, selectedEnvironment, '');
@@ -269,14 +328,11 @@ export const serializeSnapshot = async (state, options = {}) => {
       selectedEnvironment: selectedEnvironmentName,
       isOpen: !collection.collapsed,
       isMounted: collection.mountStatus === 'mounted',
-      activeTab: serializeActiveTab(activeTabInCollection, collection),
+      ...(tabsSaveNumber !== null ? { tabsSaveNumber } : {}),
+      activeTab: activeTabOfCollection,
       tabs: collectionTabs
     });
   });
-
-  const pendingHydrationPaths = new Set(
-    (snapshotHydration?.pendingCollectionPathnames || []).map((pathname) => normalizePath(pathname))
-  );
 
   const existingCollections = Object.values(existingSnapshotLookups.collectionsByWorkspaceAndPath || {});
   const fallbackCollections = Object.values(existingSnapshotLookups.collectionsByPath || {});
@@ -286,11 +342,8 @@ export const serializeSnapshot = async (state, options = {}) => {
     const workspacePathname = existingCollection.workspacePathname || '';
     const collectionSnapshotKey = getWorkspaceCollectionSnapshotKey(workspacePathname, existingCollection.pathname);
     const isSerializedCollection = collectionSnapshotKey && serializedCollectionKeys.has(collectionSnapshotKey);
-    const shouldPreservePendingHydration = pendingHydrationPaths.has(normalizedPath)
-      && activeWorkspace?.pathname
-      && normalizePath(workspacePathname) === normalizePath(activeWorkspace.pathname);
 
-    if (!normalizedPath || (isSerializedCollection && !shouldPreservePendingHydration)) {
+    if (!normalizedPath || isSerializedCollection) {
       return;
     }
 
@@ -308,6 +361,7 @@ export const serializeSnapshot = async (state, options = {}) => {
       selectedEnvironment: existingCollection.selectedEnvironment || '',
       isOpen: typeof existingCollection.isOpen === 'boolean' ? existingCollection.isOpen : false,
       isMounted: typeof existingCollection.isMounted === 'boolean' ? existingCollection.isMounted : false,
+      ...(Number.isInteger(existingTabs?.tabsSaveNumber) ? { tabsSaveNumber: existingTabs.tabsSaveNumber } : {}),
       activeTab: existingTabs?.activeTab || existingCollection.activeTab || null,
       tabs: Array.isArray(existingTabs?.tabs)
         ? existingTabs.tabs

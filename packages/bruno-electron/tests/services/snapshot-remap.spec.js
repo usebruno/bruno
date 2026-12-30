@@ -25,6 +25,12 @@ const snapshotManager = require('../../src/services/snapshot');
 
 const collectionPath = '/collections/my-collection';
 
+const savedTabsOf = (pathname, workspacePathname = '') => {
+  const entry = snapshotManager.getSnapshot().collections
+    .find((collection) => collection.pathname === pathname && collection.workspacePathname === workspacePathname);
+  return { activeTab: entry?.activeTab ?? null, tabs: entry?.tabs ?? [] };
+};
+
 const seedSnapshot = () => {
   snapshotManager.saveSnapshot({
     version: '0.0.1',
@@ -68,7 +74,7 @@ describe('SnapshotManager.remapCollectionTabPaths', () => {
       [`${collectionPath}/api/get-users.bru`]: `${collectionPath}/api/get-users.yml`
     });
 
-    const { tabs } = snapshotManager.getTabs(collectionPath);
+    const { tabs } = savedTabsOf(collectionPath);
     const pathnames = tabs.filter((t) => t.pathname).map((t) => t.pathname);
 
     expect(pathnames).toContain(`${collectionPath}/ping.yml`);
@@ -81,7 +87,7 @@ describe('SnapshotManager.remapCollectionTabPaths', () => {
       [`${collectionPath}/ping.bru`]: `${collectionPath}/ping.yml`
     });
 
-    const { activeTab } = snapshotManager.getTabs(collectionPath);
+    const { activeTab } = savedTabsOf(collectionPath);
     expect(activeTab).toEqual({ accessor: 'pathname', value: `${collectionPath}/ping.yml` });
   });
 
@@ -90,7 +96,7 @@ describe('SnapshotManager.remapCollectionTabPaths', () => {
       [`${collectionPath}/ping.bru`]: `${collectionPath}/ping.yml`
     });
 
-    const { tabs } = snapshotManager.getTabs(collectionPath);
+    const { tabs } = savedTabsOf(collectionPath);
     const exampleTab = tabs.find((t) => t.type === 'response-example');
     expect(exampleTab.pathname).toBe(`${collectionPath}/ping.yml`);
     expect(exampleTab.exampleName).toBe('success');
@@ -101,7 +107,7 @@ describe('SnapshotManager.remapCollectionTabPaths', () => {
       [`${collectionPath}/ping.bru`]: `${collectionPath}/ping.yml`
     });
 
-    const { tabs } = snapshotManager.getTabs(collectionPath);
+    const { tabs } = savedTabsOf(collectionPath);
     expect(tabs.find((t) => t.type === 'collection-settings')).toBeTruthy();
     expect(tabs.some((t) => t.pathname === `${collectionPath}/api/get-users.bru`)).toBe(true);
   });
@@ -109,7 +115,7 @@ describe('SnapshotManager.remapCollectionTabPaths', () => {
   it('is a no-op when the path map is empty', () => {
     snapshotManager.remapCollectionTabPaths(collectionPath, {});
 
-    const { tabs } = snapshotManager.getTabs(collectionPath);
+    const { tabs } = savedTabsOf(collectionPath);
     expect(tabs.some((t) => t.pathname === `${collectionPath}/ping.bru`)).toBe(true);
   });
 
@@ -164,11 +170,11 @@ describe('SnapshotManager.remapCollectionTabPaths', () => {
 
     snapshotManager.remapCollectionTabPaths(sharedCollectionPath, { [bruPath]: ymlPath });
 
-    const tabsA = snapshotManager.getTabs(sharedCollectionPath, workspaceAPath);
+    const tabsA = savedTabsOf(sharedCollectionPath, workspaceAPath);
     expect(tabsA.activeTab).toEqual({ accessor: 'pathname', value: ymlPath });
     expect(tabsA.tabs.map((t) => t.pathname)).toEqual([ymlPath]);
 
-    const tabsB = snapshotManager.getTabs(sharedCollectionPath, workspaceBPath);
+    const tabsB = savedTabsOf(sharedCollectionPath, workspaceBPath);
     expect(tabsB.tabs).toEqual([]);
   });
 });
