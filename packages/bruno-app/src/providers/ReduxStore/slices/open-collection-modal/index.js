@@ -28,6 +28,7 @@ const initialState = {
   isOpen: false,
   page: null,
   lastPage: DEFAULT_OPEN_COLLECTION_PAGE,
+  lastGitTab: null,
   openingId: null,
   importLoadId: null,
   pageBusy: false,
@@ -73,7 +74,15 @@ export const openCollectionModalSlice = createSlice({
       showPage(state, action.payload);
       dropFolderNote(state.chooseFolder);
     },
-    hideOpenCollectionModal: (state) => ({ ...initialState, lastPage: state.lastPage, homePath: state.homePath }),
+    hideOpenCollectionModal: (state) => ({
+      ...initialState,
+      lastPage: state.lastPage,
+      lastGitTab: state.lastGitTab,
+      homePath: state.homePath
+    }),
+    gitTabShown: (state, action) => {
+      state.lastGitTab = action.payload;
+    },
     folderPickStarted: (state) => {
       state.chooseFolder.status = 'picking';
     },
@@ -225,6 +234,7 @@ export const {
   homePathLoaded,
   showOpenCollectionPage,
   hideOpenCollectionModal,
+  gitTabShown,
   folderPickStarted,
   folderSearchStarted,
   folderSearchFinished,

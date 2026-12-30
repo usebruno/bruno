@@ -54,14 +54,14 @@ const renderTabbedPage = (modal = {}) => {
       openCollectionModal: { ...openCollectionModalReducer(undefined, { type: 'init' }), isOpen: true, page: 'git', ...modal }
     }
   });
-  render(
+  const { unmount } = render(
     <Provider store={store}>
       <ThemeProvider theme={themes.light}>
         <Git />
       </ThemeProvider>
     </Provider>
   );
-  return store;
+  return { store, unmount };
 };
 
 const tab = (tabId) => screen.getByTestId(`open-collection-git-tab-${tabId}`);
@@ -112,6 +112,32 @@ describe('Git with more than one tab', () => {
     expect(screen.getByLabelText('Other search')).toHaveValue('payments');
     fireEvent.click(tab('git-url'));
     expect(screen.getByLabelText('Repository URL')).toHaveValue('https://gitlab.com/acme/api.git');
+  });
+
+  it('opens on the last used tab, also when the page is shown again', () => {
+    const { unmount, store } = renderTabbedPage({ lastGitTab: 'git-url' });
+    expect(tab('git-url')).toHaveAttribute('aria-selected', 'true');
+    expect(panelOf('other')).toHaveAttribute('inert');
+
+    fireEvent.click(tab('other'));
+    unmount();
+    renderTabbedPage(store.getState().openCollectionModal);
+
+    expect(tab('other')).toHaveAttribute('aria-selected', 'true');
+    expect(panelOf('git-url')).toHaveAttribute('inert');
+  });
+
+  it('remembers the Git repo URL tab when another tab opened it', () => {
+    const { store } = renderTabbedPage();
+    fireEvent.click(screen.getByText('open acme api'));
+
+    expect(store.getState().openCollectionModal.lastGitTab).toBe('git-url');
+  });
+
+  it('opens on the first tab when the last used tab does not exist', () => {
+    renderTabbedPage({ lastGitTab: 'missing' });
+
+    expect(tab('other')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('switches tabs with Enter', () => {
