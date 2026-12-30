@@ -5,10 +5,10 @@ jest.mock('@usebruno/requests', () => ({
   getOrCreateHttpAgent: jest.fn(() => ({ type: 'http-agent' })),
   resolveAgentsFromPac: jest.fn(),
   PatchedHttpsProxyAgent: class {},
-  HeaderSafeHttpProxyAgent: class {}
+  PatchedHttpProxyAgent: class {}
 }));
 
-const { getOrCreateHttpAgent, HeaderSafeHttpProxyAgent } = require('@usebruno/requests');
+const { getOrCreateHttpAgent, PatchedHttpProxyAgent } = require('@usebruno/requests');
 const { setupProxyAgents } = require('../../src/utils/proxy-util');
 
 describe('setupProxyAgents', () => {
@@ -19,7 +19,7 @@ describe('setupProxyAgents', () => {
   it.each([
     ['on', { proxyConfig: { protocol: 'http', hostname: 'p.example', port: '8080', auth: { disabled: true } } }],
     ['system', { systemProxyConfig: { http_proxy: 'http://p.example:8080' } }]
-  ])('%s mode uses HeaderSafeHttpProxyAgent for http requests', async (proxyMode, proxySettings) => {
+  ])('%s mode uses PatchedHttpProxyAgent for http requests', async (proxyMode, proxySettings) => {
     const requestConfig = { url: 'http://example.com/resource' };
 
     await setupProxyAgents({
@@ -32,7 +32,7 @@ describe('setupProxyAgents', () => {
 
     expect(requestConfig.httpAgent).toBeDefined();
     expect(getOrCreateHttpAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ AgentClass: HeaderSafeHttpProxyAgent, proxyUri: 'http://p.example:8080' })
+      expect.objectContaining({ AgentClass: PatchedHttpProxyAgent, proxyUri: 'http://p.example:8080' })
     );
   });
 });
