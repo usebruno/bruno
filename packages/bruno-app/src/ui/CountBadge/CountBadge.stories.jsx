@@ -2,7 +2,7 @@ import React from 'react';
 import CountBadge from './index';
 
 export default {
-  title: 'Components/CountBadge',
+  title: 'Indicators/CountBadge',
   component: CountBadge,
   parameters: {
     layout: 'centered',

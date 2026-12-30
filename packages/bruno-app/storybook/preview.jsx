@@ -31,7 +31,7 @@ const preview = {
     options: {
       storySort: {
         method: 'alphabetical',
-        order: ['Introduction', 'Design System', 'Components', 'Patterns', 'Themes']
+        order: ['Introduction', 'Design System', 'Actions', 'Forms', 'Indicators', 'Overlays', 'Layout']
       }
     },
     controls: {

@@ -1,8 +1,8 @@
 import {
-  IntroductionRender,
   PrimaryColorsRender,
   BackgroundLayersRender,
   TextColorsRender,
+  StatusColorsRender,
   BordersAndOverlaysRender
 } from './Overview';
 
@@ -11,10 +11,6 @@ export default {
   parameters: {
     layout: 'padded'
   }
-};
-
-export const Introduction = {
-  render: IntroductionRender
 };
 
 export const PrimaryColors = {
@@ -27,6 +23,10 @@ export const BackgroundLayers = {
 
 export const TextColors = {
   render: TextColorsRender
+};
+
+export const StatusColors = {
+  render: StatusColorsRender
 };
 
 export const BordersAndOverlays = {

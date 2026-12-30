@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import MaskedInput from './index';
 
 export default {
-  title: 'Components/MaskedInput',
+  title: 'Forms/MaskedInput',
   component: MaskedInput,
   parameters: {
     layout: 'padded',
