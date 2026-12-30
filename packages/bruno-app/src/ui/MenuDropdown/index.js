@@ -104,14 +104,6 @@ const MenuDropdown = forwardRef(({
   const isControlled = opened !== undefined;
   const isOpen = isControlled ? opened : internalIsOpen;
 
-  // A parent-controlled close does not go through updateOpenState, so drop the point whenever the menu
-  // ends up closed. The next opening without a point then falls back to the trigger element.
-  useEffect(() => {
-    if (!isOpen) {
-      setAnchorPosition(null);
-    }
-  }, [isOpen]);
-
   const getMenuItems = useCallback(() => {
     const popper = tippyRef.current?.popper;
     if (!popper) return [];
@@ -380,6 +372,10 @@ const MenuDropdown = forwardRef(({
           });
         },
         onHide: () => {
+          // A close by the parent does not go through updateOpenState, so drop the point here, where every
+          // close ends up. The next opening without a point then falls back to the trigger element.
+          setAnchorPosition(null);
+
           const menuContainer = ref.popper?.querySelector('[role="menu"]');
           clearFocusedClass(menuContainer);
         }

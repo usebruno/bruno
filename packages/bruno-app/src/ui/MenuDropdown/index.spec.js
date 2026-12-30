@@ -1,4 +1,4 @@
-import React, { createRef } from 'react';
+import { createRef } from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { ThemeProvider } from 'providers/Theme';
 import MenuDropdown from './index';
@@ -9,22 +9,42 @@ const ITEMS = [
 ];
 
 // Popper cannot lay out in jsdom, so the positioning layer is replaced by one that exposes what the menu
-// asks it to anchor to. It renders the menu inline, so events inside it still bubble to the owner.
+// asks it to anchor to. It renders the menu inline, so events inside it still bubble to the owner, and it
+// runs Tippy's show and hide hooks when `visible` changes, as the real popover does.
 let popoverProps;
-jest.mock('ui/Popover', () => ({
-  icon,
-  visible,
-  children,
-  onContextMenu,
-  ...props
-}) => {
-  popoverProps = { visible, onContextMenu, ...props };
-  return (
-    <div onContextMenu={onContextMenu}>
-      {icon}
-      {visible && children}
-    </div>
-  );
+jest.mock('ui/Popover', () => {
+  const { useRef, useEffect } = require('react');
+
+  const PopoverMock = ({ icon, visible, children, onContextMenu, onCreate, ...props }) => {
+    const popperRef = useRef(null);
+    const hooks = useRef({});
+    const wasVisible = useRef(false);
+
+    popoverProps = { visible, onContextMenu, ...props };
+
+    useEffect(() => {
+      onCreate?.({ popper: popperRef.current, setProps: (next) => Object.assign(hooks.current, next) });
+    }, [onCreate]);
+
+    useEffect(() => {
+      if (visible) {
+        hooks.current.onShow?.();
+        wasVisible.current = true;
+      } else if (wasVisible.current) {
+        wasVisible.current = false;
+        hooks.current.onHide?.();
+      }
+    }, [visible]);
+
+    return (
+      <div ref={popperRef}>
+        {icon}
+        {visible && <div onContextMenu={onContextMenu}>{children}</div>}
+      </div>
+    );
+  };
+
+  return PopoverMock;
 });
 
 // Mirrors a sidebar row: right-clicking the row re-opens the menu at the pointer.
@@ -151,5 +171,16 @@ describe('MenuDropdown position', () => {
     expect(onOwnerContextMenu).not.toHaveBeenCalled();
     expect(screen.getByRole('menu')).toBeInTheDocument();
     expect(popoverProps.getReferenceClientRect()).toMatchObject({ top: 80, left: 120 });
+  });
+
+  it('lets a right-click on the trigger through to the owner', () => {
+    const onOwnerContextMenu = jest.fn();
+    renderMenu({ onOwnerContextMenu });
+
+    const defaultAllowed = fireEvent.contextMenu(screen.getByText('trigger'), { clientX: 60, clientY: 50 });
+
+    expect(defaultAllowed).toBe(false);
+    expect(onOwnerContextMenu).toHaveBeenCalledTimes(1);
+    expect(popoverProps.getReferenceClientRect()).toMatchObject({ top: 50, left: 60 });
   });
 });
