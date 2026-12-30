@@ -64,7 +64,9 @@ describe('Alert', () => {
 
     const onClose = jest.fn();
     renderAlert({ onClose });
-    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    const close = screen.getByRole('button', { name: 'Dismiss' });
+    expect(close).toHaveAttribute('aria-label', 'Dismiss');
+    await userEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

@@ -57,6 +57,7 @@ const Alert = forwardRef(
             type="button"
             size="xs"
             label="Dismiss"
+            aria-label="Dismiss"
             className="alert-close"
             onClick={onClose}
             data-testid={testId ? `${testId}-close` : undefined}
