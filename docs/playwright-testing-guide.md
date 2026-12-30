@@ -222,7 +222,7 @@ npx playwright test --debug
 npx playwright test --trace on
 ```
 
-To run the specs against a released, nightly or locally built app instead of this checkout, set `BRUNO_APP`: see [Running Playwright Tests Against a Built App](playwright-built-app.md).
+To test a Bruno build (a nightly, a release or an installed app) instead of your local code, see [Run Playwright Tests on a Bruno Build](playwright-built-app.md).
 
 ## Best Practices
 
@@ -314,7 +314,7 @@ page.locator('#collection-name');
 
 ### 3. Keep `defaultPreferences` in Sync with App Preferences
 
-E2E launches seed a fresh userData dir from the `defaultPreferences` mock in [`e2e/playwright/index.ts`](../e2e/playwright/index.ts) (merged under the `preferences.json` a spec supplies, from `init-user-data` or written by the spec itself, so the spec's values win). **Whenever you add or change a key in the app's `preferences.json` schema/defaults, add a matching default to that mock** — otherwise tests run against unset preferences and diverge from real app behaviour.
+Every app launch in a test starts with the `defaultPreferences` mock in [`e2e/playwright/index.ts`](../e2e/playwright/index.ts). If a spec has its own `preferences.json`, from `init-user-data` or written in the spec, its values win. **Whenever you add or change a key in the app's `preferences.json` schema/defaults, add a matching default to that mock** — otherwise tests run against unset preferences and diverge from real app behaviour.
 
 ```typescript
 // e2e/playwright/index.ts

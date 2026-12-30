@@ -1,28 +1,55 @@
-# Running Playwright Tests Against a Built App
+# Run Playwright Tests on a Bruno Build
 
-By default the suite launches the app from this checkout through the dev server. Set `BRUNO_APP` to run the same specs against a released, nightly or locally built app instead:
+By default, the tests run on the code in your local repo. Set `BRUNO_APP` to run the same tests on a Bruno build instead: a nightly, a release, or an app on your computer.
 
-| `BRUNO_APP` | App under test |
-|---|---|
-| unset | this checkout (default) |
-| `nightly` | newest build on `usebruno/bruno-nightly-builds` that has a build for your OS |
-| `https://github.com/<owner>/<repo>/releases/tag/<tag>` | that release: stable, nightly or experimental (a private repo needs `GITHUB_TOKEN`) |
-| a path | an installed app or a build archive: `Bruno.exe` or `.zip` on Windows, `.app` or `.zip` on macOS, the `bruno` executable or `.AppImage` on Linux. Give the app itself, not a shortcut to it: for the `.deb` that is `/opt/Bruno/bruno`, not `/usr/bin/bruno` |
+## Run the Tests
+
+macOS and Linux:
 
 ```bash
-# Run the sanity specs against the latest nightly (PowerShell: $env:BRUNO_APP="nightly"; npx playwright test ...)
 BRUNO_APP=nightly npx playwright test --project=default --grep @sanity
 ```
 
-The report records the app it tested (`app`, `appVersion`, `appPath`) in its metadata; the HTML report lists them when its URL ends in `#?show-metadata-other`.
+Windows (PowerShell):
 
-How it works:
+```powershell
+$env:BRUNO_APP = "nightly"
+npx playwright test --project=default --grep "@sanity"
 
-- `e2e/playwright/setup.ts` gets the build once per run through `e2e/playwright/builds.ts`, which downloads the portable build for the current OS and CPU and unpacks it into `node_modules/.cache/bruno-e2e-builds`.
-- Later runs reuse that copy. Builds no run has used for three days are deleted.
-- The fixtures launch it with `--user-data-dir` pointing at the test's temp folder, because a packaged build ignores `ELECTRON_USER_DATA_PATH`. The app only reads its unpacked files, so a cached build starts the same as a fresh one.
-- The dev server is skipped; the `bruno-tests` server still starts, since specs send their requests to it.
-- `GITHUB_TOKEN` (or `GH_TOKEN`), when set, raises GitHub's API rate limit and allows private releases. It is removed once read, so the app, the specs and the servers do not get it.
-- The benchmarks (`playwright.benchmark.config.ts`) ignore `BRUNO_APP` and always run the checkout.
+# Go back to testing your local code
+Remove-Item Env:BRUNO_APP
+```
 
-Match the specs to the app: check out the commit or tag the build came from before running against it. Specs newer than the app fail for features the app does not have yet. Commits from before `BRUNO_APP` was added ignore it and test the checkout instead. `nightly` is a convenience for local runs; CI passes the exact build and commit it is testing.
+The output has a line starting with `[builds] testing` that shows the build and version.
+
+## Choose a Build
+
+| `BRUNO_APP` | What is tested |
+|---|---|
+| not set | the code in your local repo |
+| `nightly` | the newest nightly for your OS, downloaded for you |
+| a version, such as `4.4.0` | that public release, downloaded for you |
+| a GitHub release link, such as `https://github.com/usebruno/bruno-nightly-builds/releases/tag/<tag>` | that release, downloaded for you. Use this for an older nightly or a private repo |
+| a path | an app that is already on your computer (see below) |
+
+The path can point to:
+
+| OS | Installed app | Downloaded file |
+|---|---|---|
+| Windows | `Bruno.exe` (the app, not the installer) | `.zip` |
+| macOS | `Bruno.app` | `.zip` |
+| Linux | the `bruno` executable (`/opt/Bruno/bruno` if you installed the `.deb`) | `.AppImage` |
+
+`latest` and installer files (`.msi`, `.dmg`, `.deb` and others) are not supported. To test an installer, install the app first and use its path.
+
+## Use Tests That Match the Build
+
+Tests for a new feature fail on a build that does not have that feature yet. Before you run them, switch your repo to the tag or commit the build was made from.
+
+This works only for tags and commits that already have `BRUNO_APP`. Older ones ignore it and test your local code.
+
+## Good to Know
+
+- Downloaded builds are kept in `node_modules/.cache/bruno-e2e-builds` and reused. A build that is not used for three days is deleted.
+- The tests do not use your own Bruno settings. The app under test keeps its settings in a temp folder.
+- For a release in a private repo, set `GITHUB_TOKEN`. It also helps if GitHub limits your downloads.

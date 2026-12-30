@@ -12,6 +12,7 @@ import { extractFile } from '@electron/asar';
 
 const NIGHTLY_REPO = 'usebruno/bruno-nightly-builds';
 const NIGHTLY_TAG = /-\d{4}\.\d{2}\.\d{2}$/;
+const VERSION = /^v?(\d+\.\d+\.\d+)$/;
 const RELEASE_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/tag\/([^/?#]+)$/;
 
 // In the checkout, not the shared temp folder, where another user or CI job could plant a build
@@ -91,7 +92,8 @@ const findRelease = async (app: string, assetSuffix: string) => {
     return { repo: NIGHTLY_REPO, release };
   }
 
-  const url = app.match(RELEASE_URL);
+  // A version number is short for the URL of that public release
+  const url = app.replace(VERSION, 'https://github.com/usebruno/bruno/releases/tag/v$1').match(RELEASE_URL);
   if (!url) {
     return null;
   }
@@ -170,7 +172,7 @@ export const getBuild = async (app: string): Promise<Build> => {
       return archive;
     });
   } else if (!fs.existsSync(executablePath)) {
-    throw new Error(`BRUNO_APP: ${app} is not "nightly", a GitHub release URL or an existing path`);
+    throw new Error(`BRUNO_APP: ${app} is not "nightly", a version like 4.4.0, a GitHub release URL or an existing path`);
   } else if (executablePath.endsWith(path.extname(platform.assetSuffix))) {
     const archive = executablePath;
     const { size, mtimeMs } = fs.statSync(archive);
