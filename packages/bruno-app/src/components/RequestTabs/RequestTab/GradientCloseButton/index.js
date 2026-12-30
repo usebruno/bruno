@@ -4,11 +4,11 @@ import DraftTabIcon from '../DraftTabIcon';
 import StyledWrapper from './StyledWrapper';
 
 // `indicator` (e.g. a running request) takes the draft icon's spot and wins over it.
-const GradientCloseButton = ({ onClick, hasChanges = false, indicator }) => {
+const GradientCloseButton = ({ onClick, hasChanges = false, indicator, title }) => {
   const canClose = typeof onClick === 'function';
 
   return (
-    <StyledWrapper className={`close-gradient ${hasChanges ? 'has-changes' : ''} ${indicator ? 'has-indicator' : ''} ${canClose ? '' : 'no-close'}`}>
+    <StyledWrapper className={`close-gradient ${hasChanges ? 'has-changes' : ''} ${indicator ? 'has-indicator' : ''} ${canClose ? '' : 'no-close'}`} title={title}>
       <div
         className="close-icon-container"
         onClick={canClose ? onClick : undefined}

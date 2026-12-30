@@ -62,6 +62,18 @@ test.describe('Request activity indicator', () => {
       await expect(locators.sidebar.itemRunningIndicator(slowRequest)).toHaveCount(0);
     });
 
+    await test.step('Hovering keeps the status tooltip while the menu and close icons replace the badges', async () => {
+      const sidebarActions = locators.sidebar.itemActions(slowRequest);
+      await sidebarActions.hover();
+      await expect(locators.sidebar.itemUnseenResponseBadge(slowRequest)).toBeHidden();
+      await expect(sidebarActions).toHaveAttribute('title', 'Response: 200');
+
+      const tabCloseButton = locators.tabs.tabCloseGradient(locators.tabs.tabByName(slowRequest));
+      await tabCloseButton.hover();
+      await expect(locators.tabs.tabUnseenResponseBadge(slowRequest)).toBeHidden();
+      await expect(tabCloseButton).toHaveAttribute('title', 'Response: 200');
+    });
+
     await test.step('Opening the slow request clears its unseen response', async () => {
       await openRequest(page, collectionName, slowRequest, { persist: true });
       await expect(locators.sidebar.itemUnseenResponseBadge(slowRequest)).toHaveCount(0);

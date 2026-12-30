@@ -50,7 +50,7 @@ import StyledWrapper from './StyledWrapper';
 import NetworkError from 'components/ResponsePane/NetworkError/index';
 import CollectionItemInfo from '../CollectionItemInfo/index';
 import CollectionItemIcon from '../CollectionItemIcon';
-import RequestActivityIndicator from 'components/RequestActivityIndicator';
+import RequestActivityIndicator, { useRequestActivityTitle } from 'components/RequestActivityIndicator';
 import InvalidFilesBadge from '../../InvalidFilesBadge';
 import ExampleIcon from 'components/Icons/ExampleIcon';
 import {
@@ -103,6 +103,7 @@ const CollectionItemRow = ({
     useMemo(() => isTabForItemActiveSelector(tabSelectorInput), [tabSelectorInput])
   );
   const isTabForItemPresent = tabUidForItem !== null;
+  const requestActivityTitle = useRequestActivityTitle(item);
 
   const isSidebarDragging = useSelector((state) => state.app.isDragging);
   const store = useStore();
@@ -904,7 +905,7 @@ const CollectionItemRow = ({
             </div>
           </div>
           {!isDragging && !isMultiSelected && (
-            <div className="pr-2 collection-actions relative">
+            <div className="pr-2 collection-actions relative" title={requestActivityTitle} data-testid="collection-item-actions">
               <MenuDropdown
                 ref={menuDropdownRef}
                 items={buildMenuItems()}

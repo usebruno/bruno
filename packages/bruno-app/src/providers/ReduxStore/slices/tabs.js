@@ -695,8 +695,8 @@ export const tabsSlice = createSlice({
   // Entries of deleted items are never pruned: harmless, since the badge also needs `item.response`.
   extraReducers: (builder) => {
     builder
-      .addCase('collections/responseReceived', (state, { payload: { itemUid } }) => {
-        if (itemUid !== state.activeTabUid) state.unseenResponses[itemUid] = true;
+      .addCase('collections/responseReceived', (state, { payload: { itemUid, response } }) => {
+        if (itemUid !== state.activeTabUid && !response?.isCancel) state.unseenResponses[itemUid] = true;
       })
       // Only tab actions change the active tab. Spec fixtures may omit the map.
       .addMatcher(({ type }) => type.startsWith('tabs/'), (state) => {

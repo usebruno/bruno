@@ -235,6 +235,11 @@ describe('tabs unseen response', () => {
     expect(receive(openTabs('r1')).unseenResponses).toEqual({});
   });
 
+  it('does not mark a cancelled request', () => {
+    const cancelled = responseReceived({ collectionUid: COLLECTION_UID, itemUid: 'r1', response: { isCancel: true } });
+    expect(reducer(openTabs('r2'), cancelled).unseenResponses).toEqual({});
+  });
+
   it('keeps the mark of a request without a tab until a tab for it opens', () => {
     const state = receive(openTabs('r2'), 'r3');
     expect(state.unseenResponses).toEqual({ r3: true });
