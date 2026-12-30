@@ -4,7 +4,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import { selectActiveTab } from 'src/selectors/tab';
 import { IconSettings, IconCookie, IconTool, IconSearch, IconPalette, IconBrandGithub } from '@tabler/icons';
 import useKeybinding from 'hooks/useKeybinding';
-import ToolHint from 'components/ToolHint';
+import Tooltip from 'ui/Tooltip';
 import GlobalSearchModal from 'components/GlobalSearchModal';
 import Notifications from 'components/Notifications';
 import Portal from 'components/Portal';
@@ -79,7 +79,7 @@ const StatusBar = () => {
       <div className="status-bar">
         <div className="status-bar-section">
           <div className="status-bar-group">
-            <ToolHint text="Preferences" toolhintId="Preferences" place="top-start" offset={10}>
+            <Tooltip content="Preferences" place="top-start" offset={10}>
               <button
                 className="status-bar-button preferences-button"
                 data-trigger="preferences"
@@ -89,7 +89,7 @@ const StatusBar = () => {
               >
                 <IconSettings size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
-            </ToolHint>
+            </Tooltip>
 
             <ThemeDropdown>
               <button
@@ -102,13 +102,13 @@ const StatusBar = () => {
               </button>
             </ThemeDropdown>
 
-            <ToolHint text="Notifications" toolhintId="Notifications" place="top" offset={10}>
+            <Tooltip content="Notifications" offset={10}>
               <div className="status-bar-button">
                 <Notifications />
               </div>
-            </ToolHint>
+            </Tooltip>
 
-            <ToolHint text="GitHub Repository" toolhintId="GitHub" place="top" offset={10}>
+            <Tooltip content="GitHub Repository" offset={10}>
               <button
                 className="status-bar-button"
                 onClick={() => {
@@ -119,7 +119,7 @@ const StatusBar = () => {
               >
                 <IconBrandGithub size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
-            </ToolHint>
+            </Tooltip>
           </div>
         </div>
 

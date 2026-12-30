@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { getStatements } = require('../sqlite');
 const { defaultClassify } = require('../../utils/mount');
+const { resolveConfigFile } = require('../../utils/collection-reader');
 
 const likePattern = (term) => `%${String(term ?? '').replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -29,6 +30,7 @@ class SearchIndex {
       mtime,
       hash
     } = entry;
+    const now = Date.now();
 
     return this.#mutate('search_index_upsert_entry', {
       collection_path: collectionPath,
@@ -43,7 +45,9 @@ class SearchIndex {
       request_seq: requestSeq ?? null,
       request_error: requestError ?? null,
       mtime,
-      hash
+      hash,
+      created_at: now,
+      updated_at: now
     });
   }
 
@@ -58,36 +62,41 @@ class SearchIndex {
 
   upsertMeta({ collectionPath, relativePath, entity, folderPath, name, seq, mtime, hash }) {
     if (entity === 'folder') {
-      return this.#nameFolder({ collectionPath, folderPath, name, seq, sourcePath: relativePath, mtime, hash });
+      return this.#nameFolder({ collectionPath, folderPath, name, seq, mtime, hash });
     }
     return this.#nameCollection({ collectionPath, name, sourcePath: relativePath, mtime, hash });
   }
 
   removeMeta(collectionPath, relativePath) {
-    const owner = this.#execute('search_index_naming_owner', { collection_path: collectionPath, source_path: relativePath });
-    if (!owner) return false;
-    if (owner.entity === 'folder') {
-      return this.#nameFolder({ collectionPath, folderPath: owner.path, name: null, seq: null, sourcePath: null, mtime: null, hash: null });
+    const type = defaultClassify(relativePath)?.type;
+    if (type === 'folder') {
+      const folderPath = path.dirname(relativePath);
+      if (folderPath === '.') return false;
+      return this.#nameFolder({ collectionPath, folderPath, name: null, seq: null, mtime: null, hash: null });
     }
-    return this.#mutate('search_index_clear_naming', { collection_path: collectionPath, source_path: relativePath });
+    if (type !== 'collection' && type !== 'config') return false;
+    return this.#mutate('search_index_clear_collection_file_version', { collection_path: collectionPath, updated_at: Date.now() });
   }
 
-  #nameFolder({ collectionPath, folderPath, name, seq, sourcePath, mtime, hash }) {
+  #nameFolder({ collectionPath, folderPath, name, seq, mtime, hash }) {
     const folderName = name || path.basename(folderPath);
+    const now = Date.now();
     let changed = this.#mutate('search_index_name_folder', {
       collection_path: collectionPath,
       folder_path: folderPath,
       folder_name: folderName,
       collection_name: this.collectionNameFor(collectionPath) ?? path.basename(collectionPath),
       seq: seq ?? null,
-      source_path: sourcePath ?? null,
       mtime: mtime ?? null,
-      hash: hash ?? null
+      hash: hash ?? null,
+      created_at: now,
+      updated_at: now
     });
     changed = this.#mutate('search_index_apply_folder_name', {
       collection_path: collectionPath,
       folder_path: folderPath,
-      folder_name: folderName
+      folder_name: folderName,
+      updated_at: now
     }) || changed;
     return changed;
   }
@@ -95,22 +104,22 @@ class SearchIndex {
   #nameCollection({ collectionPath, name, sourcePath, mtime, hash }) {
     const sourceType = defaultClassify(sourcePath)?.type;
     if (sourceType === 'collection' && !name) return false;
-    const current = this.#execute('search_index_collection_naming', { collection_path: collectionPath });
-    const currentIsCollectionFile = current?.sourcePath && defaultClassify(current.sourcePath)?.type === 'collection';
-    if (sourceType === 'config' && currentIsCollectionFile && current.sourcePath !== sourcePath) return false;
+    if (sourceType === 'config' && resolveConfigFile(collectionPath) !== sourcePath) return false;
 
-    const before = current?.collectionName ?? null;
+    const before = this.collectionNameFor(collectionPath);
+    const now = Date.now();
     let changed = this.#mutate('search_index_name_collection', {
       collection_path: collectionPath,
       name: name || null,
       fallback_name: path.basename(collectionPath),
-      source_path: sourcePath,
       mtime: mtime ?? null,
-      hash: hash ?? null
+      hash: hash ?? null,
+      created_at: now,
+      updated_at: now
     });
     const after = this.collectionNameFor(collectionPath);
     if (after !== before) {
-      changed = this.#mutate('search_index_apply_collection_name', { collection_path: collectionPath, collection_name: after }) || changed;
+      changed = this.#mutate('search_index_apply_collection_name', { collection_path: collectionPath, collection_name: after, updated_at: now }) || changed;
     }
     return changed;
   }

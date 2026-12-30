@@ -12,7 +12,7 @@ jest.mock('components/Portal/index', () => ({
   default: ({ children }) => <div>{children}</div>
 }));
 
-jest.mock('components/Modal', () => ({
+jest.mock('ui/Modal', () => ({
   __esModule: true,
   default: ({ children }) => <div>{children}</div>
 }));

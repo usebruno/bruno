@@ -28,6 +28,7 @@ const { ipcMain } = require('electron');
 const { parseRequest, stringifyRequest, stringifyCollection } = require('@usebruno/filestore');
 const { openApiToBruno } = require('@usebruno/converters');
 const registerOpenAPISyncIpc = require('../../src/ipc/openapi-sync');
+const { approveSource } = require('../../src/services/openapi-sync-sources');
 
 const { _test: { specConversionOptions } } = registerOpenAPISyncIpc;
 
@@ -107,6 +108,7 @@ describe.each(['bru', 'yml'])('OpenAPI sync of request names and docs in a %s co
     specFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-sync-spec-')), 'openapi.json');
     writeConfig();
     registerOpenAPISyncIpc({ webContents: { send: jest.fn() } });
+    approveSource({ collectionPath, sourceKey: specFile });
   });
 
   afterEach(() => {

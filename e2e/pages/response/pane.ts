@@ -326,3 +326,17 @@ export const readResponsePreviewBody = async (page: Page) => {
   const texts = await page.getByTestId('response-preview-container').locator('.CodeMirror-scroll').allInnerTexts();
   return texts.join('\n');
 };
+
+/**
+ * Read the response preview as parsed JSON, from the CodeMirror document (no line numbers).
+ * Returns null while the preview is empty or only partly loaded, so expect.poll can retry.
+ */
+export const readResponsePreviewJson = async (page: Page): Promise<Record<string, unknown> | null> => {
+  const editor = buildResponseLocators(page).previewContainerCodeMirror();
+  const text = (await editor.evaluate((el) => (el as any).CodeMirror.getValue())) as string;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};

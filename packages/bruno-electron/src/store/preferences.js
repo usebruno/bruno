@@ -2,7 +2,7 @@ const path = require('node:path');
 const Yup = require('yup');
 const Store = require('electron-store');
 const { get, isPlainObject, merge, uniqBy } = require('lodash');
-const { HttpVersionMode, HTTP_VERSION_MODES, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
+const { HttpVersionMode, isHttpVersionMode, DEFAULT_MAX_PREVIEW_SIZE_MB, MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 const { toPathKey } = require('../utils/path-keys');
 
 /**
@@ -16,7 +16,7 @@ const MAX_SEARCH_FOLDERS = 200;
 const defaultPreferences = {
   request: {
     sslVerification: true,
-    httpVersion: HttpVersionMode.Auto,
+    httpVersion: HttpVersionMode.Http1,
     customCaCertificate: {
       enabled: false,
       filePath: null
@@ -122,7 +122,7 @@ const defaultPreferences = {
 const preferencesSchema = Yup.object().shape({
   request: Yup.object().shape({
     sslVerification: Yup.boolean(),
-    httpVersion: Yup.string().oneOf(HTTP_VERSION_MODES),
+    httpVersion: Yup.string(),
     customCaCertificate: Yup.object({
       enabled: Yup.boolean(),
       filePath: Yup.string().nullable()
@@ -464,8 +464,10 @@ const savePreferences = async (newPreferences) => {
 };
 
 const preferencesUtil = {
+  // An unknown stored value (e.g. from a newer version) is used as HTTP/1.1, which is also what the Preferences UI shows.
   getHttpVersion: () => {
-    return get(getPreferences(), 'request.httpVersion', HttpVersionMode.Auto);
+    const httpVersion = get(getPreferences(), 'request.httpVersion');
+    return isHttpVersionMode(httpVersion) ? httpVersion : HttpVersionMode.Http1;
   },
   shouldVerifyTls: () => {
     return get(getPreferences(), 'request.sslVerification', true);

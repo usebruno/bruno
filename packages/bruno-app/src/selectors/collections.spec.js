@@ -6,7 +6,8 @@ import {
   makeSelectCollectionWithGlobals,
   makeSelectInvalidItemCountForCollection,
   makeSelectInvalidItemCountForFolder,
-  selectCollectionsWithOpenTabs
+  selectCollectionsWithOpenTabs,
+  selectMountingTooltip
 } from './collections';
 
 const request = (uid, name) => ({ uid, name, type: 'http-request', request: { url: `/${name}` } });
@@ -223,5 +224,30 @@ describe('selectCollectionsWithOpenTabs', () => {
     const first = selectCollectionsWithOpenTabs(state);
     const second = selectCollectionsWithOpenTabs({ ...state, tabs: { ...state.tabs, activeTabUid: 'p1' } });
     expect(second).toBe(first);
+  });
+});
+
+describe('selectMountingTooltip', () => {
+  const stateWith = (collection) => buildTestState({ collections: { collections: [{ uid: 'col-a', name: 'Payments', ...collection }] } });
+  const loadingMessage = '"Payments" is loading. Actions will be available once it\'s ready.';
+
+  it('returns null for an unknown collection', () => {
+    expect(selectMountingTooltip(stateWith({ mountStatus: 'mounting' }), 'nope')).toBeNull();
+  });
+
+  it('returns null for a mounted collection that is not loading', () => {
+    expect(selectMountingTooltip(stateWith({ mountStatus: 'mounted', isLoading: false }), 'col-a')).toBeNull();
+  });
+
+  it('returns null for an unmounted collection', () => {
+    expect(selectMountingTooltip(stateWith({ mountStatus: 'unmounted' }), 'col-a')).toBeNull();
+  });
+
+  it('returns the loading message while the collection is mounting', () => {
+    expect(selectMountingTooltip(stateWith({ mountStatus: 'mounting' }), 'col-a')).toBe(loadingMessage);
+  });
+
+  it('returns the loading message for a mounted collection that is still loading', () => {
+    expect(selectMountingTooltip(stateWith({ mountStatus: 'mounted', isLoading: true }), 'col-a')).toBe(loadingMessage);
   });
 });

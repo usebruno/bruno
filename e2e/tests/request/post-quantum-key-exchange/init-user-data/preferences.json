@@ -6,7 +6,7 @@
       "hasSeenWelcomeModal": true
     },
     "request": {
-      "httpVersion": "http1",
+      "httpVersion": "1.1",
       "sslVerification": true,
       "customCaCertificate": {
         "enabled": true,

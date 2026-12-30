@@ -15,7 +15,7 @@ const CreateOrOpenCollection = ({ onCreateClick }) => {
   const dispatch = useDispatch();
 
   const handleOpenCollection = () => {
-    dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+    dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
   };
   const CreateLink = () => (
     <LinkStyle

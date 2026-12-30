@@ -48,7 +48,7 @@ import MockResponse from 'components/MockServer/MockResponse';
 import { resolveMockServerInstance } from 'utils/mock-server/mock-server-instances';
 import CollapsedPanelIndicator from './CollapsedPanelIndicator';
 import { clampRequestHeightForResponse } from './paneSize';
-import { IconLoader2 } from '@tabler/icons';
+import Spinner from 'ui/Spinner';
 
 const OpenAPISyncTab = lazy(() => import('components/OpenAPISyncTab'));
 const OpenAPISpecTab = lazy(() => import('components/OpenAPISpecTab'));
@@ -416,7 +416,7 @@ const RequestTabPanel = () => {
   if (!activeTabUid || !focusedTab) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-muted">
-        <IconLoader2 className="animate-spin" size={24} strokeWidth={1.5} />
+        <Spinner size="lg" />
         <span>Loading...</span>
       </div>
     );

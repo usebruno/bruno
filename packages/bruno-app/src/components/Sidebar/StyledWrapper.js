@@ -178,17 +178,6 @@ const Wrapper = styled.div`
       }
     }
   }
-
-  .sidebar-handle-tooltip {
-    .shortcut {
-      opacity: 0.6;
-    }
-
-    .hint {
-      margin-top: 2px;
-      opacity: 0.7;
-    }
-  }
 `;
 
 export default Wrapper;

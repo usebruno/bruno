@@ -4,7 +4,7 @@ const AdmZip = require('adm-zip');
 const yaml = require('js-yaml');
 const { isGitMetadataName } = require('./filesystem');
 const { validateWorkspaceConfig } = require('./workspace-config');
-const { readFileStart } = require('../services/collection-search/read-file-start');
+const { readFileStart } = require('./read-file-start');
 
 const WORKSPACE_FILE_NAME = 'workspace.yml';
 const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;

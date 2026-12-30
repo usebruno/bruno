@@ -7,7 +7,7 @@ const SelectionFooter = styled.div`
   line-height: 1.25rem;
 
   span {
-    color: ${(props) => props.theme.primary.solid};
+    color: ${(props) => (props.$muted ? props.theme.colors.text.subtext2 : props.theme.primary.solid)};
   }
 `;
 

@@ -6,10 +6,9 @@ import { DEFAULT_AUTH_PLACEMENT, DEFAULT_REQUEST_NAME_SOURCE } from '@usebruno/c
 import path from 'utils/common/path';
 import { browseDirectory, importCollection } from 'providers/ReduxStore/slices/collections/actions';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { isElectron } from 'utils/common/platform';
-import { IconX, IconLoader2, IconCheck } from '@tabler/icons';
-import InfoTip from 'components/InfoTip/index';
+import { IconX, IconCheck } from '@tabler/icons';
 import Help from 'components/Help';
 import { addGlobalEnvironment } from 'providers/ReduxStore/slices/global-environments';
 import { addLog } from 'providers/ReduxStore/slices/logs';
@@ -31,6 +30,7 @@ import toast from 'react-hot-toast';
 import { showImportIssuesToast } from 'components/Toast/ImportIssuesToast';
 import get from 'lodash/get';
 import { DEFAULT_COLLECTION_FORMAT } from 'utils/common/constants';
+import Spinner from 'ui/Spinner';
 
 const STATUS = {
   LOADING: 'loading',
@@ -669,11 +669,7 @@ export const BulkImportCollectionLocation = ({
                             <div className="flex items-center flex-1">
                               <div className="flex items-center mr-2">
                                 {status[collection.uid] === STATUS.LOADING && (
-                                  <IconLoader2
-                                    className="animate-spin text-blue-500"
-                                    size={16}
-                                    strokeWidth={1.5}
-                                  />
+                                  <Spinner className="text-blue-500" />
                                 )}
                                 {status[collection.uid] === STATUS.SUCCESS && (
                                   <div className="flex items-center text-green-500">
@@ -748,11 +744,7 @@ export const BulkImportCollectionLocation = ({
                               <div className="flex items-center flex-1">
                                 <div className="flex items-center mr-2">
                                   {!environmentStatus[env.uid] || environmentStatus[env.uid] === STATUS.LOADING ? (
-                                    <IconLoader2
-                                      className="animate-spin text-blue-500"
-                                      size={16}
-                                      strokeWidth={1.5}
-                                    />
+                                    <Spinner className="text-blue-500" />
                                   ) : environmentStatus[env.uid] === STATUS.SUCCESS ? (
                                     <div className="flex items-center text-green-500">
                                       <IconCheck size={16} strokeWidth={1.5} />
@@ -844,10 +836,7 @@ export const BulkImportCollectionLocation = ({
                             />
                             <span className="ml-2">
                               Global Environment
-                              <InfoTip
-                                content="Environments will be imported and stored as global, accessible across collections."
-                                infotipId="apply-to-global-infotip"
-                              />
+                              <Help placement="top" className="ml-2">Environments will be imported and stored as global, accessible across collections.</Help>
                             </span>
                           </label>
                           <label className="flex items-center">
@@ -860,10 +849,7 @@ export const BulkImportCollectionLocation = ({
                             />
                             <span className="ml-2">
                               Duplicate Across Collections
-                              <InfoTip
-                                content="Each imported collection will receive its own copy of the environments."
-                                infotipId="apply-to-each-infotip"
-                              />
+                              <Help placement="top" className="ml-2">Each imported collection will receive its own copy of the environments.</Help>
                             </span>
                           </label>
                         </div>

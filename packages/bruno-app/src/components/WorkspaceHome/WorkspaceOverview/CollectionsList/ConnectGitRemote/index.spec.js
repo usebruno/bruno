@@ -7,7 +7,7 @@ import { connectCollectionToGit } from 'providers/ReduxStore/slices/workspaces/a
 import ConnectGitRemote from './index';
 
 jest.mock('react-hot-toast', () => ({ success: jest.fn(), error: jest.fn() }));
-jest.mock('components/Modal', () => ({ children, handleConfirm, confirmText }) => (
+jest.mock('ui/Modal', () => ({ children, handleConfirm, confirmText }) => (
   <div>
     {children}
     <button onClick={handleConfirm}>{confirmText}</button>

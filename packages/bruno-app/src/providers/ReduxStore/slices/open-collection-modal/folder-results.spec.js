@@ -446,7 +446,7 @@ describe('getFolderSearchOutcome with several folders', () => {
       new Set([api.path, orders.path])
     );
 
-    expect(outcome).toEqual({ type: 'already-open', skippedText: '' });
+    expect(outcome).toEqual({ type: 'already-open', paths: [api.path, orders.path], skippedText: '' });
   });
 
   it('lists everything found and preselects the picked collections when a folder has collections inside', () => {

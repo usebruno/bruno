@@ -158,7 +158,7 @@ const useIpcEvents = () => {
     });
 
     const removeOpenCollectionModalListener = ipcRenderer.on('main:open-collection', () => {
-      dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+      dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
     });
 
     const removeRecentCollectionsChangedListener = ipcRenderer.on('main:recent-collections-changed', () => {
@@ -291,12 +291,13 @@ const useIpcEvents = () => {
     });
 
     const removeDotEnvFileUpdateListener = ipcRenderer.on('main:dotenv-file-update', (val) => {
-      const { type, collectionUid, workspaceUid, filename, variables, exists, processEnvVariables } = val;
+      const { type, collectionUid, workspaceUid, filename, variables, content, exists, processEnvVariables } = val;
 
       if (type === 'collection' && collectionUid) {
         dispatch(setDotEnvVariables({
           collectionUid,
           variables,
+          content,
           exists,
           filename
         }));
@@ -307,6 +308,7 @@ const useIpcEvents = () => {
         dispatch(setWorkspaceDotEnvVariables({
           workspaceUid,
           variables,
+          content,
           exists,
           filename
         }));

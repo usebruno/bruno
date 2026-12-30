@@ -41,7 +41,7 @@ export const buildLocationsLocators = (page: Page) => {
     rowRemoveButton: (folderPath: string) => row(folderPath).getByTestId('locations-row-remove'),
     removeButtons: () => page.getByTestId('locations-row-remove'),
     addFolderButton: () => page.getByTestId('locations-add-folder'),
-    wholeComputerCheckbox: () => page.getByTestId('locations-search-whole-computer').getByRole('checkbox'),
+    wholeComputerSwitch: () => page.getByTestId('locations-search-whole-computer'),
     skipsInfoButton: () => page.getByTestId('locations-skips-info'),
     tooltip: () => page.getByRole('tooltip')
   };
@@ -70,14 +70,6 @@ export const openMyComputerCollection = async (page: Page, name: string) => {
     const myComputer = buildMyComputerLocators(page);
     await myComputer.row(name).hover();
     await myComputer.rowOpenButton(name).click();
-  });
-};
-
-export const switchToMyComputerCollection = async (page: Page, name: string) => {
-  await test.step(`Switch to "${name}" from its My computer row`, async () => {
-    const myComputer = buildMyComputerLocators(page);
-    await myComputer.row(name).hover();
-    await myComputer.rowSwitchButton(name).click();
   });
 };
 

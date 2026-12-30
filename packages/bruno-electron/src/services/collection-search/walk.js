@@ -3,7 +3,7 @@ const { realpath: realpathWithCallback } = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { toPathKey, isSameOrInside } = require('../../utils/path-keys');
-const { isRealFolder } = require('./entry-kind');
+const { isRealFolder } = require('../../utils/entry-kind');
 
 const COLLECTION_CONFIG_FILES = ['opencollection.yml', 'bruno.json'];
 const PARALLEL_FOLDER_READS = 8;
