@@ -146,7 +146,8 @@ describe('PatchedHttpProxyAgent', () => {
 
   it.each([
     ['manual', { collectionLevelProxy: { inherit: false, config: { protocol: 'http', hostname: '127.0.0.1', port: 8080, auth: { disabled: true } } } }],
-    ['system', { systemProxyConfig: { http_proxy: 'http://127.0.0.1:8080' } }]
+    ['system', { systemProxyConfig: { http_proxy: 'http://127.0.0.1:8080' } }],
+    ['pac', { systemProxyConfig: { pac_url: 'http://pac.test/proxy.pac' } }]
   ])('uses PatchedHttpProxyAgent for http:// requests in %s proxy mode', async (_mode, proxySettings) => {
     const { httpAgent } = await getHttpHttpsAgents({
       requestUrl: 'http://example.test/upload',
@@ -158,22 +159,6 @@ describe('PatchedHttpProxyAgent', () => {
         shouldKeepDefaultCaCertificates: true
       },
       ...proxySettings
-    });
-    agent = httpAgent;
-    expect(httpAgent).toBeInstanceOf(PatchedHttpProxyAgent);
-  });
-
-  it('uses PatchedHttpProxyAgent for http:// requests when a PAC script returns a PROXY directive', async () => {
-    const { httpAgent } = await getHttpHttpsAgents({
-      requestUrl: 'http://example.test/upload',
-      collectionPath: os.tmpdir(),
-      options: {
-        noproxy: false,
-        shouldVerifyTls: false,
-        shouldUseCustomCaCertificate: false,
-        shouldKeepDefaultCaCertificates: true
-      },
-      systemProxyConfig: { pac_url: 'http://pac.test/proxy.pac' }
     });
     agent = httpAgent;
     expect(httpAgent).toBeInstanceOf(PatchedHttpProxyAgent);
