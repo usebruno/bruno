@@ -17,6 +17,7 @@ import {
   renameEnvironment,
   runCollection,
   saveEnvironment,
+  scrollEnvironmentTableTo,
   searchEnvironmentVariables,
   selectEnvironment,
   selectResponsePaneTab,
@@ -105,6 +106,7 @@ test.describe('Workspace environment inheritance', () => {
 
     await test.step('An own row replaces the inherited data type, not just the value', async () => {
       await expect(environment.inheritedVarRow('workspace_typed_override')).toHaveCount(0);
+      await scrollEnvironmentTableTo(page, environment.varRow('workspace_typed_override'));
       await expect(environment.varRowLine('workspace_typed_override')).toHaveText('overridden_in_workspace_dev');
       await expect(
         dataTypeSelector.typeLabel(environment.varRow('workspace_typed_override'))
@@ -319,8 +321,9 @@ test.describe('Workspace environment inheritance', () => {
     await expect(environment.varRow('workspace_base_only')).toHaveCount(0);
 
     // `workspace_session_id` was written with a different value, so it becomes a row of its own.
-    await expect(environment.varRowLine('workspace_session_id')).toHaveText('script_session');
     await expect(environment.inheritedVarRow('workspace_session_id')).toHaveCount(0);
+    await scrollEnvironmentTableTo(page, environment.varRow('workspace_session_id'));
+    await expect(environment.varRowLine('workspace_session_id')).toHaveText('script_session');
 
     await closeEnvironmentPanel(page, 'global');
   });
