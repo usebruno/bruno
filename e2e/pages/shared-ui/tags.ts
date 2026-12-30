@@ -46,6 +46,6 @@ export const removeTag = async (page: Page, tagName: string) => {
   await test.step(`Remove tag "${tagName}"`, async () => {
     const chip = buildLocators(page).tags.ownItem(tagName);
     await expect(chip).toBeVisible();
-    await chip.locator('.tag-remove').click();
+    await chip.getByRole('button', { name: `Remove ${tagName}` }).click();
   });
 };

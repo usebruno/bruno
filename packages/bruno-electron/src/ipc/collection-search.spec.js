@@ -13,24 +13,35 @@ jest.mock('../services/collection-search/find-in-folders', () => ({
 jest.mock('../services/collection-search/importable-files', () => ({
   readImportableFileText: jest.fn()
 }));
+jest.mock('./collection-scan', () => ({
+  readSearchLocationPaths: jest.fn()
+}));
 
 const { ipcMain } = require('electron');
 const { findCollectionsInFolders } = require('../services/collection-search/find-in-folders');
 const { readImportableFileText } = require('../services/collection-search/importable-files');
+const { readSearchLocationPaths } = require('./collection-scan');
 const { findInFolders, cancelSearch, readImportableFile, registerCollectionSearchIpc } = require('./collection-search');
 
 const pickedFolder = path.resolve('picked');
 
 const waitForAbort = (signal) =>
   new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
     signal.addEventListener('abort', () => reject(signal.reason));
   });
+
+const untilSearchStarts = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('collection search IPC', () => {
   let sender;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    readSearchLocationPaths.mockResolvedValue([]);
     sender = new EventEmitter();
   });
 
@@ -67,7 +78,8 @@ describe('collection search IPC', () => {
     await expect(findInFolders({ requestId: 'search-1', paths: [pickedFolder] }, sender)).resolves.toBe(result);
     expect(findCollectionsInFolders).toHaveBeenCalledWith([pickedFolder], {
       signal: expect.any(AbortSignal),
-      excludedFolders: ['/app-data/tmp/transient']
+      excludedFolders: ['/app-data/tmp/transient'],
+      searchLocationPaths: []
     });
   });
 
@@ -79,8 +91,27 @@ describe('collection search IPC', () => {
     expect(findCollectionsInFolders).toHaveBeenCalledWith([pickedFolder], {
       signal: expect.any(AbortSignal),
       excludedFolders: ['/app-data/tmp/transient'],
-      wholeRepository: true
+      wholeRepository: true,
+      searchLocationPaths: []
     });
+  });
+
+  it('tells the search which folders My computer searches', async () => {
+    const searchLocationPaths = [path.resolve('documents', 'bruno'), path.resolve('projects')];
+    readSearchLocationPaths.mockResolvedValue(searchLocationPaths);
+    findCollectionsInFolders.mockResolvedValue({ folders: [] });
+
+    await findInFolders({ requestId: 'search-11', paths: [pickedFolder] }, sender);
+
+    expect(findCollectionsInFolders).toHaveBeenCalledWith([pickedFolder], expect.objectContaining({ searchLocationPaths }));
+  });
+
+  it('still searches the picked folders when the search locations cannot be read', async () => {
+    readSearchLocationPaths.mockRejectedValue(new Error('Failed to get documents path'));
+    findCollectionsInFolders.mockResolvedValue({ folders: [] });
+
+    await expect(findInFolders({ requestId: 'search-12', paths: [pickedFolder] }, sender)).resolves.toEqual({ folders: [] });
+    expect(findCollectionsInFolders).toHaveBeenCalledWith([pickedFolder], expect.objectContaining({ searchLocationPaths: [] }));
   });
 
   it.each([
@@ -112,7 +143,17 @@ describe('collection search IPC', () => {
     findCollectionsInFolders.mockImplementation((_paths, { signal }) => waitForAbort(signal));
 
     const search = findInFolders({ requestId: 'search-2', paths: [pickedFolder] }, sender);
+    await untilSearchStarts();
     cancelSearch({ requestId: 'search-2' });
+
+    await expect(search).resolves.toBeNull();
+  });
+
+  it('resolves with nothing when the search is cancelled while the search locations are read', async () => {
+    findCollectionsInFolders.mockImplementation((_paths, { signal }) => waitForAbort(signal));
+
+    const search = findInFolders({ requestId: 'search-10', paths: [pickedFolder] }, sender);
+    cancelSearch({ requestId: 'search-10' });
 
     await expect(search).resolves.toBeNull();
   });
@@ -125,6 +166,7 @@ describe('collection search IPC', () => {
     findCollectionsInFolders.mockImplementation((_paths, { signal }) => waitForAbort(signal));
 
     const search = findInFolders({ requestId: 'search-6', paths: [pickedFolder] }, sender);
+    await untilSearchStarts();
     sender.emit(eventName);
 
     await expect(search).resolves.toBeNull();
@@ -144,6 +186,7 @@ describe('collection search IPC', () => {
     const [, handleSearch] = ipcMain.handle.mock.calls.find(([channel]) => channel === 'renderer:collection-search:find-in-folders');
 
     const search = handleSearch({ sender }, { requestId: 'search-8', paths: [pickedFolder] });
+    await untilSearchStarts();
     sender.emit('did-navigate');
 
     await expect(search).resolves.toBeNull();

@@ -121,6 +121,7 @@ const InheritableSettingsInput = ({
                     place="bottom"
                     clickable
                     portal={false}
+                    delayShow={0}
                     isOpen={isSourceHovered || isSourceFocused}
                     setIsOpen={setIsSourceHovered}
                     content={(

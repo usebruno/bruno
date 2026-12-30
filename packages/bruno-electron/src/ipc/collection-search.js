@@ -3,6 +3,7 @@ const { ipcMain } = require('electron');
 const { transientManager } = require('../services/transient');
 const { findCollectionsInFolders } = require('../services/collection-search/find-in-folders');
 const { readImportableFileText } = require('../services/collection-search/importable-files');
+const { readSearchLocationPaths } = require('./collection-scan');
 
 const MAX_FOLDERS_PER_SEARCH = 1000;
 const MAX_REQUEST_ID_LENGTH = 100;
@@ -46,10 +47,12 @@ const findInFolders = async (request, sender) => {
   const stopWatchingPage = abortWhenPageIsGone(sender, controller);
   activeSearches.set(requestId, controller);
   try {
+    const searchLocationPaths = await readSearchLocationPaths().catch(() => []);
     return await findCollectionsInFolders(paths, {
       signal: controller.signal,
       excludedFolders: [transientManager.getRootDirectory()],
-      wholeRepository
+      wholeRepository,
+      searchLocationPaths
     });
   } catch (error) {
     if (controller.signal.aborted) {
