@@ -1,12 +1,14 @@
 // Prefer this over deep paths, and don't reach into a component's internals.
 export { default as Accordion } from './Accordion';
 export { default as ActionIcon } from './ActionIcon';
+export { default as Alert } from './Alert';
 export { default as Button } from './Button';
 export { default as Checkbox } from './Checkbox';
 export { default as Chip } from './Chip';
 export { default as ColorBadge } from './ColorBadge';
 export { default as ContextMenu } from './ContextMenu';
 export { default as CountBadge } from './CountBadge';
+export { default as EmptyState } from './EmptyState';
 export { default as ErrorBanner } from './ErrorBanner';
 export { default as HeightBoundContainer } from './HeightBoundContainer';
 export { default as Input } from './Input';
