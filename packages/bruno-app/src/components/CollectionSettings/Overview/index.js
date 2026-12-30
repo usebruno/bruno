@@ -9,6 +9,7 @@ import { usePersistedState } from 'hooks/usePersistedState';
 
 const MIN_INFO_PANE_WIDTH = 240;
 const MIN_DOCS_PANE_WIDTH = 320;
+const DIVIDER_WIDTH = 10;
 
 const Overview = ({ collection }) => {
   const containerRef = useRef(null);
@@ -18,7 +19,7 @@ const Overview = ({ collection }) => {
     width: infoPaneWidth,
     onWidthChange: setInfoPaneWidth,
     minLeft: MIN_INFO_PANE_WIDTH,
-    minRight: MIN_DOCS_PANE_WIDTH
+    minRight: MIN_DOCS_PANE_WIDTH + DIVIDER_WIDTH
   });
 
   const effectiveWidth = dragging ? dragWidth : infoPaneWidth;

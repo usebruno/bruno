@@ -16,6 +16,7 @@ import { usePersistedState } from 'hooks/usePersistedState';
 
 const MIN_MAIN_PANE_WIDTH = 320;
 const MIN_DOCS_PANE_WIDTH = 320;
+const DIVIDER_WIDTH = 1;
 
 const WorkspaceOverview = ({ workspace }) => {
   const dispatch = useDispatch();
@@ -47,7 +48,7 @@ const WorkspaceOverview = ({ workspace }) => {
     width: mainPaneWidth,
     onWidthChange: setMainPaneWidth,
     minLeft: MIN_MAIN_PANE_WIDTH,
-    minRight: MIN_DOCS_PANE_WIDTH
+    minRight: MIN_DOCS_PANE_WIDTH + DIVIDER_WIDTH
   });
 
   const effectiveWidth = dragging ? dragWidth : mainPaneWidth;

@@ -41,7 +41,7 @@ const verifyResize = async (dragbar: Locator, minLeftWidth: number) => {
     await expect.poll(async () => (await getPaneWidths(dragbar)).left).toBe(minLeftWidth);
     await dragDivider(dragbar, 2000);
     await expect.poll(async () => (await getPaneWidths(dragbar)).left).toBeGreaterThan(minLeftWidth);
-    expect((await getPaneWidths(dragbar)).right).toBeGreaterThanOrEqual(300);
+    await expect.poll(async () => (await getPaneWidths(dragbar)).right).toBe(320);
   });
 };
 
