@@ -17,6 +17,13 @@ import {
   SIDEBAR_COLLAPSED_KEY
 } from 'utils/common/localStorage';
 
+const readStoredSidebarWidth = () => getLocalStorageValue(SIDEBAR_WIDTH_KEY, null, (val) => {
+  const width = parseInt(val, 10);
+  return Number.isFinite(width) ? width : null;
+});
+
+const readStoredSidebarCollapsed = () => getLocalStorageValue(SIDEBAR_COLLAPSED_KEY, null, (val) => val === 'true');
+
 const initialState = {
   isDragging: false,
   snapshotReady: false,
@@ -26,8 +33,10 @@ const initialState = {
     activeCollectionPathname: null,
     startedAt: null
   },
-  leftSidebarWidth: null,
-  sidebarCollapsed: null,
+  // Seeded from localStorage so the sidebar renders in the first paint instead of popping in
+  // (and shifting the main pane) once hydrateSidebarState runs. Null on first launch only.
+  leftSidebarWidth: readStoredSidebarWidth(),
+  sidebarCollapsed: readStoredSidebarCollapsed(),
   showSidebarSearch: false,
   isVariablesSidebarOpen: false,
   focusedSidebarPath: null,
@@ -376,19 +385,10 @@ export const hydrateSidebarState = () => async (dispatch) => {
     return;
   }
   try {
-    const localWidth = getLocalStorageValue(SIDEBAR_WIDTH_KEY, null, (val) => {
-      const width = parseInt(val, 10);
-      return Number.isFinite(width) ? width : null;
-    });
-    const localCollapsed = getLocalStorageValue(SIDEBAR_COLLAPSED_KEY, null, (val) => val === 'true');
+    const localWidth = readStoredSidebarWidth();
+    const localCollapsed = readStoredSidebarCollapsed();
     const hasLocalWidth = localWidth !== null;
     const hasLocalCollapsed = localCollapsed !== null;
-    if (hasLocalWidth && hasLocalCollapsed) {
-      dispatch(setSidebarState({
-        width: localWidth,
-        collapsed: localCollapsed
-      }));
-    }
     const sidebar = await window.ipcRenderer.invoke('renderer:snapshot:get-sidebar');
     dispatch(setSidebarState({
       width: hasLocalWidth ? localWidth : sidebar?.width ?? DEFAULT_SIDEBAR_WIDTH,

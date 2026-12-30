@@ -1,30 +1,33 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import classnames from 'classnames';
-import ManageWorkspace from 'components/ManageWorkspace';
 import RequestTabs from 'components/RequestTabs';
-import RequestTabPanel from 'components/RequestTabPanel';
-import AppPreviewKeepAlive from 'components/AppPreviewKeepAlive';
-import AiChatSidebar from 'components/AiChatSidebar';
-import AiChatPopout from 'components/AiChatSidebar/Popout';
 import VariablesSidebar from 'components/VariablesSidebar';
 import Sidebar from 'components/Sidebar';
 import OpenCollectionModal from 'components/OpenCollectionModal';
 import StatusBar from 'components/StatusBar';
 import AppTitleBar from 'components/AppTitleBar';
 import TabPanelErrorBoundary from 'components/RequestTabPanel/TabPanelErrorBoundary';
+import RequestTabPanelLoading from 'components/RequestTabPanel/RequestTabPanelLoading';
 // import ErrorCapture from 'components/ErrorCapture';
 import { useSelector } from 'react-redux';
 import { isElectron } from 'utils/common/platform';
 import { selectActiveTab } from 'src/selectors/tab';
 import { selectCollectionByUid } from 'src/selectors/collections';
 import StyledWrapper from './StyledWrapper';
-import 'swagger-ui-react/swagger-ui.css';
 import Devtools from 'components/Devtools';
 import useGrpcEventListeners from 'utils/network/grpc-event-listeners';
 import useWsEventListeners from 'utils/network/ws-event-listeners';
 import Portal from 'components/Portal';
 import SaveTransientRequestContainer from 'components/SaveTransientRequest/Container';
 import SaveTransientRequest from 'components/SaveTransientRequest';
+
+// Not visible on first paint, so kept out of the startup bundle.
+const ManageWorkspace = lazy(() => import('components/ManageWorkspace'));
+const RequestTabPanel = lazy(() => import('components/RequestTabPanel'));
+const AppPreviewKeepAlive = lazy(() => import('components/AppPreviewKeepAlive'));
+const AiChatSidebar = lazy(() => import('components/AiChatSidebar'));
+const AiChatPopout = lazy(() => import('components/AiChatSidebar/Popout'));
 
 const TransientRequestModalsRenderer = ({ modals }) => {
   if (modals.length === 0) {
@@ -130,24 +133,34 @@ export default function Main() {
           <Sidebar />
           <section className="flex flex-grow flex-col overflow-hidden">
             {showManageWorkspacePage ? (
-              <ManageWorkspace />
+              <LazyLoad fallback={<RequestTabPanelLoading label="workspace" />}>
+                <ManageWorkspace />
+              </LazyLoad>
             ) : (
               <>
                 <RequestTabs />
                 <div className="relative flex flex-col flex-grow overflow-hidden">
                   <TabPanelErrorBoundary key={activeTabUid} tabUid={activeTabUid}>
-                    <RequestTabPanel key={activeTabUid} />
+                    <LazyLoad fallback={<RequestTabPanelLoading />}>
+                      <RequestTabPanel key={activeTabUid} />
+                    </LazyLoad>
                   </TabPanelErrorBoundary>
-                  <AppPreviewKeepAlive />
+                  <LazyLoad>
+                    <AppPreviewKeepAlive />
+                  </LazyLoad>
                 </div>
               </>
             )}
           </section>
           {isAiSidebarOpen && activeCollection && isAiPoppedOut && (
-            <AiChatPopout collection={activeCollection} />
+            <LazyLoad fallback={<RequestTabPanelLoading label="AI Assistant" />}>
+              <AiChatPopout collection={activeCollection} />
+            </LazyLoad>
           )}
           {isAiSidebarOpen && activeCollection && !isAiPoppedOut && !showManageWorkspacePage && (
-            <AiChatSidebar collection={activeCollection} />
+            <LazyLoad fallback={<RequestTabPanelLoading label="AI Assistant" />}>
+              <AiChatSidebar collection={activeCollection} />
+            </LazyLoad>
           )}
           {isVariablesSidebarOpen && variablesCollectionUid && !showManageWorkspacePage && (
             <VariablesSidebar key={variablesCollectionUid} collectionUid={variablesCollectionUid} />

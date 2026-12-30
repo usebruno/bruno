@@ -99,7 +99,9 @@ async function main() {
         if (file.endsWith('.css')) {
           const filePath = path.join(cssDir, file);
           let content = await fs.readFile(filePath, 'utf8');
-          content = content.replace(/\/static\/font/g, '../../static/font');
+          // Only absolute font URLs need rewriting; relative ones already resolve under file://.
+          // Keep in sync with scripts/build-electron.sh and scripts/build-snap-local.sh.
+          content = content.replace(/url\((['"]?)\/static\/font/g, 'url($1../../static/font');
           await fs.writeFile(filePath, content);
         }
       }

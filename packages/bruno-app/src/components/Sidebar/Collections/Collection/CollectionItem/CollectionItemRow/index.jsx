@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import range from 'lodash/range';
 import classnames from 'classnames';
 import { useDrag, useDrop } from 'react-dnd';
@@ -29,14 +30,6 @@ import { formatIpcError } from 'utils/common/error';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
 import { uuid } from 'utils/common';
 import { copyRequest, setFocusedSidebarPath, insertTaskIntoQueue } from 'providers/ReduxStore/slices/app';
-import NewRequest from 'components/Sidebar/NewRequest';
-import NewFolder from 'components/Sidebar/NewFolder';
-import NewApp from 'components/Sidebar/NewApp';
-import RenameCollectionItem from '../RenameCollectionItem';
-import DeleteCollectionItems from '../DeleteCollectionItems';
-import IgnoreCollectionItem from '../IgnoreCollectionItem';
-import RunCollectionItem from '../RunCollectionItem';
-import GenerateCodeItem from '../GenerateCodeItem';
 import { isItemARequest, isItemAFolder } from 'utils/tabs';
 import { doesRequestMatchSearchText, doesFolderHaveItemsMatchSearchText } from 'utils/collections/search';
 import highlightSearchMatch from 'components/Sidebar/Collections/highlightSearchMatch';
@@ -76,6 +69,15 @@ import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import useSidebarSelectionClick from 'hooks/useSidebarSelectionClick';
 import { startBlockedDragTracking } from 'utils/dragBlockedCursor';
 import { clearSidebarSelection } from 'providers/ReduxStore/slices/collections/index';
+
+const NewRequest = lazy(() => import('components/Sidebar/NewRequest'));
+const NewFolder = lazy(() => import('components/Sidebar/NewFolder'));
+const NewApp = lazy(() => import('components/Sidebar/NewApp'));
+const RenameCollectionItem = lazy(() => import('../RenameCollectionItem'));
+const DeleteCollectionItems = lazy(() => import('../DeleteCollectionItems'));
+const IgnoreCollectionItem = lazy(() => import('../IgnoreCollectionItem'));
+const RunCollectionItem = lazy(() => import('../RunCollectionItem'));
+const GenerateCodeItem = lazy(() => import('../GenerateCodeItem'));
 
 const CollectionItemRow = ({
   item,
@@ -754,31 +756,47 @@ const CollectionItemRow = ({
   return (
     <StyledWrapper className={className}>
       {renameItemModalOpen && (
-        <RenameCollectionItem item={item} collectionUid={collectionUid} onClose={() => setRenameItemModalOpen(false)} />
+        <LazyLoad>
+          <RenameCollectionItem item={item} collectionUid={collectionUid} onClose={() => setRenameItemModalOpen(false)} />
+        </LazyLoad>
       )}
       {deleteItemModalOpen && (
-        <DeleteCollectionItems
-          entries={[{ type: isItemAFolder(item) ? 'folder' : 'request', item, uid: item.uid, collectionUid }]}
-          onClose={() => setDeleteItemModalOpen(false)}
-        />
+        <LazyLoad>
+          <DeleteCollectionItems
+            entries={[{ type: isItemAFolder(item) ? 'folder' : 'request', item, uid: item.uid, collectionUid }]}
+            onClose={() => setDeleteItemModalOpen(false)}
+          />
+        </LazyLoad>
       )}
       {ignoreItemModalOpen && (
-        <IgnoreCollectionItem item={item} collectionUid={collectionUid} onClose={() => setIgnoreItemModalOpen(false)} />
+        <LazyLoad>
+          <IgnoreCollectionItem item={item} collectionUid={collectionUid} onClose={() => setIgnoreItemModalOpen(false)} />
+        </LazyLoad>
       )}
       {newRequestModalOpen && (
-        <NewRequest item={item} collectionUid={collectionUid} onClose={() => setNewRequestModalOpen(false)} />
+        <LazyLoad>
+          <NewRequest item={item} collectionUid={collectionUid} onClose={() => setNewRequestModalOpen(false)} />
+        </LazyLoad>
       )}
       {newFolderModalOpen && (
-        <NewFolder item={item} collectionUid={collectionUid} onClose={() => setNewFolderModalOpen(false)} />
+        <LazyLoad>
+          <NewFolder item={item} collectionUid={collectionUid} onClose={() => setNewFolderModalOpen(false)} />
+        </LazyLoad>
       )}
       {newAppModalOpen && (
-        <NewApp item={item} collectionUid={collectionUid} onClose={() => setNewAppModalOpen(false)} />
+        <LazyLoad>
+          <NewApp item={item} collectionUid={collectionUid} onClose={() => setNewAppModalOpen(false)} />
+        </LazyLoad>
       )}
       {runCollectionModalOpen && (
-        <RunCollectionItem collectionUid={collectionUid} item={item} onClose={() => setRunCollectionModalOpen(false)} />
+        <LazyLoad>
+          <RunCollectionItem collectionUid={collectionUid} item={item} onClose={() => setRunCollectionModalOpen(false)} />
+        </LazyLoad>
       )}
       {generateCodeItemModalOpen && (
-        <GenerateCodeItem collectionUid={collectionUid} item={item} onClose={() => setGenerateCodeItemModalOpen(false)} />
+        <LazyLoad>
+          <GenerateCodeItem collectionUid={collectionUid} item={item} onClose={() => setGenerateCodeItemModalOpen(false)} />
+        </LazyLoad>
       )}
       {itemInfoModalOpen && (
         <CollectionItemInfo item={item} onClose={() => setItemInfoModalOpen(false)} />

@@ -15,7 +15,9 @@ cp -r packages/bruno-app/dist/* packages/bruno-electron/web
 
 # Update static paths
 sed -i'' -e 's@/static/@static/@g' packages/bruno-electron/web/**.html
-sed -i'' -e 's@/static/font@../../static/font@g' packages/bruno-electron/web/static/css/**.**.css
+# Only absolute font URLs need rewriting; relative ones already resolve under file://.
+# Keep in sync with scripts/build-electron.js and scripts/build-snap-local.sh.
+sed -i'' -e 's@url(\(["'\'']\{0,1\}\)/static/font@url(\1../../static/font@g' packages/bruno-electron/web/static/css/**.**.css
 
 # Remove sourcemaps
 find packages/bruno-electron/web -name '*.map' -type f -delete

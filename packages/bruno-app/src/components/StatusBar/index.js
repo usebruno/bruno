@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import { useSelector, useDispatch } from 'react-redux';
 import { selectActiveTab } from 'src/selectors/tab';
 import { IconSettings, IconCookie, IconTool, IconSearch, IconPalette, IconBrandGithub } from '@tabler/icons';
 import useKeybinding from 'hooks/useKeybinding';
 import ToolHint from 'components/ToolHint';
-import Cookies from 'components/Cookies';
 import GlobalSearchModal from 'components/GlobalSearchModal';
 import Notifications from 'components/Notifications';
 import Portal from 'components/Portal';
@@ -13,6 +13,8 @@ import { openConsole } from 'providers/ReduxStore/slices/logs';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { useApp } from 'providers/App';
 import StyledWrapper from './StyledWrapper';
+
+const Cookies = lazy(() => import('components/Cookies'));
 
 const StatusBar = () => {
   const dispatch = useDispatch();
@@ -53,16 +55,18 @@ const StatusBar = () => {
     <StyledWrapper>
       {cookiesOpen && (
         <Portal>
-          <Cookies
-            onClose={() => {
-              setCookiesOpen(false);
-              document.querySelector('[data-trigger="cookies"]').focus();
-            }}
-            aria-modal="true"
-            role="dialog"
-            aria-labelledby="cookies-title"
-            aria-describedby="cookies-description"
-          />
+          <LazyLoad>
+            <Cookies
+              onClose={() => {
+                setCookiesOpen(false);
+                document.querySelector('[data-trigger="cookies"]').focus();
+              }}
+              aria-modal="true"
+              role="dialog"
+              aria-labelledby="cookies-title"
+              aria-describedby="cookies-description"
+            />
+          </LazyLoad>
         </Portal>
       )}
 

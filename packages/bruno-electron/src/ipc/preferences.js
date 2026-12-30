@@ -43,8 +43,14 @@ const registerPreferencesIpc = (mainWindow) => {
       console.error(error);
     }
 
-    const gitVersion = await getGitVersion();
-    mainWindow.webContents.send('main:git-version', gitVersion);
+    // Spawns `git --version`; nothing below depends on it, so don't hold up workspace loading.
+    getGitVersion()
+      .then((gitVersion) => {
+        if (!mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('main:git-version', gitVersion);
+        }
+      })
+      .catch((error) => console.error('Failed to send git version:', error));
 
     ipcMain.emit('main:renderer-ready', mainWindow);
   });
