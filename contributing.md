@@ -30,17 +30,17 @@ Bruno is built using React and Electron.
 Libraries we use
 
 - CSS - Tailwind
-- Code Editors - Codemirror
+- Code Editors - CodeMirror
 - State Management - Redux
 - Icons - Tabler Icons
-- Forms - formik
+- Forms - Formik
 - Schema Validation - Yup
 - Request Client - axios
 - Filesystem Watcher - chokidar
 - i18n - i18next
 
 > [!IMPORTANT]
-> You would need [Node v22.x or the latest LTS version](https://nodejs.org/en/) (the exact version is pinned in `.nvmrc`). We use npm workspaces in the project
+> You would need [Node v24.x or the latest LTS version](https://nodejs.org/en/) (the exact version is pinned in `.nvmrc`). We use npm workspaces in the project.
 
 ### Project Structure
 
@@ -55,7 +55,8 @@ All packages live under `packages/`:
 | `bruno-requests` | Request handling (auth, network, etc.) |
 | `bruno-converters` | Import/export converters (Postman, Insomnia, OpenAPI, etc.) |
 | `bruno-filestore` | File storage and parsing of collection files |
-| `bruno-sqlite` | SQLite storage layer |
+| `bruno-io` | Writes a converted collection to disk |
+| `bruno-sqlite` | SQLite storage layer ([schema viewer](https://sqlite-schema-viewer.usebruno.com/)) |
 | `bruno-lang` | `.bru` language parser |
 | `bruno-toml` | TOML parser |
 | `bruno-schema` / `bruno-schema-types` | Schema validation and shared types |
@@ -64,7 +65,27 @@ All packages live under `packages/`:
 | `bruno-graphql-docs` | GraphQL documentation explorer |
 | `bruno-tests` | Test collection and server used by CLI tests |
 
-End-to-end (Playwright) tests live in the top-level `tests/` directory.
+End-to-end (Playwright) tests live in the top-level `e2e/` directory.
+
+### Where UI Components Go
+
+React components in `packages/bruno-app` live in one of two places:
+
+| Folder | What goes there | Examples |
+| --- | --- | --- |
+| `src/ui` | Reusable building blocks that know nothing about Bruno | `Button`, `Checkbox`, `Tooltip` |
+| `src/components` | Features and anything that uses Bruno's data or logic | `EnvironmentSelector`, `SingleLineEditor` |
+
+Add a component to `src/ui` only if all of these are true. Otherwise, it belongs in `src/components`.
+
+- Another app could use it as is: it has no mention of collections, requests or environments.
+- It gets everything through props, with no Redux or IPC calls.
+- It doesn't import anything from `src/components`.
+- It is useful on more than one screen.
+
+If a component is a mix, split it: keep the Bruno logic in `src/components` and build it from `src/ui` pieces.
+
+Check [Storybook](https://storybook.usebruno.com/) before building a new component, as it may already exist. New `src/ui` components need stories and a unit test. See the [Storybook README](packages/bruno-app/storybook/README.md).
 
 ## Development
 
@@ -88,13 +109,13 @@ npm run setup
 
 - removes existing `node_modules` directories
 - installs dependencies (`npm i --legacy-peer-deps`) and platform-specific native modules
-- builds the shared packages: `graphql-docs`, `bruno-query`, `bruno-common`, `bruno-converters`, `bruno-requests`, `schema-types`, `bruno-filestore` and `bruno-sqlite`
+- builds the shared packages: `graphql-docs`, `bruno-query`, `bruno-common`, `bruno-converters`, `bruno-requests`, `schema-types`, `bruno-filestore`, `bruno-io` and `bruno-sqlite`
 - bundles the JS sandbox libraries for `bruno-js`
 
 #### 2. Run the app
 
 ```bash
-# run electron and react app concurrently
+# run the Electron and React apps concurrently
 npm run dev
 
 # or, with hot-reload of the electron main process
@@ -119,6 +140,7 @@ npm run dev:electron
 npm run build:bruno-common
 npm run build:bruno-requests
 npm run build:bruno-filestore
+npm run build:bruno-io
 npm run build:bruno-sqlite
 
 # or run a watcher while developing
@@ -129,7 +151,7 @@ npm run watch:converters
 
 #### Customize Electron `userData` path
 
-If `ELECTRON_USER_DATA_PATH` env-variable is present and its development mode, then `userData` path is modified accordingly.
+If the `ELECTRON_USER_DATA_PATH` environment variable is set and the app is running in development mode, then the `userData` path is modified accordingly.
 
 e.g.
 
@@ -141,7 +163,7 @@ This will create a `bruno-test` folder on your Desktop and use it as the `userDa
 
 ### Troubleshooting
 
-You might encounter a `Unsupported platform` error when you run `npm install`. To fix this, you will need to delete `node_modules` and `package-lock.json` and run `npm install`. This should install all the necessary packages needed to run the app.
+You might encounter an `Unsupported platform` error when you run `npm install`. To fix this, you will need to delete `node_modules` and `package-lock.json` and run `npm run setup`. This should install all the necessary packages needed to run the app.
 
 ```shell
 # Delete node_modules in sub-directories
@@ -171,6 +193,7 @@ npm run test --workspace=packages/bruno-common
 npm run test --workspace=packages/bruno-requests
 npm run test --workspace=packages/bruno-converters
 npm run test --workspace=packages/bruno-filestore
+npm run test --workspace=packages/bruno-io
 npm run test --workspace=packages/bruno-sqlite
 npm run test --workspace=packages/bruno-js
 npm run test --workspace=packages/bruno-lang
@@ -192,7 +215,7 @@ npm test --workspaces --if-present
 npm run test:e2e
 
 # run a single e2e test file
-npx playwright test tests/collection/create-collection.spec.ts --project=default
+npx playwright test e2e/tests/collection/create/create-collection.spec.ts --project=default
 ```
 
 ### Linting
@@ -203,12 +226,20 @@ npm run lint:fix
 
 Please also follow our [coding standards](CODING_STANDARDS.md).
 
+### AI Policy for Contribution
+
+We have **no problem with contributors using AI to write code**, but please work on problems you **genuinely care about** and take the time to **understand, evaluate, and validate your changes**.
+
+Submitting many **hastily generated pull requests** and leaving the work of understanding and validating them to the maintainers **is not acceptable**.
+
+Read more from [here](https://github.com/usebruno/bruno/discussions/10369).
+
 ### Raising Pull Requests
 
-- Please keep the PR's small and focused on one thing
+- Please keep PRs small and focused on one thing
 - Please add unit and/or e2e tests that cover your change where applicable
-- Please follow the format of creating branches
+- Please follow this branch naming format:
   - feature/[feature name]: This branch should contain changes for a specific feature
     - Example: feature/dark-mode
   - bugfix/[bug name]: This branch should contain only bug fixes for a specific bug
-    - Example bugfix/bug-1
+    - Example: bugfix/bug-1

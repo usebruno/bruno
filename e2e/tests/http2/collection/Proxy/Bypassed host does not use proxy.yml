@@ -1,0 +1,30 @@
+info:
+  name: Bypassed host does not use proxy
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        var s = await bru.sendRequest({ method: "GET", url: bru.interpolate("{{dual}}/stats") });
+        bru.setVar("tunnelsAfterBypass", s.data.proxyTunnels);
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served directly (no proxy headers)", function () { expect(res.getBody().headers).to.not.have.property("x-forwarded-by"); });
+        test("no proxy tunnel opened", function () {
+          expect(Number(bru.getVar("tunnelsAfterBypass"))).to.equal(Number(bru.getVar("tunnelsAfterProxy")));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

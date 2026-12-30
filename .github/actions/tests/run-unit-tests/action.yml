@@ -44,6 +44,10 @@ runs:
       shell: ${{ inputs.shell }}
       run: npm run test:ci --workspace=packages/bruno-electron
 
+    - name: Test Package bruno-mock-server
+      shell: ${{ inputs.shell }}
+      run: npm run test:ci --workspace=packages/bruno-mock-server
+
     - name: Test Package bruno-requests
       shell: ${{ inputs.shell }}
       run: npm run test --workspace=packages/bruno-requests
@@ -51,6 +55,10 @@ runs:
     - name: Test Package bruno-filestore
       shell: ${{ inputs.shell }}
       run: npm run test --workspace=packages/bruno-filestore
+
+    - name: Test Package bruno-io
+      shell: ${{ inputs.shell }}
+      run: npm run test --workspace=packages/bruno-io
 
     - name: Test Package bruno-sqlite
       shell: ${{ inputs.shell }}

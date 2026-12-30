@@ -1,0 +1,18 @@
+info:
+  name: Legacy Settings Mock
+  type: mock
+
+mock:
+  port: 4715
+  delay: 50
+
+routes:
+  - name: Health
+    request:
+      method: GET
+      url: /health
+    response:
+      status: 200
+      body:
+        type: json
+        data: '{"ok":true}'

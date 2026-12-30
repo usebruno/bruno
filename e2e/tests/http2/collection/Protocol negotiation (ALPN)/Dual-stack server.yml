@@ -1,0 +1,39 @@
+info:
+  name: Dual-stack server
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{dual}}/echo"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("served over the expected HTTP version", function () {
+          expect(res.getHeader("x-protocol")).to.equal(bru.getEnvVar("expectDual"));
+        });
+        test(":authority / Host is localhost:8443", function () {
+          var j = res.getBody();
+          expect(j.authority).to.equal("localhost:8443");
+          if ((res.getHeader("x-protocol") === "2.0")) {
+            expect(j.pseudoHeaders[":authority"]).to.equal("localhost:8443");
+            expect(j.pseudoHeaders[":scheme"]).to.equal("https");
+            expect(j.pseudoHeaders[":method"]).to.equal("GET");
+            expect(j.pseudoHeaders[":path"]).to.equal("/echo");
+          }
+        });
+        test("TLS ALPN on the wire agrees with the protocol", function () {
+          var j = res.getBody();
+          expect(j.tls.alpn || "http/1.1").to.equal(j.protocol === "2.0" ? "h2" : "http/1.1");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

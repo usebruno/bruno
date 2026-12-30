@@ -21,7 +21,7 @@ const {
   DEFAULT_COLLECTION_FORMAT
 } = require('@usebruno/filestore');
 const { utils } = require('@usebruno/common');
-const { resolveEnvironmentInheritance } = require('@usebruno/common/utils');
+const { resolveEnvironmentInheritance, getFilenameWithFormat } = require('@usebruno/common/utils');
 const brunoConverters = require('@usebruno/converters');
 const { postmanToBruno } = brunoConverters;
 const { cookiesStore } = require('../store/cookies');
@@ -29,6 +29,7 @@ const { parseLargeRequestWithRedaction } = require('../utils/parse');
 const { getWsClient } = require('../ipc/network/ws-event-handlers');
 const { hasSubDirectories } = require('../utils/filesystem');
 const { readCollectionForApiSpec } = require('../utils/collection-reader');
+const { exportCollectionYaml } = require('./collection-export');
 const { transformProxyConfig } = require('@usebruno/requests');
 
 const {
@@ -60,9 +61,9 @@ const {
   getPaths,
   generateUniqueName,
   isValidDotEnvFilename,
-  scanForBrunoFiles,
   withFileLock,
-  removeGitMetadata
+  removeGitMetadata,
+  posixifyPath
 } = require('../utils/filesystem');
 const { getCollectionConfigFile, openCollection, openCollectionsByPathname, registerScratchCollectionPath } = require('../app/collections');
 const { generateUidBasedOnHash, stringifyJson, safeStringifyJSON, safeParseJSON } = require('../utils/common');
@@ -88,11 +89,14 @@ const { cancelOAuth2AuthorizationRequest, isOauth2AuthorizationRequestInProgress
 const { findUniqueFolderName } = require('../utils/collection-import');
 const { renameEnvironmentExtendsReferences } = require('../utils/environments');
 const { saveSpecAndUpdateMetadata, cleanupSpecFilesForCollection } = require('./openapi-sync');
+const { approveOpenApiSyncSource } = require('./openapi-sync-sources');
+const { recordRecentCollectionsOpened, recordRecentCollectionRemoved, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
 const {
   validateWorkspacePath,
   normalizeCollectionEntry,
   addCollectionToWorkspace,
-  removeCollectionFromWorkspace
+  removeCollectionFromWorkspace,
+  isCollectionInAnyOpenWorkspace
 } = require('../utils/workspace-config');
 
 const environmentSecretsStore = new EnvironmentSecretsStore();
@@ -258,6 +262,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         mainWindow.webContents.send('main:collection-opened', dirPath, uid, persistedConfig);
         ipcMain.emit('main:collection-opened', mainWindow, dirPath, uid, persistedConfig);
+        recordRecentCollectionsOpened([{ path: dirPath, name: persistedConfig.name }]);
       } catch (error) {
         return Promise.reject(error);
       }
@@ -330,6 +335,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
       mainWindow.webContents.send('main:collection-opened', dirPath, uid, brunoConfig);
       ipcMain.emit('main:collection-opened', mainWindow, dirPath, uid, brunoConfig);
+      recordRecentCollectionsOpened([{ path: dirPath, name: brunoConfig.name }]);
 
       return { pathname: dirPath, name: path.basename(dirPath) };
     }
@@ -367,6 +373,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         watcher.removeWatcher(collectionPath, mainWindow, collectionUid);
         getWsClient()?.closeForCollection(collectionUid);
       }
+      await require('./mount').unmount(collectionUid).catch(() => {});
 
       // move the collection directory into the workspace
       try {
@@ -392,6 +399,12 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
       } catch (error) {
         console.error('Error remapping request uids after move:', error);
+      }
+
+      try {
+        require('./mount').moveCollectionIndex(collectionPath, newPath);
+      } catch (error) {
+        console.error('Error moving the file cache after move:', error);
       }
 
       // Register the collection at its new path in workspace.yml
@@ -442,6 +455,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         console.error('Error updating last opened collections after move:', error);
       }
 
+      updateRecentCollectionPath(collectionPath, newPath);
+
       // process env cleanup for the old uid
       try {
         const { clearCollectionWorkspace } = require('../store/process-env');
@@ -490,6 +505,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         collectionPathname,
         newName
       });
+      updateRecentCollectionName(collectionPathname, newName);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -647,6 +663,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
 
         validatePathIsInsideCollection(pathname);
+
+        syncExampleUidsCache(pathname, request.examples);
 
         const content = await stringifyRequestViaWorker(request, { format: r.format });
         await writeFile(pathname, content);
@@ -887,7 +905,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       validatePathIsInsideCollection(collectionPathname);
 
       const dotEnvPath = path.join(collectionPathname, filename);
-      const content = utils.jsonToDotenv(variables);
+      const content = fs.existsSync(dotEnvPath)
+        ? utils.patchDotenv(fs.readFileSync(dotEnvPath, 'utf8'), variables)
+        : utils.jsonToDotenv(variables);
       await writeFile(dotEnvPath, content);
 
       return { success: true };
@@ -1351,7 +1371,11 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
   ipcMain.handle('renderer:open-multiple-collections', async (e, collectionPaths, options = {}) => {
     if (watcher && mainWindow) {
-      const result = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
+      const { openedCollections, ...result } = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
+      if (options.recordRecent === true) {
+        recordRecentCollectionsOpened(openedCollections);
+        removeGoneRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
+      }
       if (options.workspacePath) {
         const { setCollectionWorkspace } = require('../store/process-env');
         const { generateUidBasedOnHash } = require('../utils/common');
@@ -1378,7 +1402,11 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  ipcMain.handle('renderer:remove-collection', async (event, collectionPath, collectionUid, workspacePath) => {
+  ipcMain.handle('renderer:remove-collection', async (event, collectionPath, collectionUid, workspacePath, collectionName) => {
+    if (typeof collectionPath === 'string' && generateUidBasedOnHash(collectionPath) === collectionUid) {
+      recordRecentCollectionRemoved(collectionPath, collectionName);
+    }
+
     if (watcher && mainWindow) {
       watcher.removeWatcher(collectionPath, mainWindow, collectionUid);
     }
@@ -1397,6 +1425,14 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       }
     }
 
+    try {
+      if (!isCollectionInAnyOpenWorkspace(collectionPath)) {
+        require('./mount').clearCollectionIndex(collectionPath);
+      }
+    } catch (error) {
+      console.error('Error clearing the file cache for removed collection:', error);
+    }
+
     // Clean up AppData spec files for this collection
     try {
       cleanupSpecFilesForCollection(collectionPath);
@@ -1411,6 +1447,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     let completedImports = 0;
     let failedImports = 0;
     const successfulImports = [];
+    const openedCollections = [];
 
     for (const coll of collections) {
       try {
@@ -1428,22 +1465,24 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           coll.name = uniqueName;
         }
 
-        const getFilenameWithFormat = (item, format) => {
-          if (item?.filename) {
-            const ext = path.extname(item.filename);
-            if (ext === '.bru' || ext === '.yml') {
-              return item.filename.replace(ext, `.${format}`);
-            }
-            return item.filename;
+        const claimUniqueFilename = (filename, claimedFilenames) => {
+          const { name, ext } = path.parse(filename);
+          let uniqueFilename = filename;
+          let counter = 1;
+          while (claimedFilenames.has(uniqueFilename.toLowerCase())) {
+            uniqueFilename = `${name} (${counter})${ext}`;
+            counter++;
           }
-          return `${item.name}.${format}`;
+          claimedFilenames.add(uniqueFilename.toLowerCase());
+          return uniqueFilename;
         };
 
         // Recursive function to parse the collection items and create files/folders
         const parseCollectionItems = async (items = [], currentPath) => {
+          const requestFilenames = new Set();
           await Promise.all(items.map(async (item) => {
             if (['http-request', 'graphql-request', 'grpc-request', 'ws-request'].includes(item.type)) {
-              const sanitizedFilename = sanitizeName(getFilenameWithFormat(item, format));
+              const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), requestFilenames);
               const content = await stringifyRequestViaWorker(item, { format });
               const filePath = path.join(currentPath, sanitizedFilename);
               safeWriteFileSync(filePath, content);
@@ -1488,15 +1527,12 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         };
 
         const getBrunoJsonConfig = (collection) => {
-          let brunoConfig = collection.brunoConfig;
-
-          if (!brunoConfig) {
-            brunoConfig = {
-              name: collection.name,
-              type: 'collection',
-              ignore: ['node_modules', '.git']
-            };
-          }
+          const brunoConfig = collection.brunoConfig || {
+            type: 'collection',
+            ignore: ['node_modules', '.git']
+          };
+          // collection.name reflects the auto-rename on a folder collision; a supplied brunoConfig.name does not
+          brunoConfig.name = collection.name;
           if (brunoConfig.proxy) {
             brunoConfig.proxy = transformProxyConfig(brunoConfig.proxy);
           }
@@ -1547,6 +1583,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
             : JSON.stringify(rawOpenAPISpec, null, 2);
           const syncMetadata = await saveSpecAndUpdateMetadata({ collectionPath, specContent });
           brunoConfig.openapi[0] = { ...brunoConfig.openapi[0], ...syncMetadata };
+          // Importing from a spec is the user choosing this source.
+          approveOpenApiSyncSource({ collectionPath });
         }
 
         const { size, filesCount } = await getCollectionStats(collectionPath);
@@ -1562,6 +1600,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           path: collectionPath,
           name: coll.name
         });
+        openedCollections.push({ path: collectionPath, name: brunoConfig.name });
         // Increment completed imports
         completedImports++;
       } catch (error) {
@@ -1577,6 +1616,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         continue;
       }
     }
+
+    recordRecentCollectionsOpened(openedCollections);
 
     // Send final status when all collections have been processed (either succeeded or failed)
     if ((completedImports + failedImports) === collections.length) {
@@ -2116,13 +2157,6 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           });
         }
 
-        const handleOAuth2Response = (response) => {
-          if (response.error && !response.debugInfo) {
-            throw new Error(response.error);
-          }
-          return response;
-        };
-
         switch (grantType) {
           case 'authorization_code':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2132,7 +2166,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'client_credentials':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2142,7 +2176,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'password':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2152,7 +2186,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               forceFetch: true,
               certsAndProxyConfigForTokenUrl,
               certsAndProxyConfigForRefreshUrl
-            }).then(handleOAuth2Response);
+            });
 
           case 'implicit':
             interpolateVars(requestCopy, envVars, runtimeVariables, processEnvVars);
@@ -2160,7 +2194,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               request: requestCopy,
               collectionUid,
               forceFetch: true
-            }).then(handleOAuth2Response);
+            });
 
           default:
             return {
@@ -2173,7 +2207,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         }
       }
     } catch (error) {
-      return Promise.reject(error);
+      return { error: error.message, debugInfo: error.debugInfo };
     }
   });
 
@@ -2376,7 +2410,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
-  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname }) => {
+  ipcMain.handle('renderer:mount-collection', async (event, { collectionUid, collectionPathname, brunoConfig, workspacePathname, prioritizedPathname }) => {
     let tempDirectoryPath = null;
     try {
       // Ensure the transient base directory exists
@@ -2389,24 +2423,25 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         collectionPath: collectionPathname
       };
       fs.writeFileSync(path.join(tempDirectoryPath, 'metadata.json'), JSON.stringify(metadata));
+      const {
+        size,
+        filesCount,
+        maxFileSize
+      } = await getCollectionStats(collectionPathname);
+
+      const shouldLoadCollectionAsync
+        = (size > MAX_COLLECTION_SIZE_IN_MB)
+          || (filesCount > MAX_COLLECTION_FILES_COUNT)
+          || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
+
+      watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
+
+      // Add watcher for transient directory
+      watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
     } catch (error) {
+      mainWindow.webContents.send('main:collection-mounted', { collectionUid, error: error?.message || 'Failed to mount collection' });
       throw error;
     }
-    const {
-      size,
-      filesCount,
-      maxFileSize
-    } = await getCollectionStats(collectionPathname);
-
-    const shouldLoadCollectionAsync
-      = (size > MAX_COLLECTION_SIZE_IN_MB)
-        || (filesCount > MAX_COLLECTION_FILES_COUNT)
-        || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
-
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null });
-
-    // Add watcher for transient directory
-    watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
 
     return tempDirectoryPath;
   });
@@ -2528,15 +2563,11 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
   // Implement the Postman to Bruno conversion handler
   ipcMain.handle('renderer:convert-postman-to-bruno', async (event, postmanCollection, options = {}) => {
     try {
-      // Convert Postman collection to Bruno format
-      // Returns { collection, issues } where issues tracks items that were skipped or degraded
-      const result = await postmanToBruno(postmanCollection, {
+      return await postmanToBruno(postmanCollection, {
         useWorkers: true,
         // preserve scripts without any pm.* -> bru.* translation
         preserveScripts: !!options.preserveScripts
       });
-
-      return result;
     } catch (error) {
       console.error('Error converting Postman to Bruno:', error);
       return Promise.reject(error);
@@ -2634,6 +2665,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
+  ipcMain.handle('renderer:export-collection-yaml', async (event, collectionName, content) => {
+    return exportCollectionYaml(mainWindow, collectionName, content);
+  });
+
   ipcMain.handle('renderer:export-collection-postman', async (event, dirPath, fileName, content, overwrite = false) => {
     try {
       if (!dirPath || !fs.existsSync(dirPath)) {
@@ -2689,6 +2724,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       const tempDir = path.join(os.tmpdir(), `bruno_zip_import_${Date.now()}`);
       await fsExtra.ensureDir(tempDir);
 
+      const MAX_SYMLINK_PATH_LENGTH = 60;
+      const SYMLINK_PATH_HEAD_LENGTH = 20;
+
       // Validates that no symlinks point outside the base directory
       const validateNoExternalSymlinks = (dir, baseDir) => {
         const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -2700,7 +2738,13 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
             const linkTarget = fs.readlinkSync(fullPath);
             const resolvedTarget = path.resolve(path.dirname(fullPath), linkTarget);
             if (!resolvedTarget.startsWith(baseDir + path.sep) && resolvedTarget !== baseDir) {
-              throw new Error(`Security error: Symlink "${entry.name}" points outside extraction directory`);
+              const symlinkPath = posixifyPath(path.relative(baseDir, fullPath));
+              // Shorten long paths in the middle so the top folder and the file name stay visible in the toast
+              const tailLength = MAX_SYMLINK_PATH_LENGTH - SYMLINK_PATH_HEAD_LENGTH - 3; // 3 is the length of "..."
+              const displayPath = symlinkPath.length > MAX_SYMLINK_PATH_LENGTH
+                ? `${symlinkPath.slice(0, SYMLINK_PATH_HEAD_LENGTH)}...${symlinkPath.slice(-tailLength)}`
+                : symlinkPath;
+              throw new Error(`The ZIP file contains a symlink "${displayPath}" that points outside the collection directory`);
             }
           }
 
@@ -2786,6 +2830,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         mainWindow.webContents.send('main:collection-opened', finalCollectionPath, uid, brunoConfig);
         ipcMain.emit('main:collection-opened', mainWindow, finalCollectionPath, uid, brunoConfig);
+        recordRecentCollectionsOpened([{ path: finalCollectionPath, name: brunoConfig.name }]);
 
         return finalCollectionPath;
       } catch (error) {
@@ -2815,35 +2860,6 @@ const registerMainEventHandlers = (mainWindow) => {
 
   ipcMain.on('main:collection-opened', async (win, pathname, uid, brunoConfig) => {
     app.addRecentDocument(pathname);
-  });
-
-  ipcMain.handle('renderer:scan-for-bruno-files', async (event, dir) => {
-    try {
-      const collectionPaths = await scanForBrunoFiles(dir);
-
-      const scanResults = await Promise.all(
-        collectionPaths.map(async (pathname) => {
-          try {
-            const brunoConfig = await getCollectionConfigFile(pathname);
-
-            return {
-              pathname,
-              name: brunoConfig.name
-            };
-          } catch (error) {
-            console.warn(`Skipping invalid Bruno collection at ${pathname}: ${error.message}`);
-            return { pathname, skipped: true };
-          }
-        })
-      );
-
-      return {
-        items: scanResults.filter((result) => !result.skipped),
-        skippedItems: scanResults.filter((result) => result.skipped).map(({ pathname }) => pathname)
-      };
-    } catch (error) {
-      throw new Error(error.message);
-    }
   });
 
   // The app listen for this event and allows the user to save unsaved requests before closing the app

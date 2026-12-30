@@ -13,10 +13,10 @@ export const toOpenCollectionScripts = (request: BrunoFolderRequest | BrunoHttpR
     if (!allowedKeys.includes(key)) {
       return;
     }
-    if (!code?.trim().length) {
+    if (!code?.length) {
       return;
     }
-    ocScripts.push({ type, code: code.trim() });
+    ocScripts.push({ type, code });
   };
 
   pushScript('req', 'before-request', script?.req);
@@ -26,10 +26,10 @@ export const toOpenCollectionScripts = (request: BrunoFolderRequest | BrunoHttpR
   pushScript('afterMessageReceive', 'grpc:after-message-receive', script?.afterMessageReceive);
   pushScript('afterCallEnd', 'grpc:after-call-end', script?.afterCallEnd);
 
-  if (request?.tests?.trim().length) {
+  if (request?.tests?.length) {
     ocScripts.push({
       type: 'tests',
-      code: request.tests.trim()
+      code: request.tests
     });
   }
 

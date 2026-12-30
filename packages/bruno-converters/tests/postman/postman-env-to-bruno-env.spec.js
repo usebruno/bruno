@@ -32,6 +32,7 @@ describe('postmanToBrunoEnvironment Function', () => {
           value: 'value1',
           enabled: true,
           secret: false,
+          description: '',
           type: 'text',
           uid: 'mockeduuidvalue123456'
         },
@@ -40,6 +41,7 @@ describe('postmanToBrunoEnvironment Function', () => {
           value: 'value2',
           enabled: false,
           secret: true,
+          description: '',
           type: 'text',
           uid: 'mockeduuidvalue123456'
         }
@@ -87,6 +89,7 @@ describe('postmanToBrunoEnvironment Function', () => {
           value: '',
           enabled: true,
           secret: false,
+          description: '',
           type: 'text',
           uid: 'mockeduuidvalue123456'
         },
@@ -95,6 +98,7 @@ describe('postmanToBrunoEnvironment Function', () => {
           value: '',
           enabled: true,
           secret: false,
+          description: '',
           type: 'text',
           uid: 'mockeduuidvalue123456'
         },
@@ -103,6 +107,7 @@ describe('postmanToBrunoEnvironment Function', () => {
           value: '',
           enabled: true,
           secret: false,
+          description: '',
           type: 'text',
           uid: 'mockeduuidvalue123456'
         }
@@ -141,6 +146,7 @@ describe('postmanToBrunoEnvironment Function', () => {
           value: 'value1',
           enabled: true,
           secret: false,
+          description: '',
           type: 'text',
           uid: 'mockeduuidvalue123456'
         },
@@ -149,6 +155,7 @@ describe('postmanToBrunoEnvironment Function', () => {
           value: 'value2',
           enabled: true,
           secret: false,
+          description: '',
           type: 'text',
           uid: 'mockeduuidvalue123456'
         }
@@ -156,6 +163,56 @@ describe('postmanToBrunoEnvironment Function', () => {
     };
 
     expect(brunoEnvironment).toEqual(expectedEnvironment);
+  });
+
+  it('should mark variables with a "secret: true" flag as secret (current Postman export format)', () => {
+    const postmanEnvironment = {
+      id: 'dc5fe3c1-cad9-4ecb-989f-1a76bb215906',
+      name: 'Prod',
+      values: [
+        {
+          key: 'authtoken',
+          type: 'default',
+          enabled: true,
+          secret: true
+        },
+        {
+          key: 'region',
+          value: 'eu',
+          type: 'default',
+          enabled: true,
+          secret: false
+        }
+      ],
+      _postman_variable_scope: 'environment',
+      _postman_exported_using: 'Postman/12.34.4'
+    };
+
+    const brunoEnvironment = postmanToBrunoEnvironment(postmanEnvironment);
+
+    expect(brunoEnvironment).toEqual({
+      name: 'Prod',
+      variables: [
+        {
+          name: 'authtoken',
+          value: '',
+          enabled: true,
+          secret: true,
+          description: '',
+          type: 'text',
+          uid: 'mockeduuidvalue123456'
+        },
+        {
+          name: 'region',
+          value: 'eu',
+          enabled: true,
+          secret: false,
+          description: '',
+          type: 'text',
+          uid: 'mockeduuidvalue123456'
+        }
+      ]
+    });
   });
 
   it.skip('should throw Error when JSON parsing fails', async () => {
@@ -186,6 +243,42 @@ describe('postmanToBrunoEnvironment Function', () => {
 
     const brunoCollection = await postmanToBrunoEnvironment(collectionWithEmptyVars);
     expect(brunoCollection.variables).toEqual([]);
+  });
+
+  it('should import variable descriptions given as a string or a { content, type } object', () => {
+    const postmanEnvironment = {
+      name: 'My Environment',
+      values: [
+        { key: 'baseUrl', value: 'https://example.com', enabled: true, type: 'default', description: 'API host' },
+        { key: 'token', value: 'abc123', enabled: true, type: 'default', description: { content: 'Auth token', type: 'text/plain' } }
+      ]
+    };
+
+    const brunoEnvironment = postmanToBrunoEnvironment(postmanEnvironment);
+
+    expect(brunoEnvironment.variables).toMatchObject([
+      { name: 'baseUrl', description: 'API host' },
+      { name: 'token', description: 'Auth token' }
+    ]);
+  });
+
+  it('should import an empty description when a variable has none', () => {
+    const postmanEnvironment = {
+      name: 'My Environment',
+      values: [
+        { key: 'missing', value: '1', enabled: true, type: 'default' },
+        { key: 'blank', value: '2', enabled: true, type: 'default', description: '' },
+        { key: 'emptyObject', value: '3', enabled: true, type: 'default', description: { content: '', type: 'text/plain' } }
+      ]
+    };
+
+    const brunoEnvironment = postmanToBrunoEnvironment(postmanEnvironment);
+
+    expect(brunoEnvironment.variables).toMatchObject([
+      { name: 'missing', description: '' },
+      { name: 'blank', description: '' },
+      { name: 'emptyObject', description: '' }
+    ]);
   });
 
   it('should handle undefined variables', async () => {

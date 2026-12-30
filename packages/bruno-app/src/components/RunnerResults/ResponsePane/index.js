@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSelector } from 'react-redux';
 import get from 'lodash/get';
 import classnames from 'classnames';
 import QueryResponse from 'components/ResponsePane/QueryResponse/index';
@@ -13,16 +14,21 @@ import SkippedRequest from 'components/ResponsePane/SkippedRequest';
 import RunnerTimeline from 'components/ResponsePane/RunnerTimeline';
 import ResponseAlertsSection from 'components/ResponsePane/ResponseAlertsSection';
 import ResponseErrorsIcon from 'components/ResponsePane/ResponseErrorsIcon';
-import useStoredRunnerExchange from 'hooks/useStoredRunnerExchange';
+import useRequestLog from 'hooks/useRequestLog';
+import { withStoredResults } from 'utils/request-logs';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
 
 const ResponsePane = ({ rightPaneWidth, item, collection }) => {
   const [selectedTab, setSelectedTab] = useState('response');
 
-  const { testResults, assertionResults, preRequestTestResults, postResponseTestResults, error } = item;
+  const { preRequestTestResults, postResponseTestResults, error } = item;
 
-  const { requestSent, responseReceived: exchangeResponse } = useStoredRunnerExchange(item);
-  const responseReceived = exchangeResponse ?? {};
+  const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
+  const hasSettled = item.status === 'completed' || item.status === 'error';
+  const stored = useRequestLog({ requestUid: item.requestUid, maxPreviewSizeMB, enabled: hasSettled });
+  const { testResults, assertionResults } = withStoredResults(item, stored);
+  const requestSent = stored.request ?? item.requestSent;
+  const responseReceived = stored.response ?? item.responseReceived ?? {};
 
   const isResponseTabActive = selectedTab === 'response';
   const responsePaneErrors = useResponsePaneErrors(item, collection, {

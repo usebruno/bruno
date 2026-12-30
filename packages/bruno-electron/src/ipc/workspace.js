@@ -3,15 +3,20 @@ const path = require('path');
 const fsExtra = require('fs-extra');
 const archiver = require('archiver');
 const extractZip = require('extract-zip');
-const { ipcMain, dialog } = require('electron');
+const { ipcMain, dialog, shell } = require('electron');
 const isDev = require('electron-is-dev');
 const { createDirectory, isDirectory, mkdirUnique, sanitizeName, writeFile, DEFAULT_GITIGNORE, removeGitMetadata } = require('../utils/filesystem');
 const yaml = require('js-yaml');
 const LastOpenedWorkspaces = require('../store/last-opened-workspaces');
+const { deleteWorkspaceFolder } = require('../utils/delete-workspace');
 const { defaultWorkspaceManager } = require('../store/default-workspace');
 const { globalEnvironmentsManager } = require('../store/workspace-environments');
 const { globalEnvironmentsStore } = require('../store/global-environments');
 const { resolveLastOpenedWorkspacePaths } = require('../utils/workspace-startup');
+const { removeRecentCollections } = require('../app/recent-collections');
+const { isWorkspaceZip } = require('../utils/workspace-detection');
+const { requestLogs } = require('../services/request-logs');
+const { notifyRequestLogsChanged } = require('./sqlite');
 
 const {
   createWorkspaceConfig,
@@ -26,12 +31,15 @@ const {
   clearCollectionGitRemote,
   reorderWorkspaceCollections,
   getWorkspaceCollections,
+  getWorkspaceCollectionPathsInsideFolder,
+  isPathInsideFolder,
   getUnopenableWorkspaceCollections,
   resolveAndFilterWorkspaceCollections,
   normalizeCollectionEntry,
   validateWorkspacePath,
   validateWorkspaceDirectory,
-  getWorkspaceUid
+  getWorkspaceUid,
+  isCollectionInAnyOpenWorkspace
 } = require('../utils/workspace-config');
 
 const DEFAULT_WORKSPACE_NAME = 'My Workspace';
@@ -52,7 +60,17 @@ const prepareWorkspaceConfigForClient = (workspaceConfig, workspacePath, isDefau
   return config;
 };
 
-const registerWorkspaceIpc = (mainWindow, workspaceWatcher) => {
+// The stored requests can hold credentials, so they go with the workspace's folder.
+const forgetWorkspaceRequestLogs = async (mainWindow, workspaceUid) => {
+  try {
+    await requestLogs.removeWorkspace(workspaceUid);
+    notifyRequestLogsChanged(mainWindow);
+  } catch (error) {
+    console.error('[workspace] failed to remove the stored requests of a deleted workspace', error);
+  }
+};
+
+const registerWorkspaceIpc = (mainWindow, workspaceWatcher, terminalManager) => {
   const lastOpenedWorkspaces = new LastOpenedWorkspaces();
 
   ipcMain.handle('renderer:create-workspace',
@@ -270,6 +288,26 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher) => {
     }
   });
 
+  // Detach and clear every cache keyed by this collection's (deterministic, path-derived)
+  // uid — otherwise re-adding the same folder later resurfaces a stale mount/config/uid
+  // cache instead of loading it fresh.
+  const detachCollection = async (collectionPath, { shouldClearFileIndex = () => true } = {}) => {
+    const { generateUidBasedOnHash } = require('../utils/common');
+    const collectionUid = generateUidBasedOnHash(collectionPath);
+    const collectionWatcher = require('../app/collection-watcher');
+    collectionWatcher.removeWatcher(collectionPath, mainWindow, collectionUid);
+    await require('./mount').unmount(collectionUid).catch(() => {});
+    try {
+      if (shouldClearFileIndex()) {
+        require('./mount').clearCollectionIndex(collectionPath);
+      }
+    } catch (error) {
+      console.error('Error clearing the file cache for removed collection:', error);
+    }
+    require('../store/bruno-config').clearBrunoConfig(collectionUid);
+    require('../cache/requestUids').clearRequestUidsForCollection(collectionPath);
+  };
+
   ipcMain.handle('renderer:close-workspace', async (event, workspacePath) => {
     try {
       lastOpenedWorkspaces.remove(workspacePath);
@@ -283,6 +321,33 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher) => {
     } catch (error) {
       throw error;
     }
+  });
+
+  ipcMain.handle('renderer:delete-workspace', async (event, workspacePath) => {
+    const result = await deleteWorkspaceFolder({
+      workspacePath,
+      openWorkspacePaths: lastOpenedWorkspaces.getAll(),
+      defaultWorkspacePath: defaultWorkspaceManager.getDefaultWorkspacePath(),
+      moveToTrash: (folderPath) => shell.trashItem(folderPath),
+      beforeDelete: async () => {
+        const collectionPaths = [...new Set([
+          ...getWorkspaceCollectionPathsInsideFolder(workspacePath),
+          ...require('../app/collection-watcher').getWatchedPaths().filter((watchPath) => isPathInsideFolder(workspacePath, watchPath))
+        ])];
+        for (const collectionPath of collectionPaths) {
+          await detachCollection(collectionPath);
+        }
+        if (workspaceWatcher) {
+          workspaceWatcher.removeWatcher(workspacePath);
+        }
+        terminalManager.killSessionsInside(workspacePath);
+        return collectionPaths;
+      }
+    });
+    if (result.success) {
+      await forgetWorkspaceRequestLogs(mainWindow, getWorkspaceUid(workspacePath));
+    }
+    return result;
   });
 
   ipcMain.handle('renderer:export-workspace', async (event, workspacePath, workspaceName) => {
@@ -344,6 +409,8 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher) => {
       throw error;
     }
   });
+
+  ipcMain.handle('renderer:is-bruno-workspace-zip', (event, zipFilePath) => isWorkspaceZip(zipFilePath));
 
   ipcMain.handle('renderer:import-workspace', async (event, zipFilePath, extractLocation) => {
     try {
@@ -561,21 +628,16 @@ const registerWorkspaceIpc = (mainWindow, workspaceWatcher) => {
       const result = await removeCollectionFromWorkspace(workspacePath, collectionPath);
 
       if (result.removedCollection) {
-        // Detach and clear every cache keyed by this collection's (deterministic, path-derived)
-        // uid — otherwise re-adding the same folder later resurfaces a stale mount/config/uid
-        // cache instead of loading it fresh.
-        const { generateUidBasedOnHash } = require('../utils/common');
-        const collectionUid = generateUidBasedOnHash(collectionPath);
-        const collectionWatcher = require('../app/collection-watcher');
-        collectionWatcher.removeWatcher(collectionPath, mainWindow, collectionUid);
-        await require('./mount').unmount(collectionUid).catch(() => {});
-        require('./mount').clearCollectionIndex(collectionPath);
-        require('../store/bruno-config').clearBrunoConfig(collectionUid);
-        require('../cache/requestUids').clearRequestUidsForCollection(collectionPath);
+        await detachCollection(collectionPath, {
+          shouldClearFileIndex: () => deleteFiles || !isCollectionInAnyOpenWorkspace(collectionPath)
+        });
       }
 
-      if (deleteFiles && result.removedCollection && fs.existsSync(collectionPath)) {
-        await fsExtra.remove(collectionPath);
+      if (deleteFiles && result.removedCollection) {
+        if (fs.existsSync(collectionPath)) {
+          await fsExtra.remove(collectionPath);
+        }
+        removeRecentCollections([collectionPath]);
       }
 
       const correctWorkspaceUid = getWorkspaceUid(workspacePath);

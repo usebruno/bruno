@@ -1,0 +1,7 @@
+opencollection: 1.0.0
+info:
+  name: MockFileFormatWorkspace
+  type: workspace
+collections:
+specs: []
+docs: ''

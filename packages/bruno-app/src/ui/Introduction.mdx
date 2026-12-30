@@ -4,36 +4,102 @@ import { Meta } from '@storybook/addon-docs/blocks';
 
 # Bruno UI
 
-The design-system primitives for `bruno-app`, under `src/ui`. Build in isolation
-here, see every state at once, and check appearance across all Bruno themes via the
-**Theme** picker in the toolbar.
+The shared building blocks for `bruno-app`, in `src/ui`. Check here before you build something
+new, as it may already exist.
+
+Use the **Theme** picker in the toolbar to see a component in every Bruno theme. Each
+component's **Docs** page lists all its props.
+
+## Which component to use
+
+These groups match the sections in the sidebar.
+
+**Actions**
+
+- `Button`: a main action, such as Save or Cancel
+- `ActionIcon`: a button with only an icon
+- `MenuDropdown`: a list of actions
+- `Chip`: a small item you can click, select or remove, such as a tag or a filter
+
+**Forms**
+
+- `Input`: one line of text, with an optional label and error
+- `MaskedInput`: a password, token or other secret
+- `Checkbox`: one or more options
+- `Toggle`: a setting that is on or off
+- `Radio`: one choice, with all options visible
+- `SegmentedControl`: one choice from a few short options, joined together
+- `Select`: one choice from a longer list
+- `FormField` and `FieldList`: layout for a form that brings its own controls
+
+**Indicators**
+
+- `StatusBadge`: a word you only read, such as Beta or Default
+- `CountBadge`: a number
+- `MethodBadge`: a request method, such as GET
+- `StatusDot`: a dot that marks a tab with content or an error
+- `ColorBadge`: a dot in any color, such as an environment color
+- `Spinner`: something is loading
+- `Alert`: a message that stays on the page, such as a warning or an error
+- `EmptyState`: shown when a list or page has nothing in it
+
+**Overlays**
+
+- `Modal`: a task or decision that blocks the page
+- `Popover`: custom content in a panel that opens on click
+- `Tooltip`: a short hint on hover
+
+**Layout**
+
+- `Accordion`: sections that open and close
+- `ResponsiveTabs`: tabs that move into a menu when space runs out
+
+Some of these don't have a story yet. Read their source in `src/ui` until they do.
 
 ## Using a component
 
-Import from the `ui` barrel:
+Import each component from its own folder:
 
 ```jsx
-import { Button, RadioGroup, SegmentedControl } from 'ui';
+import Input from 'ui/Input';
 
-<SegmentedControl
-  value={value}
-  onChange={setValue}
-  ariaLabel="Request type"
-  items={[{ value: 'http', label: 'HTTP' }, { value: 'graphql', label: 'GraphQL' }]}
+<Input
+  label="Collection name"
+  value={name}
+  error={error}
+  onChange={(e) => setName(e.target.value)}
 />
 ```
 
-Prefer the barrel over deep paths, and don't reach into a component's internals.
+- **You control the value.** Pass the value and update it in `onChange`.
+- **Pass `data-testid`** when a test needs to find the element. A few older components call it
+  `dataTestId`.
+- **Use Tailwind classes for layout only**, such as spacing. Colors come from the theme.
 
-## Conventions
+## Theming
 
-- **Controlled** components take `value` + `onChange(value, event)`.
-- Components **forward `ref`** and pass through extra props (`...rest`, `data-*`).
-- Every interactive primitive accepts a `dataTestId`.
-- Group primitives (`RadioGroup`, `SegmentedControl`) always need an accessible name
-  (`label` / `ariaLabel` / `ariaLabelledBy`) — they warn in development otherwise.
-- Colors/spacing come from the **theme** (styled-components `props.theme`), not hardcoded values.
+- **Never hardcode a color.** Use `props.theme`. In the monochrome themes even the error color is
+  grey, so a hardcoded red looks wrong.
+- **Reuse an existing theme value** when you can. A new one has to be added to
+  `themes/schema/oss.js` and to every theme.
+- **Check light, dark and a monochrome theme** before you finish.
 
-See **Foundations → Tokens** for the theme's colors, typography, radii, and shadows,
-and each component's **Docs** tab for its full API. More detail lives in
+## Adding a component
+
+It belongs in `src/ui` only if another app could use it as is: it gets everything through props
+and knows nothing about collections, requests or Redux. Otherwise, put it in `src/components`.
+
+1. Create `src/ui/<Name>/` with `index.js` and `StyledWrapper.js`.
+2. Add `<Name>.stories.jsx`, with two to six stories named `Default`, `Variants`, `Sizes` and `States`
+   where they apply.
+3. Add `<Name>.spec.jsx`. Wrap the component in `ThemeProvider` with a real theme from `themes/index`.
+4. Export it from `src/ui/index.js`.
+
+`Chip` and `Input` are good examples to copy. The full guide is in
 `packages/bruno-app/storybook/README.md`.
+
+## Running Storybook
+
+```bash
+npm run storybook   # from the repo root, then open http://localhost:6006
+```

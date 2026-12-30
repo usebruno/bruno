@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef } from 'react';
 import get from 'lodash/get';
-import InfoTip from 'components/InfoTip';
+import Help from 'components/Help';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTheme } from 'providers/Theme';
 import {
@@ -195,14 +195,18 @@ const QueryParams = ({ item, collection }) => {
           initialScroll={scroll}
         />
         <div className="bulk-edit-bar flex justify-end mt-2">
-          <button className="btn-action text-link select-none" onClick={toggleBulkEditMode}>
+          <button
+            className="btn-action text-link select-none"
+            data-testid="bulk-edit-toggle"
+            onClick={toggleBulkEditMode}
+          >
             Bulk Edit
           </button>
         </div>
 
         <div className="mb-3 title text-xs flex items-stretch">
           <span>Path</span>
-          <InfoTip className="tooltip-mod" infotipId="path-param-InfoTip">
+          <Help placement="top" className="ml-2" width={300}>
             <div>
               Path variables are automatically added whenever the
               <code className="font-mono mx-2">:name</code>
@@ -211,7 +215,7 @@ const QueryParams = ({ item, collection }) => {
                 https://example.com/v1/users/<span>:id</span>
               </code>
             </div>
-          </InfoTip>
+          </Help>
         </div>
         {pathParams && pathParams.length > 0 ? (
           <EditableTable

@@ -36,6 +36,11 @@ export {
 } from './jsonToDotenv';
 
 export {
+  parseDotenv,
+  patchDotenv
+} from './patchDotenv';
+
+export {
   parseValueByDataType,
   resolveVariableReference,
   getDataTypeFromValue,
@@ -52,10 +57,18 @@ export {
 } from './string';
 
 export {
+  simpleHash,
+  generateUidBasedOnHash
+} from './hash';
+
+export {
   sanitizeName,
   validateName,
   validateNameError,
-  generateUniqueName
+  generateUniqueName,
+  stripCopySuffix,
+  nextCopyName,
+  getFilenameWithFormat
 } from './naming';
 
 export {

@@ -1,7 +1,7 @@
 const { get, each, find } = require('lodash');
 const fs = require('fs');
 const path = require('path');
-const { getEffectiveTags, getFolderTags, getOwnTags, normalizeLineEndings } = require('@usebruno/common');
+const { getEffectiveTags, getFolderTags, getOwnTags, normalizeLineEndings, isPathIgnored } = require('@usebruno/common');
 const { parseRequest, parseCollection, parseFolder } = require('@usebruno/filestore');
 const { sortByNameThenSequence } = require('@usebruno/common');
 const constants = require('../constants');
@@ -48,17 +48,19 @@ const createCollectionJsonFromPathname = (collectionPath) => {
   const { brunoConfig, collectionRoot } = getCollectionConfig(collectionPath, format);
   const { ext, collectionFile, folderFile } = FORMAT_CONFIG[format];
   const environmentsPath = path.join(collectionPath, 'environments');
+  const mocksPath = path.join(collectionPath, 'mocks');
 
   const traverse = (currentPath) => {
-    if (currentPath.includes('node_modules')) return [];
     const currentDirItems = [];
 
     for (const file of fs.readdirSync(currentPath)) {
       const filePath = path.join(currentPath, file);
+      const relativePosixPath = path.relative(collectionPath, filePath).split(path.sep).join('/');
+      if (isPathIgnored(relativePosixPath, brunoConfig.ignore)) continue;
       const stats = fs.lstatSync(filePath);
 
       if (stats.isDirectory()) {
-        if (filePath === environmentsPath || file === '.git' || file === 'node_modules') continue;
+        if (filePath === environmentsPath || filePath === mocksPath || file === '.git' || file === 'node_modules') continue;
         const folderItem = { name: file, pathname: filePath, type: 'folder', items: traverse(filePath) };
         const folderRoot = getFolderRoot(filePath, format);
         if (folderRoot) {
