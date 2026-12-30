@@ -11,7 +11,8 @@ import {
   createMockServerFromCollection,
   createMockServerFromCollectionThroughModal,
   deleteMockServerFromSidebar,
-  openCreateMockServerModal
+  openCreateMockServerModal,
+  dismissModalIfOpen
 } from '../../pages';
 
 const COLLECTION_NAME = 'mock-server-test-collection';
@@ -466,6 +467,7 @@ test.describe.serial('Mock Server', () => {
 
 test.describe('Create mock server from collection', () => {
   test.afterEach(async ({ pageWithUserData: page }) => {
+    await dismissModalIfOpen(page);
     const ms = buildMockServerLocators(page);
     for (const name of [COLLECTION_MOCK_SERVER_NAME, EMPTY_MOCK_SERVER_NAME, SYNC_MOCK_SERVER_NAME]) {
       if (await ms.sidebarItem(name).isVisible()) {
