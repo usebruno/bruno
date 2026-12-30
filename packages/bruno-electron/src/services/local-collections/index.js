@@ -2,7 +2,7 @@ const path = require('node:path');
 const { getStatements, transaction } = require('../sqlite');
 const { isAbsolutePath, toResolvedPathKey } = require('../../utils/path-keys');
 
-const MAX_LOCAL_COLLECTIONS = 10000;
+const MAX_LOCAL_COLLECTIONS = 12000;
 
 const isUsableName = (value) => typeof value === 'string' && value.trim() !== '';
 

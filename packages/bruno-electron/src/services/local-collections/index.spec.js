@@ -76,14 +76,14 @@ describe('local collections service', () => {
     ]);
   });
 
-  it('saves at most the first 10,000 collections of a scan', () => {
-    const collections = Array.from({ length: 10001 }, (_value, index) => ({ ...payments, path: `/work/c${index}` }));
+  it('saves at most the first 12,000 collections of a scan', () => {
+    const collections = Array.from({ length: 12001 }, (_value, index) => ({ ...payments, path: `/work/c${index}` }));
 
     localCollections.replace(collections);
 
     const saved = localCollections.list();
-    expect(saved).toHaveLength(10000);
-    expect(saved[saved.length - 1].path).toBe('/work/c9999');
+    expect(saved).toHaveLength(12000);
+    expect(saved[saved.length - 1].path).toBe('/work/c11999');
   });
 
   it('stamps when a collection was first saved, and when a scan or a rename last updated it', () => {
