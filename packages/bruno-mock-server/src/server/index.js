@@ -5,8 +5,8 @@ const https = require('https');
 const net = require('net');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
-const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
-const { evaluateRouteMatches } = require('./mock-rule-matcher');
+const { buildRouteMapFromMockResponses, countRouteResponses } = require('./route-map');
+const { evaluateRouteMatches } = require('./rule-matcher');
 const DEFAULT_GATEWAY_PORT = 4000;
 
 const MAX_LOG_ENTRIES = 500;

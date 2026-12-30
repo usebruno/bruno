@@ -1,5 +1,5 @@
 const { extractMockRoutePath } = require('@usebruno/common').utils;
-const { listMockResponses } = require('./mock-server-store');
+const { listMockResponses } = require('../store');
 
 const extractRoutePath = extractMockRoutePath;
 

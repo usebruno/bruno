@@ -1,13 +1,13 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { saveMockResponse, saveMockServer } = require('../src/mock-server-store');
+const { saveMockResponse, saveMockServer } = require('../src/store');
 const {
   buildRouteMapFromMockResponses,
   countRouteResponses,
   extractRoutePath,
   routeMapToRouteTable
-} = require('../src/mock-response-routes');
+} = require('../src/server/route-map');
 
 describe('mock-response-routes', () => {
   let workspacePath;
@@ -35,7 +35,7 @@ describe('mock-response-routes', () => {
     const pathname = path.join(mocksDir, 'broken.yml');
     fs.writeFileSync(pathname, '- not\n- a mock server\n', 'utf8');
 
-    const { getMockServerUid } = require('../src/mock-server-store');
+    const { getMockServerUid } = require('../src/store');
 
     expect(() => buildRouteMapFromMockResponses({
       mockServerUid: getMockServerUid(pathname),
@@ -68,7 +68,7 @@ describe('mock-response-routes', () => {
       ''
     ].join('\n'), 'utf8');
 
-    const { getMockServerUid } = require('../src/mock-server-store');
+    const { getMockServerUid } = require('../src/store');
     const routeMap = buildRouteMapFromMockResponses({ mockServerUid: getMockServerUid(pathname), workspacePath });
 
     expect([...routeMap.keys()]).toEqual(['GET /users']);
