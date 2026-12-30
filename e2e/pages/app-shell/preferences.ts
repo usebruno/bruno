@@ -1,49 +1,87 @@
-import { test, expect, Page } from '../../playwright';
+import { test, expect, type Locator, type Page } from '../../playwright';
+
+/** General controls bound to a page or a single labelled settings group. */
+const generalControls = (root: Page | Locator) => ({
+  autoSaveEnabled: () => root.getByTestId('general-auto-save'),
+  autoSaveInterval: () => root.getByTestId('general-auto-save-interval'),
+  /** The "Request Timeout (in ms)" field on the General tab */
+  requestTimeoutInput: () => root.getByTestId('general-request-timeout'),
+  /** The "HTTP Version" dropdown trigger on the General tab */
+  httpVersionTrigger: () => root.getByTestId('general-http-version'),
+  maxPreviewSizeInput: () => root.getByTestId('general-max-preview-size'),
+  sslVerificationCheckbox: () => root.getByTestId('general-ssl-verification'),
+  customCaCertificateCheckbox: () => root.getByTestId('general-custom-ca-certificate'),
+  selectCaCertificateButton: () => root.getByTestId('general-select-ca-certificate'),
+  keepDefaultCaCertificatesCheckbox: () => root.getByTestId('general-keep-default-ca-certificates'),
+  storeCookiesCheckbox: () => root.getByTestId('general-store-cookies'),
+  sendCookiesCheckbox: () => root.getByTestId('general-send-cookies'),
+  oauth2SystemBrowserCheckbox: () => root.getByTestId('general-oauth2-system-browser'),
+  /** Default Location path input on the General tab */
+  defaultLocationInput: () => root.getByTestId('general-default-location-input'),
+  /** Browse control for Default Location on the General tab */
+  defaultLocationBrowse: () => root.getByTestId('general-browse-default-location'),
+  /** Description text under a labelled SettingsGroup */
+  settingsGroupDescription: () => root.getByTestId('preferences-settings-group-description')
+});
 
 /**
  * Locators for the Preferences dialog: the status-bar trigger that opens it
  * and the top-level tabs inside it (General, Themes, AI, ...).
  */
-export const buildPreferencesLocators = (page: Page) => ({
-  /** Status-bar button that opens the Preferences dialog */
-  statusBarTrigger: () => page.getByRole('button', { name: 'Open Preferences' }),
-  /** A top-level tab inside the Preferences dialog (exact name match) */
-  tab: (name: string) => page.getByRole('tab', { name, exact: true }),
-  /** The Preferences request tab (used to close the dialog) */
-  requestTab: () => page.locator('.request-tab').filter({ hasText: 'Preferences' }),
+export const buildPreferencesLocators = (page: Page) => {
+  const general = generalControls(page);
 
-  /** Locators on the General panel */
-  general: {
-    autoSaveEnabled: () => page.locator('#autoSaveEnabled'),
-    autoSaveInterval: () => page.locator('#autoSaveInterval'),
-    /** The "Request Timeout (in ms)" field on the General tab */
-    requestTimeoutInput: () => page.locator('input[name="timeout"]'),
-    /** The "HTTP Version" dropdown trigger on the General tab */
-    httpVersionTrigger: () => page.getByTestId('general-http-version'),
-    /** An option in the open "HTTP Version" dropdown (exact label match) */
-    httpVersionOption: (label: string) => page.getByRole('menuitem', { name: label, exact: true }),
-    maxPreviewSizeInput: () => page.locator('#maxPreviewSizeMB'),
-    /** Validation message under the "Max Preview Size (in MB)" field */
-    maxPreviewSizeError: () => page.getByTestId('maxPreviewSizeMB-error')
-  },
-  /** Locators on the Keybindings tab, each takes the action id (e.g. `triggerAutocomplete`) */
-  keybindings: {
-    /** The switch that turns all keybindings on or off; its checkbox is hidden, the label is clickable */
-    enabledToggle: () => page.getByTestId('keybindings-enabled-toggle'),
-    row: (action: string) => page.getByTestId(`keybinding-row-${action}`),
-    input: (action: string) => page.getByTestId(`keybinding-input-${action}`),
-    keycaps: (action: string) => page.getByTestId(`keybinding-input-${action}`).locator('.keycap'),
-    resetButton: (action: string) => page.getByTestId(`keybinding-reset-${action}`)
-  },
-  /** The open Preferences tab in the tab bar */
-  openTab: () => page.locator('.request-tab').filter({ hasText: 'Preferences' }),
-  /** Close control on the open Preferences tab */
-  openTabCloseIcon: () => page.locator('.request-tab').filter({ hasText: 'Preferences' }).locator('.close-icon'),
+  return {
+    /** Status-bar button that opens the Preferences dialog */
+    statusBarTrigger: () => page.getByRole('button', { name: 'Open Preferences' }),
+    /** A top-level tab inside the Preferences dialog (exact name match) */
+    tab: (name: string) => page.getByRole('tab', { name, exact: true }),
+    /** The Preferences request tab (used to close the dialog) */
+    requestTab: () => page.getByTestId('request-tab-preferences'),
 
-  /** Locators for the System Proxy panel */
-  systemProxy: buildSystemProxyModeLocators(page)
+    /** Locators on the General panel */
+    general: {
+      autoSaveEnabled: general.autoSaveEnabled,
+      autoSaveInterval: general.autoSaveInterval,
+      requestTimeoutInput: general.requestTimeoutInput,
+      httpVersionTrigger: general.httpVersionTrigger,
+      /** An option in the open "HTTP Version" dropdown (exact label match) */
+      httpVersionOption: (label: string) => page.getByRole('menuitem', { name: label, exact: true }),
+      maxPreviewSizeInput: general.maxPreviewSizeInput,
+      /** Validation message under the "Max Preview Size (in MB)" field */
+      maxPreviewSizeError: () => page.getByTestId('maxPreviewSizeMB-error'),
+      /** Validation message under Request Timeout (ms) */
+      requestTimeoutError: () => page.getByTestId('timeout-error'),
+      defaultLocationInput: general.defaultLocationInput,
+      defaultLocationBrowse: general.defaultLocationBrowse,
+      /** All labelled SettingsGroup headings on the General tab, top to bottom */
+      settingsGroupTitles: () => page.getByTestId('preferences-settings-group-title'),
+      /** The same General controls, scoped to one labelled settings group */
+      inGroup: (title: string) => {
+        const group = page.getByTestId('preferences-settings-group').filter({
+          has: page.getByRole('heading', { name: title, exact: true })
+        });
+        return generalControls(group);
+      }
+    },
+    /** Locators on the Keybindings tab, each takes the action id (e.g. `triggerAutocomplete`) */
+    keybindings: {
+      /** The switch that turns all keybindings on or off; its checkbox is hidden, the label is clickable */
+      enabledToggle: () => page.getByTestId('keybindings-enabled-toggle'),
+      row: (action: string) => page.getByTestId(`keybinding-row-${action}`),
+      input: (action: string) => page.getByTestId(`keybinding-input-${action}`),
+      keycaps: (action: string) => page.getByTestId(`keybinding-input-${action}`).locator('.keycap'),
+      resetButton: (action: string) => page.getByTestId(`keybinding-reset-${action}`)
+    },
+    /** The open Preferences tab in the tab bar */
+    openTab: () => page.getByTestId('request-tab-preferences'),
+    /** Close control on the open Preferences tab */
+    openTabCloseIcon: () => page.getByTestId('request-tab-preferences').getByTestId('request-tab-close-icon'),
 
-});
+    /** Locators for the System Proxy panel */
+    systemProxy: buildSystemProxyModeLocators(page)
+  };
+};
 
 const buildSystemProxyModeLocators = (page: Page) => ({
   /** Returns the locator for the System Proxy mode radio button */
