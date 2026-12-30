@@ -22,6 +22,14 @@ WHERE COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') IN (SELECT
 ORDER BY network_entries.created_at DESC, network_entries.id DESC
 LIMIT @limit OFFSET @offset;
 
+-- name: count_network_entries_by_method :many
+SELECT
+  COALESCE(NULLIF(UPPER(request_logs.request_method), ''), 'GET') AS method,
+  COUNT(*) AS count
+FROM network_entries
+JOIN request_logs ON request_logs.id = network_entries.request_log_id
+GROUP BY method;
+
 -- name: get_network_entry :one
 SELECT
   request_logs.request_uid AS requestUid,

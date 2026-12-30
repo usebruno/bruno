@@ -2,7 +2,7 @@ require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const { ipcMain } = require('electron');
-const { utils: { jsonToDotenv } } = require('@usebruno/common');
+const { utils: { jsonToDotenv, patchDotenv } } = require('@usebruno/common');
 const { globalEnvironmentsStore } = require('../store/global-environments');
 const { generateUniqueName, sanitizeName, writeFile, isValidDotEnvFilename } = require('../utils/filesystem');
 const { readWorkspaceConfig, writeWorkspaceConfig } = require('../utils/workspace-config');
@@ -185,7 +185,9 @@ const registerGlobalEnvironmentsIpc = (mainWindow, workspaceEnvironmentsManager)
       }
 
       const dotEnvPath = path.join(workspacePath, filename);
-      const content = jsonToDotenv(variables);
+      const content = fs.existsSync(dotEnvPath)
+        ? patchDotenv(fs.readFileSync(dotEnvPath, 'utf8'), variables)
+        : jsonToDotenv(variables);
       await writeFile(dotEnvPath, content);
 
       return { success: true };

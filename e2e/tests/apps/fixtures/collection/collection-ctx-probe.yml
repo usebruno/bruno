@@ -1,0 +1,78 @@
+info:
+  name: collection-ctx-probe
+  type: app
+  seq: 2
+
+code: |-
+  <button id="setVar">Set runtime var</button>
+  <pre id="out">waiting...</pre>
+  <script>
+    var notes = [];
+    var base = [];
+
+    function paint() {
+      document.getElementById('out').textContent = base.concat(notes).join('\n');
+    }
+
+    function note(line) {
+      notes.push(line);
+      paint();
+    }
+
+    bru.ctx.onInit = async () => {
+      var onCollectionChangeSlot = bru.ctx.onCollectionChange;
+      var onThemeChangeSlot = bru.ctx.onThemeChange;
+      var onVariablesChangeSlot = bru.ctx.onVariablesChange;
+      bru.ctx.onCollectionChange = function (collection) {
+        note('onCollectionChange name: ' + (collection && collection.name));
+      };
+      bru.ctx.onThemeChange = function (theme) {
+        note('onThemeChange mode: ' + (theme && theme.mode));
+      };
+      bru.ctx.onVariablesChange = function (variables) {
+        var resolved = variables && variables.resolved;
+        note('onVariablesChange appSharedCheck: ' + (resolved && resolved.appSharedCheck));
+      };
+
+      var lines = [];
+      lines.push('collection: ' + JSON.stringify(bru.ctx.collection));
+      lines.push('onCollectionChange: ' + String(onCollectionChangeSlot));
+      lines.push('listRequests type: ' + typeof bru.ctx.listRequests);
+      lines.push('runRequest type: ' + typeof bru.ctx.runRequest);
+
+      try {
+        var requests = await bru.ctx.listRequests();
+        lines.push('listRequests() count: ' + requests.length);
+        if (requests[0]) {
+          lines.push('first: ' + requests[0].method + ' ' + requests[0].name);
+          lines.push('pathname: ' + requests[0].pathname);
+          try {
+            var runRes = await bru.ctx.runRequest(requests[0].pathname);
+            lines.push('runRequest() status: ' + (runRes && runRes.status));
+          } catch (e) {
+            lines.push('runRequest() error: ' + (e && e.message ? e.message : e));
+          }
+        }
+      } catch (e) {
+        lines.push('listRequests() error: ' + e);
+      }
+
+      var theme = bru.ctx.theme;
+      var resolved = bru.ctx.variables && bru.ctx.variables.resolved;
+      lines.push('onInit ran: yes');
+      lines.push('theme: ' + typeof theme);
+      lines.push('theme.mode: ' + (theme && theme.mode));
+      lines.push('theme.config: ' + typeof (theme && theme.config));
+      lines.push('variables.resolved: ' + typeof resolved);
+      lines.push('runtime.set: ' + typeof (bru.ctx.variables && bru.ctx.variables.runtime && bru.ctx.variables.runtime.set));
+      lines.push('log: ' + typeof bru.ctx.log);
+      lines.push('onThemeChange: ' + String(onThemeChangeSlot));
+      lines.push('onVariablesChange: ' + String(onVariablesChangeSlot));
+      base = lines;
+      paint();
+    };
+
+    document.getElementById('setVar').onclick = function () {
+      bru.ctx.variables.runtime.set('appSharedCheck', 'ok');
+    };
+  </script>
