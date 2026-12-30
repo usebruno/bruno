@@ -51,7 +51,7 @@ const ApiSpecItem = ({ apiSpec }) => {
   };
 
   const handleRightClick = (e) => {
-    // The menu is rendered outside the row, but a right-click on one of its items still bubbles up through React.
+    // The menu itself is rendered outside the row. A right-click on one of its items must not open the menu again.
     if (!e.currentTarget.contains(e.target)) {
       return;
     }
@@ -105,19 +105,6 @@ const ApiSpecItem = ({ apiSpec }) => {
           onClose={() => setMockServerModal(false)}
         />
       )}
-      {contextMenuPosition && (
-        <ContextMenu
-          visible
-          position={contextMenuPosition}
-          items={menuItems}
-          onClose={() => setContextMenuPosition(null)}
-          placement="bottom-start"
-          offset={[0, 0]}
-          appendTo={dropdownContainerRef?.current || document.body}
-          popperOptions={{ strategy: 'fixed' }}
-          data-testid="api-spec-actions"
-        />
-      )}
       <div
         className={`flex flex-grow api-spec-item items-center overflow-hidden w-full justify-between ${
           isActive && !isKeyboardFocused ? 'active' : ''
@@ -151,6 +138,19 @@ const ApiSpecItem = ({ apiSpec }) => {
             </ActionIcon>
           </MenuDropdown>
         </div>
+        {contextMenuPosition && (
+          <ContextMenu
+            visible
+            position={contextMenuPosition}
+            items={menuItems}
+            onClose={() => setContextMenuPosition(null)}
+            placement="bottom-start"
+            offset={[0, 0]}
+            appendTo={dropdownContainerRef?.current || document.body}
+            popperOptions={{ strategy: 'fixed' }}
+            data-testid="api-spec-actions"
+          />
+        )}
       </div>
     </>
   );

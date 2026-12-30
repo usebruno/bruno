@@ -206,7 +206,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
   };
 
   const handleRightClick = (event) => {
-    // The menu is rendered outside the row, but a right-click on one of its items still bubbles up through React.
+    // The menu itself is rendered outside the row. A right-click on one of its items must not open the menu again.
     if (!event.currentTarget.contains(event.target)) {
       return;
     }
@@ -630,19 +630,6 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
           onClose={() => setShowCreateMockServerModal(false)}
         />
       )}
-      {contextMenuPosition && (
-        <ContextMenu
-          visible
-          position={contextMenuPosition}
-          items={menuItems}
-          onClose={() => setContextMenuPosition(null)}
-          placement="bottom-start"
-          offset={[0, 0]}
-          appendTo={dropdownContainerRef?.current || document.body}
-          popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
-          data-testid="collection-actions"
-        />
-      )}
       <div
         className={collectionRowClassName}
         ref={collectionRef}
@@ -697,6 +684,19 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
               </MenuDropdown>
             </div>
           </div>
+        )}
+        {contextMenuPosition && (
+          <ContextMenu
+            visible
+            position={contextMenuPosition}
+            items={menuItems}
+            onClose={() => setContextMenuPosition(null)}
+            placement="bottom-start"
+            offset={[0, 0]}
+            appendTo={dropdownContainerRef?.current || document.body}
+            popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
+            data-testid="collection-actions"
+          />
         )}
       </div>
       {children}

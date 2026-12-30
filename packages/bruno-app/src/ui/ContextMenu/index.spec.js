@@ -48,4 +48,42 @@ describe('ContextMenu', () => {
     act(() => menuProps.onChange(false));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('ends the focus of its menu before it closes', () => {
+    const onClose = renderMenu();
+    const menu = document.createElement('div');
+    const menuItem = document.createElement('button');
+    menu.setAttribute('role', 'menu');
+    menu.appendChild(menuItem);
+    document.body.appendChild(menu);
+    menuItem.focus();
+    const focusOut = jest.fn();
+    menu.addEventListener('focusout', focusOut);
+
+    try {
+      act(() => menuProps.onChange(false));
+
+      expect(document.activeElement).toBe(document.body);
+      expect(focusOut).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      menu.remove();
+    }
+  });
+
+  it('leaves a focus outside the menu alone', () => {
+    const onClose = renderMenu();
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+
+    try {
+      act(() => menuProps.onChange(false));
+
+      expect(document.activeElement).toBe(input);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      input.remove();
+    }
+  });
 });

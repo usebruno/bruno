@@ -29,12 +29,24 @@ const ContextMenu = ({
     pointerEvents: 'none'
   };
 
+  // The menu takes the focus when it opens. End that focus while the menu still exists: an owner that unmounts this
+  // component on close removes the focused element with it, and would never get the blur event.
+  const handleChange = (isOpen) => {
+    if (isOpen) return;
+
+    if (document.activeElement?.closest?.('[role="menu"]')) {
+      document.activeElement.blur();
+    }
+
+    onClose();
+  };
+
   return (
     <MenuDropdown
       items={items}
       placement={placement}
       opened={visible}
-      onChange={(isOpen) => !isOpen && onClose()}
+      onChange={handleChange}
       appendTo={document.body}
       {...menuDropdownProps}
     >

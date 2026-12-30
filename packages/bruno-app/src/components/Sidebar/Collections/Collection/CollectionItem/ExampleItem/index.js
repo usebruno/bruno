@@ -212,7 +212,7 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
       return;
     }
 
-    // The menu is rendered outside the row, but a right-click on one of its items still bubbles up through React.
+    // The menu itself is rendered outside the row. A right-click on one of its items must not open the menu again.
     if (!e.currentTarget.contains(e.target)) {
       return;
     }
