@@ -54,6 +54,12 @@ describe('Chip', () => {
     expect(getChip()).toHaveTextContent('smoke4');
   });
 
+  it('shows a count of zero but skips empty sections', () => {
+    const { container } = renderChip({ leftSection: false, rightSection: 0 });
+    expect(getChip()).toHaveTextContent('smoke0');
+    expect(container.querySelectorAll('.chip-section')).toHaveLength(1);
+  });
+
   it('passes the ref, className and other props to the chip', () => {
     const ref = createRef();
     renderChip({ ref, 'className': 'ml-2', 'aria-haspopup': 'menu', 'onClick': jest.fn() });

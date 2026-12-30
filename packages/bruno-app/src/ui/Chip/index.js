@@ -2,6 +2,8 @@ import React, { forwardRef } from 'react';
 import { IconX } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
 
+const hasContent = (section) => Boolean(section) || section === 0;
+
 /**
  * A small item the user can click, select or remove. Use StatusBadge for a label they only read.
  */
@@ -35,9 +37,9 @@ const Chip = forwardRef(
 
     const content = (
       <>
-        {leftSection ? <span className="chip-section">{leftSection}</span> : null}
+        {hasContent(leftSection) ? <span className="chip-section">{leftSection}</span> : null}
         <span className="chip-label" title={(title ?? text) || undefined}>{children}</span>
-        {rightSection ? <span className="chip-section">{rightSection}</span> : null}
+        {hasContent(rightSection) ? <span className="chip-section">{rightSection}</span> : null}
       </>
     );
 
