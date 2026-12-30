@@ -24,7 +24,7 @@ const showList = ({ collections, folders, preselect, tone, text, actionTarget })
   collections,
   folders,
   preselect,
-  note: { tone, text, ...actionTarget }
+  note: text || actionTarget ? { tone, text, ...actionTarget } : null
 });
 
 const describeWorkspace = (name) => (/workspace$/i.test(name) ? name : `${name} workspace`);
@@ -74,9 +74,9 @@ const decideOutcome = (searchResult, openPathKeys) => {
   if (folders.length === 1) {
     const [folder] = folders;
     const name = getFolderName(folder.path);
-    const listFolder = (leadText, actionTarget) => showList({
+    const listFolder = ({ leadText, actionTarget, offeredFolders = [folder.path] }) => showList({
       collections: toRows(folder.collectionPaths),
-      folders: [folder.path],
+      folders: offeredFolders,
       preselect: [],
       tone: searchTone,
       text: sentences(leadText, brokenText, describeMissing('it')),
@@ -84,10 +84,10 @@ const decideOutcome = (searchResult, openPathKeys) => {
     });
 
     if (folder.status === 'workspace') {
-      return listFolder(
-        folder.collectionPaths.length > 0 ? `These collections are part of the ${describeWorkspace(name)}.` : `${name} is a Bruno workspace, not a collection.`,
-        { workspacePath: folder.path }
-      );
+      return listFolder({
+        leadText: folder.collectionPaths.length > 0 ? `These collections are part of the ${describeWorkspace(name)}.` : `${name} is a Bruno workspace, not a collection.`,
+        actionTarget: { workspacePath: folder.path }
+      });
     }
 
     if (FOLDER_PROBLEMS[folder.status]) {
@@ -119,7 +119,10 @@ const decideOutcome = (searchResult, openPathKeys) => {
       return showMessage('danger', sentences(`${name} isn’t a Bruno collection.`, COLLECTION_FOLDER_HINT, missingText));
     }
 
-    return listFolder('Show this folder in My computer every time?');
+    if (folder.isInSearchLocations) {
+      return listFolder({ offeredFolders: [] });
+    }
+    return listFolder({ leadText: 'Show this folder in My computer tab every time?' });
   }
 
   if (folders.every((folder) => FOLDER_PROBLEMS[folder.status])) {
@@ -153,18 +156,17 @@ const decideOutcome = (searchResult, openPathKeys) => {
     return directPaths.length === 1 ? switchTo(directPaths[0], skippedText) : { type: 'already-open', paths: directPaths, skippedText };
   }
 
+  const offeredFolders = unique(
+    [...foldersWithCollections, ...pickedCollections].filter((folder) => !folder.isInSearchLocations).map((folder) => folder.path)
+  );
+
   return showList({
     collections: toRows(unique([...directPaths, ...allPaths])),
-    folders: unique([...foldersWithCollections, ...pickedCollections].map((folder) => folder.path)),
+    folders: offeredFolders,
     preselect: folders.some((folder) => folder.status === 'workspace') ? [] : directPaths,
     tone: searchTone,
-    text: sentences(
-      'Show these folders in My computer every time?',
-      notCollectionsText,
-      brokenText,
-      unreadableText,
-      describeMissing('them')
-    )
+    text: sentences(notCollectionsText, brokenText, unreadableText, describeMissing('them')),
+    actionTarget: offeredFolders.length > 0 ? { foldersToShow: offeredFolders } : undefined
   });
 };
 
@@ -174,6 +176,9 @@ export const getFolderSearchOutcome = (searchResult, openPathKeys, droppedFileCo
     return outcome;
   }
   const droppedFilesText = describeDroppedFiles(droppedFileCount);
+  if (outcome.type === 'list' && !outcome.note) {
+    return { ...outcome, note: { tone: 'info', text: droppedFilesText } };
+  }
   return outcome.note
     ? { ...outcome, note: { ...outcome.note, text: sentences(outcome.note.text, droppedFilesText) } }
     : { ...outcome, skippedText: sentences(outcome.skippedText, droppedFilesText) };

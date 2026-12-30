@@ -256,10 +256,10 @@ const CollectionsSection = () => {
         </ActionIcon>
       </Tooltip>
 
-      <Tooltip content="New collection" place="bottom" className="flex">
+      <Tooltip content="Create collection" place="bottom" className="flex">
         <ActionIcon
           onClick={() => dispatch(setIsCreatingCollection(true))}
-          aria-label="New collection"
+          aria-label="Create collection"
           data-testid="collections-header-new"
         >
           <IconPlus size={14} stroke={1.5} aria-hidden="true" />

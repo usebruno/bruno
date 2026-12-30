@@ -79,15 +79,6 @@ const StyledWrapper = styled.div`
         font-weight: 600;
         font-size: 0.9375rem;
       }
-
-      .recommended-badge {
-        padding: 0.125rem 0.5rem;
-        font-size: 0.6875rem;
-        font-weight: 600;
-        border-radius: 0.25rem;
-        background-color: ${(props) => props.theme.colors.text.warning};
-        color: white;
-      }
     }
 
     .card-description {
