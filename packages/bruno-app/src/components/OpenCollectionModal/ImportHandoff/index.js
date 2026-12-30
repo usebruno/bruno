@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
 import BulkImportCollectionLocation from 'components/Sidebar/BulkImportCollectionLocation';
 import ImportCollectionLocation from 'components/Sidebar/ImportCollectionLocation';
+import ImportCollectionOverwriteModal from 'components/ImportCollectionOverwriteModal';
 import PostmanPackageReport from 'components/Sidebar/PostmanPackageReport';
 import ImportWorkspace from 'components/WorkspaceSidebar/ImportWorkspace';
 import usePostmanPackagePrompt from 'hooks/usePostmanPackagePrompt';
@@ -11,6 +12,8 @@ import { importRequestTaken } from 'providers/ReduxStore/slices/open-collection-
 import { closeOpenCollectionModal, loadImportableFiles } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { formatIpcError } from 'utils/common/error';
 import { isDirectory } from 'utils/filesystem';
+import { sanitizeName } from 'utils/common/regex';
+import path from 'utils/common/path';
 
 export const ImportHandoffContext = createContext(null);
 
@@ -26,6 +29,7 @@ const ImportHandoff = ({ children }) => {
   const [importData, setImportData] = useState(null);
   const importRequest = useSelector((state) => state.openCollectionModal.importRequest);
   const isImportingRef = useRef(false);
+  const [overwriteModal, setOverwriteModal] = useState(null);
   const { postmanPackagePrompt, clearPostmanPackagePrompt, handleImportResolved } = usePostmanPackagePrompt();
 
   const importFrom = useCallback(async (loadImportData) => {
@@ -51,7 +55,11 @@ const ImportHandoff = ({ children }) => {
 
   const closeImport = () => setImportData(null);
 
-  const importToLocation = (convertedCollection, collectionLocation, options = {}) => {
+  /**
+   * Actually dispatches the import action. Used both for the normal import flow and
+   * after the user confirms an overwrite/create-new choice in the overwrite modal.
+   */
+  const performImport = (convertedCollection, collectionLocation, options = {}) => {
     if (isImportingRef.current) {
       return;
     }
@@ -75,8 +83,48 @@ const ImportHandoff = ({ children }) => {
       });
   };
 
+  const importToLocation = (convertedCollection, collectionLocation, options = {}) => {
+    if (isImportingRef.current) {
+      return;
+    }
+
+    // Only prompt for overwrite on single-collection imports (Postman, OpenAPI, etc.).
+    // Bulk/zip imports keep the existing behaviour (auto-rename on folder collision).
+    if (Array.isArray(convertedCollection) || options.isZipImport) {
+      performImport(convertedCollection, collectionLocation, options);
+      return;
+    }
+
+    const collectionFolderName = sanitizeName(convertedCollection.name);
+    const targetPath = path.join(collectionLocation, collectionFolderName);
+
+    isDirectory(targetPath)
+      .then((exists) => {
+        if (exists) {
+          // Ask the user whether to overwrite the existing collection or create a new one.
+          setOverwriteModal({
+            convertedCollection,
+            collectionLocation,
+            options
+          });
+          return;
+        }
+        performImport(convertedCollection, collectionLocation, options);
+      })
+      .catch(() => {
+        // If we cannot check the destination, proceed with the import; the main process
+        // auto-renames on a folder collision when overwrite is not requested.
+        performImport(convertedCollection, collectionLocation, options);
+      });
+  };
+
   const renderImportDialog = () => {
     if (!importData) {
+      return null;
+    }
+    // Hide the import-location dialog while the overwrite/confirm modal is shown,
+    // so the overwrite modal appears on top of the OpenCollectionModal backdrop.
+    if (overwriteModal) {
       return null;
     }
     if (importData.type === 'multiple') {
@@ -102,6 +150,28 @@ const ImportHandoff = ({ children }) => {
     <ImportHandoffContext.Provider value={importFrom}>
       {children}
       {renderImportDialog()}
+      {overwriteModal && (
+        <ImportCollectionOverwriteModal
+          isOpen={true}
+          collectionName={overwriteModal.convertedCollection.name}
+          collectionLocation={overwriteModal.collectionLocation}
+          onOverwrite={() => {
+            setOverwriteModal(null);
+            performImport(overwriteModal.convertedCollection, overwriteModal.collectionLocation, {
+              ...overwriteModal.options,
+              overwrite: true
+            });
+          }}
+          onCreateNew={() => {
+            setOverwriteModal(null);
+            performImport(overwriteModal.convertedCollection, overwriteModal.collectionLocation, overwriteModal.options);
+          }}
+          onCancel={() => {
+            setOverwriteModal(null);
+            isImportingRef.current = false;
+          }}
+        />
+      )}
       {postmanPackagePrompt ? (
         <PostmanPackageReport
           key={postmanPackagePrompt.collectionPath}

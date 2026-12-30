@@ -1457,12 +1457,19 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         let collectionName = sanitizeName(coll.name);
         let collectionPath = path.join(collectionLocation, collectionName);
 
-        // Auto-rename if collection already exists
         if (fs.existsSync(collectionPath)) {
-          const uniqueName = await findUniqueFolderName(coll.name, collectionLocation);
-          collectionName = sanitizeName(uniqueName);
-          collectionPath = path.join(collectionLocation, collectionName);
-          coll.name = uniqueName;
+          if (options.overwrite) {
+            // Overwrite the existing collection in place: remove the previous version so the
+            // imported collection truly replaces it (no stale files from the old version).
+            fs.rmSync(collectionPath, { recursive: true, force: true });
+            coll.name = collectionName;
+          } else {
+            // Auto-rename to a unique folder name (default behaviour).
+            const uniqueName = await findUniqueFolderName(coll.name, collectionLocation);
+            collectionName = sanitizeName(uniqueName);
+            collectionPath = path.join(collectionLocation, collectionName);
+            coll.name = uniqueName;
+          }
         }
 
         const claimUniqueFilename = (filename, claimedFilenames) => {
@@ -1539,7 +1546,11 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           return brunoConfig;
         };
 
-        await createDirectory(collectionPath);
+        // createDirectory throws if the directory already exists; when overwriting we
+        // write into the existing collection folder, so only create it when missing.
+        if (!fs.existsSync(collectionPath)) {
+          await createDirectory(collectionPath);
+        }
 
         const uid = generateUidBasedOnHash(collectionPath);
         const brunoConfig = getBrunoJsonConfig(coll);

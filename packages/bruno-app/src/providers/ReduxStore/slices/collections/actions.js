@@ -3445,7 +3445,8 @@ export const importCollection = (collection, collectionLocation, options = {}) =
 
       const result = await ipcRenderer.invoke('renderer:import-collection', collection, collectionLocation, {
         format: options.format || DEFAULT_COLLECTION_FORMAT,
-        rawOpenAPISpecs: options.rawOpenAPISpecs
+        rawOpenAPISpecs: options.rawOpenAPISpecs,
+        overwrite: options.overwrite
       });
       const importedPaths = result.success.items;
 
