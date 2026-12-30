@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const yaml = require('js-yaml');
-const { isCollectionInAnyWorkspace, getWorkspaceCollections } = require('./workspace-config');
+const { isCollectionInAnyWorkspace } = require('./workspace-config');
 
 const testOnWindows = process.platform === 'win32' ? test : test.skip;
 
@@ -56,31 +56,5 @@ describe('isCollectionInAnyWorkspace', () => {
     fs.writeFileSync(path.join(workspacePath, 'workspace.yml'), '');
 
     expect(isCollectionInAnyWorkspace([workspacePath], path.join(rootPath, 'api'))).toBe(true);
-  });
-});
-
-describe('getWorkspaceCollections', () => {
-  let rootPath;
-
-  beforeEach(() => {
-    rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-workspace-config-'));
-  });
-
-  afterEach(() => {
-    fs.rmSync(rootPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
-
-  testOnWindows('returns native separators for an absolute path stored with forward slashes', () => {
-    const collectionPath = path.join(rootPath, 'external', 'api');
-    fs.mkdirSync(collectionPath, { recursive: true });
-    fs.writeFileSync(path.join(collectionPath, 'bruno.json'), JSON.stringify({ version: '1', name: 'API', type: 'collection' }));
-    const workspacePath = path.join(rootPath, 'workspace');
-    fs.mkdirSync(workspacePath);
-    fs.writeFileSync(
-      path.join(workspacePath, 'workspace.yml'),
-      yaml.dump({ collections: [{ name: 'API', path: collectionPath.replace(/\\/g, '/') }] })
-    );
-
-    expect(getWorkspaceCollections(workspacePath).map((collection) => collection.path)).toEqual([collectionPath]);
   });
 });

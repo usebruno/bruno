@@ -586,7 +586,7 @@ const resolveWorkspaceCollectionPaths = (workspacePath, rawCollections) => {
       if (!collection.path) return collection;
       const collectionPath = posixifyPath(collection.path);
       const absolute = path.isAbsolute(collectionPath)
-        ? path.normalize(collectionPath)
+        ? collectionPath
         : path.resolve(workspacePath, collectionPath);
       return { ...collection, path: absolute };
     })
