@@ -6,6 +6,7 @@ import reducer, {
   importRequested,
   importRequestTaken,
   hideOpenCollectionModal,
+  gitTabShown,
   homePathLoaded,
   folderPickStarted,
   folderSearchStarted,
@@ -53,6 +54,7 @@ describe('openCollectionModal slice', () => {
       isOpen: false,
       page: null,
       lastPage: DEFAULT_OPEN_COLLECTION_PAGE,
+      lastGitTab: null,
       openingId: null,
       importLoadId: null,
       pageBusy: false,
@@ -98,6 +100,16 @@ describe('openCollectionModal slice', () => {
     ]);
 
     expect(closed.lastPage).toBe(OPEN_COLLECTION_PAGE.MY_COMPUTER);
+  });
+
+  it('remembers the Git tab and keeps it when the modal closes', () => {
+    const closed = applyActions([
+      showOpenCollectionModal(OPEN_COLLECTION_PAGE.GIT),
+      gitTabShown('git-url'),
+      hideOpenCollectionModal()
+    ]);
+
+    expect(closed).toEqual({ ...initialState, lastPage: OPEN_COLLECTION_PAGE.GIT, lastGitTab: 'git-url' });
   });
 
   it('showOpenCollectionPage drops the note and keeps the rest of the result', () => {
