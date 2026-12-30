@@ -49,7 +49,6 @@ const actionsToIntercept = [
   'collections/moveVar',
   'collections/updateRequestDocs',
   'collections/updateAppCode',
-  'collections/runRequestEvent',
   'collections/updateCollectionPresets',
   'collections/setRequestVars',
   'collections/setRequestAssertions',
@@ -190,6 +189,12 @@ const saveExistingDrafts = (dispatch, getState, interval) => {
   }
 };
 
+const hasDraft = (getState, collectionUid, itemUid) => {
+  const collection = findCollectionByUid(getState().collections.collections, collectionUid);
+  if (!itemUid) return Boolean(collection?.draft);
+  return Boolean(findItemInCollection(collection, itemUid)?.draft);
+};
+
 // Helper to determine entity type and create save handler
 const determineSaveHandler = (actionType, payload, dispatch, getState) => {
   const { itemUid, folderUid, collectionUid, environmentUid } = payload;
@@ -228,7 +233,7 @@ const determineSaveHandler = (actionType, payload, dispatch, getState) => {
   if (folderUid) {
     return {
       key: `folder-${folderUid}`,
-      save: () => dispatch(saveFolderRoot(collectionUid, folderUid, true))
+      save: () => hasDraft(getState, collectionUid, folderUid) && dispatch(saveFolderRoot(collectionUid, folderUid, true))
     };
   }
 
@@ -247,13 +252,13 @@ const determineSaveHandler = (actionType, payload, dispatch, getState) => {
     if (actionType === 'collections/updateFileContent') {
       return {
         key: `file-${itemUid}`,
-        save: () => dispatch(saveFile(payload.content, itemUid, collectionUid, true))
+        save: () => hasDraft(getState, collectionUid, itemUid) && dispatch(saveFile(payload.content, itemUid, collectionUid, true))
       };
     }
 
     return {
       key: `request-${itemUid}`,
-      save: () => dispatch(saveRequest(itemUid, collectionUid, true))
+      save: () => hasDraft(getState, collectionUid, itemUid) && dispatch(saveRequest(itemUid, collectionUid, true))
     };
   }
 
@@ -261,7 +266,7 @@ const determineSaveHandler = (actionType, payload, dispatch, getState) => {
   if (collectionUid) {
     return {
       key: `collection-${collectionUid}`,
-      save: () => dispatch(saveCollectionSettings(collectionUid, null, true))
+      save: () => hasDraft(getState, collectionUid) && dispatch(saveCollectionSettings(collectionUid, null, true))
     };
   }
 
