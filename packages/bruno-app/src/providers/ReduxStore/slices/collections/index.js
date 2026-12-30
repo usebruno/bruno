@@ -1035,6 +1035,17 @@ export const collectionsSlice = createSlice({
         });
       }
     },
+    markRequestAsUnsaved: (state, action) => {
+      const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
+
+      if (collection) {
+        const item = findItemInCollection(collection, action.payload.itemUid);
+
+        if (item && isItemARequest(item)) {
+          item.hasUnsavedContent = true;
+        }
+      }
+    },
     deleteRequestDraft: (state, action) => {
       const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
 
@@ -4464,6 +4475,7 @@ export const {
   expandItem,
   collapseItem,
   toggleCollectionItem,
+  markRequestAsUnsaved,
   requestUrlChanged,
   updateItemSettings,
   updateAuth,

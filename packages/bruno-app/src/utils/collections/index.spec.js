@@ -20,8 +20,10 @@ import {
   isCollectionItemCollapsed,
   getVariableNamesWithScope,
   getWorkspaceCollections,
+  getWorkspaceDrafts,
   getTreePathFromCollectionToItem,
-  getCloneDisplayName
+  getCloneDisplayName,
+  hasRequestChanges
 } from './index';
 import * as platformUtils from 'utils/common/platform';
 
@@ -1272,5 +1274,48 @@ describe('getCloneDisplayName', () => {
     const nested = collectionWithRootCopy.items[2].items[0];
 
     expect(getCloneDisplayName(collectionWithRootCopy, nested)).toBe('profile copy 2');
+  });
+});
+
+describe('hasRequestChanges', () => {
+  const request = { method: 'GET', url: 'https://example.com' };
+
+  it('is false for a request without a draft', () => {
+    expect(hasRequestChanges({ uid: 'r1', type: 'http-request', request })).toBe(false);
+  });
+
+  it('is true when the draft differs from the saved request', () => {
+    const item = { uid: 'r1', type: 'http-request', request };
+    expect(hasRequestChanges({ ...item, draft: { ...item, request: { ...request, url: 'https://example.com/v2' } } })).toBe(true);
+  });
+
+  it('is true for a request flagged as holding unsaved content, even without a draft', () => {
+    expect(hasRequestChanges({ uid: 'r1', type: 'http-request', request, hasUnsavedContent: true })).toBe(true);
+  });
+});
+
+describe('getWorkspaceDrafts — transient requests', () => {
+  const activeWorkspace = { uid: 'w1', collections: [{ path: '/home/dev/collections/one' }] };
+  const transientRequest = (overrides = {}) => ({
+    uid: 'r1',
+    type: 'http-request',
+    isTransient: true,
+    request: { method: 'GET', url: 'https://example.com' },
+    ...overrides
+  });
+  const draftsFor = (item) => getWorkspaceDrafts({
+    collections: [{ uid: 'c1', pathname: '/home/dev/collections/one', items: [item] }],
+    workspaces: [activeWorkspace],
+    activeWorkspace
+  });
+
+  it('lists a transient request flagged as holding unsaved content, even without a draft', () => {
+    const item = transientRequest({ hasUnsavedContent: true });
+
+    expect(draftsFor(item).transientRequestDrafts).toEqual([{ ...item, collectionUid: 'c1' }]);
+  });
+
+  it('skips a transient request that has neither a draft nor the flag', () => {
+    expect(draftsFor(transientRequest()).transientRequestDrafts).toEqual([]);
   });
 });
