@@ -54,6 +54,7 @@ const setupMocks = ({ pacDirectives = ['PROXY p.example:8080'] } = {}) => {
       getPacResolver,
       resolveAgentsFromPac,
       PatchedHttpsProxyAgent: class {},
+      PatchedHttpProxyAgent: class {},
       clearPacCache: jest.fn()
     };
   });
@@ -147,6 +148,58 @@ describe('proxy-util', () => {
     );
   });
 
+  test.each([
+    ['on', { protocol: 'http', hostname: 'p.example', port: '8080', auth: { disabled: true } }],
+    ['system', { http_proxy: 'http://p.example:8080' }]
+  ])('setupProxyAgents: %s mode uses PatchedHttpProxyAgent for http requests', async (proxyMode, proxyConfig) => {
+    setupMocks();
+    const { setupProxyAgents } = require('../src/utils/proxy-util');
+    const { getOrCreateHttpAgent, PatchedHttpProxyAgent } = require('@usebruno/requests');
+
+    const requestConfig = { url: 'http://example.com/resource' };
+
+    await setupProxyAgents({
+      requestConfig,
+      proxyMode,
+      proxyConfig,
+      httpsAgentRequestFields: {},
+      interpolationOptions: {},
+      timeline: []
+    });
+
+    expect(requestConfig.httpAgent).toBeDefined();
+    expect(getOrCreateHttpAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ AgentClass: PatchedHttpProxyAgent, proxyUri: 'http://p.example:8080' })
+    );
+  });
+
+  test.each([
+    ['manual', { source: 'manual', config: { protocol: 'http', hostname: 'p.example', port: 8080, auth: { disabled: true } } }, null],
+    ['system', { source: 'inherit' }, { http_proxy: 'http://p.example:8080' }]
+  ])('resolveHttpHttpsAgents: %s proxy uses PatchedHttpProxyAgent for http requests', async (_source, globalProxyConfig, systemProxyConfig) => {
+    setupMocks();
+    jest.doMock('../src/store/preferences', () => ({
+      preferencesUtil: {
+        shouldVerifyTls: () => false,
+        isSslSessionCachingEnabled: () => false,
+        getGlobalProxyConfig: () => globalProxyConfig
+      }
+    }));
+    jest.doMock('../src/store/system-proxy', () => ({
+      getCachedSystemProxy: jest.fn(async () => systemProxyConfig)
+    }));
+    const { resolveHttpHttpsAgents } = require('../src/utils/proxy-util');
+    const { getOrCreateHttpAgent, PatchedHttpProxyAgent } = require('@usebruno/requests');
+
+    const { httpAgent, proxyUri } = await resolveHttpHttpsAgents('http://example.com/resource');
+
+    expect(httpAgent).toBeDefined();
+    expect(proxyUri).toBe('http://p.example:8080');
+    expect(getOrCreateHttpAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ AgentClass: PatchedHttpProxyAgent, proxyUri: 'http://p.example:8080' })
+    );
+  });
+
   test('setupProxyAgents: PAC resolution error logs to timeline and falls back to direct agent', async () => {
     jest.doMock('../src/store/preferences', () => ({
       preferencesUtil: { isSslSessionCachingEnabled: () => false }
@@ -157,6 +210,7 @@ describe('proxy-util', () => {
       getPacResolver: jest.fn(async () => { throw new Error('PAC fetch timeout'); }),
       resolveAgentsFromPac: jest.fn(async () => { throw new Error('PAC fetch timeout'); }),
       PatchedHttpsProxyAgent: class {},
+      PatchedHttpProxyAgent: class {},
       clearPacCache: jest.fn()
     }));
 

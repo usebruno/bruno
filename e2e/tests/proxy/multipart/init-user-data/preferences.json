@@ -1,0 +1,16 @@
+{
+  "lastOpenedCollections": ["{{projectRoot}}/e2e/tests/proxy/multipart/fixtures/collection"],
+  "preferences": {
+    "proxy": {
+      "source": "manual",
+      "config": {
+        "protocol": "http",
+        "hostname": "127.0.0.1",
+        "port": {{proxyPort}},
+        "auth": {
+          "disabled": true
+        }
+      }
+    }
+  }
+}
