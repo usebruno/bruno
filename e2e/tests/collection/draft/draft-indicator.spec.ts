@@ -7,6 +7,7 @@ import {
   selectCollectionPaneTab,
   writeCollectionProxyField
 } from '../../../pages';
+import { buildRequestTabsLocators } from '../../../pages/app-shell/tabs';
 
 test.describe.serial('Draft indicator in collection and folder settings', () => {
   test.afterAll(async ({ page }) => {
@@ -21,10 +22,10 @@ test.describe.serial('Draft indicator in collection and folder settings', () => 
     await createCollection(page, collectionName, await createTmpDir());
 
     // Verify the collection settings tab is open
-    await expect(page.locator('.request-tab .tab-label').filter({ hasText: 'Collection' })).toBeVisible();
+    await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible();
 
     // Verify initially there is NO draft indicator (close icon is present)
-    const collectionTab = page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) });
+    const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
     await expect(collectionTab.locator('.close-icon')).toBeVisible();
     await expect(collectionTab.locator('.has-changes-icon')).not.toBeVisible();
 
@@ -55,7 +56,7 @@ test.describe.serial('Draft indicator in collection and folder settings', () => 
 
   test('Verify draft indicator appears when changing collection settings - Auth', async ({ page }) => {
     // Verify the collection settings tab is open
-    const collectionTab = page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) });
+    const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
     await expect(collectionTab).toBeVisible();
 
     // Verify initially there is NO draft indicator
@@ -82,7 +83,7 @@ test.describe.serial('Draft indicator in collection and folder settings', () => 
   });
 
   test('Verify draft indicator appears when changing collection settings - Protobuf', async ({ page }) => {
-    const collectionTab = page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) });
+    const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
     await expect(collectionTab).toBeVisible();
 
     // Verify initially there is NO draft indicator
@@ -115,7 +116,7 @@ test.describe.serial('Draft indicator in collection and folder settings', () => 
   });
 
   test('Verify draft indicator appears when changing client certificate settings', async ({ page }) => {
-    const collectionTab = page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) });
+    const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
     await expect(collectionTab).toBeVisible();
 
     // Verify initially there is NO draft indicator
@@ -171,7 +172,7 @@ test.describe.serial('Draft indicator in collection and folder settings', () => 
   });
 
   test('Verify draft indicator appears when changing proxy settings', async ({ page }) => {
-    const collectionTab = page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) });
+    const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
     await expect(collectionTab).toBeVisible();
 
     // Verify initially there is NO draft indicator
@@ -201,7 +202,7 @@ test.describe.serial('Draft indicator in collection and folder settings', () => 
   });
 
   test('Verify draft indicator appears when changing collection settings - Vars', async ({ page }) => {
-    const collectionTab = page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) });
+    const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
 
     // Verify initially there is NO draft indicator
     await expect(collectionTab.locator('.close-icon')).toBeVisible();

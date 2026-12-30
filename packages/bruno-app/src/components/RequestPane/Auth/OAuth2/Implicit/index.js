@@ -108,7 +108,7 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
       </div>
       <div className="flex items-center gap-4 w-full" key="input-use-system-browser">
         <label className="block min-w-[140px]"></label>
-        <SystemBrowserSetting collectionUid={collection.uid} />
+        <SystemBrowserSetting />
       </div>
       {inputsConfig.map((input) => {
         const { key, label, isSecret, testId } = input;

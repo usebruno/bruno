@@ -11,6 +11,7 @@ import {
   closeAllCollections,
   copyItem
 } from '../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../pages/app-shell/tab-group-switcher';
 import { listRequestFiles, findCollectionDir } from './utils';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -53,6 +54,7 @@ test.describe('Naming collisions - double-paste race', () => {
 test.describe('Naming collisions - save transient request', () => {
   test.afterEach(async ({ page }) => {
     await page.keyboard.press('Escape');
+    await showAllTabs(page);
     await closeAllCollections(page);
   });
 
@@ -62,6 +64,7 @@ test.describe('Naming collisions - save transient request', () => {
 
     await createCollection(page, 'Transient Save', testDir, 'bru');
     await createRequest(page, 'login', 'Transient Save'); // login.bru already exists
+    await showTabsOfCollection(page, 'Transient Save');
     await createTransientRequest(page); // Untitled draft
 
     await saveTransientRequestAs(page, 'login'); // save the draft as the already-taken name
@@ -80,6 +83,7 @@ test.describe('Naming collisions - save transient request', () => {
 
     await createCollection(page, 'Transient Open', testDir, 'bru');
     await createRequest(page, 'login', 'Transient Open', { method: 'POST' });
+    await showTabsOfCollection(page, 'Transient Open');
     await createTransientRequest(page); // Untitled draft (GET)
 
     await saveTransientRequestAs(page, 'login'); // collides with login.bru -> writes login 1.bru

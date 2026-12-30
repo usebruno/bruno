@@ -12,6 +12,7 @@ import {
   selectRequestPaneTab,
   buildCommonLocators
 } from '../../../pages';
+import { buildRequestTabsLocators } from '../../../pages/app-shell/tabs';
 
 type DescriptionRow = {
   singleLine?: string;
@@ -76,7 +77,7 @@ const openImportedRequest = async (page: Page, collectionName: string, requestNa
 
 const openCollectionSettings = async (page: Page, collectionName: string) => {
   await page.locator('#sidebar-collection-name').filter({ hasText: collectionName }).click();
-  await expect(page.locator('.request-tab .tab-label').filter({ hasText: 'Collection' })).toBeVisible();
+  await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible();
 };
 
 const openFolderSettings = async (page: Page, collectionName: string) => {

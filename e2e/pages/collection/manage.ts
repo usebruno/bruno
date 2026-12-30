@@ -198,7 +198,7 @@ export const deleteCollectionFromOverview = async (page: Page, collectionName: s
   await test.step(`Delete collection "${collectionName}" from workspace overview`, async () => {
     // Navigate to workspace overview
     await page.locator('.home-button').click();
-    const overviewTab = page.locator('.request-tab').filter({ hasText: 'Overview' });
+    const overviewTab = page.getByTestId('request-tab-workspaceOverview');
     await overviewTab.click();
 
     // Find the collection card and open its menu

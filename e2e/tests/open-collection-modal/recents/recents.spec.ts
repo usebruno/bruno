@@ -309,7 +309,7 @@ test.describe('Recents', () => {
       await test.step('Verify the modal closes on the settings of Recent Beta, expanded in the sidebar', async () => {
         await expect(openCollectionModal.root()).toBeHidden();
         await expect(tabs.collectionSettingsTab()).toBeVisible();
-        await expect(tabs.activeRequestTab()).toContainText('Collection');
+        await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'collection-settings');
         await expect(sidebar.emptyStateCta(BETA)).toBeVisible();
       });
     });
@@ -368,7 +368,7 @@ test.describe('Recents', () => {
       await test.step('Verify the modal closes on the settings of Recent Alpha, expanded in the sidebar', async () => {
         await expect(openCollectionModal.root()).toBeHidden();
         await expect(tabs.collectionSettingsTab()).toBeVisible();
-        await expect(tabs.activeRequestTab()).toContainText('Collection');
+        await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'collection-settings');
         await expect(sidebar.emptyStateCta(ALPHA)).toBeVisible();
       });
     });

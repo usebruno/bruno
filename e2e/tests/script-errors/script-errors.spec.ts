@@ -249,7 +249,7 @@ for (const mode of ['safe', 'developer'] as const) {
 
       await test.step('Verify navigation to collection settings with Script tab', async () => {
         const activeTab = commonLocators.tabs.activeRequestTab();
-        await expect(activeTab).toContainText('Collection');
+        await expect(activeTab).toHaveAttribute('data-tab-type', 'collection-settings');
         const scriptTab = commonLocators.paneTabs.collectionSettingsTab('script');
         await expect(scriptTab).toHaveClass(/active/);
       });

@@ -1,5 +1,6 @@
 import { test, expect } from '../../../playwright';
 import { closeAllCollections } from '../../../pages';
+import { showGlobalEnvironmentsInSelector } from '../../../pages/environment/selector';
 
 const PRESET_COLORS = [
   '#CE4F3B',
@@ -60,7 +61,7 @@ test.describe.serial('Color Picker Tests', () => {
   test('should remove color from environment', async ({ pageWithUserData: page }) => {
     // Open global environment configuration
     await page.getByTestId('environment-selector-trigger').click();
-    await page.getByTestId('env-tab-global').click();
+    await showGlobalEnvironmentsInSelector(page);
     await page.getByText('Configure', { exact: true }).click();
 
     // Wait for the environments tab to be visible
@@ -88,7 +89,7 @@ test.describe.serial('Color Picker Tests', () => {
   test('should select custom color using slider', async ({ pageWithUserData: page }) => {
     // Open global environment configuration
     await page.getByTestId('environment-selector-trigger').click();
-    await page.getByTestId('env-tab-global').click();
+    await showGlobalEnvironmentsInSelector(page);
     await page.getByText('Configure', { exact: true }).click();
 
     // Wait for the environments tab to be visible
@@ -125,7 +126,7 @@ test.describe.serial('Color Picker Tests', () => {
   test('should display color badge in environment list after selecting color', async ({ pageWithUserData: page }) => {
     // Open global environment configuration
     await page.getByTestId('environment-selector-trigger').click();
-    await page.getByTestId('env-tab-global').click();
+    await showGlobalEnvironmentsInSelector(page);
     await page.getByText('Configure', { exact: true }).click();
 
     // Wait for the environments tab to be visible

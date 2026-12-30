@@ -228,7 +228,7 @@ test.describe('Import Insomnia v5 Collection - Environment Import', () => {
     });
 
     await test.step('Close environment tab', async () => {
-      const envTab = page.locator('.request-tab').filter({ hasText: 'Environments' });
+      const envTab = page.locator('.request-tab[data-tab-type="environment-settings"]');
       await envTab.hover();
       await envTab.getByTestId('request-tab-close-icon').click({ force: true });
     });

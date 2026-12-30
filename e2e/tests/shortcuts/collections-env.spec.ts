@@ -1,5 +1,5 @@
 import { expect, test } from '../../playwright';
-import { closeAllCollections } from '../../pages';
+import { buildCommonLocators, closeAllCollections } from '../../pages';
 import { buildOpenCollectionModalLocators, closeOpenCollectionModal, showOpenCollectionModal } from '../../pages/open-collection-modal/shell';
 import {
   altShortcutDisplayText,
@@ -82,7 +82,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
 
         await pressShortcut(page, modifier, 'KeyE');
 
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Environments', { exact: true }) })).toBeVisible();
+        await expect(buildCommonLocators(page).environment.collectionEnvTab()).toBeVisible();
       });
 
       test('open environment tab of collection customized Alt+E', async ({ pageWithUserData: page }) => {
@@ -102,7 +102,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
 
         await pressShortcut(page, 'Alt', 'KeyE');
 
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Environments', { exact: true }) })).toBeVisible();
+        await expect(buildCommonLocators(page).environment.collectionEnvTab()).toBeVisible();
       });
     });
 

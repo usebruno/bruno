@@ -1,6 +1,7 @@
 import { test, expect } from '../../../../../playwright';
 import path from 'path';
 import { buildCommonLocators } from '../../../../../pages';
+import { showGlobalEnvironmentsInSelector } from '../../../../../pages/environment/selector';
 
 test.describe.serial('Global Environment Import Tests', () => {
   test('should import single global environment', async ({ pageWithUserData: page }) => {
@@ -12,7 +13,7 @@ test.describe.serial('Global Environment Import Tests', () => {
 
       // Clean up any existing global environments before test
       await page.getByTestId('environment-selector-trigger').click();
-      await page.getByTestId('env-tab-global').click();
+      await showGlobalEnvironmentsInSelector(page);
 
       // Check if there are existing environments to delete
       const existingEnvs = page.locator('.dropdown-item').filter({ hasText: /^(local|prod)$/ });
@@ -33,7 +34,7 @@ test.describe.serial('Global Environment Import Tests', () => {
 
         // Clean up any existing global environments before test
         await page.getByTestId('environment-selector-trigger').click();
-        await page.getByTestId('env-tab-global').click();
+        await showGlobalEnvironmentsInSelector(page);
       }
     });
 
@@ -79,7 +80,7 @@ test.describe.serial('Global Environment Import Tests', () => {
 
       // Clean up any existing global environments before test
       await page.getByTestId('environment-selector-trigger').click();
-      await page.getByTestId('env-tab-global').click();
+      await showGlobalEnvironmentsInSelector(page);
 
       // Check if there are existing environments to delete
       const existingEnvs = page.locator('.dropdown-item').filter({ hasText: /^(local|prod)$/ });
@@ -100,7 +101,7 @@ test.describe.serial('Global Environment Import Tests', () => {
 
         // Clean up any existing global environments before test
         await page.getByTestId('environment-selector-trigger').click();
-        await page.getByTestId('env-tab-global').click();
+        await showGlobalEnvironmentsInSelector(page);
       }
     });
 
@@ -126,7 +127,7 @@ test.describe.serial('Global Environment Import Tests', () => {
 
     await test.step('Verify both global environments are available in selector', async () => {
       await page.getByTestId('environment-selector-trigger').click();
-      await page.getByTestId('env-tab-global').click();
+      await showGlobalEnvironmentsInSelector(page);
 
       // Verify both environments are in the dropdown
       await expect(page.locator('.dropdown-item').filter({ hasText: /^local$/ })).toBeVisible();
@@ -140,7 +141,7 @@ test.describe.serial('Global Environment Import Tests', () => {
 
       // Verify prod environment variables by opening settings again
       await page.getByTestId('environment-selector-trigger').click();
-      await page.getByTestId('env-tab-global').click();
+      await showGlobalEnvironmentsInSelector(page);
       await page.getByText('Configure', { exact: true }).click();
       const envTab = page.locator('.request-tab').filter({ hasText: 'Global Environments' });
       await expect(envTab).toBeVisible();

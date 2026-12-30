@@ -50,7 +50,7 @@ test.describe('Workspace header', () => {
         await collectionHeader.workspaceActionsTrigger().click();
         await collectionHeader.workspaceActionsItem('overview').click();
 
-        await expect(tabs.activeRequestTab()).toContainText('Overview');
+        await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'workspaceOverview');
       });
 
       await test.step('The default workspace has the selector but no workspace actions', async () => {

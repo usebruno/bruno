@@ -8,6 +8,20 @@ const buildLocators = (page: Page) => ({
 export type EnvironmentType = 'collection' | 'global';
 
 /**
+ * Show the global environments in the open environment selector
+ * @param page - The page object
+ * @returns void
+ */
+export const showGlobalEnvironmentsInSelector = async (page: Page) => {
+  const locators = buildLocators(page);
+  await expect(locators.environment.globalTab().or(locators.environment.globalTitle())).toBeVisible();
+  if (await locators.environment.globalTab().isVisible()) {
+    await locators.environment.globalTab().click();
+    await expect(locators.environment.globalTab()).toHaveClass(/active/);
+  }
+};
+
+/**
  * Open the environment selector panel
  * @param page - The page object
  * @param type - The type of environment tab to select
@@ -20,8 +34,7 @@ export const openEnvironmentSelector = async (page: Page, type: EnvironmentType 
     await locators.environment.selector().click();
 
     if (type === 'global') {
-      await locators.environment.globalTab().click();
-      await expect(locators.environment.globalTab()).toHaveClass(/active/);
+      await showGlobalEnvironmentsInSelector(page);
     } else {
       await locators.environment.collectionTab().click();
       await expect(locators.environment.collectionTab()).toHaveClass(/active/);
@@ -49,7 +62,7 @@ export const openEnvironmentConfigTab = async (page: Page, type: EnvironmentType
 
     const envTab = type === 'global'
       ? locators.environment.globalEnvTab()
-      : locators.environment.collectionEnvTab();
+      : locators.environment.activeCollectionEnvTab();
     await expect(envTab).toBeVisible();
   });
 };
@@ -66,8 +79,7 @@ export const closeEnvironmentPanel = async (page: Page, type: EnvironmentType = 
     const envTab = type === 'global'
       ? locators.environment.globalEnvTab()
       : locators.environment.collectionEnvTab();
-    await envTab.hover();
-    await envTab.getByTestId('request-tab-close-icon').click({ force: true });
+    await envTab.getByTestId('request-tab-close-icon').dispatchEvent('click');
   });
 };
 

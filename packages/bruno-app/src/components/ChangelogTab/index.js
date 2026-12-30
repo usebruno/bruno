@@ -1,7 +1,7 @@
 import React from 'react';
 import { useDispatch } from 'react-redux';
 import Markdown from 'components/MarkDown';
-import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 import changelogContent from './CHANGELOG.md';
 import StyledWrapper from './StyledWrapper';
@@ -12,7 +12,7 @@ const PREFERENCE_LINKS = {
 
 const content = changelogContent;
 
-const ChangelogTab = ({ collectionUid }) => {
+const ChangelogTab = () => {
   const dispatch = useDispatch();
 
   const handleClick = (event) => {
@@ -24,13 +24,7 @@ const ChangelogTab = ({ collectionUid }) => {
 
     event.preventDefault();
     dispatch(updateActivePreferencesTab({ tab: preferencesTab }));
-    dispatch(
-      addTab({
-        type: 'preferences',
-        uid: collectionUid ? `${collectionUid}-preferences` : 'preferences',
-        collectionUid
-      })
-    );
+    dispatch(openAppTab('preferences'));
   };
 
   return (

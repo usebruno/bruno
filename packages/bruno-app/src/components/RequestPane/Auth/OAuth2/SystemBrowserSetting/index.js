@@ -3,12 +3,12 @@ import get from 'lodash/get';
 import { useDispatch, useSelector } from 'react-redux';
 import { Tooltip } from 'react-tooltip';
 import { IconExternalLink } from '@tabler/icons';
-import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { setPreferencesFocusSetting, updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 import useTooltipId from 'hooks/useTooltipId';
 import StyledWrapper from './StyledWrapper';
 
-const SystemBrowserSetting = ({ collectionUid }) => {
+const SystemBrowserSetting = () => {
   const dispatch = useDispatch();
   const useSystemBrowser = useSelector((state) => get(state.app.preferences, 'request.oauth2.useSystemBrowser', false));
   const id = useTooltipId('oauth2-system-browser');
@@ -18,7 +18,7 @@ const SystemBrowserSetting = ({ collectionUid }) => {
   const openPreferences = () => {
     dispatch(updateActivePreferencesTab({ tab: 'general' }));
     dispatch(setPreferencesFocusSetting({ settingId: 'oauth2.useSystemBrowser', requestedAt: Date.now() }));
-    dispatch(addTab({ type: 'preferences', uid: `${collectionUid}-preferences`, collectionUid }));
+    dispatch(openAppTab('preferences'));
   };
 
   return (

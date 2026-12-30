@@ -407,7 +407,6 @@ const CollectionItemRow = ({
         collectionUid,
         collectionPathname: collection.pathname,
         brunoConfig: collection.brunoConfig,
-        skipTabRestore: true,
         prioritizedPathname: item.pathname
       }))
         .then(revealMountedItem)
@@ -478,7 +477,7 @@ const CollectionItemRow = ({
     dispatch(runWithMountedCollections([collectionUid], ([collection]) => {
       const mountedItem = findItemInCollectionByPathname(collection, item.pathname);
       if (mountedItem) action(mountedItem);
-    }, { skipTabRestore: true }));
+    }));
   };
 
   // Build menu items for MenuDropdown

@@ -78,7 +78,7 @@ test.describe('API Spec Panel - open & preview validation', () => {
     await openApiSpecFromDialog(page, electronApp, openApiFile);
     await openApiSpecSidebarItem(page, 'Simple Test API');
     // Panel opens for the valid spec (filename shown in the header) and no preview error appears
-    await expect(page.getByText('openapi-simple.json')).toBeVisible();
+    await expect(page.getByTestId('request-tab-api-spec').getByText('openapi-simple.json')).toBeVisible();
     await expect(page.getByText(/Unable to render preview/i)).toHaveCount(0);
   });
 });

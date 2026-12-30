@@ -332,7 +332,7 @@ test.describe('My computer', () => {
     await test.step('Verify the modal closes on the collection settings tab, with Alpha API expanded', async () => {
       await expect(openCollectionModal.root()).toBeHidden();
       await expect(tabs.collectionSettingsTab()).toBeVisible();
-      await expect(tabs.activeRequestTab()).toContainText('Collection');
+      await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'collection-settings');
       await expect(sidebar.emptyStateCta('Alpha API')).toBeVisible();
     });
   });

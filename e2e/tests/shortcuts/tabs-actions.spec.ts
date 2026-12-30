@@ -20,6 +20,7 @@ import {
   resetKeybindings,
   setupBoundActionsData
 } from './helpers';
+import { buildRequestTabsLocators } from '../../pages/app-shell/tabs';
 
 test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
   test.beforeEach(async ({ pageWithUserData: page, createTmpDir }) => {
@@ -157,7 +158,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
       test('Close active tab customized (Shift+X) shows unsaved changes modal for collection', async ({ pageWithUserData: page }) => {
         // Open collection settings and make an unsaved change (add a header → draft)
         await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).dblclick();
-        const collectionTab = page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) });
+        const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
         await expect(collectionTab).toBeVisible({ timeout: 3000 });
 
         await page.locator('.tab.headers').click();
@@ -282,10 +283,10 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
     test.describe('SHORTCUT: Save', () => {
       test('Save tab customized (Cmd/Ctrl+S)', async ({ pageWithUserData: page }) => {
         await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).dblclick();
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) })).toBeVisible({ timeout: 2000 });
+        await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible({ timeout: 2000 });
 
         // Verify initially there is NO draft indicator (close icon is present)
-        const collectionTab = page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) });
+        const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
         await expect(collectionTab.locator('.close-icon')).toBeVisible();
         await expect(collectionTab.locator('.has-changes-icon')).not.toBeVisible();
 
@@ -329,10 +330,10 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         await closePreferencesTab(page);
 
         await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).dblclick();
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) })).toBeVisible({ timeout: 2000 });
+        await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible({ timeout: 2000 });
 
         // Verify initially there is NO draft indicator (close icon is present)
-        const collectionTab = page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) });
+        const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
         await expect(collectionTab.locator('.close-icon')).toBeVisible();
         await expect(collectionTab.locator('.has-changes-icon')).not.toBeVisible();
 
@@ -367,10 +368,10 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
     test.describe('SHORTCUT: Save All Tabs', () => {
       test('Save all tabs default (Cmd/Ctrl+Shift+S)', async ({ pageWithUserData: page }) => {
         await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).dblclick();
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) })).toBeVisible({ timeout: 2000 });
+        await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible({ timeout: 2000 });
 
         // Verify initially there is NO draft indicator (close icon is present)
-        const collectionTab = page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) });
+        const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
         await expect(collectionTab.locator('.close-icon')).toBeVisible();
         await expect(collectionTab.locator('.has-changes-icon')).not.toBeVisible();
 
@@ -443,10 +444,10 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         await closePreferencesTab(page);
 
         await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText(collectionName, { exact: true }) }).dblclick();
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) })).toBeVisible({ timeout: 2000 });
+        await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible({ timeout: 2000 });
 
         // Verify initially there is NO draft indicator (close icon is present)
-        const collectionTab = page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) });
+        const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
         await expect(collectionTab.locator('.close-icon')).toBeVisible();
         await expect(collectionTab.locator('.has-changes-icon')).not.toBeVisible();
 
@@ -726,9 +727,10 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         }
 
         // Cmd/Ctrl+<n> activates the tab at position n.
+        const tabs = page.locator('li.request-tab');
         for (let pos = 1; pos <= 8; pos++) {
           await pressShortcut(page, modifier, `${pos}`);
-          await expect(page.locator('li.request-tab.active')).toHaveText(new RegExp(`req-${pos}`), { timeout: 3000 });
+          await expect(tabs.nth(pos - 1)).toHaveClass(/active/, { timeout: 3000 });
         }
       });
     });
@@ -752,7 +754,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
 
         // Open Collection-Settings tab (double-click collection name)
         await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).dblclick();
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) })).toBeVisible({ timeout: 2000 });
+        await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible({ timeout: 2000 });
 
         // Open Runner tab
         await page.getByTestId('runner').click();
@@ -761,9 +763,9 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         // Open Folder-Settings tab (create folder + double-click)
         await page.locator('.collection-item-name').filter({ has: page.getByText('kb-folder', { exact: true }) }).dblclick();
 
-        // Close in order: kb-folder (first closed) → Collection → Runner (last closed)
+        // Close in order: kb-folder (first closed) → collection settings → Runner (last closed)
         await closeTabByName(page, 'kb-folder');
-        await closeTabByName(page, 'Collection');
+        await closeTabByName(page, collectionName);
         await closeTabByName(page, 'Runner');
 
         // Reopen LIFO: Runner was closed last → reopens first
@@ -772,7 +774,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         }, 'Runner');
         await reopenClosedTab(page, async () => {
           await pressShortcut(page, modifier, 'Shift', 'KeyT');
-        }, 'Collection');
+        }, collectionName);
         await reopenClosedTab(page, async () => {
           await pressShortcut(page, modifier, 'Shift', 'KeyT');
         }, 'kb-folder');

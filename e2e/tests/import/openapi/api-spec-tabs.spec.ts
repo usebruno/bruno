@@ -32,6 +32,7 @@ import {
   removeAllApiSpecsFromWorkspace,
   expandApiSpecsSection
 } from '../../../pages/api-spec';
+import { showAllTabs, showTabsOfCollection } from '../../../pages/app-shell/tab-group-switcher';
 
 const FIRST_SPEC = { file: 'openapi-comprehensive.yaml', name: 'Comprehensive API Test Collection' };
 const SECOND_SPEC = { file: 'openapi-path-grouping.json', name: 'Path Grouping Test API' };
@@ -630,6 +631,7 @@ test.describe('Create API spec from a Bruno collection opens as a tab', () => {
 
 test.describe('API spec tabs beside a preloaded collection', () => {
   test.afterEach(async ({ pageWithUserData: page }) => {
+    await showAllTabs(page);
     await removeAllApiSpecsFromWorkspace(page);
     await closeAllTabs(page);
   });
@@ -642,6 +644,7 @@ test.describe('API spec tabs beside a preloaded collection', () => {
     const electronApp = await reuseOrLaunchElectronApp({ testFile: testInfo.file });
 
     await openRequest(page, PRELOADED_COLLECTION, PRELOADED_REQUEST, { persist: true });
+    await showTabsOfCollection(page, PRELOADED_COLLECTION);
 
     await test.step('Open an API spec from the sidebar', async () => {
       await openApiSpecFromDialog(page, electronApp, fixture(SIMPLE_SPEC.file));
@@ -649,7 +652,7 @@ test.describe('API spec tabs beside a preloaded collection', () => {
     });
 
     await test.step('Verify that the strip shows Overview and the spec, not the collection request', async () => {
-      await expect(locators.tabs.tabByName('Overview')).toBeVisible();
+      await expect(locators.tabs.workspaceTab('workspaceOverview')).toBeVisible();
       await expect(locators.tabs.requestTab(SIMPLE_SPEC.file)).toBeVisible();
       await expect(locators.tabs.activeRequestTab()).toHaveText(SIMPLE_SPEC.file);
       await expect(locators.tabs.requestTab(PRELOADED_REQUEST)).toHaveCount(0);
@@ -667,6 +670,7 @@ test.describe('API spec tabs beside a preloaded collection', () => {
     await openRequest(page, PRELOADED_COLLECTION, PRELOADED_REQUEST_B, { persist: true });
     await expect(locators.tabs.activeRequestTab()).toHaveText(`GET${PRELOADED_REQUEST_B}`);
     await expect(locators.request.urlLine()).toHaveText(PRELOADED_REQUEST_B_URL);
+    await showTabsOfCollection(page, PRELOADED_COLLECTION);
 
     await test.step('Click an API spec in the sidebar', async () => {
       await openApiSpecFromDialog(page, electronApp, fixture(SIMPLE_SPEC.file));

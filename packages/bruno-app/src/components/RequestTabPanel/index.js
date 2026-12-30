@@ -7,8 +7,9 @@ import HttpRequestPane from 'components/RequestPane/HttpRequestPane';
 import GrpcRequestPane from 'components/RequestPane/GrpcRequestPane/index';
 import ResponsePane from 'components/ResponsePane';
 import GrpcResponsePane from 'components/ResponsePane/GrpcResponsePane';
-import { findItemInCollection, findItemInCollectionByPathname, areItemsLoading } from 'utils/collections';
-import { cancelRequest, sendRequest } from 'providers/ReduxStore/slices/collections/actions';
+import { findItemInCollection, findItemInCollectionByPathname, isCollectionLoadPending } from 'utils/collections';
+import { cancelRequest, sendRequest, mountCollection } from 'providers/ReduxStore/slices/collections/actions';
+import { getPlaceholderTabName } from 'utils/tabs/tabLabel';
 import { updateGqlDocsOpen } from 'providers/ReduxStore/slices/tabs';
 import RequestNotFound from './RequestNotFound';
 import QueryUrl from 'components/RequestPane/QueryUrl/index';
@@ -23,7 +24,7 @@ import FileEditor from 'components/FileEditor';
 import StyledWrapper from './StyledWrapper';
 import FolderSettings from 'components/FolderSettings';
 import { makeSelectCollectionWithGlobals, selectCollectionByUid, selectActiveWorkspace } from 'src/selectors/collections';
-import { selectActiveTab, selectActiveTabUid } from 'src/selectors/tab';
+import { selectActiveTab, selectActiveTabUid, selectHasRestoredSavedTabs } from 'src/selectors/tab';
 import CollectionOverview from 'components/CollectionSettings/Overview';
 import RequestNotLoaded from './RequestNotLoaded';
 import RequestIsLoading from './RequestIsLoading';
@@ -72,7 +73,7 @@ const RequestTabPanel = () => {
   const activeTabUid = useSelector(selectActiveTabUid);
   const focusedTab = useSelector(selectActiveTab);
   const preferences = useSelector((state) => state.app.preferences);
-  const snapshotReady = useSelector((state) => state.app.snapshotReady);
+  const hasRestoredSavedTabs = useSelector(selectHasRestoredSavedTabs);
   const activeWorkspace = useSelector(selectActiveWorkspace);
   const resolvedMockServerInstance = useSelector((state) => {
     if (!focusedTab || (focusedTab.type !== 'mock-server' && focusedTab.type !== 'mock-response')) {
@@ -113,9 +114,22 @@ const RequestTabPanel = () => {
     ? collection
     : mockInstanceCollectionRaw ?? null;
 
-  const isItemsLoading = useMemo(() => {
-    return collection?.mountStatus === 'mounting' || areItemsLoading(collection);
-  }, [collection?.mountStatus, collection]);
+  const isWaitingForCollection = useMemo(() => isCollectionLoadPending(collection), [collection]);
+
+  const loadCollectionNow = () => dispatch(mountCollection({
+    collectionUid: collection.uid,
+    collectionPathname: collection.pathname,
+    brunoConfig: collection.brunoConfig,
+    workspacePathname: activeWorkspace?.pathname || null
+  })).catch((err) => console.error('Failed to load the collection:', err));
+
+  const renderWaitingForCollection = (name) => (
+    <RequestTabPanelLoading
+      name={name}
+      collectionName={collection.name}
+      onLoadNow={collection.mountStatus === 'unmounted' ? loadCollectionNow : undefined}
+    />
+  );
 
   const [dragging, setDragging] = useState(false);
   const draggingRef = useRef(false);
@@ -407,7 +421,7 @@ const RequestTabPanel = () => {
     return <div></div>;
   }
 
-  if (!activeTabUid && snapshotReady) {
+  if (!activeTabUid && hasRestoredSavedTabs) {
     return activeWorkspace ? <StartPage workspace={activeWorkspace} /> : null;
   }
 
@@ -429,7 +443,7 @@ const RequestTabPanel = () => {
   }
 
   if (focusedTab.type === 'changelog') {
-    return <ChangelogTab collectionUid={focusedTab.collectionUid} />;
+    return <ChangelogTab />;
   }
 
   if (focusedTab.type === 'workspaceOverview') {
@@ -504,9 +518,8 @@ const RequestTabPanel = () => {
       return <ResponseExample item={item} collection={collection} example={example} openInEditMode={focusedTab.openInEditMode} />;
     }
 
-    const displayName = focusedTab.exampleName || focusedTab.name;
-    if (displayName && isItemsLoading) {
-      return <RequestTabPanelLoading name={displayName} />;
+    if (isWaitingForCollection) {
+      return renderWaitingForCollection(focusedTab.exampleName || focusedTab.name);
     }
     return <ExampleNotFound itemUid={focusedTab.itemUid} exampleUid={focusedTab.uid} />;
   }
@@ -552,8 +565,8 @@ const RequestTabPanel = () => {
       );
     }
 
-    if (focusedTab.name && isItemsLoading) {
-      return <RequestTabPanelLoading name={focusedTab.name} />;
+    if (isWaitingForCollection) {
+      return renderWaitingForCollection(getPlaceholderTabName(focusedTab));
     }
     return <FolderNotFound folderUid={focusedTab.folderUid} />;
   }
@@ -575,9 +588,8 @@ const RequestTabPanel = () => {
   }
 
   if (!item || !item.uid) {
-    const showLoading = focusedTab.name && isItemsLoading;
-    return showLoading
-      ? <RequestTabPanelLoading name={focusedTab.name} />
+    return isWaitingForCollection
+      ? renderWaitingForCollection(getPlaceholderTabName(focusedTab))
       : <RequestNotFound itemUid={activeTabUid} />;
   }
 

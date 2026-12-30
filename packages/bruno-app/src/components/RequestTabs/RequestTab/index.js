@@ -1,7 +1,7 @@
 import React, { useCallback, useState, useRef, Fragment, useMemo, useEffect } from 'react';
-import get from 'lodash/get';
 import { makeTabPermanent, syncTabUid } from 'providers/ReduxStore/slices/tabs';
-import { saveRequest, saveFolderRoot, saveEnvironment, saveCollectionSettings, closeTabs, saveFile } from 'providers/ReduxStore/slices/collections/actions';
+import { getTabType } from 'providers/ReduxStore/slices/tabs/types';
+import { saveRequest, saveFolderRoot, saveEnvironment, saveCollectionSettings, closeTabs, closeSavedTabs, saveFile } from 'providers/ReduxStore/slices/collections/actions';
 import useKeybinding from 'hooks/useKeybinding';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import { deleteRequestDraft, deleteCollectionDraft, deleteFolderDraft, clearEnvironmentsDraft, addSaveTransientRequestModal } from 'providers/ReduxStore/slices/collections';
@@ -9,7 +9,9 @@ import { clearGlobalEnvironmentDraft } from 'providers/ReduxStore/slices/global-
 import { saveGlobalEnvironment } from 'providers/ReduxStore/slices/global-environments';
 import { useTheme } from 'providers/Theme';
 import { useDispatch, useSelector } from 'react-redux';
-import { findItemInCollection, findItemInCollectionByPathname, hasRequestChanges, areItemsLoading, isItemTransientRequest } from 'utils/collections';
+import { findItemInCollection, findItemInCollectionByPathname, hasRequestChanges, isCollectionLoadPending, isItemTransientRequest } from 'utils/collections';
+import { getMethodLabelColor, getPlaceholderTabName, getRequestTabMethod, getTabLabel } from 'utils/tabs/tabLabel';
+import { selectTabOwnerName } from 'src/selectors/tab';
 import { resolveNewRequestTarget } from './resolveNewRequestTarget';
 import ConfirmRequestClose from './ConfirmRequestClose';
 import ConfirmCollectionClose from './ConfirmCollectionClose';
@@ -24,7 +26,6 @@ import MenuDropdown from 'ui/MenuDropdown';
 import CloneCollectionItem from 'components/Sidebar/Collections/Collection/CollectionItem/CloneCollectionItem/index';
 import NewRequest from 'components/Sidebar/NewRequest/index';
 import GradientCloseButton from './GradientCloseButton';
-import { flattenItems } from 'utils/collections/index';
 import { closeWsConnection } from 'utils/network/index';
 import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common/variables';
 import { isEnvironmentValidationError } from 'utils/environments';
@@ -73,25 +74,12 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
     dispatch(syncTabUid({ oldUid: tab.uid, newUid: item.uid }));
   }, [dispatch, item?.uid, tab.pathname, tab.type, tab.uid]);
 
-  const method = useMemo(() => {
-    if (!item) return;
-    switch (item.type) {
-      case 'grpc-request':
-        return 'gRPC';
-      case 'ws-request':
-        return 'WS';
-      case 'graphql-request':
-        return 'GQL';
-      default:
-        return item.draft ? get(item, 'draft.request.method') : get(item, 'request.method');
-    }
-  }, [item]);
+  const method = getRequestTabMethod(item);
+  const ownerName = useSelector((state) => selectTabOwnerName(state, tab.collectionUid));
 
   const hasChanges = useMemo(() => hasRequestChanges(item), [item]);
 
-  const isItemsLoading = useMemo(() => {
-    return collection?.mountStatus === 'mounting' || areItemsLoading(collection);
-  }, [collection?.mountStatus, collection]);
+  const isWaitingForCollection = useMemo(() => isCollectionLoadPending(collection), [collection]);
 
   const isWS = item?.type === 'ws-request';
 
@@ -171,14 +159,6 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
     }
   };
 
-  const getMethodColor = (method = '') => {
-    const colorMap = {
-      ...theme.request.methods,
-      ...theme.request
-    };
-    return colorMap[method.toLocaleLowerCase()];
-  };
-
   const handleCloseCollectionSettings = (event) => {
     if (!collection.draft) {
       return handleCloseClick(event);
@@ -203,23 +183,6 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
     event.preventDefault();
     setShowConfirmFolderClose(true);
   };
-
-  const specialTabs = [
-    'collection-overview',
-    'collection-settings',
-    'folder-settings',
-    'collection-runner',
-    'environment-settings',
-    'global-environment-settings',
-    'preferences',
-    'workspaceOverview',
-    'workspaceEnvironments',
-    'openapi-sync',
-    'openapi-spec',
-    'mock-server',
-    'changelog',
-    'api-spec'
-  ];
 
   const hasDraft = tab.type === 'collection-settings' && collection?.draft;
   const hasFolderDraft = tab.type === 'folder-settings' && folder?.draft;
@@ -387,7 +350,43 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
     />
   ) : null;
 
-  if (specialTabs.includes(tab.type)) {
+  // Handle response-example tabs specially
+  if (tab.type === 'response-example') {
+    return (
+      <ExampleTab
+        tab={tab}
+        collection={collection}
+        tabIndex={tabIndex}
+        collectionRequestTabs={collectionRequestTabs}
+        folderUid={folderUid}
+      />
+    );
+  }
+
+  if (tab.type === 'mock-response') {
+    return (
+      <MockResponseTab tab={tab} />
+    );
+  }
+
+  if (getTabType(tab.type).label) {
+    const specialTabCloseHandlers = {
+      'folder-settings': handleCloseFolderSettings,
+      'collection-settings': handleCloseCollectionSettings,
+      'environment-settings': handleCloseEnvironmentSettings,
+      'global-environment-settings': handleCloseGlobalEnvironmentSettings,
+      'workspaceEnvironments': handleCloseGlobalEnvironmentSettings,
+      'api-spec': handleCloseApiSpec
+    };
+    const specialTabDrafts = {
+      'folder-settings': hasFolderDraft,
+      'collection-settings': hasDraft,
+      'environment-settings': hasEnvironmentDraft,
+      'global-environment-settings': hasGlobalEnvironmentDraft,
+      'workspaceEnvironments': hasGlobalEnvironmentDraft,
+      'api-spec': hasApiSpecDraft
+    };
+
     return (
       <StyledWrapper
         className={`flex items-center justify-between tab-container px-2 ${tab.preview ? 'italic' : ''}`}
@@ -565,53 +564,24 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
         )}
         {newRequestModal}
         {tab.type === 'folder-settings' && !folder ? (
-          tab.name && isItemsLoading
-            ? <RequestTabLoading handleCloseClick={handleCloseClick} name={tab.name} />
+          isWaitingForCollection
+            ? <RequestTabLoading handleCloseClick={handleCloseClick} name={getPlaceholderTabName(tab)} />
             : <RequestTabNotFound handleCloseClick={handleCloseClick} />
-        ) : tab.type === 'folder-settings' ? (
-          <SpecialTab handleCloseClick={handleCloseFolderSettings} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} tabName={folder?.name} hasDraft={hasFolderDraft} />
-        ) : tab.type === 'collection-settings' ? (
-          <SpecialTab handleCloseClick={handleCloseCollectionSettings} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} tabName={collection?.name} hasDraft={hasDraft} />
-        ) : tab.type === 'environment-settings' ? (
-          <SpecialTab handleCloseClick={handleCloseEnvironmentSettings} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} hasDraft={hasEnvironmentDraft} />
-        ) : tab.type === 'global-environment-settings' ? (
-          <SpecialTab handleCloseClick={handleCloseGlobalEnvironmentSettings} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} hasDraft={hasGlobalEnvironmentDraft} />
-        ) : tab.type === 'workspaceOverview' ? (
-          <SpecialTab handleCloseClick={handleCloseClick} type={tab.type} />
-        ) : tab.type === 'workspaceEnvironments' ? (
-          <SpecialTab handleCloseClick={handleCloseGlobalEnvironmentSettings} type={tab.type} hasDraft={hasGlobalEnvironmentDraft} />
-        ) : tab.type === 'mock-server' ? (
-          <SpecialTab handleCloseClick={handleCloseClick} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} tabName={tab.tabName} />
-        ) : tab.type === 'api-spec' ? (
-          <SpecialTab handleCloseClick={handleCloseApiSpec} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} tabName={apiSpecTabName} hasDraft={hasApiSpecDraft} />
         ) : (
-          <SpecialTab handleCloseClick={handleCloseClick} handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))} type={tab.type} needsAttention={needsSourceReview} />
+          <SpecialTab
+            handleCloseClick={specialTabCloseHandlers[tab.type] || handleCloseClick}
+            handleDoubleClick={() => dispatch(makeTabPermanent({ uid: tab.uid }))}
+            type={tab.type}
+            label={getTabLabel(tab, { folder, tabName: tab.type === 'api-spec' ? apiSpecTabName : undefined, ownerName })}
+            hasDraft={Boolean(specialTabDrafts[tab.type])}
+            needsAttention={needsSourceReview}
+          />
         )}
       </StyledWrapper>
     );
   }
 
-  // Handle response-example tabs specially
-  if (tab.type === 'response-example') {
-    return (
-      <ExampleTab
-        tab={tab}
-        collection={collection}
-        tabIndex={tabIndex}
-        collectionRequestTabs={collectionRequestTabs}
-        folderUid={folderUid}
-      />
-    );
-  }
-
-  if (tab.type === 'mock-response') {
-    return (
-      <MockResponseTab tab={tab} />
-    );
-  }
-
   if (!item) {
-    const showLoading = tab.name && isItemsLoading;
     return (
       <StyledWrapper
         className="flex items-center justify-between tab-container px-2"
@@ -625,8 +595,13 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
           }
         }}
       >
-        {showLoading ? (
-          <RequestTabLoading handleCloseClick={handleCloseClick} name={tab.name} />
+        {isWaitingForCollection ? (
+          <RequestTabLoading
+            handleCloseClick={handleCloseClick}
+            name={getPlaceholderTabName(tab)}
+            method={tab.savedRequestMethod}
+            methodColor={getMethodLabelColor(theme, tab.savedRequestMethod)}
+          />
         ) : (
           <RequestTabNotFound handleCloseClick={handleCloseClick} />
         )}
@@ -703,7 +678,7 @@ const RequestTab = ({ tab, collection, tabIndex, collectionRequestTabs, folderUi
             <IconAppWindow size={14} strokeWidth={1.5} />
           </span>
         ) : (
-          <span className="tab-method uppercase" style={{ color: getMethodColor(method) }}>
+          <span className="tab-method uppercase" style={{ color: getMethodLabelColor(theme, method) }}>
             {method}
           </span>
         )}
@@ -818,10 +793,7 @@ function RequestTabMenu({ menuDropdownRef, tabLabelRef, collectionRequestTabs, t
   }
 
   function handleCloseSavedTabs() {
-    const items = flattenItems(collection?.items);
-    const savedTabs = items?.filter?.((item) => !hasRequestChanges(item));
-    const savedTabIds = savedTabs?.map((item) => item.uid) || [];
-    dispatch(closeTabs({ tabUids: savedTabIds }));
+    dispatch(closeSavedTabs(collectionRequestTabs.map((tab) => tab.uid)));
   }
 
   function handleCloseAllTabs() {

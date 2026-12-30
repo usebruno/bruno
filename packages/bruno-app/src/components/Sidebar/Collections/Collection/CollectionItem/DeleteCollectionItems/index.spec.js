@@ -91,8 +91,8 @@ describe('DeleteCollectionItems', () => {
 
     expect(deleteItem).toHaveBeenCalledWith('f1', 'coll-1');
     expect(deleteItem).toHaveBeenCalledWith('r1', 'coll-1');
-    expect(closeTabs).toHaveBeenCalledWith({ tabUids: ['child-1', 'f1'] });
-    expect(closeTabs).toHaveBeenCalledWith({ tabUids: ['r1'] });
+    expect(closeTabs).toHaveBeenCalledWith({ tabUids: ['child-1', 'f1'], inEveryWorkspace: true });
+    expect(closeTabs).toHaveBeenCalledWith({ tabUids: ['r1'], inEveryWorkspace: true });
     expect(clearSidebarSelection).toHaveBeenCalled();
   });
 
@@ -109,8 +109,8 @@ describe('DeleteCollectionItems', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
 
     expect(toast.error).toHaveBeenCalledWith('locked file');
-    expect(closeTabs).toHaveBeenCalledWith({ tabUids: ['r2'] });
-    expect(closeTabs).not.toHaveBeenCalledWith({ tabUids: ['r1'] });
+    expect(closeTabs).toHaveBeenCalledWith({ tabUids: ['r2'], inEveryWorkspace: true });
+    expect(closeTabs).not.toHaveBeenCalledWith({ tabUids: ['r1'], inEveryWorkspace: true });
     expect(clearSidebarSelection).toHaveBeenCalled();
   });
 });

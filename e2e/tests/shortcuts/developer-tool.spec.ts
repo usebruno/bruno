@@ -7,6 +7,7 @@ import {
   resetKeybindings,
   setupBoundActionsData
 } from './helpers';
+import { buildRequestTabsLocators } from '../../pages/app-shell/tabs';
 
 test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
   test.beforeEach(async ({ pageWithUserData: page, createTmpDir }) => {
@@ -24,7 +25,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
       test('default Cmd/Ctrl+T opens terminal', async ({ pageWithUserData: page }) => {
         // Open Collection-Settings tab (double-click collection name)
         await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).click();
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) })).toBeVisible();
+        await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible();
 
         // Press Cmd/Ctrl+T to open terminal at workspace level
         await pressShortcut(page, modifier, 'KeyT');
@@ -66,7 +67,7 @@ test.describe('Shortcut Keys - BOUND_ACTIONS', () => {
         await pressShortcut(page, 'Alt', 'KeyT');
 
         await page.getByTestId('sidebar-collection-row').filter({ has: page.getByText('kb-collection', { exact: true }) }).click();
-        await expect(page.locator('.request-tab').filter({ has: page.getByText('Collection', { exact: true }) })).toBeVisible();
+        await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible();
 
         // Press Cmd/Ctrl+T to open terminal at workspace level
         await pressShortcut(page, 'Alt', 'KeyT');

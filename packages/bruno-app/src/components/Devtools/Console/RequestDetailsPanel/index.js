@@ -121,7 +121,6 @@ const ResponseTab = ({ response, request, collection, itemUid }) => {
           {response?.isBodyHeldBack ? (
             <LargeResponseWarning
               item={{ ...(collection && findItemInCollection(collection, itemUid)), requestSent: request, response }}
-              collectionUid={collection?.uid}
               responseSize={response.size}
             />
           ) : response?.data || response?.dataBuffer ? (

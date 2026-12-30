@@ -31,7 +31,7 @@ test.describe('Closable workspace tabs', () => {
         await tabs.closeTabIcon(environmentsTab).click();
 
         await expect(environmentsTab).toHaveCount(0);
-        await expect(tabs.activeRequestTab()).toContainText('Overview');
+        await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'workspaceOverview');
       });
 
       await test.step('Closing the last tab with the keyboard shows the start page', async () => {

@@ -184,12 +184,6 @@ const GlobalStyle = createGlobalStyle`
     cursor: col-resize !important;
   }
 
-  .collection-header-dropdown-label {
-    max-width: 124px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   // scrollbar styling
   // the below media query targets non-touch devices
   @media not all and (pointer: coarse) {

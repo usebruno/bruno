@@ -11,6 +11,7 @@ import {
   openMigrateDraftsStep,
   saveAllDraftsAndMigrate
 } from '../../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../../pages/app-shell/tab-group-switcher';
 
 const firstDirIn = (dir: string) =>
   path.join(dir, fs.readdirSync(dir).find((entry) => fs.statSync(path.join(dir, entry)).isDirectory())!);
@@ -19,6 +20,7 @@ test.describe('Migrate to YML — a transient request blocks Save All until it i
   test.afterEach(async ({ page }) => {
     if (!page.isClosed()) {
       await closeAllCollections(page);
+      await showAllTabs(page);
     }
   });
 
@@ -30,6 +32,7 @@ test.describe('Migrate to YML — a transient request blocks Save All until it i
     const savedName = 'saved-from-transient';
 
     await createCollection(page, collectionName, parentDir, 'bru');
+    await showTabsOfCollection(page, collectionName);
 
     let transientName = '';
     await test.step('Create a transient request with a URL so it counts as unsaved', async () => {

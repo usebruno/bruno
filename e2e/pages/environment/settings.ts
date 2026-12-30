@@ -1,6 +1,6 @@
 import { test, expect, Page } from '../../playwright';
 import { buildEnvironmentLocators } from './environment';
-import { openEnvironmentSelector, openEnvironmentConfigTab, type EnvironmentType } from './selector';
+import { openEnvironmentSelector, openEnvironmentConfigTab, showGlobalEnvironmentsInSelector, type EnvironmentType } from './selector';
 
 const buildLocators = (page: Page) => ({
   environment: buildEnvironmentLocators(page)
@@ -33,7 +33,7 @@ export const importEnvironment = async (
 
     const settingsTab = type === 'global'
       ? locators.environment.globalEnvTab()
-      : locators.environment.collectionEnvTab();
+      : locators.environment.activeCollectionEnvTab();
     await expect(settingsTab).toBeVisible();
   });
 };
@@ -72,7 +72,7 @@ export const createEnvironment = async (
 
       const envTab = type === 'global'
         ? locators.environment.globalEnvTab()
-        : locators.environment.collectionEnvTab();
+        : locators.environment.activeCollectionEnvTab();
       await expect(envTab).toBeVisible();
 
       await locators.environment.settingsCreateButton().click();
@@ -85,13 +85,13 @@ export const createEnvironment = async (
 
     const envTab = type === 'global'
       ? locators.environment.globalEnvTab()
-      : locators.environment.collectionEnvTab();
+      : locators.environment.activeCollectionEnvTab();
     await expect(envTab).toBeVisible();
 
     await expect(locators.environment.selector()).toBeVisible();
     await locators.environment.selector().click();
     if (type === 'global') {
-      await locators.environment.globalTab().click();
+      await showGlobalEnvironmentsInSelector(page);
     } else {
       await locators.environment.collectionTab().click();
     }
@@ -211,7 +211,7 @@ export const deleteEnvironment = async (page: Page) => {
 export const deleteAllGlobalEnvironments = async (page: Page) => {
   await test.step('Delete all global environments', async () => {
     await page.getByTestId('environment-selector-trigger').click();
-    await page.getByTestId('env-tab-global').click();
+    await showGlobalEnvironmentsInSelector(page);
     await page.getByTestId('configure-env').click();
 
     const envItems = page.locator('.environment-item');

@@ -3,7 +3,7 @@ import { useDispatch } from 'react-redux';
 import { makeTabPermanent, syncTabUid } from 'providers/ReduxStore/slices/tabs';
 import { deleteRequestDraft } from 'providers/ReduxStore/slices/collections';
 import { saveRequest, closeTabs } from 'providers/ReduxStore/slices/collections/actions';
-import { hasExampleChanges, findItemInCollection, findItemInCollectionByPathname, areItemsLoading } from 'utils/collections';
+import { hasExampleChanges, findItemInCollection, findItemInCollectionByPathname, isCollectionLoadPending } from 'utils/collections';
 import ExampleIcon from 'components/Icons/ExampleIcon';
 import ConfirmRequestClose from '../RequestTab/ConfirmRequestClose';
 import RequestTabNotFound from '../RequestTab/RequestTabNotFound';
@@ -38,9 +38,7 @@ const ExampleTab = ({ tab, collection }) => {
 
   const hasChanges = useMemo(() => hasExampleChanges(item, example?.uid), [item, example?.uid]);
 
-  const isItemsLoading = useMemo(() => {
-    return collection?.mountStatus === 'mounting' || areItemsLoading(collection);
-  }, [collection?.mountStatus, collection]);
+  const isWaitingForCollection = useMemo(() => isCollectionLoadPending(collection), [collection]);
 
   useEffect(() => {
     if (example && example.uid !== tab.uid) {
@@ -90,7 +88,7 @@ const ExampleTab = ({ tab, collection }) => {
 
   if (!item || !example) {
     const displayName = tab.exampleName || tab.name;
-    const showLoading = displayName && isItemsLoading;
+    const showLoading = displayName && isWaitingForCollection;
     return (
       <StyledWrapper
         className="flex items-center justify-between tab-container"

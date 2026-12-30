@@ -301,7 +301,7 @@ test.describe('Choose folder', () => {
       await expect(openCollectionModal.root()).toBeHidden();
       await expect(sidebar.collection('Parent Beta')).toHaveCount(1);
       await expect(tabs.collectionSettingsTab()).toBeVisible();
-      await expect(tabs.activeRequestTab()).toContainText('Collection');
+      await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'collection-settings');
     });
   });
 
@@ -319,7 +319,7 @@ test.describe('Choose folder', () => {
       await expect(toast.byMessage('Single Collection is already open')).toBeVisible();
       await expect(openCollectionModal.root()).toBeHidden();
       await expect(tabs.collectionSettingsTab()).toBeVisible();
-      await expect(tabs.activeRequestTab()).toContainText('Collection');
+      await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'collection-settings');
     });
   });
 
@@ -337,7 +337,7 @@ test.describe('Choose folder', () => {
       await expect(toast.byMessage('Those collections are already open')).toBeVisible();
       await expect(openCollectionModal.root()).toBeHidden();
       await expect(tabs.collectionSettingsTab()).toBeVisible();
-      await expect(tabs.activeRequestTab()).toContainText('Collection');
+      await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'collection-settings');
       await expect(sidebar.collection('Direct One')).toHaveCount(1);
       await expect(sidebar.collection('Direct Two')).toHaveCount(1);
     });

@@ -6,7 +6,8 @@ import Toggle from 'ui/Toggle';
 import SettingsInput from 'components/SettingsInput';
 import InheritableSettingsInput from 'components/InheritableSettingsInput';
 import { updateItemSettings, toggleAppMode } from 'providers/ReduxStore/slices/collections';
-import { setTabAppPreview, addTab } from 'providers/ReduxStore/slices/tabs';
+import { setTabAppPreview } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 import { saveRequest, sendRequest } from 'providers/ReduxStore/slices/collections/actions';
 import Tags from './Tags/index';
@@ -83,11 +84,7 @@ const Settings = ({ item, collection }) => {
   // The request timeout lives in Preferences > General
   const openTimeoutSource = useCallback(() => {
     dispatch(updateActivePreferencesTab({ tab: 'general' }));
-    dispatch(addTab({
-      type: 'preferences',
-      uid: `${collection.uid}-preferences`,
-      collectionUid: collection.uid
-    }));
+    dispatch(openAppTab('preferences'));
   }, [dispatch, collection.uid]);
 
   // Keyboard shortcut handlers

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 
-const DraggableTab = ({ id, onMoveTab, index, children, className, onClick, active }) => {
+const DraggableTab = ({ id, tabType, onMoveTab, index, children, className, onClick, active }) => {
   const ref = React.useRef(null);
 
   const [{ handlerId, isOver }, drop] = useDrop({
@@ -37,6 +37,8 @@ const DraggableTab = ({ id, onMoveTab, index, children, className, onClick, acti
       role="tab"
       aria-selected={active}
       data-testid="request-tab"
+      data-tab-uid={id}
+      data-tab-type={tabType}
       style={{ opacity: isDragging || isOver ? 0 : 1 }}
       onClick={onClick}
       data-handler-id={handlerId}

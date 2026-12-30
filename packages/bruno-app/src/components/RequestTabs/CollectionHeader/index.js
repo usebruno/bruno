@@ -3,7 +3,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   IconCategory,
   IconBox,
-  IconChevronDown,
   IconRun,
   IconSettings,
   IconDots,
@@ -32,13 +31,12 @@ import { showAiSidebar, toggleVariablesSidebar } from 'providers/ReduxStore/slic
 import { showMigrateToYmlModal } from 'providers/ReduxStore/slices/collection-migration';
 import { findItemInCollection, findItemInCollectionByPathname } from 'utils/collections';
 import get from 'lodash/get';
-import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
-import { selectActiveTab, selectActiveTabUid, selectTabCountsByCollection, selectFirstTabUidByCollection } from 'src/selectors/tab';
-import { addTab, focusTab, setTabAppPreview } from 'providers/ReduxStore/slices/tabs';
+import { selectActiveWorkspace } from 'src/selectors/collections';
+import { selectActiveTab, selectActiveTabUid } from 'src/selectors/tab';
+import { addTab, setTabAppPreview } from 'providers/ReduxStore/slices/tabs';
 import { getWorkspaceTab } from 'utils/tabs';
 import { uuid } from 'utils/common';
 import toast from 'react-hot-toast';
-import Popover from 'ui/Popover';
 import MenuDropdown from 'ui/MenuDropdown';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import EnvironmentSelector from 'components/Environments/EnvironmentSelector';
@@ -47,7 +45,7 @@ import JsSandboxMode from 'components/SecuritySettings/JsSandboxMode';
 import ActionIcon from 'ui/ActionIcon';
 import { getRevealInFolderLabel } from 'utils/common/platform';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
-import classNames from 'classnames';
+import Breadcrumb from './Breadcrumb';
 import StyledWrapper from './StyledWrapper';
 import { useTheme } from 'providers/Theme';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
@@ -78,13 +76,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
 
   // Get the current active workspace
   const currentWorkspace = useSelector(selectActiveWorkspace);
-
-  const collectionsWithOpenTabs = useSelector(selectCollectionsWithOpenTabs);
-
-  // Per-collection tab counts (switcher badges) and first open tab (focused
-  // when switching to that collection).
-  const tabCountsByCollection = useSelector(selectTabCountsByCollection);
-  const firstTabUidByCollection = useSelector(selectFirstTabUidByCollection);
 
   const isMockServerEnabled = useIsMockServerEnabled();
   const mockServerInstances = useSelector((state) => getMockServerInstances(state, activeWorkspaceUid));
@@ -142,7 +133,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     );
   };
 
-  const switcherRef = useRef();
   const workspaceNameInputRef = useRef(null);
   const workspaceRenameContainerRef = useRef(null);
   const openingAdvancedRef = useRef(false);
@@ -150,8 +140,6 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   const handleSaveRef = useRef(null);
   const tempWorkspaceUidRef = useRef(null);
   const isSavingRef = useRef(false);
-
-  const onSwitcherCreate = (ref) => (switcherRef.current = ref);
 
   // Auto-enter rename mode when workspace is newly created
   useEffect(() => {
@@ -214,52 +202,12 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
   const showOpenApiCheckResult = syncSourceStatus === 'approved';
   const hasOpenApiError = hasOpenApiSyncConfigured && collectionUpdates[collection.uid]?.error;
 
-  // Count tabs for the current collection
-  const tabCount = tabCountsByCollection[collection.uid] || 0;
-
-  // Get tab count for a given collection uid
-  const getTabCount = (collectionUid) => tabCountsByCollection[collectionUid] || 0;
-
-  // Get tab count for workspace (scratch collection)
-  const workspaceTabCount = currentWorkspace?.scratchCollectionUid
-    ? getTabCount(currentWorkspace.scratchCollectionUid)
-    : 0;
-
   // Display name and icon based on context
   const displayName = isScratchCollection
     ? (currentWorkspace?.name || 'Untitled Workspace')
     : (collection.name || 'Untitled Collection');
 
   const DisplayIcon = isScratchCollection ? IconCategory : IconBox;
-
-  // Switcher handlers
-  const handleSwitchToWorkspace = () => {
-    switcherRef.current?.hide();
-    const scratchCollectionUid = currentWorkspace.scratchCollectionUid;
-    if (!scratchCollectionUid) return;
-    const existingTabUid = firstTabUidByCollection[scratchCollectionUid];
-    dispatch(existingTabUid
-      ? focusTab({ uid: existingTabUid })
-      : addTab(getWorkspaceTab(scratchCollectionUid, 'workspaceOverview')));
-  };
-
-  const handleSwitchToCollection = (targetCollection) => {
-    switcherRef.current?.hide();
-    if (!targetCollection?.uid) return;
-
-    const existingTabUid = firstTabUidByCollection[targetCollection.uid];
-    if (existingTabUid) {
-      dispatch(focusTab({ uid: existingTabUid }));
-    } else {
-      dispatch(
-        addTab({
-          uid: targetCollection.uid,
-          collectionUid: targetCollection.uid,
-          type: 'collection-settings'
-        })
-      );
-    }
-  };
 
   // Collection action handlers
   const handleRun = () => {
@@ -497,10 +445,10 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
     { id: 'export', label: 'Export', leftSection: IconUpload, onClick: handleExportWorkspace }
   ];
 
-  const handleDisplayIconClick = (e) => {
+  const handleDisplayIconClick = () => {
     dispatch(addTab(isScratchCollection
       ? getWorkspaceTab(collection.uid, 'workspaceOverview')
-      : { uid: collection.uid, collectionUid: collection.uid, type: 'collection-settings' }));
+      : { uid: collection.uid, collectionUid: collection.uid, type: 'collection-settings', preview: false }));
   };
 
   return (
@@ -570,71 +518,13 @@ const CollectionHeader = ({ collection, isScratchCollection }) => {
               )}
             </div>
           ) : (
-            <div className="flex flex-row justify-center items-center gap-x-1">
-              <DisplayIcon size={18} strokeWidth={1.5} className="cursor-pointer display-icon" onClick={handleDisplayIconClick} />
-              <Popover
-                placement="bottom-start"
-                onCreate={onSwitcherCreate}
-                appendTo={() => document.body}
-                icon={(
-                  <button className="switcher-trigger">
-                    <span data-testid="workspace-switcher-name" className={classNames('switcher-name', { 'scratch-collection': isScratchCollection })}>{displayName}</span>
-                    <IconChevronDown size={14} strokeWidth={1.5} className="chevron" />
-                  </button>
-                )}
-              >
-                <div className="max-w-124 overflow-hidden">
-                  {currentWorkspace && (
-                    <>
-                      <div className="label-item">Workspace</div>
-                      <div
-                        className={classNames('dropdown-item', {
-                          'dropdown-item-active': isScratchCollection
-                        })}
-                        onClick={handleSwitchToWorkspace}
-                      >
-                        <div className="dropdown-icon">
-                          <IconCategory size={16} strokeWidth={1.5} />
-                        </div>
-                        <span className="dropdown-label collection-header-dropdown-label">
-                          {currentWorkspace.name || 'Untitled Workspace'}
-                        </span>
-                        {workspaceTabCount > 0 && (
-                          <span className="dropdown-tab-count">{workspaceTabCount}</span>
-                        )}
-                      </div>
-                    </>
-                  )}
-
-                  {collectionsWithOpenTabs.length > 0 && (
-                    <>
-                      <div className="dropdown-separator" />
-                      <div className="label-item">Collections</div>
-                      {collectionsWithOpenTabs.map((col) => {
-                        const colTabCount = getTabCount(col.uid);
-                        return (
-                          <div
-                            key={col.uid}
-                            className={classNames('dropdown-item', {
-                              'dropdown-item-active': !isScratchCollection && collection.uid === col.uid
-                            })}
-                            onClick={() => handleSwitchToCollection(col)}
-                          >
-                            <div className="dropdown-icon">
-                              <IconBox size={16} strokeWidth={1.5} />
-                            </div>
-                            <span className="dropdown-label collection-header-dropdown-label">{col.name || 'Untitled Collection'}</span>
-                            {colTabCount > 0 && (
-                              <span className="dropdown-tab-count">{colTabCount}</span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </>
-                  )}
-                </div>
-              </Popover>
-            </div>
+            <Breadcrumb
+              collection={collection}
+              tab={focusedTab}
+              isScratchCollection={isScratchCollection}
+              rootName={displayName}
+              onRootClick={handleDisplayIconClick}
+            />
           )}
         </div>
 

@@ -9,6 +9,7 @@ import {
   selectRequestPaneTab,
   buildCommonLocators
 } from '../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../pages/app-shell/tab-group-switcher';
 
 const saveShortcut = process.platform === 'darwin' ? 'Meta+s' : 'Control+s';
 
@@ -27,11 +28,13 @@ test.describe.serial('Transient Requests', () => {
       await expect(locators.sidebar.collection('transient-requests-test')).toBeVisible();
       await locators.sidebar.collection('transient-requests-test').click();
     });
+    await showTabsOfCollection(page, 'transient-requests-test');
   });
 
   test.afterAll(async ({ page }) => {
     // Clean up all collections
     await closeAllCollections(page);
+    await showAllTabs(page);
   });
 
   test('Create transient HTTP request - should not appear in sidebar', async ({ page }) => {
