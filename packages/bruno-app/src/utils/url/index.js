@@ -157,6 +157,56 @@ export const isSafeUrl = (url) => {
   return !/^[a-z][a-z0-9+.-]*:/i.test(url);
 };
 
+const MAX_PORT = 65535;
+
+// Unix socket (unix:/path, unix-abstract:name) and Windows named pipe (\\.\pipe\name,
+// //./pipe/name) endpoints address no port, so there is none to check.
+const GRPC_LOCAL_TRANSPORT_REGEX = /^(unix:|unix-abstract:|\\\\\.\\pipe\\|\/\/\.\/pipe\/)/i;
+
+// The port an authority was typed with, or '' when it carries none.
+const getAuthorityPort = (url) => {
+  const authority = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0];
+  const hostPort = authority.slice(authority.lastIndexOf('@') + 1);
+
+  // IPv6 literals ([::1]:50051) hold colons of their own, so the port follows the bracket
+  if (hostPort.startsWith('[')) {
+    const afterLiteral = hostPort.slice(hostPort.indexOf(']') + 1);
+    return afterLiteral.startsWith(':') ? afterLiteral.slice(1) : '';
+  }
+
+  const [, port = ''] = hostPort.split(':');
+  return port;
+};
+
+/**
+ * Why a gRPC endpoint cannot be reached, or null when it can be. The gRPC client parses the
+ * endpoint with `new URL()`, which rejects a port outside 1-65535 — caught here instead, the
+ * request never leaves the app. An endpoint still holding a `{{variable}}` is left alone: it
+ * is the resolved value that gets dialled.
+ */
+export const getGrpcUrlValidationError = (url) => {
+  if (typeof url !== 'string') {
+    return null;
+  }
+
+  const endpoint = url.trim();
+  if (!endpoint || endpoint.includes('{{') || GRPC_LOCAL_TRANSPORT_REGEX.test(endpoint)) {
+    return null;
+  }
+
+  const port = getAuthorityPort(endpoint);
+  if (port !== '' && !(/^\d+$/.test(port) && Number(port) >= 1 && Number(port) <= MAX_PORT)) {
+    return `Invalid gRPC URL: port "${port}" must be a number between 1 and ${MAX_PORT}`;
+  }
+
+  // The scheme the client fills a bare endpoint with doesn't change whether it parses
+  if (!isValidUrl(endpoint.includes('://') ? endpoint : `grpcs://${endpoint}`)) {
+    return 'Invalid gRPC URL';
+  }
+
+  return null;
+};
+
 export const interpolateUrl = ({ url, variables }) => {
   if (!url || !url.length || typeof url !== 'string') {
     return;

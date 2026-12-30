@@ -5,6 +5,12 @@ import { interpolate } from '@usebruno/common';
 import { loadGrpcMethodsFromReflection } from 'providers/ReduxStore/slices/collections/actions';
 import useLocalStorage from 'hooks/useLocalStorage/index';
 import { getAllVariables } from 'utils/collections';
+import { getGrpcUrlValidationError } from 'utils/url/index';
+
+// An Error cannot cross IPC with its message intact, so the main process reports a reflection
+// failure as the plain object `{ code, details, message }`, read back here as an ordinary Error.
+const toReflectionError = (error) =>
+  new Error(typeof error === 'string' ? error : error?.details || error?.message || 'Unknown gRPC error');
 
 const REFLECTION_DEBOUNCE_MS = 3000;
 const REFLECTION_CACHE_KEY = 'bruno.grpc.reflectionCache';
@@ -30,12 +36,19 @@ export default function useReflectionManagement(item, collection) {
    * Load gRPC methods from server reflection
    * @param {string} url - The gRPC server URL
    * @param {boolean} isManualRefresh - Whether this is a manual refresh
-   * @returns {Promise<{methods: Array, error: Error|null, resolvedUrl: string|null}>}
+   * @returns {Promise<{methods: Array, error: Error|null, resolvedUrl: string|null, invalidUrl?: boolean}>}
    */
   const loadMethodsFromReflection = async (url, isManualRefresh = false) => {
     const resolvedUrl = resolveUrl(url);
     if (!resolvedUrl) {
       return { methods: [], error: new Error('No URL provided'), resolvedUrl };
+    }
+
+    // An endpoint the client could never dial is reported here rather than reflected on, so
+    // the loading state never starts and nothing is left spinning on a request that can't be made
+    const validationError = getGrpcUrlValidationError(resolvedUrl);
+    if (validationError) {
+      return { methods: [], error: new Error(validationError), resolvedUrl, invalidUrl: true };
     }
 
     const cachedMethods = reflectionCache[resolvedUrl];
@@ -49,7 +62,7 @@ export default function useReflectionManagement(item, collection) {
 
       if (error) {
         console.error('Error loading gRPC methods:', error);
-        return { methods: [], error, resolvedUrl };
+        return { methods: [], error: toReflectionError(error), resolvedUrl };
       }
 
       setReflectionCache((prevCache) => ({

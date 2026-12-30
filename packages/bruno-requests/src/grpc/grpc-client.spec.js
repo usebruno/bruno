@@ -119,6 +119,7 @@ jest.mock('@grpc/proto-loader', () => ({
 }));
 
 import nodePath from 'path';
+import { GrpcReflection } from 'grpc-js-reflection-client';
 import { GrpcClient } from './grpc-client';
 
 describe('GrpcClient', () => {
@@ -331,6 +332,88 @@ describe('GrpcClient', () => {
         // Empty string is falsy, so grpc.primary_user_agent should not be set
         expect(capturedChannelOptions['grpc.primary_user_agent']).toBeUndefined();
       });
+    });
+  });
+
+  describe('Reflection deadline', () => {
+    const baseRequest = {
+      url: 'grpc://localhost:50051',
+      uid: 'test-request-uid',
+      headers: {}
+    };
+
+    const baseParams = {
+      collectionUid: 'test-collection-uid',
+      sendEvent: jest.fn()
+    };
+
+    test('bounds the wait on a server that never answers, without preempting the OS connect timeout', async () => {
+      const before = Date.now();
+
+      await grpcClient.loadMethodsFromReflection({ request: baseRequest, ...baseParams });
+
+      const { deadline } = mockListServices.mock.calls[0][1];
+      expect(deadline).toBeInstanceOf(Date);
+      // Past the longest connect timeout an OS is likely to apply (~127s on Linux), so an
+      // unreachable host still reports UNAVAILABLE/ETIMEDOUT rather than DEADLINE_EXCEEDED
+      expect(deadline.getTime()).toBeGreaterThan(before + 130000);
+      expect(deadline.getTime()).toBeLessThanOrEqual(before + 180000);
+    });
+
+    test('spends one deadline across the whole reflection, not one per call', async () => {
+      await grpcClient.loadMethodsFromReflection({ request: baseRequest, ...baseParams });
+
+      const { deadline: listServicesDeadline } = mockListServices.mock.calls[0][1];
+      const { deadline: listMethodsDeadline } = mockListMethods.mock.calls[0][1];
+      expect(listMethodsDeadline).toBe(listServicesDeadline);
+    });
+
+    test('carries the deadline alongside the credentials metadata calls', async () => {
+      const request = { ...baseRequest, headers: { authorization: 'Bearer token' } };
+
+      await grpcClient.loadMethodsFromReflection({ request, ...baseParams });
+
+      const callOptions = mockListServices.mock.calls[0][1];
+      expect(callOptions.credentials).toBe('call-credentials');
+      expect(callOptions.deadline).toBeInstanceOf(Date);
+    });
+
+    test('reports the exhausted deadline instead of retrying v1alpha into no time at all', async () => {
+      mockListServices.mockRejectedValueOnce(new Error('4 DEADLINE_EXCEEDED: Deadline exceeded after 30.000s'));
+
+      await expect(
+        grpcClient.loadMethodsFromReflection({ request: baseRequest, ...baseParams })
+      ).rejects.toThrow('DEADLINE_EXCEEDED');
+
+      expect(GrpcReflection).toHaveBeenCalledTimes(1);
+      expect(GrpcReflection).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), 'v1');
+    });
+
+    test('reports an unreachable host once instead of spending the connect timeout twice', async () => {
+      mockListServices.mockRejectedValueOnce(
+        new Error('14 UNAVAILABLE: No connection established. Last error: Error: connect ETIMEDOUT 1.2.3.4:9000')
+      );
+
+      await expect(
+        grpcClient.loadMethodsFromReflection({ request: baseRequest, ...baseParams })
+      ).rejects.toThrow('connect ETIMEDOUT');
+
+      expect(GrpcReflection).toHaveBeenCalledTimes(1);
+      expect(GrpcReflection).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), 'v1');
+    });
+
+    test('still falls back to v1alpha when v1 is unimplemented', async () => {
+      mockListServices.mockRejectedValueOnce(new Error('12 UNIMPLEMENTED: unknown service'));
+
+      await grpcClient.loadMethodsFromReflection({ request: baseRequest, ...baseParams });
+
+      expect(GrpcReflection).toHaveBeenCalledTimes(2);
+      expect(GrpcReflection).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        'v1alpha'
+      );
     });
   });
 
