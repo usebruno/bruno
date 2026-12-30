@@ -9,23 +9,21 @@ const ShowFoldersQuestion = ({ folders, suffix }) => {
   return (
     <StyledWrapper>
       Show{' '}
-      <Tooltip
-        anchorSelect="#choose-folder-note-folders"
-        place="bottom"
-        tooltipStyle={{ whiteSpace: 'pre-line' }}
-        tooltipTestId="choose-folder-note-folder-names"
+      <button
+        id="choose-folder-note-folders"
+        type="button"
+        className="folders-to-show"
+        aria-label={`${folderLabel}: ${folderNames.join(', ')}`}
+        data-testid="choose-folder-note-folders"
       >
-        <button
-          id="choose-folder-note-folders"
-          type="button"
-          className="folders-to-show"
-          aria-label={`${folderLabel}: ${folderNames.join(', ')}`}
-          data-tooltip-content={folderNames.join('\n')}
-          data-testid="choose-folder-note-folders"
-        >
-          {folderLabel}
-        </button>
-      </Tooltip>
+        {folderLabel}
+      </button>
+      <Tooltip
+        anchorId="choose-folder-note-folders"
+        place="top"
+        content={<span className="whitespace-pre-line">{folderNames.join('\n')}</span>}
+        data-testid="choose-folder-note-folder-names"
+      />
       {' '}in My computer tab every time? {suffix}
     </StyledWrapper>
   );

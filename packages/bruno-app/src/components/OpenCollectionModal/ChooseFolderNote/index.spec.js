@@ -174,7 +174,6 @@ describe('ChooseFolderNote', () => {
 
     expect(note()).toHaveTextContent('Show these folders in My computer tab every time?');
     expect(folders).toHaveTextContent('these folders');
-    expect(folders).toHaveAttribute('data-tooltip-content', 'projects\napi');
     expect(folders).toHaveAccessibleName('these folders: projects, api');
   });
 
@@ -183,7 +182,7 @@ describe('ChooseFolderNote', () => {
     const folders = screen.getByTestId('choose-folder-note-folders');
 
     expect(note()).toHaveTextContent('Show this folder in My computer tab every time?');
-    expect(folders).toHaveAttribute('data-tooltip-content', 'projects');
+    expect(folders).toHaveAccessibleName('this folder: projects');
   });
 
   it('asks about the folders before the rest of the note', () => {
