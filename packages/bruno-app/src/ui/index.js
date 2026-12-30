@@ -7,6 +7,7 @@ export { default as Chip } from './Chip';
 export { default as ColorBadge } from './ColorBadge';
 export { default as ContextMenu } from './ContextMenu';
 export { default as CountBadge } from './CountBadge';
+export { default as EmptyState } from './EmptyState';
 export { default as ErrorBanner } from './ErrorBanner';
 export { default as HeightBoundContainer } from './HeightBoundContainer';
 export { default as Input } from './Input';
