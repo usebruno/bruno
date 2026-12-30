@@ -3,7 +3,7 @@ jest.mock('../create-http2-transport', () => ({
 }));
 jest.mock('../negotiate-http-version', () => ({
   negotiateHttpVersion: jest.fn(),
-  canUseHttp2: jest.fn((mode: string) => mode === 'http2' || mode === 'auto')
+  canUseHttp2: jest.fn((mode: string) => mode === '2' || mode === 'auto')
 }));
 jest.mock('../http1-required', () => ({
   isHttp1Required: jest.fn(() => false)
@@ -53,7 +53,7 @@ describe('applyHttp2Transport (shared)', () => {
     // A non-h2 transport (e.g. the Connection-omitting wrapper) must survive the http1 path.
     const foreign = { request: () => {} };
     const config = makeConfig({ transport: foreign });
-    await applyHttp2Transport({ config, mode: 'http1' });
+    await applyHttp2Transport({ config, mode: '1.1' });
     expect(config.transport).toBe(foreign);
     expect(mockCreate).not.toHaveBeenCalled();
   });
@@ -61,7 +61,7 @@ describe('applyHttp2Transport (shared)', () => {
   it('clears a stale h2 transport we attached (redirect cleanup), on the http1 path', async () => {
     const staleH2: any = { request: () => {}, __bruno_http2: true };
     const config = makeConfig({ transport: staleH2 });
-    await applyHttp2Transport({ config, mode: 'http1' });
+    await applyHttp2Transport({ config, mode: '1.1' });
     expect(config.transport).toBeUndefined();
   });
 
@@ -127,7 +127,7 @@ describe('applyHttp2Transport (shared)', () => {
       const agentOptions = { rejectUnauthorized: false, ca: 'CUSTOM' };
       const config = makeConfig();
 
-      await applyHttp2Transport({ config, mode: 'http2', agentOptions, timeline: [] });
+      await applyHttp2Transport({ config, mode: '2', agentOptions, timeline: [] });
 
       expect(mockNegotiate).toHaveBeenCalledWith(expect.objectContaining({ tlsOptions: agentOptions }));
       expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ tlsOptions: agentOptions }));
@@ -153,7 +153,7 @@ describe('applyHttp2Transport (shared)', () => {
       mockProxyKey.mockReturnValue('http://proxy:8080');
       const config = cleartextProxied();
 
-      await expect(applyHttp2Transport({ config, mode: 'http2' })).rejects.toMatchObject({
+      await expect(applyHttp2Transport({ config, mode: '2' })).rejects.toMatchObject({
         code: 'ERR_H2_CLEARTEXT_PROXY_UNSUPPORTED'
       });
       expect(mockCreate).not.toHaveBeenCalled();
@@ -199,7 +199,7 @@ describe('applyHttp2Transport (shared)', () => {
       mockHasLive.mockReturnValue(true);
       const config = proxied();
 
-      await applyHttp2Transport({ config, mode: 'http2' });
+      await applyHttp2Transport({ config, mode: '2' });
 
       expect(mockTunnel).not.toHaveBeenCalled();
       expect(mockCreate).toHaveBeenCalledWith(
@@ -212,7 +212,7 @@ describe('applyHttp2Transport (shared)', () => {
       mockTunnel.mockRejectedValue(new Error('CONNECT refused'));
       const config = proxied();
 
-      await expect(applyHttp2Transport({ config, mode: 'http2' })).rejects.toThrow('CONNECT refused');
+      await expect(applyHttp2Transport({ config, mode: '2' })).rejects.toThrow('CONNECT refused');
       expect(mockCreate).not.toHaveBeenCalled();
     });
 
@@ -388,7 +388,7 @@ describe('Auto version check counts against the request timeout (BRU-5217)', () 
   it('a retry or redirect hop starts again from the full timeout', async () => {
     mockNegotiate.mockResolvedValue({ httpVersion: 1 });
     const config = makeConfig({ timeout: 300, __brunoRequestTimeout: 2000 });
-    await applyHttp2Transport({ config, mode: 'http1' as any });
+    await applyHttp2Transport({ config, mode: '1.1' as any });
     expect(config.timeout).toBe(2000);
   });
 });

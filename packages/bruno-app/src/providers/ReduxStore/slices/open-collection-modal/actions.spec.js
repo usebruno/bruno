@@ -334,6 +334,16 @@ describe('open collection modal actions', () => {
       expect(browseDirectories).not.toHaveBeenCalled();
     });
 
+    it('leaves an open modal on the page it shows', () => {
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_SUB_PAGE.LOCATIONS) });
+
+      store.dispatch(openCollectionModalOnLastPage());
+
+      expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_SUB_PAGE.LOCATIONS });
+      expect(callIpc).not.toHaveBeenCalled();
+      expect(browseDirectories).not.toHaveBeenCalled();
+    });
+
     it('opens again on My computer, not its Locations sub page, and scans afresh', () => {
       const store = showPagesAndClose(OPEN_COLLECTION_PAGE.MY_COMPUTER, OPEN_COLLECTION_SUB_PAGE.LOCATIONS);
 
@@ -1479,8 +1489,8 @@ describe('open collection modal actions', () => {
 
   describe('recent collections', () => {
     const recentItems = [
-      { path: '/work/billing', name: 'Billing', updatedAt: 1700000002000 },
-      { path: '/work/api', name: 'API', updatedAt: 1700000001000 }
+      { path: '/work/billing', name: 'Billing', openedAt: 1700000002000, removedAt: null },
+      { path: '/work/api', name: 'API', openedAt: 1700000001000, removedAt: null }
     ];
 
     const recentsReturn = (result) =>

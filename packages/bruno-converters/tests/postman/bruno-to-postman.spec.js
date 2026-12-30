@@ -21,11 +21,12 @@ describe('transformUrl', () => {
     });
   });
 
-  it('should handle URL with query parameters', () => {
+  it('should mark only explicitly disabled query parameters as disabled', () => {
     const url = 'https://example.com/api/resource?limit=10&offset=20';
     const params = [
-      { name: 'limit', value: '10', type: 'query' },
-      { name: 'offset', value: '20', type: 'query' }
+      { name: 'limit', value: '10', type: 'query', enabled: true },
+      { name: 'offset', value: '20', type: 'query' },
+      { name: 'debug', value: 'true', type: 'query', enabled: false, description: 'Show details' }
     ];
 
     const result = transformUrl(url, params);
@@ -37,7 +38,8 @@ describe('transformUrl', () => {
       path: ['api', 'resource'],
       query: [
         { key: 'limit', value: '10' },
-        { key: 'offset', value: '20' }
+        { key: 'offset', value: '20' },
+        { key: 'debug', value: 'true', description: 'Show details', disabled: true }
       ],
       variable: []
     });

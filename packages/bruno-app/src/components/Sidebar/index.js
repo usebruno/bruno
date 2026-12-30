@@ -14,7 +14,7 @@ import { setLocalStorageValue, SIDEBAR_WIDTH_KEY, SIDEBAR_COLLAPSED_KEY } from '
 import CollectionsSection from './Sections/CollectionsSection/index';
 import ApiSpecsSection from './Sections/ApiSpecsSection/index';
 import MockServersSection from './Sections/MockServersSection/index';
-import { Tooltip } from 'react-tooltip';
+import Tooltip from 'ui/Tooltip';
 import useKeybinding from 'hooks/useKeybinding';
 import useKeybindingDisplayKeys from 'hooks/useKeybindingDisplayKeys';
 import useClearSidebarSelectionOnEscape from 'hooks/useClearSidebarSelectionOnEscape';
@@ -183,29 +183,27 @@ const Sidebar = () => {
         {isCollapsed && !dragging && (
           <Tooltip
             id="sidebar-drag-handle-tooltip"
-            className="tooltip-mod sidebar-handle-tooltip"
             place="right"
-            positionStrategy="fixed"
             float
             offset={14}
             delayShow={300}
-            noArrow
-            opacity={1}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex flex-col">
-                <span className="title" data-testid="sidebar-drag-handle-tooltip-title">Show sidebar</span>
-                <span className="hint">Drag to resize</span>
-              </div>
-              {showSidebarShortcutKeys.length > 0 && (
-                <div className="flex items-center gap-[3px]" data-testid="sidebar-drag-handle-tooltip-shortcut">
-                  {showSidebarShortcutKeys.map((key, index) => (
-                    <kbd key={`${key}-${index}`} className="keycap">{key}</kbd>
-                  ))}
+            arrow={false}
+            content={(
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col">
+                  <span data-testid="sidebar-drag-handle-tooltip-title">Show sidebar</span>
+                  <span className="mt-0.5 opacity-70">Drag to resize</span>
                 </div>
-              )}
-            </div>
-          </Tooltip>
+                {showSidebarShortcutKeys.length > 0 && (
+                  <div className="flex items-center gap-[3px]" data-testid="sidebar-drag-handle-tooltip-shortcut">
+                    {showSidebarShortcutKeys.map((key, index) => (
+                      <kbd key={`${key}-${index}`} className="keycap">{key}</kbd>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          />
         )}
       </StyledWrapper>
     </SidebarAccordionProvider>

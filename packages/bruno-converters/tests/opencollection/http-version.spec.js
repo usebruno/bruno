@@ -4,14 +4,14 @@ import { openCollectionToBruno } from '../../src/opencollection/opencollection-t
 
 describe('brunoToOpenCollection (export): http versions', () => {
   it('writes the http version to request.settings.http only', () => {
-    const oc = brunoToOpenCollection({ name: 'API', brunoConfig: { requestSettings: { http: { httpVersion: 'http2' } } }, items: [] });
-    expect(oc.request?.settings).toEqual({ http: { httpVersion: 'http2' } });
+    const oc = brunoToOpenCollection({ name: 'API', brunoConfig: { requestSettings: { http: { httpVersion: '2' } } }, items: [] });
+    expect(oc.request?.settings).toEqual({ http: { httpVersion: '2' } });
     expect(oc.extensions?.bruno?.http).toBeUndefined();
   });
 
   it('writes a separate graphql version to request.settings.graphql', () => {
-    const oc = brunoToOpenCollection({ name: 'API', brunoConfig: { requestSettings: { http: { httpVersion: 'auto' }, graphql: { httpVersion: 'http1' } } }, items: [] });
-    expect(oc.request?.settings).toEqual({ http: { httpVersion: 'auto' }, graphql: { httpVersion: 'http1' } });
+    const oc = brunoToOpenCollection({ name: 'API', brunoConfig: { requestSettings: { http: { httpVersion: 'auto' }, graphql: { httpVersion: '1.1' } } }, items: [] });
+    expect(oc.request?.settings).toEqual({ http: { httpVersion: 'auto' }, graphql: { httpVersion: '1.1' } });
   });
 
   it('keeps the other request defaults next to the settings', () => {
@@ -26,8 +26,8 @@ describe('brunoToOpenCollection (export): http versions', () => {
   });
 
   it('writes the graphql version when the http version is inherited', () => {
-    const oc = brunoToOpenCollection({ name: 'API', brunoConfig: { requestSettings: { graphql: { httpVersion: 'http1' } } }, items: [] });
-    expect(oc.request?.settings).toEqual({ graphql: { httpVersion: 'http1' } });
+    const oc = brunoToOpenCollection({ name: 'API', brunoConfig: { requestSettings: { graphql: { httpVersion: '1.1' } } }, items: [] });
+    expect(oc.request?.settings).toEqual({ graphql: { httpVersion: '1.1' } });
   });
 
   it('writes no request block when no version is set', () => {
@@ -41,10 +41,10 @@ describe('openCollectionToBruno (import): http versions', () => {
     const { brunoConfig } = openCollectionToBruno({
       opencollection: '1.0.0',
       info: { name: 'API' },
-      request: { settings: { http: { httpVersion: 'http2' }, graphql: { httpVersion: 'http1' } } }
+      request: { settings: { http: { httpVersion: '2' }, graphql: { httpVersion: '1.1' } } }
     });
-    expect(brunoConfig.requestSettings?.http?.httpVersion).toBe('http2');
-    expect(brunoConfig.requestSettings?.graphql?.httpVersion).toBe('http1');
+    expect(brunoConfig.requestSettings?.http?.httpVersion).toBe('2');
+    expect(brunoConfig.requestSettings?.graphql?.httpVersion).toBe('1.1');
   });
 
   it('leaves graphql unset (Inherit) when only the http slot is present', () => {
@@ -73,7 +73,7 @@ describe('openCollectionToBruno (import): http versions', () => {
 });
 
 describe('http versions: export then import keeps them the same', () => {
-  ['http1', 'http2', 'auto'].forEach((version) => {
+  ['1.1', '2', 'auto'].forEach((version) => {
     it(`preserves "${version}" for http and graphql across a round trip`, () => {
       const oc = brunoToOpenCollection({ name: 'API', brunoConfig: { requestSettings: { http: { httpVersion: version }, graphql: { httpVersion: version } } }, items: [] });
       const { brunoConfig } = openCollectionToBruno(oc);

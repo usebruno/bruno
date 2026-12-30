@@ -84,7 +84,7 @@ describe('collection scan IPC', () => {
     LastOpenedWorkspaces.mockImplementation(() => ({
       getAll: () => [at('workspaces', 'team'), at('workspaces', 'gone'), at('workspaces', 'notes.txt')]
     }));
-    recentCollections.list.mockReturnValue([{ path: '/elsewhere/api', name: 'API', updatedAt: 1700000000000 }]);
+    recentCollections.list.mockReturnValue([{ path: '/elsewhere/api', name: 'API', openedAt: 1700000000000, removedAt: null }]);
     mainWindow = createWindow();
     registerCollectionScanIpc(mainWindow);
   });

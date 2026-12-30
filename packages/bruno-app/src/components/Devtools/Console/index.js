@@ -26,6 +26,7 @@ import {
 import { DevToolsFilterDropdown } from './FilterDropdown';
 import LogIcon from './LogIcon';
 import useNetworkEntries from 'hooks/useNetworkEntries';
+import useNetworkEntryCounts from 'hooks/useNetworkEntryCounts';
 import { REQUEST_LOGS_PAGE_LENGTH } from 'utils/request-logs';
 import { storedExchangeToTimelineEntry } from 'utils/timeline';
 import NetworkTab from './NetworkTab';
@@ -239,20 +240,25 @@ const Console = () => {
   const dispatch = useDispatch();
   const { logs, filters, activeTab, selectedRequest, selectedError, networkFilters, debugErrors, networkRequestsClearedAt } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
-  const { rows: storedRequests, clear: clearStoredRequests } = useNetworkEntries({
+  const enabledMethods = useMemo(() => Object.keys(networkFilters).filter((method) => networkFilters[method]), [networkFilters]);
+  const { rows: storedRequests, hasMore: hasOlderStoredRequests, loadMore: loadOlderStoredRequests, clear: clearStoredRequests } = useNetworkEntries({
+    methods: enabledMethods,
     pageLength: REQUEST_LOGS_PAGE_LENGTH,
-    live: true,
     enabled: activeTab === 'network'
   });
+  const { counts: storedRequestCounts, reload: reloadStoredRequestCounts } = useNetworkEntryCounts({ enabled: activeTab === 'network' });
+
+  const timelineRequests = useMemo(() => collections.flatMap((collection) => (collection.timeline || [])
+    .filter((entry) => entry.type === 'request' && entry.timestamp > networkRequestsClearedAt)), [collections, networkRequestsClearedAt]);
 
   const allRequests = useMemo(() => {
-    const timelineRequests = collections.flatMap((collection) => (collection.timeline || [])
-      .filter((entry) => entry.type === 'request' && entry.timestamp > networkRequestsClearedAt));
     return [...(storedRequests || []).map(storedExchangeToTimelineEntry), ...timelineRequests].sort((a, b) => a.timestamp - b.timestamp);
-  }, [storedRequests, collections, networkRequestsClearedAt]);
+  }, [storedRequests, timelineRequests]);
 
   const handleClearNetworkRequests = () => {
-    clearStoredRequests().catch((error) => console.error('Failed to clear the network requests', error));
+    clearStoredRequests()
+      .then(reloadStoredRequestCounts)
+      .catch((error) => console.error('Failed to clear the network requests', error));
     dispatch(clearNetworkRequests({ clearedAt: Date.now() }));
   };
   const [savedDetailsPanelWidth, setSavedDetailsPanelWidth] = usePersistedState({ key: 'devtools-details-panel-width', default: 400 });
@@ -289,17 +295,11 @@ const Console = () => {
     return counts;
   }, {});
 
-  const filteredLogs = logs.filter((log) => filters[log.type]);
-  const filteredRequests = allRequests.filter((request) => {
-    const method = request.data?.request?.method?.toUpperCase() || 'GET';
-    return networkFilters[method];
-  });
-
-  const requestCounts = allRequests.reduce((counts, request) => {
+  const requestCounts = timelineRequests.reduce((counts, request) => {
     const method = request.data?.request?.method?.toUpperCase() || 'GET';
     counts[method] = (counts[method] || 0) + 1;
     return counts;
-  }, {});
+  }, { ...storedRequestCounts });
 
   const handleFilterToggle = (filterType, enabled) => {
     dispatch(updateFilter({ filterType, enabled }));
@@ -347,7 +347,13 @@ const Console = () => {
           />
         );
       case 'network':
-        return <NetworkTab requests={allRequests} />;
+        return (
+          <NetworkTab
+            requests={allRequests}
+            hasOlderRequests={hasOlderStoredRequests}
+            onLoadOlderRequests={loadOlderStoredRequests}
+          />
+        );
       case 'performance':
         return <Performance />;
       case 'terminal':
@@ -471,6 +477,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'performance' ? 'active' : ''}`}
+            data-testid="performance-tab"
             onClick={() => handleTabChange('performance')}
           >
             <IconDashboard size={16} strokeWidth={1.5} />
@@ -479,6 +486,7 @@ const Console = () => {
 
           <button
             className={`console-tab ${activeTab === 'terminal' ? 'active' : ''}`}
+            data-testid="terminal-tab"
             onClick={() => handleTabChange('terminal')}
           >
             <IconTerminal2 size={16} strokeWidth={1.5} />

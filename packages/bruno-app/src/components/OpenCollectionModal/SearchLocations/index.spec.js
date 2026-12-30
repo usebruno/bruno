@@ -77,7 +77,7 @@ const rows = () => screen.queryAllByTestId('locations-row');
 const rowLabels = () => rows().map((row) => within(row).getByTestId('locations-row-label').textContent);
 const rowStatuses = () => rows().map((row) => within(row).getByTestId('locations-row-status').textContent);
 const rowFor = (text) => rows().find((row) => within(row).getByTestId('locations-row-label').textContent === text);
-const wholeComputerSwitch = () => within(screen.getByTestId('locations-search-whole-computer')).getByRole('checkbox');
+const wholeComputerSwitch = () => screen.getByRole('switch', { name: /^Search my whole computer/ });
 
 describe('SearchLocations', () => {
   beforeAll(() => {
@@ -201,20 +201,25 @@ describe('SearchLocations', () => {
     expect(screen.getByRole('button', { name: 'Add folder' })).toBeInTheDocument();
   });
 
-  it('explains what Bruno skips from an info button that a keyboard and a screen reader can reach', async () => {
-    const skipsText = 'Bruno skips system and hidden folders, dependency caches, network drives and cloud folders like iCloud Drive, OneDrive and Dropbox.';
+  it('explains what Bruno skips in two rows from an info button that a keyboard and a screen reader can reach', async () => {
+    const skipsRows = [
+      'Bruno skips system and hidden folders, dependency caches, network drives',
+      'and cloud folders like iCloud Drive, OneDrive and Dropbox.'
+    ];
     renderPage();
     const info = screen.getByRole('button', { name: 'What Bruno skips' });
 
     expect(screen.getByRole('heading', { name: 'Search locations' })).toBeInTheDocument();
-    expect(info).toHaveAttribute('data-tooltip-content', skipsText);
-    expect(info).toHaveAccessibleDescription(skipsText);
+    expect(info).toHaveAttribute('data-tooltip-content', skipsRows.join('\n'));
+    expect(info).toHaveAccessibleDescription(skipsRows.join('\n'));
 
     act(() => {
       info.focus();
     });
 
     expect(info).toHaveFocus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(skipsText);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent(skipsRows.join(' '));
+    expect(tooltip).toHaveStyle({ whiteSpace: 'pre-line' });
   });
 });

@@ -17,7 +17,7 @@ jest.mock('providers/ReduxStore/slices/apiSpec', () => ({
   removeApiSpecFromWorkspace: jest.fn()
 }));
 
-jest.mock('components/Modal', () => ({ children, title, handleConfirm, confirmDisabled }) => (
+jest.mock('ui/Modal', () => ({ children, title, handleConfirm, confirmDisabled }) => (
   <div>
     <h1>{title}</h1>
     {children}

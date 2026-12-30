@@ -1,10 +1,11 @@
 import { useCallback } from 'react';
 import usePagedEntries from 'hooks/usePagedEntries';
-import { listTimelineEntries } from 'utils/request-logs';
+import { getTimelineEntry, listTimelineEntries } from 'utils/request-logs';
 
-const useTimelineEntries = ({ collectionUid, itemUid, pageLength, live = false, enabled = true }) => {
+const useTimelineEntries = ({ collectionUid, itemUid, pageLength, enabled = true }) => {
   const list = useCallback((page) => listTimelineEntries({ collectionUid, itemUid }, page), [collectionUid, itemUid]);
-  return usePagedEntries({ list, live, enabled, pageLength });
+  const get = useCallback((requestUid) => getTimelineEntry({ collectionUid, itemUid }, requestUid), [collectionUid, itemUid]);
+  return usePagedEntries({ list, get, enabled, pageLength });
 };
 
 export default useTimelineEntries;
