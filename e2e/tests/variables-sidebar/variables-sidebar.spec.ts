@@ -206,7 +206,7 @@ test.describe('Variables sidebar', () => {
     });
   });
 
-  test('copies a value, reveals a secret and clears a saved variable', async ({ page, installFakeClipboard }) => {
+  test('copies a value and reveals a secret', async ({ page, installFakeClipboard }) => {
     const { variablesSidebar } = buildCommonLocators(page);
     const clipboard = await installFakeClipboard(page);
 
@@ -235,31 +235,6 @@ test.describe('Variables sidebar', () => {
       await expect(variablesSidebar.rowValue('environment', 'api_token')).toContainText('********');
       await selectEnvironment(page, 'Local');
       await expect(variablesSidebar.rowValue('environment', 'api_token')).toContainText('********');
-    });
-
-    await test.step('Clear empties a saved variable but keeps it', async () => {
-      await variablesSidebar.row('collection', 'api_version').hover();
-      await variablesSidebar.rowAction('collection', 'api_version', 'clear').click();
-      await expect.poll(() => readVariableValue(page, 'collection', 'api_version')).toBe('""');
-      await expect(variablesSidebar.row('collection', 'api_version')).toBeVisible();
-    });
-  });
-
-  test('clearing a runtime variable removes it', async ({ page }) => {
-    const { variablesSidebar } = buildCommonLocators(page);
-
-    await test.step('Send a request whose script sets a runtime variable', async () => {
-      await openFolderRequest(page, COLLECTION_NAME, FOLDER_NAME, 'set-session');
-      await selectEnvironment(page, 'Local');
-      await sendRequest(page, 200);
-      await openVariablesSidebar(page);
-      await expect(variablesSidebar.row('runtime', 'session_id')).toBeVisible();
-    });
-
-    await test.step('Clear removes the runtime variable', async () => {
-      await variablesSidebar.row('runtime', 'session_id').hover();
-      await variablesSidebar.rowAction('runtime', 'session_id', 'clear').click();
-      await expect(variablesSidebar.row('runtime', 'session_id')).toHaveCount(0);
     });
   });
 

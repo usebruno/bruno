@@ -58,7 +58,7 @@ export const OPEN_COLLECTION_PAGES = [
     id: OPEN_COLLECTION_PAGE.RECENTS,
     label: 'Recents',
     title: 'Recents',
-    description: 'Collections you recently added to or removed from a workspace',
+    description: 'Collections you added or removed recently',
     icon: IconClock,
     component: Recents
   },
@@ -165,7 +165,6 @@ const OpenCollectionDialog = () => {
     return false;
   };
 
-  useKeybinding('importCollection', () => showPageFromShortcut(OPEN_COLLECTION_PAGE.IMPORT), { scopeRef: dialogRef });
   useKeybinding('openCollection', () => showPageFromShortcut(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { pickFolders: true }), { scopeRef: dialogRef });
 
   const goBack = () => {

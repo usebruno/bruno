@@ -3,7 +3,7 @@ import { useDispatch, useStore } from 'react-redux';
 import toast from 'react-hot-toast';
 import { parseValueByDataType } from '@usebruno/common/utils';
 import { updateVariableInScope } from 'providers/ReduxStore/slices/collections/actions';
-import { appSetRuntimeVariable, deleteRuntimeVariable } from 'providers/ReduxStore/slices/collections';
+import { appSetRuntimeVariable } from 'providers/ReduxStore/slices/collections';
 import { buildScopeInfo } from 'utils/variables';
 import { findCollectionByUid, findItemInCollection } from 'utils/collections';
 import { SCOPES } from '../constants';
@@ -48,14 +48,6 @@ const useVariableActions = ({ collectionUid, itemUid }) => {
     persist(row.name, text, buildRowScopeInfo(section, row, getCollection(), dataType));
   }, [dispatch, persist, collectionUid, getCollection]);
 
-  const clearValue = useCallback((section, row) => {
-    if (section.scope === SCOPES.RUNTIME) {
-      dispatch(deleteRuntimeVariable({ collectionUid, key: row.name }));
-      return;
-    }
-    persist(row.name, '', buildRowScopeInfo(section, row, getCollection(), undefined));
-  }, [dispatch, persist, collectionUid, getCollection]);
-
   const defineVariable = useCallback((name, text, scopeType, dataType) => {
     const collection = getCollection();
     const scopeInfo = buildScopeInfo({
@@ -69,7 +61,7 @@ const useVariableActions = ({ collectionUid, itemUid }) => {
     persist(name, text, scopeInfo);
   }, [store, persist, getCollection, itemUid]);
 
-  return useMemo(() => ({ saveValue, clearValue, defineVariable }), [saveValue, clearValue, defineVariable]);
+  return useMemo(() => ({ saveValue, defineVariable }), [saveValue, defineVariable]);
 };
 
 export default useVariableActions;

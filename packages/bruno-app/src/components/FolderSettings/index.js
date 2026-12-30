@@ -10,7 +10,7 @@ import Vars from './Vars';
 import Documentation from './Documentation';
 import Auth from './Auth';
 import Settings from './Settings';
-import StatusDot from 'components/StatusDot';
+import StatusDot from 'ui/StatusDot';
 import SettingsAiAssist from 'components/SettingsAiAssist';
 import DocsAction from 'components/Documentation/DocsAction';
 import { hasEffectiveAuth } from 'utils/auth';

@@ -28,7 +28,7 @@ const { defaultWorkspaceManager } = require('../store/default-workspace');
 const LastOpenedWorkspaces = require('../store/last-opened-workspaces');
 const recentCollections = require('../services/recent-collections');
 const { SCANNER_ENTRY } = require('../services/collection-scan');
-const { startCollectionScan, cancelCollectionScan, stopCollectionScan, registerCollectionScanIpc } = require('./collection-scan');
+const { startCollectionScan, cancelCollectionScan, stopCollectionScan, readSearchLocationPaths, registerCollectionScanIpc } = require('./collection-scan');
 
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
 
@@ -84,7 +84,7 @@ describe('collection scan IPC', () => {
     LastOpenedWorkspaces.mockImplementation(() => ({
       getAll: () => [at('workspaces', 'team'), at('workspaces', 'gone'), at('workspaces', 'notes.txt')]
     }));
-    recentCollections.list.mockReturnValue([{ path: '/elsewhere/api', name: 'API', updatedAt: 1700000000000 }]);
+    recentCollections.list.mockReturnValue([{ path: '/elsewhere/api', name: 'API', openedAt: 1700000000000, removedAt: null }]);
     mainWindow = createWindow();
     registerCollectionScanIpc(mainWindow);
   });
@@ -138,6 +138,16 @@ describe('collection scan IPC', () => {
       homePath: os.homedir(),
       knownFolders: [at('desktop'), at('documents'), at('downloads')]
     });
+  });
+
+  it('lists the folders My computer searches without the home folder and the rest of the computer', async () => {
+    await expect(readSearchLocationPaths()).resolves.toEqual([
+      at('bruno'),
+      at('documents', 'bruno'),
+      at('workspaces', 'default'),
+      at('workspaces', 'team'),
+      at('projects')
+    ]);
   });
 
   it('searches the real home folder of a snap on Linux, and passes it to the scanner', async () => {

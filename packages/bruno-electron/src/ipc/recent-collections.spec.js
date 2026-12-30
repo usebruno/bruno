@@ -26,8 +26,8 @@ describe('recent collections IPC', () => {
 
   it('returns the rows left once deleted collections are removed, ignoring what the window sends', async () => {
     const rows = [
-      { path: '/projects/orders', name: 'Orders API', updatedAt: 2 },
-      { path: '/projects/users', name: 'Users API', updatedAt: 1 }
+      { path: '/projects/orders', name: 'Orders API', openedAt: 2, removedAt: null },
+      { path: '/projects/users', name: 'Users API', openedAt: 1, removedAt: null }
     ];
     removeDeletedAndListRecentCollections.mockResolvedValue(rows);
 

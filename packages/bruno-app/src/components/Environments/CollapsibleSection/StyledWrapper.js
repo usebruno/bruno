@@ -64,14 +64,6 @@ const StyledWrapper = styled.div`
       color: ${(props) => props.theme.sidebar.color};
     }
 
-    .section-badge {
-      font-size: 10px;
-      padding: 1px 6px;
-      background: ${(props) => props.theme.sidebar.collection.item.hoverBg};
-      border-radius: 10px;
-      color: ${(props) => props.theme.colors.text.muted};
-    }
-
     .section-actions {
       display: flex;
       align-items: center;

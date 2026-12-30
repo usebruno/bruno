@@ -90,7 +90,7 @@ const { findUniqueFolderName } = require('../utils/collection-import');
 const { renameEnvironmentExtendsReferences } = require('../utils/environments');
 const { saveSpecAndUpdateMetadata, cleanupSpecFilesForCollection } = require('./openapi-sync');
 const { approveOpenApiSyncSource } = require('./openapi-sync-sources');
-const { recordRecentCollections, recordRecentCollectionClose, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
+const { recordRecentCollectionsOpened, recordRecentCollectionRemoved, removeGoneRecentCollections, updateRecentCollectionPath, updateRecentCollectionName } = require('../app/recent-collections');
 const {
   validateWorkspacePath,
   normalizeCollectionEntry,
@@ -262,7 +262,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         mainWindow.webContents.send('main:collection-opened', dirPath, uid, persistedConfig);
         ipcMain.emit('main:collection-opened', mainWindow, dirPath, uid, persistedConfig);
-        recordRecentCollections([{ path: dirPath, name: persistedConfig.name }]);
+        recordRecentCollectionsOpened([{ path: dirPath, name: persistedConfig.name }]);
       } catch (error) {
         return Promise.reject(error);
       }
@@ -335,7 +335,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
       mainWindow.webContents.send('main:collection-opened', dirPath, uid, brunoConfig);
       ipcMain.emit('main:collection-opened', mainWindow, dirPath, uid, brunoConfig);
-      recordRecentCollections([{ path: dirPath, name: brunoConfig.name }]);
+      recordRecentCollectionsOpened([{ path: dirPath, name: brunoConfig.name }]);
 
       return { pathname: dirPath, name: path.basename(dirPath) };
     }
@@ -905,7 +905,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       validatePathIsInsideCollection(collectionPathname);
 
       const dotEnvPath = path.join(collectionPathname, filename);
-      const content = utils.jsonToDotenv(variables);
+      const content = fs.existsSync(dotEnvPath)
+        ? utils.patchDotenv(fs.readFileSync(dotEnvPath, 'utf8'), variables)
+        : utils.jsonToDotenv(variables);
       await writeFile(dotEnvPath, content);
 
       return { success: true };
@@ -1371,7 +1373,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     if (watcher && mainWindow) {
       const { openedCollections, ...result } = await openCollectionsByPathname(mainWindow, watcher, collectionPaths, options);
       if (options.recordRecent === true) {
-        recordRecentCollections(openedCollections);
+        recordRecentCollectionsOpened(openedCollections);
         removeGoneRecentCollections([...result.invalid, ...result.failed.map((failure) => failure.path)]);
       }
       if (options.workspacePath) {
@@ -1402,7 +1404,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
   ipcMain.handle('renderer:remove-collection', async (event, collectionPath, collectionUid, workspacePath, collectionName) => {
     if (typeof collectionPath === 'string' && generateUidBasedOnHash(collectionPath) === collectionUid) {
-      recordRecentCollectionClose(collectionPath, collectionName);
+      recordRecentCollectionRemoved(collectionPath, collectionName);
     }
 
     if (watcher && mainWindow) {
@@ -1615,7 +1617,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       }
     }
 
-    recordRecentCollections(openedCollections);
+    recordRecentCollectionsOpened(openedCollections);
 
     // Send final status when all collections have been processed (either succeeded or failed)
     if ((completedImports + failedImports) === collections.length) {
@@ -2421,24 +2423,25 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         collectionPath: collectionPathname
       };
       fs.writeFileSync(path.join(tempDirectoryPath, 'metadata.json'), JSON.stringify(metadata));
+      const {
+        size,
+        filesCount,
+        maxFileSize
+      } = await getCollectionStats(collectionPathname);
+
+      const shouldLoadCollectionAsync
+        = (size > MAX_COLLECTION_SIZE_IN_MB)
+          || (filesCount > MAX_COLLECTION_FILES_COUNT)
+          || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
+
+      watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
+
+      // Add watcher for transient directory
+      watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
     } catch (error) {
+      mainWindow.webContents.send('main:collection-mounted', { collectionUid, error: error?.message || 'Failed to mount collection' });
       throw error;
     }
-    const {
-      size,
-      filesCount,
-      maxFileSize
-    } = await getCollectionStats(collectionPathname);
-
-    const shouldLoadCollectionAsync
-      = (size > MAX_COLLECTION_SIZE_IN_MB)
-        || (filesCount > MAX_COLLECTION_FILES_COUNT)
-        || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
-
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
-
-    // Add watcher for transient directory
-    watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
 
     return tempDirectoryPath;
   });
@@ -2827,7 +2830,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         mainWindow.webContents.send('main:collection-opened', finalCollectionPath, uid, brunoConfig);
         ipcMain.emit('main:collection-opened', mainWindow, finalCollectionPath, uid, brunoConfig);
-        recordRecentCollections([{ path: finalCollectionPath, name: brunoConfig.name }]);
+        recordRecentCollectionsOpened([{ path: finalCollectionPath, name: brunoConfig.name }]);
 
         return finalCollectionPath;
       } catch (error) {

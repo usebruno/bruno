@@ -86,8 +86,9 @@ const trySelectPaneTabOnce = async (page: Page, paneSelector: string, tabName: s
 export const selectPaneTab = async (page: Page, paneSelector: string, tabName: string) => {
   await test.step(`Select tab "${tabName}" in ${paneSelector}`, async () => {
     const pane = page.locator(paneSelector);
+    const tabList = pane.locator('.tabs[role="tablist"]');
     await expect(pane).toBeVisible();
-    await expect(pane.locator('.tabs')).toBeVisible();
+    await tabList.waitFor({ state: 'visible' });
 
     // await expect
     //   .poll(
@@ -100,7 +101,7 @@ export const selectPaneTab = async (page: Page, paneSelector: string, tabName: s
     //   )
     //   .toBe(true);
 
-    const visibleTab = pane.locator('.tabs').getByRole('tab', { name: tabName });
+    const visibleTab = tabList.getByRole('tab', { name: tabName });
     const overflowButton = pane.getByTestId('responsive-tabs-more');
 
     // ResponsiveTabs recalculates layout via ResizeObserver/rAF, so the tab or
@@ -117,8 +118,13 @@ export const selectPaneTab = async (page: Page, paneSelector: string, tabName: s
         await overflowButton.click({ timeout: 2000 });
 
         const dropdownItem = page.locator('.tippy-box .dropdown-item').filter({ hasText: tabName });
-        await dropdownItem.waitFor({ state: 'visible', timeout: 2000 });
-        await dropdownItem.click({ force: true, timeout: 2000 });
+        // The menu opens over the response's HTML preview, a <webview>, which receives the mouse until
+        // the menu is painted. Like a user, click only once the item reacts to the mouse.
+        await expect.poll(async () => {
+          await dropdownItem.hover({ timeout: 2000 });
+          return dropdownItem.evaluate((el) => el.matches(':hover'));
+        }).toBe(true);
+        await dropdownItem.click({ timeout: 2000 });
         await expect(visibleTab).toContainClass('active', { timeout: 2000 });
         return;
       }

@@ -16,7 +16,7 @@ const makeFakeSession = (): FakeSession =>
 const mockConnect = jest.fn();
 jest.mock('node:http2', () => ({ __esModule: true, default: { connect: (...a: unknown[]) => mockConnect(...a) } }));
 
-import { acquireSession, getSessionKey, closeAllSessions, getSessionCount, hasLiveSession, sessionToken, closeSessionByToken } from '../session-pool';
+import { acquireSession, getSessionKey, closeAllSessions, getSessionCount, hasLiveSession, sessionToken, closeSessionByToken, STREAM_WINDOW_SIZE, CONNECTION_WINDOW_SIZE } from '../session-pool';
 
 let queued: FakeSession[] = [];
 beforeEach(() => {
@@ -98,6 +98,40 @@ describe('acquireSession', () => {
     const h2cOpts = mockConnect.mock.calls[0][1];
     expect(h2cOpts.ALPNProtocols).toBeUndefined(); // no TLS/ALPN for cleartext h2c
     expect(h2cOpts.maxHeaderListPairs).toBeGreaterThan(128); // raised above Node's default
+  });
+
+  it('opens with larger receive windows than the 64 KB protocol minimum, for HTTP/2 and h2c', () => {
+    const tls = makeFakeSession();
+    const h2c = makeFakeSession();
+    const setTls = jest.fn();
+    const setH2c = jest.fn();
+    Object.assign(tls, { setLocalWindowSize: setTls });
+    Object.assign(h2c, { setLocalWindowSize: setH2c });
+    queued = [tls, h2c];
+    acquireSession({ origin: HTTPS });
+    acquireSession({ origin: 'http://api.test:8080' });
+    for (const call of mockConnect.mock.calls) {
+      expect(call[1].settings).toEqual({ initialWindowSize: STREAM_WINDOW_SIZE });
+    }
+    // the connection window is raised once the session is up
+    expect(setTls).not.toHaveBeenCalled();
+    tls.emit('connect');
+    h2c.emit('connect');
+    expect(setTls).toHaveBeenCalledWith(CONNECTION_WINDOW_SIZE);
+    expect(setH2c).toHaveBeenCalledWith(CONNECTION_WINDOW_SIZE);
+  });
+
+  it('stays below Node\'s default session memory limit (10 MB)', () => {
+    expect(STREAM_WINDOW_SIZE).toBeLessThanOrEqual(CONNECTION_WINDOW_SIZE);
+    expect(CONNECTION_WINDOW_SIZE).toBeLessThan(10 * 1024 * 1024);
+  });
+
+  it('a session that closes before connecting is not an error', () => {
+    const session = makeFakeSession();
+    Object.assign(session, { setLocalWindowSize: jest.fn(() => { throw new Error('ERR_HTTP2_INVALID_SESSION'); }) });
+    queued = [session];
+    acquireSession({ origin: HTTPS });
+    expect(() => session.emit('connect')).not.toThrow();
   });
 
   it('forwards a handed-off socket as createConnection on a miss', () => {

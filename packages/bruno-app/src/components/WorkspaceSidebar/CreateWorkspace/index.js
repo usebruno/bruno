@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import { IconArrowBackUp, IconEdit } from '@tabler/icons';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Help from 'components/Help';
 import PathDisplay from 'components/PathDisplay/index';
 import { createWorkspaceAction } from 'providers/ReduxStore/slices/workspaces/actions';

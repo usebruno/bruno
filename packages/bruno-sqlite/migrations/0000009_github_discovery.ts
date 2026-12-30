@@ -1,87 +1,106 @@
-// Shared by OSS and EE GitHub discovery: keep this file byte-identical in usebruno/bruno and bruno-ee. Times are epoch milliseconds.
 export const up = (): string => {
   return `
-    CREATE TABLE IF NOT EXISTS gh_account (
+    CREATE TABLE gh_cache_accounts (
       id INTEGER PRIMARY KEY CHECK (id = 1),
-      host TEXT NOT NULL,
-      user_id INTEGER NOT NULL,
-      login TEXT NOT NULL,
-      token_hash TEXT NOT NULL CHECK (length(token_hash) = 64),
-      updated_at INTEGER NOT NULL
+      api_host TEXT NOT NULL,
+      github_user_id INTEGER NOT NULL,
+      username TEXT NOT NULL,
+      token_hash TEXT NOT NULL CHECK (length(token_hash) = 64 AND token_hash NOT GLOB '*[^0-9a-f]*'),
+      created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
     );
 
-    CREATE TABLE IF NOT EXISTS gh_queries (
-      query_key TEXT PRIMARY KEY,
-      kind TEXT NOT NULL,
-      result_count INTEGER NOT NULL,
-      total INTEGER,
-      has_next INTEGER NOT NULL,
-      incomplete INTEGER NOT NULL,
-      searched_at INTEGER NOT NULL,
-      last_seen INTEGER NOT NULL
-    ) WITHOUT ROWID;
+    CREATE TABLE gh_searches (
+      id INTEGER PRIMARY KEY,
+      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_accounts(id) ON DELETE CASCADE,
+      search_key TEXT NOT NULL UNIQUE CHECK (length(search_key) = 16 AND search_key NOT GLOB '*[^0-9a-f]*'),
+      search_type TEXT NOT NULL CHECK (search_type IN ('code', 'code-public', 'repo', 'repo-count')),
+      page_result_count INTEGER NOT NULL CHECK (page_result_count >= 0), -- computed: rows kept from the page
+      total_count INTEGER CHECK (total_count >= 0),
+      has_more_pages BOOLEAN NOT NULL CHECK (has_more_pages IN (0, 1)), -- computed: from the Link header and the page size
+      is_incomplete BOOLEAN NOT NULL CHECK (is_incomplete IN (0, 1)),
+      created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    );
 
-    CREATE INDEX IF NOT EXISTS idx_gh_queries_last_seen ON gh_queries(last_seen);
+    CREATE INDEX idx_gh_searches_updated_at ON gh_searches(updated_at);
 
-    CREATE TABLE IF NOT EXISTS gh_query_items (
-      query_key TEXT NOT NULL,
-      position INTEGER NOT NULL,
-      repo_id INTEGER,
-      collection_id INTEGER,
-      PRIMARY KEY (query_key, position),
-      CHECK ((repo_id IS NULL) <> (collection_id IS NULL))
-    ) WITHOUT ROWID;
-
-    CREATE TABLE IF NOT EXISTS gh_repos (
-      repo_id INTEGER PRIMARY KEY,
-      full_name TEXT NOT NULL COLLATE NOCASE,
-      owner TEXT NOT NULL,
-      name TEXT NOT NULL,
+    CREATE TABLE gh_repositories (
+      id INTEGER PRIMARY KEY,
+      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_accounts(id) ON DELETE CASCADE,
+      github_id INTEGER NOT NULL UNIQUE,
+      owner_username TEXT NOT NULL,
+      repo_name TEXT NOT NULL,
+      full_name TEXT GENERATED ALWAYS AS (owner_username || '/' || repo_name) VIRTUAL, -- computed: owner_username/repo_name
       description TEXT,
-      avatar_url TEXT,
-      visibility TEXT,
-      is_private INTEGER NOT NULL CHECK (is_private IN (0, 1)),
-      is_archived INTEGER NOT NULL DEFAULT 0,
+      owner_avatar_url TEXT,
+      visibility TEXT CHECK (visibility IN ('public', 'private', 'internal')),
+      is_private BOOLEAN NOT NULL CHECK (is_private IN (0, 1)),
+      is_archived BOOLEAN NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
       default_branch TEXT,
-      tree_etag TEXT,
-      tree_checked_at INTEGER,
-      last_seen INTEGER NOT NULL
+      file_tree_etag TEXT,
+      file_tree_checked_at INTEGER,
+      created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      CHECK (visibility IS NOT 'public' OR is_private = 0)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_gh_repos_last_seen ON gh_repos(last_seen);
-    CREATE INDEX IF NOT EXISTS idx_gh_repos_full_name ON gh_repos(full_name COLLATE NOCASE);
+    CREATE INDEX idx_gh_repositories_full_name ON gh_repositories(full_name COLLATE NOCASE);
+    CREATE INDEX idx_gh_repositories_updated_at ON gh_repositories(updated_at);
 
-    CREATE TABLE IF NOT EXISTS gh_collections (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      repo_id INTEGER NOT NULL,
-      folder_path TEXT NOT NULL,
+    CREATE TABLE gh_manifest_names (
+      id INTEGER PRIMARY KEY,
+      gh_cache_account_id INTEGER NOT NULL REFERENCES gh_cache_accounts(id) ON DELETE CASCADE,
+      manifest_blob_sha TEXT NOT NULL UNIQUE CHECK (length(manifest_blob_sha) = 40 AND manifest_blob_sha NOT GLOB '*[^0-9a-f]*'),
+      collection_name TEXT, -- computed: parsed from the manifest file
+      name_source TEXT NOT NULL DEFAULT 'unread' CHECK (name_source IN ('unread', 'snippet', 'file')),
+      created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      CHECK (name_source <> 'unread' OR collection_name IS NULL)
+    );
+
+    CREATE INDEX idx_gh_manifest_names_updated_at ON gh_manifest_names(updated_at);
+
+    CREATE TABLE gh_collections (
+      id INTEGER PRIMARY KEY,
+      gh_repository_id INTEGER NOT NULL REFERENCES gh_repositories(id) ON DELETE CASCADE,
+      gh_manifest_name_id INTEGER REFERENCES gh_manifest_names(id) ON DELETE SET NULL,
+      folder_path TEXT NOT NULL, -- computed: folder of manifest_path
       manifest_path TEXT NOT NULL,
-      kind TEXT NOT NULL,
-      blob_oid TEXT,
-      request_count INTEGER,
-      last_seen INTEGER NOT NULL,
-      UNIQUE (repo_id, folder_path)
+      manifest_format TEXT NOT NULL CHECK (manifest_format IN ('bruno', 'opencollection')), -- computed: from the file name
+      request_count INTEGER CHECK (request_count >= 0), -- computed: counted from the file tree
+      created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      UNIQUE (gh_repository_id, folder_path)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_gh_collections_last_seen ON gh_collections(last_seen);
+    CREATE INDEX idx_gh_collections_gh_manifest_name_id ON gh_collections(gh_manifest_name_id);
+    CREATE INDEX idx_gh_collections_updated_at ON gh_collections(updated_at);
 
-    CREATE TABLE IF NOT EXISTS gh_names (
-      blob_oid TEXT PRIMARY KEY,
-      name TEXT,
-      last_seen INTEGER NOT NULL
-    ) WITHOUT ROWID;
+    CREATE TABLE gh_search_results (
+      id INTEGER PRIMARY KEY,
+      gh_search_id INTEGER NOT NULL REFERENCES gh_searches(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL CHECK (position >= 0), -- computed: the row's place in GitHub's answer
+      gh_repository_id INTEGER REFERENCES gh_repositories(id) ON DELETE CASCADE,
+      gh_collection_id INTEGER REFERENCES gh_collections(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+      UNIQUE (gh_search_id, position),
+      CHECK ((gh_repository_id IS NULL) <> (gh_collection_id IS NULL))
+    );
+
+    CREATE INDEX idx_gh_search_results_gh_repository_id ON gh_search_results(gh_repository_id);
+    CREATE INDEX idx_gh_search_results_gh_collection_id ON gh_search_results(gh_collection_id);
   `;
 };
 
 export const down = (): string => {
   return `
-    PRAGMA secure_delete = ON;
-    DROP TABLE IF EXISTS gh_names;
+    DROP TABLE IF EXISTS gh_search_results;
     DROP TABLE IF EXISTS gh_collections;
-    DROP TABLE IF EXISTS gh_repos;
-    DROP TABLE IF EXISTS gh_query_items;
-    DROP TABLE IF EXISTS gh_queries;
-    DROP TABLE IF EXISTS gh_account;
-    PRAGMA secure_delete = OFF;
+    DROP TABLE IF EXISTS gh_manifest_names;
+    DROP TABLE IF EXISTS gh_repositories;
+    DROP TABLE IF EXISTS gh_searches;
+    DROP TABLE IF EXISTS gh_cache_accounts;
   `;
 };

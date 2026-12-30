@@ -127,6 +127,32 @@ describe('mock-spec-routes', () => {
     expect(responses[1].request.url).toBe('/auth/login');
   });
 
+  it('builds a 200 mock response from default when it is the only response', () => {
+    const responses = buildMockResponsesFromSpec({
+      swagger: '2.0',
+      paths: {
+        '/user': { post: { summary: 'Create user', responses: { default: { description: 'successful operation' } } } },
+        '/pets': { get: { summary: 'List pets', responses: { 200: { description: 'OK' }, default: { description: 'Error' } } } },
+        '/logout': { get: { summary: 'Log out', responses: { 'default': { description: 'done' }, 'x-vendor': { note: 'internal' } } } }
+      }
+    });
+
+    expect(responses.map(({ request, response }) => [request.method, request.url, response.status, response.statusText])).toEqual([
+      ['POST', '/user', 200, 'successful operation'],
+      ['GET', '/pets', 200, 'OK'],
+      ['GET', '/logout', 200, 'done']
+    ]);
+  });
+
+  it('keeps a null JSON example as null', () => {
+    const [mock] = buildMockResponsesFromSpec({
+      openapi: '3.0.0',
+      paths: { '/nothing': { get: { responses: { default: { description: 'none', content: { 'application/json': { example: null } } } } } } }
+    });
+
+    expect(mock.response.body.content).toBe('null');
+  });
+
   it('uses empty JSON bodies when schema generation is disabled', () => {
     const responses = buildMockResponsesFromSpec({
       openapi: '3.1.0',

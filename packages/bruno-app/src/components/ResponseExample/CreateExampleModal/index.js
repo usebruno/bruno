@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Portal from 'components/Portal';
 
 const CreateExampleModal = ({ isOpen, onClose, onSave, title = 'Create Response Example', initialName = '', confirmText = 'Create Example' }) => {

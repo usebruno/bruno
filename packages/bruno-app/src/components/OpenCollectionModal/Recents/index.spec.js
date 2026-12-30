@@ -35,9 +35,9 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const billing = { path: '/Users/me/work/billing', name: 'Billing', updatedAt: Date.now() - 5 * MINUTE };
-const openOne = { path: '/Users/me/work/open', name: 'Open One', updatedAt: Date.now() - 2 * HOUR };
-const orders = { path: '/Users/me/shop/orders', name: 'Orders', updatedAt: Date.now() - 3 * DAY };
+const billing = { path: '/Users/me/work/billing', name: 'Billing', openedAt: Date.now() - 5 * MINUTE, removedAt: null };
+const openOne = { path: '/Users/me/work/open', name: 'Open One', openedAt: Date.now() - 3 * DAY, removedAt: Date.now() - 2 * HOUR };
+const orders = { path: '/Users/me/shop/orders', name: 'Orders', openedAt: Date.now() - 3 * DAY, removedAt: Date.now() - 5 * DAY };
 const recentCollections = [billing, openOne, orders];
 
 const openedInRedux = (uid, pathname, name) => ({ uid, pathname, name, mountStatus: 'mounted', collapsed: false });
@@ -107,7 +107,7 @@ describe('Recents', () => {
     expect(within(rowFor('Open One')).getByLabelText('Select Open One')).toBeInTheDocument();
   });
 
-  it('says when each collection was last opened or closed, without saying which', async () => {
+  it('shows the later of when each collection was opened or removed, without saying which', async () => {
     renderPage();
     await findRows();
 
@@ -123,9 +123,9 @@ describe('Recents', () => {
     expect(rowNames()).toEqual(['Billing', 'Open One', 'Orders']);
   });
 
-  it('lists a collection closed in another workspace but open in this one in its recorded place, with the time it was closed and an Open button', async () => {
-    const closedInOtherWorkspace = { path: '/Users/me/work/restored', name: 'Restored', updatedAt: Date.now() - MINUTE };
-    recentsReturn(Promise.resolve([closedInOtherWorkspace, ...recentCollections]));
+  it('lists a collection removed from another workspace but open in this one in its recorded place, with the time it was removed and an Open button', async () => {
+    const removedInOtherWorkspace = { path: '/Users/me/work/restored', name: 'Restored', openedAt: Date.now() - DAY, removedAt: Date.now() - MINUTE };
+    recentsReturn(Promise.resolve([removedInOtherWorkspace, ...recentCollections]));
     renderPage({ open: [openCollectionInRedux, restoredCollectionInRedux] });
     await findRows();
 
@@ -202,23 +202,16 @@ describe('Recents', () => {
       fireEvent.click(screen.getByTestId('recents-no-match-choose-folder'));
     });
     expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-    expect(browseDirectories).toHaveBeenCalledTimes(1);
+    expect(browseDirectories).not.toHaveBeenCalled();
   });
 
-  it('shows an empty Recents with a way to browse for a collection folder', async () => {
+  it('shows an empty Recents that says which collections show up here', async () => {
     recentsReturn(Promise.resolve([]));
-    const { store } = renderPage({ open: [] });
+    renderPage({ open: [] });
 
     const emptyState = await screen.findByTestId('recents-empty');
-    expect(emptyState).toHaveTextContent('No Recent collections here..');
-    expect(emptyState).toHaveTextContent('Start with a sample collection');
-    expect(within(emptyState).getAllByRole('button').map((button) => button.textContent)).toEqual(['Choose folder']);
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
-    });
-    expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
-    expect(browseDirectories).toHaveBeenCalledTimes(1);
+    expect(emptyState).toHaveTextContent('No recent collections');
+    expect(emptyState).toHaveTextContent('Collections added to or removed from workspaces show up here.');
   });
 
   it('says why Recents is not available and lists the collections after trying again', async () => {
@@ -260,21 +253,6 @@ describe('Recents', () => {
     expect(screen.getByTestId('recents-open-selected')).toHaveTextContent('Open 1 collection');
   });
 
-  it('puts focus on Choose folder when trying again finds no collections', async () => {
-    recentsReturn(Promise.reject(new Error('disk failure')));
-    renderPage({ open: [] });
-    const tryAgain = await screen.findByRole('button', { name: 'Try again' });
-    tryAgain.focus();
-
-    recentsReturn(Promise.resolve([]));
-    await act(async () => {
-      fireEvent.click(tryAgain);
-    });
-
-    expect(screen.getByTestId('recents-empty')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose folder' })).toHaveFocus();
-  });
-
   it('updates the list when the recent collections change and keeps the ticked ones', async () => {
     const { store } = renderPage();
     await findRows();
@@ -308,19 +286,5 @@ describe('Recents', () => {
 
     expect(rowNames()).toEqual(['Open One', 'Orders']);
     expect(screen.getByTestId('recents-search')).toHaveFocus();
-  });
-
-  it('puts focus on its first action when the last collection goes away', async () => {
-    recentsReturn(Promise.resolve([billing]));
-    const { store } = renderPage({ open: [] });
-    await findRows();
-    checkboxFor('Billing').focus();
-
-    recentsReturn(Promise.resolve([]));
-    await act(async () => {
-      store.dispatch(recentCollectionsChangedEvent());
-    });
-
-    expect(screen.getByRole('button', { name: 'Choose folder' })).toHaveFocus();
   });
 });

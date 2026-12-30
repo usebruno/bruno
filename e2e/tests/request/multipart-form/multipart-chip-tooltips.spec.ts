@@ -1,6 +1,6 @@
 import { test, expect } from '../../../playwright';
 import type { Locator } from '@playwright/test';
-import { closeAllCollections } from '../../../pages';
+import { closeAllCollections, buildCommonLocators } from '../../../pages';
 
 test.describe('Multipart Form - Chip Tooltip Swap', () => {
   test.afterAll(async ({ pageWithUserData: page }) => {
@@ -11,7 +11,7 @@ test.describe('Multipart Form - Chip Tooltip Swap', () => {
     await page.locator('#sidebar-collection-name').getByText('collection').click();
     await page.locator('.collection-item-name').filter({ hasText: 'chip-tooltip' }).click();
 
-    const tooltip = page.locator('[role="tooltip"], .react-tooltip').filter({ visible: true });
+    const tooltip = buildCommonLocators(page).tooltip();
 
     const inlineChip = page.getByTestId('multipart-file-chip').first();
     const summary = page.getByTestId('multipart-file-summary');
@@ -25,7 +25,7 @@ test.describe('Multipart Form - Chip Tooltip Swap', () => {
       nameTarget = row.locator('.overflow-row-name');
       removeBtn = row.getByTestId('multipart-file-overflow-remove');
     } else {
-      nameTarget = inlineChip.locator('.file-chip-name');
+      nameTarget = inlineChip.getByText('alpha.txt');
       removeBtn = inlineChip.getByTestId('multipart-file-chip-remove');
     }
 

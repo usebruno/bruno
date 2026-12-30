@@ -174,7 +174,7 @@ describe('openCollectionModal slice', () => {
       folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),
       folderSearchFinished({ searchId: 'search-1', result: listResult })
     ];
-    const addedText = 'Bruno now also searches work. Its collections show up in My computer too.';
+    const addedText = 'Bruno now also searches work. Its collections show up in My computer tab too.';
 
     it('swaps the note of that result and marks its folders as added', () => {
       const added = applyActions([...found, folderResultAddedToSearch({ resultId: 'search-1', text: addedText })]);
@@ -252,7 +252,7 @@ describe('openCollectionModal slice', () => {
   });
 
   describe('recents', () => {
-    const items = [{ path: '/work/api', name: 'API', updatedAt: 1700000000000 }];
+    const items = [{ path: '/work/api', name: 'API', openedAt: 1700000000000, removedAt: null }];
     const recents = (actions) => applyActions([showOpenCollectionModal(OPEN_COLLECTION_PAGE.RECENTS), ...actions]).recents;
     const loaded = [recentsLoadStarted('load-1'), recentsLoadFinished({ loadId: 'load-1', items })];
     const failed = [recentsLoadStarted('load-1'), recentsLoadFailed({ loadId: 'load-1', error: 'disk failure' })];

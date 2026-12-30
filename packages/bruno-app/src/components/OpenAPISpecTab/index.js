@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import find from 'lodash/find';
-import { IconLoader2, IconCloud } from '@tabler/icons';
+import { IconCloud } from '@tabler/icons';
 import fastJsonFormat from 'fast-json-format';
 import SpecViewer from 'components/ApiSpecPanel/SpecViewer';
 import StyledWrapper from 'components/ApiSpecPanel/StyledWrapper';
 import { updateApiSpecTabLeftPaneWidth } from 'providers/ReduxStore/slices/tabs';
+import Spinner from 'ui/Spinner';
 
 /**
  * Pretty-print JSON content for readable display. YAML content is returned as-is.
@@ -93,7 +94,7 @@ const OpenAPISpecTab = ({ collection, tabUid }) => {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full gap-2 opacity-50">
-        <IconLoader2 size={20} className="animate-spin" />
+        <Spinner size="lg" />
         <span>Loading spec...</span>
       </div>
     );

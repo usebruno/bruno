@@ -1,5 +1,5 @@
 import React from 'react';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { useSelector, useDispatch } from 'react-redux';
 import { ignoreFolder, closeTabs } from 'providers/ReduxStore/slices/collections/actions';
 import { recursivelyGetAllItemUids } from 'utils/collections';
