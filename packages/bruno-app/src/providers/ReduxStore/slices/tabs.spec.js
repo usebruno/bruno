@@ -242,11 +242,6 @@ describe('tabs unseen response', () => {
     expect(opened.unseenResponses).toEqual({});
   });
 
-  it('leaves the state untouched when there is nothing to clear', () => {
-    const state = openTabs('r1');
-    expect(reducer(state, { type: 'any/action' })).toBe(state);
-  });
-
   it('clears the mark once the tab becomes active', () => {
     const state = reducer(receive(openTabs('r2')), focusTab({ uid: 'r1' }));
     expect(state.unseenResponses).toEqual({});

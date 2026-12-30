@@ -698,8 +698,8 @@ export const tabsSlice = createSlice({
       .addCase('collections/responseReceived', (state, { payload: { itemUid } }) => {
         if (itemUid !== state.activeTabUid) state.unseenResponses[itemUid] = true;
       })
-      .addMatcher(() => true, (state) => {
-        // Runs on every action, so also on hand-built tab states (spec fixtures) that omit the map.
+      // Only tab actions change the active tab. Spec fixtures may omit the map.
+      .addMatcher(({ type }) => type.startsWith('tabs/'), (state) => {
         delete state.unseenResponses?.[state.activeTabUid];
       });
   }

@@ -1,8 +1,9 @@
 import React from 'react';
 import { useSelector } from 'react-redux';
-import { IconAlertTriangle, IconCheck, IconRefresh } from '@tabler/icons';
+import { IconAlertTriangle, IconCheck } from '@tabler/icons';
 import { getStatusCodeClassname } from 'components/ResponsePane/StatusCode';
 import StatusCodeWrapper from 'components/ResponsePane/StatusCode/StyledWrapper';
+import Spinner from 'ui/Spinner';
 
 const isRequestRunning = (item) => ['queued', 'sending'].includes(item?.requestState);
 
@@ -14,23 +15,17 @@ export const useHasRequestActivity = (item) => {
 
 // A spinner while the request runs, then a check (2xx) or warning (anything else), coloured like the response pane's status code.
 const RequestActivityIndicator = ({ item }) => {
-  const hasActivity = useHasRequestActivity(item);
-  if (!hasActivity) return null;
+  if (!useHasRequestActivity(item)) return null;
 
   if (isRequestRunning(item)) {
-    return (
-      <span className="flex" title="Request is running" data-testid="request-running-indicator">
-        {/* Same icon and spin as the response pane's loading overlay; the keyframes live in globalStyles */}
-        <IconRefresh className="motion-safe:animate-[rotateCounterClockwise_1s_linear_infinite]" size={14} strokeWidth={2} />
-      </span>
-    );
+    return <Spinner size="sm" label="Request is running" data-testid="request-running-indicator" />;
   }
 
   const { status } = item.response;
-  const Icon = getStatusCodeClassname(status) === 'text-ok' ? IconCheck : IconAlertTriangle;
-  // Coloured exactly like the response pane's status code; the icon strokes in currentColor
+  const statusClassname = getStatusCodeClassname(status);
+  const Icon = statusClassname === 'text-ok' ? IconCheck : IconAlertTriangle;
   return (
-    <StatusCodeWrapper as="span" className={`flex ${getStatusCodeClassname(status)}`} title={`Response: ${status}`} data-testid="unseen-response-badge">
+    <StatusCodeWrapper as="span" className={`flex ${statusClassname}`} title={`Response: ${status}`} data-testid="unseen-response-badge">
       <Icon size={16} strokeWidth={2} />
     </StatusCodeWrapper>
   );
