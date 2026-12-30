@@ -53,14 +53,37 @@ const foldersNotInSearch = {
   id: 'folder-result-1',
   type: 'list',
   collections: [PAYMENTS_COLLECTION],
+  folders: ['/work/projects', '/work/api'],
+  note: { tone: 'info', text: '', foldersToShow: ['/work/projects', '/work/api'] }
+};
+
+const oneFolderLeftToAdd = {
+  ...foldersNotInSearch,
   folders: ['/work/projects'],
-  note: { tone: 'info', text: 'Show these folders in My computer every time?' }
+  note: { tone: 'info', text: '', foldersToShow: ['/work/projects'] }
+};
+
+const foldersNotInSearchWithSkippedFolder = {
+  ...foldersNotInSearch,
+  note: { tone: 'info', text: 'docs isn’t a collection, so it was skipped.', foldersToShow: ['/work/projects', '/work/api'] }
 };
 
 const foldersAddedToSearch = {
   ...foldersNotInSearch,
   addedToSearch: true,
-  note: { tone: 'info', text: 'Bruno now also searches projects. Its collections show up in My computer too.' }
+  note: { tone: 'info', text: 'Bruno now also searches projects. Its collections show up in My computer tab too.' }
+};
+
+const foldersAlreadyInSearch = {
+  ...foldersNotInSearch,
+  folders: [],
+  note: null
+};
+
+const foldersAlreadyInSearchWithWarning = {
+  ...foldersNotInSearch,
+  folders: [],
+  note: { tone: 'warning', text: 'Bruno couldn’t read 1 folder inside it.' }
 };
 
 const renderChooseFolderNote = (folderResult) => {
@@ -145,6 +168,35 @@ describe('ChooseFolderNote', () => {
     expect(openWorkspaceFromModal).toHaveBeenCalledWith(TEAM_WORKSPACE_PATH);
   });
 
+  it('asks to show several picked folders, naming them on the highlighted "these folders"', () => {
+    renderChooseFolderNote(foldersNotInSearch);
+    const folders = screen.getByTestId('choose-folder-note-folders');
+
+    expect(note()).toHaveTextContent('Show these folders in My computer tab every time?');
+    expect(folders).toHaveTextContent('these folders');
+    expect(folders).toHaveAccessibleName('these folders: projects, api');
+  });
+
+  it('says "this folder" when one picked folder is left to add, and still names it', () => {
+    renderChooseFolderNote(oneFolderLeftToAdd);
+    const folders = screen.getByTestId('choose-folder-note-folders');
+
+    expect(note()).toHaveTextContent('Show this folder in My computer tab every time?');
+    expect(folders).toHaveAccessibleName('this folder: projects');
+  });
+
+  it('asks about the folders before the rest of the note', () => {
+    renderChooseFolderNote(foldersNotInSearchWithSkippedFolder);
+
+    expect(note()).toHaveTextContent('Show these folders in My computer tab every time? docs isn’t a collection, so it was skipped.');
+  });
+
+  it('names no folders on hover in a note that does not ask to show several', () => {
+    renderChooseFolderNote(foldersAddedToSearch);
+
+    expect(screen.queryByTestId('choose-folder-note-folders')).not.toBeInTheDocument();
+  });
+
   it('offers to add the folders to the search locations', () => {
     addFolderResultToSearch.mockReturnValue(() => Promise.resolve());
     renderChooseFolderNote(foldersNotInSearch);
@@ -187,6 +239,19 @@ describe('ChooseFolderNote', () => {
     renderChooseFolderNote(foldersAddedToSearch);
 
     expect(note()).toHaveTextContent('Bruno now also searches projects.');
+    expect(screen.queryByTestId('open-collection-note-action')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing when the listed folders are already searched and there is nothing to warn about', () => {
+    renderChooseFolderNote(foldersAlreadyInSearch);
+
+    expect(note()).not.toBeInTheDocument();
+  });
+
+  it('shows the warning without offering to add folders that are already searched', () => {
+    renderChooseFolderNote(foldersAlreadyInSearchWithWarning);
+
+    expect(note()).toHaveTextContent('Bruno couldn’t read 1 folder inside it.');
     expect(screen.queryByTestId('open-collection-note-action')).not.toBeInTheDocument();
   });
 
