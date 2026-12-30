@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { IconPlus, IconTrash } from '@tabler/icons';
+import { IconPlus } from '@tabler/icons';
 import ToggleSwitch from 'components/ToggleSwitch';
+import Chip from 'ui/Chip';
 import StatusBadge from 'ui/StatusBadge';
 
 const BUILT_IN_HEADER_EXAMPLES = [
@@ -90,21 +91,17 @@ const ChipListEditor = ({ list, placeholder, onChange, addTestId, inputTestId, c
       {values.length > 0 && (
         <ul className="security-chip-list flex flex-wrap gap-1.5">
           {values.map((name) => (
-            <li
-              key={name}
-              className="security-chip inline-flex items-center gap-1 min-w-0 max-w-full"
-              data-testid={chipTestIdPrefix ? `${chipTestIdPrefix}-${name}` : undefined}
-            >
-              <span className="security-chip-text">{name}</span>
-              <button
-                type="button"
-                className="security-chip-remove"
-                onClick={() => handleRemove(name)}
-                aria-label={`Remove ${name}`}
-                data-testid={removeTestIdPrefix ? `${removeTestIdPrefix}-${name}` : undefined}
+            <li key={name} className="flex min-w-0 max-w-full">
+              <Chip
+                size="sm"
+                wrap
+                className="security-chip"
+                onRemove={() => handleRemove(name)}
+                removeButtonProps={{ 'data-testid': removeTestIdPrefix ? `${removeTestIdPrefix}-${name}` : undefined }}
+                data-testid={chipTestIdPrefix ? `${chipTestIdPrefix}-${name}` : undefined}
               >
-                <IconTrash size={11} strokeWidth={1.75} />
-              </button>
+                {name}
+              </Chip>
             </li>
           ))}
         </ul>
