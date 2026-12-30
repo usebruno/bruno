@@ -35,6 +35,12 @@ export const selectCollectionSortOrder = (state) => state.collections.collection
 
 export const selectSelectedSidebarUids = (state) => state.collections.selectedSidebarUids;
 
+export const selectMountingTooltip = (state, collectionUid) => {
+  const collection = selectCollectionByUid(state, collectionUid);
+  if (!collection || (collection.mountStatus !== 'mounting' && !collection.isLoading)) return null;
+  return `"${collection.name}" is loading. Actions will be available once it's ready.`;
+};
+
 export const selectActiveWorkspace = (state) => {
   const { workspaces, activeWorkspaceUid } = state.workspaces;
   return workspaces?.find((w) => w.uid === activeWorkspaceUid);

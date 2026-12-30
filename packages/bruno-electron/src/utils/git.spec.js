@@ -1,12 +1,22 @@
-jest.mock('simple-git', () => jest.fn(() => ({
-  outputHandler: jest.fn(),
-  clone: jest.fn((_url, _path, _options, callback) => callback(null, 'cloned'))
-})));
+const mockGitEnv = jest.fn();
+
+jest.mock('simple-git', () => jest.fn(() => {
+  const git = {
+    outputHandler: jest.fn(),
+    clone: jest.fn((_url, _path, _options, callback) => callback(null, 'cloned')),
+    env: jest.fn((env) => {
+      mockGitEnv(env);
+      return git;
+    }),
+    listRemote: jest.fn(() => Promise.resolve('ref: refs/heads/main\tHEAD\n9c1f2a3\trefs/heads/main'))
+  };
+  return git;
+}));
 
 const fs = require('fs');
 const os = require('os');
 const simpleGit = require('simple-git');
-const { parseRemoteBranches, cloneGitRepository, listSshPrivateKeys } = require('./git');
+const { parseRemoteBranches, cloneGitRepository, listBranchesForRemoteUrl, listSshPrivateKeys } = require('./git');
 
 const sshDirectoryFile = (name, isFile = true) => ({ name, isFile: () => isFile });
 
@@ -124,5 +134,14 @@ describe('listSshPrivateKeys', () => {
     jest.spyOn(fs.promises, 'readdir').mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }));
 
     await expect(listSshPrivateKeys()).resolves.toEqual([]);
+  });
+});
+
+describe('listBranchesForRemoteUrl', () => {
+  it('lists branches without terminal or credential manager sign-in prompts', async () => {
+    mockGitEnv.mockClear();
+
+    expect(await listBranchesForRemoteUrl({ url: 'https://github.com/org/repo.git' })).toEqual({ branches: ['main'], defaultBranch: 'main' });
+    expect(mockGitEnv).toHaveBeenCalledWith(expect.objectContaining({ GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }));
   });
 });

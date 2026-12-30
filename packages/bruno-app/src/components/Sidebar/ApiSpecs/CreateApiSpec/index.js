@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Portal from 'components/Portal';
 import { browseDirectory } from 'providers/ReduxStore/slices/collections/actions';
 import { createApiSpecFile, openApiSpecTab } from 'providers/ReduxStore/slices/apiSpec';

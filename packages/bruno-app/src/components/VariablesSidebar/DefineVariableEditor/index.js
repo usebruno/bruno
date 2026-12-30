@@ -3,8 +3,11 @@ import { IconChevronDown } from '@tabler/icons';
 import { useTheme } from 'providers/Theme';
 import useOnClickOutside from 'hooks/useOnClickOutside';
 import SingleLineEditor from 'components/SingleLineEditor';
+import DataTypeSelector from 'components/DataTypeSelector';
+import VarValueCell from 'components/VarValueCell';
 import MenuDropdown from 'ui/MenuDropdown';
 import { AUTOCOMPLETE_TRIGGER } from 'utils/common/constants';
+import { inferDataTypeFromText } from 'utils/variables';
 import { SCOPE_ICONS } from '../constants';
 import { focusAtEnd, isInsideFloatingMenu } from '../utils';
 import StyledWrapper from './StyledWrapper';
@@ -14,6 +17,8 @@ const DefineVariableEditor = ({ name, collection, item, addToScopes, onDefine })
   const containerRef = useRef(null);
   const editorRef = useRef(null);
   const [text, setText] = useState('');
+  const [chosenDataType, setDataType] = useState(null);
+  const dataType = chosenDataType ?? inferDataTypeFromText(text);
   const [chosenScopeType, setScopeType] = useState(() => addToScopes.find((scope) => scope.enabled)?.type);
   const chosenScope = addToScopes.find((scope) => scope.type === chosenScopeType);
   const selectedScope = chosenScope?.enabled ? chosenScope : addToScopes.find((scope) => scope.enabled);
@@ -22,7 +27,7 @@ const DefineVariableEditor = ({ name, collection, item, addToScopes, onDefine })
 
   const commit = () => {
     if (!text.trim() || !selectedScope) return;
-    onDefine(name, text, scopeType);
+    onDefine(name, text, scopeType, dataType);
   };
 
   useOnClickOutside(containerRef, (event) => {
@@ -48,6 +53,7 @@ const DefineVariableEditor = ({ name, collection, item, addToScopes, onDefine })
     if (event.key === 'Escape') {
       event.stopPropagation();
       setText('');
+      setDataType(null);
       editorRef.current?.editor?.getInputField().blur();
     }
   }, []);
@@ -55,18 +61,32 @@ const DefineVariableEditor = ({ name, collection, item, addToScopes, onDefine })
   return (
     <StyledWrapper ref={containerRef} onKeyDown={handleKeyDown} data-testid="variables-sidebar-define-editor">
       <div className="define-input">
-        <SingleLineEditor
-          ref={editorRef}
-          theme={displayedTheme}
-          collection={collection}
-          item={item}
-          name={`variables-sidebar.define.${name}`}
-          value={text}
-          placeholder="Value"
-          onChange={setText}
-          onRun={commit}
-          onSave={commit}
-          variableAutocomplete={AUTOCOMPLETE_TRIGGER.DOUBLE_BRACE}
+        <VarValueCell
+          editor={(
+            <SingleLineEditor
+              ref={editorRef}
+              theme={displayedTheme}
+              collection={collection}
+              item={item}
+              name={`variables-sidebar.define.${name}`}
+              value={text}
+              placeholder="Value"
+              onChange={setText}
+              onRun={commit}
+              onSave={commit}
+              variableAutocomplete={AUTOCOMPLETE_TRIGGER.DOUBLE_BRACE}
+            />
+          )}
+          renderTypeSelector={({ compact }) => (
+            <DataTypeSelector
+              compact={compact}
+              variable={{ uid: `define-${name}`, value: text, dataType }}
+              onChange={(fields) => {
+                setDataType(fields.dataType || 'string');
+                focusAtEnd(editorRef.current?.editor);
+              }}
+            />
+          )}
         />
       </div>
       <MenuDropdown

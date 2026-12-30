@@ -20,7 +20,7 @@ const { createFormData } = require('../utils/form-data');
 const axios = require('axios');
 const { NtlmClient } = require('axios-ntlm');
 const { addDigestInterceptor, addEdgeGridInterceptor, getHttpHttpsAgents, makeAxiosInstance: makeAxiosInstanceForOauth2, applyOAuth1ToRequest } = require('@usebruno/requests');
-const { getCACertificates, transformProxyConfig, applySentHeadersToRequest, measureResponseTime, resolveHttpVersion, getHttp2RequestDetails } = require('@usebruno/requests');
+const { getCACertificates, transformProxyConfig, applySentHeadersToRequest, measureResponseTime, resolveHttpVersion, resolveRequestHttpVersion, getCollectionHttpVersion, getHttp2RequestDetails } = require('@usebruno/requests');
 const { getOAuth2Token, getFormattedOauth2Credentials } = require('../utils/oauth2');
 const tokenStore = require('../store/tokenStore');
 const { encodeUrl, buildFormUrlEncodedPayload, extractPromptVariables, isFormData, getMediaType, extractBoundaryFromContentType, hasExplicitScheme, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
@@ -171,11 +171,16 @@ const runSingleRequest = async function (
     }
   };
 
+  // Declared outside the try so a stopExecution() from the pre-request script is still honored
+  // if preparing the request fails afterwards (e.g. invalid GraphQL variables)
+  let shouldStopRunnerExecution = false;
+  // Also declared outside the try so finished pre-request test results are kept (and printed) on that path
+  let request;
+  let preRequestTestResults = [];
+  let preRequestResultsLogged = false;
+
   try {
-    let request;
     let nextRequestName;
-    let shouldStopRunnerExecution = false;
-    let preRequestTestResults = [];
     let postResponseTestResults = [];
 
     request = await prepareRequest(item, collection);
@@ -253,7 +258,7 @@ const runSingleRequest = async function (
       clientCertificates: rawClientCertificates ? interpolateObject(rawClientCertificates, sendRequestInterpolationOptions) : undefined,
       collectionLevelProxy: transformProxyConfig(interpolateObject(rawProxyConfig, sendRequestInterpolationOptions)),
       systemProxyConfig,
-      httpVersion: get(options, 'httpVersion') || resolveHttpVersion(get(brunoConfig, 'http.version'), HttpVersionMode.Http1)
+      httpVersion: get(options, 'httpVersion') || resolveHttpVersion(get(brunoConfig, 'requestSettings.http.httpVersion'), HttpVersionMode.Http1)
     };
 
     // Add certsAndProxyConfig to request object for bru.sendRequest
@@ -698,7 +703,13 @@ const runSingleRequest = async function (
         httpsAgentRequestFields,
         interpolationOptions,
         disableCache,
-        httpVersion: get(options, 'httpVersion') || resolveHttpVersion(get(brunoConfig, 'http.version'), HttpVersionMode.Http1)
+        // NTLM always uses HTTP/1.1, even with --http-version.
+        httpVersion: resolveRequestHttpVersion({
+          usesNtlm: Boolean(request.ntlmConfig),
+          override: get(options, 'httpVersion'),
+          collectionHttpVersion: getCollectionHttpVersion(brunoConfig, request.mode),
+          fallback: HttpVersionMode.Http1
+        })
       });
 
       if (request.ntlmConfig) {
@@ -826,6 +837,7 @@ const runSingleRequest = async function (
 
     // Log pre-request test results
     logResults(preRequestTestResults, 'Pre-Request Tests', SCRIPT_TYPES.PRE_REQUEST, request);
+    preRequestResultsLogged = true;
 
     // run post-response vars
     const postResponseVars = get(item, 'request.vars.res');
@@ -1023,6 +1035,9 @@ const runSingleRequest = async function (
     };
   } catch (err) {
     console.log(chalk.red(stripExtension(relativeItemPathname)) + chalk.dim(` (${err.message})`));
+    if (!preRequestResultsLogged) {
+      logResults(preRequestTestResults, 'Pre-Request Tests', SCRIPT_TYPES.PRE_REQUEST, request);
+    }
     return {
       test: {
         filename: relativeItemPathname
@@ -1047,8 +1062,9 @@ const runSingleRequest = async function (
       error: err.message,
       assertionResults: [],
       testResults: [],
-      preRequestTestResults: [],
-      postResponseTestResults: []
+      preRequestTestResults,
+      postResponseTestResults: [],
+      shouldStopRunnerExecution
     };
   }
 };

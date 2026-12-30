@@ -47,6 +47,7 @@ const registerNetworkIpc = require('./ipc/network');
 const registerCollectionsIpc = require('./ipc/collection');
 const { registerCollectionSearchIpc } = require('./ipc/collection-search');
 const { registerCollectionScanIpc, stopCollectionScan } = require('./ipc/collection-scan');
+const { registerRecentCollectionsIpc } = require('./ipc/recent-collections');
 const { registerYmlMigrationIpc } = require('./ipc/yml-migration');
 const registerFilesystemIpc = require('./ipc/filesystem');
 const registerPreferencesIpc = require('./ipc/preferences');
@@ -56,17 +57,18 @@ const registerWorkspaceIpc = require('./ipc/workspace');
 const registerApiSpecIpc = require('./ipc/apiSpec');
 const registerGitIpc = require('./ipc/git');
 const registerOpenAPISyncIpc = require('./ipc/openapi-sync');
+const { registerOpenApiSyncSourcesIpc } = require('./ipc/openapi-sync-sources');
 const registerMockServerIpc = require('./ipc/mock-server');
 const registerAiIpc = require('./ipc/ai');
 const registerAiAutocompleteIpc = require('./ipc/ai/autocomplete');
 const { registerMountIpc, pruneMissingCollectionIndexes } = require('./ipc/mount');
+const { forgetMissingCollections } = require('./services/openapi-sync-sources');
+const { registerSearchIpc } = require('./ipc/search');
 const { registerSqliteIpc } = require('./ipc/sqlite');
 const sqliteService = require('./services/sqlite');
-const { runnerExchanges } = require('./services/runner-exchange');
 const { transientManager } = require('./services/transient');
 const { registerWsdlIpc } = require('./ipc/wsdl');
-const { requestExchanges } = require('./services/request-exchange');
-const { singleRequestEntries } = require('./services/single-request-entries');
+const { requestLogs } = require('./services/request-logs');
 const collectionWatcher = require('./app/collection-watcher');
 const WorkspaceWatcher = require('./app/workspace-watcher');
 const ApiSpecWatcher = require('./app/apiSpecsWatcher');
@@ -566,25 +568,24 @@ app.on('ready', async () => {
   registerSystemMonitorIpc(mainWindow, systemMonitor);
   registerGitIpc(mainWindow);
   registerOpenAPISyncIpc(mainWindow);
+  registerOpenApiSyncSourcesIpc();
   registerMockServerIpc(mainWindow);
   registerAiIpc(mainWindow);
   registerAiAutocompleteIpc(mainWindow);
   registerMountIpc();
+  registerSearchIpc();
   sqliteService.openDatabase();
-  runnerExchanges.clearAll().catch((err) => console.warn('[runner] failed to clear stored responses', err));
+  sqliteService.collectOrphanedFiles().catch((err) => console.warn('failed to collect orphaned files: ', err));
   pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
+  forgetMissingCollections().catch((err) => console.warn('[openapi-sync] failed to prune approvals of missing collections', err));
   registerSqliteIpc(mainWindow);
-  try {
-    sqliteService.transaction(() => singleRequestEntries.resetSession());
-    requestExchanges.sweep().catch((err) => console.error('[request] failed to sweep stored exchanges', err));
-  } catch (err) {
-    console.error('[request] failed to reset stored exchanges', err);
-  }
+  requestLogs.resetSession().catch((err) => console.error('[request-logs] failed to reset the session\'s request logs', err));
   appDocuments.handleProtocol();
   registerAppDocumentIpc(appDocuments, mainWindow);
   registerWsdlIpc();
   registerCollectionSearchIpc();
   setRecentCollectionsWindow(mainWindow);
+  registerRecentCollectionsIpc();
   registerCollectionScanIpc(mainWindow);
 
   // Internal delegator
@@ -624,7 +625,9 @@ app.on('before-quit', (event) => {
 
     try { await require('./ipc/mount').shutdown({ force: true }); } catch { }
 
-    try { await runnerExchanges.clearAll(); } catch {}
+    try { require('./ipc/search').shutdown(); } catch { }
+
+    try { await requestLogs.runner.clearAll(); } catch {}
 
     try { await sqliteService.reclaimDiskSpace(); } catch {}
 

@@ -3,12 +3,13 @@ import get from 'lodash/get';
 import jsyaml from 'js-yaml';
 import { useTheme } from 'providers/Theme';
 import { useSelector } from 'react-redux';
-import { IconAlertCircle, IconDeviceFloppy, IconLoader2 } from '@tabler/icons';
+import { IconAlertCircle, IconDeviceFloppy } from '@tabler/icons';
 import { isOpenApiSpec } from 'utils/importers/openapi-collection';
 import CodeEditor from './FileEditor/CodeEditor/index';
 import Swagger from './Renderers/Swagger';
 import { useDragResize } from 'hooks/useDragResize';
 import { SPEC_PREVIEW_ERRORS } from './constants';
+import Spinner from 'ui/Spinner';
 
 const PREVIEW_TIMEOUT_MS = 15000;
 
@@ -145,6 +146,7 @@ const SpecViewer = ({
             color={hasChanges ? theme.draftColor : theme.requestTabs.icon.color}
             strokeWidth={1.5}
             size={22}
+            data-testid="api-spec-save-icon"
             className={`absolute right-0 top-0 m-4 ${
               hasChanges ? 'cursor-pointer opacity-100' : 'cursor-default opacity-50'
             }`}
@@ -179,7 +181,7 @@ const SpecViewer = ({
                 style={{ background: theme.bg }}
               >
                 <div className="flex items-center justify-center gap-2 opacity-70">
-                  <IconLoader2 size={20} className="animate-spin" />
+                  <Spinner size="lg" />
                   <span>Generating preview…</span>
                 </div>
               </div>

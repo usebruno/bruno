@@ -1,0 +1,16 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: bruno-keycloak
+    command: ['start-dev', '--import-realm']
+    environment:
+      # Keycloak 26+ bootstrap admin (master realm) — http://localhost:8080/admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: 'true'
+    ports:
+      # Bound to loopback: this realm ships a known admin password and client secret.
+      - '127.0.0.1:${KC_PORT:-8080}:8080'
+    volumes:
+      # Override with KC_REALM_FILE to boot a personal realm without touching the fixture.
+      - ${KC_REALM_FILE:-./realm-bruno.json}:/opt/keycloak/data/import/realm.json:ro

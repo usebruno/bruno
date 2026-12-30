@@ -29,7 +29,7 @@ test.describe('Migrate to YML — unsaved request', () => {
     await test.step('Verify that the Hold on.. warning lists the unsaved request with Discard All, Back and Save and Migrate', async () => {
       await expect(migrateToYml.draftsTitle()).toHaveText('Hold on..');
       await expect(migrateToYml.draftsSummary()).toHaveText('You have unsaved changes in 1 item. Save or discard them before migrating.');
-      await expect(migrateToYml.draftsItems()).toHaveText([`• Request: ${REQUEST_NAME}.bru`]);
+      await expect(migrateToYml.draftsItems()).toContainText([`Request: ${REQUEST_NAME}`]);
 
       await expect(migrateToYml.draftsDiscardAll()).toBeVisible();
       await expect(migrateToYml.draftsDiscardAll()).toBeEnabled();

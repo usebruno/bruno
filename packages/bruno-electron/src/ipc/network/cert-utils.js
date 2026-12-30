@@ -245,7 +245,7 @@ const buildCertsAndProxyConfig = async ({
     appLevelProxyConfig,
     systemProxyConfig,
     httpVersion: resolveHttpVersion(
-      get(brunoConfig, 'http.version'),
+      get(brunoConfig, 'requestSettings.http.httpVersion'),
       preferencesUtil.getHttpVersion()
     )
   };

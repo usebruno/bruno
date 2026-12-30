@@ -24,7 +24,7 @@ jest.mock('react-hot-toast', () => ({
 
 jest.mock('components/Portal', () => ({ children }) => <div>{children}</div>);
 
-jest.mock('components/Modal', () => ({ children, handleConfirm, confirmText }) => (
+jest.mock('ui/Modal', () => ({ children, handleConfirm, confirmText }) => (
   <div>
     {children}
     <button type="button" onClick={handleConfirm}>{confirmText}</button>
@@ -148,6 +148,24 @@ describe('MockResponsesList spec actions', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NO_PATHS));
     expect(syncMockResponsesFromExamples).not.toHaveBeenCalled();
     expect(screen.getByText('List pets')).toBeInTheDocument();
+  });
+
+  it('syncs from the spec linked to this mock server and names a missing file', async () => {
+    const missingFile = 'File does not exist at "/tmp/pet.yaml". Please check the selected file and retry.';
+    dispatch.mockImplementation((action) => (
+      action?.type === 'load-from-spec' ? rejection(missingFile) : { unwrap: () => Promise.resolve({ responses: [] }) }
+    ));
+    renderList();
+
+    fireEvent.click(screen.getByTestId('mock-response-sync-spec-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sync' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(missingFile));
+    expect(loadMockResponsesFromSpec).toHaveBeenCalledWith(expect.objectContaining({
+      mockServerUid: 'ms-1',
+      workspacePath: '/tmp/ws',
+      specPath: '/tmp/pet.yaml'
+    }));
   });
 
   const openResponse = () => {

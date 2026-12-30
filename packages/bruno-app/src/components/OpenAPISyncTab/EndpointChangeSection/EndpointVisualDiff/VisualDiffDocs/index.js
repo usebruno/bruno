@@ -7,12 +7,14 @@ const VisualDiffDocs = ({ oldData, newData, showSide }) => {
 
   return (
     <div className="diff-section" data-testid={`openapi-sync-diff-docs-${showSide}`}>
-      <div className="code-diff-content">
-        {lines.map((line, index) => (
-          <div key={index} className={`diff-line ${line.status}`}>
-            {line.text || '\u00A0'}
-          </div>
-        ))}
+      <div className="diff-section-content">
+        <div className="code-diff-content">
+          {lines.map((line, index) => (
+            <div key={index} className={`diff-line ${line.status}`}>
+              {line.text || ' '}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

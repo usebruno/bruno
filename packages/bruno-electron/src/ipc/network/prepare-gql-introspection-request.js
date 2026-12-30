@@ -26,7 +26,9 @@ const prepareGqlIntrospectionRequest = (endpoint, resolvedVars, request, collect
 
   axiosRequest = setAuthHeaders(axiosRequest, request, collectionRoot);
 
-  return interpolateVars(axiosRequest, resolvedVars);
+  // mode marks it as a graphql request for the HTTP version (set after interpolation, which treats
+  // a graphql-mode body as {query, variables} and this one is already a JSON string)
+  return { ...interpolateVars(axiosRequest, resolvedVars), mode: 'graphql' };
 };
 
 const mapHeaders = (requestHeaders, collectionHeaders, resolvedVars) => {

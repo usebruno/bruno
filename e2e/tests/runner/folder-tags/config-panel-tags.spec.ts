@@ -10,7 +10,7 @@ import {
 const COLLECTION_NAME = 'runner-folder-tags';
 
 /**
- * The fixture mirrors `tests/folder/tags-yml`, so the effective tags the runner filters on are:
+ * The fixture mirrors `e2e/tests/folder/tags-yml`, so the effective tags the runner filters on are:
  *
  *   untagged                  -> []
  *   own-tagged                -> [smoke]

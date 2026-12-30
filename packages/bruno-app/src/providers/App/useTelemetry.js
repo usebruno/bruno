@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { PostHog } from 'posthog-node';
 import platformLib from 'platform';
 import { uuid } from 'utils/common';
+import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 
 const posthogApiKey = process.env.NEXT_PUBLIC_POSTHOG_API_KEY;
 let posthogClient = null;
@@ -32,11 +33,11 @@ const getPosthogClient = () => {
 };
 
 const getAnonymousTrackingId = () => {
-  let id = localStorage.getItem('bruno.anonymousTrackingId');
+  let id = getLocalStorageValue('bruno.anonymousTrackingId', null);
 
   if (!id || !id.length || id.length !== 21) {
     id = uuid();
-    localStorage.setItem('bruno.anonymousTrackingId', id);
+    setLocalStorageValue('bruno.anonymousTrackingId', id);
   }
 
   return id;

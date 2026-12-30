@@ -1,5 +1,5 @@
 import { SEARCH_LOCATION_KINDS } from '@usebruno/common';
-import { tildify } from './collection-location';
+import { tildify } from 'utils/common/home-path';
 
 const GROUP_STATUS_PRECEDENCE = ['scanning', 'denied', 'missing'];
 const WHOLE_COMPUTER_KINDS = new Set([SEARCH_LOCATION_KINDS.HOME, SEARCH_LOCATION_KINDS.COMPUTER]);

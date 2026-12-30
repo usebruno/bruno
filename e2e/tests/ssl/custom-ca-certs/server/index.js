@@ -95,6 +95,21 @@ function createHttpRedirectServer(httpsPort, httpPort = 8091) {
   });
 }
 
+function createSelfSignedServer(certsDir, port = 8092) {
+  const server = https.createServer({
+    key: fs.readFileSync(path.join(certsDir, 'self-signed-key.pem')),
+    cert: fs.readFileSync(path.join(certsDir, 'self-signed-cert.pem'))
+  }, (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=UTF-8');
+    res.end('helloworld');
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, () => resolve(server));
+  });
+}
+
 function shutdownServer(server, cleanup) {
   const shutdown = (signal) => {
     console.log(`🛑 Received ${signal}, shutting down`);
@@ -128,8 +143,12 @@ async function startServer() {
     console.log(`🌐 Creating HTTP redirect server on port 8091 → ${port}`);
     const httpRedirectServer = await createHttpRedirectServer(port);
 
+    console.log('🌐 Creating self-signed server on port 8092');
+    const selfSignedServer = await createSelfSignedServer(certsDir);
+
     shutdownServer(server, () => {
       httpRedirectServer.close();
+      selfSignedServer.close();
       console.log('✨ Server cleanup completed');
     });
   } catch (error) {

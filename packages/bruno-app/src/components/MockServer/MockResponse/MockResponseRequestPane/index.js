@@ -6,7 +6,7 @@ import HeightBoundContainer from 'ui/HeightBoundContainer';
 import Button from 'ui/Button';
 import MenuDropdown from 'ui/MenuDropdown';
 import ResponseExampleUrlBar from 'components/ResponseExample/ResponseExampleRequestPane/ResponseExampleUrlBar';
-import { buildDemoRequestFromRules } from 'utils/mock-server/mock-responses';
+import { buildDemoRequestFromRules, getMockRoutePathParamNames } from 'utils/mock-server/mock-responses';
 import MockResponseRules from '../MockResponseRules';
 import StyledWrapper from './StyledWrapper';
 
@@ -57,14 +57,22 @@ const MockResponseRequestPane = ({
     return examples.find((example) => example.uid === exampleUid)?.request || null;
   }, [item, exampleUid]);
 
+  const pathParamNames = useMemo(() => (
+    getMockRoutePathParamNames(exampleRequest?.url)
+  ), [exampleRequest?.url]);
+
   const demoRequest = useMemo(() => (
     buildDemoRequestFromRules(exampleRequest, rules)
   ), [exampleRequest, rules]);
 
-  const tabConfig = [
-    { name: 'rules', label: 'Rules', count: ruleCount },
-    { name: 'demo-request', label: 'Demo Request' }
-  ];
+  // The demo request and Try act on the saved response, so they are hidden while editing.
+  const tabConfig = editMode
+    ? [{ name: 'rules', label: 'Rules', count: ruleCount }]
+    : [
+        { name: 'rules', label: 'Rules', count: ruleCount },
+        { name: 'demo-request', label: 'Demo Request' }
+      ];
+  const visibleTab = editMode ? 'rules' : activeTab;
 
   const getTabPanel = (tab) => {
     switch (tab) {
@@ -72,6 +80,7 @@ const MockResponseRequestPane = ({
         return (
           <MockResponseRules
             rules={rules}
+            pathParamNames={pathParamNames}
             editMode={editMode}
             onChange={onRulesChange}
             onAddRule={onEditToggle}
@@ -142,51 +151,53 @@ const MockResponseRequestPane = ({
             highlightPathParams={false}
           />
         </div>
-        <div className="try-action">
-          {isServerRunning ? (
-            <Button
-              color="secondary"
-              className="try-main"
-              onClick={onTry}
-              disabled={isTrying}
-              data-testid="mock-response-try-btn"
+        {editMode ? null : (
+          <div className="try-action">
+            {isServerRunning ? (
+              <Button
+                color="secondary"
+                className="try-main"
+                onClick={onTry}
+                disabled={isTrying}
+                data-testid="mock-response-try-btn"
+              >
+                {isTrying ? 'Trying...' : 'Try'}
+              </Button>
+            ) : (
+              <Button
+                color="secondary"
+                className="try-main"
+                icon={<IconPlayerPlay size={14} stroke={1.5} />}
+                onClick={onStartServer}
+                disabled={isStartingServer}
+                title="Start the mock server to try this response"
+                data-testid="mock-response-start-server-btn"
+              >
+                {isStartingServer ? 'Starting...' : 'Start Server'}
+              </Button>
+            )}
+            <MenuDropdown
+              items={[
+                {
+                  id: 'open-as-request',
+                  leftSection: IconExternalLink,
+                  label: 'Open as New Request',
+                  testId: 'mock-response-open-as-request',
+                  onClick: onOpenAsRequest
+                }
+              ]}
+              placement="bottom-end"
             >
-              {isTrying ? 'Trying...' : 'Try'}
-            </Button>
-          ) : (
-            <Button
-              color="secondary"
-              className="try-main"
-              icon={<IconPlayerPlay size={14} stroke={1.5} />}
-              onClick={onStartServer}
-              disabled={isStartingServer}
-              title="Start the mock server to try this response"
-              data-testid="mock-response-start-server-btn"
-            >
-              {isStartingServer ? 'Starting...' : 'Start Server'}
-            </Button>
-          )}
-          <MenuDropdown
-            items={[
-              {
-                id: 'open-as-request',
-                leftSection: IconExternalLink,
-                label: 'Open as New Request',
-                testId: 'mock-response-open-as-request',
-                onClick: onOpenAsRequest
-              }
-            ]}
-            placement="bottom-end"
-          >
-            <Button
-              color="secondary"
-              className="try-caret"
-              icon={<IconChevronDown size={14} stroke={1.5} />}
-              aria-label="More try options"
-              data-testid="mock-response-try-options-btn"
-            />
-          </MenuDropdown>
-        </div>
+              <Button
+                color="secondary"
+                className="try-caret"
+                icon={<IconChevronDown size={14} stroke={1.5} />}
+                aria-label="More try options"
+                data-testid="mock-response-try-options-btn"
+              />
+            </MenuDropdown>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center tabs mb-4 px-4" role="tablist">
@@ -195,7 +206,7 @@ const MockResponseRequestPane = ({
             key={tab.name}
             name={tab.name}
             label={tab.label}
-            isActive={activeTab === tab.name}
+            isActive={visibleTab === tab.name}
             onClick={setActiveTab}
             count={tab.count}
           />
@@ -204,7 +215,7 @@ const MockResponseRequestPane = ({
 
       <section className="flex w-full flex-1 relative px-4">
         <HeightBoundContainer>
-          {getTabPanel(activeTab)}
+          {getTabPanel(visibleTab)}
         </HeightBoundContainer>
       </section>
     </StyledWrapper>

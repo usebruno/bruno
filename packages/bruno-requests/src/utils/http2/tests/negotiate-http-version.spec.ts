@@ -21,18 +21,18 @@ describe('negotiateHttpVersion — no probe needed', () => {
   });
 
   it('mode http1 → HTTP/1.1 (https)', async () => {
-    expect(await negotiateHttpVersion({ url: 'https://x.test/', mode: 'http1' })).toMatchObject({ httpVersion: 1, reason: 'mode http1' });
+    expect(await negotiateHttpVersion({ url: 'https://x.test/', mode: '1.1' })).toMatchObject({ httpVersion: 1, reason: 'mode 1.1' });
     expect(mockEstablish).not.toHaveBeenCalled();
   });
 
   it('mode http2 over https → forced HTTP/2 (no probe)', async () => {
-    expect(await negotiateHttpVersion({ url: 'https://x.test/', mode: 'http2' })).toMatchObject({ httpVersion: 2, reason: 'mode http2 (forced)' });
+    expect(await negotiateHttpVersion({ url: 'https://x.test/', mode: '2' })).toMatchObject({ httpVersion: 2, reason: 'mode 2 (forced)' });
     expect(mockEstablish).not.toHaveBeenCalled();
   });
 
   describe('cleartext (h2c unification)', () => {
     it('http2 + http:// → h2c prior knowledge', async () => {
-      expect(await negotiateHttpVersion({ url: 'http://x.test/', mode: 'http2' }))
+      expect(await negotiateHttpVersion({ url: 'http://x.test/', mode: '2' }))
         .toMatchObject({ httpVersion: 2, reason: 'h2c prior knowledge (cleartext)' });
       expect(mockEstablish).not.toHaveBeenCalled();
     });
@@ -42,7 +42,7 @@ describe('negotiateHttpVersion — no probe needed', () => {
     });
 
     it('http1 + http:// → HTTP/1.1', async () => {
-      expect(await negotiateHttpVersion({ url: 'http://x.test/', mode: 'http1' })).toMatchObject({ httpVersion: 1 });
+      expect(await negotiateHttpVersion({ url: 'http://x.test/', mode: '1.1' })).toMatchObject({ httpVersion: 1 });
     });
   });
 });
@@ -93,5 +93,23 @@ describe('negotiateHttpVersion — auto over TLS (ALPN probe)', () => {
     mockEstablish.mockRejectedValue(agg);
     const r = await negotiateHttpVersion({ url: 'https://x.test/', mode: 'auto' });
     expect(r.reason).toContain('ECONNREFUSED');
+  });
+});
+
+describe('version check timeout', () => {
+  it('uses the given timeout for the probe, 10 s by default', async () => {
+    mockEstablish.mockResolvedValue(h2Probe);
+    await negotiateHttpVersion({ url: 'https://a.test/', mode: 'auto', timeoutMs: 2000 });
+    expect(mockEstablish).toHaveBeenLastCalledWith(expect.objectContaining({ timeoutMs: 2000 }));
+    await negotiateHttpVersion({ url: 'https://b.test/', mode: 'auto' });
+    expect(mockEstablish).toHaveBeenLastCalledWith(expect.objectContaining({ timeoutMs: 10000 }));
+  });
+
+  it('marks a probe that timed out, and not one that failed otherwise', async () => {
+    mockEstablish.mockRejectedValue(new Error('establishTlsConnection: TLS connect timed out after 2000 ms'));
+    expect(await negotiateHttpVersion({ url: 'https://stalled.test/', mode: 'auto', timeoutMs: 2000 })).toMatchObject({ httpVersion: 1, timedOut: true });
+
+    mockEstablish.mockRejectedValue(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+    expect(await negotiateHttpVersion({ url: 'https://down.test/', mode: 'auto' })).toMatchObject({ httpVersion: 1, timedOut: false });
   });
 });

@@ -1,6 +1,7 @@
 import RequestMethod from '../RequestMethod';
-import { IconLoader2, IconAlertTriangle, IconAlertCircle, IconAppWindow } from '@tabler/icons';
+import { IconAlertTriangle, IconAlertCircle, IconAppWindow } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
+import Spinner from 'ui/Spinner';
 
 const CollectionItemIcon = ({ item }) => {
   if (item?.error) {
@@ -8,7 +9,7 @@ const CollectionItemIcon = ({ item }) => {
   }
 
   if (item?.loading) {
-    return <IconLoader2 className="animate-spin w-fit mr-2" size={18} strokeWidth={1.5} />;
+    return <Spinner className="w-fit ml-px mr-[9px]" />;
   }
 
   if (item?.partial) {

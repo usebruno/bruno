@@ -7,7 +7,6 @@ import {
   IconChevronDown,
   IconEye,
   IconEyeOff,
-  IconLoader2,
   IconPencil,
   IconPlus,
   IconServer,
@@ -16,6 +15,7 @@ import {
 } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import { clearAiApiKey, getAiApiKey, setAiApiKey, testAiProvider } from 'utils/ai';
+import Spinner from 'ui/Spinner';
 
 const stopBubble = (e) => e.stopPropagation();
 
@@ -137,7 +137,8 @@ const CompatEndpointCard = ({
     onAddModel({
       id: uuid(),
       modelId: id,
-      label: newModelLabel.trim() || id
+      label: newModelLabel.trim() || id,
+      apiFormat: 'chat-completions'
     });
     setNewModelId('');
     setNewModelLabel('');
@@ -258,7 +259,7 @@ const CompatEndpointCard = ({
                       aria-label="Test connection"
                       data-testid={`ai-endpoint-${endpoint.id}-test`}
                     >
-                      {testing ? <IconLoader2 size={15} className="spin" /> : <IconBolt size={15} />}
+                      {testing ? <Spinner size="sm" /> : <IconBolt size={15} />}
                     </button>
                     <button
                       type="button"
@@ -322,7 +323,7 @@ const CompatEndpointCard = ({
                     onClick={handleSaveKey}
                     data-testid={`ai-endpoint-${endpoint.id}-save-key`}
                   >
-                    {saving ? <IconLoader2 size={13} className="spin" /> : <IconCheck size={13} />}
+                    {saving ? <Spinner size="sm" /> : <IconCheck size={13} />}
                     Save
                   </button>
                   <button
@@ -338,7 +339,7 @@ const CompatEndpointCard = ({
 
               {pending && (
                 <div className="feedback flex items-center gap-1.5 text-[11px] px-2 py-1 mt-1.5" role="status">
-                  <IconLoader2 size={12} className="spin" />
+                  <Spinner size="sm" />
                   Saving endpoint…
                 </div>
               )}
@@ -377,6 +378,8 @@ const CompatEndpointCard = ({
                   {models.map((model) => {
                     const enabled = isModelEnabled(model.id);
                     const disabled = !provider.configured || !providerEnabled;
+                    const apiFormat = model.apiFormat || 'chat-completions';
+                    const modelName = model.label || model.modelId || model.id;
                     return (
                       <div
                         key={model.id}
@@ -403,9 +406,20 @@ const CompatEndpointCard = ({
                           placeholder="Model id"
                           onChange={(e) => onUpdateModel(model.id, { modelId: e.target.value })}
                         />
+                        <select
+                          className="compat-inline-input flex-[0.9] text-xs"
+                          value={apiFormat}
+                          onChange={(e) => onUpdateModel(model.id, { apiFormat: e.target.value })}
+                          disabled={disabled}
+                          aria-label={`API format for ${modelName}`}
+                          data-testid={`ai-endpoint-${endpoint.id}-model-${model.id}-api-format`}
+                        >
+                          <option value="chat-completions">Chat Completions</option>
+                          <option value="responses">Responses API</option>
+                        </select>
                         <button
                           type="button"
-                          className="btn-icon danger w-6 h-6 box-border inline-flex items-center justify-center cursor-pointer"
+                          className="btn-icon danger w-7 h-7 box-border inline-flex items-center justify-center cursor-pointer"
                           onClick={() => onRemoveModel(model.id)}
                           title="Remove model"
                           aria-label="Remove model"

@@ -24,7 +24,7 @@ jest.mock('./StyledWrapper', () => ({
   default: ({ children, className }) => <div className={className}>{children}</div>
 }));
 
-jest.mock('components/Modal', () => ({
+jest.mock('ui/Modal', () => ({
   __esModule: true,
   default: (props) => (
     <div data-testid="mock-modal">

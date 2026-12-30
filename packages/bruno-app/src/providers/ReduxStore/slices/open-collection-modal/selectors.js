@@ -8,7 +8,7 @@ const selectWorkspaces = (state) => state.workspaces.workspaces;
 const selectPreviousFoundCollections = (state) => state.openCollectionModal.myComputer.previousCollections;
 const selectFoundCollections = (state) => state.openCollectionModal.myComputer.collections;
 
-export const selectOpenCollections = createSelector(
+const selectOpenCollections = createSelector(
   [selectCollections, selectWorkspaces, selectActiveWorkspace],
   (collections, workspaces, activeWorkspace) => getWorkspaceCollections({ collections, workspaces, activeWorkspace })
 );

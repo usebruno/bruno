@@ -1,4 +1,4 @@
-import { Page, test } from '../../playwright';
+import { Locator, Page, test } from '../../playwright';
 import { escapeRegExp } from '../../utils/helpers';
 import { readLastHopRequestHeaderLines, readRequestHops } from './network-log';
 
@@ -19,13 +19,27 @@ export const buildDevToolsLocators = (page: Page) => {
     return names.map((name, i) => `${name.trim()}: ${(values[i] ?? '').trim()}`);
   };
 
+  const terminalSessionByName = (name: string) =>
+    page.getByTestId(/^session-list-\d+$/).filter({ has: page.getByText(name, { exact: true }) });
+
   return {
     trigger: () => page.locator('button[data-trigger="dev-tools"]'),
     header: () => page.getByTestId('console-header'),
     consoleTab: () => page.getByTestId('console-tab-btn'),
     logEntry: (text: string) => page.getByTestId('console-log-entry').filter({ hasText: text }),
     networkTab: () => page.getByTestId('network-tab'),
+    performanceTab: () => page.getByTestId('performance-tab'),
+    terminalTab: () => page.getByTestId('terminal-tab'),
     networkRows: () => page.getByTestId('network-request-row'),
+    networkEmptyMessage: () => page.getByTestId('network-empty-message'),
+    filterDropdown: () => page.getByTestId('filter-dropdown-trigger'),
+    systemResources: () => page.getByTestId('system-resources'),
+    terminalSessionsHeader: () => page.getByTestId('terminal-sessions-header'),
+    newTerminalSession: () => page.getByTestId('new-terminal-session'),
+    networkRowMethod: (row: Locator) => row.getByTestId('network-row-method'),
+    networkRowStatus: (row: Locator) => row.getByTestId('network-row-status'),
+    networkRowDomain: (row: Locator) => row.getByTestId('network-row-domain'),
+    networkRowPath: (row: Locator) => row.getByTestId('network-row-path'),
     closeButton: () => page.getByTitle('Close console'),
     detailsPanel: () => page.getByTestId('details-panel'),
     requestDetailsTab: () => page.getByTestId('request-details-tab'),
@@ -39,8 +53,29 @@ export const buildDevToolsLocators = (page: Page) => {
     },
     lastHopRequestHeaderLines: () => readLastHopRequestHeaderLines(page.getByTestId('details-panel')),
     requestHops: () => readRequestHops(page.getByTestId('details-panel')),
-    terminalSession: (index: number) => page.getByTestId(`session-list-${index}`)
+    terminalSession: (index: number) => page.getByTestId(`session-list-${index}`),
+    terminalSessionByName,
+    terminalSessionCloseButton: (name: string) => terminalSessionByName(name).getByTestId(/^session-close-\d+$/),
+    terminalSessionPath: () => page.getByTestId(/^terminal-session-path-.*-tooltip$/)
   };
+};
+
+export const showTerminalSessionPath = async (page: Page, sessionName: string) => {
+  await test.step(`Hover terminal session "${sessionName}" to show its path`, async () => {
+    const devtools = buildDevToolsLocators(page);
+    await devtools.terminalSessionByName(sessionName).hover();
+    await devtools.terminalSessionPath().waitFor({ state: 'visible' });
+  });
+};
+
+export const closeTerminalSession = async (page: Page, sessionName: string) => {
+  await test.step(`Close terminal session "${sessionName}"`, async () => {
+    const devtools = buildDevToolsLocators(page);
+    const session = devtools.terminalSessionByName(sessionName);
+    await session.hover();
+    await devtools.terminalSessionCloseButton(sessionName).click();
+    await session.waitFor({ state: 'detached' });
+  });
 };
 
 export const openDevTools = async (page: Page) => {

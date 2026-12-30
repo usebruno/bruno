@@ -43,4 +43,14 @@ export const resolveCollectionVersion = (
   return (isOpenCollection ? brunoConfig.version : brunoConfig.collectionVersion) || '';
 };
 
+export const isPathIgnored = (relativePosixPath: string, ignoreEntries: string[] | null | undefined): boolean => {
+  if (!Array.isArray(ignoreEntries)) return false;
+  return ignoreEntries.some((entry) => {
+    if (typeof entry !== 'string') return false;
+    const normalizedEntry = entry.replace(/\\/g, '/');
+    if (!normalizedEntry) return false;
+    return relativePosixPath === normalizedEntry || relativePosixPath.startsWith(`${normalizedEntry}/`);
+  });
+};
+
 export default sortByNameThenSequence;
