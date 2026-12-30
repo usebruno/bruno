@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import Radio from './index';
 
 export default {
-  title: 'Components/Radio',
+  title: 'Forms/Radio',
   component: Radio,
   parameters: {
     layout: 'centered',

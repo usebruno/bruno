@@ -3,7 +3,7 @@ import { IconPlus, IconSend, IconTrash } from '@tabler/icons';
 import Button from './index';
 
 export default {
-  title: 'Components/Button',
+  title: 'Actions/Button',
   component: Button,
   parameters: {
     layout: 'centered',

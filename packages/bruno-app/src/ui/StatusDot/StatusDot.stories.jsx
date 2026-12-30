@@ -1,7 +1,7 @@
 import StatusDot from './index';
 
 export default {
-  title: 'Components/StatusDot',
+  title: 'Indicators/StatusDot',
   component: StatusDot,
   parameters: {
     layout: 'centered',

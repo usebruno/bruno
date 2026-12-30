@@ -7,7 +7,7 @@ import SegmentedControl from '../../SegmentedControl';
 import MenuDropdown from '../../MenuDropdown';
 
 export default {
-  title: 'Patterns/FormField',
+  title: 'Forms/FormField',
   component: FormField,
   parameters: {
     docs: { description: { component: 'Lays out a label, description, control and error for one form field. Use it when a screen brings its own control.' } }

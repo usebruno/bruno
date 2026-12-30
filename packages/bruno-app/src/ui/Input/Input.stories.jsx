@@ -3,7 +3,7 @@ import { IconClock, IconSearch } from '@tabler/icons';
 import Input from './index';
 
 export default {
-  title: 'Components/Input',
+  title: 'Forms/Input',
   component: Input,
   parameters: {
     layout: 'padded',

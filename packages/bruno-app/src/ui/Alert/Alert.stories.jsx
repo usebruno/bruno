@@ -5,7 +5,7 @@ import Alert from './index';
 const STATUSES = ['info', 'success', 'warning', 'danger', 'muted'];
 
 export default {
-  title: 'Components/Alert',
+  title: 'Indicators/Alert',
   component: Alert,
   parameters: {
     layout: 'padded',

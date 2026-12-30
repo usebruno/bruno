@@ -4,7 +4,7 @@ import Checkbox from 'ui/Checkbox';
 import Popover from './index';
 
 export default {
-  title: 'Components/Popover',
+  title: 'Overlays/Popover',
   component: Popover,
   parameters: {
     layout: 'centered',
