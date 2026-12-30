@@ -1,4 +1,4 @@
-import ToolHint from 'components/ToolHint';
+import Tooltip from 'ui/Tooltip';
 import { getFolderName } from 'providers/ReduxStore/slices/open-collection-modal/collection-paths';
 import StyledWrapper from './StyledWrapper';
 
@@ -9,7 +9,7 @@ const ShowFoldersQuestion = ({ folders, suffix }) => {
   return (
     <StyledWrapper>
       Show{' '}
-      <ToolHint
+      <Tooltip
         anchorSelect="#choose-folder-note-folders"
         place="bottom"
         tooltipStyle={{ whiteSpace: 'pre-line' }}
@@ -25,7 +25,7 @@ const ShowFoldersQuestion = ({ folders, suffix }) => {
         >
           {folderLabel}
         </button>
-      </ToolHint>
+      </Tooltip>
       {' '}in My computer tab every time? {suffix}
     </StyledWrapper>
   );
