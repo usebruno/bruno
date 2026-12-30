@@ -3,7 +3,7 @@ const fs = require('fs');
 const { parseMockServer, stringifyMockServer } = require('@usebruno/filestore');
 const { generateUidBasedOnHash, getMockResponseRouteKey, sanitizeName, validateName } = require('@usebruno/common').utils;
 
-const DEFAULT_MOCK_SERVER_PORT = 4000;
+const { DEFAULT_MOCK_SERVER_PORT } = require('./constants');
 const DEFAULT_MOCK_SERVER_NAME = 'Mock Server';
 
 const fileCache = new Map();
@@ -121,7 +121,14 @@ const readMockServerFile = (pathname) => {
   }
 
   const content = fs.readFileSync(pathname, 'utf8');
-  const { legacyFormat, newerFormatVersion, ...data } = parseMockServer(content, { format: 'yml' });
+  let parsed;
+  try {
+    parsed = parseMockServer(content, { format: 'yml' });
+  } catch (err) {
+    err.code = 'INVALID_MOCK_FILE';
+    throw err;
+  }
+  const { legacyFormat, newerFormatVersion, ...data } = parsed;
   data.routes = withRouteUids(pathname, data.routes);
 
   const entry = { pathname, data };
@@ -251,6 +258,7 @@ const getMockServerFromFile = (pathname, workspaceUid) => {
 
   return {
     instance: toInstance(entry, workspaceUid),
+    configuredPort: Number(entry.data.port) || null,
     responses: entry.data.routes
   };
 };
@@ -508,6 +516,7 @@ module.exports = {
   getMockServerUid,
   invalidateMockServerFile,
   listMockResponses,
+  listMockServerFilePaths,
   listMockServers,
   removeMockServerFileFromCache,
   saveMockResponse,

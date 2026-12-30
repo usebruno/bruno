@@ -2,17 +2,23 @@ const express = require('express');
 const cors = require('cors');
 const http = require('http');
 const https = require('https');
-const net = require('net');
 const { v4: uuidv4 } = require('uuid');
 const { isMockServerEnabled } = require('./is-enabled');
+const {
+  AUTOMATIC_PORT,
+  DEFAULT_MOCK_SERVER_PORT,
+  LOCALHOST_IPV4,
+  MAX_DELAY_MS,
+  MAX_LOGGED_BODY_BYTES,
+  MOCK_SERVER_HEADER_PREFIX
+} = require('./constants');
 const { buildRouteMapFromMockResponses, countRouteResponses } = require('./mock-response-routes');
 const { evaluateRouteMatches } = require('./mock-rule-matcher');
-const DEFAULT_GATEWAY_PORT = 4000;
+const { identifyMockOnPort, isPortListening, isValidPort } = require('./port-probe');
 
 const MAX_LOG_ENTRIES = 500;
 const LOG_FLUSH_MS = 300;
 const MAX_AVAILABLE_ROUTES = 50;
-const LOCALHOST_IPV4 = '127.0.0.1';
 const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'];
 
 const collections = new Map();
@@ -82,50 +88,45 @@ const getUsedPorts = () => {
   return ports;
 };
 
-const isPortUsedByMockServer = (port, mockServerUid = null) => {
+const findMockServerUidOnPort = (port, mockServerUid = null) => {
   for (const [uid, isolated] of isolatedServers.entries()) {
     if (isolated.port === port && uid !== mockServerUid) {
-      return true;
+      return uid;
     }
   }
 
-  return false;
+  return null;
 };
 
-// Connect probe, not bind. On macOS, bind(127.0.0.1) can succeed while another
-// process already holds *:port (e.g. OrbStack), so a bind check falsely reports free.
-const isPortAvailable = (port) => new Promise((resolve) => {
-  const socket = net.connect({ port, host: LOCALHOST_IPV4 });
-  let settled = false;
-  const finish = (available) => {
-    if (settled) {
-      return;
-    }
-    settled = true;
-    socket.removeAllListeners();
-    socket.destroy();
-    resolve(available);
-  };
+const isPortAvailable = async (port, host) => !(await isPortListening(host, port));
 
-  socket.setTimeout(250);
-  socket.once('connect', () => finish(false));
-  socket.once('timeout', () => finish(false));
-  socket.once('error', () => finish(true));
-});
+const describeOtherProgramConflict = (port) => `Port ${port} is already in use by another program.`;
 
-const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPorts = [] } = {}) => {
+const describeOtherMockConflict = (port, name) => (
+  name ? `Port ${port} is already used by mock server "${name}".` : `Port ${port} is already used by another mock server.`
+);
+
+// The holder may be in the app, another terminal or another container, so ask the port who it is.
+const describeSystemPortConflict = async (port, host) => {
+  const holderName = await identifyMockOnPort(host, port);
+  return holderName ? describeOtherMockConflict(port, holderName) : describeOtherProgramConflict(port);
+};
+
+const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPorts = [], host = LOCALHOST_IPV4 } = {}) => {
   const normalizedPort = Number(port);
 
-  if (!normalizedPort || normalizedPort < 1 || normalizedPort > 65535) {
-    return { available: false, reason: 'invalid' };
+  if (!isValidPort(normalizedPort)) {
+    return { available: false, reason: 'invalid', message: 'Port must be between 1 and 65535.' };
   }
 
-  if (isPortUsedByMockServer(normalizedPort, mockServerUid)) {
-    return { available: false, reason: 'bruno' };
+  const runningHolderUid = findMockServerUidOnPort(normalizedPort, mockServerUid);
+  if (runningHolderUid) {
+    const holderName = collections.get(runningHolderUid)?.collectionName;
+    return { available: false, reason: 'bruno', message: describeOtherMockConflict(normalizedPort, holderName) };
   }
 
   if (additionalUsedPorts.some((usedPort) => Number(usedPort) === normalizedPort)) {
-    return { available: false, reason: 'bruno-config' };
+    return { available: false, reason: 'bruno-config', message: describeOtherMockConflict(normalizedPort) };
   }
 
   // Editing/saving settings for a running mock: the connect probe would see our own listener.
@@ -133,37 +134,31 @@ const checkPortAvailable = async (port, { mockServerUid = null, additionalUsedPo
     return { available: true, reason: null };
   }
 
-  if (!(await isPortAvailable(normalizedPort))) {
-    return { available: false, reason: 'system' };
+  if (!(await isPortAvailable(normalizedPort, host))) {
+    return { available: false, reason: 'system', message: await describeSystemPortConflict(normalizedPort, host) };
   }
 
   return { available: true, reason: null };
 };
 
-const assertIsolatedPortAvailable = async (requestedPort, mockServerUid) => {
-  const port = Number(requestedPort) || DEFAULT_GATEWAY_PORT;
-  const result = await checkPortAvailable(port, { mockServerUid });
+const createPortInUseError = (message) => {
+  const error = new Error(message);
+  error.code = 'PORT_IN_USE';
+  return error;
+};
+
+const assertIsolatedPortAvailable = async (requestedPort, mockServerUid, host) => {
+  const port = Number(requestedPort) || DEFAULT_MOCK_SERVER_PORT;
+  const result = await checkPortAvailable(port, { mockServerUid, host });
 
   if (!result.available) {
-    if (result.reason === 'bruno' || result.reason === 'bruno-config') {
-      throw new Error(`Port ${port} is already used by another mock server in Bruno.`);
-    }
-
-    if (result.reason === 'system') {
-      throw new Error(`Port ${port} is already in use on this system.`);
-    }
-
-    throw new Error(`Port ${port} is not available.`);
+    throw result.reason === 'invalid' ? new Error(result.message) : createPortInUseError(result.message);
   }
 
   return port;
 };
 
-const resolveIsolatedPort = async (requestedPort, mockServerUid) => (
-  assertIsolatedPortAvailable(requestedPort, mockServerUid)
-);
-
-const suggestPort = async (startPort = DEFAULT_GATEWAY_PORT, { additionalUsedPorts = [] } = {}) => {
+const suggestPort = async (startPort = DEFAULT_MOCK_SERVER_PORT, { additionalUsedPorts = [] } = {}) => {
   const used = getUsedPorts();
   for (const port of additionalUsedPorts) {
     const normalizedPort = Number(port);
@@ -172,9 +167,9 @@ const suggestPort = async (startPort = DEFAULT_GATEWAY_PORT, { additionalUsedPor
     }
   }
 
-  let port = Number(startPort) || DEFAULT_GATEWAY_PORT;
+  let port = Number(startPort) || DEFAULT_MOCK_SERVER_PORT;
 
-  while (used.has(port) || !(await isPortAvailable(port))) {
+  while (used.has(port) || !(await isPortAvailable(port, LOCALHOST_IPV4))) {
     port += 1;
     if (port > 65535) {
       throw new Error('No available ports found for the mock server.');
@@ -205,6 +200,7 @@ const getAvailableRoutes = (collection) => (
 );
 
 const flushLogBroadcasts = () => {
+  clearTimeout(logFlushTimer);
   logFlushTimer = null;
 
   for (const [mockServerUid, entries] of pendingLogBroadcasts) {
@@ -325,6 +321,15 @@ const logRequest = (collection, mockServerUid, data) => {
     duration: data.duration || 0
   };
 
+  if (collection.logRequestDetails && data.req) {
+    entry.request = {
+      headers: { ...data.req.headers },
+      query: { ...data.req.query },
+      body: data.req.bodyByteLength > MAX_LOGGED_BODY_BYTES ? null : data.req.body ?? null,
+      bodySize: data.req.bodyByteLength || 0
+    };
+  }
+
   collection.requestLog.push(entry);
   if (collection.requestLog.length > MAX_LOG_ENTRIES) {
     collection.requestLog.shift();
@@ -338,6 +343,7 @@ const isCorsPreflight = (headers) => Boolean(headers.origin)
 
 const respondToOptions = (collection, mockServerUid, { req, reqPath, startTime, matchTrace = null }, res) => {
   logRequest(collection, mockServerUid, {
+    req,
     method: 'OPTIONS',
     path: reqPath,
     matched: true,
@@ -371,6 +377,7 @@ const handleRequest = (mockServerUid, req, res) => {
     }
 
     logRequest(collection, mockServerUid, {
+      req,
       method: req.method,
       path: reqPath,
       matched: false,
@@ -410,6 +417,7 @@ const handleRequest = (mockServerUid, req, res) => {
     }
 
     logRequest(collection, mockServerUid, {
+      req,
       method: req.method,
       path: reqPath,
       matched: false,
@@ -429,11 +437,12 @@ const handleRequest = (mockServerUid, req, res) => {
     return;
   }
 
-  const delay = collection.globalDelay;
+  const delay = Math.min(collection.globalDelay, MAX_DELAY_MS);
 
   const sendResponse = () => {
     const statusCode = selected.response.status || 200;
     const logEntry = {
+      req,
       method: req.method,
       path: reqPath,
       matched: true,
@@ -519,6 +528,20 @@ const handleRequest = (mockServerUid, req, res) => {
   }
 };
 
+const recordBodyByteLength = (req, _res, buffer) => {
+  req.bodyByteLength = buffer.length;
+};
+
+// Named on every response, including 404s, so anyone holding a conflicting port can be identified.
+const announceMockServer = (name) => {
+  // toWellFormed: encodeURIComponent throws on a lone surrogate, which would fail every request.
+  const serverHeader = `${MOCK_SERVER_HEADER_PREFIX}${encodeURIComponent((name || '').toWellFormed())}`;
+  return (_req, res, next) => {
+    res.set('Server', serverHeader);
+    next();
+  };
+};
+
 const REQUEST_ERROR_MESSAGES = {
   'entity.parse.failed': 'Request body is not valid JSON',
   'entity.too.large': 'Request body is too large',
@@ -555,8 +578,8 @@ const applyMockMiddleware = (app) => {
     methods: req.headers['access-control-request-method'] || DEFAULT_CORS_METHODS,
     preflightContinue: true
   })));
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.text({ type: '*/*', limit: '10mb' }));
+  app.use(express.json({ limit: '10mb', verify: recordBodyByteLength }));
+  app.use(express.text({ type: '*/*', limit: '10mb', verify: recordBodyByteLength }));
 };
 
 const tryMockRequest = ({ url, method = 'GET', headers = {}, body = null }) => new Promise((resolve, reject) => {
@@ -611,11 +634,11 @@ const tryMockRequest = ({ url, method = 'GET', headers = {}, body = null }) => n
   req.end();
 });
 
-const listenOnPort = (app, port) => new Promise((resolve, reject) => {
-  const server = app.listen(port, LOCALHOST_IPV4, () => resolve(server));
+const listenOnPort = (app, port, host) => new Promise((resolve, reject) => {
+  const server = app.listen(port, host, () => resolve(server));
   server.once('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      reject(new Error(`Port ${port} is already in use. Choose a different port.`));
+      describeSystemPortConflict(port, host).then((message) => reject(createPortInUseError(message)), reject);
       return;
     }
     reject(err);
@@ -643,8 +666,10 @@ const start = async ({
   brunoConfig,
   specPath,
   workspacePath,
-  port = DEFAULT_GATEWAY_PORT,
-  globalDelay = 0
+  port = DEFAULT_MOCK_SERVER_PORT,
+  host = LOCALHOST_IPV4,
+  globalDelay = 0,
+  logRequestDetails = false
 }) => {
   if (!isMockServerEnabled()) {
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
@@ -665,19 +690,24 @@ const start = async ({
     workspacePath
   });
 
-  let resolvedPort = Number(port) || DEFAULT_GATEWAY_PORT;
-  resolvedPort = await resolveIsolatedPort(resolvedPort, mockServerUid);
+  const requestedPort = port === AUTOMATIC_PORT
+    ? 0
+    : await assertIsolatedPortAvailable(Number(port) || DEFAULT_MOCK_SERVER_PORT, mockServerUid, host);
 
   const app = express();
+  app.disable('x-powered-by');
+  app.use(announceMockServer(serverName || collectionName));
   applyMockMiddleware(app);
   app.all('*', (req, res) => handleRequest(mockServerUid, req, res));
   app.use((err, req, res, next) => handleRequestError(mockServerUid, err, req, res, next));
 
-  const httpServer = await listenOnPort(app, resolvedPort);
+  const httpServer = await listenOnPort(app, requestedPort, host);
+  const resolvedPort = httpServer.address().port;
   if (!isMockServerEnabled()) {
     await closeHttpServer(httpServer);
     throw new Error(MOCK_SERVER_DISABLED_ERROR);
   }
+
   isolatedServers.set(mockServerUid, { httpServer, port: resolvedPort });
 
   const baseUrl = `http://localhost:${resolvedPort}`;
@@ -693,6 +723,7 @@ const start = async ({
     routeMap: null,
     sortedRouteKeys: [],
     globalDelay,
+    logRequestDetails,
     specPath,
     requestLog: []
   };
@@ -737,6 +768,7 @@ const stop = async (mockServerUid) => {
     await closeHttpServer(isolated.httpServer);
   }
   isolatedServers.delete(mockServerUid);
+  flushLogBroadcasts();
 
   collections.delete(mockServerUid);
 

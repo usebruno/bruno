@@ -83,7 +83,7 @@ const MockServerItem = React.memo(({
       const portCheck = await checkMockServerPortAvailable(instance.port, workspaceInstances, {
         excludeUid: instance.uid
       });
-      const portError = getMockServerPortError(portCheck, instance.port);
+      const portError = getMockServerPortError(portCheck);
       if (portError) {
         toast.error(portError);
         return;

@@ -95,7 +95,7 @@ const MockServerDashboard = ({ instance, collection }) => {
       const portCheck = await checkMockServerPortAvailable(Number(value), workspaceInstances, {
         excludeUid: storedInstance.uid
       });
-      return getMockServerPortError(portCheck, value);
+      return getMockServerPortError(portCheck);
     } catch (err) {
       return err.message || 'Failed to validate port';
     }

@@ -129,21 +129,19 @@ describe('mock-response-routes', () => {
       {
         method: 'GET',
         path: '/products',
-        responseCount: 1,
         responses: [
           { uid: 'response-1', name: 'List products', status: 200, sourceFile: 'mock-response' }
         ],
-        defaultResponse: 'List products'
+        defaultResponseUid: 'response-1'
       },
       {
         method: 'POST',
         path: '/auth/login',
-        responseCount: 2,
         responses: [
           { uid: 'response-2', name: 'Unauthorized login', status: 401, sourceFile: 'mock-response' },
           { uid: 'response-3', name: 'Login success', status: 200, sourceFile: 'mock-response' }
         ],
-        defaultResponse: 'Unauthorized login'
+        defaultResponseUid: 'response-3'
       }
     ]);
   });

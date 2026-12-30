@@ -134,6 +134,18 @@ docker run --rm -v $(pwd):/bruno usebruno/cli run
 
 > It's purely a cleanup convenience; it doesn't affect the image, mounts, stdout output, or exit code.
 
+### Running a mock server
+
+Mount the Bruno workspace (the folder with `workspace.yml`) and run one of its mock servers. Pass `--host 0.0.0.0` so the server accepts connections from outside the container, and publish the port:
+
+```bash
+docker run --rm -it -v "$(pwd):/bruno" -p 4000:4000 usebruno/cli mock run orders-api --port 4000 --host 0.0.0.0
+```
+
+The mock server is then reachable at `http://localhost:4000`. Press Ctrl+C, or run `docker stop`, to stop it.
+
+The mock answers with a `Server: BrunoMock/<name>` header, including requests that match no route (a response that sets its own `Server` header keeps it), so `curl -sI http://localhost:4000` tells you it is up and which mock is answering whatever the status code is. Use that as the readiness check before pointing tests at it, instead of sleeping for a fixed time.
+
 
 ## CI/CD integration
 
