@@ -3,6 +3,7 @@ import { useDispatch } from 'react-redux';
 import toast from 'react-hot-toast';
 import { IconShieldCheck, IconCode } from '@tabler/icons';
 import Popover from 'ui/Popover';
+import StatusBadge from 'ui/StatusBadge';
 import { saveCollectionSecurityConfig } from 'providers/ReduxStore/slices/collections/actions';
 import StyledWrapper from './StyledWrapper';
 import Tooltip from 'ui/Tooltip';
@@ -94,7 +95,7 @@ const JsSandboxMode = ({ collection }) => {
             </div>
             <OptionIcon size={24} strokeWidth={1.5} />
             {option.label}
-            {option.recommended && <span className="recommended-badge">Recommended</span>}
+            {option.recommended && <StatusBadge status="success" size="md">Recommended</StatusBadge>}
           </div>
           {option.warning && (<div><span className="developer-mode-warning">{option.warning}</span></div>)}
           <div className="sandbox-option-description">{option.description}</div>

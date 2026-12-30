@@ -1,6 +1,7 @@
 import classnames from 'classnames';
 import { IconDotsVertical } from '@tabler/icons';
 import { useEffect, useRef } from 'react';
+import CountBadge from 'ui/CountBadge';
 import MenuDropdown from 'ui/MenuDropdown';
 import { TABS } from '../hooks/useNotifications';
 
@@ -46,7 +47,9 @@ const NotificationTabs = ({ activeTab, unreadCount, onTabChange, onMarkAllRead, 
           onClick={() => onTabChange(TABS.UNREAD)}
         >
           Unread
-          {unreadCount > 0 && <span className="notif-tab-badge">{unreadCount}</span>}
+          {unreadCount > 0 && (
+            <CountBadge variant={activeTab === TABS.UNREAD ? 'default' : 'warning'}>{unreadCount}</CountBadge>
+          )}
         </button>
       </div>
       <MenuDropdown ref={menuRef} items={menuItems} placement="bottom-end" data-testid="notifications-menu">

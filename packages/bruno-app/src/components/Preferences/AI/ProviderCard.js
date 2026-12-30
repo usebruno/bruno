@@ -13,6 +13,7 @@ import {
 import toast from 'react-hot-toast';
 import { clearAiApiKey, getAiApiKey, setAiApiKey, testAiProvider } from 'utils/ai';
 import Spinner from 'ui/Spinner';
+import StatusBadge from 'ui/StatusBadge';
 
 const OpenAiLogo = (props) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
@@ -326,7 +327,7 @@ const ProviderCard = ({
                           onChange={() => onToggleModel(model.id, !enabled)}
                         />
                         <span className="text-xs">{model.label}</span>
-                        {model.tag && <span className="model-tag ml-auto">{model.tag}</span>}
+                        {model.tag && <StatusBadge variant="outline" size="md" className="ml-auto">{model.tag}</StatusBadge>}
                       </label>
                     );
                   })}

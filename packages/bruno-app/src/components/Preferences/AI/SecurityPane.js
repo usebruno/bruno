@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { IconPlus } from '@tabler/icons';
 import ToggleSwitch from 'components/ToggleSwitch';
 import Chip from 'ui/Chip';
+import StatusBadge from 'ui/StatusBadge';
 
 const BUILT_IN_HEADER_EXAMPLES = [
   'Authorization',
@@ -246,7 +247,7 @@ const SecurityPane = ({
           <span className="text-[11px] font-medium security-sub">Already covered by default</span>
           <div className="security-builtin flex flex-wrap gap-1.5">
             {BUILT_IN_HEADER_EXAMPLES.map((name) => (
-              <span key={name} className="security-builtin-chip">{name}</span>
+              <StatusBadge key={name} variant="outline" size="md" className="font-mono">{name}</StatusBadge>
             ))}
             <span className="security-builtin-more text-[10.5px]">
               plus any name matching <code>token</code>, <code>secret</code>, <code>password</code> or <code>api_key</code>.
