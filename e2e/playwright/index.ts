@@ -8,15 +8,15 @@ import { version } from '../../packages/bruno-app/package.json';
 const electronAppPath = path.join(__dirname, '../../packages/bruno-electron');
 
 // Set by setup.ts when BRUNO_APP names a build; unset means launching the checkout
-const builtAppPath = process.env.BRUNO_APP_EXECUTABLE;
+const builtAppPath = process.env.__BRUNO_APP_EXECUTABLE__;
 
 const PREFERENCES_FILE = 'preferences.json';
 
 /**
  * Default preferences for the app - preferences.json file.
- * This is overridden by the init-user-data/preferences.json file if it exists.
+ * Every launch merges these under the preferences.json in its user data folder, so any value a spec sets wins.
  *
- * Uses lodash/merge to merge the default preferences with the init-user-data/preferences.json file.
+ * Uses lodash/merge.
  *   - Note: arrays are merged by index, not concatenated. (e.g. lastOpenedCollections, lastOpenedWorkspaces, etc.)
  */
 const defaultPreferences = {
@@ -24,7 +24,7 @@ const defaultPreferences = {
     onboarding: {
       hasLaunchedBefore: true,
       hasSeenWelcomeModal: true,
-      lastSeenVersion: process.env.BRUNO_APP_VERSION ?? version
+      lastSeenVersion: process.env.__BRUNO_APP_VERSION__ ?? version
     },
     ai: {
       enabled: false
@@ -287,31 +287,14 @@ export const test = baseTest.extend<
                 throw new Error(`\tNo replacement for {{${key}}} in ${path.join(initUserDataPath, file)}`);
               }
             });
-            if (file === PREFERENCES_FILE) {
-              content = JSON.stringify(merge({}, defaultPreferences, JSON.parse(content)), null, 2);
-            }
             await fs.promises.writeFile(path.join(userDataPath, file), content, 'utf-8');
           }
-        } else {
-          // No initUserDataPath provided: create default preferences to skip onboarding
-          // BUT only if preferences.json doesn't already exist
-          const prefsPath = path.join(userDataPath, PREFERENCES_FILE);
-          const prefsExist = await existsAsync(prefsPath);
-
-          if (!prefsExist) {
-            await fs.promises.writeFile(
-              prefsPath,
-              JSON.stringify(defaultPreferences, null, 2),
-              'utf-8'
-            );
-          } else if (builtAppPath) {
-            // The spec wrote its own preferences, which skip the defaults above. Released apps update themselves unless
-            // told not to, so turn that off here too; a spec that sets `autoupdate` itself keeps its value
-            const { autoupdate } = defaultPreferences.preferences;
-            const prefs = JSON.parse(await fs.promises.readFile(prefsPath, 'utf-8'));
-            await fs.promises.writeFile(prefsPath, JSON.stringify(merge({}, { preferences: { autoupdate } }, prefs), null, 2), 'utf-8');
-          }
         }
+
+        // Every launch gets the defaults; whatever the spec, or an earlier launch, saved in the file wins
+        const prefsPath = path.join(userDataPath, PREFERENCES_FILE);
+        const prefs = await existsAsync(prefsPath) ? JSON.parse(await fs.promises.readFile(prefsPath, 'utf-8')) : {};
+        await fs.promises.writeFile(prefsPath, JSON.stringify(merge({}, defaultPreferences, prefs), null, 2), 'utf-8');
 
         const app = await playwright._electron.launch({
           // A packaged build ignores ELECTRON_USER_DATA_PATH (dev mode only), so it gets Chromium's own

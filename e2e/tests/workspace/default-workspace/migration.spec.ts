@@ -119,7 +119,9 @@ test.describe('Default Workspace Migration', () => {
       fs.writeFileSync(
         path.join(userDataPath, 'preferences.json'),
         JSON.stringify({
-          lastOpenedCollections: [oldCollectionPath]
+          lastOpenedCollections: [oldCollectionPath],
+          // The fixture defaults this to true, which would skip the existing-user check
+          preferences: { onboarding: { hasLaunchedBefore: false } }
         })
       );
 

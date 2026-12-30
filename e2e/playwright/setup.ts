@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process';
 import type { FullConfig } from '@playwright/test';
 import { getBuild } from './builds';
 
-/** Playwright global setup: gets the app `BRUNO_APP` names once per run; the workers inherit the variables set here. */
+/**
+ * Playwright global setup: gets the app `BRUNO_APP` names once per run. The workers inherit the variables set here;
+ * the `__NAME__` form marks them as internal, not for users to set.
+ */
 export default async function globalSetup(config: FullConfig) {
   if (!process.env.BRUNO_APP) {
     config.metadata.app = 'source (this checkout)';
@@ -21,8 +24,8 @@ export default async function globalSetup(config: FullConfig) {
 
   // A built app runs its own Electron, so nothing is installed for it
   const { executablePath, version, source } = await getBuild(process.env.BRUNO_APP);
-  process.env.BRUNO_APP_EXECUTABLE = executablePath;
-  process.env.BRUNO_APP_VERSION = version;
+  process.env.__BRUNO_APP_EXECUTABLE__ = executablePath;
+  process.env.__BRUNO_APP_VERSION__ = version;
   console.log(`[builds] testing ${source}, version ${version}: ${executablePath}`);
 
   // Kept in the JSON, blob and HTML reports, so a result names the app it tested
