@@ -2553,7 +2553,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       if (!filePath) {
         throw new Error('File path is required');
       }
-      shell.showItemInFolder(filePath);
+      // Workspace collection paths are stored posixified; Windows shell APIs need native separators
+      shell.showItemInFolder(path.normalize(filePath));
     } catch (error) {
       console.error('Error in show-in-folder: ', error);
       throw error;
