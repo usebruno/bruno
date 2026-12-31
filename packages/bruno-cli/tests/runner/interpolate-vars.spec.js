@@ -189,6 +189,25 @@ describe('interpolate-vars: api key header name sidecar', () => {
   });
 });
 
+describe('interpolate-vars: api key sent as a query param', () => {
+  it('interpolates the key and value', () => {
+    const request = { apiKeyAuthValueForQueryParams: { key: '{{keyName}}', value: '{{apiKey}}' } };
+
+    interpolateVars(request, { keyName: 'api_key', apiKey: 'secret' }, {}, {});
+
+    expect(request.apiKeyAuthValueForQueryParams).toEqual({ key: 'api_key', value: 'secret' });
+  });
+
+  // a yml collection stores a blank value as null, which URLSearchParams would send as "null"
+  it('turns a missing value into an empty string', () => {
+    const request = { apiKeyAuthValueForQueryParams: { key: 'api_key', value: null } };
+
+    interpolateVars(request, {}, {}, {});
+
+    expect(request.apiKeyAuthValueForQueryParams).toEqual({ key: 'api_key', value: '' });
+  });
+});
+
 describe('interpolate-vars: digest auth', () => {
   it('interpolates digest credentials from environment variables', () => {
     const request = { digestConfig: { username: 'user', password: '{{digestPw}}' } };

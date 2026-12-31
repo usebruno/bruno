@@ -403,6 +403,14 @@ const runSingleRequest = async function (
       request.url = encodeUrl(request.url);
     }
 
+    // Added after encodeUrl, which would encode the value a second time
+    if (request.apiKeyAuthValueForQueryParams?.key) {
+      const { key, value } = request.apiKeyAuthValueForQueryParams;
+      const urlObj = new URL(request.url);
+      urlObj.searchParams.set(key, value);
+      request.url = urlObj.toString();
+    }
+
     const insecure = get(options, 'insecure', false);
     const noproxy = get(options, 'noproxy', false);
     const cachedSystemProxy = get(options, 'cachedSystemProxy', null);
