@@ -12,6 +12,7 @@ import path from 'utils/common/path';
 const ImportCollectionOverwriteModal = ({
   isOpen,
   collectionName,
+  collectionFolderName,
   collectionLocation,
   onOverwrite,
   onCreateNew,
@@ -21,7 +22,7 @@ const ImportCollectionOverwriteModal = ({
     return null;
   }
 
-  const targetPath = path.join(collectionLocation, collectionName);
+  const targetPath = path.join(collectionLocation, collectionFolderName);
 
   return (
     <Modal
@@ -42,7 +43,11 @@ const ImportCollectionOverwriteModal = ({
             color="secondary"
             variant="ghost"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={onCreateNew}
+            onKeyDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onCreateNew();
+            }}
             data-testid="import-collection-overwrite-create-new"
           >
             Create new

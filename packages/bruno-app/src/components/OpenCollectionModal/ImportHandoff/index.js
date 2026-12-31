@@ -105,6 +105,7 @@ const ImportHandoff = ({ children }) => {
           setOverwriteModal({
             convertedCollection,
             collectionLocation,
+            collectionFolderName,
             options
           });
           return;
@@ -122,11 +123,10 @@ const ImportHandoff = ({ children }) => {
     if (!importData) {
       return null;
     }
-    // Hide the import-location dialog while the overwrite/confirm modal is shown,
-    // so the overwrite modal appears on top of the OpenCollectionModal backdrop.
-    if (overwriteModal) {
-      return null;
-    }
+    // Keep the import-location dialog mounted but visually hidden while the
+    // overwrite/confirm modal is shown, so its form state (destination, format,
+    // grouping, options) is preserved when the user cancels or goes back.
+    const hideLocationDialog = overwriteModal ? 'hidden' : undefined;
     if (importData.type === 'multiple') {
       return <BulkImportCollectionLocation importData={importData} onClose={closeImport} handleSubmit={importToLocation} />;
     }
@@ -142,6 +142,7 @@ const ImportHandoff = ({ children }) => {
         rawContent={importData.rawContent}
         onClose={closeImport}
         handleSubmit={importToLocation}
+        style={hideLocationDialog ? { display: 'none' } : undefined}
       />
     );
   };
@@ -154,6 +155,7 @@ const ImportHandoff = ({ children }) => {
         <ImportCollectionOverwriteModal
           isOpen={true}
           collectionName={overwriteModal.convertedCollection.name}
+          collectionFolderName={overwriteModal.collectionFolderName}
           collectionLocation={overwriteModal.collectionLocation}
           onOverwrite={() => {
             setOverwriteModal(null);

@@ -362,6 +362,8 @@ describe('IPC collection handlers', () => {
     it('overwrites an existing collection in place when overwrite is true', async () => {
       const existingDir = path.join(collectionLocation, 'Orders API');
       fs.mkdirSync(existingDir, { recursive: true });
+      // Make it a valid Bruno collection so overwrite is permitted.
+      fs.writeFileSync(path.join(existingDir, 'bruno.json'), JSON.stringify({ version: '1', name: 'Orders API' }));
       // A stale file from the previous version should be removed on overwrite.
       fs.writeFileSync(path.join(existingDir, 'stale-request.bru'), 'stale');
 
@@ -401,6 +403,34 @@ describe('IPC collection handlers', () => {
 
       expect(fs.existsSync(path.join(collectionLocation, 'Orders API - 1'))).toBe(true);
       expect(fs.existsSync(path.join(collectionLocation, 'Orders API', 'bruno.json'))).toBe(false);
+    });
+
+    it('refuses to overwrite a non-collection directory', async () => {
+      fs.mkdirSync(path.join(collectionLocation, 'Orders API'));
+
+      const result = await importCollectionHandler({}, {
+        uid: 'orders',
+        name: 'Orders API',
+        items: [],
+        environments: []
+      }, collectionLocation, { format: 'bru', overwrite: true });
+
+      expect(result.success.count).toBe(0);
+      expect(result.success.items).toHaveLength(0);
+      // The directory should still exist and not have been modified
+      expect(fs.existsSync(path.join(collectionLocation, 'Orders API'))).toBe(true);
+    });
+
+    it('rejects a collection name that sanitizes to empty', async () => {
+      const result = await importCollectionHandler({}, {
+        uid: 'orders',
+        name: '...',
+        items: [],
+        environments: []
+      }, collectionLocation, { format: 'bru', overwrite: true });
+
+      expect(result.success.count).toBe(0);
+      expect(result.success.items).toHaveLength(0);
     });
 
     describe('request files', () => {
