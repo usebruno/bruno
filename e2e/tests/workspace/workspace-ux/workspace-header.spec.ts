@@ -1,6 +1,6 @@
 import path from 'path';
 import { test, expect, closeElectronApp } from '../../../playwright';
-import { buildCommonLocators, createWorkspace, switchWorkspace } from '../../../pages';
+import { buildCommonLocators, createTransientRequestFromPreset, createWorkspace, switchWorkspace } from '../../../pages';
 import { openWorkspaceEnvironmentsTab } from '../../../pages/environment/environment';
 import { waitForReadyPage } from '../../../utils';
 
@@ -41,8 +41,15 @@ test.describe('Workspace header', () => {
         await page.keyboard.press('Escape');
       });
 
-      await test.step('"Workspace Overview" reopens a closed Overview', async () => {
+      await test.step('Global Environments has the selector but no workspace actions', async () => {
         await openWorkspaceEnvironmentsTab(page);
+
+        await expect(collectionHeader.envSelectorTrigger()).toBeVisible();
+        await expect(collectionHeader.workspaceActionsTrigger()).toHaveCount(0);
+      });
+
+      await test.step('"Workspace Overview" reopens a closed Overview', async () => {
+        await createTransientRequestFromPreset(page);
         await overviewTab.hover();
         await tabs.closeTabIcon(overviewTab).click();
         await expect(overviewTab).toHaveCount(0);

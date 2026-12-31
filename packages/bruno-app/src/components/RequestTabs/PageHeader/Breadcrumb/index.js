@@ -1,18 +1,26 @@
 import React, { Fragment } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import classNames from 'classnames';
 import { IconBox, IconCategory } from '@tabler/icons';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { revealItemInSidebar } from 'providers/ReduxStore/slices/collections/actions';
 import { getBreadcrumbTrail } from 'utils/tabs/breadcrumb';
+import { openMockServerDashboard, resolveMockServerInstance } from 'utils/mock-server/mock-server-instances';
 import StyledWrapper from './StyledWrapper';
 
 const Breadcrumb = ({ collection, tab, isScratchCollection, rootName, onRootClick }) => {
   const dispatch = useDispatch();
-  const { crumbs, leafName } = getBreadcrumbTrail(tab, collection);
+  const routeMockServer = useSelector((state) => (tab.type === 'mock-response' ? resolveMockServerInstance(state, tab) : null));
+  const trail = getBreadcrumbTrail(tab, collection);
+  const crumbs = routeMockServer ? [{ name: routeMockServer.name, mockServer: routeMockServer }] : trail.crumbs;
+  const { leafName } = trail;
   const RootIcon = isScratchCollection ? IconCategory : IconBox;
 
   const openCrumb = (crumb) => {
+    if (crumb.mockServer) {
+      dispatch(openMockServerDashboard(crumb.mockServer));
+      return;
+    }
     if (crumb.folderUid) {
       dispatch(addTab({ uid: crumb.folderUid, collectionUid: collection.uid, type: 'folder-settings', preview: false }));
       dispatch(revealItemInSidebar({ collectionUid: collection.uid, itemUid: crumb.folderUid, expandTarget: true }));
@@ -36,7 +44,7 @@ const Breadcrumb = ({ collection, tab, isScratchCollection, rootName, onRootClic
       {leafName && crumbs.map((crumb, index) => (
         <Fragment key={`${index}-${crumb.name}`}>
           <span className="breadcrumb-separator">/</span>
-          {crumb.folderUid || crumb.requestUid ? (
+          {crumb.folderUid || crumb.requestUid || crumb.mockServer ? (
             <button
               type="button"
               className="breadcrumb-folder breadcrumb-link"

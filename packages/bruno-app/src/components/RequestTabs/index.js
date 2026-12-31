@@ -4,7 +4,8 @@ import { IconChevronRight, IconChevronLeft } from '@tabler/icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { focusTab, reorderTabs } from 'providers/ReduxStore/slices/tabs';
 import { revealTabInSidebar } from 'providers/ReduxStore/slices/collections/actions';
-import CollectionHeader from './CollectionHeader';
+import PageHeader from './PageHeader';
+import { getHeaderGroup } from './PageHeader/groups';
 import RequestTab from './RequestTab';
 import StyledWrapper from './StyledWrapper';
 import DraggableTab from './DraggableTab';
@@ -16,7 +17,6 @@ import { TAB_BAR_VIEW } from 'utils/tabs/visible';
 import { selectActiveWorkspace, selectCollections } from 'src/selectors/collections';
 import { selectActiveTab, selectActiveTabUid, selectOnScreenWorkspaceUid, selectTabBarView, selectVisibleTabs } from 'src/selectors/tab';
 
-const TAB_TYPES_WITHOUT_HEADER = new Set(['preferences', 'changelog']);
 const CHEVRON_SCROLL_STEP = 120;
 
 const RequestTabs = () => {
@@ -39,7 +39,7 @@ const RequestTabs = () => {
   const activeCollection = activeTab ? collectionsByUid.get(activeTab.collectionUid) : null;
   const scratchCollectionUid = activeWorkspace?.scratchCollectionUid;
   const isScratchCollection = Boolean(activeCollection) && activeCollection.uid === scratchCollectionUid;
-  const showsHeader = Boolean(activeCollection) && !TAB_TYPES_WITHOUT_HEADER.has(activeTab.type);
+  const headerGroup = activeCollection ? getHeaderGroup(activeTab, isScratchCollection) : null;
   const newRequestCollectionUid = tabBarView === TAB_BAR_VIEW.BY_COLLECTION
     ? activeTab?.collectionUid || scratchCollectionUid
     : scratchCollectionUid || activeTab?.collectionUid;
@@ -165,8 +165,8 @@ const RequestTabs = () => {
 
         <TabGroupSwitcher />
       </div>
-      {showsHeader && (
-        <CollectionHeader collection={activeCollection} isScratchCollection={isScratchCollection} />
+      {headerGroup && (
+        <PageHeader collection={activeCollection} isScratchCollection={isScratchCollection} group={headerGroup} tab={activeTab} />
       )}
     </StyledWrapper>
   );
