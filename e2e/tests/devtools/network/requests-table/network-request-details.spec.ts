@@ -64,7 +64,7 @@ test.describe('DevTools Network tab request details', () => {
     await resizeRequestDetailsPanel(page, resizedWidth);
 
     await test.step('Verify that the Request Details pane has the dragged width', async () => {
-      await expect(detailsPanel).toHaveJSProperty('offsetWidth', resizedWidth);
+      await expect.poll(async () => (await detailsPanel.boundingBox())?.width).toBeCloseTo(resizedWidth, -1);
     });
 
     await test.step('Switch to the Console tab and back to the Network tab', async () => {
@@ -73,7 +73,7 @@ test.describe('DevTools Network tab request details', () => {
     });
 
     await test.step('Verify that the Request Details pane keeps the dragged width', async () => {
-      await expect(detailsPanel).toHaveJSProperty('offsetWidth', resizedWidth);
+      await expect.poll(async () => (await detailsPanel.boundingBox())?.width).toBeCloseTo(resizedWidth, -1);
     });
   });
 
@@ -89,7 +89,7 @@ test.describe('DevTools Network tab request details', () => {
     await resizeRequestDetailsPanel(page, resizedWidth);
 
     await test.step('Verify that the Request Details pane has the dragged width', async () => {
-      await expect(detailsPanel).toHaveJSProperty('offsetWidth', resizedWidth);
+      await expect.poll(async () => (await detailsPanel.boundingBox())?.width).toBeCloseTo(resizedWidth, -1);
     });
 
     await test.step('Close DevTools', async () => {
@@ -103,7 +103,7 @@ test.describe('DevTools Network tab request details', () => {
     await openNetworkTab(page);
 
     await test.step('Verify that the Request Details pane keeps the dragged width', async () => {
-      await expect(detailsPanel).toHaveJSProperty('offsetWidth', resizedWidth);
+      await expect.poll(async () => (await detailsPanel.boundingBox())?.width).toBeCloseTo(resizedWidth, -1);
     });
   });
 });

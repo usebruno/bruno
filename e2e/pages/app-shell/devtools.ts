@@ -229,7 +229,9 @@ export const readNetworkCellsOutOfBounds = (page: Page) =>
 
       const cells = await devtools.networkRowCells(column).evaluateAll((nodes) =>
         nodes.map((node) => {
-          const { left, right } = node.getBoundingClientRect();
+          const { left, right: cellRight } = node.getBoundingClientRect();
+          const clipsText = getComputedStyle(node).overflowX !== 'visible';
+          const right = clipsText ? cellRight : Math.max(cellRight, left + node.scrollWidth);
           return { left, right };
         })
       );

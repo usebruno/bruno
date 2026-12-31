@@ -8,7 +8,7 @@ import {
 import { isScrollable, setWindowContentSize } from '../../../../utils';
 
 const COLLECTION_NAME = 'network-requests';
-const REQUEST_NAMES = ['get-ping', 'post-echo', 'put-echo', 'delete-echo', 'patch-echo'];
+const REQUEST_NAMES = ['get-ping', 'get-long-path', 'post-echo', 'put-echo', 'delete-echo', 'patch-echo'];
 const SEND_ROUNDS = 3;
 const SENT_REQUESTS = Array.from({ length: SEND_ROUNDS }, () => REQUEST_NAMES.map((name) => ({ name }))).flat();
 const NARROW_WINDOW_SIZE = { width: 900, height: 600 };
