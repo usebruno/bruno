@@ -1693,12 +1693,38 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               // is lost.
               const backupDir = path.join(collectionLocation, `.bruno-import-backup-${crypto.randomUUID()}`);
               fs.renameSync(collectionPath, backupDir);
+
+              // Preserve user-owned files that the import does not generate
+              // (e.g. .git, .env, .gitignore) from the existing collection so
+              // an overwrite does not delete them.
+              for (const entry of fs.readdirSync(backupDir)) {
+                if (!entry.startsWith('.')) continue;
+                const src = path.join(backupDir, entry);
+                const dest = path.join(tempDir, entry);
+                try {
+                  if (fs.lstatSync(src).isDirectory()) {
+                    fs.cpSync(src, dest, { recursive: true });
+                  } else {
+                    fs.cpSync(src, dest);
+                  }
+                } catch (_) {}
+              }
+
               let swapSucceeded = false;
               try {
                 fs.renameSync(tempDir, collectionPath);
                 swapSucceeded = true;
                 overwriteSucceeded = true;
                 skipWrites = true;
+
+                // Tear down the watcher on the renamed-aside directory and add one
+                // for the replacement so file changes are detected after overwrite.
+                if (watcher && mainWindow) {
+                  const oldUid = generateUidBasedOnHash(backupDir);
+                  watcher.removeWatcher(backupDir, mainWindow, oldUid).catch(() => {});
+                  await require('./mount').unmount(oldUid).catch(() => {});
+                  watcher.addWatcher(mainWindow, collectionPath, generateUidBasedOnHash(collectionPath), brunoConfig, false).catch(() => {});
+                }
               } finally {
                 if (!swapSucceeded) {
                   // Restore the original collection if the move failed.
