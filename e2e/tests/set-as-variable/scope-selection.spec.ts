@@ -2,6 +2,7 @@ import { test, expect, type Page } from '../../playwright';
 import {
   buildCommonLocators,
   buildSetAsVariableLocators,
+  closeAllOpenTabs,
   expandCollection,
   expandFolder,
   openFolderSettings,
