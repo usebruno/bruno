@@ -19,7 +19,7 @@ import { isHttpUrl } from 'utils/url/index';
 const OpenAPISyncHeader = ({
   collection, spec, sourceUrl, syncStatus, onViewSpec,
   onOpenSettings, onOpenDisconnect,
-  onCheck, isLoading, isSourceApproved = true
+  onCheck, isLoading
 }) => {
   const sourceIsLocal = !isHttpUrl(sourceUrl);
   const canCheck = !!sourceUrl?.trim();
@@ -71,8 +71,6 @@ const OpenAPISyncHeader = ({
       id: 'settings',
       label: 'Edit connection settings',
       leftSection: IconSettings,
-      // Saving settings approves the source, so it waits for the banner review
-      disabled: !isSourceApproved,
       onClick: onOpenSettings
     },
     {
@@ -97,7 +95,7 @@ const OpenAPISyncHeader = ({
             color="secondary"
             size="sm"
             onClick={onCheck}
-            disabled={!canCheck || !isSourceApproved}
+            disabled={!canCheck}
             data-testid="openapi-sync-check-updates"
             loading={isLoading}
             icon={<IconRefresh size={14} />}
@@ -108,7 +106,6 @@ const OpenAPISyncHeader = ({
             color="secondary"
             size="sm"
             onClick={onViewSpec}
-            disabled={!isSourceApproved}
           >
             View spec
           </Button>

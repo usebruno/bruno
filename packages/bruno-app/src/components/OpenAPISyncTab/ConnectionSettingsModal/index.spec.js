@@ -23,25 +23,37 @@ const collectionWithSource = (sourceUrl) => ({
 
 const approvedSourceState = { 'pets-api': { status: 'approved', source: '/ws/specs/pets.yaml', autoCheck: true, autoCheckInterval: 15 } };
 
-const renderModal = (sourceUrl, specs = [petsSpec, zooSpec, swaggerSpec]) => {
+const renderModal = (sourceUrl, specs = [petsSpec, zooSpec, swaggerSpec], sourceStates = approvedSourceState) => {
   const onSave = jest.fn().mockResolvedValue();
+  const onReviewSource = jest.fn();
   const utils = renderWithWorkspaceSpecs(
     <ConnectionSettingsModal
       collection={collectionWithSource(sourceUrl)}
       sourceUrl={sourceUrl}
       onSave={onSave}
+      onReviewSource={onReviewSource}
       onDisconnect={jest.fn()}
       onClose={jest.fn()}
     />,
     specs,
-    { sourceStates: approvedSourceState }
+    { sourceStates }
   );
-  return { ...utils, onSave };
+  return { ...utils, onSave, onReviewSource };
 };
 
 describe('ConnectionSettingsModal', () => {
   afterEach(() => {
     toast.error.mockClear();
+  });
+
+  it('opens the source review instead of saving when the source is unchanged and not approved yet', () => {
+    const pendingSourceState = { 'pets-api': { status: 'pending', source: 'https://example.com/openapi.json', autoCheck: false, autoCheckInterval: 5 } };
+    const { getByRole, onSave, onReviewSource } = renderModal('https://example.com/openapi.json', [], pendingSourceState);
+
+    fireEvent.click(getByRole('button', { name: 'Save' }));
+
+    expect(onReviewSource).toHaveBeenCalledWith({ autoCheck: true, autoCheckInterval: 5 });
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it('opens on the Workspace tab with the connected workspace spec selected', async () => {

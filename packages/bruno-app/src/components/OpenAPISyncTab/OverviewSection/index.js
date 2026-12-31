@@ -46,7 +46,10 @@ const SUMMARY_CARDS = [
   }
 ];
 
-const OverviewSection = ({ collection, storedSpec, collectionDrift, specDrift, remoteDrift, onTabSelect, error, onOpenSettings }) => {
+const OverviewSection = ({
+  collection, storedSpec, collectionDrift, specDrift, remoteDrift, onTabSelect, error, onOpenSettings,
+  needsSourceReview, onReviewSource, onOpenDisconnect
+}) => {
   const openApiSyncConfig = collection?.brunoConfig?.openapi?.[0];
 
   const reduxError = useSelector((state) => state.openapiSync?.collectionUpdates?.[collection.uid]?.error);
@@ -80,7 +83,9 @@ const OverviewSection = ({ collection, storedSpec, collectionDrift, specDrift, r
 
   const changedInCollection = hasDriftData
     ? (collectionDrift.modified?.length || 0) + (collectionDrift.missing?.length || 0) + (collectionDrift.localOnly?.length || 0)
-    : 0;
+    : null;
+  // The collection file's lastSyncDate can come from a teammate; it only counts once a spec is synced on this computer.
+  const lastSyncedHere = hasDriftData ? lastSyncDate : null;
 
   const specUpdatesPending = hasDriftData
     ? (specDrift?.added?.length || 0) + (specDrift?.modified?.length || 0) + (specDrift?.removed?.length || 0)
@@ -103,8 +108,8 @@ const OverviewSection = ({ collection, storedSpec, collectionDrift, specDrift, r
     { label: 'Endpoints in Spec', value: endpointCount != null ? endpointCount : '–' },
     {
       label: 'Last Synced At',
-      value: lastSyncDate ? moment(lastSyncDate).fromNow() : '–',
-      tooltip: lastSyncDate ? moment(lastSyncDate).format('MMMM D, YYYY [at] h:mm A') : undefined,
+      value: lastSyncedHere ? moment(lastSyncedHere).fromNow() : '–',
+      tooltip: lastSyncedHere ? moment(lastSyncedHere).format('MMMM D, YYYY [at] h:mm A') : undefined,
       headerExtra: (
         <StatusBadge
           radius="full"
@@ -141,6 +146,14 @@ const OverviewSection = ({ collection, storedSpec, collectionDrift, specDrift, r
       ? ` (v${specDrift.storedVersion} → v${specDrift.newVersion})`
       : '';
 
+    if (needsSourceReview) {
+      return {
+        variant: 'warning',
+        title: 'Review and approve the OpenAPI spec source',
+        subtitle: 'Bruno will check for updates from the spec source only after you approve it.',
+        buttons: ['disconnect', 'review-source']
+      };
+    }
     if (activeError) {
       return {
         variant: 'danger',
@@ -191,12 +204,12 @@ const OverviewSection = ({ collection, storedSpec, collectionDrift, specDrift, r
       };
     }
     return null;
-  }, [activeError, hasDriftData, hasSpecUpdates, hasCollectionChanges, specDrift?.storedSpecMissing, specDrift?.storedVersion, specDrift?.newVersion, lastSyncDate]);
+  }, [needsSourceReview, activeError, hasDriftData, hasSpecUpdates, hasCollectionChanges, specDrift?.storedSpecMissing, specDrift?.storedVersion, specDrift?.newVersion, lastSyncDate]);
 
   return (
     <div className="overview-section">
       {bannerState && (
-        <div className={`overview-status-banner ${bannerState.variant}`} data-testid="openapi-sync-overview-banner">
+        <div className={`overview-status-banner ${bannerState.variant}`} data-testid={needsSourceReview ? 'openapi-sync-source-approval' : 'openapi-sync-overview-banner'}>
           <div className="banner-text">
             <div className="banner-title-row">
               {bannerState.variant === 'success'
@@ -228,6 +241,16 @@ const OverviewSection = ({ collection, storedSpec, collectionDrift, specDrift, r
               {bannerState.buttons.includes('spec-details') && (
                 <Button variant="outline" size="sm" onClick={() => onTabSelect('spec-updates')}>
                   Go to Spec Updates
+                </Button>
+              )}
+              {bannerState.buttons.includes('disconnect') && (
+                <Button variant="outline" color="danger" size="sm" onClick={onOpenDisconnect} data-testid="openapi-sync-source-disconnect">
+                  Disconnect
+                </Button>
+              )}
+              {bannerState.buttons.includes('review-source') && (
+                <Button size="sm" onClick={onReviewSource} data-testid="openapi-sync-source-review">
+                  Review spec source
                 </Button>
               )}
               {bannerState.buttons.includes('open-settings') && (

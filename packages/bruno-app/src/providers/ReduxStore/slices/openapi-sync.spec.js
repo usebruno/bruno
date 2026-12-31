@@ -2,7 +2,6 @@ import { configureStore } from '@reduxjs/toolkit';
 import openapiSyncReducer, {
   checkActiveWorkspaceCollectionsForUpdates,
   approveSyncSource,
-  dismissSyncSource,
   loadSyncSourceState,
   setCollectionUpdate,
   setDrift
@@ -143,16 +142,13 @@ describe('openapi-sync source approval', () => {
     expect(store.getState().openapiSync.collectionUpdates.shared).toBeUndefined();
   });
 
-  it('starts checking once the user approves, and stores the state after approve and dismiss', async () => {
+  it('starts checking once the user approves, and stores the state after approve', async () => {
     const shared = collection('shared', 'http://127.0.0.1:4825/');
     const store = buildStore([shared]);
     sourceStates.shared = { status: 'pending', autoCheck: false, autoCheckInterval: 5 };
 
     await store.dispatch(loadSyncSourceState(shared));
     expect(store.getState().openapiSync.sourceStates.shared.status).toBe('pending');
-
-    await store.dispatch(dismissSyncSource(shared));
-    expect(store.getState().openapiSync.sourceStates.shared.status).toBe('dismissed');
 
     await store.dispatch(approveSyncSource(shared, { autoCheck: true, autoCheckInterval: 15 }));
     expect(store.getState().openapiSync.sourceStates.shared).toEqual({ status: 'approved', autoCheck: true, autoCheckInterval: 15 });
