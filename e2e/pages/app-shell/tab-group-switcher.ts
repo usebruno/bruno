@@ -7,7 +7,7 @@ export const buildTabGroupSwitcherLocators = (page: Page) => ({
   allTabsRow: () => page.getByTestId('tab-all-row'),
   closeAllTabsButton: () => page.getByTestId('tab-all-row-close'),
   collectionRow: (name: string) => page.getByTestId('tab-collection-row').filter({ hasText: name }),
-  collectionRowCount: (name: string) => page.getByTestId('tab-collection-row').filter({ hasText: name }).locator('.tab-group-count'),
+  collectionRowCount: (name: string) => page.getByTestId('tab-collection-row').filter({ hasText: name }).getByTestId('tab-collection-row-count'),
   closeCollectionTabsButton: (name: string) => page.getByTestId('tab-collection-row').filter({ hasText: name }).getByTestId('tab-collection-row-close'),
   openTabsToggle: () => page.getByTestId('tab-groups-open-tabs-toggle'),
   openTabRows: () => page.getByTestId('tab-groups-open-tab')

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import classnames from 'classnames';
 import { IconApi, IconAppWindow, IconBox, IconCategory, IconChevronRight, IconFileCode, IconSearch, IconStack2, IconX } from '@tabler/icons';
@@ -27,15 +27,18 @@ const GLOBAL_ENVIRONMENT_TAB_TYPES = ['global-environment-settings', 'workspaceE
 
 const countLabel = (count) => `${count} ${count === 1 ? 'tab' : 'tabs'}`;
 
+const getItemUidOfTab = (tab) => {
+  if (tab.type === 'response-example') {
+    return tab.itemUid;
+  }
+  return tab.type === 'folder-settings' ? tab.folderUid || tab.uid : tab.uid;
+};
+
 const findItemOfTab = (collection, tab) => {
   if (!collection) {
     return null;
   }
-  if (tab.type === 'response-example') {
-    return findItemInCollection(collection, tab.itemUid);
-  }
-  const itemUid = tab.type === 'folder-settings' ? tab.folderUid || tab.uid : tab.uid;
-  return findItemInCollection(collection, itemUid)
+  return findItemInCollection(collection, getItemUidOfTab(tab))
     || (tab.pathname ? findItemInCollectionByPathname(collection, tab.pathname) : null);
 };
 
@@ -77,7 +80,7 @@ const GroupRow = ({ icon, name, count, isActive, closeLabel, onPick, onCloseTabs
     <span className="tab-group-icon">{icon}</span>
     <span className="tab-group-text">
       <span className="tab-group-name" title={name}>{name}</span>
-      <span className="tab-group-count">{countLabel(count)}</span>
+      <span className="tab-group-count" data-testid={`${testId}-count`}>{countLabel(count)}</span>
     </span>
     {count > 0 && (
       <button
@@ -157,6 +160,8 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
   const { theme } = useTheme();
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const searchInputRef = useRef(null);
+  const searchResultsRef = useRef(null);
   const tabs = useSelector(selectTabs);
   const activeTabUid = useSelector(selectActiveTabUid);
   const tabBarView = useSelector(selectTabBarView);
@@ -181,6 +186,10 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
     mockResponseEditors
   })), [tabs, collectionsByUid, getOwnerName, globalEnvironmentDraft, apiSpecs, mockResponseEditors]);
   const collectionGroups = useMemo(() => getCollectionGroups(tabs, workspaceCollectionUid), [tabs, workspaceCollectionUid]);
+
+  useEffect(() => {
+    searchInputRef.current.focus();
+  }, []);
 
   const searchTerms = getSearchTerms(query);
   const isSearching = searchTerms.length > 0;
@@ -207,6 +216,14 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
     onClose();
   };
 
+  const closeTabs = (tabUids) => {
+    const hasUnsavedTab = tabEntries.some((entry) => entry.hasUnsavedChanges && tabUids.includes(entry.tab.uid));
+    if (hasUnsavedTab) {
+      onClose();
+    }
+    onCloseTabs(tabUids);
+  };
+
   const handleSearchKeyDown = (event) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) {
       return;
@@ -222,7 +239,9 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
-      setHighlightedIndex((index) => (Math.min(index, shownSearchResults.length - 1) + step + shownSearchResults.length) % shownSearchResults.length);
+      const nextIndex = (Math.min(highlightedIndex, shownSearchResults.length - 1) + step + shownSearchResults.length) % shownSearchResults.length;
+      setHighlightedIndex(nextIndex);
+      searchResultsRef.current.children[nextIndex].scrollIntoView({ block: 'nearest' });
     } else if (event.key === 'Enter') {
       event.preventDefault();
       openTab(shownSearchResults[Math.min(highlightedIndex, shownSearchResults.length - 1)].tab.uid);
@@ -236,7 +255,7 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
       isHighlighted={isSearching && index === Math.min(highlightedIndex, shownSearchResults.length - 1)}
       methodColor={getMethodLabelColor(theme, entry.label.method)}
       onPick={() => openTab(entry.tab.uid)}
-      onCloseTab={() => onCloseTabs([entry.tab.uid])}
+      onCloseTab={() => closeTabs([entry.tab.uid])}
     />
   );
 
@@ -245,6 +264,7 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
       <div className="tab-groups-search">
         <IconSearch size={14} strokeWidth={1.5} />
         <input
+          ref={searchInputRef}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -252,7 +272,6 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
           }}
           onKeyDown={handleSearchKeyDown}
           placeholder="Search tabs"
-          autoFocus
           data-testid="tab-groups-search"
         />
         {query && (
@@ -265,7 +284,7 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
       {isSearching ? (
         <>
           <div className="tab-groups-heading">Results</div>
-          <div className="tab-groups-open-tabs">
+          <div className="tab-groups-open-tabs" ref={searchResultsRef}>
             {shownSearchResults.map(renderOpenTabRow)}
             {hiddenResultCount > 0 && (
               <div className="tab-groups-empty" data-testid="tab-groups-more-results">{`${hiddenResultCount} more, keep typing`}</div>
@@ -282,7 +301,7 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
             isActive={!isByCollection}
             closeLabel="Close all tabs"
             onPick={showAllTabs}
-            onCloseTabs={() => onCloseTabs(tabs.map((tab) => tab.uid))}
+            onCloseTabs={() => closeTabs(tabs.map((tab) => tab.uid))}
             testId="tab-all-row"
             groupKind="all"
           />
@@ -306,7 +325,7 @@ const TabGroupPanel = ({ onClose, onCloseTabs, foldedSections, onToggleSection }
                     isActive={isByCollection && group.collectionUid === activeCollectionUid}
                     closeLabel={`Close tabs of ${name}`}
                     onPick={() => showCollectionGroup(group)}
-                    onCloseTabs={() => onCloseTabs(group.tabUids)}
+                    onCloseTabs={() => closeTabs(group.tabUids)}
                     testId="tab-collection-row"
                     groupKind={group.isWorkspace ? 'workspace' : 'collection'}
                   />

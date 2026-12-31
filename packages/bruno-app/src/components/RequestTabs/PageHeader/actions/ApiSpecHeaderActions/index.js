@@ -1,7 +1,7 @@
 import React from 'react';
 import { useSelector } from 'react-redux';
 import { findApiSpecByPathname } from 'utils/api-specs';
-import useApiSpecMenu from 'components/Sidebar/ApiSpecs/ApiSpecItem/useApiSpecMenu';
+import useApiSpecMenu from 'hooks/useApiSpecMenu';
 import EnvironmentPicker from '../EnvironmentPicker';
 import MoreActionsButton from '../MoreActionsButton';
 

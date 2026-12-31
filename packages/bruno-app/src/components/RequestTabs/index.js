@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import classnames from 'classnames';
 import { IconChevronRight, IconChevronLeft } from '@tabler/icons';
 import { useSelector, useDispatch } from 'react-redux';
+import { useDragDropManager } from 'react-dnd';
 import { focusTab, reorderTabs } from 'providers/ReduxStore/slices/tabs';
 import { revealTabInSidebar } from 'providers/ReduxStore/slices/collections/actions';
 import PageHeader from './PageHeader';
@@ -33,6 +34,7 @@ const RequestTabs = () => {
   const onScreenWorkspaceUid = useSelector(selectOnScreenWorkspaceUid);
   const activeWorkspace = useSelector(selectActiveWorkspace);
   const collections = useSelector(selectCollections);
+  const dragDropManager = useDragDropManager();
   useMountActiveTabCollection();
 
   const collectionsByUid = useMemo(() => new Map(collections.map((collection) => [collection.uid, collection])), [collections]);
@@ -76,13 +78,13 @@ const RequestTabs = () => {
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const activeTabElement = tabsRef.current?.querySelector('.request-tab.active');
-      if (typeof activeTabElement?.scrollIntoView !== 'function') {
+      if (typeof activeTabElement?.scrollIntoView !== 'function' || dragDropManager.getMonitor().isDragging()) {
         return;
       }
       activeTabElement.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [activeTabUid, visibleTabUidsKey]);
+  }, [activeTabUid, visibleTabUidsKey, dragDropManager]);
 
   if (!onScreenWorkspaceUid) {
     return null;

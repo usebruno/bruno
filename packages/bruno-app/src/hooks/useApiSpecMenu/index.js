@@ -11,7 +11,7 @@ import CloneApiSpec from 'components/Sidebar/ApiSpecs/CloneApiSpec';
 import RemoveApiSpec from 'components/Sidebar/ApiSpecs/RemoveApiSpec';
 import DeleteApiSpec from 'components/Sidebar/ApiSpecs/DeleteApiSpec';
 import GenerateCollectionFromSpec from 'components/Sidebar/ApiSpecs/GenerateCollectionFromSpec';
-import { getApiSpecMenuItems } from './getApiSpecMenuItems';
+import { getApiSpecMenuItems } from 'components/Sidebar/ApiSpecs/ApiSpecItem/getApiSpecMenuItems';
 
 const useApiSpecMenu = (apiSpec) => {
   const dispatch = useDispatch();

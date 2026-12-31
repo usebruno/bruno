@@ -6,7 +6,7 @@ import { isApiSpecTabForPathname } from 'utils/api-specs';
 import { IconDots } from '@tabler/icons';
 import { useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import useApiSpecMenu from './useApiSpecMenu';
+import useApiSpecMenu from 'hooks/useApiSpecMenu';
 
 const ApiSpecItem = ({ apiSpec }) => {
   const dispatch = useDispatch();

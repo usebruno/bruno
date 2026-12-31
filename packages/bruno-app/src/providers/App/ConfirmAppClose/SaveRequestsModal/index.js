@@ -15,10 +15,12 @@ import { saveRequest, saveMultipleRequests, saveMultipleCollections, saveMultipl
 import { saveGlobalEnvironment, clearGlobalEnvironmentDraft } from 'providers/ReduxStore/slices/global-environments';
 import { focusTab } from 'providers/ReduxStore/slices/tabs';
 import { selectTabs, selectTabsOfAllBars } from 'src/selectors/tab';
-import { deleteRequestDraft, deleteCollectionDraft, deleteFolderDraft, clearEnvironmentsDraft } from 'providers/ReduxStore/slices/collections';
+import { deleteRequestDraft, deleteCollectionDraft, deleteFolderDraft, clearEnvironmentsDraft, removeMockResponseEditor } from 'providers/ReduxStore/slices/collections';
 import { saveApiSpecToFile, clearApiSpecDraft } from 'providers/ReduxStore/slices/apiSpec';
+import { saveMockResponseEditor } from 'providers/ReduxStore/slices/mock-server/actions';
 import { API_SPEC_TAB_TYPE, findApiSpecByPathname, hasUnsavedApiSpecChanges } from 'utils/api-specs';
-import { IconAlertTriangle, IconSettings, IconFolder, IconDatabase, IconWorld, IconAppWindow, IconFileCode, IconExternalLink } from '@tabler/icons';
+import { hasUnsavedMockResponseChanges } from 'utils/mock-server/mock-responses/editor';
+import { IconAlertTriangle, IconSettings, IconFolder, IconDatabase, IconWorld, IconAppWindow, IconFileCode, IconExternalLink, IconServer2 } from '@tabler/icons';
 import RequestMethod from 'components/Sidebar/Collections/Collection/CollectionItem/RequestMethod';
 import Modal from 'ui/Modal';
 import StyledWrapper from './StyledWrapper';
@@ -28,9 +30,11 @@ import toast from 'react-hot-toast';
 const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [] }) => {
   const collections = useSelector((state) => state.collections.collections);
   const tabs = useSelector(forceCloseTabs ? selectTabs : selectTabsOfAllBars);
+  const onScreenTabs = useSelector(selectTabs);
   const globalEnvironments = useSelector((state) => state.globalEnvironments.globalEnvironments);
   const globalEnvironmentDraft = useSelector((state) => state.globalEnvironments.globalEnvironmentDraft);
   const apiSpecs = useSelector((state) => state.apiSpec.apiSpecs);
+  const mockResponseEditors = useSelector((state) => state.collections.mockResponseEditors);
   const dispatch = useDispatch();
 
   const allDrafts = useMemo(() => {
@@ -40,6 +44,7 @@ const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [
     const environmentDrafts = [];
     const appDrafts = [];
     const apiSpecDrafts = [];
+    const mockResponseDrafts = [];
     const relevantTabs = forceCloseTabs ? tabs.filter((t) => tabUidsToClose.includes(t.uid)) : tabs;
     const tabsByCollection = groupBy(relevantTabs, (t) => t.collectionUid);
     const isTabClosing = (uid) => {
@@ -133,6 +138,19 @@ const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [
       });
     });
 
+    if (forceCloseTabs) {
+      relevantTabs.forEach((tab, tabIndex) => {
+        if (tab.type === 'mock-response' && hasUnsavedMockResponseChanges(mockResponseEditors[tab.uid], tab.uid)) {
+          mockResponseDrafts.push({
+            type: 'mock-response',
+            name: tab.responseName || tab.tabName || 'Mock Response',
+            uid: tab.uid,
+            tabIndex
+          });
+        }
+      });
+    }
+
     // The global environment tab belongs to no collection, so it is matched by type rather than uid
     const isGlobalEnvironmentTab = (tab) => tab.type === 'global-environment-settings' || tab.type === 'workspaceEnvironments';
     if (globalEnvironmentDraft && (!forceCloseTabs || relevantTabs.some(isGlobalEnvironmentTab))) {
@@ -149,16 +167,20 @@ const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [
       }
     }
 
-    const drafts = [...collectionDrafts, ...folderDrafts, ...environmentDrafts, ...appDrafts, ...requestDrafts, ...apiSpecDrafts];
+    const drafts = [...collectionDrafts, ...folderDrafts, ...environmentDrafts, ...appDrafts, ...requestDrafts, ...apiSpecDrafts, ...mockResponseDrafts];
 
     // A draft can outlive its tab; those have no position, so they follow the ones that do.
     const [draftsWithTab, draftsWithoutTab] = partition(drafts, (draft) => draft.tabIndex !== -1);
 
+    const onScreenTabUids = new Set(onScreenTabs.map((tab) => tab.uid));
     const sortedByTabSequence = [...sortBy(draftsWithTab, 'tabIndex'), ...draftsWithoutTab]
-      .map((draft) => ({ ...draft, tabUid: relevantTabs[draft.tabIndex]?.uid }));
+      .map((draft) => {
+        const tabUid = relevantTabs[draft.tabIndex]?.uid;
+        return { ...draft, tabUid: onScreenTabUids.has(tabUid) ? tabUid : undefined };
+      });
 
     return sortedByTabSequence;
-  }, [collections, tabs, apiSpecs, globalEnvironments, globalEnvironmentDraft, forceCloseTabs, tabUidsToClose]);
+  }, [collections, tabs, onScreenTabs, apiSpecs, mockResponseEditors, globalEnvironments, globalEnvironmentDraft, forceCloseTabs, tabUidsToClose]);
 
   const totalDraftsCount = allDrafts.length;
 
@@ -202,6 +224,9 @@ const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [
             }
             break;
           }
+          case 'mock-response':
+            dispatch(removeMockResponseEditor({ responseUid: draft.uid }));
+            break;
           default:
             // Request and app drafts both live on collection items.
             dispatch(deleteRequestDraft({ collectionUid: draft.collectionUid, itemUid: draft.uid }));
@@ -254,6 +279,20 @@ const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [
         }
       }
 
+      const mockResponseDrafts = allDrafts.filter((d) => d.type === 'mock-response');
+      let hasSkippedMockResponses = false;
+
+      if (mockResponseDrafts.length > 0) {
+        const results = await Promise.allSettled(mockResponseDrafts.map((draft) => dispatch(saveMockResponseEditor(draft.uid))));
+        const failedMockResponses = mockResponseDrafts.filter((draft, index) => results[index].status === 'rejected');
+
+        if (failedMockResponses.length > 0) {
+          hasSkippedMockResponses = true;
+          const failedNames = failedMockResponses.map((draft) => draft.name).join(', ');
+          toast.error(`Failed to save ${pluralizeWord('mock response', failedMockResponses.length)}: ${failedNames}`);
+        }
+      }
+
       // Save all collection drafts
       if (collectionDrafts.length > 0) {
         await dispatch(saveMultipleCollections(collectionDrafts));
@@ -275,7 +314,7 @@ const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [
             dispatch(saveRequest(draft.uid, draft.collectionUid, true)).catch(() => null)
           )
         );
-        if (hasSkippedApiSpecs) {
+        if (hasSkippedApiSpecs || hasSkippedMockResponses) {
           return;
         }
         onClose();
@@ -312,7 +351,7 @@ const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [
         }
       }
 
-      if (hasSkippedEnvs || hasSkippedApiSpecs) {
+      if (hasSkippedEnvs || hasSkippedApiSpecs || hasSkippedMockResponses) {
         return;
       }
 
@@ -382,6 +421,10 @@ const SaveRequestsModal = ({ onClose, forceCloseTabs = false, tabUidsToClose = [
               case 'api-spec':
                 prefix = 'API Spec: ';
                 icon = <IconFileCode {...iconProps} />;
+                break;
+              case 'mock-response':
+                prefix = 'Mock Response: ';
+                icon = <IconServer2 {...iconProps} />;
                 break;
               default:
                 prefix = 'Request: ';

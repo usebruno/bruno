@@ -9,11 +9,11 @@ import React from 'react';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
-import { DndProvider } from 'react-dnd';
+import { DndProvider, useDragDropManager } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { ThemeProvider } from 'providers/Theme';
 import appReducer from 'providers/ReduxStore/slices/app';
-import tabsReducer, { addTab, focusTab, restoreTabBar } from 'providers/ReduxStore/slices/tabs';
+import tabsReducer, { addTab, focusTab, reorderTabs, restoreTabBar } from 'providers/ReduxStore/slices/tabs';
 import workspacesReducer, { setActiveWorkspace } from 'providers/ReduxStore/slices/workspaces';
 import collectionsReducer from 'providers/ReduxStore/slices/collections';
 import globalEnvironmentsReducer from 'providers/ReduxStore/slices/global-environments';
@@ -192,6 +192,117 @@ describe('RequestTabs', () => {
     renderTabs(store);
 
     expect(visibleTabTexts()).toEqual(['Orders API', 'GETGet order', 'POSTList users', 'Created']);
+  });
+
+  it('marks an example tab restored before its collection loaded when its example has unsaved changes', () => {
+    const store = buildStore({ orders: ORDERS_WITH_EDITED_EXAMPLE });
+    store.dispatch(addTab({ uid: 'order-created', collectionUid: 'orders', type: 'response-example', itemUid: '/cols/orders/get-order.bru', pathname: '/cols/orders/get-order.bru', exampleName: 'Created', preview: false }));
+    renderTabs(store);
+
+    fireEvent.click(screen.getByTestId('tab-groups-badge'));
+    fireEvent.click(screen.getByTestId('tab-groups-open-tabs-toggle'));
+
+    const exampleRow = within(screen.getByTestId('tab-groups-menu')).getAllByTestId('tab-groups-open-tab').find((row) => row.dataset.tabType === 'response-example');
+    expect(within(exampleRow).getByTestId('tab-groups-open-tab-draft')).toBeInTheDocument();
+  });
+
+  it('puts the caret in the switcher\'s search box when the switcher opens', async () => {
+    renderTabs(buildStore());
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('tab-groups-badge'));
+    });
+
+    expect(screen.getByTestId('tab-groups-search')).toHaveFocus();
+  });
+
+  it('keeps the highlighted search result in view while the arrow keys move the highlight', async () => {
+    const scrolledElements = [];
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      scrolledElements.push(this);
+    };
+    try {
+      renderTabs(buildStore());
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('tab-groups-badge'));
+      });
+      const search = screen.getByTestId('tab-groups-search');
+      fireEvent.change(search, { target: { value: 'o' } });
+
+      fireEvent.keyDown(search, { key: 'ArrowUp' });
+
+      const resultRows = within(screen.getByTestId('tab-groups-menu')).getAllByTestId('tab-groups-open-tab');
+      const lastResultRow = resultRows[resultRows.length - 1];
+      expect(resultRows.length).toBeGreaterThan(1);
+      expect(lastResultRow).toHaveClass('highlighted');
+      expect(scrolledElements).toContain(lastResultRow);
+    } finally {
+      delete Element.prototype.scrollIntoView;
+    }
+  });
+
+  it('asks before closing a mock response with unsaved edits from the switcher, and hides the switcher', async () => {
+    const store = buildStore({ mockResponseEditors: { [MOCK_RESPONSE.uid]: buildEditedMockResponseEditor() } });
+    store.dispatch(addTab({ uid: MOCK_RESPONSE.uid, collectionUid: 'scratch-1', type: 'mock-response', mockServerUid: 'mock-1', responseName: MOCK_RESPONSE.name, tabName: MOCK_RESPONSE.name, preview: false }));
+    renderTabs(store);
+
+    fireEvent.click(screen.getByTestId('tab-groups-badge'));
+    fireEvent.click(screen.getByTestId('tab-groups-open-tabs-toggle'));
+    const mockResponseRow = within(screen.getByTestId('tab-groups-menu')).getAllByTestId('tab-groups-open-tab').find((row) => row.dataset.tabType === 'mock-response');
+    await act(async () => {
+      fireEvent.click(within(mockResponseRow).getByTestId('tab-groups-open-tab-close'));
+    });
+
+    expect(screen.queryByTestId('tab-groups-menu')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('unsaved-items-list')).getByText(`Mock Response: ${MOCK_RESPONSE.name}`)).toBeInTheDocument();
+    expect(store.getState().tabs.tabs.map((tab) => tab.uid)).toContain(MOCK_RESPONSE.uid);
+    expect(store.getState().collections.mockResponseEditors[MOCK_RESPONSE.uid]).toBeDefined();
+  });
+
+  it('scrolls to the active tab when it is moved, but not while a tab is being dragged', () => {
+    const scrolledElements = [];
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      scrolledElements.push(this);
+    };
+    const requestAnimationFrameSpy = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback();
+      return 1;
+    });
+    let dragDropManager;
+    const CaptureDragDropManager = () => {
+      dragDropManager = useDragDropManager();
+      return null;
+    };
+    try {
+      const store = buildStore();
+      render(
+        <Provider store={store}>
+          <ThemeProvider>
+            <DndProvider backend={HTML5Backend}>
+              <CaptureDragDropManager />
+              <RequestTabs />
+            </DndProvider>
+          </ThemeProvider>
+        </Provider>
+      );
+      const activeTabElement = () => document.querySelector('.request-tab.active');
+
+      scrolledElements.length = 0;
+      const isDraggingSpy = jest.spyOn(dragDropManager.getMonitor(), 'isDragging').mockReturnValue(true);
+      act(() => {
+        store.dispatch(reorderTabs({ sourceUid: '/cols/users/list.bru', targetUid: 'orders' }));
+      });
+      expect(scrolledElements).not.toContain(activeTabElement());
+
+      isDraggingSpy.mockReturnValue(false);
+      act(() => {
+        store.dispatch(reorderTabs({ sourceUid: 'get-order', targetUid: 'orders' }));
+      });
+      expect(scrolledElements).toContain(activeTabElement());
+    } finally {
+      requestAnimationFrameSpy.mockRestore();
+      delete Element.prototype.scrollIntoView;
+    }
   });
 
   it('renders nothing before the first workspace is on screen', () => {

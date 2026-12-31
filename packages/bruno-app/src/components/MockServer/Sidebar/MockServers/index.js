@@ -19,7 +19,7 @@ import MockResponseSidebarItem from './MockResponseSidebarItem';
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
 import StyledWrapper from './StyledWrapper';
-import useMockServerMenu from './useMockServerMenu';
+import useMockServerMenu from 'hooks/useMockServerMenu';
 
 const EMPTY_RESPONSES = [];
 

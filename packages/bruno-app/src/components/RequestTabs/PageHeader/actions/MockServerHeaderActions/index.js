@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { selectActiveWorkspace } from 'src/selectors/collections';
 import { resolveMockServerInstance, resolveMockServerWorkspacePath } from 'utils/mock-server/mock-server-instances';
-import useMockServerMenu from 'components/MockServer/Sidebar/MockServers/useMockServerMenu';
+import useMockServerMenu from 'hooks/useMockServerMenu';
 import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import CloneMockServerModal from 'components/MockServer/CloneMockServerModal';
 import RenameMockServerModal from 'components/MockServer/RenameMockServerModal';

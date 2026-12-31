@@ -73,6 +73,7 @@ const RequestTabPanel = () => {
   const activeTabUid = useSelector(selectActiveTabUid);
   const focusedTab = useSelector(selectActiveTab);
   const preferences = useSelector((state) => state.app.preferences);
+  const snapshotReady = useSelector((state) => state.app.snapshotReady);
   const hasRestoredSavedTabs = useSelector(selectHasRestoredSavedTabs);
   const activeWorkspace = useSelector(selectActiveWorkspace);
   const resolvedMockServerInstance = useSelector((state) => {
@@ -421,7 +422,7 @@ const RequestTabPanel = () => {
     return <div></div>;
   }
 
-  if (!activeTabUid && hasRestoredSavedTabs) {
+  if (!activeTabUid && (hasRestoredSavedTabs || snapshotReady)) {
     return activeWorkspace ? <StartPage workspace={activeWorkspace} /> : null;
   }
 
