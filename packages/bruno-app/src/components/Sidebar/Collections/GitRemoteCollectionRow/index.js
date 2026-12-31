@@ -28,11 +28,6 @@ const GitRemoteCollectionRow = ({ entry }) => {
   };
 
   const handleRightClick = (event) => {
-    // The menu itself is rendered outside the row. A right-click on one of its items must not open the menu again.
-    if (!event.currentTarget.contains(event.target)) {
-      return;
-    }
-
     event.preventDefault();
     setContextMenuPosition({ x: event.clientX, y: event.clientY });
   };
@@ -75,6 +70,20 @@ const GitRemoteCollectionRow = ({ entry }) => {
           onClose={() => setShowRemoveGitModal(false)}
         />
       )}
+      {/* A click on the row opens the clone dialog, so the menu is rendered next to the row: inside it, a click on one
+          of its items would bubble up to the row. */}
+      {contextMenuPosition && (
+        <ContextMenu
+          visible
+          position={contextMenuPosition}
+          items={menuItems}
+          onClose={() => setContextMenuPosition(null)}
+          placement="bottom-start"
+          offset={[0, 0]}
+          appendTo={dropdownContainerRef?.current || document.body}
+          popperOptions={{ strategy: 'fixed' }}
+        />
+      )}
       <div
         className="git-collection-row"
         onClick={openCloneModal}
@@ -102,18 +111,6 @@ const GitRemoteCollectionRow = ({ entry }) => {
             </MenuDropdown>
           </div>
         </div>
-        {contextMenuPosition && (
-          <ContextMenu
-            visible
-            position={contextMenuPosition}
-            items={menuItems}
-            onClose={() => setContextMenuPosition(null)}
-            placement="bottom-start"
-            offset={[0, 0]}
-            appendTo={dropdownContainerRef?.current || document.body}
-            popperOptions={{ strategy: 'fixed' }}
-          />
-        )}
       </div>
     </StyledWrapper>
   );
