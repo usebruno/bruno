@@ -29,6 +29,7 @@ const ImportHandoff = ({ children }) => {
   const [importData, setImportData] = useState(null);
   const importRequest = useSelector((state) => state.openCollectionModal.importRequest);
   const isImportingRef = useRef(false);
+  const importSession = useRef(0);
   const [overwriteModal, setOverwriteModal] = useState(null);
   const { postmanPackagePrompt, clearPostmanPackagePrompt, handleImportResolved } = usePostmanPackagePrompt();
 
@@ -53,7 +54,10 @@ const ImportHandoff = ({ children }) => {
     }
   }, [importData]);
 
-  const closeImport = () => setImportData(null);
+  const closeImport = () => {
+    importSession.current++;
+    setImportData(null);
+  };
 
   /**
    * Actually dispatches the import action. Used both for the normal import flow and
@@ -97,9 +101,14 @@ const ImportHandoff = ({ children }) => {
 
     const collectionFolderName = sanitizeName(convertedCollection.name);
     const targetPath = path.join(collectionLocation, collectionFolderName);
+    const sessionId = ++importSession.current;
 
     isDirectory(targetPath)
       .then((exists) => {
+        // Ignore results from a check that started before the dialog was closed.
+        if (sessionId !== importSession.current) {
+          return;
+        }
         if (exists) {
           // Ask the user whether to overwrite the existing collection or create a new one.
           setOverwriteModal({
@@ -113,6 +122,10 @@ const ImportHandoff = ({ children }) => {
         performImport(convertedCollection, collectionLocation, options);
       })
       .catch(() => {
+        // Ignore results from a check that started before the dialog was closed.
+        if (sessionId !== importSession.current) {
+          return;
+        }
         // If we cannot check the destination, proceed with the import; the main process
         // auto-renames on a folder collision when overwrite is not requested.
         performImport(convertedCollection, collectionLocation, options);
@@ -126,7 +139,7 @@ const ImportHandoff = ({ children }) => {
     // Keep the import-location dialog mounted but visually hidden while the
     // overwrite/confirm modal is shown, so its form state (destination, format,
     // grouping, options) is preserved when the user cancels or goes back.
-    const hideLocationDialog = overwriteModal ? 'hidden' : undefined;
+    const hideLocationDialog = overwriteModal ? true : undefined;
     if (importData.type === 'multiple') {
       return <BulkImportCollectionLocation importData={importData} onClose={closeImport} handleSubmit={importToLocation} />;
     }
@@ -142,7 +155,7 @@ const ImportHandoff = ({ children }) => {
         rawContent={importData.rawContent}
         onClose={closeImport}
         handleSubmit={importToLocation}
-        style={hideLocationDialog ? { display: 'none' } : undefined}
+        isHidden={hideLocationDialog}
       />
     );
   };

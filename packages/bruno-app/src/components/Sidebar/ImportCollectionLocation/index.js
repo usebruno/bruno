@@ -105,7 +105,7 @@ const convertCollection = async (format, rawData, { groupingType, collectionForm
   }
 };
 
-const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sourceUrl, filePath, rawContent }) => {
+const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sourceUrl, filePath, rawContent, isHidden }) => {
   const inputRef = useRef();
   const dispatch = useDispatch();
   const [groupingType, setGroupingType] = useState('tags');
@@ -214,123 +214,126 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
 
   return (
     <Portal>
-      <Modal
-        size="md"
-        title="Import Collection"
-        confirmText="Import"
-        handleConfirm={onSubmit}
-        handleCancel={onClose}
-        dataTestId="import-collection-location-modal"
-        footerLeft={
-          !isZipImport ? (
-            <ImportOptionsMenu showFileFormat={showFileFormat} onToggleFileFormat={() => setShowFileFormat(!showFileFormat)} />
-          ) : null
-        }
-      >
-        <form className="bruno-form" onSubmit={(e) => e.preventDefault()}>
-          <div>
-            <label htmlFor="collectionName" className="block font-medium">
-              Name
-            </label>
-            <div className="mt-2">{collectionName}</div>
-
-            <>
-              <label htmlFor="collectionLocation" className="font-medium mt-4 flex items-center">
-                Location
-                <Help>
-                  <p>Bruno stores your collections on your computer's filesystem.</p>
-                  <p className="mt-2">Choose the location where you want to store this collection.</p>
-                </Help>
+      <div style={{ display: isHidden ? 'none' : undefined }}>
+        <Modal
+          size="md"
+          title="Import Collection"
+          confirmText="Import"
+          handleConfirm={onSubmit}
+          handleCancel={onClose}
+          dataTestId="import-collection-location-modal"
+          disableEscapeKey={isHidden}
+          footerLeft={
+            !isZipImport ? (
+              <ImportOptionsMenu showFileFormat={showFileFormat} onToggleFileFormat={() => setShowFileFormat(!showFileFormat)} />
+            ) : null
+          }
+        >
+          <form className="bruno-form" onSubmit={(e) => e.preventDefault()}>
+            <div>
+              <label htmlFor="collectionName" className="block font-medium">
+                Name
               </label>
-              <input
-                id="collection-location"
-                type="text"
-                name="collectionLocation"
-                className="block textbox mt-2 w-full cursor-pointer"
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck="false"
-                value={formik.values.collectionLocation || ''}
-                onClick={browse}
-                onChange={(e) => {
-                  formik.setFieldValue('collectionLocation', e.target.value);
-                }}
-              />
-            </>
-            {formik.touched.collectionLocation && formik.errors.collectionLocation ? (
-              <div className="text-red-500">{formik.errors.collectionLocation}</div>
-            ) : null}
+              <div className="mt-2">{collectionName}</div>
 
-            <div className="mt-1">
-              <span
-                data-testid="import-collection-browse-link"
-                className="text-link cursor-pointer hover:underline"
-                onClick={browse}
-              >
-                Browse
-              </span>
-            </div>
-
-            {showFileFormat && !isZipImport && (
-              <div className="mt-4">
-                <label htmlFor="format" className="flex items-center font-medium">
-                  File Format
-                  <Help width="300">
-                    <p>Choose the file format for storing requests in this collection.</p>
-                    <p className="mt-2">
-                      <strong>OpenCollection (YAML):</strong> Industry-standard YAML format (.yml files)
-                    </p>
-                    <p className="mt-1">
-                      <strong>BRU:</strong> Bruno's native file format (.bru files)
-                    </p>
+              <>
+                <label htmlFor="collectionLocation" className="font-medium mt-4 flex items-center">
+                  Location
+                  <Help>
+                    <p>Bruno stores your collections on your computer's filesystem.</p>
+                    <p className="mt-2">Choose the location where you want to store this collection.</p>
                   </Help>
                 </label>
-                <select
-                  id="format"
-                  name="format"
-                  className="block textbox mt-2 w-full"
-                  value={collectionFormat}
-                  onChange={(e) => setCollectionFormat(e.target.value)}
-                >
-                  <option value="yml">OpenCollection (YAML)</option>
-                  <option value="bru">BRU Format (.bru)</option>
-                </select>
-              </div>
-            )}
-          </div>
-
-          {isOpenApi && <FolderArrangementOption className="mt-4" value={groupingType} onChange={setGroupingType} />}
-          {showCheckForSpecUpdatesOption && (
-            <CheckForSpecUpdatesOption
-              className="mt-4"
-              checked={!isSwagger2 && enableCheckForSpecUpdates}
-              onChange={setEnableCheckForSpecUpdates}
-              disabled={isSwagger2}
-              showSwagger2Note={isSwagger2}
-              testId="check-for-spec-updates-toggle"
-            />
-          )}
-          {isOpenApi && (
-            <ImportAdvancedSection>
-              <RequestNameSourceOption value={requestNameSource} onChange={setRequestNameSource} />
-              <AuthPlacementOption value={authPlacement} onChange={setAuthPlacement} />
-            </ImportAdvancedSection>
-          )}
-          {isPostman && (
-            <ImportAdvancedSection>
-              <ImportSettingRow label="Preserve scripts" description="Import Postman scripts without translating them." isSwitch>
-                <ToggleSwitch
-                  isOn={preserveScripts}
-                  handleToggle={() => setPreserveScripts(!preserveScripts)}
-                  size="2xs"
-                  data-testid="preserve-scripts-toggle"
+                <input
+                  id="collection-location"
+                  type="text"
+                  name="collectionLocation"
+                  className="block textbox mt-2 w-full cursor-pointer"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck="false"
+                  value={formik.values.collectionLocation || ''}
+                  onClick={browse}
+                  onChange={(e) => {
+                    formik.setFieldValue('collectionLocation', e.target.value);
+                  }}
                 />
-              </ImportSettingRow>
-            </ImportAdvancedSection>
-          )}
-        </form>
-      </Modal>
+              </>
+              {formik.touched.collectionLocation && formik.errors.collectionLocation ? (
+                <div className="text-red-500">{formik.errors.collectionLocation}</div>
+              ) : null}
+
+              <div className="mt-1">
+                <span
+                  data-testid="import-collection-browse-link"
+                  className="text-link cursor-pointer hover:underline"
+                  onClick={browse}
+                >
+                  Browse
+                </span>
+              </div>
+
+              {showFileFormat && !isZipImport && (
+                <div className="mt-4">
+                  <label htmlFor="format" className="flex items-center font-medium">
+                    File Format
+                    <Help width="300">
+                      <p>Choose the file format for storing requests in this collection.</p>
+                      <p className="mt-2">
+                        <strong>OpenCollection (YAML):</strong> Industry-standard YAML format (.yml files)
+                      </p>
+                      <p className="mt-1">
+                        <strong>BRU:</strong> Bruno's native file format (.bru files)
+                      </p>
+                    </Help>
+                  </label>
+                  <select
+                    id="format"
+                    name="format"
+                    className="block textbox mt-2 w-full"
+                    value={collectionFormat}
+                    onChange={(e) => setCollectionFormat(e.target.value)}
+                  >
+                    <option value="yml">OpenCollection (YAML)</option>
+                    <option value="bru">BRU Format (.bru)</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {isOpenApi && <FolderArrangementOption className="mt-4" value={groupingType} onChange={setGroupingType} />}
+            {showCheckForSpecUpdatesOption && (
+              <CheckForSpecUpdatesOption
+                className="mt-4"
+                checked={!isSwagger2 && enableCheckForSpecUpdates}
+                onChange={setEnableCheckForSpecUpdates}
+                disabled={isSwagger2}
+                showSwagger2Note={isSwagger2}
+                testId="check-for-spec-updates-toggle"
+              />
+            )}
+            {isOpenApi && (
+              <ImportAdvancedSection>
+                <RequestNameSourceOption value={requestNameSource} onChange={setRequestNameSource} />
+                <AuthPlacementOption value={authPlacement} onChange={setAuthPlacement} />
+              </ImportAdvancedSection>
+            )}
+            {isPostman && (
+              <ImportAdvancedSection>
+                <ImportSettingRow label="Preserve scripts" description="Import Postman scripts without translating them." isSwitch>
+                  <ToggleSwitch
+                    isOn={preserveScripts}
+                    handleToggle={() => setPreserveScripts(!preserveScripts)}
+                    size="2xs"
+                    data-testid="preserve-scripts-toggle"
+                  />
+                </ImportSettingRow>
+              </ImportAdvancedSection>
+            )}
+          </form>
+        </Modal>
+      </div>
     </Portal>
   );
 };

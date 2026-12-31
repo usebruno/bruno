@@ -1468,7 +1468,12 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         // Require the destination to be a strict child of the collection location so an
         // overwrite can never delete the location directory itself or escape it.
-        if (relativeDest === '' || relativeDest.startsWith('..') || path.isAbsolute(relativeDest)) {
+        if (
+          relativeDest === ''
+          || relativeDest === '..'
+          || relativeDest.startsWith(`..${path.sep}`)
+          || path.isAbsolute(relativeDest)
+        ) {
           throw new Error(`Invalid collection destination: "${collectionPath}" is not inside "${collectionLocation}"`);
         }
 
@@ -1553,6 +1558,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           }));
         };
 
+        let skipWrites = false;
+
         if (fs.existsSync(collectionPath)) {
           if (options.overwrite) {
             // Only permit overwrite when the destination is an existing Bruno collection.
@@ -1625,7 +1632,6 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                 }));
               };
 
-              const uid = generateUidBasedOnHash(tempDir);
               const brunoConfig = {
                 ...getBrunoJsonConfig(coll),
                 name: coll.name // preserve original display name, not sanitized folder name
@@ -1661,17 +1667,6 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               await parseCollectionItems(coll.items, tempDir);
               await parseEnvironments(coll.environments, tempDir);
 
-              // Save OpenAPI spec file for sync support
-              const rawOpenAPISpec = options.rawOpenAPISpecs?.[coll.uid];
-              if (rawOpenAPISpec && brunoConfig.openapi?.length) {
-                const specContent = typeof rawOpenAPISpec === 'string'
-                  ? rawOpenAPISpec
-                  : JSON.stringify(rawOpenAPISpec, null, 2);
-                const syncMetadata = await saveSpecAndUpdateMetadata({ collectionPath: tempDir, specContent });
-                brunoConfig.openapi[0] = { ...brunoConfig.openapi[0], ...syncMetadata };
-                approveOpenApiSyncSource({ collectionPath: tempDir });
-              }
-
               const { size, filesCount } = await getCollectionStats(tempDir);
               brunoConfig.size = size;
               brunoConfig.filesCount = filesCount;
@@ -1680,6 +1675,7 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               fs.rmSync(collectionPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
               fs.renameSync(tempDir, collectionPath);
               overwriteSucceeded = true;
+              skipWrites = true;
             } finally {
               if (!overwriteSucceeded) {
                 try { fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {}
@@ -1694,61 +1690,97 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           }
         }
 
-        // createDirectory throws if the directory already exists; when overwriting we
-        // write into the existing collection folder, so only create it when missing.
-        if (!fs.existsSync(collectionPath)) {
-          await createDirectory(collectionPath);
-        }
+        let uid = null;
+        let brunoConfig = null;
 
-        const uid = generateUidBasedOnHash(collectionPath);
-        const brunoConfig = getBrunoJsonConfig(coll);
+        if (skipWrites) {
+          // Overwrite swap was completed above. All files were written to the temp
+          // directory and atomically swapped into place. Rebuild config/uid for the
+          // final path and complete sync steps against collectionPath.
+          uid = generateUidBasedOnHash(collectionPath);
+          brunoConfig = getBrunoJsonConfig(coll);
 
-        // Convert absolute local file paths to collection-relative (git-shareable)
-        if (Array.isArray(brunoConfig.openapi)) {
-          for (const entry of brunoConfig.openapi) {
-            if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
-              entry.sourceUrl = path.relative(collectionPath, entry.sourceUrl);
+          // Rebase openapi sourceUrl values from tempDir-relative to collectionPath-relative.
+          if (Array.isArray(brunoConfig.openapi)) {
+            for (const entry of brunoConfig.openapi) {
+              if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
+                entry.sourceUrl = path.relative(collectionPath, entry.sourceUrl);
+              }
             }
           }
-        }
 
-        if (format === 'yml') {
-          brunoConfig.opencollection = '1.0.0';
-          const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
-          await writeFile(path.join(collectionPath, 'opencollection.yml'), collectionContent);
-        } else if (format === 'bru') {
-          const bruJsonConfig = { ...brunoConfig, version: '1' };
-          if (brunoConfig.version) {
-            bruJsonConfig.collectionVersion = brunoConfig.version;
+          // Clean up any sync records staged under tempDir (no longer exists after rename),
+          // then record against the final collection path.
+          const rawOpenAPISpec = options.rawOpenAPISpecs?.[coll.uid];
+          if (rawOpenAPISpec && brunoConfig.openapi?.length) {
+            const specContent = typeof rawOpenAPISpec === 'string'
+              ? rawOpenAPISpec
+              : JSON.stringify(rawOpenAPISpec, null, 2);
+            const syncMetadata = await saveSpecAndUpdateMetadata({ collectionPath, specContent });
+            brunoConfig.openapi[0] = { ...brunoConfig.openapi[0], ...syncMetadata };
+            approveOpenApiSyncSource({ collectionPath });
           }
-          const stringifiedBrunoConfig = await stringifyJson(bruJsonConfig);
-          await writeFile(path.join(collectionPath, 'bruno.json'), stringifiedBrunoConfig);
 
-          const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
-          await writeFile(path.join(collectionPath, 'collection.bru'), collectionContent);
+          const { size, filesCount } = await getCollectionStats(collectionPath);
+          brunoConfig.size = size;
+          brunoConfig.filesCount = filesCount;
         } else {
-          throw new Error(`Invalid format: ${format}`);
+          // createDirectory throws if the directory already exists; when overwriting we
+          // write into the existing collection folder, so only create it when missing.
+          if (!fs.existsSync(collectionPath)) {
+            await createDirectory(collectionPath);
+          }
+
+          uid = generateUidBasedOnHash(collectionPath);
+          brunoConfig = getBrunoJsonConfig(coll);
+
+          // Convert absolute local file paths to collection-relative (git-shareable)
+          if (Array.isArray(brunoConfig.openapi)) {
+            for (const entry of brunoConfig.openapi) {
+              if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
+                entry.sourceUrl = path.relative(collectionPath, entry.sourceUrl);
+              }
+            }
+          }
+
+          if (format === 'yml') {
+            brunoConfig.opencollection = '1.0.0';
+            const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
+            await writeFile(path.join(collectionPath, 'opencollection.yml'), collectionContent);
+          } else if (format === 'bru') {
+            const bruJsonConfig = { ...brunoConfig, version: '1' };
+            if (brunoConfig.version) {
+              bruJsonConfig.collectionVersion = brunoConfig.version;
+            }
+            const stringifiedBrunoConfig = await stringifyJson(bruJsonConfig);
+            await writeFile(path.join(collectionPath, 'bruno.json'), stringifiedBrunoConfig);
+
+            const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
+            await writeFile(path.join(collectionPath, 'collection.bru'), collectionContent);
+          } else {
+            throw new Error(`Invalid format: ${format}`);
+          }
+
+          // create folder and files based on collection
+          await parseCollectionItems(coll.items, collectionPath);
+          await parseEnvironments(coll.environments, collectionPath);
+
+          // Save OpenAPI spec file for sync support
+          const rawOpenAPISpec = options.rawOpenAPISpecs?.[coll.uid];
+          if (rawOpenAPISpec && brunoConfig.openapi?.length) {
+            const specContent = typeof rawOpenAPISpec === 'string'
+              ? rawOpenAPISpec
+              : JSON.stringify(rawOpenAPISpec, null, 2);
+            const syncMetadata = await saveSpecAndUpdateMetadata({ collectionPath, specContent });
+            brunoConfig.openapi[0] = { ...brunoConfig.openapi[0], ...syncMetadata };
+            // Importing from a spec is the user choosing this source.
+            approveOpenApiSyncSource({ collectionPath });
+          }
+
+          const { size, filesCount } = await getCollectionStats(collectionPath);
+          brunoConfig.size = size;
+          brunoConfig.filesCount = filesCount;
         }
-
-        // create folder and files based on collection
-        await parseCollectionItems(coll.items, collectionPath);
-        await parseEnvironments(coll.environments, collectionPath);
-
-        // Save OpenAPI spec file for sync support
-        const rawOpenAPISpec = options.rawOpenAPISpecs?.[coll.uid];
-        if (rawOpenAPISpec && brunoConfig.openapi?.length) {
-          const specContent = typeof rawOpenAPISpec === 'string'
-            ? rawOpenAPISpec
-            : JSON.stringify(rawOpenAPISpec, null, 2);
-          const syncMetadata = await saveSpecAndUpdateMetadata({ collectionPath, specContent });
-          brunoConfig.openapi[0] = { ...brunoConfig.openapi[0], ...syncMetadata };
-          // Importing from a spec is the user choosing this source.
-          approveOpenApiSyncSource({ collectionPath });
-        }
-
-        const { size, filesCount } = await getCollectionStats(collectionPath);
-        brunoConfig.size = size;
-        brunoConfig.filesCount = filesCount;
 
         mainWindow.webContents.send('main:collection-opened', collectionPath, uid, brunoConfig);
         ipcMain.emit('main:collection-opened', mainWindow, collectionPath, uid, brunoConfig);

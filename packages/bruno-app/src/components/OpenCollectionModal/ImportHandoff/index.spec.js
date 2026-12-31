@@ -206,21 +206,33 @@ describe('ImportHandoff', () => {
     expect(screen.getByTestId('location-modal')).toBeInTheDocument();
   });
 
-  it.each([
-    ['an existing folder', true, 'Failed to import the collection'],
-    ['not a folder', false, 'Failed to import the collection: /work is not an existing folder']
-  ])('keeps the location modal open when nothing was imported and the location is %s', async (_label, isFolder, message) => {
+  it('reports failed import when destination does not exist but import resolves with nothing', async () => {
+    isDirectory.mockResolvedValue(false);
+    // reportFailedImport checks if the parent location is a directory
+    isDirectory.mockImplementation((path) => Promise.resolve(path === '/work'));
     importCollection.mockReturnValue(() => Promise.resolve(undefined));
-    isDirectory.mockResolvedValue(isFolder);
     renderHandoff(single);
     await click('Start');
 
     await click('Import');
 
-    expect(isDirectory).toHaveBeenCalledWith('/work');
-    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(isDirectory).toHaveBeenCalledWith('/work/Orders');
+    expect(toast.error).toHaveBeenCalledWith('Failed to import the collection');
     expect(screen.getByTestId('location-modal')).toBeInTheDocument();
     expect(screen.queryByTestId('postman-prompt')).not.toBeInTheDocument();
+  });
+
+  it('shows the overwrite modal when the destination collection already exists', async () => {
+    isDirectory.mockResolvedValue(true);
+    renderHandoff(single);
+    await click('Start');
+
+    await click('Import');
+
+    expect(screen.getByTestId('overwrite-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('overwrite-collection-name')).toHaveTextContent('Orders');
+    expect(screen.getByTestId('overwrite-target-path')).toHaveTextContent('/work/Orders');
+    expect(screen.queryByTestId('location-modal')).toBeInTheDocument();
   });
 
   it('starts one import when Import is pressed again before the first one finishes', async () => {
@@ -314,7 +326,9 @@ describe('ImportHandoff', () => {
     await click('Start');
     await click('Import');
 
-    await click('Cancel');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-collection-overwrite-cancel'));
+    });
 
     expect(importCollection).not.toHaveBeenCalled();
     expect(screen.queryByTestId('overwrite-modal')).not.toBeInTheDocument();
