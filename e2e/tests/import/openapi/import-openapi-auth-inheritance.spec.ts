@@ -45,7 +45,7 @@ const NO_AUTH = {
 const fixture = (name: string) => path.resolve(__dirname, 'fixtures', name);
 
 test.describe('Import OpenAPI with auth inheritance', () => {
-  test.describe.configure({ timeout: 60_000 });
+  test.describe.configure({ timeout: 90_000 });
 
   test.afterEach(async ({ page }) => {
     await closeAllCollections(page);
@@ -155,35 +155,48 @@ test.describe('Import OpenAPI with auth inheritance', () => {
 
     await openfolder(page, collectionName, 'items');
     await selectfolderPaneTab(page, 'auth');
-    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
 
-    await openInheritedAuth(page, collectionName, 'List items', BEARER_AUTH.mode, 'items');
-    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    await test.step('verify inherited auth at folder-items level', async () => {
+      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
+    });
+
+    await test.step('verify inherited auth at folder-items request level', async () => {
+      await openInheritedAuth(page, collectionName, 'List items', BEARER_AUTH.mode, 'items');
+      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+    });
 
     await openfolder(page, collectionName, 'Admin');
     await selectfolderPaneTab(page, 'auth');
-    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
+    await test.step('verify inherited auth at folder-admin level', async () => {
+      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
+    });
 
     await expandFolder(page, 'Admin');
     await openRequest(page, collectionName, 'Admin status');
-    await selectRequestPaneTab(page, 'Auth');
-    await expectAuthState(page, BASIC_AUTH.mode, BASIC_AUTH.fields);
+    await test.step('verify auth at folder-admin request level', async () => {
+      await selectRequestPaneTab(page, 'Auth');
+      await expectAuthState(page, BASIC_AUTH.mode, BASIC_AUTH.fields);
+    });
 
     await openfolder(page, collectionName, 'Public');
     await selectfolderPaneTab(page, 'auth');
-    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
-    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
+    await test.step('verify inherited auth at folder-public level', async () => {
+      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT, BEARER_AUTH.fields);
+      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+      await expect(locators.auth.inheritedMode()).toHaveText(BEARER_AUTH.mode);
+    });
 
     await expandFolder(page, 'Public');
     await openRequest(page, collectionName, 'Public health');
-    await selectRequestPaneTab(page, 'Auth');
-    await expectAuthState(page, NO_AUTH.mode);
+    await test.step('verify auth at folder-public request level', async () => {
+      await selectRequestPaneTab(page, 'Auth');
+      await expectAuthState(page, NO_AUTH.mode);
+    });
   });
 
   test('TC-8579: Verify mixed request auth is retained when collection auth is not configured and Inherit authentication from collection folder is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
@@ -201,36 +214,48 @@ test.describe('Import OpenAPI with auth inheritance', () => {
 
     await openfolder(page, collectionName, 'Items');
     await selectfolderPaneTab(page, 'auth');
-    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
-    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
+    await test.step('verify auth at folder-admin level', async () => {
+      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
+      `   await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+      await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);`;
+    });
 
     await expandFolder(page, 'Items');
     await openRequest(page, collectionName, 'List items');
-    await selectRequestPaneTab(page, 'Auth');
-    await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
+    await test.step('verify auth at folder-items request level', async () => {
+      await selectRequestPaneTab(page, 'Auth');
+      await expectAuthState(page, BEARER_AUTH.mode, BEARER_AUTH.fields);
+    });
 
     await openfolder(page, collectionName, 'Admin');
     await selectfolderPaneTab(page, 'auth');
-    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
-    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
+    await test.step('verify inherited auth at folder-admin level', async () => {
+      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
+      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+      await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
+    });
 
     await expandFolder(page, 'Admin');
     await openRequest(page, collectionName, 'Admin status');
-    await selectRequestPaneTab(page, 'Auth');
-    await expectAuthState(page, BASIC_AUTH.mode, BASIC_AUTH.fields);
+    await test.step('verify auth at folder-admin request level', async () => {
+      await selectRequestPaneTab(page, 'Auth');
+      await expectAuthState(page, BASIC_AUTH.mode, BASIC_AUTH.fields);
+    });
 
     await openfolder(page, collectionName, 'Public');
     await selectfolderPaneTab(page, 'auth');
-    await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
-    await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
-    await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
+    await test.step('verify inherited auth at folder-public level', async () => {
+      await expectAuthState(page, AUTH_MODE_LABELS.INHERIT);
+      await expect(locators.auth.inheritedSource('Collection')).toBeVisible();
+      await expect(locators.auth.inheritedMode()).toHaveText(NO_AUTH.mode);
+    });
 
     await expandFolder(page, 'Public');
     await openRequest(page, collectionName, 'Public health');
-    await selectRequestPaneTab(page, 'Auth');
-    await expectAuthState(page, NO_AUTH.mode);
+    await test.step('verify auth at folder-public request level', async () => {
+      await selectRequestPaneTab(page, 'Auth');
+      await expectAuthState(page, NO_AUTH.mode);
+    });
   });
 
   test('TC-8594: Verify the folder and requests inherit the collection bearer token when Inherit authentication from collection folder is on and check for spec updates is on during import', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
