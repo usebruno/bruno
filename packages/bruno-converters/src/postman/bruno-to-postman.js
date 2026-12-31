@@ -77,7 +77,7 @@ export const transformUrl = (url, params) => {
    */
   const splitUrl = (url) => {
     // Masking {{...}} so the `?` of a prompt variable ({{?Name}}) isn't read as the query separator
-    const maskedUrl = url.replace(/\{\{.*?\}\}/g, (placeholder) => '_'.repeat(placeholder.length));
+    const maskedUrl = url.replace(/\{\{[^{}]*\}\}/g, (placeholder) => '_'.repeat(placeholder.length));
     const queryStart = maskedUrl.indexOf('?');
     const urlWithoutQuery = queryStart === -1 ? url : url.slice(0, queryStart);
     const [scheme = ''] = maskedUrl.match(/^[^/?#]*?:\/\//) || [];
