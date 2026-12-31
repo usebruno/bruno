@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { buildFormUrlEncodedPayload, isFormData, getMediaType, extractBoundaryFromContentType } from './form-data';
+import { buildFormUrlEncodedPayload, isFormData, getMediaType, extractBoundaryFromContentType, toFilePaths } from './form-data';
 import FormData from 'form-data';
 
 describe('buildFormUrlEncodedPayload', () => {
@@ -234,5 +234,31 @@ describe('extractBoundaryFromContentType', () => {
 
   it('should extract quoted boundary when other params exist', () => {
     expect(extractBoundaryFromContentType('multipart/mixed; charset=utf-8; boundary="my-boundary"')).toBe('my-boundary');
+  });
+});
+
+describe('toFilePaths', () => {
+  it('should wrap a single path in an array', () => {
+    expect(toFilePaths('./file.json')).toEqual(['./file.json']);
+  });
+
+  it('should keep a list of paths in order', () => {
+    expect(toFilePaths(['./a.json', './b.json'])).toEqual(['./a.json', './b.json']);
+    expect(toFilePaths([])).toEqual([]);
+  });
+
+  it('should return an empty array for null, undefined and empty string', () => {
+    expect(toFilePaths(null)).toEqual([]);
+    expect(toFilePaths(undefined)).toEqual([]);
+    expect(toFilePaths('')).toEqual([]);
+  });
+
+  it('should drop empty entries from a list', () => {
+    expect(toFilePaths(['./a.json', '', null, undefined, './b.json'])).toEqual(['./a.json', './b.json']);
+  });
+
+  it('should convert non-string values to strings', () => {
+    expect(toFilePaths(123)).toEqual(['123']);
+    expect(toFilePaths([0, './a.json'])).toEqual(['0', './a.json']);
   });
 });

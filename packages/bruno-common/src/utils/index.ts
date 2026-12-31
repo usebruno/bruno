@@ -16,7 +16,8 @@ export {
   buildFormUrlEncodedPayload,
   isFormData,
   getMediaType,
-  extractBoundaryFromContentType
+  extractBoundaryFromContentType,
+  toFilePaths
 } from './form-data';
 
 export {

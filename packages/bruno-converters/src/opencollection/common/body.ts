@@ -1,3 +1,4 @@
+import { toFilePaths } from '@usebruno/common/utils';
 import { uuid } from '../../common/index.js';
 import type {
   HttpRequestBody,
@@ -114,7 +115,7 @@ export const fromOpenCollectionBody = (body: HttpRequestBody | GraphQLBody | und
               uid: uuid(),
               type: field.type || 'text',
               name: field.name || '',
-              value: Array.isArray(field.value) ? field.value : (field.value || ''),
+              value: field.type === 'file' ? toFilePaths(field.value) : (field.value || ''),
               contentType: field.contentType || null,
               enabled: field.disabled !== true
             };
