@@ -1696,14 +1696,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               // Enumerate user-owned dotfiles before the original is renamed away,
               // so enumeration failure leaves the original collection at its path.
               const dotFileEntries = [];
-              try {
-                for (const entry of fs.readdirSync(backupDir)) {
-                  if (entry.startsWith('.')) {
-                    dotFileEntries.push(entry);
-                  }
+              for (const entry of fs.readdirSync(collectionPath)) {
+                if (entry.startsWith('.')) {
+                  dotFileEntries.push(entry);
                 }
-              } catch (_) {
-                // Directory is not readable; nothing to preserve.
               }
 
               fs.renameSync(collectionPath, backupDir);
