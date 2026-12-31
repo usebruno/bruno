@@ -1693,8 +1693,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               // is lost.
               const backupDir = path.join(collectionLocation, `.bruno-import-backup-${crypto.randomUUID()}`);
 
-              // Enumerate user-owned dotfiles before the original is renamed away,
-              // so enumeration failure leaves the original collection at its path.
+              // Enumerate user-owned dotfiles from the existing collection BEFORE the
+              // original is renamed away, so enumeration failure leaves the original at
+              // its path. Copy dotfiles into the staging dir before the rename, so a copy
+              // failure cannot leave the original overwritten without its dotfiles.
               const dotFileEntries = [];
               for (const entry of fs.readdirSync(collectionPath)) {
                 if (entry.startsWith('.')) {
@@ -1702,13 +1704,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                 }
               }
 
-              fs.renameSync(collectionPath, backupDir);
-
-              // Preserve user-owned files that the import does not generate
-              // (e.g. .git, .env, .gitignore) from the existing collection so
-              // an overwrite does not delete them.
               for (const entry of dotFileEntries) {
-                const src = path.join(backupDir, entry);
+                const src = path.join(collectionPath, entry);
                 const dest = path.join(tempDir, entry);
                 if (fs.lstatSync(src).isDirectory()) {
                   fs.cpSync(src, dest, { recursive: true, verbatimSymlinks: true });
@@ -1716,6 +1713,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                   fs.cpSync(src, dest, { verbatimSymlinks: true });
                 }
               }
+
+              fs.renameSync(collectionPath, backupDir);
 
               let swapSucceeded = false;
               try {

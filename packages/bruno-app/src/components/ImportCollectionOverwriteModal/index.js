@@ -33,25 +33,40 @@ const ImportCollectionOverwriteModal = ({
       disableCloseOnOutsideClick
       disableEscapeKey
       confirmText="Overwrite"
-      cancelText="Cancel"
       handleConfirm={onOverwrite}
-      handleCancel={onCancel}
+      hideCancel={true}
       footerLeft={
         (
-          <Button
-            type="button"
-            color="secondary"
-            variant="ghost"
-            onMouseDown={(e) => e.preventDefault()}
-            onKeyDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onCreateNew();
-            }}
-            data-testid="import-collection-overwrite-create-new"
-          >
-            Create new
-          </Button>
+          <>
+            <Button
+              type="button"
+              color="secondary"
+              variant="ghost"
+              onMouseDown={(e) => e.preventDefault()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCreateNew();
+              }}
+              data-testid="import-collection-overwrite-create-new"
+            >
+              Create new
+            </Button>
+            <Button
+              type="button"
+              color="secondary"
+              variant="ghost"
+              onMouseDown={(e) => e.preventDefault()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCancel();
+              }}
+              data-testid="import-collection-overwrite-cancel"
+            >
+              Cancel
+            </Button>
+          </>
         )
       }
     >
