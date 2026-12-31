@@ -12,10 +12,13 @@ export const readOpenApiSyncConfig = (collectionDir: string) => {
 // What an earlier approval leaves in app data, for collections a test writes as already connected
 export const seedApprovedSyncSource = (userDataPath: string, collectionPath: string, sourceUrl: string, { autoCheck = false, autoCheckInterval = 5 } = {}) => {
   const approvedSource = /^https?:\/\//i.test(sourceUrl) ? sourceUrl : path.resolve(collectionPath, sourceUrl);
-  const storePath = path.join(userDataPath, 'openapi-sync-sources.json');
-  const existing = fs.existsSync(storePath) ? JSON.parse(fs.readFileSync(storePath, 'utf8')) : { collections: {} };
-  existing.collections[collectionPath] = { approvedSource, autoCheck, autoCheckInterval };
-  fs.writeFileSync(storePath, JSON.stringify(existing, null, 2));
+  const specsDir = path.join(userDataPath, 'specs');
+  const metadataPath = path.join(specsDir, 'metadata.json');
+  const metadata = fs.existsSync(metadataPath) ? JSON.parse(fs.readFileSync(metadataPath, 'utf8')) : {};
+  const [first, ...rest] = metadata[collectionPath] || [];
+  metadata[collectionPath] = [{ ...first, approvedSource, autoCheck, autoCheckInterval }, ...rest];
+  fs.mkdirSync(specsDir, { recursive: true });
+  fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
 };
 
 export const readBrunoJsonSyncConfig = (collectionDir: string) => {

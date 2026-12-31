@@ -74,12 +74,19 @@ test.describe('OpenAPI sync: a sync source that came with a shared collection', 
         await expect(approval.headerDot()).toBeVisible({ timeout: 10000 });
       });
 
-      await test.step('The OpenAPI tab shows the full source and the private address warning instead of syncing', async () => {
+      await test.step('The Overview tab asks to review the source instead of syncing', async () => {
         await openConnectedOpenApiSyncTab(page, COLLECTION_NAME);
-        await expect(approval.banner()).toBeVisible();
+        await expect(approval.banner()).toContainText('Review and approve the OpenAPI spec source');
+        await expect(approval.tabDot()).toBeVisible();
+      });
+
+      await test.step('Check for updates opens the review with the full source and the private address warning', async () => {
+        await openApi.sync.checkUpdatesButton().click();
+        await expect(approval.reviewModal()).toBeVisible();
         await expect(approval.url()).toHaveText(listener.sourceUrl);
         await expect(approval.warning()).toContainText('private network');
-        await expect(approval.tabDot()).toBeVisible();
+        await approval.cancelButton().click();
+        await expect(approval.reviewModal()).toBeHidden();
       });
 
       await test.step('No request reaches the source past the first auto check', async () => {
@@ -88,7 +95,8 @@ test.describe('OpenAPI sync: a sync source that came with a shared collection', 
         expect(listener.requests).toEqual([]);
       });
 
-      await test.step('Approving the source syncs from it and clears the review markers', async () => {
+      await test.step('Approving the source from the review syncs from it and clears the review markers', async () => {
+        await approval.reviewButton().click();
         await approval.approveButton().click();
         await expect.poll(() => listener.requests.length, { timeout: 15000 }).toBeGreaterThan(0);
         await expect(approval.banner()).toBeHidden();
@@ -104,7 +112,7 @@ test.describe('OpenAPI sync: a sync source that came with a shared collection', 
     }
   });
 
-  test('dismissing keeps the source off and clears the review dot', async ({ launchElectronApp, createTmpDir }) => {
+  test('the other tabs wait for approval and Disconnect asks first', async ({ launchElectronApp, createTmpDir }) => {
     test.setTimeout(60000);
     const listener = await startListener();
     let app;
@@ -123,12 +131,17 @@ test.describe('OpenAPI sync: a sync source that came with a shared collection', 
         await expect(approval.banner()).toBeVisible();
       });
 
-      await test.step('Dismiss: the dot clears, the banner stays as "sync is off", nothing is fetched', async () => {
-        await approval.dismissButton().click();
-        await expect(approval.banner()).toContainText('Sync is off for this collection');
-        await expect(approval.dismissButton()).toBeHidden();
-        await expect(approval.headerDot()).toBeHidden();
-        await expect(approval.tabDot()).toBeHidden();
+      await test.step('Collection Changes and Spec Updates show Waiting for approval', async () => {
+        await openApi.sync.collectionChangesTab().click();
+        await expect(approval.waitingState()).toContainText('Waiting for approval');
+        await openApi.sync.specUpdatesTab().click();
+        await expect(approval.waitingState()).toContainText('Waiting for approval');
+      });
+
+      await test.step('Disconnect on the review banner asks for confirmation, and nothing is fetched', async () => {
+        await openApi.sync.overviewTab().click();
+        await approval.disconnectButton().click();
+        await expect(approval.disconnectConfirm()).toBeVisible();
         expect(listener.requests).toEqual([]);
       });
     } finally {

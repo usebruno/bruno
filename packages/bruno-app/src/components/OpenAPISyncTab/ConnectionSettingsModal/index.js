@@ -24,7 +24,7 @@ const resolveInitialSource = (sourceUrl, collectionPath, workspaceSpecs) => {
   return { mode: 'file', sources: { workspace: '', url: '', file: filePath } };
 };
 
-const ConnectionSettingsModal = ({ collection, sourceUrl, onSave, onDisconnect, onClose }) => {
+const ConnectionSettingsModal = ({ collection, sourceUrl, onSave, onReviewSource, onDisconnect, onClose }) => {
   const sourceState = useSelector((state) => state.openapiSync?.sourceStates?.[collection.uid]);
   const workspaceSpecs = useWorkspaceApiSpecs();
   const [editedSource, setEditedSource] = useState(null);
@@ -42,6 +42,11 @@ const ConnectionSettingsModal = ({ collection, sourceUrl, onSave, onDisconnect, 
   const canSave = isSpecSourceReady(mode, effectiveSource, workspaceSpecs);
 
   const handleSave = async () => {
+    // Saving an unchanged, unapproved source goes through the review instead of approving it here.
+    if (!editedSource && (sourceState?.status === 'pending' || sourceState?.status === 'dismissed')) {
+      onReviewSource({ autoCheck, autoCheckInterval: checkInterval });
+      return;
+    }
     setIsSaving(true);
     try {
       await onSave({

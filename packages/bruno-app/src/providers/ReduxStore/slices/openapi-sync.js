@@ -240,9 +240,6 @@ export const approveSyncSource = (collection, { autoCheck, autoCheckInterval, so
   return sourceState;
 };
 
-export const dismissSyncSource = (collection, { expectedSource } = {}) =>
-  updateSourceState(collection, 'renderer:dismiss-openapi-sync-source', { expectedSource });
-
 // Thunk to check active workspace collections for updates (approved sources only, settings from app data)
 export const checkActiveWorkspaceCollectionsForUpdates = () => async (dispatch, getState) => {
   const state = getState();

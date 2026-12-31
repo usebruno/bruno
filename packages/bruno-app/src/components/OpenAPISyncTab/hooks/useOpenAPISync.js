@@ -13,8 +13,7 @@ import {
   setDrift,
   setTabUiState,
   loadSyncSourceState,
-  approveSyncSource,
-  dismissSyncSource
+  approveSyncSource
 } from 'providers/ReduxStore/slices/openapi-sync';
 import { fetchAndValidateApiSpecFromUrl } from 'utils/importers/common';
 import { isHttpUrl } from 'utils/url/index';
@@ -436,18 +435,6 @@ const useOpenAPISync = (collection) => {
     }
   };
 
-  const handleDismissSource = async () => {
-    setIsReviewingSource(true);
-    try {
-      await dispatch(dismissSyncSource(collection, { expectedSource: sourceState?.source }));
-    } catch (err) {
-      toast.error(formatIpcError(err) || 'Failed to dismiss the sync source');
-      dispatch(loadSyncSourceState(collection));
-    } finally {
-      setIsReviewingSource(false);
-    }
-  };
-
   return {
     // State
     sourceUrl: effectiveSourceUrl, setSourceUrl,
@@ -469,7 +456,6 @@ const useOpenAPISync = (collection) => {
     handleDisconnect,
     handleSaveSettings,
     handleApproveSource,
-    handleDismissSource,
     retrySourceState: () => dispatch(loadSyncSourceState(collection)),
     openEndpointInTab,
     reloadDrift

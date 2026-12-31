@@ -13,7 +13,8 @@ import CollectionStatusSection from './CollectionStatusSection';
 import ConnectionSettingsModal from './ConnectionSettingsModal';
 import DisconnectSyncModal from './DisconnectSyncModal';
 import OverviewSection from './OverviewSection';
-import SourceApprovalBanner from './SourceApprovalBanner';
+import SourceReviewModal from './SourceReviewModal';
+import SourceWaitingState from './SourceWaitingState';
 import Button from 'ui/Button';
 import useOpenAPISync from './hooks/useOpenAPISync';
 
@@ -36,7 +37,6 @@ const OpenAPISyncTab = ({ collection }) => {
     handleDisconnect,
     handleSaveSettings,
     handleApproveSource,
-    handleDismissSource,
     retrySourceState,
     openEndpointInTab,
     reloadDrift
@@ -57,6 +57,13 @@ const OpenAPISyncTab = ({ collection }) => {
 
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showDisconnectModal, setShowDisconnectModal] = useState(false);
+  // Settings to approve with once the review modal confirms; null while it is closed.
+  const [reviewSettings, setReviewSettings] = useState(null);
+  const openSourceReview = (settings = {}) => setReviewSettings(settings);
+  const approveReviewedSource = async () => {
+    await handleApproveSource(reviewSettings);
+    setReviewSettings(null);
+  };
   const activeTab = useSelector((state) => state.openapiSync?.tabUiState?.[collection.uid]?.activeTab) || 'overview';
   const setActiveTab = useCallback((tab) => {
     dispatch(setTabUiState({ collectionUid: collection.uid, activeTab: tab }));
@@ -116,22 +123,12 @@ const OpenAPISyncTab = ({ collection }) => {
               spec={storedSpec || specDrift?.newSpec}
               sourceUrl={sourceUrl}
               syncStatus={syncStatus}
-              onViewSpec={handleViewSpec}
+              onViewSpec={needsSourceReview ? () => openSourceReview() : handleViewSpec}
               onOpenSettings={() => setShowSettingsModal(true)}
               onOpenDisconnect={() => setShowDisconnectModal(true)}
-              onCheck={checkForUpdates}
+              onCheck={needsSourceReview ? () => openSourceReview() : checkForUpdates}
               isLoading={isLoading}
-              isSourceApproved={isSourceApproved}
             />
-
-            {needsSourceReview && (
-              <SourceApprovalBanner
-                sourceState={sourceState}
-                isBusy={isReviewingSource}
-                onApprove={handleApproveSource}
-                onDismiss={handleDismissSource}
-              />
-            )}
 
             {sourceState?.status === 'error' && (
               <div className="sync-review-empty-state mt-5" data-testid="openapi-sync-source-error">
@@ -154,7 +151,7 @@ const OpenAPISyncTab = ({ collection }) => {
               </div>
             )}
 
-            {isSourceApproved && (
+            {(isSourceApproved || needsSourceReview) && (
               <>
                 <ResponsiveTabs
                   tabs={syncTabs}
@@ -173,11 +170,20 @@ const OpenAPISyncTab = ({ collection }) => {
                       onTabSelect={setActiveTab}
                       error={error}
                       onOpenSettings={() => setShowSettingsModal(true)}
+                      needsSourceReview={needsSourceReview}
+                      onReviewSource={() => openSourceReview()}
+                      onOpenDisconnect={() => setShowDisconnectModal(true)}
                     />
                   </div>
                 )}
 
-                {activeTab === 'collection-changes' && (
+                {activeTab !== 'overview' && needsSourceReview && (
+                  <div className="sync-tab-content">
+                    <SourceWaitingState onReviewSource={() => openSourceReview()} />
+                  </div>
+                )}
+
+                {activeTab === 'collection-changes' && !needsSourceReview && (
                   <div className="sync-tab-content">
 
                     <CollectionStatusSection
@@ -192,7 +198,7 @@ const OpenAPISyncTab = ({ collection }) => {
                   </div>
                 )}
 
-                {activeTab === 'spec-updates' && (
+                {activeTab === 'spec-updates' && !needsSourceReview && (
                   <div className="sync-tab-content">
                     <SpecStatusSection
                       collection={collection}
@@ -222,11 +228,24 @@ const OpenAPISyncTab = ({ collection }) => {
           collection={collection}
           sourceUrl={sourceUrl}
           onSave={handleSaveSettings}
+          onReviewSource={(settings) => {
+            setShowSettingsModal(false);
+            openSourceReview(settings);
+          }}
           onDisconnect={() => {
             setShowSettingsModal(false);
             setShowDisconnectModal(true);
           }}
           onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+
+      {reviewSettings && sourceState?.source && (
+        <SourceReviewModal
+          sourceState={sourceState}
+          isBusy={isReviewingSource}
+          onApprove={approveReviewedSource}
+          onClose={() => setReviewSettings(null)}
         />
       )}
 
