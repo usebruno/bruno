@@ -1457,6 +1457,7 @@ const registerNetworkIpc = (mainWindow) => {
             collectionUid,
             folderUid: request.oauth2Credentials?.folderUid,
             itemUid: item.uid,
+            requestUid: exchangeUid,
             timestamp: Date.now(),
             debugInfo: error.debugInfo
           });
