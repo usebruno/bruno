@@ -95,6 +95,7 @@ const Modal = ({
   footerLeft,
   disableCloseOnOutsideClick,
   disableEscapeKey,
+  disableFocusTrap,
   onClick,
   closeModalFadeTimeout = 500,
   dataTestId,
@@ -128,7 +129,7 @@ const Modal = ({
     }
   };
 
-  useFocusTrap(modalRef);
+  useFocusTrap(modalRef, !disableFocusTrap);
 
   const closeModal = (args) => {
     setIsClosing(true);

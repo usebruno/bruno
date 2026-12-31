@@ -2,6 +2,7 @@ const _ = require('lodash');
 const fs = require('fs');
 const fsExtra = require('fs-extra');
 const os = require('os');
+const crypto = require('crypto');
 const path = require('path');
 const archiver = require('archiver');
 const extractZip = require('extract-zip');
@@ -1560,6 +1561,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         let skipWrites = false;
 
+        // Preserve format-specific config from the existing collection so it
+        // survives the overwrite swap (e.g. opencollection marker for YAML imports).
+        const existingFormatConfig = {};
+
         if (fs.existsSync(collectionPath)) {
           if (options.overwrite) {
             // Only permit overwrite when the destination is an existing Bruno collection.
@@ -1573,6 +1578,17 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
             let overwriteSucceeded = false;
             try {
+              // Capture the existing format marker before the swap.
+              try {
+                const existingConfigPath = path.join(collectionPath, format === 'yml' ? 'opencollection.yml' : 'bruno.json');
+                fs.readFileSync(existingConfigPath, 'utf8');
+                if (format === 'yml') {
+                  existingFormatConfig.opencollection = '1.0.0';
+                }
+              } catch (_) {
+                // No existing config file; marker will be absent.
+              }
+
               const claimUniqueFilename = (filename, claimedFilenames) => {
                 const { name, ext } = path.parse(filename);
                 let uniqueFilename = filename;
@@ -1671,11 +1687,27 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               brunoConfig.size = size;
               brunoConfig.filesCount = filesCount;
 
-              // Atomically replace the original collection with the new one.
-              fs.rmSync(collectionPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-              fs.renameSync(tempDir, collectionPath);
-              overwriteSucceeded = true;
-              skipWrites = true;
+              // Atomic swap: keep the original until the replacement is fully in place.
+              // Rename the original to a backup location first, then move the staged
+              // copy into its place. If the move fails, restore the backup so nothing
+              // is lost.
+              const backupDir = path.join(collectionLocation, `.bruno-import-backup-${crypto.randomUUID()}`);
+              fs.renameSync(collectionPath, backupDir);
+              let swapSucceeded = false;
+              try {
+                fs.renameSync(tempDir, collectionPath);
+                swapSucceeded = true;
+                overwriteSucceeded = true;
+                skipWrites = true;
+              } finally {
+                if (!swapSucceeded) {
+                  // Restore the original collection if the move failed.
+                  try { fs.renameSync(backupDir, collectionPath); } catch (_) {}
+                } else {
+                  // Remove the backup now that the swap is complete.
+                  try { fs.rmSync(backupDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {}
+                }
+              }
             } finally {
               if (!overwriteSucceeded) {
                 try { fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {}
@@ -1699,6 +1731,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           // final path and complete sync steps against collectionPath.
           uid = generateUidBasedOnHash(collectionPath);
           brunoConfig = getBrunoJsonConfig(coll);
+
+          // Restore format-specific markers from the existing collection (e.g. opencollection
+          // for YAML imports) that getBrunoJsonConfig does not set.
+          Object.assign(brunoConfig, existingFormatConfig);
 
           // Rebase openapi sourceUrl values from tempDir-relative to collectionPath-relative.
           if (Array.isArray(brunoConfig.openapi)) {

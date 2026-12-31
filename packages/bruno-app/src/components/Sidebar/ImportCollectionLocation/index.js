@@ -223,6 +223,7 @@ const ImportCollectionLocation = ({ onClose, handleSubmit, rawData, format, sour
           handleCancel={onClose}
           dataTestId="import-collection-location-modal"
           disableEscapeKey={isHidden}
+          disableFocusTrap={isHidden}
           footerLeft={
             !isZipImport ? (
               <ImportOptionsMenu showFileFormat={showFileFormat} onToggleFileFormat={() => setShowFileFormat(!showFileFormat)} />
