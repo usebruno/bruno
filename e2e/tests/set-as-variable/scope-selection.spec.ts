@@ -10,9 +10,9 @@ import {
   selectfolderPaneTab,
   selectScriptSubTab,
   selectVariableScope,
-  sendRequest
+  sendRequest,
+  waitForCollectionMount
 } from '../../pages';
-import { waitForCollectionMount } from '../../pages/collection/mount';
 import { openCollectionHeadersTab } from '../../pages/collection/settings-headers';
 
 const collectionName = 'Set as variable scopes';
@@ -52,18 +52,20 @@ const openResponseVariablePopover = async (page: Page) => {
 };
 
 test.describe('Set as variable scope selection', () => {
-  test.describe.configure({ timeout: 60_000 });
-
   test.beforeEach(async ({ pageWithUserData: page }) => {
     await waitForCollectionMount(page, collectionName);
     await expandCollection(page, collectionName);
+  });
+
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await closeAllOpenTabs(page);
   });
 
   test('TC-7703: shows the applicable Add to scopes in the request URL editor', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
     const { sidebar, request, setAsVariable } = buildCommonLocators(page);
     const rootScopeLabels = [...collectionScopeLabels, 'Request Variable'];
 
-    await test.step('Show the named environments and variable scopes for a root request', async () => {
+    await test.step('Verify that a root request offers the named environments and variable scopes', async () => {
       await sidebar.request('Root Request').click();
       await openSetAsVariablePopover(page, request.urlLine(), 10);
       await setAsVariable.addToToggle().click();
@@ -71,7 +73,7 @@ test.describe('Set as variable scope selection', () => {
       await setAsVariable.cancelButton().click();
     });
 
-    await test.step('Also offer the parent folder for a nested request', async () => {
+    await test.step('Verify that a nested request also offers the parent folder', async () => {
       await expandFolder(page, folderName);
       await sidebar.folderRequest(folderName, 'Nested Request').click();
       await openSetAsVariablePopover(page, request.urlLine(), 10);
@@ -100,13 +102,13 @@ test.describe('Set as variable scope selection', () => {
     await sidebar.request('Root Request').click();
     await sendRequest(page, 200);
 
-    await test.step('The URL editor defaults to Request', async () => {
+    await test.step('Verify that the URL editor defaults to Request', async () => {
       await openSetAsVariablePopover(page, request.urlLine(), 10);
       await expect(setAsVariable.scopeBadge()).toHaveText('Request');
       await setAsVariable.cancelButton().click();
     });
 
-    await test.step('The post-response script editor defaults to Request', async () => {
+    await test.step('Verify that the post-response script editor defaults to Request', async () => {
       await selectScriptSubTab(page, 'post-response');
       // Character 16 is inside the fixture's abc123 string.
       await openSetAsVariablePopoverAtChar(page, 'post-response-script-editor', 16);
