@@ -3443,20 +3443,6 @@ export const importCollection = (collection, collectionLocation, options = {}) =
       const activeWorkspace = state.workspaces.workspaces.find((w) => w.uid === state.workspaces.activeWorkspaceUid);
       const isMultiple = Array.isArray(collection);
 
-      // If overwriting an already-open collection, close it first so that
-      // main:collection-opened will re-mount it with the new content (fixes stale
-      // sidebar entries when switching formats, e.g. BRU → YAML).
-      if (options.overwrite && !isMultiple) {
-        const collectionFolderName = sanitizeName(collection.name);
-        const targetPath = path.join(collectionLocation, collectionFolderName);
-        const existingCollection = state.collections.collections.find(
-          (c) => normalizePath(c.pathname) === normalizePath(targetPath)
-        );
-        if (existingCollection) {
-          dispatch(_removeCollection({ collectionUid: existingCollection.uid }));
-        }
-      }
-
       const result = await ipcRenderer.invoke('renderer:import-collection', collection, collectionLocation, {
         format: options.format || DEFAULT_COLLECTION_FORMAT,
         rawOpenAPISpecs: options.rawOpenAPISpecs,

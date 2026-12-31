@@ -1692,22 +1692,33 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               // copy into its place. If the move fails, restore the backup so nothing
               // is lost.
               const backupDir = path.join(collectionLocation, `.bruno-import-backup-${crypto.randomUUID()}`);
+
+              // Enumerate user-owned dotfiles before the original is renamed away,
+              // so enumeration failure leaves the original collection at its path.
+              const dotFileEntries = [];
+              try {
+                for (const entry of fs.readdirSync(backupDir)) {
+                  if (entry.startsWith('.')) {
+                    dotFileEntries.push(entry);
+                  }
+                }
+              } catch (_) {
+                // Directory is not readable; nothing to preserve.
+              }
+
               fs.renameSync(collectionPath, backupDir);
 
               // Preserve user-owned files that the import does not generate
               // (e.g. .git, .env, .gitignore) from the existing collection so
               // an overwrite does not delete them.
-              for (const entry of fs.readdirSync(backupDir)) {
-                if (!entry.startsWith('.')) continue;
+              for (const entry of dotFileEntries) {
                 const src = path.join(backupDir, entry);
                 const dest = path.join(tempDir, entry);
-                try {
-                  if (fs.lstatSync(src).isDirectory()) {
-                    fs.cpSync(src, dest, { recursive: true });
-                  } else {
-                    fs.cpSync(src, dest);
-                  }
-                } catch (_) {}
+                if (fs.lstatSync(src).isDirectory()) {
+                  fs.cpSync(src, dest, { recursive: true, verbatimSymlinks: true });
+                } else {
+                  fs.cpSync(src, dest, { verbatimSymlinks: true });
+                }
               }
 
               let swapSucceeded = false;
@@ -1720,10 +1731,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                 // Tear down the watcher on the renamed-aside directory and add one
                 // for the replacement so file changes are detected after overwrite.
                 if (watcher && mainWindow) {
-                  const oldUid = generateUidBasedOnHash(backupDir);
-                  watcher.removeWatcher(backupDir, mainWindow, oldUid).catch(() => {});
-                  await require('./mount').unmount(oldUid).catch(() => {});
-                  watcher.addWatcher(mainWindow, collectionPath, generateUidBasedOnHash(collectionPath), brunoConfig, false).catch(() => {});
+                  const oldUid = generateUidBasedOnHash(collectionPath);
+                  watcher.removeWatcher(collectionPath, mainWindow, oldUid);
+                  await require('./mount').unmount(oldUid);
+                  watcher.addWatcher(mainWindow, collectionPath, oldUid, brunoConfig, false);
                 }
               } finally {
                 if (!swapSucceeded) {
@@ -1843,6 +1854,12 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           brunoConfig.size = size;
           brunoConfig.filesCount = filesCount;
         }
+
+        // Notify the renderer to remove this collection from the Redux store so that
+        // main:collection-opened can re-mount it with the new content (fixes stale
+        // sidebar entries when switching formats, e.g. BRU → YAML).
+        mainWindow.webContents.send('main:remove-collection-from-store', uid);
+        ipcMain.emit('main:remove-collection-from-store', mainWindow, uid);
 
         mainWindow.webContents.send('main:collection-opened', collectionPath, uid, brunoConfig);
         ipcMain.emit('main:collection-opened', mainWindow, collectionPath, uid, brunoConfig);
