@@ -6,6 +6,7 @@ import {
   closeAllCollections,
   buildCommonLocators
 } from '../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../pages/app-shell/tab-group-switcher';
 
 test.describe('Transient Requests - Quit Flow', () => {
   test('should open transient save modal when saving during app quit flow', async ({ page, electronApp, createTmpDir }) => {
@@ -14,6 +15,7 @@ test.describe('Transient Requests - Quit Flow', () => {
 
     await test.step('Create collection and transient request', async () => {
       await createCollection(page, 'transient-quit-flow-test', collectionPath);
+      await showTabsOfCollection(page, 'transient-quit-flow-test');
       await createTransientRequest(page, { requestType: 'HTTP' });
       await fillRequestUrl(page, 'http://localhost:8081/ping');
     });
@@ -52,6 +54,7 @@ test.describe('Transient Requests - Quit Flow', () => {
 
     await test.step('Cleanup collections', async () => {
       await closeAllCollections(page);
+      await showAllTabs(page);
     });
   });
 });

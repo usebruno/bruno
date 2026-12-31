@@ -8,6 +8,7 @@ import {
   fillRequestUrl,
   buildCommonLocators
 } from '../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../pages/app-shell/tab-group-switcher';
 
 const COLLECTION_NAME = 'delete-with-transient';
 
@@ -16,6 +17,7 @@ const COLLECTION_NAME = 'delete-with-transient';
 // main process to resequence — and it rejects paths outside the collection.
 test.describe('Deleting items while a transient request is open', () => {
   test.afterEach(async ({ page }) => {
+    await showAllTabs(page);
     await closeAllCollections(page);
   });
 
@@ -23,6 +25,7 @@ test.describe('Deleting items while a transient request is open', () => {
     const locators = buildCommonLocators(page);
 
     await createCollection(page, COLLECTION_NAME, await createTmpDir('delete-with-transient'));
+    await showTabsOfCollection(page, COLLECTION_NAME);
     await createTransientRequest(page, { requestType: 'HTTP' });
     await fillRequestUrl(page, 'http://localhost:8081/ping');
     await createRequest(page, 'plain-req', COLLECTION_NAME, { url: '/ping', method: 'GET' });

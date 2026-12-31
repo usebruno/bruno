@@ -14,6 +14,7 @@ import {
   setUrlInFileModeRaw,
   switchToFileMode
 } from '../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../pages/app-shell/tab-group-switcher';
 
 type CollectionFormat = 'bru' | 'yml';
 
@@ -30,11 +31,13 @@ const defineFileModeSaveSuite = (format: CollectionFormat) => {
       await createCollection(page, collectionName, await createTmpDir(collectionName), format);
       await expect(locators.sidebar.collection(collectionName)).toBeVisible();
       await locators.sidebar.collection(collectionName).click();
+      await showTabsOfCollection(page, collectionName);
     });
 
     test.afterEach(async ({ page }) => {
       if (!page.isClosed()) {
         await closeAllCollections(page);
+        await showAllTabs(page);
       }
     });
 

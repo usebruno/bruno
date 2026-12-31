@@ -51,7 +51,7 @@ const BulkActionsDropdown = ({ visible, onClose, position, onRequestRemoveCollec
     const collectionUids = [...new Set(effectiveSelection.map((entry) => entry.collectionUid))];
     dispatch(runWithMountedCollections(collectionUids, (mountedCollections) => {
       action(getBulkActionsSelection({ collections: mountedCollections, workspaces, selectedUids }).effectiveSelection);
-    }, { skipTabRestore: true }));
+    }));
   }, [searchResultCollections, effectiveSelection, dispatch, workspaces, selectedUids]);
 
   const clearAndClose = useCallback(() => {

@@ -17,8 +17,7 @@ export const buildRequestTabsLocators = (page: Page) => ({
   tabByName: (name: string) => page.locator('.request-tab').filter({ has: page.getByText(name, { exact: true }) }),
   requestTab: (requestName: string) => page.locator('.request-tab .tab-label').filter({ hasText: requestName }),
   folderTab: (folderName: string) => page.locator('.request-tab .tab-label').filter({ hasText: folderName }),
-  collectionSettingsTab: () =>
-    page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) }),
+  collectionSettingsTab: () => page.locator('.request-tab[data-tab-type="collection-settings"]'),
   activeRequestTab: () => page.locator('.request-tab.active'),
   workspaceTab: (type: 'workspaceOverview' | 'workspaceEnvironments') => page.getByTestId(`request-tab-${type}`),
   leftChevron: () => page.getByLabel('Left Chevron'),

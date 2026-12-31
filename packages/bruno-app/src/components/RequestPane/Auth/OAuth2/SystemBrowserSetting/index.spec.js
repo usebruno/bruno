@@ -4,22 +4,26 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'providers/Theme';
 import appReducer, { updatePreferences, updateActivePreferencesTab, setPreferencesFocusSetting } from 'providers/ReduxStore/slices/app';
-import { addTab } from 'providers/ReduxStore/slices/tabs';
+import tabsReducer from 'providers/ReduxStore/slices/tabs';
+import workspacesReducer from 'providers/ReduxStore/slices/workspaces';
 import SystemBrowserSetting from './index';
 
 const withSystemBrowser = (useSystemBrowser) => ({ request: { oauth2: { useSystemBrowser } } });
 
 const renderSetting = ({ useSystemBrowser }) => {
   const store = configureStore({
-    reducer: { app: appReducer },
-    preloadedState: { app: { preferences: withSystemBrowser(useSystemBrowser) } }
+    reducer: { app: appReducer, tabs: tabsReducer, workspaces: workspacesReducer },
+    preloadedState: {
+      app: { preferences: withSystemBrowser(useSystemBrowser) },
+      workspaces: { activeWorkspaceUid: 'ws-1', workspaces: [{ uid: 'ws-1', scratchCollectionUid: 'scratch-1' }] }
+    }
   });
   jest.spyOn(store, 'dispatch');
 
   render(
     <Provider store={store}>
       <ThemeProvider>
-        <SystemBrowserSetting collectionUid="collection-1" />
+        <SystemBrowserSetting />
       </ThemeProvider>
     </Provider>
   );
@@ -62,8 +66,9 @@ describe('SystemBrowserSetting', () => {
     expect(store.dispatch).toHaveBeenCalledWith(
       setPreferencesFocusSetting({ settingId: 'oauth2.useSystemBrowser', requestedAt: expect.any(Number) })
     );
-    expect(store.dispatch).toHaveBeenCalledWith(
-      addTab({ type: 'preferences', uid: 'collection-1-preferences', collectionUid: 'collection-1' })
-    );
+    expect(store.getState().tabs.activeTabUid).toBe('scratch-1-preferences');
+    expect(store.getState().tabs.tabs).toEqual([
+      expect.objectContaining({ uid: 'scratch-1-preferences', type: 'preferences', collectionUid: 'scratch-1' })
+    ]);
   });
 });

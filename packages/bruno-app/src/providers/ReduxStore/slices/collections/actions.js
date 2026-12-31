@@ -5,7 +5,6 @@ import { REQUEST_TYPES, DEFAULT_COLLECTION_FORMAT, VARIABLE_ADD_SCOPES } from 'u
 import cloneDeep from 'lodash/cloneDeep';
 import filter from 'lodash/filter';
 import find from 'lodash/find';
-import last from 'lodash/last';
 import get from 'lodash/get';
 import isEqual from 'lodash/isEqual';
 import set from 'lodash/set';
@@ -19,6 +18,7 @@ import {
   findEnvironmentInCollection,
   findItemInCollection,
   findItemInCollectionByPathname,
+  hasRequestChanges,
   findParentItemInCollection,
   isItemAFolder,
   refreshUidsInItem,
@@ -95,8 +95,7 @@ import {
 } from './index';
 
 import { each } from 'lodash';
-import { closeAllCollectionTabs, closeTabs as _closeTabs, clearActiveTab, clearExampleEditModesForItems, focusTab, reopenLastClosedTab, setSidebarRevealRequest } from 'providers/ReduxStore/slices/tabs';
-import { restoreCollectionTabs } from 'providers/ReduxStore/slices/mock-server/actions';
+import { closeAllCollectionTabs, closeTabs as _closeTabs, clearExampleEditModesForItems, setSidebarRevealRequest } from 'providers/ReduxStore/slices/tabs';
 import { clearOpenApiSyncTabState } from 'providers/ReduxStore/slices/openapi-sync';
 import { removeCollectionFromWorkspace } from 'providers/ReduxStore/slices/workspaces';
 import { resolveRequestFilename } from 'utils/common/platform';
@@ -125,8 +124,8 @@ import { getInvalidVariableNames, invalidVariableNamesError } from 'utils/common
 import { safeParseJSON, safeStringifyJSON } from 'utils/common/index';
 import { resolveInheritedAuth } from 'utils/auth';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
-import { selectActiveWorkspace, selectCollectionsWithOpenTabs } from 'src/selectors/collections';
-import { getNeighbourCollectionUid, getWorkspaceTab } from 'utils/tabs';
+import { getTabType } from 'providers/ReduxStore/slices/tabs/types';
+import { selectActiveWorkspace } from 'src/selectors/collections';
 import { updateSettingsSelectedTab, updateSettingsSection } from './index';
 import { migrationStarted, migrationCancelRequested, migrationEnded } from 'providers/ReduxStore/slices/collection-migration';
 import {
@@ -139,13 +138,10 @@ import {
 } from 'providers/ReduxStore/slices/bulk-collection-migration';
 import { flushSnapshotNow } from 'providers/ReduxStore/middlewares/snapshot/middleware';
 import { saveGlobalEnvironment, clearGlobalEnvironmentDraft, _clearScriptGlobalEnvBaseline } from 'providers/ReduxStore/slices/global-environments';
-import { getTabToFocusForCurrentWorkspace } from 'providers/ReduxStore/slices/workspaces/getTabToFocusForCurrentWorkspace';
 import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
 import {
   getCollectionEnvironmentPath,
-  findCollectionEnvironmentFromSnapshot,
-  hydrateCollectionTabs,
-  hydrateSnapshotLookups
+  findCollectionEnvironmentFromSnapshot
 } from 'utils/snapshot';
 
 export const renameCollection = (newName, collectionUid) => (dispatch, getState) => {
@@ -2916,33 +2912,6 @@ export const selectSidebarRange = ({ uid, searchText, renderedUids }) => (dispat
   dispatch(setSidebarSelection(visibleUids.slice(start, end + 1)));
 };
 
-const getActiveCollectionBeforeClose = (state, isClosing) => {
-  const activeTab = find(state.tabs?.tabs, (t) => t.uid === state.tabs?.activeTabUid);
-  const workspace = activeTab && isClosing(activeTab) && state.workspaces ? selectActiveWorkspace(state) : null;
-  if (!workspace) return null;
-  return {
-    collectionUid: activeTab.collectionUid,
-    workspace,
-    switcherOrder: [workspace.scratchCollectionUid, ...selectCollectionsWithOpenTabs(state).map((c) => c.uid)]
-  };
-};
-
-const focusNeighbourOfClosedCollection = (closedCollection) => (dispatch, getState) => {
-  if (!closedCollection) return;
-  const { collectionUid, workspace, switcherOrder } = closedCollection;
-  const tabsOf = (uid) => getState().tabs.tabs.filter((t) => t.collectionUid === uid);
-  if (tabsOf(collectionUid).length > 0) return;
-
-  const neighbourUid = getNeighbourCollectionUid(switcherOrder, collectionUid, (uid) => tabsOf(uid).length > 0);
-  if (neighbourUid) {
-    const neighbourTabs = tabsOf(neighbourUid);
-    const isAfterClosed = switcherOrder.indexOf(neighbourUid) > switcherOrder.indexOf(collectionUid);
-    dispatch(focusTab({ uid: (isAfterClosed ? neighbourTabs[0] : last(neighbourTabs)).uid }));
-  } else if (workspace.scratchCollectionUid && collectionUid !== workspace.scratchCollectionUid) {
-    dispatch(addTab(getWorkspaceTab(workspace.scratchCollectionUid, 'workspaceOverview')));
-  }
-};
-
 export const removeCollection = (collectionUid) => (dispatch, getState) => {
   return new Promise((resolve, reject) => {
     const state = getState();
@@ -2972,10 +2941,7 @@ export const removeCollection = (collectionUid) => (dispatch, getState) => {
         return ipcRenderer.invoke('renderer:get-collection-workspaces', collection.pathname);
       })
       .then((remainingWorkspaces) => {
-        const closedCollection = getActiveCollectionBeforeClose(getState(), (t) => t.collectionUid === collectionUid);
-        // Close tabs for this collection
         dispatch(closeAllCollectionTabs({ collectionUid }));
-        dispatch(focusNeighbourOfClosedCollection(closedCollection));
 
         // Remove collection from workspace in Redux state
         if (activeWorkspace) {
@@ -2984,8 +2950,6 @@ export const removeCollection = (collectionUid) => (dispatch, getState) => {
             collectionLocation: collection.pathname
           }));
         }
-
-        dispatch(ensureActiveTabInCurrentWorkspace());
 
         // Only remove from Redux if no workspaces remain
         if (!remainingWorkspaces || remainingWorkspaces.length === 0) {
@@ -3033,9 +2997,7 @@ export const moveCollectionToWorkspace = (collectionUid) => (dispatch, getState)
         collectionName: collection.name
       })
       .then(async (result) => {
-        const closedCollection = getActiveCollectionBeforeClose(getState(), (t) => t.collectionUid === collectionUid);
         dispatch(closeAllCollectionTabs({ collectionUid }));
-        dispatch(focusNeighbourOfClosedCollection(closedCollection));
         dispatch(removeCollectionFromWorkspace({
           workspaceUid: activeWorkspace.uid,
           collectionLocation: collection.pathname
@@ -3052,7 +3014,6 @@ export const moveCollectionToWorkspace = (collectionUid) => (dispatch, getState)
             throw new Error('Collection was moved into the workspace but could not be re-opened. Reload the workspace to access it.');
           }
         }
-        dispatch(ensureActiveTabInCurrentWorkspace());
       })
       .then(resolve)
       .catch(reject);
@@ -3269,21 +3230,7 @@ export const openCollectionEvent = (uid, pathname, brunoConfig, options = {}) =>
       }
 
       dispatch(workspaceEnvUpdateEvent({ processEnvVariables: workspaceProcessEnvVariables }));
-
-      const workspacePathname = activeWorkspace?.pathname || null;
-
-      ipcRenderer.invoke('renderer:snapshot:get')
-        .then((snapshot) => hydrateSnapshotLookups(snapshot || {}))
-        .then((snapshotLookups) => hydrateCollectionTabs(
-          existingCollection,
-          dispatch,
-          restoreCollectionTabs,
-          snapshotLookups,
-          workspacePathname,
-          true
-        ))
-        .catch(() => null)
-        .finally(resolve);
+      resolve();
       return;
     }
 
@@ -3733,7 +3680,7 @@ const waitForCollectionMounted = (collectionUid) => {
 };
 
 export const mountCollection
-  = ({ collectionUid, collectionPathname, brunoConfig, skipTabRestore = false, workspacePathname = null, prioritizedPathname = null }) =>
+  = ({ collectionUid, collectionPathname, brunoConfig, workspacePathname = null, prioritizedPathname = null }) =>
     (dispatch, getState) => {
       dispatch(updateCollectionMountStatus({ collectionUid, mountStatus: 'mounting' }));
       const fileCacheEnabled = getState().app?.preferences?.cache?.file?.enabled;
@@ -3748,10 +3695,6 @@ export const mountCollection
 
             const collection = getState().collections.collections.find((c) => c.uid === collectionUid);
             if (collection?.pathname) {
-              if (!skipTabRestore) {
-                await hydrateCollectionTabs(collection, dispatch, restoreCollectionTabs, null, workspacePathname);
-              }
-
               const collectionSnapshotState = await window.ipcRenderer
                 .invoke('renderer:snapshot:get-collection', collection.pathname, workspacePathname)
                 .catch(() => null);
@@ -3785,7 +3728,7 @@ export const dropPendingMountAction = () => {
   latestMountActionId += 1;
 };
 
-export const runWithMountedCollections = (collectionUids, action, mountOptions = {}) => (dispatch, getState) => {
+export const runWithMountedCollections = (collectionUids, action) => (dispatch, getState) => {
   const actionId = ++latestMountActionId;
   const getCollection = (collectionUid) => findCollectionByUid(getState().collections.collections, collectionUid);
   const isCollectionLoaded = (collection) => collection?.mountStatus === 'mounted' && !collection.isLoading;
@@ -3801,8 +3744,7 @@ export const runWithMountedCollections = (collectionUids, action, mountOptions =
       dispatch(mountCollection({
         collectionUid,
         collectionPathname: collection.pathname,
-        brunoConfig: collection.brunoConfig,
-        ...mountOptions
+        brunoConfig: collection.brunoConfig
       }));
     }
 
@@ -3852,7 +3794,7 @@ export const dropItemsWithMountedCollections = ({ collectionUid, targetPathname,
 
     dispatch(handleMultipleCollectionItemsDrop({ targetItem, draggedItems: mountedItems, dropType, collectionUid }))
       .catch((error) => console.error('Failed to move items', error));
-  }, { skipTabRestore: true }));
+  }));
 };
 
 export const showInFolder = (collectionPath) => () => {
@@ -4065,17 +4007,34 @@ export const revealTabInSidebar = (tabUid) => (dispatch, getState) => {
 /**
  * If the current active tab belongs to another workspace, focus this workspace's Overview, or show the start page.
  */
-export const ensureActiveTabInCurrentWorkspace = () => (dispatch, getState) => {
-  const state = getState();
-  const result = getTabToFocusForCurrentWorkspace(state);
-  if (!result) {
-    return; // Already in workspace, or no active workspace.
+const findItemOfTab = (collection, tab) => {
+  if (!collection) {
+    return null;
   }
-  if (!result.uid) {
-    dispatch(clearActiveTab());
-    return;
+  const itemUid = tab.type === 'folder-settings' ? tab.folderUid || tab.uid : tab.uid;
+  return findItemInCollection(collection, itemUid)
+    || (tab.pathname ? findItemInCollectionByPathname(collection, tab.pathname) : null);
+};
+
+const hasUnsavedChanges = (tab, item) => {
+  if (!item) {
+    return false;
   }
-  dispatch(focusTab({ uid: result.uid }));
+  return tab.type === 'folder-settings' ? Boolean(item.draft) : hasRequestChanges(item);
+};
+
+export const closeSavedTabs = (tabUids) => (dispatch, getState) => {
+  const { tabs: tabsState, collections } = getState();
+  const candidateTabUids = new Set(tabUids);
+  const savedTabUids = tabsState.tabs
+    .filter((tab) => candidateTabUids.has(tab.uid) && getTabType(tab.type).closeSaved)
+    .filter((tab) => !hasUnsavedChanges(tab, findItemOfTab(findCollectionByUid(collections.collections, tab.collectionUid), tab)))
+    .map((tab) => tab.uid);
+
+  if (savedTabUids.length === 0) {
+    return Promise.resolve();
+  }
+  return dispatch(closeTabs({ tabUids: savedTabUids }));
 };
 
 /**
@@ -4085,7 +4044,7 @@ export const ensureActiveTabInCurrentWorkspace = () => (dispatch, getState) => {
  * openapi-sync tab that's about to close — collected BEFORE the close so we can
  * still read the closing tabs' collectionUids from state.
  */
-export const closeTabs = ({ tabUids, reopenable }) => async (dispatch, getState) => {
+export const closeTabs = ({ tabUids, reopenable, inEveryWorkspace = false }) => async (dispatch, getState) => {
   const { ipcRenderer } = window;
   const state = getState();
   const collections = state.collections.collections;
@@ -4109,24 +4068,24 @@ export const closeTabs = ({ tabUids, reopenable }) => async (dispatch, getState)
     }
   });
 
-  const closedCollection = getActiveCollectionBeforeClose(state, (t) => tabUids.includes(t.uid));
-
   const closingOpenApiSyncCollectionUids = (state.tabs?.tabs || [])
     .filter((t) => tabUids.includes(t.uid) && t.type === 'openapi-sync' && t.collectionUid)
     .map((t) => t.collectionUid);
 
   // Close the tabs first
   await dispatch(_closeTabs({ tabUids, reopenable }));
+  if (inEveryWorkspace) {
+    const closingTabUids = new Set(tabUids);
+    Object.entries(getState().tabs.tabBarsOfOtherWorkspaces || {}).forEach(([workspaceUid, tabBar]) => {
+      if (tabBar.tabs.some((tab) => closingTabUids.has(tab.uid))) {
+        dispatch(_closeTabs({ tabUids, workspaceUid, reopenable: false }));
+      }
+    });
+  }
 
   // Clear persisted scope AFTER unmount — otherwise useTrackScroll's cleanup flush
   // would rewrite scroll position to localStorage right after we cleared it.
   each(tabUids, (tabUid) => clearPersistedScope(tabUid));
-
-  dispatch(focusNeighbourOfClosedCollection(closedCollection));
-
-  // After close, the reducer may have set active tab to one from another workspace. Ensure it belongs to this workspace: its overview if open, else the start page.
-  // Dispatch is synchronous; state is already updated by _closeTabs above.
-  await dispatch(ensureActiveTabInCurrentWorkspace());
 
   // Drop openapi-sync per-collection state (drift, storedSpec, tabUiState) for any closed openapi-sync tabs.
   for (const collectionUid of closingOpenApiSyncCollectionUids) {
@@ -4144,14 +4103,6 @@ export const closeTabs = ({ tabUids, reopenable }) => async (dispatch, getState)
       console.error('Failed to delete transient request files:', err);
     }
   }
-};
-
-/**
- * Reopen last closed tab from the tabs slice stack and ensure active tab/workspace consistency.
- */
-export const reopenClosedTab = ({ collectionUid } = {}) => async (dispatch) => {
-  dispatch(reopenLastClosedTab({ collectionUid }));
-  await dispatch(ensureActiveTabInCurrentWorkspace());
 };
 
 export const waitForCollectionInStore = (getState, collectionUid, { timeoutMs = 15000, intervalMs = 50 } = {}) => {
@@ -4200,15 +4151,11 @@ const convertCollectionToYml = (collectionUid, { onFailure = () => { }, remount 
       collectionUid,
       collectionPathname: reopenedCollection.pathname,
       brunoConfig: reopenedCollection.brunoConfig,
-      skipTabRestore: true,
       workspacePathname
     }));
   };
 
-  const closedCollection = getActiveCollectionBeforeClose(getState(), (t) => t.collectionUid === collectionUid);
   dispatch(closeAllCollectionTabs({ collectionUid }));
-  dispatch(focusNeighbourOfClosedCollection(closedCollection));
-  dispatch(ensureActiveTabInCurrentWorkspace());
   // Flush the snapshot while the collection is still in the store: its entry serializes
   // with the now-empty tab list, replacing any stale .bru tabs on disk for the active
   // workspace. Inactive workspace entries for a shared collection are remapped in main

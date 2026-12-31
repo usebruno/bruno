@@ -86,7 +86,7 @@ test.describe('Shortcut Keys - New Request from active tab', () => {
   test('Cmd/Ctrl+N from collection-settings tab creates at collection root', async ({ pageWithUserData: page }) => {
     await test.step('Arrange: open collection settings and clear sidebar focus', async () => {
       await openCollectionSettings(page, collectionName, { persist: true });
-      await focusTabWithoutSidebarFocus(page, 'Collection');
+      await focusTabWithoutSidebarFocus(page, collectionName);
     });
 
     await test.step('Act: newRequest shortcut from collection-settings tab', async () => {

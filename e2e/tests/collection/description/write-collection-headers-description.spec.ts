@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect } from '../../../playwright';
+import { buildRequestTabsLocators } from '../../../pages/app-shell/tabs';
 
 test.describe('Collection Settings Descriptions - Write (Headers)', () => {
   test('writes a multiline description to a header and persists it to collection.bru', async ({
@@ -13,7 +14,7 @@ test.describe('Collection Settings Descriptions - Write (Headers)', () => {
       .filter({ hasText: 'col-description' })
       .click();
     // The tab label always reads "Collection" regardless of the collection name
-    await expect(page.locator('.request-tab .tab-label').filter({ hasText: 'Collection' })).toBeVisible();
+    await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible();
 
     await page.locator('.tab.headers').click();
 

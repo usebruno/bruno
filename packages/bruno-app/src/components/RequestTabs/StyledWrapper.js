@@ -1,67 +1,91 @@
 import styled from 'styled-components';
 
+const tabNameFade = (fadeWidth) => (props) => `
+  mask-image: linear-gradient(
+    to right,
+    ${props.theme.requestTabs.color} 0%,
+    ${props.theme.requestTabs.color} calc(100% - ${fadeWidth}),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    ${props.theme.requestTabs.color} 0%,
+    ${props.theme.requestTabs.color} calc(100% - ${fadeWidth}),
+    transparent 100%
+  );
+`;
+
 const Wrapper = styled.div`
   position: relative;
 
-  &::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: ${(props) => props.theme.requestTabs.bottomBorder};
-    z-index: 0;
+  .tab-strip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.1875rem;
+    background: ${(props) => props.theme.sidebar.bg};
+
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 0.0625rem;
+      background: ${(props) => props.theme.sidebar.collection.item.hoverBg};
+      z-index: 0;
+    }
+
+    &.has-tabs {
+      padding-left: 0.5rem;
+    }
   }
 
-  .scroll-chevrons.hidden {
-    display: none;
+  .scroll-chevrons {
+    flex-shrink: 0;
+
+    &.hidden {
+      display: none;
+    }
   }
 
   .tabs-scroll-container {
+    flex: 0 1 auto;
+    min-width: 0;
+    align-self: stretch;
     overflow-x: auto;
     overflow-y: clip;
+    scrollbar-width: none;
 
     &::-webkit-scrollbar {
       display: none;
-    }
-
-    scrollbar-width: none;
-
-    ul {
-      margin-bottom: 0;
-      overflow: visible;
     }
   }
 
   ul {
-    padding: 0 3px;
+    height: 100%;
+    padding: 0 0.1875rem;
     margin: 0;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     position: relative;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
-
-    scrollbar-width: none;
 
     li {
       display: inline-flex;
-      max-width: 180px;
-      min-width: 80px;
+      max-width: 11.25rem;
+      min-width: 5rem;
       list-style: none;
       cursor: pointer;
-      font-size: 0.8125rem;
+      font-size: ${(props) => props.theme.font.size.base};
+      line-height: 1.3125rem;
       position: relative;
-      margin-right: 3px;
+      margin-right: 0.1875rem;
       color: ${(props) => props.theme.requestTabs.color};
       background: transparent;
-      border: 1px solid transparent;
-      padding: 6px 0;
+      border: 0.0625rem solid transparent;
+      padding: 0.125rem 0;
       flex-shrink: 0;
-      margin-bottom: 3px;
 
       .tab-container {
         width: 100%;
@@ -69,127 +93,87 @@ const Wrapper = styled.div`
         overflow: hidden;
       }
 
-      &:not(.active) {
-        background: ${(props) => props.theme.requestTabs.bg};
-        border-color: transparent;
-        border-radius: ${(props) => props.theme.border.radius.base};
-
-      }
-
       &:nth-last-child(1) {
-        margin-right: 4px;
+        margin-right: 0.25rem;
       }
 
       &.has-overflow:not(:hover) .tab-name {
-        mask-image: linear-gradient(
-          to right,
-          ${(props) => props.theme.requestTabs.color} 0%,
-          ${(props) => props.theme.requestTabs.color} calc(100% - 12px),
-          transparent 100%
-        );
-        -webkit-mask-image: linear-gradient(
-          to right,
-          ${(props) => props.theme.requestTabs.color} 0%,
-          ${(props) => props.theme.requestTabs.color} calc(100% - 12px),
-          transparent 100%
-        );
+        ${tabNameFade('0.75rem')}
       }
 
       &.has-overflow:hover .tab-name {
-        mask-image: linear-gradient(
-          to right,
-          ${(props) => props.theme.requestTabs.color} 0%,
-          ${(props) => props.theme.requestTabs.color} calc(100% - 8px),
-          transparent 100%
-        );
-        -webkit-mask-image: linear-gradient(
-          to right,
-          ${(props) => props.theme.requestTabs.color} 0%,
-          ${(props) => props.theme.requestTabs.color} calc(100% - 8px),
-          transparent 100%
-        );
+        ${tabNameFade('0.5rem')}
       }
 
       &.active {
-        background: ${(props) => props.theme.bg || '#ffffff'};
-        border: 1px solid ${(props) => props.theme.requestTabs.bottomBorder};
-        border-bottom-color: ${(props) => props.theme.bg || '#ffffff'};
-        border-radius: 8px 8px 0 0;
+        background: ${(props) => props.theme.bg};
+        border-color: ${(props) => props.theme.sidebar.collection.item.hoverBg};
+        border-bottom-color: ${(props) => props.theme.bg};
+        border-radius: ${(props) => props.theme.border.radius.md} ${(props) => props.theme.border.radius.md} 0 0;
         z-index: 1;
-        margin-bottom: -2px;
-        padding-bottom: 12px;
+        padding-bottom: 0.375rem;
+        margin-bottom: -0.25rem;
 
         &::before {
           content: '';
           position: absolute;
-          bottom: 1px;
-          left: -8px;
-          width: 8px;
-          height: 8px;
+          bottom: -0.0625rem;
+          left: -0.5rem;
+          width: 0.5rem;
+          height: 0.5rem;
           background: transparent;
-          border-bottom-right-radius: 6px;
-          box-shadow: 3px 3px 0 0 ${(props) => props.theme.bg || '#ffffff'};
-          border-right: 1px solid ${(props) => props.theme.requestTabs.bottomBorder};
-          border-bottom: 1px solid ${(props) => props.theme.requestTabs.bottomBorder};
+          border-bottom-right-radius: ${(props) => props.theme.border.radius.base};
+          box-shadow: 0.1875rem 0.1875rem 0 0 ${(props) => props.theme.bg};
+          border-right: 0.0625rem solid ${(props) => props.theme.sidebar.collection.item.hoverBg};
+          border-bottom: 0.0625rem solid ${(props) => props.theme.sidebar.collection.item.hoverBg};
         }
 
         &::after {
           content: '';
           position: absolute;
-          bottom: 1px;
-          right: -8px;
-          width: 8px;
-          height: 8px;
+          bottom: -0.0625rem;
+          right: -0.5rem;
+          width: 0.5rem;
+          height: 0.5rem;
           background: transparent;
-          border-bottom-left-radius: 6px;
-          box-shadow: -3px 3px 0 0 ${(props) => props.theme.bg || '#ffffff'};
-          border-left: 1px solid ${(props) => props.theme.requestTabs.bottomBorder};
-          border-bottom: 1px solid ${(props) => props.theme.requestTabs.bottomBorder};
+          border-bottom-left-radius: ${(props) => props.theme.border.radius.base};
+          box-shadow: -0.1875rem 0.1875rem 0 0 ${(props) => props.theme.bg};
+          border-left: 0.0625rem solid ${(props) => props.theme.sidebar.collection.item.hoverBg};
+          border-bottom: 0.0625rem solid ${(props) => props.theme.sidebar.collection.item.hoverBg};
         }
       }
 
-      &.short-tab {
-        width: 32px;
-        min-width: 32px;
-        max-width: 32px;
-        padding: 5px 0;
-        display: inline-flex;
-        justify-content: center;
-        align-items: center;
-        color: ${(props) => props.theme.text};
-        background-color: transparent;
-        border: 1px solid transparent;
+      &:not(.active) {
         border-radius: ${(props) => props.theme.border.radius.base};
-        flex-shrink: 0;
+        transition: background-color 0.12s ease;
 
-        > div {
-          padding: 3px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: ${(props) => props.theme.border.radius.sm};
-          transition: background-color 0.12s ease, color 0.12s ease;
+        .close-gradient {
+          background-image: linear-gradient(90deg, transparent 0%, ${(props) => props.theme.sidebar.bg} 40%);
         }
 
-        > div.home-icon-container {
-          padding: 3px 7px;
+        &::after {
+          content: '';
+          position: absolute;
+          top: 25%;
+          right: -0.125rem;
+          width: 0.0625rem;
+          height: 50%;
+          background: ${(props) => props.theme.border.border1};
+          transition: opacity 0.12s ease;
         }
 
-        &.choose-request {
-          > div {
-            padding: 3px 5px;
-          }
-        }
-
-        svg {
-          height: 20px;
-          width: 20px;
+        &:last-child::after,
+        &:hover::after,
+        &:has(+ li.active)::after,
+        &:has(+ li:hover)::after {
+          opacity: 0;
         }
 
         &:hover {
-          > div {
-            background-color: ${(props) => props.theme.background.surface0};
-            color: ${(props) => props.theme.text};
+          background: ${(props) => props.theme.sidebar.collection.item.hoverBg};
+
+          .close-gradient {
+            background-image: linear-gradient(90deg, transparent 0%, ${(props) => props.theme.sidebar.collection.item.hoverBg} 40%);
           }
         }
       }

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { selectActiveTab } from 'src/selectors/tab';
 import { IconSettings, IconCookie, IconTool, IconSearch, IconPalette, IconBrandGithub } from '@tabler/icons';
 import useKeybinding from 'hooks/useKeybinding';
 import Tooltip from 'ui/Tooltip';
@@ -10,15 +9,12 @@ import Notifications from 'components/Notifications';
 import Portal from 'components/Portal';
 import ThemeDropdown from './ThemeDropdown';
 import { openConsole } from 'providers/ReduxStore/slices/logs';
-import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { useApp } from 'providers/App';
 import StyledWrapper from './StyledWrapper';
 
 const StatusBar = () => {
   const dispatch = useDispatch();
-  const activeWorkspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
-  const workspaces = useSelector((state) => state.workspaces.workspaces);
-  const activeTab = useSelector(selectActiveTab);
   const logs = useSelector((state) => state.logs.logs);
   const [cookiesOpen, setCookiesOpen] = useState(false);
   const { version } = useApp();
@@ -29,8 +25,6 @@ const StatusBar = () => {
     return false;
   });
 
-  const activeWorkspace = workspaces.find((w) => w.uid === activeWorkspaceUid);
-
   const errorCount = logs.filter((log) => log.type === 'error').length;
 
   const handleConsoleClick = () => {
@@ -38,15 +32,7 @@ const StatusBar = () => {
   };
 
   const handlePreferencesClick = () => {
-    const collectionUid = activeTab?.collectionUid || activeWorkspace?.scratchCollectionUid;
-
-    dispatch(
-      addTab({
-        type: 'preferences',
-        uid: collectionUid ? `${collectionUid}-preferences` : 'preferences',
-        collectionUid: collectionUid
-      })
-    );
+    dispatch(openAppTab('preferences'));
   };
 
   return (

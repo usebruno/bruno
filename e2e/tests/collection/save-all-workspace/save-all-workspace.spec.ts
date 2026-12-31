@@ -30,6 +30,7 @@ import {
   setUrlInFileModeRaw,
   switchToFileMode
 } from '../../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../../pages/app-shell/tab-group-switcher';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const saveAllInWorkspaceShortcut = 'Alt+Shift+KeyS';
@@ -80,6 +81,7 @@ test.describe('Save all across the workspace', () => {
 
   test.afterEach(async ({ page }) => {
     await closeAllCollections(page);
+    await showAllTabs(page);
   });
 
   test('menu item saves drafts in every collection of the workspace', async ({ page }) => {
@@ -142,7 +144,8 @@ test.describe('Save all across the workspace', () => {
       await editRequestUrl(page, secondCollection, 'req-two', 'https://example.com/two-collection-only');
     });
 
-    await test.step('Press the collection save-all shortcut', async () => {
+    await test.step('Press the collection save-all shortcut while only the second collection\'s tabs are shown', async () => {
+      await showTabsOfCollection(page, secondCollection);
       await page.keyboard.press(saveAllTabsShortcut);
       await expect.poll(() => readAllFiles(collectionsDir)).toContain('https://example.com/two-collection-only');
       await expect(tabs.requestTabDraftIndicator('req-two')).not.toBeVisible();

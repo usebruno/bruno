@@ -3,9 +3,11 @@ import { DEFAULT_MAX_PREVIEW_SIZE_MB } from '@usebruno/common';
 import filter from 'lodash/filter';
 import brunoClipboard from 'utils/bruno-clipboard';
 import { normalizePath } from 'utils/common/path';
-import { addTab, focusTab } from './tabs';
+import { addTab, focusTab, reopenLastClosedTab, restoreTabBar } from './tabs';
+import { setActiveWorkspace } from './workspaces';
 import { closeAiSidebar, dockAiChat, openAiSidebar } from './chat';
 import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
+import { flushSnapshotNow } from 'providers/ReduxStore/middlewares/snapshot/middleware';
 import {
   DEFAULT_SIDEBAR_WIDTH,
   DEFAULT_SIDEBAR_COLLAPSED
@@ -288,16 +290,17 @@ export const appSlice = createSlice({
     }
   },
   extraReducers: (builder) => {
-    // Automatically hide special pages when any tab is added or focused
+    // Automatically hide special pages when any tab is added or focused, or another workspace's tabs come on screen
+    const hideSpecialPages = (state) => {
+      state.showHomePage = false;
+      state.showManageWorkspacePage = false;
+    };
     builder
-      .addCase(addTab, (state) => {
-        state.showHomePage = false;
-        state.showManageWorkspacePage = false;
-      })
-      .addCase(focusTab, (state) => {
-        state.showHomePage = false;
-        state.showManageWorkspacePage = false;
-      });
+      .addCase(addTab, hideSpecialPages)
+      .addCase(focusTab, hideSpecialPages)
+      .addCase(reopenLastClosedTab, hideSpecialPages)
+      .addCase(restoreTabBar, hideSpecialPages)
+      .addCase(setActiveWorkspace, hideSpecialPages);
   }
 });
 
@@ -475,10 +478,20 @@ export const createCookieString = (cookieObj) => () => {
   });
 };
 
-export const completeQuitFlow = () => (dispatch, getState) => {
+const QUIT_SNAPSHOT_FLUSH_TIMEOUT_MS = 1500;
+
+export const completeQuitFlow = () => async (dispatch, getState) => {
   const { ipcRenderer } = window;
   // Wipe all `persisted::*` keys from localStorage before quitting
   clearPersistedScope();
+
+  if (getState().tabs.onScreenWorkspaceUid) {
+    await Promise.race([
+      flushSnapshotNow(getState),
+      new Promise((resolve) => setTimeout(resolve, QUIT_SNAPSHOT_FLUSH_TIMEOUT_MS))
+    ]);
+  }
+
   return ipcRenderer.invoke('main:complete-quit-flow');
 };
 

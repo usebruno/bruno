@@ -7,9 +7,26 @@ import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { sendRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { collectionAddFileEvent, collectionChangeFileEvent, collectionLoadedFromTree } from 'providers/ReduxStore/slices/collections';
 import { findCollectionByUid, findItemInCollectionByPathname, getDefaultRequestPaneTab, findItemInCollectionByItemUid } from 'utils/collections/index';
+import { normalizePath } from 'utils/common/path';
 import { taskTypes } from './utils';
 
 const taskMiddleware = createListenerMiddleware();
+
+const isCollectionInWorkspace = (workspace, collection) => (
+  workspace?.scratchCollectionUid === collection.uid
+  || (workspace?.collections || []).some((workspaceCollection) => normalizePath(workspaceCollection.path) === normalizePath(collection.pathname))
+);
+
+const findWorkspaceUidForCollection = (state, collection) => {
+  const { workspaces, activeWorkspaceUid } = state.workspaces;
+  if (isCollectionInWorkspace(workspaces.find((workspace) => workspace.uid === activeWorkspaceUid), collection)) {
+    return undefined;
+  }
+  const backgroundWorkspaceUids = Object.keys(state.tabs.tabBarsOfOtherWorkspaces || {});
+  return backgroundWorkspaceUids.find((workspaceUid) => (
+    isCollectionInWorkspace(workspaces.find((workspace) => workspace.uid === workspaceUid), collection)
+  ));
+};
 
 /*
  * When a new request is created in the app, a task to open the request is added to the queue.
@@ -39,6 +56,7 @@ taskMiddleware.startListening({
           pathname: item.pathname,
           requestPaneTab: task?.requestPaneTab || getDefaultRequestPaneTab(item),
           preview: task?.preview ?? true,
+          workspaceUid: findWorkspaceUidForCollection(state, collection),
           ...(item.isTransient ? { isTransient: true } : {})
         })
       );
@@ -72,6 +90,7 @@ taskMiddleware.startListening({
           pathname: item.pathname,
           requestPaneTab: task?.requestPaneTab || getDefaultRequestPaneTab(item),
           preview: task?.preview ?? true,
+          workspaceUid: findWorkspaceUidForCollection(state, collection),
           ...(item.isTransient ? { isTransient: true } : {})
         })
       );
@@ -113,7 +132,8 @@ taskMiddleware.startListening({
                 pathname: item.pathname,
                 exampleName: example.name,
                 exampleIndex: task.exampleIndex,
-                openInEditMode: !!task.openInEditMode
+                openInEditMode: !!task.openInEditMode,
+                workspaceUid: findWorkspaceUidForCollection(state, collection)
               }));
             }
           }

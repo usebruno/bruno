@@ -10,7 +10,7 @@ const DeleteResponseExampleModal = ({ onClose, example, item, collection }) => {
 
   const onConfirm = (e) => {
     e.stopPropagation();
-    dispatch(closeTabs({ tabUids: [example.uid] }));
+    dispatch(closeTabs({ tabUids: [example.uid], inEveryWorkspace: true }));
     dispatch(deleteResponseExample({
       itemUid: item.uid,
       collectionUid: collection.uid,

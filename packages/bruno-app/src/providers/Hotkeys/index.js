@@ -7,8 +7,11 @@ import SaveRequestsModal from 'providers/App/ConfirmAppClose/SaveRequestsModal';
 import filter from 'lodash/filter';
 import each from 'lodash/each';
 import { findCollectionByUid, findItemInCollection, flattenItems, isItemARequest, hasRequestChanges, findEnvironmentInCollection } from 'utils/collections';
-import { addTab, focusTab, reorderTabs } from 'providers/ReduxStore/slices/tabs';
-import { saveMultipleRequests, saveMultipleCollections, saveMultipleFolders, saveEnvironment, reopenClosedTab, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
+import { addTab, focusTab, reorderTabs, reopenLastClosedTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
+import { saveMultipleRequests, saveMultipleCollections, saveMultipleFolders, saveEnvironment, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
+import { getVisibleTabs } from 'utils/tabs/visible';
+import { selectTabBarView } from 'src/selectors/tab';
 import { toggleSidebarCollapse, savePreferences } from 'providers/ReduxStore/slices/app';
 import { setLocalStorageValue, SIDEBAR_COLLAPSED_KEY } from 'utils/common/localStorage';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
@@ -23,6 +26,7 @@ export const HotkeysProvider = (props) => {
   const tabs = useSelector((state) => state.tabs.tabs);
   const collections = useSelector((state) => state.collections.collections);
   const activeTabUid = useSelector((state) => state.tabs.activeTabUid);
+  const tabBarView = useSelector(selectTabBarView);
   const userKeyBindings = useSelector((state) => state.app.preferences?.keyBindings);
   const keybindingsEnabled = useSelector((state) => state.app.preferences?.keybindingsEnabled !== false);
   const [showNewRequestModal, setShowNewRequestModal] = useState(false);
@@ -31,21 +35,7 @@ export const HotkeysProvider = (props) => {
   const preferences = useSelector((state) => state.app.preferences);
   const sidebarCollapsed = useSelector((state) => state.app.sidebarCollapsed);
 
-  const getCurrentCollection = () => {
-    const activeTab = find(tabs, (t) => t.uid === activeTabUid);
-    if (activeTab) {
-      const collection = findCollectionByUid(collections, activeTab.collectionUid);
-
-      return collection;
-    }
-  };
-
-  // Get tabs scoped to the active tab's collection
-  const getCollectionTabs = () => {
-    const activeTab = find(tabs, (t) => t.uid === activeTabUid);
-    if (!activeTab) return [];
-    return tabs.filter((t) => t.collectionUid === activeTab.collectionUid);
-  };
+  const getVisibleTabList = () => getVisibleTabs({ tabs, activeTabUid, tabBarView });
 
   // Helper: get Mousetrap combos for an action, merged with user overrides
   const getCombos = (action) => getKeyBindingsForActionAllOS(action, userKeyBindings);
@@ -90,44 +80,44 @@ export const HotkeysProvider = (props) => {
     };
   }, [activeTabUid, tabs, collections, dispatch, userKeyBindings, keybindingsEnabled]);
 
-  // Switch to the previous tab (active-collection-tabs-only)
+  // Switch to the previous visible tab
   useEffect(() => {
     bindAction('switchToPreviousTab', (e) => {
-      const collectionTabs = getCollectionTabs();
-      if (collectionTabs.length === 0) return false;
-      const currentIndex = collectionTabs.findIndex((t) => t.uid === activeTabUid);
-      const prevIndex = (currentIndex - 1 + collectionTabs.length) % collectionTabs.length;
-      dispatch(focusTab({ uid: collectionTabs[prevIndex].uid }));
+      const visibleTabs = getVisibleTabList();
+      if (visibleTabs.length === 0) return false;
+      const currentIndex = visibleTabs.findIndex((t) => t.uid === activeTabUid);
+      const prevIndex = (currentIndex - 1 + visibleTabs.length) % visibleTabs.length;
+      dispatch(focusTab({ uid: visibleTabs[prevIndex].uid }));
       return false;
     });
 
     return () => {
       unbindAction('switchToPreviousTab');
     };
-  }, [activeTabUid, tabs, dispatch, userKeyBindings, keybindingsEnabled]);
+  }, [activeTabUid, tabs, tabBarView, dispatch, userKeyBindings, keybindingsEnabled]);
 
-  // Switch to the next tab (active-collection-tabs-only)
+  // Switch to the next visible tab
   useEffect(() => {
     bindAction('switchToNextTab', (e) => {
-      const collectionTabs = getCollectionTabs();
-      if (collectionTabs.length === 0) return false;
-      const currentIndex = collectionTabs.findIndex((t) => t.uid === activeTabUid);
-      const nextIndex = (currentIndex + 1) % collectionTabs.length;
-      dispatch(focusTab({ uid: collectionTabs[nextIndex].uid }));
+      const visibleTabs = getVisibleTabList();
+      if (visibleTabs.length === 0) return false;
+      const currentIndex = visibleTabs.findIndex((t) => t.uid === activeTabUid);
+      const nextIndex = (currentIndex + 1) % visibleTabs.length;
+      dispatch(focusTab({ uid: visibleTabs[nextIndex].uid }));
       return false;
     });
 
     return () => {
       unbindAction('switchToNextTab');
     };
-  }, [activeTabUid, tabs, dispatch, userKeyBindings, keybindingsEnabled]);
+  }, [activeTabUid, tabs, tabBarView, dispatch, userKeyBindings, keybindingsEnabled]);
 
-  // Switch to tab at position (Cmd+1 through Cmd+8) and last tab (Cmd+9) — collection-scoped
+  // Switch to visible tab at position (Cmd+1 through Cmd+8) and last visible tab (Cmd+9)
   useEffect(() => {
     for (let i = 1; i <= 8; i++) {
       bindAction(`switchToTab${i}`, (e) => {
-        const collectionTabs = getCollectionTabs();
-        const tab = collectionTabs[i - 1];
+        const visibleTabs = getVisibleTabList();
+        const tab = visibleTabs[i - 1];
         if (tab) {
           dispatch(focusTab({ uid: tab.uid }));
         }
@@ -136,8 +126,8 @@ export const HotkeysProvider = (props) => {
     }
 
     bindAction('switchToLastTab', (e) => {
-      const collectionTabs = getCollectionTabs();
-      const lastTab = collectionTabs[collectionTabs.length - 1];
+      const visibleTabs = getVisibleTabList();
+      const lastTab = visibleTabs[visibleTabs.length - 1];
       if (lastTab) {
         dispatch(focusTab({ uid: lastTab.uid }));
       }
@@ -150,20 +140,15 @@ export const HotkeysProvider = (props) => {
       }
       unbindAction('switchToLastTab');
     };
-  }, [activeTabUid, tabs, dispatch, userKeyBindings, keybindingsEnabled]);
+  }, [activeTabUid, tabs, tabBarView, dispatch, userKeyBindings, keybindingsEnabled]);
 
-  // Close all tabs
+  // Close all visible tabs
   useEffect(() => {
     bindAction('closeAllTabs', (e) => {
-      const activeTab = find(tabs, (t) => t.uid === activeTabUid);
-      if (activeTab) {
-        const collection = findCollectionByUid(collections, activeTab.collectionUid);
-
-        if (collection) {
-          const tabUids = tabs.filter((tab) => tab.collectionUid === collection.uid).map((tab) => tab.uid);
-          setTabUidsToClose(tabUids);
-          setShowSaveRequestsModal(true);
-        }
+      const tabUids = getVisibleTabList().map((tab) => tab.uid);
+      if (tabUids.length > 0) {
+        setTabUidsToClose(tabUids);
+        setShowSaveRequestsModal(true);
       }
 
       return false; // this stops the event bubbling
@@ -172,32 +157,23 @@ export const HotkeysProvider = (props) => {
     return () => {
       unbindAction('closeAllTabs');
     };
-  }, [activeTabUid, tabs, collections, userKeyBindings, keybindingsEnabled]);
+  }, [activeTabUid, tabs, tabBarView, userKeyBindings, keybindingsEnabled]);
 
-  // Reopen last closed tab (active-collection-tabs-only)
   useEffect(() => {
     bindAction('reopenLastClosedTab', (e) => {
-      const activeTab = find(tabs, (t) => t.uid === activeTabUid);
-      if (activeTab?.collectionUid) {
-        dispatch(reopenClosedTab({ collectionUid: activeTab.collectionUid }));
-      } else {
-        dispatch(reopenClosedTab({}));
-      }
+      dispatch(reopenLastClosedTab());
       return false;
     });
 
     return () => {
       unbindAction('reopenLastClosedTab');
     };
-  }, [activeTabUid, tabs, dispatch, userKeyBindings, keybindingsEnabled]);
+  }, [dispatch, userKeyBindings, keybindingsEnabled]);
 
-  // Save all tabs (active-collection-tabs-only)
+  // Save the drafts of every collection with a visible tab
   useEffect(() => {
-    bindAction('saveAllTabs', (e) => {
-      const collection = getCurrentCollection();
-      if (!collection) return false;
+    const saveCollectionDrafts = (collection) => {
       const collectionUid = collection.uid;
-
       const requestDrafts = [];
       const collectionDrafts = [];
       const folderDrafts = [];
@@ -240,6 +216,13 @@ export const HotkeysProvider = (props) => {
       if (requestDrafts.length > 0) {
         dispatch(saveMultipleRequests(requestDrafts));
       }
+    };
+
+    bindAction('saveAllTabs', (e) => {
+      const visibleCollectionUids = new Set(getVisibleTabList().map((tab) => tab.collectionUid));
+      collections
+        .filter((collection) => visibleCollectionUids.has(collection.uid))
+        .forEach(saveCollectionDrafts);
 
       return false;
     });
@@ -247,7 +230,7 @@ export const HotkeysProvider = (props) => {
     return () => {
       unbindAction('saveAllTabs');
     };
-  }, [activeTabUid, tabs, collections, dispatch, userKeyBindings, keybindingsEnabled]);
+  }, [activeTabUid, tabs, tabBarView, collections, dispatch, userKeyBindings, keybindingsEnabled]);
 
   useEffect(() => {
     bindAction('saveAllWorkspace', () => {
@@ -326,49 +309,40 @@ export const HotkeysProvider = (props) => {
     };
   }, [focusedSidebarPath, activeTabUid, tabs, collections, activeWorkspace, dispatch, userKeyBindings, keybindingsEnabled]);
 
-  // Move tab left (active-collection-tabs-only)
+  // Move tab left among the visible tabs
   useEffect(() => {
     bindAction('moveTabLeft', (e) => {
-      const collectionTabs = getCollectionTabs();
-      const currentIndex = collectionTabs.findIndex((t) => t.uid === activeTabUid);
-      if (currentIndex <= 0) return false; // already at leftmost position in collection
-      dispatch(reorderTabs({ sourceUid: activeTabUid, targetUid: collectionTabs[currentIndex - 1].uid }));
+      const visibleTabs = getVisibleTabList();
+      const currentIndex = visibleTabs.findIndex((t) => t.uid === activeTabUid);
+      if (currentIndex <= 0) return false;
+      dispatch(reorderTabs({ sourceUid: activeTabUid, targetUid: visibleTabs[currentIndex - 1].uid }));
       return false;
     });
 
     return () => {
       unbindAction('moveTabLeft');
     };
-  }, [activeTabUid, tabs, dispatch, userKeyBindings, keybindingsEnabled]);
+  }, [activeTabUid, tabs, tabBarView, dispatch, userKeyBindings, keybindingsEnabled]);
 
-  // Move tab right (active-collection-tabs-only)
+  // Move tab right among the visible tabs
   useEffect(() => {
     bindAction('moveTabRight', (e) => {
-      const collectionTabs = getCollectionTabs();
-      const currentIndex = collectionTabs.findIndex((t) => t.uid === activeTabUid);
-      if (currentIndex < 0 || currentIndex >= collectionTabs.length - 1) return false; // already at rightmost
-      dispatch(reorderTabs({ sourceUid: activeTabUid, targetUid: collectionTabs[currentIndex + 1].uid }));
+      const visibleTabs = getVisibleTabList();
+      const currentIndex = visibleTabs.findIndex((t) => t.uid === activeTabUid);
+      if (currentIndex < 0 || currentIndex >= visibleTabs.length - 1) return false; // already at rightmost
+      dispatch(reorderTabs({ sourceUid: activeTabUid, targetUid: visibleTabs[currentIndex + 1].uid }));
       return false;
     });
 
     return () => {
       unbindAction('moveTabRight');
     };
-  }, [activeTabUid, tabs, dispatch, userKeyBindings, keybindingsEnabled]);
+  }, [activeTabUid, tabs, tabBarView, dispatch, userKeyBindings, keybindingsEnabled]);
 
   // Open preferences
   useEffect(() => {
     bindAction('openPreferences', (e) => {
-      const activeTab = find(tabs, (t) => t.uid === activeTabUid);
-      const collectionUid = activeTab?.collectionUid || activeWorkspace?.scratchCollectionUid;
-
-      dispatch(
-        addTab({
-          type: 'preferences',
-          uid: collectionUid ? `${collectionUid}-preferences` : 'preferences',
-          collectionUid
-        })
-      );
+      dispatch(openAppTab('preferences'));
       return false;
     });
 
@@ -465,7 +439,8 @@ export const HotkeysProvider = (props) => {
     };
   }, [userKeyBindings, keybindingsEnabled]);
 
-  const currentCollection = getCurrentCollection();
+  const activeTab = find(tabs, (t) => t.uid === activeTabUid);
+  const currentCollection = activeTab ? findCollectionByUid(collections, activeTab.collectionUid) : null;
 
   return (
     <HotkeysContext.Provider {...props} value="hotkey">

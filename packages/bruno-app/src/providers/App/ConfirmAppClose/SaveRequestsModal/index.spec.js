@@ -1,10 +1,12 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { ThemeProvider } from 'styled-components';
 import { configureStore } from '@reduxjs/toolkit';
 import toast from 'react-hot-toast';
 import { saveApiSpecToFile, clearApiSpecDraft } from 'providers/ReduxStore/slices/apiSpec';
+import { saveMockResponseEditor } from 'providers/ReduxStore/slices/mock-server/actions';
+import { buildMockResponseEditorItem } from 'utils/mock-server/mock-responses/editor';
 import theme from 'themes/light/light';
 import SaveRequestsModal from './index';
 
@@ -16,6 +18,10 @@ jest.mock('react-hot-toast', () => ({
 jest.mock('providers/ReduxStore/slices/apiSpec', () => ({
   saveApiSpecToFile: jest.fn(() => () => Promise.resolve()),
   clearApiSpecDraft: jest.fn(() => ({ type: 'test/clearApiSpecDraft' }))
+}));
+
+jest.mock('providers/ReduxStore/slices/mock-server/actions', () => ({
+  saveMockResponseEditor: jest.fn(() => () => Promise.resolve())
 }));
 
 jest.mock('ui/Modal', () => ({ children }) => <div>{children}</div>);
@@ -35,12 +41,37 @@ const specTab = (pathname) => ({
   apiSpecPathname: pathname
 });
 
+const MOCK_RESPONSE = {
+  uid: 'list-users-ok',
+  name: 'List users OK',
+  request: { url: '/users', method: 'GET' },
+  response: { status: 200, statusText: 'OK', headers: [], body: { type: 'json', content: '[]' } },
+  rules: { operator: 'AND', conditions: [] }
+};
+
+const mockResponseTab = { uid: MOCK_RESPONSE.uid, collectionUid: SCRATCH_UID, type: 'mock-response', mockServerUid: 'mock-1', responseName: MOCK_RESPONSE.name };
+
+const buildEditedMockResponseEditor = () => {
+  const item = buildMockResponseEditorItem(MOCK_RESPONSE);
+  item.draft.examples[0].response.status = 404;
+  return { item, savedMockResponse: MOCK_RESPONSE, rules: MOCK_RESPONSE.rules };
+};
+
+const requestWithUnsavedChanges = (uid, name) => ({
+  uid,
+  name,
+  type: 'http-request',
+  request: { method: 'GET', url: 'https://example.com' },
+  draft: { uid, name, type: 'http-request', request: { method: 'POST', url: 'https://example.com' } }
+});
+
 beforeEach(() => {
   window.ipcRenderer = { invoke: jest.fn().mockResolvedValue(undefined) };
   saveApiSpecToFile.mockImplementation(() => () => Promise.resolve());
+  saveMockResponseEditor.mockImplementation(() => () => Promise.resolve());
 });
 
-const renderModal = ({ apiSpecs = [], tabs = [], collections = [], forceCloseTabs = false, tabUidsToClose = [] } = {}) => {
+const renderModal = ({ apiSpecs = [], tabs = [], tabBarsOfOtherWorkspaces = {}, collections = [], mockResponseEditors = {}, forceCloseTabs = false, tabUidsToClose = [] } = {}) => {
   const onClose = jest.fn();
   const store = configureStore({
     reducer: {
@@ -50,8 +81,8 @@ const renderModal = ({ apiSpecs = [], tabs = [], collections = [], forceCloseTab
       globalEnvironments: (state = {}) => state
     },
     preloadedState: {
-      collections: { collections },
-      tabs: { tabs },
+      collections: { collections, mockResponseEditors },
+      tabs: { tabs, tabBarsOfOtherWorkspaces },
       apiSpec: { apiSpecs },
       globalEnvironments: { globalEnvironments: [], globalEnvironmentDraft: null }
     }
@@ -208,5 +239,61 @@ describe('the unsaved changes dialog shown while quitting', () => {
     fireEvent.click(screen.getByText('Don\'t Save'));
 
     await waitFor(() => expect(clearApiSpecDraft).toHaveBeenCalledWith({ uid: 'spec-1' }));
+  });
+
+  it('offers to inspect only the drafts whose tab is in the tab bar on screen', () => {
+    renderModal({
+      collections: [{ uid: 'c1', name: 'Orders', items: [requestWithUnsavedChanges('r1', 'On screen'), requestWithUnsavedChanges('r2', 'Other workspace')] }],
+      tabs: [{ uid: 'r1', collectionUid: 'c1', type: 'http-request' }],
+      tabBarsOfOtherWorkspaces: { 'ws-2': { tabs: [{ uid: 'r2', collectionUid: 'c1', type: 'http-request' }] } }
+    });
+
+    const inspectButtonOf = (name) => within(screen.getByText(`Request: ${name}`).closest('li')).queryByLabelText('Inspect tab');
+    expect(inspectButtonOf('On screen')).toBeInTheDocument();
+    expect(inspectButtonOf('Other workspace')).not.toBeInTheDocument();
+  });
+});
+
+describe('the unsaved changes dialog shown while closing tabs', () => {
+  it('lists a mock response with unsaved edits and saves it before closing its tab', async () => {
+    const { onClose } = renderModal({
+      tabs: [mockResponseTab],
+      mockResponseEditors: { [MOCK_RESPONSE.uid]: buildEditedMockResponseEditor() },
+      forceCloseTabs: true,
+      tabUidsToClose: [mockResponseTab.uid]
+    });
+
+    expect(screen.getByText('Mock Response: List users OK')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Save'));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(saveMockResponseEditor).toHaveBeenCalledWith(MOCK_RESPONSE.uid);
+  });
+
+  it('leaves out a mock response whose edits match what is saved', () => {
+    const { onClose } = renderModal({
+      tabs: [mockResponseTab],
+      mockResponseEditors: { [MOCK_RESPONSE.uid]: { item: buildMockResponseEditorItem(MOCK_RESPONSE), savedMockResponse: MOCK_RESPONSE, rules: MOCK_RESPONSE.rules } },
+      forceCloseTabs: true,
+      tabUidsToClose: [mockResponseTab.uid]
+    });
+
+    expect(screen.queryByText('Mock Response: List users OK')).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('stays open and names the mock response it could not save', async () => {
+    saveMockResponseEditor.mockImplementation(() => () => Promise.reject(new Error('Name is required')));
+    const { onClose } = renderModal({
+      tabs: [mockResponseTab],
+      mockResponseEditors: { [MOCK_RESPONSE.uid]: buildEditedMockResponseEditor() },
+      forceCloseTabs: true,
+      tabUidsToClose: [mockResponseTab.uid]
+    });
+
+    fireEvent.click(screen.getByText('Save'));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save mock response: List users OK'));
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

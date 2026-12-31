@@ -7,10 +7,10 @@ import get from 'lodash/get';
 import StyledWrapper from './StyledWrapper';
 import { formatSize } from 'utils/common/index';
 import Button from 'ui/Button/index';
-import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 
-const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealResponse }) => {
+const LargeResponseWarning = ({ item, responseSize, onRevealResponse }) => {
   const { ipcRenderer } = window;
   const dispatch = useDispatch();
   const response = item.response || {};
@@ -18,7 +18,7 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealRespo
 
   const openPreferences = () => {
     dispatch(updateActivePreferencesTab({ tab: 'general' }));
-    dispatch(addTab({ type: 'preferences', uid: collectionUid ? `${collectionUid}-preferences` : 'preferences', collectionUid }));
+    dispatch(openAppTab('preferences'));
   };
 
   const downloadResponseToFile = () => {

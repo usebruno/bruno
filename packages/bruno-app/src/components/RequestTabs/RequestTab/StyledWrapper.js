@@ -30,6 +30,11 @@ const StyledWrapper = styled.div`
     padding-right: 2px;
   }
 
+  .tab-name-context {
+    margin-left: 0.25rem;
+    color: ${(props) => props.theme.colors.text.muted};
+  }
+
   .example-icon {
     color: ${(props) => props.theme.requestTabs.example.iconColor};
   }

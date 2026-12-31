@@ -172,6 +172,8 @@ export const areItemsLoading = (folder) => {
   }, false);
 };
 
+export const isCollectionLoadPending = (collection) => Boolean(collection) && (collection.mountStatus !== 'mounted' || areItemsLoading(collection));
+
 export const getItemsLoadStats = (folder) => {
   let loadingCount = 0;
   let flattenedItems = flattenItems(folder.items);

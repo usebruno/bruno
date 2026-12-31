@@ -127,9 +127,8 @@ describe('BulkActionsDropdown in search', () => {
 
     expect(onRequestDeleteItems).not.toHaveBeenCalled();
     expect(runWithMountedCollections).toHaveBeenCalledTimes(1);
-    const [collectionUids, action, mountOptions] = runWithMountedCollections.mock.calls[0];
+    const [collectionUids, action] = runWithMountedCollections.mock.calls[0];
     expect(collectionUids).toEqual(['c1', 'c2']);
-    expect(mountOptions).toEqual({ skipTabRestore: true });
 
     const mountedRequest = { ...request, name: 'hit (mounted)' };
     action([

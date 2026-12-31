@@ -5,6 +5,7 @@ import {
   createFolder,
   createRequest
 } from '../../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../../pages/app-shell/tab-group-switcher';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -12,6 +13,7 @@ test.describe('Move tabs', () => {
   test.afterEach(async ({ page }) => {
     // cleanup: close all collections
     await closeAllCollections(page);
+    await showAllTabs(page);
   });
 
   test('Verify tab move by drag and drop', async ({ page, createTmpDir }) => {
@@ -27,6 +29,8 @@ test.describe('Move tabs', () => {
     // Open the request tab
     await page.locator('.collection-item-name').filter({ hasText: 'test-request' }).dblclick();
     await expect(page.locator('.request-tab .tab-label').filter({ hasText: 'test-request' })).toBeVisible();
+
+    await showTabsOfCollection(page, 'source-collection-drag-drop');
 
     // Verify order of tabs before move
     const tabs = page.locator('.request-tab .tab-label');
@@ -77,6 +81,8 @@ test.describe('Move tabs', () => {
     // Open the request tab
     await page.locator('.collection-item-name').filter({ hasText: 'test-request' }).dblclick();
     await expect(page.locator('.request-tab .tab-label').filter({ hasText: 'test-request' })).toBeVisible();
+
+    await showTabsOfCollection(page, 'source-collection-keyboard-shortcut');
 
     // Verify order of tabs before move
     const tabs = page.locator('.request-tab .tab-label');

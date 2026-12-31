@@ -18,7 +18,7 @@ test.describe('Workspace landing tab', () => {
     try {
       await test.step('A newly created workspace opens on Overview', async () => {
         await createWorkspace(page, 'Landing WS');
-        await expect(tabs.activeRequestTab()).toContainText('Overview');
+        await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'workspaceOverview');
       });
 
       await test.step('Open a request in that workspace', async () => {
@@ -33,7 +33,7 @@ test.describe('Workspace landing tab', () => {
         await expect.poll(() => snapshot()?.workspaces?.find((w) => w.pathname?.includes('Landing WS'))?.lastActiveCollectionPathname)
           .toContain('Landing Col');
         await switchWorkspace(page, 'My Workspace');
-        await expect(tabs.activeRequestTab()).toContainText('Overview');
+        await expect(tabs.activeRequestTab()).toHaveAttribute('data-tab-type', 'workspaceOverview');
       });
 
       await test.step('Switching back restores the request that was open', async () => {

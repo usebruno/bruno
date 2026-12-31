@@ -123,6 +123,7 @@ export const createTransientRequest = async (
 
     // Wait for the request tab to be active (transient requests show as "Untitled X")
     await page.locator('.request-tab.active').waitFor({ state: 'visible' });
+    await expect(page.locator('.request-tab.active')).toHaveAttribute('data-tab-type', /-request$/);
     await expect(page.locator('.request-tab.active')).toContainText('Untitled');
     await page.waitForTimeout(300);
   });
@@ -141,6 +142,7 @@ export const createTransientRequestFromPreset = async (page: Page) => {
     await createButton.click();
 
     const activeTab = buildLocators(page).tabs.activeRequestTab();
+    await expect(activeTab).toHaveAttribute('data-tab-type', /-request$/);
     await expect(activeTab).toContainText('Untitled');
   });
 };

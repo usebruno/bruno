@@ -63,8 +63,7 @@ export const closePreferencesTab = async (page: Page) => {
   if (!(await prefTab.isVisible().catch(() => false))) return;
 
   await expect(async () => {
-    await prefTab.hover();
-    await prefTab.getByTestId('request-tab-close-icon').click({ force: true });
+    await prefTab.click({ button: 'middle' });
     await expect(prefTab).not.toBeVisible();
   }).toPass({ timeout: 10000 });
 };

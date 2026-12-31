@@ -6,9 +6,10 @@ import {
   selectActiveTabUid,
   selectTabByUid,
   selectActiveTab,
-  selectTabCountsByCollection,
-  selectFirstTabUidByCollection,
-  makeSelectTabsForCollection
+  selectTabBarView,
+  selectVisibleTabs,
+  selectTabsOfAllBars,
+  selectTabOwnerName
 } from './tab';
 
 describe('tab selectors', () => {
@@ -151,64 +152,60 @@ describe('tab field selectors', () => {
     expect(selectActiveTab(buildTestState())).toBeUndefined();
   });
 
-  describe('selectTabCountsByCollection', () => {
-    it('counts open tabs per collection', () => {
-      expect(selectTabCountsByCollection(buildState())).toEqual({ 'col-a': 2, 'col-b': 1 });
-      expect(selectTabCountsByCollection(buildTestState())).toEqual({});
-    });
-
-    it('returns the same object until the tabs array changes', () => {
-      const state = buildState();
-      const first = selectTabCountsByCollection(state);
-      const unrelated = { ...state, app: { ...state.app, isDragging: true } };
-      expect(selectTabCountsByCollection(unrelated)).toBe(first);
-
-      const changed = { ...state, tabs: { ...state.tabs, tabs: [...state.tabs.tabs, tab('t4', 'col-b')] } };
-      expect(selectTabCountsByCollection(changed)).toEqual({ 'col-a': 2, 'col-b': 2 });
+  describe('selectTabBarView', () => {
+    it('defaults to All tabs', () => {
+      expect(selectTabBarView(buildState())).toBe('allTabs');
     });
   });
 
-  describe('selectFirstTabUidByCollection', () => {
-    it('maps each collection to its first tab in strip order', () => {
-      expect(selectFirstTabUidByCollection(buildState())).toEqual({ 'col-a': 't1', 'col-b': 't2' });
-      expect(selectFirstTabUidByCollection(buildTestState())).toEqual({});
+  describe('selectVisibleTabs', () => {
+    it('shows every tab in All tabs', () => {
+      const state = buildState();
+      expect(selectVisibleTabs(state)).toBe(state.tabs.tabs);
     });
 
-    it('returns the same object until the tabs array changes', () => {
+    it('shows only the active tab\'s collection in By collection', () => {
       const state = buildState();
-      const first = selectFirstTabUidByCollection(state);
+      const byCollection = { ...state, tabs: { ...state.tabs, tabBarView: 'byCollection' } };
+      expect(selectVisibleTabs(byCollection).map((t) => t.uid)).toEqual(['t2']);
+    });
+
+    it('keeps the same list until its inputs change', () => {
+      const state = { ...buildState(), tabs: { ...buildState().tabs, tabBarView: 'byCollection' } };
+      const first = selectVisibleTabs(state);
       const unrelated = { ...state, app: { ...state.app, isDragging: true } };
-      expect(selectFirstTabUidByCollection(unrelated)).toBe(first);
+      expect(selectVisibleTabs(unrelated)).toBe(first);
     });
   });
 
-  describe('makeSelectTabsForCollection', () => {
-    it('filters by collection uid', () => {
-      const result = makeSelectTabsForCollection()(buildState(), 'col-a');
-      expect(result.map((t) => t.uid)).toEqual(['t1', 't3']);
+  describe('selectTabsOfAllBars', () => {
+    it('joins the bar on screen with the bars of other workspaces', () => {
+      const state = buildState();
+      const withOtherBars = {
+        ...state,
+        tabs: { ...state.tabs, tabBarsOfOtherWorkspaces: { 'ws-2': { tabs: [tab('t9', 'col-c')] } } }
+      };
+      expect(selectTabsOfAllBars(withOtherBars).map((t) => t.uid)).toEqual(['t1', 't2', 't3', 't9']);
+    });
+  });
+
+  describe('selectTabOwnerName', () => {
+    it('names workspace tabs after the workspace and others after their collection', () => {
+      const state = {
+        workspaces: { workspaces: [{ uid: 'ws-1', name: 'My Workspace', scratchCollectionUid: 'scratch-1' }] },
+        collections: { collections: [{ uid: 'col-a', name: 'Orders API' }] }
+      };
+      expect(selectTabOwnerName(state, 'scratch-1')).toBe('My Workspace');
+      expect(selectTabOwnerName(state, 'col-a')).toBe('Orders API');
+      expect(selectTabOwnerName(state, 'missing')).toBe('');
     });
 
-    it('is memoized on the tabs reference', () => {
-      const selectTabsForCollection = makeSelectTabsForCollection();
-      const state = buildState();
-      const first = selectTabsForCollection(state, 'col-a');
-      expect(selectTabsForCollection(state, 'col-a')).toBe(first);
-
-      const unrelated = { ...state, app: { ...state.app, isDragging: true } };
-      expect(selectTabsForCollection(unrelated, 'col-a')).toBe(first);
-
-      const changed = { ...state, tabs: { ...state.tabs, tabs: [...state.tabs.tabs, tab('t4', 'col-a')] } };
-      expect(selectTabsForCollection(changed, 'col-a')).not.toBe(first);
-      expect(selectTabsForCollection(changed, 'col-a')).toHaveLength(3);
-    });
-
-    it('gives each instance its own cache', () => {
-      const state = buildState();
-      const a = makeSelectTabsForCollection();
-      const b = makeSelectTabsForCollection();
-      const firstA = a(state, 'col-a');
-      b(state, 'col-b');
-      expect(a(state, 'col-a')).toBe(firstA);
+    it('falls back to Untitled Workspace for an unnamed workspace', () => {
+      const state = {
+        workspaces: { workspaces: [{ uid: 'ws-1', name: '', scratchCollectionUid: 'scratch-1' }] },
+        collections: { collections: [] }
+      };
+      expect(selectTabOwnerName(state, 'scratch-1')).toBe('Untitled Workspace');
     });
   });
 });

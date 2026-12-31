@@ -14,9 +14,9 @@ jest.mock('nanoid', () => {
 const {
   deserializeTab,
   hydrateSnapshotLookups,
-  hydrateCollectionTabs,
   isActiveTab,
-  getActiveTabFromSnapshot,
+  findSavedActiveTab,
+  getSavedTabsEntry,
   serializeTab,
   serializeActiveTab,
   getCollectionSnapshotFromLookups
@@ -1003,311 +1003,110 @@ describe('active tab matching', () => {
   });
 });
 
-describe('getActiveTabFromSnapshot', () => {
-  beforeEach(() => {
-    global.window = global.window || {};
-    global.window.ipcRenderer = {
-      invoke: jest.fn()
-    };
+describe('findSavedActiveTab', () => {
+  const exampleTab = (exampleIndex) => ({
+    type: 'response-example',
+    accessor: 'pathname::exampleIndex',
+    pathname: '/collections/a/request-1.bru',
+    exampleName: 'dup',
+    exampleIndex,
+    permanent: true
   });
 
-  afterEach(() => {
-    delete global.window.ipcRenderer;
+  it('resolves a response example by its index when two examples share a name', () => {
+    const savedTabs = [exampleTab(0), exampleTab(1)];
+
+    const activeTab = findSavedActiveTab(savedTabs, { accessor: 'pathname::exampleIndex', value: '/collections/a/request-1.bru::1' });
+
+    expect(activeTab).toBe(savedTabs[1]);
   });
 
-  it('resolves response example using index accessor when duplicate names exist', async () => {
-    const collection = {
-      uid: 'collection-uid',
-      pathname: '/collections/a',
-      items: [
-        {
-          uid: 'request-1',
-          pathname: '/collections/a/request-1.bru',
-          examples: [
-            { uid: 'example-1', name: 'dup' },
-            { uid: 'example-2', name: 'dup' }
-          ]
-        }
-      ]
-    };
+  it('falls back to the position among the request\'s example tabs when no saved index matches', () => {
+    const savedTabs = [{ ...exampleTab(0), exampleIndex: undefined }, { ...exampleTab(1), exampleIndex: undefined }];
 
-    window.ipcRenderer.invoke.mockResolvedValue({
-      activeTab: {
-        accessor: 'pathname::exampleIndex',
-        value: '/collections/a/request-1.bru::1'
-      },
-      tabs: [
-        {
-          type: 'response-example',
-          accessor: 'pathname::exampleIndex',
-          pathname: '/collections/a/request-1.bru',
-          exampleName: 'dup',
-          exampleIndex: 0,
-          permanent: true
-        },
-        {
-          type: 'response-example',
-          accessor: 'pathname::exampleIndex',
-          pathname: '/collections/a/request-1.bru',
-          exampleName: 'dup',
-          exampleIndex: 1,
-          permanent: true
-        }
-      ]
-    });
+    const activeTab = findSavedActiveTab(savedTabs, { accessor: 'pathname::exampleIndex', value: '/collections/a/request-1.bru::1' });
 
-    const activeTab = await getActiveTabFromSnapshot('/collections/a', collection, null, null);
-    expect(activeTab.uid).toBe('example-2');
-    expect(activeTab.exampleIndex).toBe(1);
+    expect(activeTab).toBe(savedTabs[1]);
+  });
+
+  it('matches singletons by type and mock tabs by their uid', () => {
+    const runnerTab = { type: 'collection-runner', accessor: 'type', permanent: true };
+    const mockResponseTab = { type: 'mock-response', accessor: 'type::mockResponseUid', responseUid: 'response-1', permanent: true };
+
+    expect(findSavedActiveTab([runnerTab, mockResponseTab], { accessor: 'type', value: 'collection-runner' })).toBe(runnerTab);
+    expect(findSavedActiveTab([runnerTab, mockResponseTab], { accessor: 'type::mockResponseUid', value: 'response-1' })).toBe(mockResponseTab);
+  });
+
+  it('returns null without an active tab', () => {
+    expect(findSavedActiveTab([exampleTab(0)], null)).toBeNull();
   });
 });
 
-describe('hydrateCollectionTabs', () => {
-  beforeEach(() => {
-    global.window = {
-      ipcRenderer: {
-        invoke: jest.fn().mockResolvedValue(null)
-      }
-    };
+describe('getSavedTabsEntry', () => {
+  it('returns no tabs when the snapshot has no tab state', () => {
+    const lookups = hydrateSnapshotLookups({
+      collections: [{ pathname: '/collections/legacy', selectedEnvironment: 'local' }]
+    });
+
+    expect(getSavedTabsEntry('/collections/legacy', lookups).tabs).toEqual([]);
   });
 
-  afterEach(() => {
-    delete global.window;
-  });
-
-  it('does not restore tabs when snapshot has no tab state', async () => {
-    const snapshot = {
-      collections: [
-        {
-          pathname: '/collections/legacy',
-          selectedEnvironment: 'local'
-        }
-      ]
-    };
-    const lookups = hydrateSnapshotLookups(snapshot);
-    const dispatch = jest.fn();
-    const restoreTabs = jest.fn();
-
-    await hydrateCollectionTabs(
-      { uid: 'collection-uid', pathname: '/collections/legacy' },
-      dispatch,
-      restoreTabs,
-      lookups,
-      null,
-      true
-    );
-
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-
-  it('restores empty tab state for shared collection workspace isolation', async () => {
-    const snapshot = {
+  it('keeps a shared collection\'s tabs per workspace', () => {
+    const lookups = hydrateSnapshotLookups({
       workspaces: [
-        {
-          pathname: '/workspaces/a',
-          collections: ['/collections/shared']
-        },
-        {
-          pathname: '/workspaces/b',
-          collections: ['/collections/shared']
-        }
+        { pathname: '/workspaces/a', collections: ['/collections/shared'] },
+        { pathname: '/workspaces/b', collections: ['/collections/shared'] }
       ],
       collections: [
         {
           pathname: '/collections/shared',
           workspacePathname: '/workspaces/a',
-          tabs: [
-            {
-              type: 'http-request',
-              accessor: 'pathname',
-              pathname: '/collections/shared/request-a.bru',
-              permanent: true
-            }
-          ],
-          activeTab: {
-            accessor: 'pathname',
-            value: '/collections/shared/request-a.bru'
-          }
+          tabs: [{ type: 'http-request', accessor: 'pathname', pathname: '/collections/shared/request-a.bru', permanent: true }],
+          activeTab: { accessor: 'pathname', value: '/collections/shared/request-a.bru' }
         },
-        {
-          pathname: '/collections/shared',
-          workspacePathname: '/workspaces/b',
-          tabs: [],
-          activeTab: null
-        }
+        { pathname: '/collections/shared', workspacePathname: '/workspaces/b', tabs: [], activeTab: null }
       ]
-    };
-    const lookups = hydrateSnapshotLookups(snapshot);
-    const dispatch = jest.fn();
-    const restoreTabs = jest.fn((payload) => ({
-      type: 'tabs/restoreTabs',
-      payload
-    }));
+    });
 
-    await hydrateCollectionTabs(
-      { uid: 'collection-uid', pathname: '/collections/shared' },
-      dispatch,
-      restoreTabs,
-      lookups,
-      '/workspaces/b',
-      true
+    expect(getSavedTabsEntry('/collections/shared', lookups, '/workspaces/b', true)).toEqual(
+      expect.objectContaining({ tabs: [], activeTab: null })
     );
+    expect(getSavedTabsEntry('/collections/shared', lookups, '/workspaces/a', true).tabs).toHaveLength(1);
+  });
 
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(restoreTabs).toHaveBeenCalledWith(expect.objectContaining({
-      tabs: [],
+  it('returns the saved tabs, active tab and save number of a collection', () => {
+    const lookups = hydrateSnapshotLookups({
+      collections: [{
+        pathname: '/collections/legacy',
+        tabsSaveNumber: 4,
+        tabs: [{ type: 'http-request', accessor: 'pathname', pathname: '/collections/legacy/request.bru', permanent: true, barPosition: 2 }],
+        activeTab: { accessor: 'pathname', value: '/collections/legacy/request.bru' }
+      }]
+    });
+
+    expect(getSavedTabsEntry('/collections/legacy', lookups)).toEqual({
+      tabsSaveNumber: 4,
+      tabs: [{ type: 'http-request', accessor: 'pathname', pathname: '/collections/legacy/request.bru', permanent: true, barPosition: 2 }],
+      activeTab: { accessor: 'pathname', value: '/collections/legacy/request.bru' }
+    });
+  });
+
+  it('drops legacy migration and What\'s New tabs, and an active tab that points at one', () => {
+    const lookups = hydrateSnapshotLookups({
+      collections: [{
+        pathname: '/collections/legacy',
+        tabs: [
+          { type: 'v4-migration', accessor: 'type', permanent: true },
+          { type: 'changelog', accessor: 'type', permanent: true },
+          { type: 'collection-runner', accessor: 'type', permanent: true }
+        ],
+        activeTab: { accessor: 'type', value: 'v4-migration' }
+      }]
+    });
+
+    expect(getSavedTabsEntry('/collections/legacy', lookups)).toEqual(expect.objectContaining({
+      tabs: [{ type: 'collection-runner', accessor: 'type', permanent: true }],
       activeTab: null
     }));
-  });
-
-  it('restores tabs when snapshot has persisted tabs', async () => {
-    const snapshot = {
-      collections: [
-        {
-          pathname: '/collections/legacy',
-          selectedEnvironment: 'local',
-          tabs: [
-            {
-              type: 'http-request',
-              accessor: 'pathname',
-              pathname: '/collections/legacy/request.bru',
-              permanent: true
-            }
-          ],
-          activeTab: {
-            accessor: 'pathname',
-            value: '/collections/legacy/request.bru'
-          }
-        }
-      ]
-    };
-    const lookups = hydrateSnapshotLookups(snapshot);
-    const dispatch = jest.fn();
-    const restoreTabs = jest.fn((payload) => ({
-      type: 'tabs/restoreTabs',
-      payload
-    }));
-
-    await hydrateCollectionTabs(
-      { uid: 'collection-uid', pathname: '/collections/legacy' },
-      dispatch,
-      restoreTabs,
-      lookups,
-      null,
-      true
-    );
-
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(restoreTabs).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not restore legacy v4 migration tabs from direct tab snapshots', async () => {
-    global.window.ipcRenderer.invoke.mockResolvedValue({
-      tabs: [
-        { type: 'v4-migration', accessor: 'type', permanent: true },
-        { type: 'collection-runner', accessor: 'type', permanent: true }
-      ],
-      activeTab: {
-        accessor: 'type',
-        value: 'v4-migration'
-      }
-    });
-
-    const dispatch = jest.fn();
-    const restoreTabs = jest.fn((payload) => ({
-      type: 'tabs/restoreTabs',
-      payload
-    }));
-
-    await hydrateCollectionTabs(
-      { uid: 'collection-uid', pathname: '/collections/legacy' },
-      dispatch,
-      restoreTabs,
-      null,
-      null,
-      true
-    );
-
-    expect(restoreTabs).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tabs: [{ type: 'collection-runner', accessor: 'type', permanent: true }],
-        activeTab: null
-      })
-    );
-  });
-
-  it('does not restore changelog tabs from direct tab snapshots', async () => {
-    global.window.ipcRenderer.invoke.mockResolvedValue({
-      tabs: [
-        { type: 'changelog', accessor: 'pathname', permanent: true },
-        { type: 'collection-runner', accessor: 'type', permanent: true }
-      ],
-      activeTab: {
-        accessor: 'type',
-        value: 'changelog'
-      }
-    });
-
-    const dispatch = jest.fn();
-    const restoreTabs = jest.fn((payload) => ({
-      type: 'tabs/restoreTabs',
-      payload
-    }));
-
-    await hydrateCollectionTabs(
-      { uid: 'collection-uid', pathname: '/collections/a' },
-      dispatch,
-      restoreTabs,
-      null,
-      null,
-      true
-    );
-
-    expect(restoreTabs).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tabs: [{ type: 'collection-runner', accessor: 'type', permanent: true }],
-        activeTab: null
-      })
-    );
-  });
-});
-
-describe('getActiveTabFromSnapshot', () => {
-  beforeEach(() => {
-    global.window = {
-      ipcRenderer: {
-        invoke: jest.fn().mockResolvedValue(null)
-      }
-    };
-  });
-
-  afterEach(() => {
-    delete global.window;
-  });
-
-  it('ignores a legacy v4 migration active tab snapshot', async () => {
-    const snapshot = {
-      collections: [
-        {
-          pathname: '/collections/legacy',
-          tabs: [
-            { type: 'v4-migration', accessor: 'type', permanent: true }
-          ],
-          activeTab: {
-            accessor: 'type',
-            value: 'v4-migration'
-          }
-        }
-      ]
-    };
-    const lookups = hydrateSnapshotLookups(snapshot);
-
-    const activeTab = await getActiveTabFromSnapshot(
-      '/collections/legacy',
-      { uid: 'collection-uid', pathname: '/collections/legacy' },
-      lookups
-    );
-
-    expect(activeTab).toBeNull();
   });
 });

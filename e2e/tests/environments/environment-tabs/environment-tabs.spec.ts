@@ -601,6 +601,8 @@ test.describe('Environment Variables / Secrets tab separation', () => {
 test.describe('Global Environment Variables / Secrets tab separation', () => {
   test.afterEach(async ({ page }) => {
     await deleteAllGlobalEnvironments(page);
+    await envLocators(page).globalEnvTab().click({ button: 'middle' });
+    await expect(envLocators(page).globalEnvTab()).toHaveCount(0);
     await closeAllCollections(page);
   });
 

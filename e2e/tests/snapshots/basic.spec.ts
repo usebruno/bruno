@@ -158,7 +158,8 @@ test.describe('Snapshot: Tab Persistence', () => {
       await openRequest(page, 'TestCol', 'ReqClose', { persist: true });
 
       const locators = buildCommonLocators(page);
-      await locators.tabs.closeTab('ReqClose').click({ force: true });
+      await locators.tabs.requestTab('ReqClose').hover();
+      await locators.tabs.closeTab('ReqClose').click();
       await expect(locators.tabs.requestTab('ReqClose')).not.toBeVisible();
     });
 

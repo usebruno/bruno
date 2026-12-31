@@ -6,6 +6,7 @@ import {
   selectCollectionPaneTab,
   writeCollectionProxyField
 } from '../../../pages';
+import { buildRequestTabsLocators } from '../../../pages/app-shell/tabs';
 
 test.describe('Draft values are used in requests', () => {
   test.afterEach(async ({ page }) => {
@@ -20,7 +21,7 @@ test.describe('Draft values are used in requests', () => {
     await createCollection(page, collectionName, await createTmpDir());
 
     // Verify the collection settings tab is open
-    await expect(page.locator('.request-tab .tab-label').filter({ hasText: 'Collection' })).toBeVisible();
+    await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible();
 
     await page.locator('.tab.headers').click();
 
@@ -36,7 +37,7 @@ test.describe('Draft values are used in requests', () => {
     await headerRow.locator('textarea').nth(1).fill('draft-value-123');
 
     // Verify draft indicator appears (header is not saved yet)
-    const collectionTab = page.locator('.request-tab').filter({ has: page.locator('.tab-label', { hasText: 'Collection' }) });
+    const collectionTab = buildRequestTabsLocators(page).collectionSettingsTab();
     await expect(collectionTab.locator('.has-changes-icon')).toBeVisible();
 
     // Create a folder in the collection

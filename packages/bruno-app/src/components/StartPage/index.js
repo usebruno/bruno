@@ -21,7 +21,6 @@ import {
 } from '@tabler/icons';
 import Bruno from 'components/Bruno';
 import Tooltip from 'ui/Tooltip';
-import CreateTransientRequest from 'components/CreateTransientRequest';
 import CreateWorkspace from 'components/WorkspaceSidebar/CreateWorkspace';
 import CreateGlobalEnvironment from 'components/WorkspaceHome/WorkspaceEnvironments/CreateEnvironment';
 import CreateApiSpec from 'components/Sidebar/ApiSpecs/CreateApiSpec';
@@ -127,9 +126,6 @@ const StartPage = ({ workspace }) => {
       )}
       {showCreateApiSpecModal && <CreateApiSpec onClose={() => setShowCreateApiSpecModal(false)} />}
       {showCreateMockServerModal && <CreateMockServerModal onClose={() => setShowCreateMockServerModal(false)} />}
-      <div className="start-page-bar flex items-center shrink-0 h-7 pl-0.5">
-        <CreateTransientRequest collectionUid={scratchCollectionUid} />
-      </div>
       <div className="flex-1 min-h-0 overflow-y-auto flex justify-center py-12 px-6">
         <div className="w-full max-w-[45.625rem] my-auto flex flex-col items-center text-center">
           <div className="flex flex-col items-center mb-9">

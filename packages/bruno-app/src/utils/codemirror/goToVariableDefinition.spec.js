@@ -1,5 +1,6 @@
 import store from 'providers/ReduxStore';
 import { addTab, focusTab, updateRequestPaneTab, updateTabState } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { openCollectionSettings } from 'providers/ReduxStore/slices/collections/actions';
 import { updatedFolderSettingsSelectedTab } from 'providers/ReduxStore/slices/collections';
 import { goToVariableDefinition } from './goToVariableDefinition';
@@ -17,6 +18,10 @@ jest.mock('providers/ReduxStore/slices/tabs', () => ({
   focusTab: jest.fn((payload) => ({ type: 'tabs/focusTab', payload })),
   updateRequestPaneTab: jest.fn((payload) => ({ type: 'tabs/updateRequestPaneTab', payload })),
   updateTabState: jest.fn((payload) => ({ type: 'tabs/updateTabState', payload }))
+}));
+
+jest.mock('providers/ReduxStore/slices/tabs/actions', () => ({
+  openAppTab: jest.fn((type) => ({ type: 'tabs/openAppTab', payload: type }))
 }));
 
 jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
@@ -147,111 +152,64 @@ describe('goToVariableDefinition', () => {
     expect(updateTabStateIndex).toBeGreaterThan(addTabIndex);
   });
 
-  it('selects the correct sub-tab for a global-scoped secret variable', () => {
-    const scopeInfo = { type: 'global', data: { variable: { name: 'apiToken', secret: true } } };
+  describe('global-scoped variables', () => {
+    const GLOBAL_TAB_UID = 'scratch-1-global-environment-settings';
 
-    goToVariableDefinition(scopeInfo, collection, null, 'apiToken');
-
-    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({ uid: 'col-1-global-environment-settings', type: 'global-environment-settings' }));
-    expect(updateTabState).toHaveBeenCalledWith({
-      uid: 'col-1-global-environment-settings',
-      tabState: { environment: { tab: 'secrets' } }
+    beforeEach(() => {
+      store.dispatch.mockImplementation((action) => (action.type === 'tabs/openAppTab' ? GLOBAL_TAB_UID : action));
     });
-  });
 
-  it('pins the tab to the active global environment, overriding any stale selection', () => {
-    store.getState.mockReturnValueOnce({ globalEnvironments: { activeGlobalEnvironmentUid: 'genv-1' } });
-    const scopeInfo = { type: 'global', data: { variable: { name: 'apiToken', secret: false } } };
-
-    goToVariableDefinition(scopeInfo, collection, null, 'apiToken');
-
-    expect(updateTabState).toHaveBeenCalledWith({
-      uid: 'col-1-global-environment-settings',
-      tabState: { envUid: 'genv-1', environment: { tab: 'variables' } }
+    afterEach(() => {
+      store.dispatch.mockReset();
     });
-  });
 
-  it('pins the tab to the inherited global environment, not the active one that borrows the variable', () => {
-    store.getState.mockReturnValueOnce({ globalEnvironments: { activeGlobalEnvironmentUid: 'genv-1' } });
-    const scopeInfo = {
-      type: 'global',
-      data: { variable: { name: 'apiToken', secret: true } },
-      inheritedFrom: { uid: 'genv-base', name: 'Base' }
-    };
+    it('opens the workspace Global Environments tab on the Secrets sub-tab for a secret variable', () => {
+      const scopeInfo = { type: 'global', data: { variable: { name: 'apiToken', secret: true } } };
 
-    goToVariableDefinition(scopeInfo, collection, null, 'apiToken');
+      goToVariableDefinition(scopeInfo, collection, null, 'apiToken');
 
-    expect(updateTabState).toHaveBeenCalledWith({
-      uid: 'col-1-global-environment-settings',
-      tabState: { envUid: 'genv-base', environment: { tab: 'secrets' } }
+      expect(openAppTab).toHaveBeenCalledWith('global-environment-settings');
+      expect(updateTabState).toHaveBeenCalledWith({
+        uid: GLOBAL_TAB_UID,
+        tabState: { environment: { tab: 'secrets' } }
+      });
     });
-  });
 
-  it('reuses the already-active Global Environment Settings tab instead of minting a new one from a collection-less context', () => {
-    // Simulates clicking go-to-definition from inside the Global Environment table itself,
-    // where `collection` is a synthetic `{}` with no uid.
-    const syntheticCollection = {};
-    store.getState.mockReturnValueOnce({
-      globalEnvironments: { activeGlobalEnvironmentUid: undefined },
-      tabs: {
-        activeTabUid: 'col-1-global-environment-settings',
-        tabs: [
-          { uid: 'col-1-global-environment-settings', collectionUid: 'col-1', type: 'global-environment-settings' }
-        ]
-      }
+    it('pins the tab to the active global environment, overriding any stale selection', () => {
+      store.getState.mockReturnValueOnce({ globalEnvironments: { activeGlobalEnvironmentUid: 'genv-1' } });
+      const scopeInfo = { type: 'global', data: { variable: { name: 'apiToken', secret: false } } };
+
+      goToVariableDefinition(scopeInfo, collection, null, 'apiToken');
+
+      expect(updateTabState).toHaveBeenCalledWith({
+        uid: GLOBAL_TAB_UID,
+        tabState: { envUid: 'genv-1', environment: { tab: 'variables' } }
+      });
     });
-    const scopeInfo = { type: 'global', data: { variable: { name: 'apiToken', secret: true } } };
 
-    goToVariableDefinition(scopeInfo, syntheticCollection, null, 'apiToken');
+    it('pins the tab to the inherited global environment, not the active one that borrows the variable', () => {
+      store.getState.mockReturnValueOnce({ globalEnvironments: { activeGlobalEnvironmentUid: 'genv-1' } });
+      const scopeInfo = {
+        type: 'global',
+        data: { variable: { name: 'apiToken', secret: true } },
+        inheritedFrom: { uid: 'genv-base', name: 'Base' }
+      };
 
-    // Reuses the, already-open global tab uid
-    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({
-      uid: 'col-1-global-environment-settings',
-      collectionUid: 'col-1',
-      type: 'global-environment-settings'
-    }));
-    expect(updateTabState).toHaveBeenCalledWith({
-      uid: 'col-1-global-environment-settings',
-      tabState: { environment: { tab: 'secrets' } }
+      goToVariableDefinition(scopeInfo, collection, null, 'apiToken');
+
+      expect(updateTabState).toHaveBeenCalledWith({
+        uid: GLOBAL_TAB_UID,
+        tabState: { envUid: 'genv-base', environment: { tab: 'secrets' } }
+      });
     });
-  });
 
-  it('finds an already-open Global tab even when it is not the currently active tab', () => {
-    const syntheticCollection = {};
-    store.getState.mockReturnValueOnce({
-      globalEnvironments: { activeGlobalEnvironmentUid: undefined },
-      tabs: {
-        activeTabUid: 'req-current',
-        tabs: [
-          { uid: 'req-current', collectionUid: 'col-1', type: 'http-request' },
-          { uid: 'col-1-global-environment-settings', collectionUid: 'col-1', type: 'global-environment-settings' }
-        ]
-      }
+    it('pins nothing when the workspace has no tab to open yet', () => {
+      store.dispatch.mockImplementation((action) => (action.type === 'tabs/openAppTab' ? null : action));
+      const scopeInfo = { type: 'global', data: { variable: { name: 'apiToken', secret: false } } };
+
+      goToVariableDefinition(scopeInfo, collection, null, 'apiToken');
+
+      expect(updateTabState).not.toHaveBeenCalled();
     });
-    const scopeInfo = { type: 'global', data: { variable: { name: 'apiToken', secret: false } } };
-
-    goToVariableDefinition(scopeInfo, syntheticCollection, null, 'apiToken');
-
-    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({ uid: 'col-1-global-environment-settings' }));
-  });
-
-  it('does not reuse another collection Global Environment Settings tab', () => {
-    store.getState.mockReturnValueOnce({
-      globalEnvironments: { activeGlobalEnvironmentUid: undefined },
-      tabs: {
-        activeTabUid: 'col-2-global-environment-settings',
-        tabs: [
-          { uid: 'col-2-global-environment-settings', collectionUid: 'col-2', type: 'global-environment-settings' }
-        ]
-      }
-    });
-    const scopeInfo = { type: 'global', data: { variable: { name: 'apiToken', secret: false } } };
-
-    goToVariableDefinition(scopeInfo, collection, null, 'apiToken');
-
-    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({
-      uid: 'col-1-global-environment-settings',
-      collectionUid: 'col-1'
-    }));
   });
 });

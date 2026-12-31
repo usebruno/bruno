@@ -4,6 +4,7 @@ import Popover from 'ui/Popover';
 import { IconWorld, IconDatabase, IconCaretDown } from '@tabler/icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { getWorkspaceTab } from 'utils/tabs';
 import { selectEnvironment } from 'providers/ReduxStore/slices/collections/actions';
 import { selectGlobalEnvironment } from 'providers/ReduxStore/slices/global-environments';
@@ -217,11 +218,7 @@ const EnvironmentSelector = ({ collection, isWorkspace = false }) => {
   };
 
   const openGlobalEnvironmentsTab = () => {
-    dispatch(
-      addTab(isWorkspace
-        ? getWorkspaceTab(collection.uid, 'workspaceEnvironments')
-        : { uid: `${collection.uid}-global-environment-settings`, collectionUid: collection.uid, type: 'global-environment-settings' })
-    );
+    dispatch(isWorkspace ? addTab(getWorkspaceTab(collection.uid, 'workspaceEnvironments')) : openAppTab('global-environment-settings'));
   };
 
   const handleSettingsClick = () => {

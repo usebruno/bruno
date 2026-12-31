@@ -15,7 +15,7 @@ const IgnoreCollectionItem = ({ onClose, item, collectionUid }) => {
     dispatch(ignoreFolder(item.uid, collectionUid))
       .then(() => {
         const tabUids = [...recursivelyGetAllItemUids(item.items), item.uid];
-        dispatch(closeTabs({ tabUids }));
+        dispatch(closeTabs({ tabUids, inEveryWorkspace: true }));
         toast.success('Folder ignored');
       })
       .catch((error) => {

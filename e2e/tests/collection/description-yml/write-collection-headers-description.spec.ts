@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect } from '../../../playwright';
+import { buildRequestTabsLocators } from '../../../pages/app-shell/tabs';
 
 test.describe('Collection Settings Descriptions (YAML) - Write (Headers)', () => {
   test('writes a multiline description to a header and persists it to opencollection.yml', async ({
@@ -8,7 +9,7 @@ test.describe('Collection Settings Descriptions (YAML) - Write (Headers)', () =>
     collectionFixturePath
   }) => {
     await page.locator('#sidebar-collection-name').filter({ hasText: 'col-description-yml' }).click();
-    await expect(page.locator('.request-tab .tab-label').filter({ hasText: 'Collection' })).toBeVisible();
+    await expect(buildRequestTabsLocators(page).collectionSettingsTab()).toBeVisible();
 
     await page.getByTestId('collection-settings-tab-headers').click();
 

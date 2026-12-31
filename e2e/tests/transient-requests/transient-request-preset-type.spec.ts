@@ -7,6 +7,7 @@ import {
   setRequestTypePreset,
   PresetRequestType
 } from '../../pages';
+import { showAllTabs, showTabsOfCollection } from '../../pages/app-shell/tab-group-switcher';
 
 const PRESET_CASES: { requestType: PresetRequestType; label: string; tabMethod: string }[] = [
   { requestType: 'http', label: 'HTTP', tabMethod: 'GET' },
@@ -21,10 +22,12 @@ test.describe.serial('Transient request type follows the collection preset', () 
   test.beforeAll(async ({ page, createTmpDir }) => {
     await createCollection(page, collectionName, await createTmpDir('transient-preset-type'));
     await expect(buildCommonLocators(page).sidebar.collection(collectionName)).toBeVisible();
+    await showTabsOfCollection(page, collectionName);
   });
 
   test.afterAll(async ({ page }) => {
     await closeAllCollections(page);
+    await showAllTabs(page);
   });
 
   for (const { requestType, label, tabMethod } of PRESET_CASES) {

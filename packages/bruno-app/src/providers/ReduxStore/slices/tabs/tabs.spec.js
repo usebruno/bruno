@@ -1,4 +1,4 @@
-import reducer, { addTab, restoreTabs, closeTabs, setSidebarRevealRequest, setExampleEditMode, clearExampleEditModesForItems } from 'providers/ReduxStore/slices/tabs';
+import reducer, { addTab, closeTabs, setSidebarRevealRequest, setExampleEditMode, clearExampleEditModesForItems } from 'providers/ReduxStore/slices/tabs';
 import { getApiSpecTabUid } from 'utils/api-specs';
 
 const COLLECTION_UID = 'col-1';
@@ -14,11 +14,6 @@ const openApiSpecTab = (state, pathname, tabName, collectionUid = COLLECTION_UID
   apiSpecPathname: pathname,
   tabName
 }));
-
-const makeCollection = () => ({
-  uid: COLLECTION_UID,
-  pathname: '/workspace/collections/demo'
-});
 
 describe('tabs mock-server dedup', () => {
   it('addTab focuses existing mock-server tab for the same mockServerUid', () => {
@@ -92,24 +87,6 @@ describe('tabs mock-server dedup', () => {
 
     expect(state.tabs).toHaveLength(1);
     expect(state.tabs[0].type).toBe('mock-server');
-    expect(state.activeTabUid).toBe(MOCK_SERVER_UID);
-  });
-
-  it('restoreTabs skips duplicate mock-server snapshots for the same mockServerUid', () => {
-    const collection = makeCollection();
-    const snapshotTabs = [
-      { type: 'mock-server', mockServerUid: MOCK_SERVER_UID, name: 'Dog API', permanent: true },
-      { type: 'mock-server', mockServerUid: MOCK_SERVER_UID, name: 'Dog API copy', permanent: true }
-    ];
-
-    const state = reducer(undefined, restoreTabs({
-      collection,
-      tabs: snapshotTabs,
-      activeTab: { accessor: 'type::mockServerUid', value: MOCK_SERVER_UID }
-    }));
-
-    expect(state.tabs).toHaveLength(1);
-    expect(state.tabs[0].mockServerUid).toBe(MOCK_SERVER_UID);
     expect(state.activeTabUid).toBe(MOCK_SERVER_UID);
   });
 });
@@ -197,11 +174,17 @@ describe('API spec tabs', () => {
 describe('closeTabs fallback', () => {
   const base = (tabs, activeTabUid) => ({ tabs, activeTabUid, recentlyClosedTabs: [] });
 
-  it('shows the start page instead of a tab from another collection', () => {
+  it('focuses the nearest open tab, even one from another collection', () => {
     const state = base([
-      { uid: 'hidden', collectionUid: OTHER_COLLECTION_UID, type: 'collection-settings' },
+      { uid: 'other', collectionUid: OTHER_COLLECTION_UID, type: 'collection-settings' },
       { uid: 'req-1', collectionUid: COLLECTION_UID, type: 'http-request' }
     ], 'req-1');
+
+    expect(reducer(state, closeTabs({ tabUids: ['req-1'] })).activeTabUid).toBe('other');
+  });
+
+  it('shows the start page only when the bar is left empty', () => {
+    const state = base([{ uid: 'req-1', collectionUid: COLLECTION_UID, type: 'http-request' }], 'req-1');
 
     expect(reducer(state, closeTabs({ tabUids: ['req-1'] })).activeTabUid).toBeNull();
   });

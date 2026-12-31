@@ -62,7 +62,7 @@ const DeleteCollectionItems = ({ entries, onClose }) => {
       try {
         if (entry.type === 'example') {
           dispatch(deleteResponseExample({ itemUid: entry.item.uid, collectionUid: entry.collectionUid, exampleUid: entry.uid }));
-          dispatch(closeTabs({ tabUids: [entry.uid] }));
+          dispatch(closeTabs({ tabUids: [entry.uid], inEveryWorkspace: true }));
           parentItemsToSave.set(entry.item.uid, entry.collectionUid);
           continue;
         }
@@ -71,7 +71,7 @@ const DeleteCollectionItems = ({ entries, onClose }) => {
         const tabUids = isItemAFolder(entry.item)
           ? [...recursivelyGetAllItemUids(entry.item.items), entry.uid]
           : [entry.uid];
-        dispatch(closeTabs({ tabUids }));
+        dispatch(closeTabs({ tabUids, inEveryWorkspace: true }));
       } catch (error) {
         console.error(`Error deleting item ${entry.uid}`, error);
         toast.error(error?.message || `Error deleting ${entry.item?.name || 'item'}`);

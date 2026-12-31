@@ -1,6 +1,7 @@
 import React from 'react';
 import { useDispatch } from 'react-redux';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
 import { updateSettingsSelectedTab, updateSettingsSection } from 'providers/ReduxStore/slices/collections';
 import Button from 'ui/Button';
@@ -20,7 +21,7 @@ const HttpVersionError = ({ item, collection, error, source }) => {
       return;
     }
     dispatch(updateActivePreferencesTab({ tab: 'general' }));
-    dispatch(addTab({ type: 'preferences', uid: `${collection.uid}-preferences`, collectionUid: collection.uid }));
+    dispatch(openAppTab('preferences'));
   };
 
   return (

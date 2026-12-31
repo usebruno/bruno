@@ -105,6 +105,7 @@ export const buildEnvironmentLocators = (page: Page) => ({
   selector: () => page.getByTestId('environment-selector-trigger'),
   collectionTab: () => page.getByTestId('env-tab-collection'),
   globalTab: () => page.getByTestId('env-tab-global'),
+  globalTitle: () => page.getByTestId('env-title-global'),
   envOption: (name: string) =>
     page.getByTestId('env-list-item').filter({ has: page.getByText(name, { exact: true }) }),
   listOption: (name: string) => page.getByTestId('env-list-item').filter({ hasText: name }),
@@ -228,7 +229,8 @@ export const buildEnvironmentLocators = (page: Page) => ({
   renameInput: () => page.getByTestId('env-rename-input'),
   savedToast: () => page.getByText('Changes saved successfully').last(),
   collectionEnvTab: () => page.getByTestId('request-tab-environment-settings'),
-  globalEnvTab: () => page.getByTestId('request-tab-global-environment-settings'),
+  activeCollectionEnvTab: () => page.locator('.request-tab.active').getByTestId('request-tab-environment-settings'),
+  globalEnvTab: () => page.getByTestId('request-tab-global-environment-settings').or(workspaceEnvTab(page)),
   unsavedModal: {
     closeWithoutSave: () => page.getByTestId('env-unsaved-close-without-save'),
     cancel: () => page.getByTestId('env-unsaved-cancel'),
@@ -367,11 +369,7 @@ export const openWorkspaceEnvironmentsTab = async (page: Page, firstEnvironmentN
       await locators.createModalNameInput().fill(firstEnvironmentName);
       await locators.createModalCreateButton().click();
     }
-    await page
-      .locator('.request-tab.active')
-      .locator('.tab-label')
-      .filter({ hasText: /^\s*Environments\s*$/ })
-      .waitFor({ state: 'visible' });
+    await page.locator('.request-tab.active').filter({ has: locators.globalEnvTab() }).waitFor({ state: 'visible' });
   });
 };
 

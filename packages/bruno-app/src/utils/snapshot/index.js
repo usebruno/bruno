@@ -1,6 +1,9 @@
 import { findItemInCollection, findItemInCollectionByPathname } from 'utils/collections';
 import path, { normalizePath } from 'utils/common/path';
 import { uuid } from 'utils/common';
+import { getTabType, getWorkspaceTabTypes } from 'providers/ReduxStore/slices/tabs/types';
+import { getSavedRequestMethod } from 'utils/tabs/tabLabel';
+import { isBarPosition, normalizeTabBar } from './tabBar';
 
 const normalizeTabType = (type) => {
   if (type === 'mock-server-dashboard' || type === 'mocker') {
@@ -40,12 +43,7 @@ const IGNORED_TAB_TYPES = new Set([
   'variables'
 ]);
 
-export const WORKSPACE_TAB_UID_SUFFIX_BY_TYPE = {
-  workspaceOverview: 'overview',
-  workspaceEnvironments: 'environments'
-};
-
-export const WORKSPACE_TAB_TYPES = new Set(Object.keys(WORKSPACE_TAB_UID_SUFFIX_BY_TYPE));
+export const WORKSPACE_TAB_TYPES = new Set(getWorkspaceTabTypes());
 
 export const SAVE_TRIGGERS = new Map([
   ['app/setSnapshotReady', null],
@@ -54,7 +52,12 @@ export const SAVE_TRIGGERS = new Map([
   ['tabs/addTab', null],
   ['tabs/closeTabs', null],
   ['tabs/focusTab', null],
+  ['tabs/switchTab', null],
+  ['tabs/setTabBarView', null],
   ['tabs/closeAllCollectionTabs', null],
+  ['tabs/restoreTabBar', null],
+  ['tabs/mergeSavedTabs', null],
+  ['tabs/reopenLastClosedTab', null],
   ['tabs/reorderTabs', null],
   ['tabs/makeTabPermanent', null],
   ['tabs/updateRequestPaneTab', null],
@@ -67,6 +70,7 @@ export const SAVE_TRIGGERS = new Map([
   ['tabs/updateScriptPaneTab', null],
   ['tabs/updateRequestBodyScrollPosition', null],
   ['workspaces/setActiveWorkspace', null],
+  ['collections/removeCollection', null],
   ['collections/selectEnvironment', null],
   ['collections/sortCollections', null],
   ['collections/updateCollectionMountStatus', null],
@@ -147,6 +151,7 @@ const normalizeCollectionSnapshotEntry = (pathname, entry = {}, tabsEntry = {}) 
     selectedEnvironment: typeof entry.selectedEnvironment === 'string' ? entry.selectedEnvironment : '',
     isOpen: typeof entry.isOpen === 'boolean' ? entry.isOpen : false,
     isMounted: typeof entry.isMounted === 'boolean' ? entry.isMounted : false,
+    tabsSaveNumber: isBarPosition(entry.tabsSaveNumber) ? entry.tabsSaveNumber : null,
     activeTab: tabsEntry.activeTab ?? entry.activeTab ?? null,
     tabs: Array.isArray(tabsEntry.tabs)
       ? tabsEntry.tabs.filter((tab) => isObject(tab) && !isIgnoredTab(tab))
@@ -173,8 +178,9 @@ const normalizeWorkspaceSnapshotEntry = (pathname, entry = {}) => {
       ? normalizePath(entry.activeApiSpecTabPathname) || null
       : null,
     workspaceTabs: Array.isArray(entry.workspaceTabs)
-      ? entry.workspaceTabs.filter((type) => WORKSPACE_TAB_TYPES.has(type))
+      ? [...new Set(entry.workspaceTabs.filter((type) => WORKSPACE_TAB_TYPES.has(type)))]
       : [],
+    tabBar: normalizeTabBar(entry.tabBar),
     collections
   };
 };
@@ -214,6 +220,7 @@ export const hydrateSnapshotLookups = (snapshot = {}) => {
       };
       const tabsEntry = {
         pathname: collection.pathname,
+        tabsSaveNumber: collection.tabsSaveNumber,
         activeTab: collection.activeTab,
         tabs: collection.tabs
       };
@@ -271,6 +278,7 @@ export const hydrateSnapshotLookups = (snapshot = {}) => {
         apiSpecTabs: workspace.apiSpecTabs,
         activeApiSpecTabPathname: workspace.activeApiSpecTabPathname,
         workspaceTabs: workspace.workspaceTabs,
+        tabBar: workspace.tabBar,
         collections: workspace.collections
       };
 
@@ -327,6 +335,7 @@ const getTabsSnapshotFromLookups = (
     const workspaceTabsEntry = snapshotLookups?.tabsByWorkspaceAndCollectionPath?.[workspaceCollectionKey];
     if (workspaceTabsEntry) {
       return {
+        tabsSaveNumber: workspaceTabsEntry.tabsSaveNumber ?? null,
         activeTab: workspaceTabsEntry.activeTab,
         tabs: Array.isArray(workspaceTabsEntry.tabs) ? workspaceTabsEntry.tabs : []
       };
@@ -360,10 +369,15 @@ const getTabsSnapshotFromLookups = (
   }
 
   return {
+    tabsSaveNumber: tabsEntry.tabsSaveNumber ?? null,
     activeTab: tabsEntry.activeTab,
     tabs: Array.isArray(tabsEntry.tabs) ? tabsEntry.tabs : []
   };
 };
+
+export const getSavedTabsEntry = (collectionPathname, snapshotLookups, workspacePathname = null, strictWorkspaceScope = false) => (
+  sanitizeSnapshotTabs(getTabsSnapshotFromLookups(collectionPathname, snapshotLookups, workspacePathname, strictWorkspaceScope))
+);
 
 export const getCollectionSnapshotFromLookups = (collectionPathname, snapshotLookups = {}, workspacePathname = null) => {
   const normalizedPathname = normalizePath(collectionPathname);
@@ -451,7 +465,7 @@ const getDefaultRequestPaneTabForType = (type) => {
   return 'params';
 };
 
-export const serializeTab = (tab, collection) => {
+export const serializeTab = (tab, collection, { barPosition } = {}) => {
   const accessor = getAccessor(tab);
   const serialized = {
     type: tab.type,
@@ -461,9 +475,18 @@ export const serializeTab = (tab, collection) => {
 
   if (accessor === 'pathname') {
     const item = findItemInCollection(collection, tab.uid);
+    if (isRequestTab(item?.type)) {
+      serialized.type = item.type;
+    }
     serialized.pathname = item?.pathname || tab.pathname;
     if (item?.name || tab.name) {
       serialized.name = item?.name || tab.name;
+    }
+    const savedRequestMethod = getTabType(serialized.type).isRequest
+      ? (item ? getSavedRequestMethod(item) : tab.savedRequestMethod)
+      : undefined;
+    if (typeof savedRequestMethod === 'string' && savedRequestMethod) {
+      serialized.savedRequestMethod = savedRequestMethod;
     }
   } else if (accessor === 'pathname::exampleName') {
     const item = findItemInCollection(collection, tab.itemUid);
@@ -528,6 +551,10 @@ export const serializeTab = (tab, collection) => {
   const isEnvironmentTab = tab.type === 'environment-settings' || tab.type === 'global-environment-settings';
   if (isEnvironmentTab && tab.tabState?.environment?.tab) {
     serialized.environment = { tab: tab.tabState.environment.tab };
+  }
+
+  if (isBarPosition(barPosition)) {
+    serialized.barPosition = barPosition;
   }
 
   return serialized;
@@ -778,101 +805,44 @@ export const deserializeTab = (snapshotTab, collection) => {
   if (snapshotTab.environment?.tab) {
     tab.tabState = { environment: { tab: snapshotTab.environment.tab } };
   }
+  if (typeof snapshotTab.savedRequestMethod === 'string' && snapshotTab.savedRequestMethod) {
+    tab.savedRequestMethod = snapshotTab.savedRequestMethod;
+  }
 
   return tab;
 };
 
-export const hydrateCollectionTabs = async (
-  collection,
-  dispatch,
-  restoreTabs,
-  snapshotLookups = null,
-  workspacePathname = null,
-  strictWorkspaceScope = false
-) => {
-  const { ipcRenderer } = window;
+export const findSavedActiveTab = (savedTabs, activeTabRef) => {
+  if (!activeTabRef || !Array.isArray(savedTabs) || savedTabs.length === 0) return null;
 
-  const tabsSnapshot = sanitizeSnapshotTabs(
-    getTabsSnapshotFromLookups(
-      collection.pathname,
-      snapshotLookups,
-      workspacePathname,
-      strictWorkspaceScope
-    )
-    || await ipcRenderer.invoke('renderer:snapshot:get-tabs', collection.pathname, workspacePathname).catch(() => null)
-  );
-
-  const hasPersistedTabs = Array.isArray(tabsSnapshot?.tabs) && tabsSnapshot.tabs.length > 0;
-  const hasPersistedActiveTab = Boolean(tabsSnapshot?.activeTab);
-  const shouldRestoreEmptyWorkspaceScopedTabs = Boolean(workspacePathname) && (
-    strictWorkspaceScope
-    || Boolean(snapshotLookups?.hasWorkspaceScopedTabs)
-    || isCollectionSharedAcrossWorkspaces(snapshotLookups, collection.pathname)
-  );
-
-  if (
-    tabsSnapshot
-    && Array.isArray(tabsSnapshot.tabs)
-    && (hasPersistedTabs || hasPersistedActiveTab || shouldRestoreEmptyWorkspaceScopedTabs)
-  ) {
-    dispatch(restoreTabs({
-      collection,
-      tabs: tabsSnapshot.tabs,
-      activeTab: tabsSnapshot.activeTab
-    }));
-  }
-};
-
-export const hydrateTabs = async (collections, dispatch, restoreTabs, snapshotLookups = null, workspacePathname = null) => {
-  await Promise.all(
-    collections.map((collection) => hydrateCollectionTabs(collection, dispatch, restoreTabs, snapshotLookups, workspacePathname))
-  );
-};
-
-export const getActiveTabFromSnapshot = async (collectionPathname, collection, snapshotLookups = null, workspacePathname = null) => {
-  const { ipcRenderer } = window;
-
-  const tabsSnapshot = sanitizeSnapshotTabs(
-    getTabsSnapshotFromLookups(collectionPathname, snapshotLookups, workspacePathname)
-    || await ipcRenderer.invoke('renderer:snapshot:get-tabs', collectionPathname, workspacePathname).catch(() => null)
-  );
-
-  if (!tabsSnapshot?.activeTab || !tabsSnapshot?.tabs?.length) return null;
-
-  const { accessor, value } = tabsSnapshot.activeTab;
-  let snapshotTab = null;
+  const { accessor, value } = activeTabRef;
 
   if (accessor === 'type::mockServerUid') {
-    snapshotTab = tabsSnapshot.tabs.find((t) => (
-      normalizeTabType(t.type) === 'mock-server' && t.mockServerUid === value
-    ));
-  } else if (accessor === 'type::mockResponseUid') {
-    snapshotTab = tabsSnapshot.tabs.find((t) => (
-      t.type === 'mock-response' && (t.responseUid === value || t.exampleUid === value)
-    ));
-  } else if (accessor === 'type') {
+    return savedTabs.find((t) => normalizeTabType(t.type) === 'mock-server' && t.mockServerUid === value) || null;
+  }
+  if (accessor === 'type::mockResponseUid') {
+    return savedTabs.find((t) => t.type === 'mock-response' && (t.responseUid === value || t.exampleUid === value)) || null;
+  }
+  if (accessor === 'type') {
     const normalizedValue = normalizeTabType(value);
-    snapshotTab = tabsSnapshot.tabs.find((t) => normalizeTabType(t.type) === normalizedValue);
-  } else if (accessor === 'pathname') {
-    snapshotTab = tabsSnapshot.tabs.find((t) => (
-      t.pathname === value && t.type !== 'response-example' && t.type !== 'mock-response'
-    ));
-  } else if (accessor === 'pathname::exampleName') {
-    snapshotTab = tabsSnapshot.tabs.find((t) => `${t.pathname}::${t.exampleName}` === value);
-  } else if (accessor === 'pathname::exampleIndex') {
-    snapshotTab = tabsSnapshot.tabs.find((t) => `${t.pathname}::${t.exampleIndex}` === value);
+    return savedTabs.find((t) => normalizeTabType(t.type) === normalizedValue) || null;
+  }
+  if (accessor === 'pathname') {
+    return savedTabs.find((t) => t.pathname === value && t.type !== 'response-example' && t.type !== 'mock-response') || null;
+  }
+  if (accessor === 'pathname::exampleName') {
+    return savedTabs.find((t) => `${t.pathname}::${t.exampleName}` === value) || null;
+  }
+  if (accessor === 'pathname::exampleIndex') {
+    const savedTab = savedTabs.find((t) => `${t.pathname}::${t.exampleIndex}` === value);
+    if (savedTab) return savedTab;
 
-    if (!snapshotTab) {
-      const [pathname, rawIndex] = value.split('::');
-      const exampleIndex = Number(rawIndex);
-      if (pathname && Number.isInteger(exampleIndex) && exampleIndex >= 0) {
-        const candidateTabs = tabsSnapshot.tabs.filter((t) => t.type === 'response-example' && t.pathname === pathname);
-        snapshotTab = candidateTabs[exampleIndex] || null;
-      }
+    const [pathname, rawIndex] = value.split('::');
+    const exampleIndex = Number(rawIndex);
+    if (pathname && Number.isInteger(exampleIndex) && exampleIndex >= 0) {
+      return savedTabs.filter((t) => t.type === 'response-example' && t.pathname === pathname)[exampleIndex] || null;
     }
   }
 
-  if (!snapshotTab) return null;
-
-  return deserializeTab(snapshotTab, collection);
+  return null;
 };

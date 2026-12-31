@@ -169,7 +169,6 @@ const QueryResult = ({
       ) : isLargeResponse && !showLargeResponse ? (
         <LargeResponseWarning
           item={item}
-          collectionUid={collection?.uid}
           responseSize={responseSize}
           onRevealResponse={() => setShowLargeResponse(true)}
         />

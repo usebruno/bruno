@@ -10,6 +10,7 @@ import GenerateDocumentation from 'components/Sidebar/Collections/Collection/Gen
 import ChangeCollectionVersion from 'components/Sidebar/Collections/Collection/ChangeCollectionVersion';
 import Tooltip from 'ui/Tooltip';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import StyledWrapper from './StyledWrapper';
 import Migration from '../Migration';
 
@@ -122,13 +123,7 @@ const Info = ({ collection }) => {
                   className="text-link cursor-pointer hover:underline text-left bg-transparent"
                   data-testid="info-global-environment-count"
                   onClick={() => {
-                    dispatch(
-                      addTab({
-                        uid: `${collection.uid}-global-environment-settings`,
-                        collectionUid: collection.uid,
-                        type: 'global-environment-settings'
-                      })
-                    );
+                    dispatch(openAppTab('global-environment-settings'));
                   }}
                 >
                   {globalEnvironmentCount} global environment{globalEnvironmentCount !== 1 ? 's' : ''}

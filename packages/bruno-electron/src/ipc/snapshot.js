@@ -6,10 +6,6 @@ const registerSnapshotIpc = () => {
     return snapshotManager.getSnapshot();
   });
 
-  ipcMain.handle('renderer:snapshot:get-tabs', async (event, collectionPathname, workspacePathname) => {
-    return snapshotManager.getTabs(collectionPathname, workspacePathname);
-  });
-
   ipcMain.handle('renderer:snapshot:get-collection', async (event, collectionPathname, workspacePathname) => {
     return snapshotManager.getCollection(collectionPathname, workspacePathname);
   });

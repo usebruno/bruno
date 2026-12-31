@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import semver from 'semver';
-import { addTab } from 'providers/ReduxStore/slices/tabs';
+import { openAppTab } from 'providers/ReduxStore/slices/tabs/actions';
 import { savePreferences } from 'providers/ReduxStore/slices/app';
 import { version as currentVersion } from '../../../package.json';
 
@@ -12,10 +12,6 @@ const useChangelogOnUpdate = () => {
   const activeWorkspace = useSelector((state) => {
     const { workspaces, activeWorkspaceUid } = state.workspaces;
     return workspaces.find((w) => w.uid === activeWorkspaceUid);
-  });
-  const activeTabCollectionUid = useSelector((state) => {
-    const activeTab = state.tabs.tabs.find((t) => t.uid === state.tabs.activeTabUid);
-    return activeTab?.collectionUid;
   });
   const hasRunRef = useRef(false);
 
@@ -32,9 +28,7 @@ const useChangelogOnUpdate = () => {
     // overview/restored tabs are added after ours and steal active focus.
     if (!snapshotReady) return;
 
-    // Need a collection context to dock the tab onto an existing tab strip.
-    const collectionUid = activeTabCollectionUid || activeWorkspace?.scratchCollectionUid;
-    if (!collectionUid) return;
+    if (!activeWorkspace?.scratchCollectionUid) return;
 
     hasRunRef.current = true;
 
@@ -42,17 +36,13 @@ const useChangelogOnUpdate = () => {
     const { lastSeenVersion } = onboarding;
     if (lastSeenVersion && semver.valid(lastSeenVersion) && semver.gte(lastSeenVersion, currentVersion)) return;
 
-    dispatch(addTab({
-      type: 'changelog',
-      uid: `${collectionUid}-changelog`,
-      collectionUid
-    }));
+    dispatch(openAppTab('changelog'));
 
     dispatch(savePreferences({
       ...preferences,
       onboarding: { ...onboarding, lastSeenVersion: currentVersion }
     })).catch(() => {});
-  }, [preferences, snapshotReady, activeWorkspace, activeTabCollectionUid, dispatch]);
+  }, [preferences, snapshotReady, activeWorkspace, dispatch]);
 };
 
 export default useChangelogOnUpdate;
