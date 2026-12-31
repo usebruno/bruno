@@ -29,7 +29,7 @@ const { ipcMain } = require('electron');
 const registerOpenAPISyncIpc = require('../../src/ipc/openapi-sync');
 
 const { _test: { fetchSpecFromSource } } = registerOpenAPISyncIpc;
-const { cleanupSpecFilesForCollection } = registerOpenAPISyncIpc;
+const { cleanupSpecFilesForCollection, saveSpecAndUpdateMetadata } = registerOpenAPISyncIpc;
 const {
   getOpenApiSyncSourceState,
   approveOpenApiSyncSource,
@@ -45,6 +45,11 @@ const writeCollection = (collectionPath, openapi) => {
     path.join(collectionPath, 'bruno.json'),
     JSON.stringify({ version: '1', name: 'shared', type: 'collection', ...(openapi ? { openapi: [openapi] } : {}) })
   );
+};
+
+const readSpecMetadata = () => {
+  const metadataPath = path.join(mockUserDataDir, 'specs', 'metadata.json');
+  return fs.existsSync(metadataPath) ? JSON.parse(fs.readFileSync(metadataPath, 'utf8')) : {};
 };
 
 const writeSyncedSpecMetadata = (collectionPath, sourceUrl) => {
@@ -307,8 +312,62 @@ describe('OpenAPI sync source approval', () => {
 
     await forgetMissingCollections();
 
-    expect(Object.keys(mockStoreFiles['openapi-sync-sources'].collections)).toEqual([collectionPath]);
+    expect(Object.keys(readSpecMetadata())).toEqual([collectionPath]);
     expect(getOpenApiSyncSourceState({ collectionPath }).status).toBe('approved');
+  });
+
+  it('keeps the approval on the collection\'s spec entry in metadata.json, before any spec is saved', () => {
+    writeCollection(collectionPath, { sourceUrl });
+
+    approveOpenApiSyncSource({ collectionPath, autoCheck: true, autoCheckInterval: 15 });
+
+    expect(readSpecMetadata()).toEqual({ [collectionPath]: [{ approvedSource: sourceUrl, autoCheck: true, autoCheckInterval: 15 }] });
+    expect(fs.existsSync(path.join(mockUserDataDir, 'openapi-sync-sources.json'))).toBe(false);
+  });
+
+  it('keeps the approval when a synced spec is saved to the same entry', async () => {
+    writeCollection(collectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath, autoCheck: true, autoCheckInterval: 30 });
+
+    await saveSpecAndUpdateMetadata({ collectionPath, specContent: SPEC });
+
+    const [entry] = readSpecMetadata()[collectionPath];
+    expect(entry).toEqual({ filename: expect.stringMatching(/\.json$/), sourceUrl, approvedSource: sourceUrl, autoCheck: true, autoCheckInterval: 30 });
+    expect(fs.existsSync(path.join(mockUserDataDir, 'specs', entry.filename))).toBe(true);
+    expect(getOpenApiSyncSourceState({ collectionPath })).toMatchObject({ status: 'approved', autoCheck: true, autoCheckInterval: 30 });
+  });
+
+  it('removes an approval-only entry with the collection and keeps no spec file reference', () => {
+    writeCollection(collectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath });
+
+    expect(() => cleanupSpecFilesForCollection(collectionPath)).not.toThrow();
+
+    expect(readSpecMetadata()).toEqual({});
+  });
+
+  it('removes the saved spec file and the approval together when the collection is removed', async () => {
+    writeCollection(collectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath });
+    await saveSpecAndUpdateMetadata({ collectionPath, specContent: SPEC });
+    const [{ filename }] = readSpecMetadata()[collectionPath];
+
+    cleanupSpecFilesForCollection(collectionPath);
+
+    expect(readSpecMetadata()).toEqual({});
+    expect(fs.existsSync(path.join(mockUserDataDir, 'specs', filename))).toBe(false);
+  });
+
+  it('keeps the saved spec of a gone collection folder and drops only its approval', async () => {
+    const goneCollectionPath = path.join(workDir, 'gone collection');
+    writeCollection(goneCollectionPath, { sourceUrl });
+    approveOpenApiSyncSource({ collectionPath: goneCollectionPath });
+    await saveSpecAndUpdateMetadata({ collectionPath: goneCollectionPath, specContent: SPEC });
+    fs.rmSync(goneCollectionPath, { recursive: true });
+
+    await forgetMissingCollections();
+
+    expect(readSpecMetadata()[goneCollectionPath]).toEqual([{ filename: expect.any(String), sourceUrl }]);
   });
 
   it('reports no source for a collection without sync', () => {

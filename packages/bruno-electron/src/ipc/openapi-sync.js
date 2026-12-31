@@ -4,7 +4,7 @@ const fs = require('fs');
 const fsExtra = require('fs-extra');
 const path = require('path');
 const crypto = require('crypto');
-const { ipcMain, app } = require('electron');
+const { ipcMain } = require('electron');
 const {
   parseRequest,
   stringifyRequestViaWorker,
@@ -25,6 +25,7 @@ const { getProcessEnvVars } = require('../store/process-env');
 const { getCertsAndProxyConfig } = require('./network/cert-utils');
 const { makeAxiosInstance } = require('./network/axios-instance');
 const { isSourceApproved, forgetSource } = require('../services/openapi-sync-sources');
+const { getSpecsDir, loadSpecMetadata, saveSpecMetadata } = require('../store/openapi-spec-metadata');
 const jsyaml = require('js-yaml');
 
 /**
@@ -104,39 +105,6 @@ const assertAllowedValue = (config, key, allowedValues) => {
 };
 
 /**
- * Get the directory where OpenAPI spec files are stored in AppData.
- */
-const getSpecsDir = () => path.join(app.getPath('userData'), 'specs');
-
-/**
- * Load the spec metadata file from AppData.
- * Returns an object mapping collectionPath → array of { filename, sourceUrl } entries.
- */
-const loadSpecMetadata = () => {
-  const metadataPath = path.join(getSpecsDir(), 'metadata.json');
-  try {
-    if (fs.existsSync(metadataPath)) {
-      return JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
-    }
-  } catch {
-    // ignore parse errors, return empty
-  }
-  return {};
-};
-
-/**
- * Save the spec metadata file to AppData.
- */
-const saveSpecMetadata = (metadata) => {
-  const specsDir = getSpecsDir();
-  fsExtra.ensureDirSync(specsDir);
-  const metadataPath = path.join(specsDir, 'metadata.json');
-  const tmpPath = metadataPath + '.tmp';
-  fs.writeFileSync(tmpPath, JSON.stringify(metadata, null, 2), 'utf8');
-  fs.renameSync(tmpPath, metadataPath);
-};
-
-/**
  * Get all spec entries for a collection.
  */
 const getSpecEntriesForCollection = (collectionPath) => {
@@ -147,7 +115,9 @@ const getSpecEntriesForCollection = (collectionPath) => {
  * Get the spec entry for a specific sourceUrl within a collection.
  */
 const getSpecEntryForUrl = (collectionPath) => {
-  return getSpecEntriesForCollection(collectionPath)[0] || null;
+  const entry = getSpecEntriesForCollection(collectionPath)[0];
+  // An entry with no filename only holds the source approval; no spec has been saved yet.
+  return entry?.filename ? entry : null;
 };
 
 /**
@@ -431,7 +401,7 @@ const saveOpenApiSpecFile = async ({ collectionPath, content, sourceUrl }) => {
   const existingEntry = (meta[collectionPath] || [])[0];
 
   let filename;
-  if (existingEntry) {
+  if (existingEntry?.filename) {
     // Reuse existing UUID filename
     filename = existingEntry.filename;
   } else {
@@ -440,8 +410,8 @@ const saveOpenApiSpecFile = async ({ collectionPath, content, sourceUrl }) => {
     filename = `${crypto.randomUUID()}.${ext}`;
   }
 
-  // Always replace with a single entry (one spec per collection for now)
-  meta[collectionPath] = [{ filename, sourceUrl: resolvedUrl }];
+  // Merge so the source approval kept on the entry survives the save (one spec per collection for now)
+  meta[collectionPath] = [{ ...existingEntry, filename, sourceUrl: resolvedUrl }];
   saveSpecMetadata(meta);
 
   await writeFile(path.join(specsDir, filename), content);
@@ -480,7 +450,7 @@ const saveSpecAndUpdateMetadata = async ({ collectionPath, specContent }) => {
 const cleanupSpecFilesForCollection = (collectionPath) => {
   const meta = loadSpecMetadata();
   const entries = meta[collectionPath] || [];
-  for (const entry of entries) {
+  for (const entry of entries.filter((entry) => entry.filename)) {
     const specPath = path.join(getSpecsDir(), entry.filename);
     if (fs.existsSync(specPath)) fs.unlinkSync(specPath);
   }
@@ -2145,7 +2115,7 @@ const registerOpenAPISyncIpc = (mainWindow) => {
       // Remove spec file and metadata for this collection
       const meta = loadSpecMetadata();
       const entry = (meta[collectionPath] || [])[0];
-      if (entry && deleteSpecFile) {
+      if (entry?.filename && deleteSpecFile) {
         const specPath = path.join(getSpecsDir(), entry.filename);
         if (fs.existsSync(specPath)) fs.unlinkSync(specPath);
       }
