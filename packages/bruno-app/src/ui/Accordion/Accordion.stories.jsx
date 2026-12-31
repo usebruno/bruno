@@ -1,7 +1,7 @@
 import Accordion from './index';
 
 export default {
-  title: 'Components/Accordion',
+  title: 'Layout/Accordion',
   component: Accordion,
   parameters: {
     layout: 'padded',

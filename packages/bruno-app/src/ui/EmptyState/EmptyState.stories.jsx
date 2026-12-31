@@ -4,7 +4,7 @@ import Button from '../Button';
 import EmptyState from './index';
 
 export default {
-  title: 'Components/EmptyState',
+  title: 'Indicators/EmptyState',
   component: EmptyState,
   parameters: {
     layout: 'padded',

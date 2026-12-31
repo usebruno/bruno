@@ -3,7 +3,7 @@ import { IconTag } from '@tabler/icons';
 import Chip from './index';
 
 export default {
-  title: 'Components/Chip',
+  title: 'Actions/Chip',
   component: Chip,
   parameters: {
     layout: 'centered',
