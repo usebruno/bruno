@@ -14,7 +14,7 @@ import * as path from 'path';
 
 const collectionName = 'RelativePathBug';
 const requestName = 'upload-payload';
-const relativePayloadPath = path.join('files', 'payload.json');
+const relativePayloadPath = 'files/payload.json';
 
 const writeJson = async (filePath: string, value: unknown) => {
   await fs.promises.writeFile(filePath, JSON.stringify(value, null, 2), 'utf-8');

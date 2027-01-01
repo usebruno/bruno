@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAbsoluteFilePath } from 'utils/common/path';
+import { getAbsoluteFilePath, normalizePath } from 'utils/common/path';
 import { existsSync } from 'utils/filesystem';
 
 /**
@@ -40,7 +40,7 @@ const useMissingFileCheck = (paths, basePath) => {
 
     Promise.all(
       currentPaths.map(async (filePath) => {
-        const exists = await existsSync(getAbsoluteFilePath(basePath, filePath));
+        const exists = await existsSync(getAbsoluteFilePath(basePath, normalizePath(filePath)));
         return { filePath, exists };
       })
     ).then(
