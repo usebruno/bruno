@@ -199,6 +199,22 @@ export const getEncoding = (headers) => {
   return charsetMatch?.[1];
 };
 
+// Decodes a response buffer using the given charset (e.g. from the Content-Type header),
+// falling back to UTF-8 when it is missing, UTF-8, or not supported by TextDecoder.
+// UTF-8 goes through Buffer#toString() because, unlike TextDecoder, it keeps a leading BOM.
+export const decodeBufferWithCharset = (buffer, charset) => {
+  const label = charset?.toLowerCase();
+  if (!label || label === 'utf-8' || label === 'utf8') {
+    return buffer.toString();
+  }
+  try {
+    return new TextDecoder(label).decode(buffer);
+  } catch (error) {
+    // Unknown/unsupported label, fall back to UTF-8
+    return buffer.toString();
+  }
+};
+
 export const multiLineMsg = (...messages) => {
   return messages.filter((m) => m !== undefined && m !== null && m !== '').join('\n');
 };
@@ -246,7 +262,7 @@ const applyJSONPathFilter = (data, filter) => {
   }
 };
 
-export const formatResponse = (data, dataBufferString, mode, filter, bufferThreshold = LARGE_BUFFER_THRESHOLD) => {
+export const formatResponse = (data, dataBufferString, mode, filter, bufferThreshold = LARGE_BUFFER_THRESHOLD, charset = null) => {
   if (data === undefined || !dataBufferString || !mode) {
     return '';
   }
@@ -257,7 +273,7 @@ export const formatResponse = (data, dataBufferString, mode, filter, bufferThres
     bufferSize = dataBuffer.length;
     isVeryLargeResponse = bufferSize > bufferThreshold;
     if (!isVeryLargeResponse) {
-      rawData = dataBuffer.toString();
+      rawData = decodeBufferWithCharset(dataBuffer, charset);
     }
   } catch (error) {
     console.warn('Failed to calculate buffer size:', error);

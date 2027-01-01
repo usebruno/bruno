@@ -2,7 +2,7 @@ import { debounce } from 'lodash';
 import { useTheme } from 'providers/Theme/index';
 import React, { useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { formatResponse, getContentType } from 'utils/common';
+import { formatResponse, getContentType, getEncoding } from 'utils/common';
 import {
   getDefaultResponseFormat,
   detectContentTypeFromBase64,
@@ -113,6 +113,8 @@ const QueryResult = ({
   const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
   const isLargeResponse = responseSize > maxPreviewSizeMB * 1024 * 1024;
 
+  const charset = getEncoding(headers);
+
   const detectedContentType = useMemo(() => {
     return detectContentTypeFromBase64(dataBuffer);
   }, [dataBuffer, isLargeResponse]);
@@ -122,9 +124,9 @@ const QueryResult = ({
       if (isLargeResponse && !showLargeResponse) {
         return '';
       }
-      return formatResponse(data, dataBuffer, selectedFormat, filter);
+      return formatResponse(data, dataBuffer, selectedFormat, filter, undefined, charset);
     },
-    [data, dataBuffer, selectedFormat, filter, isLargeResponse, showLargeResponse]
+    [data, dataBuffer, selectedFormat, filter, charset, isLargeResponse, showLargeResponse]
   );
 
   const handleFilterChange = (value) => {
