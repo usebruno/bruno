@@ -1,4 +1,4 @@
-const { buildRequestContext, evaluateCondition } = require('../src/mock-rule-matcher');
+const { buildRequestContext, evaluateCondition } = require('../src/server/rule-matcher');
 
 // Operator contract for mock response rules. Every operator offered in the Rules grid
 // (the Assertions operators plus the mock-only isNotNull) and every legacy name still

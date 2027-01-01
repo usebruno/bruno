@@ -5,7 +5,7 @@ const {
   getJsonPathValue,
   matchesRules,
   selectMatchingResponse
-} = require('../src/mock-rule-matcher');
+} = require('../src/server/rule-matcher');
 
 describe('mock-rule-matcher', () => {
   const context = {

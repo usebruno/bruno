@@ -1,4 +1,4 @@
-const { schemaToExample } = require('./mock-example-generator');
+const { schemaToExample } = require('./example-generator');
 const { v4: uuidv4 } = require('uuid');
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];

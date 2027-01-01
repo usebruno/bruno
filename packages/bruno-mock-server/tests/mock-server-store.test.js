@@ -15,8 +15,8 @@ const {
   saveMockResponse,
   saveMockServer,
   setMockServerResponses
-} = require('../src/mock-server-store');
-const { matchesRules } = require('../src/mock-rule-matcher');
+} = require('../src/store');
+const { matchesRules } = require('../src/server/rule-matcher');
 const { generateUidBasedOnHash } = require('@usebruno/common').utils;
 
 describe('mock-server-store', () => {

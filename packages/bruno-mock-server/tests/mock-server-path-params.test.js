@@ -1,5 +1,5 @@
-const { findRouteMatches } = require('../src/mock-server');
-const { evaluateRouteMatches } = require('../src/mock-rule-matcher');
+const { findRouteMatches } = require('../src/server');
+const { evaluateRouteMatches } = require('../src/server/rule-matcher');
 
 const pathRule = (key, value) => ({
   operator: 'AND',

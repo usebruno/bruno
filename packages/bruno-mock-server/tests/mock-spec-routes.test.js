@@ -1,5 +1,5 @@
-const { buildMockResponsesFromSpec, convertOpenApiPath } = require('../src/mock-spec-routes');
-const { schemaToExample } = require('../src/mock-example-generator');
+const { buildMockResponsesFromSpec, convertOpenApiPath } = require('../src/spec-import');
+const { schemaToExample } = require('../src/spec-import/example-generator');
 
 const beeceptorProductSchema = {
   type: 'object',

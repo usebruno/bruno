@@ -1,8 +1,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { start, stop, getLog, suggestPort } = require('../src/mock-server');
-const { saveMockResponse, saveMockServer } = require('../src/mock-server-store');
+const { start, stop, getLog, suggestPort } = require('../src/server');
+const { saveMockResponse, saveMockServer } = require('../src/store');
 
 describe('mock-server request errors', () => {
   const mockServerUid = 'mock-request-errors';

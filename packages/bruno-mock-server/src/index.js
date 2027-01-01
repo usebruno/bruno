@@ -1,9 +1,9 @@
-const mockServer = require('./mock-server');
-const mockServerStore = require('./mock-server-store');
-const mockRuleMatcher = require('./mock-rule-matcher');
-const mockResponseRoutes = require('./mock-response-routes');
-const mockSpecRoutes = require('./mock-spec-routes');
-const mockExampleGenerator = require('./mock-example-generator');
+const mockServer = require('./server');
+const mockServerStore = require('./store');
+const mockRuleMatcher = require('./server/rule-matcher');
+const mockResponseRoutes = require('./server/route-map');
+const mockSpecRoutes = require('./spec-import');
+const mockExampleGenerator = require('./spec-import/example-generator');
 
 module.exports = {
   mockServer,

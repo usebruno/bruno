@@ -7,7 +7,7 @@ const {
   suggestPort,
   start,
   stop
-} = require('../src/mock-server');
+} = require('../src/server');
 
 const listen = (host) => new Promise((resolve, reject) => {
   const server = net.createServer();
