@@ -27,3 +27,12 @@ jobs:
 
       - name: Script API Check
         run: npm run generate:script-api --workspace=packages/bruno-js -- --check
+
+      - name: SQLite Migration Order Check
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          npm run migration:check --workspace=packages/bruno-sqlite
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          MIGRATIONS_BASE_REF: origin/${{ github.event.pull_request.base.ref }}
