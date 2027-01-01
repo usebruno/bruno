@@ -51,6 +51,17 @@ const addCurlAuthFlags = (curlCommand, auth) => {
   return curlCommand;
 };
 
+// HTTPSnippet's PowerShell targets assign the result to `$response` but never output it,
+// so pasting the snippet into a PowerShell session prints nothing. Output it on the last line.
+const addPowerShellResponseOutput = (snippet) => {
+  if (!snippet || !/^\$response = /m.test(snippet)) return snippet;
+
+  const trimmed = snippet.trimEnd();
+  if (trimmed.endsWith('\n$response')) return snippet;
+
+  return `${trimmed}\n$response`;
+};
+
 const generateSnippet = async ({ language, item, collection, shouldInterpolate = false }) => {
   try {
     // Get HTTPSnippet dynamically so mocks can be applied in tests
@@ -107,6 +118,10 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {
       result = addCurlAuthFlags(result, effectiveAuth);
+    }
+
+    if (language.target === 'powershell') {
+      result = addPowerShellResponseOutput(result);
     }
     /**
      *
