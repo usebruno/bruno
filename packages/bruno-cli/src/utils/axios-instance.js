@@ -1,6 +1,6 @@
 const axios = require('axios');
 const { CLI_VERSION } = require('../constants');
-const { addCookieToJar, getCookieStringForUrl } = require('./cookies');
+const { addCookieToJar, getCookieStringForUrl, mergeCookieStrings } = require('./cookies');
 const { createFormData } = require('./form-data');
 const { setupProxyAgents } = require('./proxy-util');
 const { isSameOrigin, DEFAULT_MAX_REDIRECTS } = require('@usebruno/common').utils;
@@ -135,7 +135,11 @@ function makeAxiosInstance({
     if (!disableCookies) {
       const cookieString = getCookieStringForUrl(config.url);
       if (cookieString && typeof cookieString === 'string' && cookieString.length) {
-        config.headers['cookie'] = cookieString;
+        const existingCookieHeaderName = Object.keys(config.headers).find(
+          (name) => name.toLowerCase() === 'cookie'
+        );
+        const existingCookieString = existingCookieHeaderName ? config.headers[existingCookieHeaderName] : '';
+        config.headers[existingCookieHeaderName || 'cookie'] = mergeCookieStrings(existingCookieString, cookieString);
       }
     }
 
@@ -257,7 +261,14 @@ function makeAxiosInstance({
           if (!disableCookies) {
             const cookieString = getCookieStringForUrl(redirectUrl);
             if (cookieString && typeof cookieString === 'string' && cookieString.length) {
-              requestConfig.headers['cookie'] = cookieString;
+              const existingCookieHeaderName = Object.keys(requestConfig.headers).find(
+                (name) => name.toLowerCase() === 'cookie'
+              );
+              const existingCookieString = existingCookieHeaderName ? requestConfig.headers[existingCookieHeaderName] : '';
+              requestConfig.headers[existingCookieHeaderName || 'cookie'] = mergeCookieStrings(
+                existingCookieString,
+                cookieString
+              );
             }
           }
 

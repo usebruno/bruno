@@ -529,11 +529,35 @@ const cookieJarWrapper = () => {
   } as const;
 };
 
+/**
+ * Merge a Cookie header set on the request with the cookies from the jar for the same URL.
+ * Cookies from the jar win when both define the same name, matching the initial request.
+ */
+const mergeCookieStrings = (existingCookieString: string, jarCookieString: string): string => {
+  const parseCookies = (str: string) => str.split(';').reduce((cookies: Record<string, string>, cookie: string) => {
+    const [name, ...rest] = cookie.split('=');
+    if (name && name.trim()) {
+      cookies[name.trim()] = rest.join('=').trim();
+    }
+    return cookies;
+  }, {});
+
+  const mergedCookies = {
+    ...parseCookies(existingCookieString || ''),
+    ...parseCookies(jarCookieString || '')
+  };
+
+  return Object.entries(mergedCookies)
+    .map(([name, value]) => `${name}=${value}`)
+    .join('; ');
+};
+
 const cookiesModule = {
   cookieJar,
   addCookieToJar,
   getCookiesForUrl,
   getCookieStringForUrl,
+  mergeCookieStrings,
   getDomainsWithCookies,
   deleteCookie,
   deleteCookiesForDomain,
