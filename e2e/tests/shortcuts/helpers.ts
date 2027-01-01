@@ -8,6 +8,7 @@ import {
   openRequest as openRequestBase,
   buildCommonLocators
 } from '../../pages';
+import { waitForToastsToClear } from '../../pages/app-shell/toast';
 
 export const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 export const collectionName = 'kb-collection';
@@ -62,6 +63,8 @@ export const closePreferencesTab = async (page: Page) => {
   // Nothing to do if it's already closed.
   if (!(await prefTab.isVisible().catch(() => false))) return;
 
+  // Toasts from the test (for example a paste) can cover the tab's close icon.
+  await waitForToastsToClear(page);
   await expect(async () => {
     await prefTab.hover();
     await prefTab.getByTestId('request-tab-close-icon').click({ force: true });

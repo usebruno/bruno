@@ -1,4 +1,5 @@
 import { expect, Page, Locator } from '../../playwright';
+import { waitForToastsToClear } from '../app-shell/toast';
 import { buildEnvironmentLocators } from '../environment/environment';
 import { buildRequestLocators } from '../request/pane';
 
@@ -70,8 +71,8 @@ export const openUrlVarTooltip = async (
   state?: 'valid' | 'invalid'
 ): Promise<Locator> => {
   const { request, varInfoPopup } = buildLocators(page);
-  // Dismiss any previously-open tooltip first.
-  await page.mouse.move(0, 0);
+  // Dismiss any previously-open tooltip, and clear toasts that cover the URL bar.
+  await waitForToastsToClear(page);
   await request.urlVariableToken(varName, state).hover();
 
   const tooltip = varInfoPopup.all().first();

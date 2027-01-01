@@ -8,6 +8,7 @@ import {
   selectCollectionPaneTab,
   selectEnvironment
 } from '../../pages';
+import { waitForToastsToClear } from '../../pages/app-shell/toast';
 import { buildCollectionSettingsPanelLocators } from '../../pages/collection/settings';
 
 test.describe('manage protofile', () => {
@@ -186,6 +187,7 @@ test.describe('manage protofile', () => {
 
     // Clean up
     const requestTab = page.getByRole('tab', { name: 'gRPC sayHello' });
+    await waitForToastsToClear(page);
     await requestTab.hover();
     await requestTab.getByTestId('request-tab-close-icon').click({ force: true });
     await page.getByRole('button', { name: 'Don\'t Save' }).click();

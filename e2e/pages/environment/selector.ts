@@ -1,4 +1,5 @@
 import { test, expect, Page } from '../../playwright';
+import { waitForToastsToClear } from '../app-shell/toast';
 import { buildEnvironmentLocators } from './environment';
 
 const buildLocators = (page: Page) => ({
@@ -66,6 +67,7 @@ export const closeEnvironmentPanel = async (page: Page, type: EnvironmentType = 
     const envTab = type === 'global'
       ? locators.environment.globalEnvTab()
       : locators.environment.collectionEnvTab();
+    await waitForToastsToClear(page);
     await envTab.hover();
     await envTab.getByTestId('request-tab-close-icon').click({ force: true });
   });
