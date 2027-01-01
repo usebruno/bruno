@@ -574,7 +574,7 @@ const getSafePathToWrite = (filePath) => {
 const resolvePathThroughFs = (targetPath) => {
   const parsed = path.parse(targetPath);
   const pending = targetPath.slice(parsed.root.length).split(path.sep);
-  let resolved = parsed.root;
+  let resolved = parsed.root || process.cwd();
   let links = 0;
   while (pending.length > 0) {
     const part = pending.shift();
@@ -616,7 +616,8 @@ const resolvePathThroughFs = (targetPath) => {
 
 const resolveWriteTarget = (filePath) => {
   let current = filePath;
-  for (let depth = 0; depth < 40; depth += 1) {
+  let followed = 0;
+  for (;;) {
     let stat;
     try {
       stat = fs.lstatSync(current);
@@ -625,6 +626,12 @@ const resolveWriteTarget = (filePath) => {
       throw err;
     }
     if (!stat.isSymbolicLink()) return current;
+    if (followed >= 40) {
+      const error = new Error(`Too many symbolic links: ${filePath}`);
+      error.code = 'ELOOP';
+      throw error;
+    }
+    followed += 1;
     const link = fs.readlinkSync(current);
     const dir = path.dirname(current);
     const target = path.isAbsolute(link)
@@ -632,9 +639,6 @@ const resolveWriteTarget = (filePath) => {
       : (dir.endsWith(path.sep) ? `${dir}${link}` : `${dir}${path.sep}${link}`);
     current = resolvePathThroughFs(target);
   }
-  const error = new Error(`Too many symbolic links: ${filePath}`);
-  error.code = 'ELOOP';
-  throw error;
 };
 
 const writeFileAtomicallySync = (filePath, data, options) => {

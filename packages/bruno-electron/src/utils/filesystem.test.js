@@ -308,6 +308,75 @@ describe('safe file writes', () => {
     expect(fs.readFileSync(path.join(actual, 'missing', 'target.bru'), 'utf8')).toBe('created through link');
   });
 
+  it('resolves a relative symlink target from the current working directory', async () => {
+    if (process.platform === 'win32') return;
+    const childDir = await fs.mkdtemp(path.join(workDir, 'relative-'));
+    const intended = path.join(workDir, 'relative-target.bru');
+    const decoy = path.join(childDir, 'relative-target.bru');
+    await fs.writeFile(intended, 'parent content');
+    await fs.writeFile(decoy, 'child content');
+    await fs.symlinkSync('../relative-target.bru', path.join(childDir, 'request.bru'));
+    const previousCwd = process.cwd();
+    process.chdir(childDir);
+    try {
+      await writeFile('request.bru', 'updated through link');
+    } finally {
+      process.chdir(previousCwd);
+    }
+
+    expect(fs.readFileSync(intended, 'utf8')).toBe('updated through link');
+    expect(fs.readFileSync(decoy, 'utf8')).toBe('child content');
+  });
+
+  it('resolves a relative symlink target from the current working directory for safeWriteFileSync', () => {
+    if (process.platform === 'win32') return;
+    const childDir = fs.mkdtempSync(path.join(workDir, 'relative-sync-'));
+    const intended = path.join(workDir, 'relative-sync-target.bru');
+    const decoy = path.join(childDir, 'relative-sync-target.bru');
+    fs.writeFileSync(intended, 'parent content');
+    fs.writeFileSync(decoy, 'child content');
+    fs.symlinkSync('../relative-sync-target.bru', path.join(childDir, 'request.bru'));
+    const previousCwd = process.cwd();
+    process.chdir(childDir);
+    try {
+      safeWriteFileSync('request.bru', 'updated through link');
+    } finally {
+      process.chdir(previousCwd);
+    }
+
+    expect(fs.readFileSync(intended, 'utf8')).toBe('updated through link');
+    expect(fs.readFileSync(decoy, 'utf8')).toBe('child content');
+  });
+
+  it('resolves a chain of 40 symlinked files and rejects a longer chain', async () => {
+    if (process.platform === 'win32') return;
+    const baseDir = fs.realpathSync(workDir);
+    const realTarget = path.join(baseDir, 'chain-target.bru');
+    await fs.writeFile(realTarget, 'chain content');
+    let previous = realTarget;
+    for (let index = 0; index < 40; index += 1) {
+      const link = path.join(baseDir, `chain-${index}.bru`);
+      await fs.symlinkSync(path.basename(previous), link);
+      previous = link;
+    }
+
+    await writeFile(previous, 'updated chain');
+
+    expect(fs.readFileSync(realTarget, 'utf8')).toBe('updated chain');
+
+    const longTarget = path.join(baseDir, 'long-target.bru');
+    await fs.writeFile(longTarget, 'long content');
+    let longer = longTarget;
+    for (let index = 0; index < 45; index += 1) {
+      const link = path.join(baseDir, `long-${index}.bru`);
+      await fs.symlinkSync(path.basename(longer), link);
+      longer = link;
+    }
+
+    await expect(writeFile(longer, 'should fail')).rejects.toMatchObject({ code: 'ELOOP' });
+    expect(fs.readFileSync(longTarget, 'utf8')).toBe('long content');
+  });
+
   it('keeps the previous file and removes the temp file when the write fails with ENOSPC', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const originalOutputFileSync = fs.outputFileSync.bind(fs);
