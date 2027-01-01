@@ -4,7 +4,8 @@ import fs from 'fs';
 import { buildCommonLocators } from '../../../../../pages';
 
 test.describe.serial('Collection Environment Import Tests', () => {
-  test('should import single collection environment', async ({ pageWithUserData: page }) => {
+  test('TC-872: should import single collection environment', { tag: '@sanity' }, async ({ pageWithUserData: page }) => {
+    const locators = buildCommonLocators(page);
     const singleEnvFile = path.join(__dirname, '../../../fixtures/environment-exports/local.json');
     const collectionPath = path.join(__dirname, 'fixtures/collection');
     const environmentsPath = path.join(collectionPath, 'environments');
@@ -30,6 +31,8 @@ test.describe.serial('Collection Environment Import Tests', () => {
       // Verify import modal opens
       const importModal = page.locator('[data-testid="import-environment-modal"]');
       await expect(importModal).toBeVisible();
+      await expect(locators.environment.importModalTitle('collection')).toHaveText('Import environments');
+      await expect(locators.environment.importFileTrigger('collection')).toContainText('Supports both Bruno and Postman formats.');
     });
 
     await test.step('Import environment file', async () => {
@@ -45,8 +48,8 @@ test.describe.serial('Collection Environment Import Tests', () => {
       const envTab = page.locator('.request-tab').filter({ hasText: 'Environments' });
       await expect(envTab).toBeVisible();
 
-      const locators = buildCommonLocators(page);
-      await expect(locators.environment.varRowValueCell('host')).toBeVisible();
+      await expect(locators.environment.sidebarListItemExact('collection', 'local')).toBeVisible();
+      await expect(locators.environment.varRowValueLine('host')).toHaveText('http://localhost:3000');
       const hostDesc = locators.environment.varRowDescriptionEditor('host');
       await expect(hostDesc.locator('.CodeMirror-line').first()).toHaveText('Single-line host desc');
 

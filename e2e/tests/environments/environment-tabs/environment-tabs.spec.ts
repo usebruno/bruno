@@ -7,6 +7,7 @@ import {
   closeAllCollections,
   createEnvironment,
   deleteAllGlobalEnvironments,
+  deleteEnvironmentVariable,
   importCollection,
   openCollection,
   saveEnvironment,
@@ -56,10 +57,6 @@ const resetSearch = async (page: Page) => {
   await input.waitFor({ state: 'detached' });
 };
 
-const deleteRow = async (page: Page, name: string) => {
-  await varRow(page, name).locator('button:has(.icon-tabler-trash)').click();
-};
-
 const collectionFile = path.join(__dirname, '..', 'create-environment', 'fixtures', 'bruno-collection.json');
 
 test.describe('Environment Variables / Secrets tab separation', () => {
@@ -67,7 +64,7 @@ test.describe('Environment Variables / Secrets tab separation', () => {
     await closeAllCollections(page);
   });
 
-  test('keeps variables and secrets on their own tabs', async ({ page, createTmpDir }) => {
+  test('TC-3224: keeps variables and secrets on their own tabs', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     await importCollection(page, collectionFile, await createTmpDir('var-secret-tabs'), {
       expectedCollectionName: 'test_collection'
     });
@@ -392,7 +389,7 @@ test.describe('Environment Variables / Secrets tab separation', () => {
     await expect(page.getByText('Changes saved successfully').last()).toBeVisible();
 
     await test.step('Delete the secret on the Secrets tab', async () => {
-      await deleteRow(page, 'apiToken');
+      await deleteEnvironmentVariable(page, 'apiToken');
       await saveTab(page).click();
       await expect(page.getByText('Changes saved successfully').last()).toBeVisible();
       await expect(varRow(page, 'apiToken')).toHaveCount(0);
@@ -904,7 +901,7 @@ test.describe('Global Environment Variables / Secrets tab separation', () => {
     await expect(page.getByText('Changes saved successfully').last()).toBeVisible();
 
     await test.step('Delete the secret on the Secrets tab', async () => {
-      await deleteRow(page, 'apiToken');
+      await deleteEnvironmentVariable(page, 'apiToken');
       await saveTab(page).click();
       await expect(page.getByText('Changes saved successfully').last()).toBeVisible();
       await expect(varRow(page, 'apiToken')).toHaveCount(0);
