@@ -259,6 +259,7 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
             items={buildMenuItems()}
             placement="bottom-start"
             appendTo={dropdownContainerRef?.current || document.body}
+            scrollLockRef={dropdownContainerRef}
             popperOptions={{ strategy: 'fixed' }}
             data-testid="response-example-menu"
           >

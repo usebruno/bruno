@@ -42,6 +42,10 @@ const StyledWrapper = styled.div`
         background-color: transparent !important;
       }
     }
+
+    .mock-server-actions[aria-expanded='true'] {
+      visibility: visible;
+    }
   }
 
   .mock-server-item {

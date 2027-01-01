@@ -1,6 +1,7 @@
 import React, { forwardRef, useRef, useCallback, useState, useImperativeHandle, useEffect, useMemo } from 'react';
 import classnames from 'classnames';
 import Popover from 'ui/Popover';
+import useScrollLock from 'hooks/useScrollLock';
 import SubMenuItem from './SubMenuItem';
 import StyledWrapper from './StyledWrapper';
 
@@ -58,6 +59,7 @@ const getNextIndex = (currentIndex, total, key, noFocus) => {
  * @param {boolean} props.disabled - Prevent the dropdown from opening
  * @param {string} props.menuClassName - Menu container class name
  * @param {Object} props.popperOptions - Popper options, whose modifiers override the menu's own
+ * @param {React.RefObject} props.scrollLockRef - Container whose scrolling is blocked while the menu is open
  * @param {React.Ref} ref - Exposes show, hide and toggle methods
  */
 const MenuDropdown = forwardRef(({
@@ -80,6 +82,7 @@ const MenuDropdown = forwardRef(({
   'data-testid': testId = 'menu-dropdown',
   menuClassName,
   popperOptions,
+  scrollLockRef,
   ...dropdownProps
 }, ref) => {
   const tippyRef = useRef();
@@ -98,6 +101,8 @@ const MenuDropdown = forwardRef(({
 
   const isControlled = opened !== undefined;
   const isOpen = isControlled ? opened : internalIsOpen;
+
+  useScrollLock(scrollLockRef, isOpen && !disabled);
 
   const getMenuItems = useCallback(() => {
     const popper = tippyRef.current?.popper;

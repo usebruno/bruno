@@ -669,6 +669,7 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
                 items={menuItems}
                 placement="bottom-start"
                 appendTo={dropdownContainerRef?.current || document.body}
+                scrollLockRef={dropdownContainerRef}
                 popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
                 data-testid="collection-actions"
                 disabled={Boolean(mountingTooltip)}

@@ -10,6 +10,7 @@ import { cloneMockResponseRecord, getUnsupportedMockResponseLabel, isUnsupported
 import { openMockResponseTab } from 'utils/mock-server/mock-server-instances';
 import RenameMockResponseModal from 'components/MockServer/MockResponse/RenameMockResponseModal';
 import DeleteMockResponseModal from 'components/MockServer/MockResponse/DeleteMockResponseModal';
+import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
 
@@ -20,6 +21,7 @@ const MockResponseSidebarItem = ({
   location
 }) => {
   const dispatch = useDispatch();
+  const { dropdownContainerRef } = useSidebarAccordion();
   const activeTabUid = useSelector((state) => state.tabs?.activeTabUid);
   const existingResponses = useSelector((state) => state.mockServer.mockResponses[instance.uid] || []);
   const [showRenameModal, setShowRenameModal] = useState(false);
@@ -153,7 +155,13 @@ const MockResponseSidebarItem = ({
           <IconServer2 size={14} stroke={1.5} className="flex-shrink-0 opacity-80" aria-hidden="true" />
           <span className="truncate">{response.name}</span>
         </button>
-        <MenuDropdown items={menuItems} placement="bottom-end">
+        <MenuDropdown
+          items={menuItems}
+          placement="bottom-start"
+          appendTo={dropdownContainerRef.current || document.body}
+          scrollLockRef={dropdownContainerRef}
+          popperOptions={{ strategy: 'fixed' }}
+        >
           <ActionIcon label="Mock response actions" className="mock-server-actions flex-shrink-0">
             <IconDots size={18} aria-hidden="true" />
           </ActionIcon>

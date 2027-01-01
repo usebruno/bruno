@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import React, { createRef } from 'react';
+import React, { createRef, useRef } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from 'styled-components';
@@ -247,5 +247,100 @@ describe('MenuDropdown', () => {
 
     expect(onClick).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(menu()).not.toBeInTheDocument());
+  });
+});
+
+const rowMenuItems = [{ id: 'rename', label: 'Rename', onClick: jest.fn() }];
+
+const ListWithRowMenu = ({ withScrollLock = true, showRow = true }) => {
+  const containerRef = useRef(null);
+
+  return (
+    <ThemeProvider theme={themes.light}>
+      <div ref={containerRef}>
+        <div data-testid="list">
+          {showRow && (
+            <MenuDropdown
+              items={rowMenuItems}
+              appendTo={() => containerRef.current}
+              scrollLockRef={withScrollLock ? containerRef : undefined}
+              data-testid="row-menu"
+            >
+              <button type="button">Actions</button>
+            </MenuDropdown>
+          )}
+        </div>
+      </div>
+      <div data-testid="main-panel" />
+    </ThemeProvider>
+  );
+};
+
+const openRowMenu = () => {
+  fireEvent.click(screen.getByTestId('row-menu'));
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+};
+
+const scrollActions = [
+  ['mouse wheel', (target) => !fireEvent.wheel(target)],
+  ['touch swipe', (target) => !fireEvent.touchMove(target)]
+];
+
+describe.each(scrollActions)('Row menu scroll lock with %s', (scrollAction, isScrollBlocked) => {
+  it('list does not scroll while the menu is open and scrolls again after it closes', () => {
+    render(<ListWithRowMenu />);
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(false);
+
+    openRowMenu();
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(true);
+
+    fireEvent.click(screen.getByTestId('row-menu'));
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(false);
+  });
+
+  it('menu itself can still scroll', () => {
+    render(<ListWithRowMenu />);
+    openRowMenu();
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(true);
+
+    expect(isScrollBlocked(screen.getByRole('menuitem', { name: 'Rename' }))).toBe(false);
+  });
+
+  it('areas outside the list can still scroll', () => {
+    render(<ListWithRowMenu />);
+    openRowMenu();
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(true);
+
+    expect(isScrollBlocked(screen.getByTestId('main-panel'))).toBe(false);
+  });
+
+  it.each([
+    ['pressing Escape', () => fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })],
+    ['choosing an option', () => fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))]
+  ])('list scrolls again after %s closes the menu', (closedBy, closeMenu) => {
+    render(<ListWithRowMenu />);
+    openRowMenu();
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(true);
+
+    closeMenu();
+
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(false);
+  });
+
+  it('list scrolls again if the row is removed while its menu is open', () => {
+    const { rerender } = render(<ListWithRowMenu />);
+    openRowMenu();
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(true);
+
+    rerender(<ListWithRowMenu showRow={false} />);
+
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(false);
+  });
+
+  it('list keeps scrolling when no scroll lock is set', () => {
+    render(<ListWithRowMenu withScrollLock={false} />);
+    openRowMenu();
+
+    expect(isScrollBlocked(screen.getByTestId('list'))).toBe(false);
   });
 });

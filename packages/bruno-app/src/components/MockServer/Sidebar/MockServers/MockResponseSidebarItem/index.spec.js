@@ -17,6 +17,10 @@ jest.mock('react-hot-toast', () => ({
   success: jest.fn()
 }));
 
+jest.mock('components/Sidebar/SidebarAccordionContext', () => ({
+  useSidebarAccordion: () => ({ dropdownContainerRef: { current: null } })
+}));
+
 jest.mock('ui/MenuDropdown', () => ({ children }) => <div>{children}</div>);
 
 jest.mock('providers/ReduxStore/slices/tabs', () => ({

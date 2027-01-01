@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useDispatch, useSelector } from 'react-redux';
 import { runWithMountedCollections } from 'providers/ReduxStore/slices/collections/actions';
+import MenuDropdown from 'ui/MenuDropdown';
 import BulkActionsDropdown from './index';
 
 jest.mock('react-redux', () => ({
@@ -15,7 +16,13 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   runWithMountedCollections: jest.fn((collectionUids, action, mountOptions) => ({ type: 'test/runWithMountedCollections', collectionUids, action, mountOptions }))
 }));
 
-jest.mock('ui/MenuDropdown', () => ({ items, opened }) => {
+const mockSidebarMenuContainerRef = { current: null };
+
+jest.mock('components/Sidebar/SidebarAccordionContext', () => ({
+  useSidebarAccordion: () => ({ dropdownContainerRef: mockSidebarMenuContainerRef })
+}));
+
+jest.mock('ui/MenuDropdown', () => jest.fn(({ items, opened }) => {
   if (!opened) return null;
   return (
     <div>
@@ -26,7 +33,7 @@ jest.mock('ui/MenuDropdown', () => ({ items, opened }) => {
       ))}
     </div>
   );
-});
+}));
 
 describe('BulkActionsDropdown', () => {
   beforeEach(() => {
@@ -58,6 +65,18 @@ describe('BulkActionsDropdown', () => {
     render(<BulkActionsDropdown visible={true} />);
 
     expect(screen.getByTestId('menu-delete')).toBeInTheDocument();
+  });
+
+  it('stops the sidebar scrolling while the menu is open', () => {
+    useSelector.mockImplementation((selector) => selector({
+      collections: { selectedSidebarUids: ['c1'], collections: [{ uid: 'c1', pathname: '/c1', items: [] }] },
+      workspaces: { workspaces: [] }
+    }));
+
+    render(<BulkActionsDropdown visible={true} />);
+
+    const menuProps = MenuDropdown.mock.lastCall[0];
+    expect(menuProps.scrollLockRef).toBe(mockSidebarMenuContainerRef);
   });
 });
 

@@ -912,6 +912,7 @@ const CollectionItemRow = ({
                 popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
                 appendTo={dropdownContainerRef?.current || document.body}
                 disabled={Boolean(mountingTooltip)}
+                scrollLockRef={dropdownContainerRef}
               >
                 <ActionIcon
                   className="menu-icon"
