@@ -28,6 +28,11 @@ const GitRemoteCollectionRow = ({ entry }) => {
   };
 
   const handleRightClick = (event) => {
+    // The `...` menu is rendered outside the row. A right-click on one of its items must not open the context menu over it.
+    if (!event.currentTarget.contains(event.target)) {
+      return;
+    }
+
     event.preventDefault();
     setContextMenuPosition({ x: event.clientX, y: event.clientY });
   };
