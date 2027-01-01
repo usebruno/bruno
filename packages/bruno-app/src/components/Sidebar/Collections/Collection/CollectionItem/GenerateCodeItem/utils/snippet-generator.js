@@ -1,4 +1,4 @@
-import { buildHar } from '@usebruno/common';
+import { buildHar, interpolate } from '@usebruno/common';
 import { stripOrigin } from '@usebruno/common/utils';
 import { getAllVariables, getTreePathFromCollectionToItem, mergeHeaders } from 'utils/collections/index';
 import { resolveInheritedAuth } from 'utils/auth';
@@ -6,6 +6,13 @@ import { get } from 'lodash';
 import { interpolateUrl, interpolateUrlPathParams, prependDefaultScheme } from 'utils/url/index';
 import { parse } from 'url';
 import { stringify } from 'query-string';
+import { quote } from 'shell-quote';
+
+const isAbsoluteFilePath = (filePath) => (
+  filePath.startsWith('/')
+  || filePath.startsWith('\\\\')
+  || /^[A-Za-z]:[\\/]/.test(filePath)
+);
 
 // Folds any `cookie`/`Cookie` header into a single header.
 const mergeCookieHeaders = (headers, capitalizeCookieHeaderName) => {
@@ -58,6 +65,21 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
 
     const variables = getAllVariables(collection, item);
     const request = item.request;
+    const body = request.body;
+    const isShellFileRequest = language.target === 'shell' && ['curl', 'httpie', 'wget'].includes(language.client)
+      && body?.mode === 'file';
+    const hasSelectedFile = Array.isArray(body?.file) && body.file.some((file) => file.selected);
+    const harBody = isShellFileRequest && Array.isArray(body.file)
+      ? {
+          ...body,
+          file: body.file.map((file) => {
+            if (!file.selected || !file.filePath) return file;
+
+            const filePath = shouldInterpolate ? interpolate(file.filePath, variables) : file.filePath;
+            return { ...file, filePath };
+          })
+        }
+      : body;
 
     let effectiveAuth = request.auth;
     if (request.auth?.mode === 'inherit') {
@@ -87,7 +109,7 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
         params: request.params,
         pathParams: [],
         headers: mergedHeaders,
-        body: request.body,
+        body: isShellFileRequest && !hasSelectedFile ? undefined : harBody,
         auth: effectiveAuth,
         settings
       },
@@ -100,9 +122,25 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     const isCurl = language.target === 'shell' && language.client === 'curl';
     const isLibcurl = language.target === 'c' && language.client === 'libcurl';
 
+    let headers = mergeCookieHeaders(har.headers, isCurl || isLibcurl);
+    const isShellFileBody = isShellFileRequest && Boolean(har.postData?.text);
+    const isCurlFileBody = isCurl && isShellFileBody;
+    let postData = har.postData;
+    if (isShellFileBody) {
+      const contentType = postData.mimeType;
+      const contentTypeHeader = headers.find((header) => header.name.toLowerCase() === 'content-type');
+      headers = headers.filter((header) => header.name.toLowerCase() !== 'content-type');
+      headers.push({ name: contentTypeHeader?.name || 'Content-Type', value: contentType });
+
+      // Keep HTTPSnippet in raw data mode. HTTPie and wget receive the file argument after conversion.
+      postData = { mimeType: 'application/octet-stream', text: isCurlFileBody ? `@${postData.text}` : '' };
+    }
+
     // Generate snippet using HTTPSnippet
-    const snippet = new HTTPSnippet({ ...har, headers: mergeCookieHeaders(har.headers, isCurl || isLibcurl) });
-    let result = snippet.convert(language.target, language.client);
+    const snippet = new HTTPSnippet({ ...har, method: isShellFileRequest ? har.method.toUpperCase() : har.method, headers, postData });
+    let result = isCurlFileBody
+      ? snippet.convert(language.target, language.client, { binary: true })
+      : snippet.convert(language.target, language.client);
 
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {
@@ -137,23 +175,44 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     }
 
     if (httpSnippetPath !== desiredPath && httpSnippetPath?.length > 1) {
+      // A file path can contain the same text as the encoded URL path.
+      // Restrict the display swap to the URL argument for file uploads.
+      const urlLine = isCurlFileBody ? result.match(/^  --url .*$/m)?.[0] : undefined;
+      let snippetText = urlLine || result;
       if (desiredPath.startsWith('?')) {
         // The URL has a query but no path (`http://host?x=1`), so `stripOrigin` leaves a bare `?x=1`.
         // Where the snippet prints the full URL that is what we want (`http://host?x=1`). Where it
         // prints only the request target (`GET /?x=1`, `path: '/?x=1'`), the target must keep its
         // leading `/`, so the raw query is swapped in behind a `/` there, as for any URL with a path.
-        result = result.replaceAll(httpSnippetPath, (match, offset, text) => {
+        snippetText = snippetText.replaceAll(httpSnippetPath, (match, offset, text) => {
           const prev = text[offset - 1];
           const followsAuthority = prev !== undefined && !/[\s"'`(=,]/.test(prev);
           return followsAuthority ? desiredPath : `/${desiredPath}`;
         });
       } else {
-        result = result.replaceAll(httpSnippetPath, desiredPath);
+        snippetText = snippetText.replaceAll(httpSnippetPath, desiredPath);
+      }
+      result = urlLine ? result.replace(urlLine, () => snippetText) : snippetText;
+    }
+
+    if (isShellFileBody && !isCurlFileBody) {
+      const filePath = quote([har.postData.text]);
+      if (language.client === 'httpie') {
+        result += ` \\\n  < ${filePath}`;
+      } else {
+        result = result.replace(/^wget /, () => `wget --body-file ${filePath} \\\n  `);
       }
     }
 
-    // Restore `{{var}}` placeholders that buildHar hashed during processing.
-    return unhash(result);
+    // Relative file selections are stored relative to the collection. Keep that
+    // path portable and make the required working directory explicit in the snippet.
+    const hasRelativeSelectedFile = isShellFileRequest && body.file?.some((file) => (
+      file.selected && file.filePath && !isAbsoluteFilePath(shouldInterpolate ? interpolate(file.filePath, variables) : file.filePath)
+    ));
+    const finalResult = unhash(result);
+    return hasRelativeSelectedFile
+      ? `# Run this command from the collection directory.\n${finalResult}`
+      : finalResult;
   } catch (error) {
     console.error('Error generating code snippet:', error);
     return 'Error generating code snippet';
