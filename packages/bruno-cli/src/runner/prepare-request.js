@@ -68,15 +68,10 @@ const prepareRequest = async (item = {}, collection = {}) => {
       }
 
       if (collectionAuth.apikey?.placement === 'queryparams') {
-        if (axiosRequest.url && collectionAuth.apikey?.key) {
-          try {
-            const urlObj = new URL(request.url);
-            urlObj.searchParams.set(collectionAuth.apikey?.key, collectionAuth.apikey?.value);
-            axiosRequest.url = urlObj.toString();
-          } catch (error) {
-            console.error('Invalid URL:', request.url, error);
-          }
-        }
+        axiosRequest.apiKeyAuthValueForQueryParams = {
+          key: get(collectionAuth, 'apikey.key'),
+          value: get(collectionAuth, 'apikey.value')
+        };
       }
     }
 
@@ -324,15 +319,10 @@ const prepareRequest = async (item = {}, collection = {}) => {
       }
 
       if (request.auth.apikey?.placement === 'queryparams') {
-        if (axiosRequest.url && request.auth.apikey?.key) {
-          try {
-            const urlObj = new URL(request.url);
-            urlObj.searchParams.set(request.auth.apikey?.key, request.auth.apikey?.value);
-            axiosRequest.url = urlObj.toString();
-          } catch (error) {
-            console.error('Invalid URL:', request.url, error);
-          }
-        }
+        axiosRequest.apiKeyAuthValueForQueryParams = {
+          key: get(request, 'auth.apikey.key'),
+          value: get(request, 'auth.apikey.value')
+        };
       }
     }
 
