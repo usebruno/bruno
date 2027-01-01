@@ -5,6 +5,7 @@ import StyledWrapper from './StyledWrapper';
 const IncludeExcludeTags = ({
   tags = { include: [], exclude: [] },
   availableTags = [],
+  allowMultiple = false,
   onChange,
   dataTestId,
   className = ''
@@ -26,12 +27,8 @@ const IncludeExcludeTags = ({
     }
   };
 
-  const handleAddTag = (tag, to) => {
-    const trimmedTag = tag.trim();
-    if (!trimmedTag) return;
-    if (include.includes(trimmedTag) || exclude.includes(trimmedTag)) return;
-    if (!availableTags.includes(trimmedTag)) return;
-    onChange({ include, exclude, [to]: [...tags[to], trimmedTag].sort() });
+  const handleAddTags = (newTags, to) => {
+    onChange({ include, exclude, [to]: [...tags[to], ...newTags].sort() });
   };
 
   const handleRemoveTag = (tag, from) => {
@@ -49,11 +46,12 @@ const IncludeExcludeTags = ({
           <TagPicker
             tags={include}
             tagsHintList={tagsHintList}
-            handleAddTag={(tag) => handleAddTag(tag, 'include')}
+            handleAddTag={(tag) => handleAddTags([tag], 'include')}
+            handleAddTags={allowMultiple ? (values) => handleAddTags(values, 'include') : undefined}
             handleRemoveTag={(tag) => handleRemoveTag(tag, 'include')}
             handleValidation={handleValidation}
             ariaLabel="Include Tags"
-            placeholder="e.g. Production ready"
+            placeholder={allowMultiple ? 'e.g. smoke, api' : 'e.g. Production ready'}
           />
         </div>
         <div className="tags-column" data-testid="exclude-tags">
@@ -61,11 +59,12 @@ const IncludeExcludeTags = ({
           <TagPicker
             tags={exclude}
             tagsHintList={tagsHintList}
-            handleAddTag={(tag) => handleAddTag(tag, 'exclude')}
+            handleAddTag={(tag) => handleAddTags([tag], 'exclude')}
+            handleAddTags={allowMultiple ? (values) => handleAddTags(values, 'exclude') : undefined}
             handleRemoveTag={(tag) => handleRemoveTag(tag, 'exclude')}
             handleValidation={handleValidation}
             ariaLabel="Exclude Tags"
-            placeholder="e.g. Work in progress"
+            placeholder={allowMultiple ? 'e.g. wip, slow' : 'e.g. Work in progress'}
           />
         </div>
       </div>

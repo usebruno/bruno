@@ -9,6 +9,7 @@ const TagPicker = ({
   tags = [],
   tagsHintList = [],
   handleAddTag,
+  handleAddTags,
   handleRemoveTag,
   handleValidation,
   ariaLabel,
@@ -49,24 +50,36 @@ const TagPicker = ({
   }, [isOpen, positionMenu]);
 
   const addTag = (rawTag) => {
-    const tag = rawTag.trim();
-    if (!tag) return;
-    if (!TAG_NAME_REGEX.test(tag)) {
-      setError('Tags must only contain letters, numbers, spaces, "-", "_"');
-      return;
-    }
-    if (tags.includes(tag)) {
-      setError(`Tag "${tag}" already exists`);
-      return;
-    }
-    if (handleValidation) {
-      const validationError = handleValidation(tag);
-      if (validationError) {
-        setError(validationError);
+    const value = rawTag.trim();
+    if (!value) return;
+    const values = handleAddTags ? value.split(',').map((part) => part.trim()) : [value];
+    const seen = new Set(tags);
+
+    // Validate the entire input before committing any changes.
+    for (const tag of values) {
+      if (!tag) {
+        setError('Tag names cannot be empty');
         return;
       }
+      if (seen.has(tag)) {
+        setError(`Tag "${tag}" already exists`);
+        return;
+      }
+      const error = TAG_NAME_REGEX.test(tag)
+        ? handleValidation?.(tag)
+        : 'Tags must only contain letters, numbers, spaces, "-", "_"';
+      if (error) {
+        setError(values.length > 1 ? `"${tag}": ${error}` : error);
+        return;
+      }
+      seen.add(tag);
     }
-    handleAddTag(tag);
+
+    if (handleAddTags) {
+      handleAddTags(values);
+    } else {
+      handleAddTag(value);
+    }
     setText('');
     setError('');
     setIsOpen(false);

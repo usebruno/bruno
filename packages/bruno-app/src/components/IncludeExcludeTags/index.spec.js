@@ -8,6 +8,66 @@ import IncludeExcludeTags from './index';
 const renderWithTheme = (ui) => render(<ThemeProvider theme={themes.light}>{ui}</ThemeProvider>);
 
 describe('IncludeExcludeTags', () => {
+  const submit = (value, direction = 'Include', allowMultiple = true) => {
+    const onChange = jest.fn();
+    const view = renderWithTheme(
+      <IncludeExcludeTags
+        tags={{ include: ['api'], exclude: ['wip'] }}
+        availableTags={['api', 'wip', 'smoke', 'Production ready']}
+        allowMultiple={allowMultiple}
+        onChange={onChange}
+      />
+    );
+    const input = view.getByLabelText(`${direction} Tags`);
+    fireEvent.change(input, { target: { value } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    return { ...view, input, onChange };
+  };
+
+  it.each(['Include', 'Exclude'])('adds a comma-separated list to %s in one update', (direction) => {
+    const { input, onChange } = submit(' smoke, Production ready ', direction);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({
+      include: direction === 'Include' ? ['Production ready', 'api', 'smoke'] : ['api'],
+      exclude: direction === 'Exclude' ? ['Production ready', 'smoke', 'wip'] : ['wip']
+    });
+    expect(input).toHaveValue('');
+  });
+
+  it.each([
+    ['smoke, unknown', /unknown/],
+    ['smoke, smoke', /smoke/],
+    ['smoke, api', /api/],
+    ['smoke, wip', /wip/],
+    ['smoke, bad!', /bad!/],
+    ['smoke, , api', /empty/i]
+  ])('keeps invalid input "%s" without adding any tags', (value, problem) => {
+    const { getByRole, input, onChange } = submit(value);
+    expect(getByRole('alert')).toHaveTextContent(problem);
+    expect(input).toHaveValue(value);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps single-tag autocomplete when multiple tags are allowed', () => {
+    const { onChange } = submit('smo');
+    expect(onChange).toHaveBeenCalledWith({ include: ['api', 'smoke'], exclude: ['wip'] });
+  });
+
+  it('lets the user correct a conflict and retry without losing the other filter', () => {
+    const { input, getByRole, queryByRole, onChange } = submit('smoke, api', 'Exclude');
+    expect(getByRole('alert')).toHaveTextContent(/api.*include list/);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'smoke, Production ready' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(queryByRole('alert')).not.toBeInTheDocument();
+    expect(onChange).toHaveBeenCalledWith({ include: ['api'], exclude: ['Production ready', 'smoke', 'wip'] });
+  });
+
+  it('rejects comma-separated input outside the runner', () => {
+    const { onChange } = submit('smoke, Production ready', 'Include', false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('renders labelled include and exclude tag inputs', () => {
     const { getByText, getByLabelText } = renderWithTheme(
       <IncludeExcludeTags tags={{ include: [], exclude: [] }} availableTags={['prod']} onChange={() => {}} />

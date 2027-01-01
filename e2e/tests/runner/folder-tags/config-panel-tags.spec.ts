@@ -2,6 +2,7 @@ import { test, expect, Page } from '../../../playwright';
 import {
   openRunnerTabWithTagsReady,
   addRunnerTag,
+  buildRunnerTagLocators,
   clearRunnerTags,
   runnerConfigItem,
   buildRunnerLocators
@@ -38,6 +39,28 @@ const openRunnerWithCleanConfig = async (page: Page) => {
 };
 
 test.describe('Runner config panel — folder tags', () => {
+  test('applies comma-separated include and exclude filters on Enter', async ({ pageWithUserData: page }) => {
+    await openRunnerWithCleanConfig(page);
+    const tags = buildRunnerTagLocators(page);
+    const counter = buildRunnerLocators(page).configCounter();
+
+    await tags.input('Include').fill('api, unknown');
+    await tags.input('Include').press('Enter');
+    await expect(tags.alert('Include')).toContainText('unknown');
+    await expect(tags.input('Include')).toHaveValue('api, unknown');
+    await expect(counter).toHaveText('8 of 8 selected');
+
+    await tags.input('Include').fill('api, smoke');
+    await tags.input('Include').press('Enter');
+    await expect(counter).toHaveText('6 of 6 selected');
+
+    await tags.input('Exclude').fill('v2, wip');
+    await tags.input('Exclude').press('Enter');
+    await expect(counter).toHaveText('3 of 3 selected');
+    await expect(runnerConfigItem(page, 'nested')).toHaveClass(/is-disabled/);
+    await expect(runnerConfigItem(page, 'own-tagged')).not.toHaveClass(/is-disabled/);
+  });
+
   test('includes only the subtree beneath a folder carrying the included tag', async ({
     pageWithUserData: page
   }) => {

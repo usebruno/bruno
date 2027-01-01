@@ -5,7 +5,7 @@ import { getUniqueTagsFromItems } from 'utils/collections';
 import IncludeExcludeTags from 'components/IncludeExcludeTags';
 import { selectCollectionByUid } from 'src/selectors/collections';
 
-const RunnerTags = ({ collectionUid, className = '' }) => {
+const RunnerTags = ({ collectionUid, className = '', allowMultiple = false }) => {
   const dispatch = useDispatch();
   const collection = useSelector((state) => selectCollectionByUid(state, collectionUid));
   const items = collection?.items;
@@ -19,6 +19,7 @@ const RunnerTags = ({ collectionUid, className = '' }) => {
   return (
     <IncludeExcludeTags
       dataTestId="runner-tags"
+      allowMultiple={allowMultiple}
       className={className}
       tags={collection?.runnerTags}
       availableTags={availableTags}
