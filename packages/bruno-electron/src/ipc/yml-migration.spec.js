@@ -391,6 +391,37 @@ describe('migrateCollectionOnDisk', () => {
     expect(ocYml).not.toContain('collection-scoped/first.bru');
   });
 
+  it('strips the .bru extension from request paths kept in variables across request, folder and collection scripts', async () => {
+    const script = [
+      '  const p=("api/get-users.bru")',
+      '  const environmentFile = "environments/Local.bru";',
+      '  const folderFile = "api/folder.bru";',
+      '  const unknownFile = "api/missing.bru";',
+      '  await bru.runRequest(p);'
+    ].join('\n');
+    const scriptBlock = `\nscript:pre-request {\n${script}\n}\n`;
+    fs.writeFileSync(filePath('collection.bru'), scriptBlock);
+    fs.writeFileSync(filePath('api', 'folder.bru'), `${FOLDER_BRU}${scriptBlock}`);
+    fs.writeFileSync(
+      filePath('ping.bru'),
+      `${REQUEST_BRU}${scriptBlock}\nscript:post-response {\n${script}\n}\n\ntests {\n${script}\n}\n`
+    );
+
+    await runMigration();
+
+    const expectPathsStripped = (ymlPath, scriptCount) => {
+      const yml = fs.readFileSync(ymlPath, 'utf8');
+      expect(yml.split('const p=("api/get-users")')).toHaveLength(scriptCount + 1);
+      expect(yml).not.toContain('api/get-users.bru');
+      expect(yml).toContain('"environments/Local.bru"');
+      expect(yml).toContain('"api/folder.bru"');
+      expect(yml).toContain('"api/missing.bru"');
+    };
+    expectPathsStripped(filePath('ping.yml'), 3);
+    expectPathsStripped(filePath('api', 'folder.yml'), 1);
+    expectPathsStripped(filePath('opencollection.yml'), 1);
+  });
+
   it('keeps the backup and reports when a source cannot be restored', async () => {
     const realUnlink = fs.promises.unlink.bind(fs.promises);
     let unlinkCalls = 0;
@@ -547,6 +578,37 @@ describe('stripBruExtInRunRequest', () => {
   it('treats `/` after a value-expecting keyword as a regex, not division', () => {
     const input = 'function f() { return /bru\\.runRequest\\("kw.bru"\\)/; }';
     expect(stripBruExtInRunRequest(input)).toBe(input);
+  });
+
+  describe('request paths outside the call', () => {
+    const isRequestPath = (scriptPath) => scriptPath === 'folder/one.bru';
+
+    it('rewrites known request paths in every quote style', () => {
+      const cases = [
+        ['const p=("folder/one.bru")', 'const p=("folder/one")'],
+        ['const p = \'folder/one.bru\';', 'const p = \'folder/one\';'],
+        ['const p = `folder/one.bru`;', 'const p = `folder/one`;'],
+        ['const s = `${run("folder/one.bru")}`;', 'const s = `${run("folder/one")}`;'],
+        ['bru.setVar("next", "folder/one.bru");', 'bru.setVar("next", "folder/one");']
+      ];
+      for (const [input, expected] of cases) {
+        expect(stripBruExtInRunRequest(input, isRequestPath)).toBe(expected);
+      }
+    });
+
+    it('leaves unknown paths, comments and longer strings untouched', () => {
+      const cases = [
+        'const p = "folder/unknown.bru";',
+        '// const p = "folder/one.bru";',
+        '/* const p = "folder/one.bru"; */',
+        'const s = "see folder/one.bru";',
+        'const s = `use "folder/one.bru" here`;',
+        'const p = "folder/one.bru'
+      ];
+      for (const input of cases) {
+        expect(stripBruExtInRunRequest(input, isRequestPath)).toBe(input);
+      }
+    });
   });
 });
 
