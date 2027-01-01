@@ -659,6 +659,10 @@ const writeFileAtomicallySync = (filePath, data, options) => {
   try {
     // Write to a sibling temp file first so a failed write (e.g. ENOSPC) leaves the
     // existing file intact, then swap it into place atomically.
+    // Note: replacing the file swaps its inode, so extended POSIX ACLs and ownership
+    // are not carried over to the new file (only the mode bits are copied below).
+    // Node has no portable API to copy them; callers that rely on ACLs would need
+    // an in-place fallback instead of the atomic swap.
     fs.outputFileSync(tempPath, data, writeOptions);
     if (existingMode !== undefined) {
       fs.chmodSync(tempPath, existingMode);
