@@ -122,6 +122,7 @@ Import Options:
 | --reporter-skip-headers      | Skip specific headers in the report                                           |
 | --client-cert-config         | Client certificate configuration by passing a JSON file                       |
 | --delay [number]             | Add delay to each request                                                     |
+| --timeout [number]           | Request timeout in milliseconds for collection requests, overriding each request's timeout. 0 disables it. Does not apply to script-initiated bru.sendRequest() calls |
 | --env-file [string]          | Path to an environment file (.bru or .json), absolute or relative             |
 | --global-env [string]        | Global environment name (workspace detected from path or --workspace-path)    |
 | --global-env-var [string]    | Overwrite a single global environment variable, multiple usages possible      |
