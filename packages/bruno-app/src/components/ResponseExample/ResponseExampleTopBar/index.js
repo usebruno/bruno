@@ -8,6 +8,10 @@ import TruncatedText from 'components/TruncatedText';
 import { updateResponseExampleName, updateResponseExampleDescription } from 'providers/ReduxStore/slices/collections';
 import get from 'lodash/get';
 import Button from 'ui/Button';
+import MarkdownIt from 'markdown-it';
+import { openLinksExternally } from 'utils/markdown/openLinksExternally';
+
+const markdown = new MarkdownIt({ html: false, linkify: true }).use(openLinksExternally);
 
 const ResponseExampleTopBar = ({
   item,
@@ -27,6 +31,8 @@ const ResponseExampleTopBar = ({
   const example = useMemo(() => {
     return item.draft ? get(item, 'draft.examples', []).find((e) => e.uid === exampleUid) : get(item, 'examples', []).find((e) => e.uid === exampleUid);
   }, [item.draft, item.examples, item, exampleUid]);
+
+  const descriptionHtml = useMemo(() => markdown.render(example?.description || ''), [example?.description]);
 
   const handleGenerateCode = () => {
     if (onGenerateCode) {
@@ -177,7 +183,12 @@ const ResponseExampleTopBar = ({
                 viewMoreText="View More"
                 viewLessText="View Less"
                 dataTestId="response-example-description"
-              />
+              >
+                <div
+                  className="response-example-markdown"
+                  dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+                />
+              </TruncatedText>
             )}
           </div>
 

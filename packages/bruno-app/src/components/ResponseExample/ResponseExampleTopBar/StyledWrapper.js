@@ -14,6 +14,68 @@ const StyledWrapper = styled.div`
     overflow-y: auto;
   }
 
+  .response-example-markdown {
+    overflow-wrap: anywhere;
+
+    p, ul, ol, pre, blockquote, table {
+      margin: 0 0 0.5em;
+    }
+
+    p, li, h1, h2, h3, h4, h5, h6 {
+      white-space: pre-wrap;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+      margin: 0.5em 0;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    h1 { font-size: 1.5em; }
+    h2 { font-size: 1.3em; }
+    h3 { font-size: 1.15em; }
+
+    ul, ol {
+      padding-left: 1.5em;
+    }
+
+    ul { list-style-type: disc; }
+    ol { list-style-type: decimal; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+
+    a {
+      color: ${(props) => props.theme.textLink};
+      text-decoration: underline;
+    }
+
+    code {
+      background: ${(props) => props.theme.codemirror.bg};
+      padding: 0.1em 0.3em;
+      border-radius: 4px;
+      white-space: pre-wrap;
+    }
+
+    pre {
+      background: ${(props) => props.theme.codemirror.bg};
+      padding: 0.5em;
+      overflow-x: auto;
+
+      code {
+        padding: 0;
+        white-space: pre;
+      }
+    }
+
+    blockquote {
+      padding-left: 1em;
+      border-left: 2px solid ${(props) => props.theme.examples.border};
+    }
+
+    > :first-child { margin-top: 0; }
+    > :last-child { margin-bottom: 0; }
+  }
+
   .primary-btn {
     background-color: ${(props) => props.theme.examples.buttonColor};
     border: 1px solid ${(props) => props.theme.examples.buttonColor};
