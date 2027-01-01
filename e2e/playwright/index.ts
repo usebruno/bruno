@@ -1,5 +1,5 @@
 import { test as baseTest, BrowserContext, ElectronApplication, Page, TestInfo } from '@playwright/test';
-import { merge } from 'lodash-es';
+import { merge, omit } from 'lodash-es';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
@@ -7,13 +7,16 @@ import { version } from '../../packages/bruno-app/package.json';
 
 const electronAppPath = path.join(__dirname, '../../packages/bruno-electron');
 
+// Set by setup.ts when BRUNO_APP names a build; unset means launching the checkout
+const builtAppPath = process.env.__BRUNO_APP_EXECUTABLE__;
+
 const PREFERENCES_FILE = 'preferences.json';
 
 /**
  * Default preferences for the app - preferences.json file.
- * This is overridden by the init-user-data/preferences.json file if it exists.
+ * Every launch merges these under the preferences.json in its user data folder, so any value a spec sets wins.
  *
- * Uses lodash/merge to merge the default preferences with the init-user-data/preferences.json file.
+ * Uses lodash/merge.
  *   - Note: arrays are merged by index, not concatenated. (e.g. lastOpenedCollections, lastOpenedWorkspaces, etc.)
  */
 const defaultPreferences = {
@@ -21,10 +24,14 @@ const defaultPreferences = {
     onboarding: {
       hasLaunchedBefore: true,
       hasSeenWelcomeModal: true,
-      lastSeenVersion: version
+      lastSeenVersion: process.env.__BRUNO_APP_VERSION__ ?? version
     },
     ai: {
       enabled: false
+    },
+    // A build under test must not download a newer version and install it when the test closes it
+    autoupdate: {
+      downloadUpdates: false
     },
     openCollection: {
       searchFolders: [],
@@ -280,30 +287,27 @@ export const test = baseTest.extend<
                 throw new Error(`\tNo replacement for {{${key}}} in ${path.join(initUserDataPath, file)}`);
               }
             });
-            if (file === PREFERENCES_FILE) {
-              content = JSON.stringify(merge({}, defaultPreferences, JSON.parse(content)), null, 2);
-            }
             await fs.promises.writeFile(path.join(userDataPath, file), content, 'utf-8');
-          }
-        } else {
-          // No initUserDataPath provided: create default preferences to skip onboarding
-          // BUT only if preferences.json doesn't already exist
-          const prefsPath = path.join(userDataPath, PREFERENCES_FILE);
-          const prefsExist = await existsAsync(prefsPath);
-
-          if (!prefsExist) {
-            await fs.promises.writeFile(
-              prefsPath,
-              JSON.stringify(defaultPreferences, null, 2),
-              'utf-8'
-            );
           }
         }
 
+        // Every launch gets the defaults; whatever the spec, or an earlier launch, saved in the file wins
+        const prefsPath = path.join(userDataPath, PREFERENCES_FILE);
+        const prefs = await existsAsync(prefsPath) ? JSON.parse(await fs.promises.readFile(prefsPath, 'utf-8')) : {};
+        await fs.promises.writeFile(prefsPath, JSON.stringify(merge({}, defaultPreferences, prefs), null, 2), 'utf-8');
+
         const app = await playwright._electron.launch({
-          args: [electronAppPath, '--disable-gpu'],
+          // A packaged build ignores ELECTRON_USER_DATA_PATH (dev mode only), so it gets Chromium's own
+          // --user-data-dir flag instead
+          ...(builtAppPath
+            ? {
+                executablePath: builtAppPath,
+                args: [`--user-data-dir=${userDataPath}`, '--disable-gpu']
+              }
+            : { args: [electronAppPath, '--disable-gpu'] }),
           env: {
-            ...process.env,
+            // The tokens are for downloading the build (builds.ts); the app must not see them
+            ...omit(process.env, ['GITHUB_TOKEN', 'GH_TOKEN']),
             ELECTRON_USER_DATA_PATH: userDataPath,
             DISABLE_SAMPLE_COLLECTION_IMPORT: 'true',
             PLAYWRIGHT: 'true',

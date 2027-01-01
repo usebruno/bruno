@@ -22,6 +22,10 @@ Projects: `default` (main), `system-pac` (depends on `default`), `mock-server`, 
 `test:e2e:*` scripts and CI jobs. Config: `playwright.config.ts` — `fullyParallel: true`, `workers` unset
 (Playwright default, not single-worker), retries 0 local / 2 CI.
 
+Set `BRUNO_APP` to test a Bruno build (nightly, release or installed app) instead of the local code. How to use it:
+[Run Playwright Tests on a Bruno Build](../../docs/playwright-built-app.md). Code: `e2e/playwright/setup.ts` and
+`e2e/playwright/builds.ts`.
+
 ## Test Fixtures (e2e/playwright/index.ts)
 
 See `e2e/playwright/index.ts` for the current set; the table covers the common ones.

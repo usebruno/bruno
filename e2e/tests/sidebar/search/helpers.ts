@@ -30,7 +30,7 @@ export const writePreferences = (
   fs.writeFileSync(path.join(userDataPath, 'preferences.json'), JSON.stringify({
     lastOpenedCollections: collections,
     preferences: {
-      onboarding: { hasLaunchedBefore: true, hasSeenWelcomeModal: true, lastSeenVersion: version },
+      onboarding: { hasLaunchedBefore: true, hasSeenWelcomeModal: true, lastSeenVersion: process.env.__BRUNO_APP_VERSION__ ?? version },
       cache: { file: { enabled: fileCacheEnabled } }
     }
   }));
