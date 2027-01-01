@@ -2101,6 +2101,19 @@ describe('generateSnippet – Python requests string escaping', () => {
     expect(result).toContain('"k": "a\\nb"');
   });
 
+  it('escapes newlines in a GraphQL query and its variables', async () => {
+    const result = await generate(pythonRequests, {
+      mode: 'graphql',
+      graphql: {
+        query: 'query User($note: String) {\n  user(note: $note) {\n    id\n  }\n}',
+        variables: JSON.stringify({ note: 'line1\nline2' })
+      }
+    });
+
+    expect(result).toContain('"query": "query User($note: String) {\\n  user(note: $note) {\\n    id\\n  }\\n}"');
+    expect(result).toContain('"note": "line1\\nline2"');
+  });
+
   it('escapes a newline inside a url-encoded form value', async () => {
     const result = await generate(pythonRequests, {
       mode: 'formUrlEncoded',

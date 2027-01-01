@@ -57,22 +57,29 @@ const PYTHON_ESCAPES = { '\\': '\\\\', '\n': '\\n', '\r': '\\r', '\t': '\\t' };
 // because HTTPSnippet already escapes them in dict values, but not in keys.
 const escapePythonString = (value, escapeQuotes) =>
   Array.from(value, (char) => {
-    if (PYTHON_ESCAPES[char]) return PYTHON_ESCAPES[char];
-    if (escapeQuotes && char === '"') return '\\"';
+    if (PYTHON_ESCAPES[char]) {
+      return PYTHON_ESCAPES[char];
+    }
+    if (escapeQuotes && char === '"') {
+      return '\\"';
+    }
     const code = char.charCodeAt(0);
     return code < 0x20 || code === 0x7f ? `\\x${code.toString(16).padStart(2, '0')}` : char;
   }).join('');
 
 const escapeJsonForPython = (value) => {
-  if (Array.isArray(value)) return value.map(escapeJsonForPython);
+  if (Array.isArray(value)) {
+    return value.map(escapeJsonForPython);
+  }
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [escapePythonString(key, true), escapeJsonForPython(item)]));
+    const escapedEntries = Object.entries(value).map(([key, item]) => [
+      escapePythonString(key, true),
+      escapeJsonForPython(item)
+    ]);
+    return Object.fromEntries(escapedEntries);
   }
   return typeof value === 'string' ? escapePythonString(value, false) : value;
 };
-
-// Mime types HTTPSnippet parses into an object for the dict-literal clients.
-const HTTPSNIPPET_JSON_MIME_TYPES = ['application/json', 'application/x-json', 'text/json', 'text/x-json'];
 
 // HTTPSnippet's Python requests client prints JSON and url-encoded bodies as
 // dict literals without escaping backslashes or control characters, so a
@@ -80,7 +87,9 @@ const HTTPSNIPPET_JSON_MIME_TYPES = ['application/json', 'application/x-json', '
 // Pre-escape those bodies so the printed literal decodes to the original data.
 const escapeBodyForPythonRequests = (har) => {
   const postData = har.postData;
-  if (!postData) return har;
+  if (!postData) {
+    return har;
+  }
 
   if (postData.mimeType === 'application/x-www-form-urlencoded' && Array.isArray(postData.params)) {
     const params = postData.params.map((param) => ({
@@ -91,7 +100,7 @@ const escapeBodyForPythonRequests = (har) => {
     return { ...har, postData: { ...postData, params } };
   }
 
-  if (HTTPSNIPPET_JSON_MIME_TYPES.includes(postData.mimeType) && postData.text) {
+  if (postData.mimeType === 'application/json' && postData.text) {
     try {
       const text = JSON.stringify(escapeJsonForPython(JSON.parse(postData.text)));
       return { ...har, postData: { ...postData, text } };
