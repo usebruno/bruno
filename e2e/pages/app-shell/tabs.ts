@@ -39,7 +39,10 @@ export const buildRequestTabsLocators = (page: Page) => ({
   requestTabDraftIndicator: (requestName: string) =>
     tabDraftIndicator(page.locator('.request-tab').filter({ hasText: requestName })),
   tabCloseGradient: (tab: Locator) => tab.locator('.close-gradient'),
-  tabLabel: (tab: Locator) => tab.locator('.tab-label')
+  tabLabel: (tab: Locator) => tab.locator('.tab-label'),
+  // Shown in the close icon's spot while the request runs / after it finished in the background.
+  tabRunningIndicator: (requestName: string) => page.locator('.request-tab').filter({ hasText: requestName }).getByTestId('request-running-indicator'),
+  tabUnseenResponseBadge: (requestName: string) => page.locator('.request-tab').filter({ hasText: requestName }).getByTestId('unseen-response-badge')
 });
 
 const buildLocators = (page: Page) => ({
