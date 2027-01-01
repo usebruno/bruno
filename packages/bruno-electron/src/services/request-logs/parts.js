@@ -110,7 +110,7 @@ const saveResponseBody = async (row, filePath) => {
   if (!row?.responseMetadataFileId) throw new Error('The stored response could not be found');
 
   const bodyFile = row.responseBodyFileId ? getFiles().findMany([row.responseBodyFileId]).get(row.responseBodyFileId) : null;
-  if (bodyFile?.path) {
+  if (bodyFile?.path && !getFiles().encrypted) {
     await copyFile(bodyFile.path, filePath);
   } else {
     await writeFile(filePath, bodyFile ? await bodyFile.read() : Buffer.alloc(0));

@@ -321,6 +321,23 @@ describe('request-logs service', () => {
       expect(fs.readFileSync(destination, 'utf8')).toBe(body);
     });
 
+    it('writes the decrypted body of an encrypted store, not the file on disk', async () => {
+      const sqlite = require('../sqlite');
+      const { createDatabase } = require('@usebruno/sqlite');
+      const encrypted = createDatabase(':memory:', { filesDir, inlineMaxBytes: 64, encryptionKey: require('node:crypto').randomBytes(32) });
+      sqlite.getStatements.mockReturnValue(encrypted.statements);
+      sqlite.getFiles.mockReturnValue(encrypted.files);
+      sqlite.transaction.mockImplementation((callback) => encrypted.db._transaction(callback));
+      const body = JSON.stringify({ items: Array.from({ length: 20 }, (_, i) => ({ id: i })) });
+      await send();
+      await requestLogs.storeResponse('req-1', responseWithBody(body));
+
+      await requestLogs.saveResponseBody('req-1', destination);
+
+      expect(fs.readFileSync(destination, 'utf8')).toBe(body);
+      encrypted.db.close();
+    });
+
     it.each([['only the request was stored', 'req-1'], ['nothing was stored', 'missing']])('fails when %s', async (_, requestUid) => {
       await send();
 

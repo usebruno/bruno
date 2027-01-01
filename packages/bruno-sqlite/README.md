@@ -108,6 +108,32 @@ await files.remove(entry.id);
 The files directory defaults to `<database path minus extension>-files`; pass `filesDir` to place it
 elsewhere, and `inlineMaxBytes` to move the threshold.
 
+### Encryption
+
+Pass a 32-byte `encryptionKey` and every file is encrypted at rest, inline or spilled:
+
+```js
+const { files } = createDatabase('/path/to/bruno.db', { encryptionKey });
+```
+
+Each file is sealed with AES-256-GCM in fixed 64KB segments under a key derived from `encryptionKey`
+and a per-file salt, so a later reader or writer can stream it in chunks of any size. A changed,
+reordered, truncated or extended file fails to read. `size` stays the plaintext size; a sealed file
+spills once its sealed size passes `inlineMaxBytes`. Files written before a key was given still read as
+they are, and `files.encrypted` tells a caller not to copy a spilled file off disk directly. The
+package takes the key and never stores it: keeping it is the caller's job.
+
+To measure what encryption costs on a machine, run the benchmark. It writes and reads files from 100 B
+to 500 MB with encryption off and on, in throwaway databases under the system temp folder, and prints
+the results as Markdown tables:
+
+```bash
+npm run bench:encryption --workspace=packages/bruno-sqlite
+npm run bench:encryption --workspace=packages/bruno-sqlite -- --max-mb=100   # stop at 100 MB
+```
+
+It needs about twice the largest size in free disk space, and several GB of memory at 500 MB.
+
 ### Lifetime
 
 A file lives for as long as some row points at it. Declare that with a foreign key:

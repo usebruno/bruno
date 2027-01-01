@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import type { FileStore } from '../../src/node/files';
-import { filesDirFor } from '../../src/node/index';
+import { createDatabase, filesDirFor } from '../../src/node/index';
 import { createTestDatabase } from '../utils';
 import type { TestDatabase } from '../utils';
 
@@ -309,5 +310,66 @@ describe('FileStore', () => {
 
   it('derives the files directory from the database path', () => {
     expect(filesDirFor('/data/bruno.db')).toBe(join('/data', 'bruno-files'));
+  });
+
+  describe('encryption', () => {
+    const key = randomBytes(32);
+    let encrypted: TestDatabase;
+
+    beforeEach(() => {
+      encrypted = createTestDatabase({ inlineMaxBytes: INLINE_MAX, encryptionKey: key });
+    });
+
+    afterEach(() => encrypted.cleanup());
+
+    const rowData = (id: number): Buffer => Buffer.from((encrypted.db as any)._db.prepare('SELECT data FROM files WHERE id = ?').get(id).data);
+
+    it('keeps an inline file encrypted in its row and reads it back', async () => {
+      const { id, size, inline } = await encrypted.files!.write('tok-1234', { contentType: 'text/plain' });
+
+      expect(encrypted.files!.encrypted).toBe(true);
+      expect({ size, inline }).toEqual({ size: 8, inline: true });
+      expect(rowData(id).includes(Buffer.from('tok-1234'))).toBe(false);
+      expect(Buffer.from((await encrypted.files!.read(id))!).toString()).toBe('tok-1234');
+    });
+
+    it('spills a file whose sealed size passes the inline limit', async () => {
+      const { inline } = await encrypted.files!.write(Buffer.alloc(INLINE_MAX - 8, 0x61));
+
+      expect(inline).toBe(false);
+    });
+
+    it('keeps a spilled file encrypted on disk and reads it back', async () => {
+      const payload = Buffer.alloc(INLINE_MAX * 4, 0x61);
+      const { id, size, inline } = await encrypted.files!.write(payload);
+      const onDiskBytes = readFileSync(encrypted.files!.locate(id)!.path!);
+
+      expect({ size, inline }).toEqual({ size: payload.length, inline: false });
+      expect(onDiskBytes.includes(payload.subarray(0, 32))).toBe(false);
+      expect(Buffer.from((await encrypted.files!.read(id))!).equals(payload)).toBe(true);
+    });
+
+    it('reads a file written before encryption was turned on', async () => {
+      const dbPath = join(encrypted.directory, 'bruno.db');
+      const filesDir = join(encrypted.directory, 'files');
+      encrypted.db!.close();
+      const plain = createDatabase(dbPath, { filesDir, inlineMaxBytes: INLINE_MAX });
+      const { id } = await plain.files!.write('written in the clear');
+      plain.db!.close();
+
+      const reopened = createDatabase(dbPath, { filesDir, inlineMaxBytes: INLINE_MAX, encryptionKey: key });
+      expect(Buffer.from((await reopened.files!.read(id))!).toString()).toBe('written in the clear');
+      reopened.db!.close();
+    });
+
+    it('refuses to read an encrypted file without the key', async () => {
+      const { id } = await encrypted.files!.write('Bearer secret');
+      const dbPath = join(encrypted.directory, 'bruno.db');
+      encrypted.db!.close();
+      const keyless = createDatabase(dbPath, { filesDir: join(encrypted.directory, 'files'), inlineMaxBytes: INLINE_MAX });
+
+      await expect(keyless.files!.read(id)).rejects.toThrow('encrypted');
+      keyless.db!.close();
+    });
   });
 });
