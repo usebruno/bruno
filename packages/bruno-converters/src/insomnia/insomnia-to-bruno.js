@@ -10,7 +10,7 @@ const parseGraphQL = (text) => {
 
     return {
       query: normalizeVariables(graphql.query),
-      variables: JSON.stringify(graphql.variables, null, 2)
+      variables: normalizeVariables(JSON.stringify(graphql.variables, null, 2))
     };
   } catch (e) {
     return {
