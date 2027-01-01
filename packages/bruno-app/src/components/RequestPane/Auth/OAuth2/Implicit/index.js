@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import get from 'lodash/get';
 import { useTheme } from 'providers/Theme';
 import Tooltip from 'ui/Tooltip';
@@ -14,6 +14,7 @@ import AdditionalParams from '../AdditionalParams/index';
 import { getAllVariables } from 'utils/collections/index';
 import { interpolate } from '@usebruno/common';
 import SystemBrowserSetting from '../SystemBrowserSetting';
+import CallbackUrlWarning, { DEFAULT_CALLBACK_URL } from '../CallbackUrlWarning';
 
 const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, collection, folder, readOnly }) => {
   const dispatch = useDispatch();
@@ -72,6 +73,16 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
     );
   };
 
+  // An empty callback URL falls back to Bruno's default when the request runs, so the field shows the default
+  // until the user clears it to type another URL.
+  const [isCallbackUrlCleared, setIsCallbackUrlCleared] = useState(false);
+  const shownCallbackUrl = callbackUrl || (useSystemBrowser && !isCallbackUrlCleared ? DEFAULT_CALLBACK_URL : '');
+
+  const handleCallbackUrlChange = (value) => {
+    setIsCallbackUrlCleared(value === '');
+    handleChange('callbackUrl', value);
+  };
+
   const handleAutoFetchTokenToggle = (e) => {
     handleChange('autoFetchToken', e.target.checked);
   };
@@ -92,16 +103,23 @@ const OAuth2Implicit = ({ save, item = {}, request, handleRun, updateAuth, colle
         <div className="flex flex-col gap-1 w-full">
           <div className="oauth2-input-wrapper flex-1 flex items-center">
             <SingleLineEditor
-              value={callbackUrl}
+              value={shownCallbackUrl}
               theme={storedTheme}
               onSave={handleSave}
-              onChange={(val) => handleChange('callbackUrl', val)}
+              onChange={handleCallbackUrlChange}
               onRun={handleRun}
               collection={collection}
               item={item}
-              placeholder={useSystemBrowser ? 'https://oauth.usebruno.com/callback' : undefined}
+              placeholder={useSystemBrowser ? DEFAULT_CALLBACK_URL : undefined}
               readOnly={readOnly}
               isCompact
+            />
+            <CallbackUrlWarning
+              callbackUrl={shownCallbackUrl}
+              collection={collection}
+              item={item}
+              readOnly={readOnly}
+              onUseDefault={handleCallbackUrlChange}
             />
           </div>
         </div>
