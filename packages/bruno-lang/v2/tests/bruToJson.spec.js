@@ -1,6 +1,36 @@
 const parser = require('../src/bruToJson');
 
 describe('bruToJson parser', () => {
+  describe('QUERY HTTP method', () => {
+    it('parses the generic http block representation', () => {
+      const input = `
+http {
+  method: query
+  url: https://example.com/resource
+}
+`;
+
+      expect(parser(input)).toEqual({
+        http: {
+          method: 'query',
+          url: 'https://example.com/resource'
+        }
+      });
+    });
+
+    it('continues to parse the query block as query parameters', () => {
+      const input = `
+query {
+  token: abc123
+}
+`;
+
+      expect(parser(input)).toEqual({
+        params: [{ name: 'token', value: 'abc123', enabled: true, type: 'query' }]
+      });
+    });
+  });
+
   describe('body:ws', () => {
     it('infers message and settings | smoke', () => {
       const input = `

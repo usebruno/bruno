@@ -1,6 +1,36 @@
 const stringify = require('../src/jsonToBru');
+const parse = require('../src/bruToJson');
 
 describe('jsonToBru stringify', () => {
+  describe('QUERY HTTP method', () => {
+    it('serializes QUERY using the generic http block', () => {
+      const output = stringify({
+        http: {
+          method: 'query',
+          url: 'https://example.com/resource'
+        }
+      });
+
+      expect(output).toBe('http {\n  method: query\n  url: https://example.com/resource\n}\n');
+    });
+
+    it('round-trips a QUERY HTTP request', () => {
+      const output = stringify({
+        http: {
+          method: 'query',
+          url: 'https://example.com/resource'
+        }
+      });
+
+      expect(parse(output)).toEqual({
+        http: {
+          method: 'query',
+          url: 'https://example.com/resource'
+        }
+      });
+    });
+  });
+
   describe('body:ws', () => {
     it('stringifies a valid bruno request | smoke', () => {
       const input = {
