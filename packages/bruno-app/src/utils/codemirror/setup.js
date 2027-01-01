@@ -6,6 +6,9 @@
  * means it stays out of the initial bundle and doesn't block first paint.
  */
 
+import CodeMirror from 'codemirror';
+import { isMacOS } from 'utils/common/platform';
+
 // Base + Themes
 import 'codemirror/lib/codemirror.css';
 import 'codemirror/theme/material.css';
@@ -54,6 +57,11 @@ require('codemirror/addon/lint/json-lint');
 require('codemirror/addon/mode/overlay');
 require('codemirror/addon/scroll/simplescrollbars');
 require('codemirror/addon/search/jump-to-line');
+if (isMacOS()) {
+  // Leave Option+G available for text input (e.g. @ on Swiss German keyboards).
+  delete CodeMirror.keyMap.macDefault['Alt-G'];
+  CodeMirror.keyMap.macDefault['Ctrl-G'] = 'jumpToLine';
+}
 require('codemirror/addon/search/search');
 require('codemirror/addon/search/searchcursor');
 require('codemirror/addon/display/placeholder');
