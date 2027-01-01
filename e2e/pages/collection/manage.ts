@@ -6,7 +6,7 @@ import {
 } from '../../playwright';
 import { buildDropdownLocators } from '../shared-ui/dropdown';
 import { buildModalLocators } from '../shared-ui/modal';
-import { buildSidebarLocators, scrollSidebarListTo } from '../sidebar/collection-tree';
+import { buildSidebarLocators, closeCollectionsMenu, openCollectionsMenu, scrollSidebarListTo } from '../sidebar/collection-tree';
 import { buildOpenCollectionModalLocators } from '../open-collection-modal/shell';
 import { chooseFolders } from '../open-collection-modal/choose-folder';
 
@@ -20,50 +20,34 @@ const buildLocators = (page: Page) => ({
 export type CollectionFormat = 'bru' | 'yml';
 
 /**
- * Close all collections
+ * Close all collections, discarding any unsaved changes
  * @param page - The page object
  * @returns void
  */
-export const closeAllCollections = async (page) => {
+export const closeAllCollections = async (page: Page) => {
   await test.step('Close all collections', async () => {
-    const numberOfCollections = await page.locator('[data-testid="collections"] .collection-name').count();
+    const { modal, sidebar } = buildLocators(page);
 
-    for (let i = 0; i < numberOfCollections; i++) {
-      const firstCollection = page.locator('[data-testid="collections"] .collection-name').first();
-      await firstCollection.scrollIntoViewIfNeeded();
+    // Opening the menu also expands the Collections section if it is collapsed
+    await openCollectionsMenu(page);
+    await sidebar.collectionsContainer().waitFor({ state: 'visible' });
 
-      const removeMenuItem = page.locator('.dropdown-item').getByText('Remove', { exact: true });
-      await expect(async () => {
-        await firstCollection.hover();
-        await firstCollection.locator('.collection-actions .icon').click({ force: true });
-        await expect(removeMenuItem).toBeVisible({ timeout: 2000 });
-      }).toPass({ timeout: 15000 });
-      await removeMenuItem.click();
-
-      // Wait for modal to appear - could be either regular remove or drafts confirmation
-      const removeModal = page.locator('.bruno-modal').filter({ hasText: /Remove Collections?/ });
-      await removeModal.waitFor({ state: 'visible', timeout: 5000 });
-
-      // Check if it's the drafts confirmation modal (has "Discard All and Remove" button)
-      const hasDiscardButton = await page.getByRole('button', { name: 'Discard All and Remove' }).isVisible().catch(() => false);
-
-      if (hasDiscardButton) {
-        // Drafts modal - the modal animates in and the footer can shift mid-frame,
-        // causing Playwright's "element is stable" actionability check to fail
-        // intermittently on slower machines. Use force to skip the stability check;
-        // visibility is already verified above via waitFor.
-        await page.getByRole('button', { name: 'Discard All and Remove' }).click({ force: true });
-      } else {
-        // Regular modal - click the submit button
-        await page.locator('.bruno-modal-footer .submit').click();
-      }
-
-      // Wait for modal to close
-      await removeModal.waitFor({ state: 'hidden', timeout: 5000 });
+    // The sidebar only renders the list when at least one collection is open
+    if (!(await sidebar.collectionsScroller().isVisible())) {
+      await closeCollectionsMenu(page);
+      return;
     }
 
-    // Wait until no collections are left open (check sidebar only)
-    await expect(page.getByTestId('collections').locator('.collection-name')).toHaveCount(0);
+    await sidebar.closeAllCollectionsButton().click();
+
+    // With unsaved changes the dialog has a discard button instead of the usual submit button
+    const confirmButton = modal.submitButton().or(modal.button('Discard All and Remove'));
+    await confirmButton.waitFor({ state: 'visible' });
+    await confirmButton.click();
+
+    // The dialog can close before the last collection is removed, so wait for both
+    await confirmButton.waitFor({ state: 'hidden' });
+    await sidebar.collectionsScroller().waitFor({ state: 'hidden' });
   });
 };
 
