@@ -4,6 +4,7 @@ import isPlainObject from 'lodash/isPlainObject';
 import omit from 'lodash/omit';
 import uniq from 'lodash/uniq';
 import jsyaml from 'js-yaml';
+import { getMediaType } from '@usebruno/common/utils';
 import { validateSchema, transformItemsInCollection, hydrateSeqInCollection, uuid, sanitizeTag, sanitizeTags } from '../common';
 import { swagger2ToBruno } from './swagger2-to-bruno';
 import { allowedDefault, resolveSchemaComposition, registerComponentNames, registerReferencePlaceholder } from './schema-composition';
@@ -542,8 +543,7 @@ const transformOpenapiRequestItem = (request, usedNames = new Set(), options = {
       }
     }
 
-    // Normalize: lowercase (object keys may vary in case)
-    const normalizedMimeType = typeof mimeType === 'string' ? mimeType.toLowerCase() : '';
+    const normalizedMimeType = getMediaType(mimeType);
 
     // Find matching handler for this content type
     const handler = BODY_TYPE_HANDLERS.find((h) => h.match(normalizedMimeType));

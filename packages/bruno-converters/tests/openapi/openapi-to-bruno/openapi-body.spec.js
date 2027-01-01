@@ -568,6 +568,86 @@ paths:
   });
 });
 
+describe('openapi requestBody content types with media type parameters', () => {
+  const openApiSpec = `
+openapi: "3.0.0"
+info:
+  version: "1.0.0"
+  title: "Media Type Parameters Test"
+servers:
+  - url: "https://api.example.com"
+paths:
+  /json:
+    post:
+      summary: "JSON body"
+      requestBody:
+        content:
+          application/json; charset=utf-8:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: "widget"
+      responses:
+        '200':
+          description: "Success"
+          content:
+            application/json;charset=UTF-8:
+              example:
+                id: 1
+  /form:
+    post:
+      summary: "Form body"
+      requestBody:
+        content:
+          application/x-www-form-urlencoded;charset=UTF-8:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+      responses:
+        '200':
+          description: "Success"
+  /multipart:
+    post:
+      summary: "Multipart body"
+      requestBody:
+        content:
+          multipart/form-data; charset=utf-8:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: "Success"
+`;
+
+  it('should ignore media type parameters when choosing the body mode', () => {
+    const result = openApiToBruno(openApiSpec);
+    const findRequest = (name) => result.items.find((item) => item.name === name).request;
+
+    expect(findRequest('JSON body').body.mode).toBe('json');
+    expect(JSON.parse(findRequest('JSON body').body.json)).toEqual({ name: 'widget' });
+    expect(findRequest('Form body').body.mode).toBe('formUrlEncoded');
+    expect(findRequest('Form body').body.formUrlEncoded.map((field) => field.name)).toEqual(['query']);
+    expect(findRequest('Multipart body').body.mode).toBe('multipartForm');
+    expect(findRequest('Multipart body').body.multipartForm[0].type).toBe('file');
+  });
+
+  it('should ignore media type parameters in examples', () => {
+    const result = openApiToBruno(openApiSpec);
+    const example = result.items.find((item) => item.name === 'JSON body').examples[0];
+
+    expect(example.request.body.mode).toBe('json');
+    expect(example.response.body.type).toBe('json');
+  });
+});
+
 describe('openapi example request body - should match main request body handling', () => {
   const bodyTypesOpenApiSpec = `
 openapi: 3.1.0
