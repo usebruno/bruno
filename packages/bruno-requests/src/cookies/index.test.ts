@@ -84,3 +84,17 @@ describe('cookieJarWrapper.setCookie — __Host- prefix handling', () => {
     expect(found).toBeUndefined();
   });
 });
+
+describe('mergeCookieStrings', () => {
+  it('keeps a Cookie header set on the request and adds the cookies from the jar', () => {
+    expect(cookiesModule.mergeCookieStrings('XDEBUG_SESSION=1', 'sid=abc')).toBe('XDEBUG_SESSION=1; sid=abc');
+  });
+
+  it('lets the jar win when both define the same cookie name', () => {
+    expect(cookiesModule.mergeCookieStrings('sid=old; a=1', 'sid=new')).toBe('sid=new; a=1');
+  });
+
+  it('returns the jar cookies when the request has no Cookie header', () => {
+    expect(cookiesModule.mergeCookieStrings('', 'sid=abc')).toBe('sid=abc');
+  });
+});

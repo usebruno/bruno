@@ -4,7 +4,7 @@ const axios = require('axios');
 const connectionCache = new Map(); // Cache to store checkConnection() results
 const electronApp = require('electron');
 const { setupProxyAgents } = require('../../utils/proxy-util');
-const { addCookieToJar, getCookieStringForUrl } = require('../../utils/cookies');
+const { addCookieToJar, getCookieStringForUrl, mergeCookieStrings } = require('../../utils/cookies');
 const { preferencesUtil } = require('../../store/preferences');
 const { safeStringifyJSON } = require('../../utils/common');
 const { createFormData } = require('../../utils/form-data');
@@ -586,7 +586,14 @@ function makeAxiosInstance({
           if (preferencesUtil.shouldSendCookies()) {
             const cookieString = getCookieStringForUrl(redirectUrl);
             if (cookieString && typeof cookieString === 'string' && cookieString.length) {
-              requestConfig.headers['cookie'] = cookieString;
+              const existingCookieHeaderName = Object.keys(requestConfig.headers).find(
+                (name) => name.toLowerCase() === 'cookie'
+              );
+              const existingCookieString = existingCookieHeaderName ? requestConfig.headers[existingCookieHeaderName] : '';
+              requestConfig.headers[existingCookieHeaderName || 'cookie'] = mergeCookieStrings(
+                existingCookieString,
+                cookieString
+              );
             }
           }
 
