@@ -93,6 +93,16 @@ const removeQuotes = (str) => {
   return str;
 };
 
+// A thrown value may not convert to a string (e.g. `{ toString: null }`); the expression must still
+// fail, so fall back to a fixed message instead of letting the conversion throw.
+const errorMessageOf = (thrown) => {
+  try {
+    return String(thrown?.message ?? thrown);
+  } catch {
+    return 'The expression threw a value that cannot be converted to a string';
+  }
+};
+
 const executeQuickJsVm = ({ script: externalScript, context: externalContext, scriptType = 'template-literal' }) => {
   if (!externalScript?.length || typeof externalScript !== 'string') {
     return externalScript;
@@ -119,6 +129,7 @@ const executeQuickJsVm = ({ script: externalScript, context: externalContext, sc
     externalScript = removeQuotes(externalScript);
   }
   let managedQuickJsContext;
+  let evaluationError;
   const quickJsModule = QuickJSModule;
   try {
     managedQuickJsContext = createManagedQuickJsContext(quickJsModule);
@@ -140,9 +151,15 @@ const executeQuickJsVm = ({ script: externalScript, context: externalContext, sc
 
     const result = vm.evalCodeRetained(scriptText);
     if (result.error) {
-      let e = vm.dump(result.error);
+      // Thrown after teardown, as the node-vm runtime does, so a failed expression fails its
+      // assertion or post-response var instead of being used as the value. A plain Error keeps
+      // the disposed VM out of the thrown value.
+      const dumpedError = vm.dump(result.error);
       result.error.dispose();
-      return e;
+      evaluationError = new Error(errorMessageOf(dumpedError));
+      if (typeof dumpedError?.name === 'string') {
+        evaluationError.name = dumpedError.name;
+      }
     } else {
       let v = vm.dump(result.value);
       result.value.dispose();
@@ -158,6 +175,10 @@ const executeQuickJsVm = ({ script: externalScript, context: externalContext, sc
         console.error('Error disposing QuickJS context', teardownError);
       }
     }
+  }
+
+  if (evaluationError) {
+    throw evaluationError;
   }
 };
 
