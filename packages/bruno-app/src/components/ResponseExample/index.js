@@ -20,7 +20,7 @@ const ResponseExample = ({ item, collection, example, openInEditMode }) => {
   const dispatch = useDispatch();
   const preferences = useSelector((state) => state.app.preferences);
   const screenWidth = useSelector((state) => state.app.screenWidth);
-  const leftSidebarWidth = useSelector((state) => state.app.leftSidebarWidth);
+  const leftSidebarWidth = useSelector((state) => state.sidebar.width);
   const isVerticalLayout = preferences?.layout?.responsePaneOrientation === 'vertical';
 
   const [leftPaneWidth, setLeftPaneWidth] = useState((screenWidth - leftSidebarWidth) / 2.2);

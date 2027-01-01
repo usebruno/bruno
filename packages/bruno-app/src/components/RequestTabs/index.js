@@ -27,8 +27,8 @@ const RequestTabs = () => {
   const activeCollection = useSelector((state) => selectCollectionByUid(state, activeTab?.collectionUid));
   const selectTabsForCollection = useMemo(makeSelectTabsForCollection, []);
   const collectionRequestTabs = useSelector((state) => selectTabsForCollection(state, activeTab?.collectionUid));
-  const leftSidebarWidth = useSelector((state) => state.app.leftSidebarWidth);
-  const sidebarCollapsed = useSelector((state) => state.app.sidebarCollapsed);
+  const leftSidebarWidth = useSelector((state) => state.sidebar.width);
+  const sidebarCollapsed = useSelector((state) => state.sidebar.collapsed);
   const screenWidth = useSelector((state) => state.app.screenWidth);
   const isScratchCollection = useSelector((state) =>
     activeCollection ? state.workspaces.workspaces.some((w) => w.scratchCollectionUid === activeCollection.uid) : false
