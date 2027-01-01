@@ -1,5 +1,6 @@
 import {
   findCollectionsInClonedRepository,
+  moveCollectionAndPersist,
   newHttpRequest,
   removeCollection,
   revealItemInSidebar,
@@ -35,6 +36,136 @@ describe('collection actions', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('moveCollectionAndPersist', () => {
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((uid) => ({ uid, pathname: `/${uid}` }));
+    const workspace = {
+      uid: 'second',
+      pathname: '/second',
+      collections: [a, b, c, d].map(({ pathname }) => ({ path: pathname }))
+    };
+    const getState = () => ({
+      collections: { collections: [b, a, c, d] },
+      workspaces: { activeWorkspaceUid: workspace.uid, workspaces: [workspace] }
+    });
+
+    it('uses the active workspace manual order even if a shared collection moved elsewhere', async () => {
+      await moveCollectionAndPersist({ draggedItem: d, targetItem: c })(jest.fn(), getState);
+
+      expect(window.ipcRenderer.invoke).toHaveBeenCalledWith(
+        'renderer:reorder-workspace-collections', '/second', ['/a', '/b', '/d', '/c']
+      );
+    });
+
+    it('keeps consecutive moves in manual order when the workspace reloads during a save', async () => {
+      const state = getState();
+      const read = () => state;
+      const dispatch = (action) => {
+        if (action.type === 'workspaces/updateWorkspace') {
+          state.workspaces.workspaces = [{ ...workspace, ...action.payload }];
+        }
+      };
+      const first = moveCollectionAndPersist({ draggedItem: c, targetItem: a })(dispatch, read);
+      const refreshed = workspace.collections.map((entry) => ({ ...entry, remote: true }));
+      state.workspaces.workspaces = [{ ...workspace, collections: refreshed }];
+      await first;
+      await moveCollectionAndPersist({ draggedItem: d, targetItem: a })(dispatch, read);
+
+      expect(window.ipcRenderer.invoke).toHaveBeenLastCalledWith(
+        'renderer:reorder-workspace-collections', '/second', ['/c', '/d', '/a', '/b']
+      );
+      expect(state.workspaces.workspaces[0].collections[0]).toBe(refreshed[2]);
+    });
+
+    it.each([
+      ['unchanged', ['/a', '/b', '/c', '/d'], ['/c', '/d', '/a', '/b']],
+      ['added', ['/e', '/a', '/b', '/c', '/d', '/f'], ['/c', '/d', '/a', '/b', '/e', '/f']],
+      ['removed', ['/a', '/c', '/d'], ['/c', '/d', '/a']],
+      ['first dragged item removed', ['/a', '/b', '/d'], ['/d', '/a', '/b']]
+    ])('orders overlapping drops after a workspace reload (%s)', async (_, paths, expected) => {
+      const state = getState();
+      const read = () => state;
+      const dispatch = (action) => {
+        if (action.type === 'workspaces/updateWorkspace') {
+          state.workspaces.workspaces = [{ ...workspace, ...action.payload }];
+        }
+      };
+      const first = moveCollectionAndPersist({ draggedItem: c, targetItem: a })(dispatch, read);
+      const second = moveCollectionAndPersist({ draggedItem: d, targetItem: a })(dispatch, read);
+      const refreshed = paths.map((path) => ({ path, remote: true }));
+      state.workspaces.workspaces = [{ ...workspace, collections: refreshed }];
+      await Promise.all([first, second]);
+
+      expect(window.ipcRenderer.invoke).toHaveBeenLastCalledWith(
+        'renderer:reorder-workspace-collections', '/second', expected
+      );
+      const saved = state.workspaces.workspaces[0].collections;
+      expect(saved.map((entry) => entry.path)).toEqual(expected);
+      saved.forEach((entry) => expect(refreshed).toContain(entry));
+    });
+
+    it('discards queued moves when the workspace is removed during the first save', async () => {
+      const state = getState();
+      const read = () => state;
+      const dispatch = jest.fn();
+      const first = moveCollectionAndPersist({ draggedItem: c, targetItem: a })(dispatch, read);
+      const second = moveCollectionAndPersist({ draggedItem: d, targetItem: a })(dispatch, read);
+      state.workspaces.workspaces = [];
+      await Promise.all([first, second]);
+
+      expect(window.ipcRenderer.invoke).toHaveBeenCalledTimes(1);
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it('allows the next drop to save after a failed write', async () => {
+      const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        window.ipcRenderer.invoke.mockRejectedValueOnce(new Error('write failed'));
+        const first = moveCollectionAndPersist({ draggedItem: c, targetItem: a })(jest.fn(), getState);
+        const second = moveCollectionAndPersist({ draggedItem: d, targetItem: a })(jest.fn(), getState);
+        await expect(first).rejects.toThrow('write failed');
+        await second;
+        expect(window.ipcRenderer.invoke).toHaveBeenLastCalledWith(
+          'renderer:reorder-workspace-collections', '/second', ['/d', '/a', '/b', '/c']
+        );
+      } finally {
+        log.mockRestore();
+      }
+    });
+
+    it('keeps edits made while saving and does not reinsert removed collections', async () => {
+      const state = getState();
+      const dispatch = jest.fn();
+      const edited = { ...d, name: 'Updated' };
+      const move = () => moveCollectionAndPersist({ draggedItem: d, targetItem: a })(dispatch, () => state);
+      const first = move();
+      state.collections.collections = [a, b, c, edited];
+      await first;
+      expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ payload: { draggedItem: edited, targetItem: a } }));
+
+      dispatch.mockClear();
+      const second = move();
+      state.collections.collections = [a, b, c];
+      await second;
+      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'collections/moveCollection' }));
+    });
+
+    it('does not replace a changed workspace list after saving the manual order', async () => {
+      const state = getState();
+      const dispatch = jest.fn();
+      const save = moveCollectionAndPersist({ draggedItem: d, targetItem: c })(dispatch, () => state);
+      state.workspaces.workspaces = [{ ...workspace, collections: [...workspace.collections].reverse() }];
+      await save;
+
+      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'workspaces/updateWorkspace' }));
+    });
+
+    it('skips a drop if the target is absent from the workspace', async () => {
+      await moveCollectionAndPersist({ draggedItem: d, targetItem: { uid: 'other', pathname: '/other' } })(jest.fn(), getState);
+
+      expect(window.ipcRenderer.invoke).not.toHaveBeenCalled();
+    });
   });
 
   describe('newHttpRequest', () => {
