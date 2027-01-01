@@ -1,0 +1,12 @@
+opencollection: 1.0.0
+info:
+  name: "Set As Variable"
+  type: workspace
+
+collections:
+  - name: "Save To Scope"
+    path: "collections/save-to-scope"
+
+specs:
+
+docs: ''

@@ -1,0 +1,15 @@
+info:
+  name: global-variable
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: http://localhost:8081/api/echo/json
+  body:
+    type: json
+    data: |-
+      {
+        "foo": "bar"
+      }
+  auth: none

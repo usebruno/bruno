@@ -32,14 +32,23 @@ will be closed without review.
 | --- | --- |
 |  |  |
 
-#### Contribution Checklist:
+#### Your experience with Bruno
+- [ ] **I use Bruno as an API client in my day-to-day workflow.**
+- [ ] **I do not use Bruno as an API client in my day-to-day workflow.**
 
+
+#### Contribution Checklist:
 - [ ] **I understand the problem and genuinely care about solving it.**
-- [ ] **I have personally tested the changes locally on a real machine and confirmed they work as expected.**
+- [ ] **I have personally run Bruno with the changes in this PR on my own machine and verified that they work as expected.** Testing solely in an AI agent's VM (e.g., Claude Code on the web) does not count.
+- [ ] **I understand and can explain every line of code in this PR.**
 - [ ] **I have added screenshots or gifs to help explain the change if applicable.**
 - [ ] **I have read the [contribution guidelines](https://github.com/usebruno/bruno/blob/main/contributing.md).**
-- [ ] **Create an issue and link to the pull request.**
-- [ ] **I've run the claude code review skill locally.**
+- [ ] **I have linked the issue to a PR (create one if needed)**
+
+#### Claude Review
+Applicable to contributors with access to Claude Code.
+- [ ] **I have run the claude review skill locally**
+- [ ] **I have reviewed the feedback and addressed the suggestions I agreed with**
 
 #### AI Disclosure
 - [ ] **I have significantly used AI to create this PR.**
