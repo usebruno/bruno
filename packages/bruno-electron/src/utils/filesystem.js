@@ -1,4 +1,5 @@
 const path = require('path');
+const crypto = require('crypto');
 const fs = require('fs-extra');
 const fsPromises = require('fs/promises');
 const { dialog } = require('electron');
@@ -566,12 +567,122 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
+// Resolves a path the way the OS does: components are walked left to right so a
+// symlinked directory followed by `..` goes up from the link target, unlike
+// path.resolve/realpath which collapse `..` lexically first. Missing components
+// are kept as-is so a dangling target still resolves its existing prefix.
+const resolvePathThroughFs = (targetPath) => {
+  const parsed = path.parse(targetPath);
+  const pending = targetPath.slice(parsed.root.length).split(path.sep);
+  let resolved = parsed.root || process.cwd();
+  let links = 0;
+  while (pending.length > 0) {
+    const part = pending.shift();
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      resolved = path.dirname(resolved);
+      continue;
+    }
+    const next = path.join(resolved, part);
+    let stat;
+    try {
+      stat = fs.lstatSync(next);
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+      resolved = next;
+      continue;
+    }
+    if (!stat.isSymbolicLink()) {
+      resolved = next;
+      continue;
+    }
+    links += 1;
+    if (links > 40) {
+      const error = new Error(`Too many symbolic links: ${targetPath}`);
+      error.code = 'ELOOP';
+      throw error;
+    }
+    const link = fs.readlinkSync(next);
+    if (path.isAbsolute(link)) {
+      const linkRoot = path.parse(link).root;
+      resolved = linkRoot;
+      pending.unshift(...link.slice(linkRoot.length).split(path.sep));
+    } else {
+      pending.unshift(...link.split(path.sep));
+    }
+  }
+  return resolved;
+};
+
+const resolveWriteTarget = (filePath) => {
+  let current = filePath;
+  let followed = 0;
+  for (;;) {
+    let stat;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (err) {
+      if (err.code === 'ENOENT') return current;
+      throw err;
+    }
+    if (!stat.isSymbolicLink()) return current;
+    if (followed >= 40) {
+      const error = new Error(`Too many symbolic links: ${filePath}`);
+      error.code = 'ELOOP';
+      throw error;
+    }
+    followed += 1;
+    const link = fs.readlinkSync(current);
+    const dir = path.dirname(current);
+    const target = path.isAbsolute(link)
+      ? link
+      : (dir.endsWith(path.sep) ? `${dir}${link}` : `${dir}${path.sep}${link}`);
+    current = resolvePathThroughFs(target);
+  }
+};
+
+const writeFileAtomicallySync = (filePath, data, options) => {
+  const targetPath = resolveWriteTarget(filePath);
+  let existingMode;
+  try {
+    existingMode = fs.statSync(targetPath).mode & 0o777;
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+
+  const tempPath = path.join(
+    path.dirname(targetPath),
+    `.bruno-write-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`
+  );
+  const writeOptions = existingMode === undefined ? options : { ...options, mode: existingMode };
+
+  try {
+    // Write to a sibling temp file first so a failed write (e.g. ENOSPC) leaves the
+    // existing file intact, then swap it into place atomically.
+    // Note: replacing the file swaps its inode, so extended POSIX ACLs and ownership
+    // are not carried over to the new file (only the mode bits are copied below).
+    // Node has no portable API to copy them; callers that rely on ACLs would need
+    // an in-place fallback instead of the atomic swap.
+    fs.outputFileSync(tempPath, data, writeOptions);
+    if (existingMode !== undefined) {
+      fs.chmodSync(tempPath, existingMode);
+    }
+    fs.renameSync(tempPath, targetPath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tempPath);
+    } catch (_) {
+      // temp file was never created or was already renamed
+    }
+    throw err;
+  }
+};
+
 async function safeWriteFile(filePath, data, options) {
   const safePath = getSafePathToWrite(filePath);
 
   try {
-    const fsExtra = require('fs-extra');
-    fsExtra.outputFileSync(safePath, data, options);
+    writeFileAtomicallySync(safePath, data, options);
   } catch (err) {
     console.error(`Error writing file at ${safePath}:`, err);
     return Promise.reject(err);
@@ -580,7 +691,7 @@ async function safeWriteFile(filePath, data, options) {
 
 function safeWriteFileSync(filePath, data) {
   const safePath = getSafePathToWrite(filePath);
-  fs.writeFileSync(safePath, data);
+  writeFileAtomicallySync(safePath, data);
 }
 
 // Recursively removes a source <file/directory>.
