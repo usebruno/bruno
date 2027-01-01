@@ -1,4 +1,5 @@
 const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -1694,6 +1695,71 @@ describe('node-vm sandbox', () => {
         await expect(
           runScriptInNodeVm({ script, context, collectionPath, scriptingConfig: {} })
         ).rejects.toThrow();
+      });
+
+      it('should load the CommonJS entry of packages with a module-sync export', () => {
+        const nodeModulesDir = path.join(collectionPath, 'node_modules');
+        const files = {
+          'esm.mjs': 'export default "esm";',
+          'sync.cjs': 'module.exports = "sync";',
+          'native.cjs': 'module.exports = "native";',
+          'custom.cjs': 'module.exports = "custom";',
+          'index.cjs': 'module.exports = "cjs";'
+        };
+        const makeDualPkg = (name, exports, extra = {}) =>
+          makePkg(nodeModulesDir, name, { 'package.json': JSON.stringify({ name, exports, ...extra }), ...files });
+
+        makeDualPkg('esm-sync', { 'module-sync': './esm.mjs', 'default': './index.cjs' });
+        makeDualPkg('esm-type-module', { 'module-sync': './index.js', 'require': './index.cjs' }, { type: 'module' });
+        fs.writeFileSync(path.join(nodeModulesDir, 'esm-type-module', 'index.js'), 'export default "esm";');
+        makePkg(nodeModulesDir, 'parent', {
+          'package.json': JSON.stringify({ name: 'parent', main: 'index.js' }),
+          'index.js': 'module.exports = require("esm-sync");'
+        });
+        // module-sync can also point to CommonJS, which must be kept
+        makeDualPkg('cjs-sync', { 'module-sync': './sync.cjs', 'default': './esm.mjs' });
+        // A real syntax error must be reported, not hidden by the other entry
+        makeDualPkg('broken', { 'module-sync': './broken.cjs', 'default': './index.cjs' });
+        fs.writeFileSync(path.join(nodeModulesDir, 'broken', 'broken.cjs'), 'const value = ;');
+        // Same name as a package bundled with Bruno, which must not replace it
+        makeDualPkg('lodash', { 'module-sync': './sync.cjs' });
+        // Only module-sync is left out, other active conditions still apply
+        makeDualPkg('conditions', {
+          'module-sync': './esm.mjs',
+          'custom': './custom.cjs',
+          'node-addons': './native.cjs',
+          'default': './index.cjs'
+        });
+
+        // Jest replaces createRequire with its own resolver, which ignores module-sync, so run this in plain Node.
+        const runner = `
+          const { runScriptInNodeVm } = require(process.argv[1]);
+          const names = process.argv[3].split(',');
+          // Bruno itself may have loaded the package before, as it does with axios
+          require('module').createRequire(process.argv[2] + '/package.json')('esm-sync');
+          runScriptInNodeVm({
+            script: 'console.log(names.map((name) => require(name)).join(" "))',
+            context: { console, names },
+            collectionPath: process.argv[2],
+            scriptingConfig: {}
+          }).catch((err) => {
+            console.error(err);
+            process.exitCode = 1;
+          });
+        `;
+        const names = 'esm-sync,esm-type-module,parent,cjs-sync,lodash,conditions';
+        const run = (nodeArgs = [], NODE_OPTIONS = '', packages = names) =>
+          execFileSync(
+            process.execPath,
+            [...nodeArgs, '-e', runner, require.resolve('./index'), collectionPath, packages],
+            { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, NODE_OPTIONS } }
+          ).trim();
+
+        expect(run()).toBe('cjs cjs cjs sync sync native');
+        expect(run(['--no-addons'])).toBe('cjs cjs cjs sync sync cjs');
+        expect(run(['--addons'], '--no-addons')).toBe('cjs cjs cjs sync sync native');
+        expect(run(['--conditions=custom'])).toBe('cjs cjs cjs sync sync custom');
+        expect(() => run([], '', 'broken')).toThrow('Error loading module broken: Unexpected token \';\'');
       });
 
       it('should load module with package.json main field', async () => {

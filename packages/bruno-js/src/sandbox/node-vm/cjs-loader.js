@@ -2,6 +2,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const nodeModule = require('node:module');
+const { fileURLToPath } = require('node:url');
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const { isBuiltinModule, isPathWithinAllowedRoots } = require('./utils');
@@ -17,6 +18,72 @@ const contextBoundModulePaths = new Set();
 const moduleRequireGraph = new Map();
 let sharedNpmSandbox = null;
 let sharedNpmContext = null;
+
+// The errors V8 reports when ES module syntax is compiled as CommonJS
+const ESM_SYNTAX_ERRORS = [
+  'Cannot use import statement outside a module',
+  'Unexpected token \'export\'',
+  'Cannot use \'import.meta\' outside a module'
+];
+
+// Scripts compiled while resolving, reused when the module is evaluated right after
+const checkedScripts = new Map();
+
+function compileNpmModule(moduleSource, filename) {
+  const wrappedCode = `(function(module, exports, require, __filename, __dirname) {\n${moduleSource}\n})`;
+  return new vm.Script(wrappedCode, { filename });
+}
+
+function isEsModule(filePath) {
+  if (filePath.endsWith('.node') || filePath.endsWith('.json')) return false;
+  try {
+    checkedScripts.set(filePath, compileNpmModule(fs.readFileSync(filePath, 'utf8'), filePath));
+    return false;
+  } catch (error) {
+    return filePath.endsWith('.mjs') || ESM_SYNTAX_ERRORS.includes(error.message);
+  }
+}
+
+function resolveWithoutModuleSync(npmRequire, moduleName) {
+  let resolvedUrl;
+  const hooks = nodeModule.registerHooks({
+    resolve(_specifier, context, nextResolve) {
+      const names = [...context.conditions].filter((name) => name !== 'module-sync');
+      // The first Node versions with registerHooks use a Set here
+      const conditions = Array.isArray(context.conditions) ? names : new Set(names);
+      resolvedUrl = nextResolve(moduleName, { ...context, conditions }).url;
+      throw new Error('Only the path is needed, do not load the module');
+    }
+  });
+  try {
+    // require.resolve skips the hooks in older Node versions, and require skips them for modules
+    // that are already loaded, so require a name that never is
+    npmRequire('bruno-resolve-only');
+  } catch {
+    // Expected, see the hook above
+  } finally {
+    hooks.deregister();
+  }
+  return fileURLToPath(resolvedUrl);
+}
+
+// Node's `module-sync` condition can resolve to an ES module, but vm.Script only runs CommonJS.
+// In that case, look for the package's CommonJS entry.
+function resolveNpmModule(npmRequire, moduleName, localModuleCache, options) {
+  const canLoad = (filePath) =>
+    sharedNpmModuleCache.has(filePath) || localModuleCache?.has(filePath) || !isEsModule(filePath);
+
+  const resolvedPath = npmRequire.resolve(moduleName, options);
+  if (canLoad(resolvedPath)) return resolvedPath;
+
+  try {
+    const cjsPath = resolveWithoutModuleSync(npmRequire, moduleName);
+    if (canLoad(cjsPath)) return cjsPath;
+  } catch {
+    // Keep the original entry, and its error, when there is no other one
+  }
+  return resolvedPath;
+}
 
 const BRUNO_CONTEXT_KEYS = [
   'bru',
@@ -544,7 +611,9 @@ function evaluateNpmModule({
     return result;
   }
 
-  const moduleSource = fs.readFileSync(resolvedPath, 'utf8');
+  const checkedScript = checkedScripts.get(resolvedPath);
+  checkedScripts.delete(resolvedPath);
+  const moduleSource = checkedScript ? null : fs.readFileSync(resolvedPath, 'utf8');
   const moduleDir = path.dirname(resolvedPath);
   const moduleObj = { exports: {} };
   const moduleCache = useSharedContext ? sharedNpmModuleCache : localModuleCache;
@@ -563,8 +632,7 @@ function evaluateNpmModule({
   const evalStore = { resolvedPath, touched: new Set() };
 
   try {
-    const wrappedCode = `(function(module, exports, require, __filename, __dirname) {\n${moduleSource}\n})`;
-    const compiledScript = new vm.Script(wrappedCode, { filename: resolvedPath });
+    const compiledScript = checkedScript ?? compileNpmModule(moduleSource, resolvedPath);
     const moduleFunction = compiledScript.runInContext(vmContext);
     const runModule = () => {
       moduleFunction(moduleObj, moduleObj.exports, moduleRequire, resolvedPath, moduleDir);
@@ -611,7 +679,7 @@ function loadNpmModule({
   if (currentModuleDir) {
     try {
       const callerRequire = nodeModule.createRequire(path.join(currentModuleDir, 'package.json'));
-      resolvedPath = callerRequire.resolve(moduleName);
+      resolvedPath = resolveNpmModule(callerRequire, moduleName, localModuleCache);
     } catch {
       // Not found via walk-up, continue to fallbacks
     }
@@ -620,7 +688,7 @@ function loadNpmModule({
   if (!resolvedPath && collectionPath) {
     try {
       const collectionRequire = nodeModule.createRequire(path.join(collectionPath, 'package.json'));
-      resolvedPath = collectionRequire.resolve(moduleName);
+      resolvedPath = resolveNpmModule(collectionRequire, moduleName, localModuleCache);
     } catch {
       // Module not found in collection, continue to fallback
     }
@@ -629,7 +697,7 @@ function loadNpmModule({
   // Fall back to Bruno's bundled node_modules
   if (!resolvedPath) {
     try {
-      resolvedPath = require.resolve(moduleName, { paths: module.paths });
+      resolvedPath = resolveNpmModule(require, moduleName, localModuleCache, { paths: module.paths });
     } catch (mainError) {
       throw new Error(
         `Could not resolve module "${moduleName}": ${mainError.message}\n\n`
@@ -704,7 +772,7 @@ function createNpmModuleRequire({
     }
 
     // Handle npm dependencies - resolve from current module's directory
-    const resolvedPath = moduleRequire.resolve(moduleName);
+    const resolvedPath = resolveNpmModule(moduleRequire, moduleName, runLocalCache);
     const exports = executeModuleInVmContext({
       resolvedPath,
       moduleName,
