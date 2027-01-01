@@ -12,6 +12,11 @@ import { selectPaneTab } from '../shared-ui/pane-tabs';
 export const buildResponseLocators = (page: Page) => ({
   statusCode: () => page.getByTestId('response-status-code'),
   status: () => page.getByTestId('response-pane-status'),
+  environmentContext: {
+    container: () => page.getByTestId('response-environment-context'),
+    collectionEnvironment: () => page.getByTestId('response-collection-environment'),
+    globalEnvironment: () => page.getByTestId('response-global-environment')
+  },
   elapsedTime: () => page.getByTestId('response-elapsed-time'),
   time: () => page.getByTestId('response-pane-status').getByTestId('response-time'),
   // Rendered by every response pane (http, grpc, ws) only while a response exists, so its
