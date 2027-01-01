@@ -1,6 +1,7 @@
 import { Locator, Page, test } from '../../playwright';
 import { buildOpenCollectionModalLocators, showOpenCollectionModal } from './shell';
 import { buildModalLocators } from '../shared-ui/modal';
+import { isScrollable } from '../../utils/app';
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -116,9 +117,6 @@ export const scrollGitPageForm = async (page: Page, deltaY: number) => {
     await page.mouse.wheel(0, deltaY);
   });
 };
-
-const isScrollable = (locator: Locator): Promise<boolean> =>
-  locator.evaluate((element) => element.scrollHeight > element.clientHeight);
 
 export const isGitPagePanelScrollable = (page: Page): Promise<boolean> => isScrollable(buildGitPageLocators(page).panel());
 

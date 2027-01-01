@@ -16,6 +16,9 @@ export type WaitForAppReadyOptions = {
 export const getScrollMetrics = (locator: Locator) =>
   locator.evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollTop: el.scrollTop }));
 
+export const isScrollable = (locator: Locator): Promise<boolean> =>
+  locator.evaluate((element) => element.scrollHeight > element.clientHeight);
+
 /**
  * Wait for the Electron app to have a ready, loaded window.
  * Handles cases where the first window is slow to appear.

@@ -1,0 +1,8 @@
+info:
+  name: options-echo
+  type: http
+  seq: 7
+
+http:
+  method: OPTIONS
+  url: http://localhost:8081/api/echo/everything

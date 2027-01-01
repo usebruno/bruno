@@ -41,11 +41,11 @@ const RequestTab = ({ request, response }) => {
         <div className="info-grid">
           <div className="info-item">
             <span className="label">Request URL:</span>
-            <span className="value">{request?.url || 'N/A'}</span>
+            <span className="value" data-testid="request-details-url">{request?.url || 'N/A'}</span>
           </div>
           <div className="info-item">
             <span className="label">Request Method:</span>
-            <span className="value">{request?.method || 'GET'}</span>
+            <span className="value" data-testid="request-details-method">{request?.method || 'GET'}</span>
           </div>
         </div>
       </div>
