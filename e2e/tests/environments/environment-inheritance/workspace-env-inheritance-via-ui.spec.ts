@@ -32,6 +32,7 @@ import {
   runCollection,
   saveEnvironment,
   saveRequest,
+  scrollEnvironmentTableTo,
   searchEnvironmentVariables,
   selectEnvironment,
   selectRequestBodyMode,
@@ -216,6 +217,9 @@ const createEnvironmentFromDefinition = async (page: Page, environment: Environm
     if (environment.extends) {
       await setEnvironmentInheritance(page, environment.extends);
     }
+
+    // The app reopens an environment where its table was last scrolled to, so leave it at the top.
+    await locators.variablesScroller().evaluate((element) => element.scrollTo({ top: 0 }));
   });
 };
 
@@ -337,6 +341,7 @@ test.describe('Workspace environment inheritance, authored in the app', () => {
 
     await test.step('An own row replaces the inherited data type, not just the value', async () => {
       await expect(environment.inheritedVarRow(DEV.variables.typedOverride.name)).toHaveCount(0);
+      await scrollEnvironmentTableTo(page, environment.varRow(DEV.variables.typedOverride.name));
       await expect(environment.varRowLine(DEV.variables.typedOverride.name)).toHaveText(
         DEV.variables.typedOverride.value
       );
@@ -553,8 +558,9 @@ test.describe('Workspace environment inheritance, authored in the app', () => {
     await expect(environment.varRow(BASE.variables.baseOnly.name)).toHaveCount(0);
 
     // `workspace_session_id` was written with a different value, so it becomes a row of its own.
-    await expect(environment.varRowLine(BASE.variables.sessionId.name)).toHaveText('script_session');
     await expect(environment.inheritedVarRow(BASE.variables.sessionId.name)).toHaveCount(0);
+    await scrollEnvironmentTableTo(page, environment.varRow(BASE.variables.sessionId.name));
+    await expect(environment.varRowLine(BASE.variables.sessionId.name)).toHaveText('script_session');
 
     await closeEnvironmentPanel(page, SCOPE);
   });

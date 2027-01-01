@@ -85,6 +85,8 @@ export const scrollEnvironmentTableTo = async (page: Page, target: Locator) => {
   const viewports = await scroller.evaluate((element) => Math.ceil(element.scrollHeight / element.clientHeight));
   for (let viewport = 0; viewport <= viewports; viewport++) {
     await scroller.evaluate((element, offset) => element.scrollTo({ top: offset * element.clientHeight }), viewport);
+    // The rows at the new position render a moment after the scroll.
+    await target.waitFor({ state: 'visible', timeout: 1000 }).catch(() => {});
     if (await isRendered()) {
       return;
     }
