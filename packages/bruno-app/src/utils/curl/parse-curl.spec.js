@@ -560,6 +560,118 @@ describe('parseCurlCommand', () => {
         urlWithoutQuery: 'https://api.example.com/v1/users/123'
       });
     });
+
+    it('should keep a variable used as the hostname', () => {
+      const result = parseCurlCommand(`
+        curl 'http://{{host}}/test'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'http://{{host}}/test',
+        urlWithoutQuery: 'http://{{host}}/test'
+      });
+    });
+
+    it('should keep variables in the host, port, path and query', () => {
+      const result = parseCurlCommand(`
+        curl 'https://{{Host}}:{{port}}/users/{{userId}}?fields={{fields}}'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'fields', value: '{{fields}}' }],
+        url: 'https://{{Host}}:{{port}}/users/{{userId}}?fields={{fields}}',
+        urlWithoutQuery: 'https://{{Host}}:{{port}}/users/{{userId}}'
+      });
+    });
+
+    it('should keep a variable inside a hostname without protocol', () => {
+      const result = parseCurlCommand(`
+        curl api.{{domain}}.com/users
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'https://api.{{domain}}.com/users',
+        urlWithoutQuery: 'https://api.{{domain}}.com/users'
+      });
+    });
+
+    it('should keep variables in data moved to the query string with -G', () => {
+      const result = parseCurlCommand(`
+        curl -G 'https://{{host}}/search' -d 'q={{term}}'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'q', value: '{{term}}' }],
+        url: 'https://{{host}}/search?q={{term}}',
+        urlWithoutQuery: 'https://{{host}}/search'
+      });
+    });
+
+    it('should keep a prompt variable used as the hostname', () => {
+      const result = parseCurlCommand(`
+        curl 'https://{{?Name}}/users'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'https://{{?Name}}/users',
+        urlWithoutQuery: 'https://{{?Name}}/users'
+      });
+    });
+
+    it('should not treat the question mark of a prompt variable in the path as the query', () => {
+      const result = parseCurlCommand(`
+        curl 'https://api.example.com/{{?Name}}/users?x=1'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'x', value: '1' }],
+        url: 'https://api.example.com/{{?Name}}/users?x=1',
+        urlWithoutQuery: 'https://api.example.com/{{?Name}}/users'
+      });
+    });
+
+    it('should keep a port variable after a literal hostname', () => {
+      const result = parseCurlCommand(`
+        curl 'http://localhost:{{port}}/users'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'http://localhost:{{port}}/users',
+        urlWithoutQuery: 'http://localhost:{{port}}/users'
+      });
+    });
+
+    it('should keep a port variable after an IPv6 address', () => {
+      const result = parseCurlCommand(`
+        curl 'http://[::1]:{{port}}/users'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        url: 'http://[::1]:{{port}}/users',
+        urlWithoutQuery: 'http://[::1]:{{port}}/users'
+      });
+    });
+
+    it('should ignore the ? inside a prompt variable when appending query params with -G', () => {
+      const result = parseCurlCommand(`
+        curl -G 'https://api.example.com/{{?Name}}/users' -d 'x=1'
+      `);
+
+      expect(result).toEqual({
+        method: 'get',
+        queries: [{ name: 'x', value: '1' }],
+        url: 'https://api.example.com/{{?Name}}/users?x=1',
+        urlWithoutQuery: 'https://api.example.com/{{?Name}}/users'
+      });
+    });
   });
 
   describe('handling URLs without protocols', () => {

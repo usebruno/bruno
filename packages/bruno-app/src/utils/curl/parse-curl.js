@@ -2,7 +2,7 @@ import cookie from 'cookie';
 import URL from 'url';
 import { parse } from 'shell-quote';
 import { isEmpty } from 'lodash';
-import { parseQueryParams } from '@usebruno/common/utils';
+import { parseQueryParams, patternHasher } from '@usebruno/common/utils';
 
 /**
  * Flag definitions - maps flag names to their states and actions
@@ -340,6 +340,14 @@ const parseFormField = (field) => {
 };
 
 /**
+ * Hash Bruno variables (`{{name}}`) so that `url.parse` does not cut the hostname at `{`
+ * or percent-encode the braces. A port variable is hashed together with its `:`
+ * (and the variable or IPv6 address before it), since a hash is not a valid port.
+ */
+const VARIABLE_WITH_PORT_REGEX = /(?:\{\{[^{}]+\}\}|\[[\da-fA-F:.]+\])?:?\{\{[^{}]+\}\}/;
+const hashVariables = (url) => patternHasher(url, VARIABLE_WITH_PORT_REGEX);
+
+/**
  * Check if argument is a URL or URL fragment
  */
 const isURLOrFragment = (arg) => {
@@ -354,8 +362,10 @@ const isURL = (arg) => {
     return false;
   }
 
+  const { hashed } = hashVariables(arg);
+
   // First try to parse as a regular URL (with protocol)
-  if (URL.parse(arg || '').host) {
+  if (URL.parse(hashed).host) {
     return true;
   }
 
@@ -368,7 +378,7 @@ const isURL = (arg) => {
   // Must contain at least one dot to be considered a domain
   const DOMAIN_PATTERN = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(\/[^\s]*)?(\?[^\s]*)?$/;
 
-  return DOMAIN_PATTERN.test(arg);
+  return DOMAIN_PATTERN.test(hashed);
 };
 
 /**
@@ -429,9 +439,14 @@ const getUrlString = (url) => {
  * Returns formatted URL, URL without query, and queries
  */
 const parseUrl = (url) => {
-  const parsedUrl = URL.parse(url);
+  const { hashed, restore } = hashVariables(url);
+  const parsedUrl = URL.parse(hashed);
 
-  const queries = parseQueryParams(parsedUrl.query, { decode: false });
+  const queries = parseQueryParams(parsedUrl.query, { decode: false }).map((query) => ({
+    ...query,
+    name: restore(query.name),
+    value: query.value && restore(query.value)
+  }));
 
   let formattedUrl = URL.format(parsedUrl);
   if (!url.endsWith('/') && formattedUrl.endsWith('/')) {
@@ -439,11 +454,12 @@ const parseUrl = (url) => {
     formattedUrl = formattedUrl.slice(0, -1);
   }
 
+  // Split before restoring the variables, so the `?` of a prompt variable (`{{?Name}}`) is kept
   const urlWithoutQuery = formattedUrl.split('?')[0];
 
   return {
-    url: formattedUrl,
-    urlWithoutQuery,
+    url: restore(formattedUrl),
+    urlWithoutQuery: restore(urlWithoutQuery),
     queries
   };
 };
@@ -455,7 +471,8 @@ const parseUrl = (url) => {
 const convertDataToQueryString = (request) => {
   let url = request.url;
 
-  if (url.indexOf('?') < 0) {
+  // Look for an existing query on the hashed URL, so the `?` of a prompt variable (`{{?Name}}`) is ignored
+  if (hashVariables(url).hashed.indexOf('?') < 0) {
     url += '?';
   } else if (!url.endsWith('&')) {
     url += '&';
