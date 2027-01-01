@@ -32,6 +32,24 @@ const StyledWrapper = styled.div`
     flex-direction: column;
   }
 
+  .sidebar-resize-handle {
+    flex: 0 0 6px;
+    cursor: col-resize;
+    background: transparent;
+    touch-action: none;
+    z-index: 1;
+
+    &:hover,
+    &:focus-visible {
+      background: ${(props) => props.theme.border.border0};
+    }
+
+    &:focus-visible {
+      outline: 2px solid ${(props) => props.theme.border.border0};
+      outline-offset: -2px;
+    }
+  }
+
 
     .btn-action {
       display: flex;

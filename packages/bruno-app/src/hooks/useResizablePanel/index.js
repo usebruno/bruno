@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * Drag-to-resize behavior for a side panel.
@@ -18,7 +18,8 @@ export function useResizablePanel({
   minWidth,
   maxWidth,
   direction = 'left',
-  onResizeEnd
+  onResizeEnd,
+  syncInitialWidth = false
 }) {
   const [width, setWidth] = useState(initialWidth);
 
@@ -32,7 +33,10 @@ export function useResizablePanel({
   minWidthRef.current = minWidth;
   maxWidthRef.current = maxWidth;
 
-  const clamp = (w) => Math.min(maxWidthRef.current, Math.max(minWidthRef.current, w));
+  const clamp = useCallback(
+    (w) => Math.min(maxWidthRef.current, Math.max(minWidthRef.current, w)),
+    []
+  );
 
   const handleDragStart = (e) => {
     isDragging.current = true;
@@ -41,7 +45,32 @@ export function useResizablePanel({
     e.preventDefault();
   };
 
-  const handleMouseMove = (e) => {
+  const handleKeyDown = (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+
+    e.preventDefault();
+
+    let newWidth;
+
+    if (e.key === 'Home') {
+      newWidth = minWidthRef.current;
+    } else if (e.key === 'End') {
+      newWidth = maxWidthRef.current;
+    } else {
+      const delta = direction === 'right'
+        ? (e.key === 'ArrowLeft' ? 10 : -10)
+        : (e.key === 'ArrowRight' ? 10 : -10);
+
+      newWidth = clamp(currentWidth.current + delta);
+    }
+
+    newWidth = clamp(newWidth);
+    currentWidth.current = newWidth;
+    setWidth(newWidth);
+    if (onResizeEnd) onResizeEnd(newWidth);
+  };
+
+  const handleMouseMove = useCallback((e) => {
     if (!isDragging.current) return;
     const delta
       = direction === 'right'
@@ -50,14 +79,14 @@ export function useResizablePanel({
     const newWidth = clamp(dragStartWidth.current + delta);
     currentWidth.current = newWidth;
     setWidth(newWidth);
-  };
+  }, [clamp, direction]);
 
-  const handleMouseUp = () => {
+  const handleMouseUp = useCallback(() => {
     if (isDragging.current) {
       if (onResizeEnd) onResizeEnd(currentWidth.current);
     }
     isDragging.current = false;
-  };
+  }, [onResizeEnd]);
 
   useEffect(() => {
     // Note: tying the events to the document instead of the parent to avoid fast movement
@@ -68,7 +97,7 @@ export function useResizablePanel({
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, []);
+  }, [handleMouseMove, handleMouseUp]);
 
   useEffect(() => {
     if (isDragging.current) return;
@@ -77,7 +106,15 @@ export function useResizablePanel({
       currentWidth.current = clamped;
       return clamped;
     });
-  }, [minWidth, maxWidth]);
+  }, [minWidth, maxWidth, clamp]);
 
-  return { width, handleDragStart };
+  useEffect(() => {
+    if (!syncInitialWidth || isDragging.current) return;
+
+    const nextWidth = clamp(initialWidth);
+    currentWidth.current = nextWidth;
+    setWidth(nextWidth);
+  }, [initialWidth, syncInitialWidth, clamp]);
+
+  return { width, handleDragStart, handleKeyDown };
 }

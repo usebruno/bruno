@@ -9,18 +9,20 @@ const INITIAL_WIDTH = 400;
 const renderResizablePanel = ({
   initialWidth = INITIAL_WIDTH,
   direction = 'right',
-  onResizeEnd = jest.fn()
+  onResizeEnd = jest.fn(),
+  syncInitialWidth = false
 } = {}) => {
   const result = renderHook(
-    ({ initialWidth, direction, onResizeEnd }) =>
+    ({ initialWidth, direction, onResizeEnd, syncInitialWidth }) =>
       useResizablePanel({
         initialWidth,
         minWidth: MIN_WIDTH,
         maxWidth: MAX_WIDTH,
         direction,
-        onResizeEnd
+        onResizeEnd,
+        syncInitialWidth
       }),
-    { initialProps: { initialWidth, direction, onResizeEnd } }
+    { initialProps: { initialWidth, direction, onResizeEnd, syncInitialWidth } }
   );
   return { ...result, onResizeEnd };
 };
@@ -35,6 +37,67 @@ describe('useResizablePanel', () => {
   it('returns the initial width on first render', () => {
     const { result } = renderResizablePanel();
     expect(result.current.width).toBe(INITIAL_WIDTH);
+  });
+
+  it('syncs width when initialWidth changes and syncInitialWidth is enabled', () => {
+    const { result, rerender } = renderResizablePanel({ syncInitialWidth: true });
+
+    rerender({ initialWidth: 500, direction: 'right', onResizeEnd: jest.fn(), syncInitialWidth: true });
+
+    expect(result.current.width).toBe(500);
+  });
+
+  it('does not sync width when syncInitialWidth is disabled', () => {
+    const { result, rerender } = renderResizablePanel();
+
+    rerender({ initialWidth: 500, direction: 'right', onResizeEnd: jest.fn(), syncInitialWidth: false });
+
+    expect(result.current.width).toBe(INITIAL_WIDTH);
+  });
+
+  it('resizes and saves width with keyboard arrow keys', () => {
+    const onResizeEnd = jest.fn();
+    const { result } = renderResizablePanel({ direction: 'left', onResizeEnd });
+
+    act(() => {
+      result.current.handleKeyDown({
+        key: 'ArrowRight',
+        preventDefault: jest.fn()
+      });
+    });
+
+    expect(result.current.width).toBe(INITIAL_WIDTH + 10);
+    expect(onResizeEnd).toHaveBeenCalledWith(INITIAL_WIDTH + 10);
+  });
+
+  it('resizes to minimum width with the Home key', () => {
+    const onResizeEnd = jest.fn();
+    const { result } = renderResizablePanel({ onResizeEnd });
+
+    act(() => {
+      result.current.handleKeyDown({
+        key: 'Home',
+        preventDefault: jest.fn()
+      });
+    });
+
+    expect(result.current.width).toBe(MIN_WIDTH);
+    expect(onResizeEnd).toHaveBeenCalledWith(MIN_WIDTH);
+  });
+
+  it('resizes to maximum width with the End key', () => {
+    const onResizeEnd = jest.fn();
+    const { result } = renderResizablePanel({ onResizeEnd });
+
+    act(() => {
+      result.current.handleKeyDown({
+        key: 'End',
+        preventDefault: jest.fn()
+      });
+    });
+
+    expect(result.current.width).toBe(MAX_WIDTH);
+    expect(onResizeEnd).toHaveBeenCalledWith(MAX_WIDTH);
   });
 
   it('handleDragStart does not change width', () => {
@@ -59,7 +122,7 @@ describe('useResizablePanel', () => {
   });
 
   it('mouseup without an active drag does not call onResizeEnd', () => {
-    const { result, onResizeEnd } = renderResizablePanel();
+    const { onResizeEnd } = renderResizablePanel();
 
     fireMouse('mouseup', 300);
 
