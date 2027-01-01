@@ -17,6 +17,7 @@ interface OldProxyConfig {
   port?: number | null;
   auth?: OldProxyAuth;
   bypassProxy?: string;
+  targetProtocols?: string[];
 }
 
 interface NewProxyAuth {
@@ -34,6 +35,7 @@ interface NewProxyConfig {
     port: number | null;
     auth: NewProxyAuth;
     bypassProxy: string;
+    targetProtocols?: string[];
   };
 }
 
@@ -54,7 +56,8 @@ export const transformProxyConfig = (proxy: OldProxyConfig | NewProxyConfig | nu
           username: oldProxy.auth?.username || '',
           password: oldProxy.auth?.password || ''
         },
-        bypassProxy: oldProxy.bypassProxy || ''
+        bypassProxy: oldProxy.bypassProxy || '',
+        targetProtocols: normalizeTargetProtocols(oldProxy.targetProtocols)
       }
     };
 
@@ -89,4 +92,27 @@ export const transformProxyConfig = (proxy: OldProxyConfig | NewProxyConfig | nu
   }
 
   return proxy;
+};
+
+export const normalizeTargetProtocols = (value: unknown): string[] => {
+  if (!Array.isArray(value)) {
+    return ['http', 'https'];
+  }
+  return ['http', 'https'].filter((protocol) => value.includes(protocol));
+};
+
+export const shouldProxyTargetProtocol = (url: string | null | undefined, targetProtocols: unknown): boolean => {
+  if (!url) {
+    return true;
+  }
+  let protocol: string;
+  try {
+    protocol = new URL(url).protocol.replace(':', '');
+  } catch {
+    return true;
+  }
+  if (protocol !== 'http' && protocol !== 'https') {
+    return true;
+  }
+  return normalizeTargetProtocols(targetProtocols).includes(protocol);
 };

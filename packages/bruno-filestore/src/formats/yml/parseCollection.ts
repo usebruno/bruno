@@ -102,7 +102,8 @@ const parseCollection = (ymlString: string): ParsedCollection => {
           username: '',
           password: ''
         },
-        bypassProxy: ''
+        bypassProxy: '',
+        targetProtocols: ['http', 'https']
       }
     };
 
@@ -122,7 +123,8 @@ const parseCollection = (ymlString: string): ParsedCollection => {
               username: proxyConfig.config.auth?.username || '',
               password: proxyConfig.config.auth?.password || ''
             },
-            bypassProxy: proxyConfig.config.bypassProxy || ''
+            bypassProxy: proxyConfig.config.bypassProxy || '',
+            targetProtocols: Array.isArray(proxyConfig.config.targetProtocols) ? proxyConfig.config.targetProtocols.filter((p: string) => p === 'http' || p === 'https') : ['http', 'https']
           }
         };
 
