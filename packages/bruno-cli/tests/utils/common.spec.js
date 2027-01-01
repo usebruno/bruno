@@ -1,6 +1,37 @@
 const { describe, it, expect } = require('@jest/globals');
 const { hasExecutableTestInScript } = require('../../src/utils/request');
-const { parseListOption, pluralizeWord, stripRequestItems } = require('../../src/utils/common');
+const { parseListOption, pluralizeWord, stripRequestItems, parseDataFromResponse } = require('../../src/utils/common');
+
+describe('parseDataFromResponse', () => {
+  it('parses JSON strings without decoding the text a second time', () => {
+    const response = {
+      headers: { 'content-type': 'application/json; charset="iso-8859-1"' },
+      data: '{"name":"café"}'
+    };
+
+    expect(parseDataFromResponse(response).data).toEqual({ name: 'café' });
+  });
+
+  it.each([
+    'text/plain; charset=iso-8859-1',
+    'text/plain; charset="iso-8859-1"',
+    'text/plain; name="report; charset=utf-8"; Charset="iso-8859-1"'
+  ])('decodes Latin-1 and preserves the original bytes for %s', (contentType) => {
+    const bytes = Buffer.from('café', 'latin1');
+    const { data, dataBuffer } = parseDataFromResponse({ headers: { 'content-type': contentType }, data: bytes });
+
+    expect(data).toBe('café');
+    expect(dataBuffer).toEqual(bytes);
+  });
+
+  it.each([undefined, 'invalid', 'text/plain; charset="unknown"', 'text/plain; x-charset=iso-8859-1'])(
+    'falls back to UTF-8 for %s',
+    (contentType) => {
+      const { data } = parseDataFromResponse({ headers: { 'content-type': contentType }, data: Buffer.from('café') });
+      expect(data).toBe('café');
+    }
+  );
+});
 
 describe('hasExecutableTestInScript', () => {
   describe('should return true for valid test() calls', () => {
