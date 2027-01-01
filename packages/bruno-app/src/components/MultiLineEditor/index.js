@@ -214,9 +214,17 @@ class MultiLineEditor extends Component {
     });
   };
 
+  _refreshOnFocus = () => {
+    // Measure after focus styles have expanded the editor to its current column width.
+    requestAnimationFrame(() => this.editor?.refresh());
+  };
+
   _onBlur = () => {
     if (this.editor && !isSelectionPinned(this.editor)) {
       this.editor.setCursor(this.editor.getCursor());
+      if (this.props.resetHorizontalScrollOnBlur) {
+        this.editor.scrollTo(0, null);
+      }
     }
   };
 
@@ -386,6 +394,7 @@ class MultiLineEditor extends Component {
       <div data-testid={testId} className={`flex flex-row justify-between w-full overflow-x-auto ${this.props.className}`}>
         <StyledWrapper
           ref={this.editorRef}
+          onFocus={this.props.refreshOnFocus ? this._refreshOnFocus : undefined}
           className={wrapperClass}
           $enableFolding={!!this.props.enableFolding}
           $autoHeight={!!this.props.autoHeight}
