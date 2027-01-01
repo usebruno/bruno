@@ -195,6 +195,78 @@ const mergeRequestWithPreservedUids = (existingRequest, newRequest) =>
 const mergeRootWithPreservedUids = (existingRoot, newRoot) =>
   preserveUidsAtPaths(existingRoot, newRoot, ROOT_UID_PATHS);
 
+// Row uids (headers/vars) are regenerated on every file parse, so draft-vs-disk
+// comparisons must ignore them or a clean draft never looks clean.
+const stripUids = (value) => {
+  if (Array.isArray(value)) return value.map(stripUids);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => key !== 'uid')
+        .map(([key, val]) => [key, stripUids(val)])
+    );
+  }
+  return value;
+};
+
+const isSameIgnoringUids = (a, b) => isEqual(stripUids(a), stripUids(b));
+
+const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Three-way merge of an external (on-disk) root/config into an open settings draft.
+ *
+ * Collection Settings renders `draft.root`/`draft.brunoConfig` in preference to the
+ * saved values and saves the draft back over the file, so replacing only
+ * `collection.root`/`collection.brunoConfig` on a file-watcher, tree-reload or sync
+ * update left a stale draft shadowing the new values — saved docs/vars appeared to
+ * vanish while the tab stayed open, and the next save overwrote them on disk.
+ *
+ * Fields the user has not touched since the draft was cloned (draft === previous)
+ * take the incoming value; fields with unsaved edits keep the draft value, matching
+ * how request drafts survive external file changes.
+ */
+const mergeExternalIntoDraft = (previous, draft, incoming) => {
+  if (isSameIgnoringUids(draft, previous) || isSameIgnoringUids(draft, incoming)) {
+    return cloneDeep(incoming);
+  }
+  if (isPlainObject(previous) && isPlainObject(draft) && isPlainObject(incoming)) {
+    const merged = {};
+    const keys = new Set([...Object.keys(previous), ...Object.keys(draft), ...Object.keys(incoming)]);
+    keys.forEach((key) => {
+      const value = mergeExternalIntoDraft(previous[key], draft[key], incoming[key]);
+      if (value !== undefined) {
+        merged[key] = value;
+      }
+    });
+    return merged;
+  }
+  return cloneDeep(draft);
+};
+
+// Reconcile one part ('root' | 'brunoConfig') of a collection draft with the value
+// that just arrived from disk. A draft part that now matches disk is dropped so the
+// settings UI reads the refreshed saved value instead of the stale clone.
+const reconcileCollectionDraftPart = (collection, part, previous, incoming) => {
+  if (!collection.draft || !(part in collection.draft)) return;
+  const merged = mergeExternalIntoDraft(previous, collection.draft[part], incoming);
+  if (isSameIgnoringUids(merged, incoming)) {
+    delete collection.draft[part];
+  } else {
+    collection.draft[part] = merged;
+  }
+  if (isEmpty(collection.draft)) {
+    collection.draft = null;
+  }
+};
+
+// Folder drafts hold the folder root directly (no { root, brunoConfig } wrapper).
+const reconcileFolderDraft = (folder, previous, incoming) => {
+  if (!folder.draft) return;
+  const merged = mergeExternalIntoDraft(previous, folder.draft, incoming);
+  folder.draft = isSameIgnoringUids(merged, incoming) ? null : merged;
+};
+
 const removeCopyNameReservations = (collection, shouldRemove) => {
   if (!collection.copyNameReservations) return;
   collection.copyNameReservations = collection.copyNameReservations.filter((reservation) => !shouldRemove(reservation));
@@ -376,8 +448,10 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, collectionUid);
 
       if (collection) {
+        const previousBrunoConfig = collection.brunoConfig;
         collection.brunoConfig = brunoConfig;
         collection.format = deriveCollectionFormat(brunoConfig);
+        reconcileCollectionDraftPart(collection, 'brunoConfig', previousBrunoConfig, brunoConfig);
       }
     },
     renameCollection: (state, action) => {
@@ -3180,7 +3254,9 @@ export const collectionsSlice = createSlice({
       }
       if (isCollectionRoot) {
         if (collection) {
+          const previousRoot = collection.root;
           collection.root = mergeRootWithPreservedUids(collection.root, file.data);
+          reconcileCollectionDraftPart(collection, 'root', previousRoot, collection.root);
         }
         return;
       }
@@ -3192,7 +3268,9 @@ export const collectionsSlice = createSlice({
           if (file?.data?.meta?.name) {
             folderItem.name = file?.data?.meta?.name;
           }
+          const previousRoot = folderItem.root;
           folderItem.root = mergeRootWithPreservedUids(folderItem.root, file.data);
+          reconcileFolderDraft(folderItem, previousRoot, folderItem.root);
           if (file?.data?.meta?.seq) {
             folderItem.seq = file.data?.meta?.seq;
           }
@@ -3343,7 +3421,9 @@ export const collectionsSlice = createSlice({
       const collection = findCollectionByUid(state.collections, file.meta.collectionUid);
       if (isCollectionRoot) {
         if (collection) {
+          const previousRoot = collection.root;
           collection.root = mergeRootWithPreservedUids(collection.root, file.data);
+          reconcileCollectionDraftPart(collection, 'root', previousRoot, collection.root);
         }
         return;
       }
@@ -3358,7 +3438,9 @@ export const collectionsSlice = createSlice({
           if (file?.data?.meta?.seq) {
             folderItem.seq = file?.data?.meta?.seq;
           }
+          const previousRoot = folderItem.root;
           folderItem.root = mergeRootWithPreservedUids(folderItem.root, file.data);
+          reconcileFolderDraft(folderItem, previousRoot, folderItem.root);
         }
         return;
       }
@@ -3906,11 +3988,15 @@ export const collectionsSlice = createSlice({
       collection.items = mergeTreeItems(collection.items, tree?.items || []);
       collection.environments = tree?.environments || [];
       if (tree?.root !== undefined) {
+        const previousRoot = collection.root;
         collection.root = tree.root;
+        reconcileCollectionDraftPart(collection, 'root', previousRoot, collection.root);
       }
       if (tree?.brunoConfig) {
+        const previousBrunoConfig = collection.brunoConfig;
         collection.brunoConfig = tree.brunoConfig;
         collection.format = deriveCollectionFormat(tree.brunoConfig);
+        reconcileCollectionDraftPart(collection, 'brunoConfig', previousBrunoConfig, collection.brunoConfig);
       }
       const tempDirectory = state.tempDirectories?.[collectionUid];
       if (tempDirectory) {
