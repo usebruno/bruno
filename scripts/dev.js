@@ -1,5 +1,7 @@
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const path = require('path');
+const readline = require('readline');
+const { stripVTControlCharacters } = require('util');
 
 // ANSI color codes
 const colors = {
@@ -41,24 +43,39 @@ const webProcess = spawn('npm', ['run', 'dev'], {
   shell: true
 });
 
-webProcess.stdout.on('data', (data) => {
-  const output = data.toString();
-  process.stdout.write(output);
+// Returns the port from rsbuild's local URL line, or null for any other line.
+// On Windows rsbuild colors its output even when piped, so the ANSI codes
+// must be stripped before matching.
+function parseDevServerPort(line) {
+  const match = stripVTControlCharacters(line).match(portRegex);
+  return match ? match[1] : null;
+}
 
-  // Try to detect the port from rsbuild output
-  if (!detectedPort) {
-    const match = output.match(portRegex);
-    if (match) {
-      detectedPort = match[1];
-      log.success(`Detected dev server on port ${colors.bright}${detectedPort}${colors.reset}`);
-      startElectron(detectedPort);
-    }
+function handleDevServerLine(line) {
+  if (detectedPort) {
+    return;
   }
-});
 
-webProcess.stderr.on('data', (data) => {
-  process.stderr.write(data.toString());
-});
+  const port = parseDevServerPort(line);
+  if (!port) {
+    return;
+  }
+
+  detectedPort = port;
+  log.success(`Detected dev server on port ${colors.bright}${detectedPort}${colors.reset}`);
+  startElectron(detectedPort);
+}
+
+// Echo the dev server output as-is and scan it for the port line by line.
+// Matching whole lines instead of raw chunks keeps a URL that is split across
+// chunks from being missed or cut short.
+function watchDevServerOutput(stream, target) {
+  stream.on('data', (data) => target.write(data));
+  readline.createInterface({ input: stream }).on('line', handleDevServerLine);
+}
+
+watchDevServerOutput(webProcess.stdout, process.stdout);
+watchDevServerOutput(webProcess.stderr, process.stderr);
 
 webProcess.on('close', (code) => {
   log.info(`Web process exited with code ${code}`);
@@ -84,16 +101,28 @@ function startElectron(port) {
   });
 }
 
+// With shell: true, kill() only terminates the cmd.exe wrapper on Windows and
+// leaves the real process running, so the whole process tree is killed there.
+function killProcess(child) {
+  if (!child || !child.pid || child.killed || child.exitCode !== null) {
+    return;
+  }
+
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  } else {
+    child.kill();
+  }
+}
+
 function cleanup() {
-  if (webProcess && !webProcess.killed) {
-    webProcess.kill();
-  }
-  if (electronProcess && !electronProcess.killed) {
-    electronProcess.kill();
-  }
+  killProcess(webProcess);
+  killProcess(electronProcess);
   process.exit(0);
 }
 
-// Handle termination signals
+// Handle termination signals (SIGHUP covers Windows, where SIGINT/SIGTERM are
+// unreliable for processes spawned with shell: true)
 process.on('SIGINT', cleanup);
 process.on('SIGTERM', cleanup);
+process.on('SIGHUP', cleanup);
