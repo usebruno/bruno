@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { gitTabShown } from 'providers/ReduxStore/slices/open-collection-modal';
 import { closeOpenCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import GitTabs from './GitTabs';
 import StyledWrapper from './StyledWrapper';
@@ -8,9 +9,11 @@ import { GIT_PAGE_TABS } from './tabs';
 const Git = () => {
   const dispatch = useDispatch();
   const isBusy = useSelector((state) => state.openCollectionModal.pageBusy);
-  const [activeId, setActiveId] = useState(GIT_PAGE_TABS[0].id);
+  const lastGitTab = useSelector((state) => state.openCollectionModal.lastGitTab);
   const [openedWith, setOpenedWith] = useState({});
 
+  const activeId = (GIT_PAGE_TABS.find((tab) => tab.id === lastGitTab) ?? GIT_PAGE_TABS[0]).id;
+  const showTab = (tabId) => dispatch(gitTabShown(tabId));
   const closeModal = () => dispatch(closeOpenCollectionModal());
 
   const openTab = (tabId, params = {}) => {
@@ -18,7 +21,7 @@ const Git = () => {
       return;
     }
     setOpenedWith((current) => ({ ...current, [tabId]: { params, count: (current[tabId]?.count || 0) + 1 } }));
-    setActiveId(tabId);
+    showTab(tabId);
   };
 
   const tabs = GIT_PAGE_TABS.map(({ id, label, panelTestId, component: TabContent }) => ({
@@ -42,7 +45,7 @@ const Git = () => {
 
   return (
     <StyledWrapper className="flex flex-col flex-1 min-h-0">
-      <GitTabs tabs={tabs} activeId={activeId} onSelect={setActiveId} locked={isBusy} />
+      <GitTabs tabs={tabs} activeId={activeId} onSelect={showTab} locked={isBusy} />
     </StyledWrapper>
   );
 };
