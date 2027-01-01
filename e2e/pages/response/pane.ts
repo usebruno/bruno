@@ -18,6 +18,7 @@ export const buildResponseLocators = (page: Page) => ({
   // absence doubles as the "response is cleared" signal.
   clearButton: () => page.getByTestId('response-clear-btn'),
   cancelRequestButton: () => page.getByRole('button', { name: 'Cancel Request' }),
+  htmlPreview: () => page.getByTestId('html-response-preview'),
   pane: () => page.locator('.response-pane'),
   errorMessage: () => page.getByTestId('response-pane').locator('.error'),
   copyButton: () => page.locator('button[title="Copy response to clipboard"]'),

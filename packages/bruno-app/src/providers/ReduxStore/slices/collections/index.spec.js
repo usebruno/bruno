@@ -3,6 +3,7 @@ jest.mock('nanoid', () => ({
 }));
 
 import { collectionsSlice } from './index';
+import { hasRequestChanges } from 'utils/collections';
 
 const {
   updateVar,
@@ -11,6 +12,10 @@ const {
   setCollectionVars,
   updateFile,
   wsResponseReceived,
+  initRunRequestEvent,
+  runRequestEvent,
+  requestCancelled,
+  responseReceived,
   streamDataReceived,
   toggleSidebarSelection,
   setSidebarSelection,
@@ -169,6 +174,36 @@ describe('wsResponseReceived — disconnecting', () => {
       status: 'DISCONNECTING',
       statusText: 'DISCONNECTING'
     });
+  });
+});
+
+describe('chunked HTML preview', () => {
+  const ids = { collectionUid: 'col1', itemUid: 'item1', requestUid: 'run1' };
+  const preview = runRequestEvent({ ...ids, type: 'html-preview', text: 'partial' });
+  const initial = makeStateWith({ uid: ids.itemUid, requestUid: ids.requestUid, requestState: 'sending' });
+  const item = (state) => state.collections[0].items[0];
+
+  it('does not mark the request as edited when the preview changes', () => {
+    const original = item(initial);
+    const state = makeStateWith({ ...original, draft: { ...original } });
+    expect(hasRequestChanges(item(reducer(state, preview)))).toBe(false);
+  });
+
+  it('only accepts updates during the active request', () => {
+    const sending = reducer(initial, preview);
+    expect(item(sending).htmlPreview).toBe('partial');
+    const received = reducer(sending, responseReceived({ ...ids, response: { status: 200 } }));
+    expect(item(received).htmlPreview).toBeUndefined();
+    expect(item(reducer(received, preview)).htmlPreview).toBeUndefined();
+  });
+
+  it('discards cancelled previews and ignores stale updates during a retry', () => {
+    const cancelled = reducer(reducer(initial, preview), requestCancelled(ids));
+    expect(item(cancelled).htmlPreview).toBeUndefined();
+    const retry = { ...ids, requestUid: 'run2' };
+    const next = reducer(cancelled, initRunRequestEvent(retry));
+    const queued = reducer(next, runRequestEvent({ ...retry, type: 'request-queued' }));
+    expect(item(reducer(queued, preview)).htmlPreview).toBeUndefined();
   });
 });
 

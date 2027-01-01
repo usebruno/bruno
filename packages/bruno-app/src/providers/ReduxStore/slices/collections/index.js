@@ -744,6 +744,7 @@ export const collectionsSlice = createSlice({
           }
           item.cancelTokenUid = null;
           item.requestStartTime = null;
+          delete item.htmlPreview;
         }
       }
     },
@@ -755,6 +756,7 @@ export const collectionsSlice = createSlice({
         if (item) {
           item.requestState = 'received';
           item.response = action.payload.response;
+          delete item.htmlPreview;
           item.cancelTokenUid = item.response.stream?.running ? item.cancelTokenUid : null;
           item.requestStartTime = null;
         }
@@ -3520,6 +3522,7 @@ export const collectionsSlice = createSlice({
 
       item.requestState = null;
       item.requestUid = requestUid;
+      delete item.htmlPreview;
       item.requestStartTime = Date.now();
       item.testResults = [];
       item.preRequestTestResults = [];
@@ -3554,6 +3557,10 @@ export const collectionsSlice = createSlice({
         if (item) {
           // ignore outdated updates in case multiple requests are fired rapidly to avoid state inconsistency
           if (item.requestUid !== requestUid) return;
+
+          if (type === 'html-preview' && ['queued', 'sending'].includes(item.requestState)) {
+            item.htmlPreview = action.payload.text;
+          }
 
           if (type === 'pre-request-script-execution') {
             item.preRequestScriptErrorMessage = action.payload.errorMessage;
