@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import themes from 'themes/index';
 import LargeResponseWarning from '../LargeResponseWarning';
@@ -10,7 +10,8 @@ jest.mock('./QueryResultPreview', () => () => null);
 jest.mock('./QueryResultFilter', () => () => null);
 jest.mock('providers/Theme/index', () => ({ useTheme: () => ({ displayedTheme: 'light' }) }));
 jest.mock('react-redux', () => ({
-  useSelector: (selector) => selector({ app: { preferences: { response: { maxPreviewSizeMB: 1 } } } })
+  useSelector: (selector) => selector({ app: { preferences: { response: { maxPreviewSizeMB: 1 } } } }),
+  useDispatch: () => () => {}
 }));
 
 const MB = 1024 * 1024;
@@ -31,5 +32,23 @@ describe('QueryResult large response warning', () => {
     renderResult({ item: { uid: 'item-1', response }, data: null, dataBuffer: '' });
 
     expect(warningProps().item.response).toBe(response);
+  });
+});
+
+describe('QueryResult client certificate errors', () => {
+  it('renders friendly guidance and keeps the raw TLS error', () => {
+    const rawError = 'error:0A00045C:SSL routines:ssl3_read_bytes:tlsv13 alert certificate required:SSL alert number 116';
+    renderResult({
+      item: { uid: 'item-1', request: { url: 'https://api.example.com/users' }, response: { error: rawError } },
+      collection: { uid: 'col-1' },
+      error: rawError,
+      data: null,
+      dataBuffer: '',
+      headers: {}
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Client certificate required');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('api.example.com');
+    expect(screen.getByText(rawError)).toHaveClass('error');
   });
 });

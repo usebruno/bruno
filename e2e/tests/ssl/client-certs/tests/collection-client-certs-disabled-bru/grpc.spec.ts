@@ -5,6 +5,7 @@ import {
   resetResponse,
   buildGrpcCommonLocators
 } from '../../../../../pages';
+import { buildClientCertificateErrorLocators } from '../../../../../pages/response/client-certificate-error';
 
 const COLLECTION = 'client-certs-disabled-bru';
 
@@ -25,6 +26,7 @@ test.describe('grpc with collection client certificate (disabled, bru)', () => {
   for (const mode of ['developer', 'safe'] as const) {
     test(`${mode} mode`, async ({ pageWithUserData: page }) => {
       const locators = buildGrpcCommonLocators(page);
+      const errorLocators = buildClientCertificateErrorLocators(page);
 
       await setSandboxMode(page, COLLECTION, mode);
       await openRequest(page, COLLECTION, 'grpc-request');
@@ -38,6 +40,7 @@ test.describe('grpc with collection client certificate (disabled, bru)', () => {
         await expect(locators.response.statusCode()).toBeVisible({ timeout: 30000 });
         await expect(locators.response.statusCode()).toHaveText(/14/);
         await expect(locators.response.statusText()).toHaveText(/UNAVAILABLE/);
+        await expect(errorLocators.title()).toHaveText('Client certificate required');
       });
     });
   }

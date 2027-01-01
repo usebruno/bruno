@@ -93,6 +93,48 @@ export const getEffectiveAuthSource = (collection, item) => {
   return effectiveSource;
 };
 
+// Mirrors the matching in bruno-electron's ipc/network/cert-utils.js, so a certificate is reported as
+// matching exactly when it would be sent. Tightening the pattern here alone would misreport it.
+export const getClientCertDomainRegex = (domain) => {
+  if (typeof domain !== 'string' || !domain) return null;
+
+  return new RegExp(
+    '^(https:\\/\\/|grpc:\\/\\/|grpcs:\\/\\/|ws:\\/\\/|wss:\\/\\/)?'
+    + domain.replaceAll('.', '\\.').replaceAll('*', '.*')
+  );
+};
+
+export const findMatchingClientCert = (requestUrl, certs = []) => {
+  if (typeof requestUrl !== 'string' || !requestUrl) return null;
+
+  for (const cert of certs || []) {
+    if (cert?.disabled) continue;
+
+    try {
+      const hostRegex = getClientCertDomainRegex(cert?.domain);
+      if (hostRegex && hostRegex.test(requestUrl)) {
+        return cert;
+      }
+    } catch (err) {
+      // Ignore malformed domain patterns so one bad cert doesn't break the panel
+    }
+  }
+
+  return null;
+};
+
+export const getConfiguredClientCertificates = (collection, preferences) => {
+  const collectionCerts = collection?.draft?.brunoConfig
+    ? get(collection, 'draft.brunoConfig.clientCertificates.certs', [])
+    : get(collection, 'brunoConfig.clientCertificates.certs', []);
+  const globalCerts = get(preferences, 'request.clientCertificates.certs', []);
+
+  return [
+    ...(Array.isArray(collectionCerts) ? collectionCerts : []),
+    ...(Array.isArray(globalCerts) ? globalCerts : [])
+  ];
+};
+
 // Returns true when an item actually has auth applied — resolves `inherit` up
 // the chain, then checks that the effective mode is set, not 'none', and (if a
 // supportedModes list is passed) is one the protocol can apply.

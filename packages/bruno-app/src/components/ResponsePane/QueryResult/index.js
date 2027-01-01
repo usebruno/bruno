@@ -11,10 +11,12 @@ import {
   getPreviewMode
 } from 'utils/response';
 import LargeResponseWarning from '../LargeResponseWarning';
+import ClientCertificateError from '../ClientCertificateError';
 import HttpVersionError from './HttpVersionError';
 import QueryResultFilter from './QueryResultFilter';
 import QueryResultPreview from './QueryResultPreview';
 import StyledWrapper from './StyledWrapper';
+import { getTlsClientCertificateIssue } from 'utils/network/client-certificate-error';
 
 const formatErrorMessage = (error) => {
   if (!error) return 'Something went wrong';
@@ -145,6 +147,7 @@ const QueryResult = ({
   const queryFilterEnabled = useMemo(() => codeMirrorMode.includes('json') && selectedFormat === 'json' && selectedTab === 'editor', [codeMirrorMode, selectedFormat, selectedTab]);
   const hasScriptError = item.preRequestScriptErrorMessage || item.postResponseScriptErrorMessage;
   const httpVersionError = hasScriptError ? null : item.response?.httpVersionError;
+  const tlsCertificateIssue = error && !hasScriptError ? getTlsClientCertificateIssue(error) : null;
 
   return (
     <StyledWrapper
@@ -153,6 +156,13 @@ const QueryResult = ({
     >
       {error && httpVersionError ? (
         <HttpVersionError item={item} collection={collection} error={formatErrorMessage(error)} source={httpVersionError.source} />
+      ) : error && tlsCertificateIssue ? (
+        <ClientCertificateError
+          error={formatErrorMessage(error)}
+          issue={tlsCertificateIssue}
+          item={item}
+          collection={collection}
+        />
       ) : error ? (
         <div>
           {hasScriptError ? null : (
