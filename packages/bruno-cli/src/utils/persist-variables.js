@@ -1,4 +1,5 @@
 const fs = require('fs');
+const path = require('path');
 const { isEqual } = require('lodash');
 const { stringifyEnvironment, stringifyCollection, parseEnvironment } = require('@usebruno/filestore');
 const { getDataTypeFromValue } = require('@usebruno/common').utils;
@@ -307,21 +308,64 @@ const mergeScriptVarsIntoCollectionVarsList = (variables, scriptVars) => {
   return next;
 };
 
+// Environment files can hold credentials, so they must not be readable by other
+// users on the same machine (see issue #2016; same policy as bruno-electron's
+// safeWriteFile). `.json` is covered too: the CLI writes back JSON environment
+// files (`--env-file *.json`) that Electron never writes. A shared helper in
+// @usebruno/requests was considered and rejected: it is a TypeScript,
+// rollup-built package whose jest runs resolve the built `dist`, so the fix
+// would depend on a rebuild step, and a filesystem-permission policy does not
+// belong in a requests package — the helper lives here instead.
+const ENVIRONMENT_FILE_MODE = 0o600;
+
+const isEnvironmentFile = (filePath) => {
+  if (!filePath || typeof filePath !== 'string') return false;
+  const isEnvExtension = ['.bru', '.yml', '.json'].includes(path.extname(filePath).toLowerCase());
+  return isEnvExtension && path.basename(path.dirname(filePath)) === 'environments';
+};
+
+// Restrict an environment file to owner-only read/write (0600). `knownEnvironmentFile`
+// covers files persistEnvFile knows are environment files even when they live
+// outside an `environments/` directory (an `--env-file` path). No-op on
+// Windows, where POSIX permission modes do not apply. Failures are logged,
+// not thrown: a chmod problem must not make the save itself fail.
+const restrictEnvironmentFilePermissions = (filePath, knownEnvironmentFile = false) => {
+  if (process.platform === 'win32') return;
+  if (!knownEnvironmentFile && !isEnvironmentFile(filePath)) return;
+  try {
+    fs.chmodSync(filePath, ENVIRONMENT_FILE_MODE);
+  } catch (err) {
+    console.error(`Error restricting permissions of environment file at ${filePath}:`, err);
+  }
+};
+
 /**
  * Idempotency guard: skip the write when serialized output is byte-identical.
  *
  * @param {string} filePath - Absolute path to write.
  * @param {string} content - Serialized new content.
  * @param {string} existing - Current on-disk content.
+ * @param {{ isEnvironmentFile?: boolean }} [options] - Pass `isEnvironmentFile: true`
+ *   when the caller knows the file is an environment file even if its path does
+ *   not sit inside an `environments/` directory (an `--env-file` path); otherwise
+ *   the path-based check above decides. Collection files (e.g. `collection.bru`)
+ *   must never pass this — they are not environment files.
  * @returns {boolean} `true` if the file was written, `false` if unchanged.
  *
  * @example
  * writeIfChanged('Prod.bru', 'vars { x: 1 }', 'vars { x: 1 }'); // → false (no write)
  * writeIfChanged('Prod.bru', 'vars { x: 2 }', 'vars { x: 1 }'); // → true  (file updated)
  */
-const writeIfChanged = (filePath, content, existing) => {
+const writeIfChanged = (filePath, content, existing, options = {}) => {
   if (content === existing) return false;
-  fs.writeFileSync(filePath, content);
+  const treatAsEnv = options.isEnvironmentFile ?? isEnvironmentFile(filePath);
+  // Mode 0600 at creation time so a new file is never briefly world-readable
+  // under a permissive umask; the chmod below still tightens files that
+  // already existed (e.g. created 0644 by older Bruno versions). No-op on
+  // Windows, where POSIX permission modes do not apply.
+  const writeOptions = treatAsEnv && process.platform !== 'win32' ? { mode: ENVIRONMENT_FILE_MODE } : undefined;
+  fs.writeFileSync(filePath, content, writeOptions);
+  restrictEnvironmentFilePermissions(filePath, treatAsEnv);
   return true;
 };
 
@@ -406,7 +450,7 @@ const persistEnvFile = (envFile, scriptVars, options = {}) => {
     // Spread preserves any top-level fields the user has beyond `variables` (name, metadata, etc.).
     const next = { ...parsed, variables: mergedVars };
     const content = JSON.stringify(next, null, 2) + '\n';
-    writeIfChanged(filePath, content, existingRaw);
+    writeIfChanged(filePath, content, existingRaw, { isEnvironmentFile: true });
     return;
   }
 
@@ -417,7 +461,7 @@ const persistEnvFile = (envFile, scriptVars, options = {}) => {
   const mergedVars = mergeScriptVarsIntoEnvList(parsed.variables || [], scriptVars, mergeOptions);
   const next = { ...parsed, variables: mergedVars };
   const content = stringifyEnvironment(next, { format });
-  writeIfChanged(filePath, content, existingRaw);
+  writeIfChanged(filePath, content, existingRaw, { isEnvironmentFile: true });
 };
 
 /**
@@ -512,5 +556,6 @@ module.exports = {
   applyVariableUpdates,
   persistVariableUpdates,
   mergeScriptVarsIntoEnvList,
-  mergeScriptVarsIntoCollectionVarsList
+  mergeScriptVarsIntoCollectionVarsList,
+  writeIfChanged
 };

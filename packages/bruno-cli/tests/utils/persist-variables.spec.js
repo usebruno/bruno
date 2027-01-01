@@ -7,7 +7,8 @@ const {
   applyVariableUpdates,
   persistVariableUpdates,
   mergeScriptVarsIntoEnvList,
-  mergeScriptVarsIntoCollectionVarsList
+  mergeScriptVarsIntoCollectionVarsList,
+  writeIfChanged
 } = require('../../src/utils/persist-variables');
 
 // Each test gets a unique temp dir — mkdtempSync prevents cross-test contamination if any
@@ -1073,5 +1074,109 @@ describe('persistVariableUpdates — disk error resilience', () => {
 
     expect(thrown).toBe(writeErr);
     expect(thrown.code).toBe('EACCES');
+  });
+});
+
+// POSIX permission modes do not apply on Windows.
+const describePosixOnlyCli = process.platform === 'win32' ? describe.skip : describe;
+
+describePosixOnlyCli('persistVariableUpdates — environment file permissions (issue #2016)', () => {
+  const modeOf = (filePath) => fs.statSync(filePath).mode & 0o777;
+
+  const envPath = (name) => {
+    const dir = path.join(tmpBase, 'environments');
+    fs.mkdirSync(dir, { recursive: true });
+    return path.join(dir, name);
+  };
+
+  it('tightens an existing 0644 env file to 0600 on write', () => {
+    const filePath = envPath('prod.yml');
+    fs.writeFileSync(filePath, 'name: prod\nvariables:\n  - name: host\n    value: old\n');
+    fs.chmodSync(filePath, 0o644);
+    expect(modeOf(filePath)).toBe(0o644);
+
+    persistVariableUpdates(
+      { envVariables: { host: 'new', __name__: 'prod' } },
+      { envFile: { path: filePath, format: 'yml' } }
+    );
+    expect(modeOf(filePath)).toBe(0o600);
+  });
+
+  it('tightens an --env-file outside environments/ to 0600 on write', () => {
+    // persistEnvFile knows the descriptor is an env file by role, so the
+    // path-based environments/ check is not the only trigger.
+    const filePath = writeFile(
+      'shared.yml',
+      'name: shared\nvariables:\n  - name: host\n    value: old\n'
+    );
+    fs.chmodSync(filePath, 0o644);
+
+    persistVariableUpdates(
+      { envVariables: { host: 'new', __name__: 'shared' } },
+      { envFile: { path: filePath, format: 'yml' } }
+    );
+    expect(modeOf(filePath)).toBe(0o600);
+  });
+
+  it('creates a new env file 0600 under umask 022 even if chmod never runs', () => {
+    // Same regression test as the Electron writers: with umask 022 the file
+    // is created 0644 and only the chmod afterwards tightens it, so stubbing
+    // the chmod out must still leave 0600 — only possible when the mode is
+    // passed at creation time. Without the creation mode this test sees 0644.
+    const chmodSpy = jestObj.spyOn(fs, 'chmodSync').mockImplementation(() => {});
+    const previousUmask = process.umask(0o022);
+    try {
+      const filePath = envPath('prod.bru');
+      expect(writeIfChanged(filePath, 'vars {\n  host: new\n}\n', '')).toBe(true);
+      expect(modeOf(filePath)).toBe(0o600);
+    } finally {
+      process.umask(previousUmask);
+      chmodSpy.mockRestore();
+    }
+  });
+
+  it('leaves a non-environment file untouched', () => {
+    const filePath = path.join(tmpBase, 'collection.bru');
+    fs.writeFileSync(filePath, 'meta {}\n');
+    fs.chmodSync(filePath, 0o644);
+
+    expect(writeIfChanged(filePath, 'meta { updated: true }\n', 'meta {}\n')).toBe(true);
+    expect(modeOf(filePath)).toBe(0o644);
+  });
+
+  it('never fails the save when chmod throws', () => {
+    const filePath = envPath('prod.bru');
+    fs.writeFileSync(filePath, 'vars {}\n');
+    fs.chmodSync(filePath, 0o644);
+    const chmodSpy = jestObj.spyOn(fs, 'chmodSync').mockImplementation(() => {
+      throw new Error('chmod denied');
+    });
+    const consoleSpy = jestObj.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(writeIfChanged(filePath, 'vars { x: 1 }\n', 'vars {}\n')).toBe(true);
+      expect(fs.readFileSync(filePath, 'utf8')).toContain('x: 1');
+    } finally {
+      chmodSpy.mockRestore();
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it('is a no-op on Windows (chmod never called, no mode passed)', () => {
+    // process.platform is read-only by assignment but redefinable for the test.
+    const originalDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const chmodSpy = jestObj.spyOn(fs, 'chmodSync');
+    const writeSpy = jestObj.spyOn(fs, 'writeFileSync');
+    try {
+      const filePath = envPath('prod.bru');
+      expect(writeIfChanged(filePath, 'vars { x: 1 }\n', '')).toBe(true);
+      expect(chmodSpy).not.toHaveBeenCalled();
+      const options = writeSpy.mock.calls[writeSpy.mock.calls.length - 1][2];
+      expect(options === undefined ? undefined : options.mode).toBeUndefined();
+    } finally {
+      writeSpy.mockRestore();
+      chmodSpy.mockRestore();
+      Object.defineProperty(process, 'platform', originalDescriptor);
+    }
   });
 });

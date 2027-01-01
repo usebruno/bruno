@@ -3,7 +3,10 @@ const os = require('os');
 const path = require('path');
 const {
   withFileLock,
-  removeGitMetadata
+  removeGitMetadata,
+  safeWriteFile,
+  safeWriteFileSync,
+  isEnvironmentFile
 } = require('../../src/utils/filesystem');
 
 // Manual-gate helper: returns a Promise + a `resolve` function. Tests use this
@@ -245,5 +248,106 @@ describe('removeGitMetadata', () => {
     } finally {
       fs.rmSync(outside, { recursive: true, force: true });
     }
+  });
+});
+
+describe('isEnvironmentFile', () => {
+  test('matches .bru and .yml files directly inside an environments directory', () => {
+    expect(isEnvironmentFile(path.join('collection', 'environments', 'prod.bru'))).toBe(true);
+    expect(isEnvironmentFile(path.join('collection', 'environments', 'prod.yml'))).toBe(true);
+  });
+
+  test('does not match request files, nested files or other extensions', () => {
+    expect(isEnvironmentFile(path.join('collection', 'get-user.bru'))).toBe(false);
+    expect(isEnvironmentFile(path.join('collection', 'environments', 'nested', 'prod.bru'))).toBe(false);
+    expect(isEnvironmentFile(path.join('collection', 'environments', 'notes.txt'))).toBe(false);
+    expect(isEnvironmentFile('')).toBe(false);
+    expect(isEnvironmentFile(null)).toBe(false);
+  });
+});
+
+// POSIX permission modes do not apply on Windows.
+const describePosixOnly = process.platform === 'win32' ? describe.skip : describe;
+
+describePosixOnly('environment file permissions (issue #2016)', () => {
+  let tempDir;
+  let envDir;
+
+  const modeOf = (filePath) => fs.statSync(filePath).mode & 0o777;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-env-permissions-'));
+    envDir = path.join(tempDir, 'environments');
+    fs.mkdirSync(envDir);
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  test('safeWriteFileSync creates an environment file with 0600 permissions', () => {
+    const envFile = path.join(envDir, 'prod.bru');
+    safeWriteFileSync(envFile, 'vars {}');
+    expect(modeOf(envFile)).toBe(0o600);
+  });
+
+  test('safeWriteFile creates an environment file with 0600 permissions', async () => {
+    const envFile = path.join(envDir, 'prod.yml');
+    await safeWriteFile(envFile, 'variables: []');
+    expect(modeOf(envFile)).toBe(0o600);
+  });
+
+  test('rewriting a pre-existing environment file tightens its permissions to 0600', () => {
+    const envFile = path.join(envDir, 'prod.bru');
+    fs.writeFileSync(envFile, 'vars {}');
+    fs.chmodSync(envFile, 0o644);
+    expect(modeOf(envFile)).toBe(0o644);
+
+    safeWriteFileSync(envFile, 'vars { updated: true }');
+    expect(modeOf(envFile)).toBe(0o600);
+  });
+
+  test('safeWriteFileSync creates a new environment file 0600 under umask 022 even if chmod never runs', () => {
+    // Regression test for the CodeRabbit finding: with umask 022 the file is
+    // created 0644 and only the chmod afterwards tightens it, so stubbing the
+    // chmod out must still leave 0600 — that is only possible when the mode is
+    // passed at creation time. Without the creation mode this test sees 0644.
+    // Note: filesystem.js uses fs-extra, not node:fs, so the stub targets
+    // fs-extra's chmodSync — stubbing node:fs would leave the real chmod in
+    // place and the test would pass for the wrong reason.
+    const fsExtra = require('fs-extra');
+    const chmodSpy = jest.spyOn(fsExtra, 'chmodSync').mockImplementation(() => {});
+    const previousUmask = process.umask(0o022);
+    try {
+      const envFile = path.join(envDir, 'prod.bru');
+      safeWriteFileSync(envFile, 'vars {}');
+      expect(modeOf(envFile)).toBe(0o600);
+    } finally {
+      process.umask(previousUmask);
+      chmodSpy.mockRestore();
+    }
+  });
+
+  test('safeWriteFile creates a new environment file 0600 under umask 022 even if chmod never runs', async () => {
+    const fsExtra = require('fs-extra');
+    const chmodSpy = jest.spyOn(fsExtra, 'chmodSync').mockImplementation(() => {});
+    const previousUmask = process.umask(0o022);
+    try {
+      const envFile = path.join(envDir, 'prod.yml');
+      await safeWriteFile(envFile, 'variables: []');
+      expect(modeOf(envFile)).toBe(0o600);
+    } finally {
+      process.umask(previousUmask);
+      chmodSpy.mockRestore();
+    }
+  });
+
+  test('files outside an environments directory keep their permissions', () => {
+    const requestFile = path.join(tempDir, 'get-user.bru');
+    fs.writeFileSync(requestFile, 'meta {}');
+    fs.chmodSync(requestFile, 0o644);
+
+    safeWriteFileSync(requestFile, 'meta { updated: true }');
+    expect(modeOf(requestFile)).toBe(0o644);
   });
 });
