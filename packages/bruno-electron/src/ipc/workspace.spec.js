@@ -35,6 +35,10 @@ jest.mock('../app/recent-collections', () => ({
   removeRecentCollections: jest.fn()
 }));
 
+jest.mock('../services/local-collections', () => ({
+  remove: jest.fn()
+}));
+
 jest.mock('../utils/delete-workspace', () => ({
   deleteWorkspaceFolder: jest.fn()
 }));
@@ -46,6 +50,7 @@ jest.mock('./sqlite', () => ({ notifyRequestLogsChanged: jest.fn() }));
 
 const registerWorkspaceIpc = require('./workspace');
 const { removeRecentCollections } = require('../app/recent-collections');
+const localCollections = require('../services/local-collections');
 const { deleteWorkspaceFolder } = require('../utils/delete-workspace');
 const { requestLogs } = require('../services/request-logs');
 const { notifyRequestLogsChanged } = require('./sqlite');
@@ -125,6 +130,18 @@ describe('IPC workspace handlers', () => {
 
       expect(fs.existsSync(ordersCollection)).toBe(true);
       expect(removeRecentCollections).not.toHaveBeenCalled();
+    });
+
+    it('forgets the My computer row of a collection whose files it deletes', async () => {
+      await removeCollectionFromWorkspaceHandler({}, 'team-uid', workspacePath, ordersCollection, { deleteFiles: true });
+
+      expect(localCollections.remove).toHaveBeenCalledWith([ordersCollection]);
+    });
+
+    it('keeps the My computer row of a collection it only removes from the workspace', async () => {
+      await removeCollectionFromWorkspaceHandler({}, 'team-uid', workspacePath, ordersCollection);
+
+      expect(localCollections.remove).not.toHaveBeenCalled();
     });
   });
 });

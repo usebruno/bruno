@@ -32,6 +32,7 @@ import {
   recentsLoadFailed,
   myComputerScanStarted,
   myComputerLocationsReceived,
+  myComputerStoredCollectionsLoaded,
   myComputerScanFailed,
   myComputerCollectionsGone
 } from './index';
@@ -314,14 +315,18 @@ export const loadRecentCollections = () => async (dispatch) => {
   }
 };
 
-export const scanMyComputer = () => async (dispatch) => {
+export const scanMyComputer = () => async (dispatch, getState) => {
   const scanId = uuid();
+  const isFirstScan = getState().openCollectionModal.myComputer.status === 'idle';
   dispatch(myComputerScanStarted(scanId));
 
   try {
-    const started = await callIpc('renderer:collection-scan:start', { scanId });
+    const started = await callIpc('renderer:collection-scan:start', { scanId, includeStoredCollections: isFirstScan });
     if (started) {
       dispatch(myComputerLocationsReceived({ scanId, locations: started.locations }));
+      if (started.storedCollections) {
+        dispatch(myComputerStoredCollectionsLoaded({ scanId, collections: started.storedCollections }));
+      }
     }
   } catch (error) {
     dispatch(myComputerScanFailed({ scanId, error: formatIpcError(error) || 'Could not start the scan' }));

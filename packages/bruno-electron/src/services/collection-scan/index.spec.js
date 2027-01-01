@@ -23,6 +23,7 @@ const excludedPaths = ['/app-data/tmp/transient'];
 const homePath = '/home/me';
 const knownFolders = ['/home/me/Desktop', '/home/me/Documents', '/home/me/Downloads'];
 const payments = { path: '/work/payments', name: 'Payments', mtime: 1, locationId: '/work' };
+const orders = { path: '/projects/orders', name: 'Orders', mtime: 2, locationId: '/projects' };
 
 const idleLocations = [work, team, projects].map((location) => ({ ...location, status: 'idle', found: 0 }));
 
@@ -30,6 +31,8 @@ describe('CollectionScanner', () => {
   let children;
   let fork;
   let send;
+  let saveCollections;
+  let readStoredCollections;
   let readLocations;
   let readRecents;
   let readExcludedPaths;
@@ -45,12 +48,14 @@ describe('CollectionScanner', () => {
       return child;
     });
     send = jest.fn();
+    saveCollections = jest.fn();
+    readStoredCollections = jest.fn(() => []);
     readLocations = jest.fn(async () => [work, team, projects]);
     readRecents = jest.fn(() => recents);
     readExcludedPaths = jest.fn(() => excludedPaths);
     readHomePath = jest.fn(() => homePath);
     readKnownFolders = jest.fn(() => knownFolders);
-    scanner = new CollectionScanner({ fork, send, readLocations, readRecents, readExcludedPaths, readHomePath, readKnownFolders });
+    scanner = new CollectionScanner({ fork, send, saveCollections, readStoredCollections, readLocations, readRecents, readExcludedPaths, readHomePath, readKnownFolders });
   });
 
   const doneEvents = () => send.mock.calls.filter(([channel]) => channel === 'main:collection-scan:done').map(([, payload]) => payload);
@@ -131,6 +136,105 @@ describe('CollectionScanner', () => {
     failChild(children[0]);
 
     expect(doneEvents()).toEqual([{ scanId: 'scan-1', locations: idleLocations, error }]);
+  });
+
+  describe('the collections saved by an earlier scan', () => {
+    const savedPayments = { path: '/work/payments', name: 'Payments', mtime: 1 };
+    const savedElsewhere = { path: '/elsewhere/api', name: 'API', mtime: 0 };
+
+    beforeEach(() => {
+      readStoredCollections.mockReturnValue([savedPayments, savedElsewhere]);
+    });
+
+    it('answers with the ones inside the searched folders when asked for them, once the scan has started', async () => {
+      await expect(scanner.start('scan-1', { includeStoredCollections: true })).resolves.toEqual({
+        locations: [work, team, projects],
+        storedCollections: [savedPayments]
+      });
+
+      expect(readStoredCollections).toHaveBeenCalledTimes(1);
+      expect(readStoredCollections.mock.invocationCallOrder[0]).toBeGreaterThan(children[0].postMessage.mock.invocationCallOrder[0]);
+    });
+
+    it('answers with every one when the rest of the computer is searched', async () => {
+      readLocations.mockResolvedValueOnce([work, computer]);
+
+      await expect(scanner.start('scan-1', { includeStoredCollections: true })).resolves.toEqual({
+        locations: [work, computer],
+        storedCollections: [savedPayments, savedElsewhere]
+      });
+    });
+
+    it('reads none unless asked for them', async () => {
+      await expect(scanner.start('scan-1')).resolves.toEqual({ locations: [work, team, projects] });
+
+      expect(readStoredCollections).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['cancelled', () => scanner.cancel('scan-1')],
+      ['replaced by a newer scan', () => scanner.start('scan-2')]
+    ])('reads none when the scan is %s while the locations are read', async (_label, takeOver) => {
+      const locations = deferred();
+      readLocations.mockReturnValueOnce(locations.promise);
+
+      const started = scanner.start('scan-1', { includeStoredCollections: true });
+      await takeOver();
+      locations.resolve([work]);
+
+      await expect(started).resolves.toBeNull();
+      expect(readStoredCollections).not.toHaveBeenCalled();
+    });
+  });
+
+  it('saves every collection of every batch once done is sent', async () => {
+    await scanner.start('scan-1');
+
+    children[0].emit('message', { type: 'batch', collections: [payments] });
+    children[0].emit('message', { type: 'batch', collections: [orders] });
+    children[0].emit('message', { type: 'done', locations: [{ id: '/work', status: 'done', found: 1 }, { id: '/projects', status: 'done', found: 1 }] });
+
+    expect(saveCollections.mock.calls).toEqual([[[payments, orders]]]);
+    expect(saveCollections.mock.invocationCallOrder[0]).toBeGreaterThan(send.mock.invocationCallOrder[send.mock.calls.length - 1]);
+  });
+
+  it('saves a scan that found nothing, so the saved collections are cleared', async () => {
+    await scanner.start('scan-1');
+
+    children[0].emit('message', { type: 'done', locations: [] });
+
+    expect(saveCollections.mock.calls).toEqual([[[]]]);
+  });
+
+  it.each([
+    ['fails', (child) => child.emit('message', { type: 'error', message: 'The disk went away' })],
+    ['stops before done', (child) => child.emit('exit', 1)],
+    ['is cancelled', (child) => {
+      scanner.cancel('scan-1');
+      child.emit('message', { type: 'done', locations: [] });
+    }],
+    ['is replaced by a newer scan', async (child) => {
+      await scanner.start('scan-2');
+      child.emit('message', { type: 'done', locations: [] });
+    }]
+  ])('saves nothing when the scan %s', async (_label, endScan) => {
+    await scanner.start('scan-1');
+    children[0].emit('message', { type: 'batch', collections: [payments] });
+
+    await endScan(children[0]);
+
+    expect(saveCollections).not.toHaveBeenCalled();
+  });
+
+  it('saves only the collections of the newer scan when an older one is replaced', async () => {
+    await scanner.start('scan-1');
+    children[0].emit('message', { type: 'batch', collections: [payments] });
+    await scanner.start('scan-2');
+
+    children[1].emit('message', { type: 'batch', collections: [orders] });
+    children[1].emit('message', { type: 'done', locations: [] });
+
+    expect(saveCollections.mock.calls).toEqual([[[orders]]]);
   });
 
   it('kills the running child before forking the next scan, and ignores that child from then on', async () => {

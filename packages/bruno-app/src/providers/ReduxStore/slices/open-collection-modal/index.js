@@ -167,6 +167,13 @@ export const openCollectionModalSlice = createSlice({
       myComputer.previousCollections = original(myComputer.previousCollections).filter((collection) => !removedIds.has(collection.locationId));
       myComputer.locations = action.payload.locations.map((location) => ({ ...location, status: location.status || 'scanning', found: 0 }));
     },
+    myComputerStoredCollectionsLoaded: (state, action) => {
+      const { myComputer } = state;
+      if (action.payload.scanId !== myComputer.scanId || myComputer.status !== 'scanning') {
+        return;
+      }
+      myComputer.previousCollections = action.payload.collections;
+    },
     myComputerCollectionsFound: (state, action) => {
       const { myComputer } = state;
       if (action.payload.scanId !== myComputer.scanId) {
@@ -244,6 +251,7 @@ export const {
   recentsLoadFailed,
   myComputerScanStarted,
   myComputerLocationsReceived,
+  myComputerStoredCollectionsLoaded,
   myComputerCollectionsFound,
   myComputerScanFinished,
   myComputerScanFailed,

@@ -1,6 +1,6 @@
 const os = require('node:os');
 const path = require('node:path');
-const { buildScanLocations } = require('./locations');
+const { buildScanLocations, filterCollectionsInSearch, isComputerLocation } = require('./locations');
 
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
 const root = path.parse(os.tmpdir()).root;
@@ -166,5 +166,41 @@ describe('buildScanLocations', () => {
     expect(locations.filter((location) => location.kind === 'user')).toEqual([
       { id: at('Team', 'Projects').toLowerCase(), path: at('Team', 'Projects'), kind: 'user' }
     ]);
+  });
+});
+
+describe('isComputerLocation', () => {
+  it('is true only for the rest of the computer', () => {
+    expect(isComputerLocation({ id: 'computer', path: root, kind: 'computer' })).toBe(true);
+    expect(isComputerLocation({ id: at('home'), path: at('home'), kind: 'home' })).toBe(false);
+  });
+});
+
+describe('filterCollectionsInSearch', () => {
+  const work = { id: idOf(at('work')), path: at('work'), kind: 'default-location' };
+  const team = { id: idOf(at('team')), path: at('team'), kind: 'workspace' };
+  const computer = { id: 'computer', path: root, kind: 'computer' };
+  const payments = { path: at('work', 'payments'), name: 'Payments', mtime: 1 };
+  const inWork = { path: at('work'), name: 'Work', mtime: 0 };
+  const nearWork = { path: at('workshop', 'api'), name: 'Workshop', mtime: 0 };
+  const elsewhere = { path: at('elsewhere', 'api'), name: 'API', mtime: 0 };
+  const collections = [payments, inWork, nearWork, elsewhere];
+
+  it('keeps every collection when the rest of the computer is searched', () => {
+    expect(filterCollectionsInSearch(collections, [work, computer])).toBe(collections);
+  });
+
+  it('keeps only the collections in or inside a searched folder otherwise', () => {
+    expect(filterCollectionsInSearch(collections, [team, work])).toEqual([payments, inWork]);
+  });
+
+  it('keeps nothing when nothing is searched', () => {
+    expect(filterCollectionsInSearch(collections, [])).toEqual([]);
+  });
+
+  it('matches a folder however its path is spelled', () => {
+    const spelledDifferently = { ...payments, path: [at('work', 'docs'), '..', 'payments', ''].join(path.sep) };
+
+    expect(filterCollectionsInSearch([spelledDifferently], [work])).toEqual([spelledDifferently]);
   });
 });

@@ -1,14 +1,14 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { SEARCH_LOCATION_KINDS } = require('@usebruno/common');
-const { toPathKey, isSameOrInside } = require('../../utils/path-keys');
+const { toPathKey, toResolvedPathKey, isSameOrInside } = require('../../utils/path-keys');
 const { getRealPath, isPrunedFolderName, hasCollectionConfig } = require('../collection-search/walk');
 const { isRealFolder } = require('../../utils/entry-kind');
 const { readMountTable, skippedMountPointsOf } = require('../collection-search/mount-points');
 const { findCloudFolders, isDatalessFile, findCloudOnlyFiles } = require('./cloud-folders');
 const { readCollectionName } = require('./collection-name');
 const { createFolderQueue } = require('./folder-queue');
-const { isUncPath } = require('./locations');
+const { isComputerLocation, isUncPath } = require('./locations');
 const { planWholeComputer } = require('./whole-computer');
 
 const MAX_FOLDER_DEPTH = 32;
@@ -34,8 +34,6 @@ const toRootStatus = (error) => (error.code === 'EACCES' || error.code === 'EPER
 
 const readMtime = (folderPath) => fs.stat(folderPath).then((stats) => Math.floor(stats.mtimeMs), () => 0);
 
-const toResolvedPathKey = (folderPath) => toPathKey(path.resolve(folderPath));
-
 const toRealPathKeyWithoutOpening = async (folderPath) => {
   const resolvedPath = path.resolve(folderPath);
   if ((await fs.lstat(resolvedPath).catch(() => null))?.isSymbolicLink()) {
@@ -48,8 +46,6 @@ const toRealPathKeyWithoutOpening = async (folderPath) => {
 const toFolderDepth = (realPath) => path.relative(path.parse(realPath).root, realPath).split(path.sep).filter(Boolean).length;
 
 const withTrailingSeparator = (folderPath) => (folderPath.endsWith(path.sep) ? folderPath : `${folderPath}${path.sep}`);
-
-const isComputerLocation = (location) => location.kind === SEARCH_LOCATION_KINDS.COMPUTER;
 
 const isWholeComputerLocation = (location) => WHOLE_COMPUTER_KINDS.has(location.kind);
 

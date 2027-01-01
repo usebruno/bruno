@@ -1,12 +1,12 @@
 const path = require('node:path');
 const { SEARCH_LOCATION_KINDS } = require('@usebruno/common');
-const { toPathKey } = require('../../utils/path-keys');
+const { toPathKey, toResolvedPathKey, isAbsolutePath, isSameOrInside } = require('../../utils/path-keys');
 
 const FOLDER_CHECKED_KINDS = new Set([SEARCH_LOCATION_KINDS.DEFAULT_LOCATION, SEARCH_LOCATION_KINDS.DOCUMENTS, SEARCH_LOCATION_KINDS.WORKSPACE]);
 
-const isAbsolutePath = (value) => typeof value === 'string' && path.isAbsolute(value);
-
 const isUncPath = (folderPath, platform) => platform === 'win32' && folderPath.startsWith('\\\\');
+
+const isComputerLocation = (location) => location.kind === SEARCH_LOCATION_KINDS.COMPUTER;
 
 const buildScanLocations = async ({ preferences, documentsPath, defaultWorkspacePath, lastOpenedWorkspacePaths, homePath, systemRoot, isFolder }) => {
   const { searchFolders, searchWholeComputer } = preferences.openCollection;
@@ -37,7 +37,20 @@ const buildScanLocations = async ({ preferences, documentsPath, defaultWorkspace
   return [...locations.values(), ...computer];
 };
 
+const filterCollectionsInSearch = (collections, locations) => {
+  if (locations.some(isComputerLocation)) {
+    return collections;
+  }
+  const locationKeys = locations.map((location) => toResolvedPathKey(location.path));
+  return collections.filter((collection) => {
+    const collectionKey = toResolvedPathKey(collection.path);
+    return locationKeys.some((locationKey) => isSameOrInside(locationKey, collectionKey));
+  });
+};
+
 module.exports = {
   buildScanLocations,
+  filterCollectionsInSearch,
+  isComputerLocation,
   isUncPath
 };

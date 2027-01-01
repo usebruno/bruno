@@ -22,6 +22,7 @@ import reducer, {
   recentsLoadFailed,
   myComputerScanStarted,
   myComputerLocationsReceived,
+  myComputerStoredCollectionsLoaded,
   myComputerCollectionsFound,
   myComputerScanFinished,
   myComputerScanFailed,
@@ -526,6 +527,69 @@ describe('openCollectionModal slice', () => {
       const scanned = scannedModal(firstScan);
 
       expect(reducer(scanned, myComputerCollectionsGone(['/work/elsewhere'])).myComputer).toBe(scanned.myComputer);
+    });
+
+    describe('stored collections', () => {
+      const asStored = ({ locationId, ...row }) => row;
+      const storedRows = [api, orders, notes].map(asStored);
+      const answered = [
+        myComputerScanStarted('scan-1'),
+        myComputerLocationsReceived({ scanId: 'scan-1', locations: [workLocation, shopLocation] })
+      ];
+      const stored = (scanId) => myComputerStoredCollectionsLoaded({ scanId, collections: storedRows });
+
+      it('shows the stored collections while the first scan runs', () => {
+        expect(myComputer([...answered, stored('scan-1')])).toEqual({
+          status: 'scanning',
+          scanId: 'scan-1',
+          locations: [withStatus('scanning')(workLocation), withStatus('scanning')(shopLocation)],
+          collections: [],
+          previousCollections: storedRows,
+          error: null
+        });
+      });
+
+      it('shows only what the scan found once it is done', () => {
+        const done = myComputer([
+          ...answered,
+          stored('scan-1'),
+          myComputerCollectionsFound({ scanId: 'scan-1', collections: [api] }),
+          myComputerScanFinished({ scanId: 'scan-1', locations: doneLocations, error: null })
+        ]);
+
+        expect(done).toMatchObject({ status: 'done', collections: [api], previousCollections: [] });
+      });
+
+      it('keeps the stored collections on screen when the scan ends with an error', () => {
+        const failed = myComputer([
+          ...answered,
+          stored('scan-1'),
+          myComputerScanFinished({ scanId: 'scan-1', locations: doneLocations, error: 'The collection scan stopped unexpectedly.' })
+        ]);
+
+        expect(failed).toMatchObject({ status: 'error', previousCollections: storedRows });
+      });
+
+      it('keeps the stored collections through a rescan that drops a place until that rescan is done, since they do not say which place found them', () => {
+        const rescanning = myComputer([
+          ...answered,
+          stored('scan-1'),
+          myComputerScanStarted('scan-2'),
+          myComputerLocationsReceived({ scanId: 'scan-2', locations: [workLocation] })
+        ]);
+
+        expect(rescanning.previousCollections).toEqual(storedRows);
+      });
+
+      it('ignores stored collections of another scan, of a scan that is over, and of a closed modal', () => {
+        const scanning = scannedModal(answered);
+        const done = scannedModal(firstScan);
+        const closed = reducer(scanning, hideOpenCollectionModal());
+
+        expect(reducer(scanning, stored('scan-0'))).toBe(scanning);
+        expect(reducer(done, stored('scan-1'))).toBe(done);
+        expect(reducer(closed, stored('scan-1'))).toBe(closed);
+      });
     });
   });
 

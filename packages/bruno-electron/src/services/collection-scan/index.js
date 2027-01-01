@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { isUncPath } = require('./locations');
+const { filterCollectionsInSearch, isUncPath } = require('./locations');
 
 const SCANNER_ENTRY = path.join(__dirname, 'scanner-process.js');
 const STOPPED_UNEXPECTEDLY = 'The collection scan stopped unexpectedly.';
@@ -9,6 +9,8 @@ const markNeverScanned = (location) => (isUncPath(location.path, process.platfor
 class CollectionScanner {
   #fork;
   #send;
+  #saveCollections;
+  #readStoredCollections;
   #readLocations;
   #readRecents;
   #readExcludedPaths;
@@ -16,9 +18,11 @@ class CollectionScanner {
   #readKnownFolders;
   #running = null;
 
-  constructor({ fork, send, readLocations, readRecents, readExcludedPaths, readHomePath, readKnownFolders }) {
+  constructor({ fork, send, saveCollections, readStoredCollections, readLocations, readRecents, readExcludedPaths, readHomePath, readKnownFolders }) {
     this.#fork = fork;
     this.#send = send;
+    this.#saveCollections = saveCollections;
+    this.#readStoredCollections = readStoredCollections;
     this.#readLocations = readLocations;
     this.#readRecents = readRecents;
     this.#readExcludedPaths = readExcludedPaths;
@@ -26,12 +30,12 @@ class CollectionScanner {
     this.#readKnownFolders = readKnownFolders;
   }
 
-  async start(scanId) {
+  async start(scanId, { includeStoredCollections = false } = {}) {
     if (this.#running?.scanId === scanId) {
       throw new Error(`Collection scan ${scanId} is already running`);
     }
     this.stop();
-    const scan = { scanId, locations: null, child: null };
+    const scan = { scanId, locations: null, child: null, collectionBatches: [] };
     this.#running = scan;
     try {
       const locations = await this.#readLocations();
@@ -63,7 +67,11 @@ class CollectionScanner {
         homePath,
         knownFolders
       });
-      return { locations: locations.map(markNeverScanned) };
+      const started = { locations: locations.map(markNeverScanned) };
+      if (!includeStoredCollections) {
+        return started;
+      }
+      return { ...started, storedCollections: filterCollectionsInSearch(this.#readStoredCollections(), locations) };
     } catch (error) {
       if (this.#running === scan) {
         this.#running = null;
@@ -91,6 +99,7 @@ class CollectionScanner {
       return;
     }
     if (message.type === 'batch') {
+      scan.collectionBatches.push(message.collections);
       this.#send('main:collection-scan:batch', { scanId: scan.scanId, collections: message.collections });
     } else if (message.type === 'done') {
       this.#finish(scan, message.locations, null);
@@ -110,6 +119,9 @@ class CollectionScanner {
       }),
       error
     });
+    if (!error) {
+      this.#saveCollections(scan.collectionBatches.flat());
+    }
   }
 }
 

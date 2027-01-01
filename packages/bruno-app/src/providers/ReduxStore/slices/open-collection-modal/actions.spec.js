@@ -1114,7 +1114,7 @@ describe('open collection modal actions', () => {
       store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
       store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
 
-      expect(callsTo(START_SCAN)).toEqual([[START_SCAN, { scanId }]]);
+      expect(callsTo(START_SCAN)).toEqual([[START_SCAN, { scanId, includeStoredCollections: true }]]);
       expect(modalState(store)).toMatchObject({ page: OPEN_COLLECTION_PAGE.MY_COMPUTER, myComputer: { scanId, status } });
     });
 
@@ -1171,6 +1171,47 @@ describe('open collection modal actions', () => {
       await older;
 
       expect(modalState(store).myComputer.locations).toEqual([{ ...workLocation, status: 'scanning', found: 0 }]);
+    });
+
+    describe('the collections of the last finished scan', () => {
+      const stored = [{ path: '/work/api', name: 'API', mtime: 1700000000000 }];
+      const answerWithStored = (request) =>
+        Promise.resolve({ locations: [workLocation], ...(request.includeStoredCollections ? { storedCollections: stored } : {}) });
+
+      it('asks for them on the first scan each time the modal opens, and shows them while that scan runs', async () => {
+        callIpc.mockImplementation((channel, request) => (channel === START_SCAN ? answerWithStored(request) : Promise.resolve()));
+        const { store } = createStore();
+
+        store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+        await flushPromises();
+        expect(modalState(store).myComputer).toMatchObject({
+          status: 'scanning',
+          locations: [{ ...workLocation, status: 'scanning', found: 0 }],
+          collections: [],
+          previousCollections: stored
+        });
+
+        store.dispatch(myComputerScanFinished({ scanId: modalState(store).myComputer.scanId, locations: [], error: null }));
+        await store.dispatch(scanMyComputer());
+        store.dispatch(closeOpenCollectionModal());
+        store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+        await flushPromises();
+
+        expect(callsTo(START_SCAN).map(([, request]) => request.includeStoredCollections)).toEqual([true, false, true]);
+      });
+
+      it('leaves the modal closed when the scan start answers after it closed', async () => {
+        const start = deferred();
+        scanReturns(start.promise);
+        const { store } = createStore();
+
+        store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.MY_COMPUTER));
+        store.dispatch(closeOpenCollectionModal());
+        start.resolve({ locations: [workLocation], storedCollections: stored });
+        await flushPromises();
+
+        expect(modalState(store)).toEqual({ ...closedModal, lastPage: OPEN_COLLECTION_PAGE.MY_COMPUTER });
+      });
     });
 
     it('cancels the scan in the main process when the modal closes during it', () => {
@@ -1396,7 +1437,7 @@ describe('open collection modal actions', () => {
       save.resolve();
       await saving;
 
-      expect(callsTo(START_SCAN)).toEqual([[START_SCAN, { scanId: modalState(store).myComputer.scanId }]]);
+      expect(callsTo(START_SCAN)).toEqual([[START_SCAN, { scanId: modalState(store).myComputer.scanId, includeStoredCollections: false }]]);
       expect(modalState(store).myComputer.status).toBe('scanning');
       expect(modalState(store).myComputer.scanId).not.toBe('scan-0');
     });

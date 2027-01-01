@@ -141,7 +141,7 @@ describe('SearchLocations', () => {
     expect(callIpc).toHaveBeenCalledWith(SAVE_SEARCH_WHOLE_COMPUTER, true);
     expect(store.getState().app.preferences.openCollection.searchWholeComputer).toBe(true);
     expect(wholeComputerSwitch()).toBeChecked();
-    expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId: store.getState().openCollectionModal.myComputer.scanId });
+    expect(callIpc).toHaveBeenCalledWith(START_SCAN, { scanId: store.getState().openCollectionModal.myComputer.scanId, includeStoredCollections: false });
     expect(rowStatuses()).toEqual(['Scanning…', 'Scanning…', 'Scanning…', 'Scanning…', 'Scanning…']);
   });
 
