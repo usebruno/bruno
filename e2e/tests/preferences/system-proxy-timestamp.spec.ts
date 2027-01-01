@@ -35,41 +35,19 @@ test.describe('System Proxy - last refreshed timestamp', () => {
     await openSystemProxyPanel(page);
 
     const systemProxyLocators = buildPreferencesLocators(page).systemProxy;
+    const label = systemProxyLocators.systemProxyLastRefreshedLabel();
+    // The timestamp is app state, so an earlier test on this worker can leave one on screen, and each
+    // refresh sets a new one only when it resolves. Wait for every click's own value.
+    const refreshedAt = () => label.evaluateAll((els) => Number(els[0]?.getAttribute('data-refreshed-at') ?? 0));
 
-    // first refresh click sets the timestamp
+    const initialRefreshedAt = await refreshedAt();
     await systemProxyLocators.systemProxyRefreshButton().click();
-    await expect(systemProxyLocators.systemProxyLastRefreshedLabel()).toBeVisible();
-    await expect(systemProxyLocators.systemProxyLastRefreshedLabel()).toHaveText(TIMESTAMP_REGEX);
+    await expect.poll(refreshedAt).toBeGreaterThan(initialRefreshedAt);
+    await expect(label).toHaveText(TIMESTAMP_REGEX);
+    const firstRefreshedAt = await refreshedAt();
 
-    const firstRefreshedAt = Number(
-      await systemProxyLocators.systemProxyLastRefreshedLabel().getAttribute('data-refreshed-at')
-    );
-
-    await page.waitForTimeout(2000);
-
-    // second refresh click should update the timestamp
     await systemProxyLocators.systemProxyRefreshButton().click();
-    await expect(systemProxyLocators.systemProxyLastRefreshedLabel()).toBeVisible();
-    await expect(systemProxyLocators.systemProxyLastRefreshedLabel()).toHaveText(TIMESTAMP_REGEX);
-
-    // The refresh handler sets the timestamp asynchronously (after the dispatched
-    // thunk resolves), so the `data-refreshed-at` attribute is not updated the moment
-    // the click returns. `toHaveText` above doesn't help here since the regex matches
-    // any valid timestamp, including the stale first value. Poll until the attribute
-    // actually changes before reading it, otherwise we could capture the old value.
-    await expect
-      .poll(async () =>
-        Number(
-          await systemProxyLocators.systemProxyLastRefreshedLabel().getAttribute('data-refreshed-at')
-        )
-      )
-      .not.toBe(firstRefreshedAt);
-
-    const secondRefreshedAt = Number(
-      await systemProxyLocators.systemProxyLastRefreshedLabel().getAttribute('data-refreshed-at')
-    );
-
-    // the two refreshes should be more than 1 second apart
-    expect(secondRefreshedAt - firstRefreshedAt).toBeGreaterThan(1000);
+    await expect.poll(refreshedAt).toBeGreaterThan(firstRefreshedAt);
+    await expect(label).toHaveText(TIMESTAMP_REGEX);
   });
 });
