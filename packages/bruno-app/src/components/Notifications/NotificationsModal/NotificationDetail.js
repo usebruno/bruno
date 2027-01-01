@@ -1,7 +1,10 @@
-import Markdown from 'components/MarkDown';
+import { lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import { parseToRgb, rgba } from 'polished';
 import { useTheme } from 'providers/Theme';
 import { humanizeDate } from 'utils/common';
+
+const Markdown = lazy(() => import('components/MarkDown'));
 
 // color may be any CSS color (hex, rgb, hsl): solid text on a 15% tinted bg.
 // Falls back to the theme's purple when the supplied color can't be parsed.
@@ -44,7 +47,9 @@ const NotificationDetail = ({ notification }) => {
         <div className="notif-detail-title">{notification.title}</div>
       </div>
       <div key={notification.id} className="notif-detail-body">
-        <Markdown content={notification.description} onDoubleClick={() => {}} allowHtml={false} />
+        <LazyLoad>
+          <Markdown content={notification.description} onDoubleClick={() => {}} allowHtml={false} />
+        </LazyLoad>
       </div>
     </div>
   );

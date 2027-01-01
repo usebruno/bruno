@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 import { useDispatch, useSelector, useStore } from 'react-redux';
@@ -29,14 +30,15 @@ import MenuDropdown from 'ui/MenuDropdown';
 import ActionIcon from 'ui/ActionIcon';
 import IconFolderOpen from 'components/Icons/IconFolderOpen';
 import Tooltip from 'ui/Tooltip';
-import RemoveCollections from 'components/Sidebar/Collections/Collection/RemoveCollections/index';
-import CreateCollection from 'components/Sidebar/CreateCollection';
-import WelcomeModal from 'components/WelcomeModal';
 import Collections from 'components/Sidebar/Collections';
 import SidebarSection from 'components/Sidebar/SidebarSection';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import useKeybinding from 'hooks/useKeybinding';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
+
+const RemoveCollections = lazy(() => import('components/Sidebar/Collections/Collection/RemoveCollections/index'));
+const CreateCollection = lazy(() => import('components/Sidebar/CreateCollection'));
+const WelcomeModal = lazy(() => import('components/WelcomeModal'));
 
 const CollectionsSection = () => {
   const dispatch = useDispatch();
@@ -300,7 +302,9 @@ const CollectionsSection = () => {
       </Tooltip>
 
       {collectionsToClose.length > 0 && (
-        <RemoveCollections collectionUids={collectionsToClose} onClose={clearCollectionsToClose} />
+        <LazyLoad>
+          <RemoveCollections collectionUids={collectionsToClose} onClose={clearCollectionsToClose} />
+        </LazyLoad>
       )}
     </>
   );
@@ -308,34 +312,38 @@ const CollectionsSection = () => {
   return (
     <>
       {showWelcomeModal && (
-        <WelcomeModal
-          onDismiss={handleDismissWelcomeModal}
-          onImportCollection={() => {
-            handleDismissWelcomeModal();
-            dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
-          }}
-          onCreateCollection={() => {
-            handleDismissWelcomeModal();
-            setCreateCollectionModalOpen(true);
-          }}
-          onOpenCollection={() => {
-            handleDismissWelcomeModal();
-            dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
-          }}
-          onStartRequest={() => {
-            handleDismissWelcomeModal();
-            handleStartRequest();
-          }}
-        />
+        <LazyLoad>
+          <WelcomeModal
+            onDismiss={handleDismissWelcomeModal}
+            onImportCollection={() => {
+              handleDismissWelcomeModal();
+              dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
+            }}
+            onCreateCollection={() => {
+              handleDismissWelcomeModal();
+              setCreateCollectionModalOpen(true);
+            }}
+            onOpenCollection={() => {
+              handleDismissWelcomeModal();
+              dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
+            }}
+            onStartRequest={() => {
+              handleDismissWelcomeModal();
+              handleStartRequest();
+            }}
+          />
+        </LazyLoad>
       )}
       {createCollectionModalOpen && (
-        <CreateCollection
-          onClose={() => {
-            setCreateCollectionModalOpen(false);
-            setAdvancedCreateName('');
-          }}
-          initialCollectionName={advancedCreateName}
-        />
+        <LazyLoad>
+          <CreateCollection
+            onClose={() => {
+              setCreateCollectionModalOpen(false);
+              setAdvancedCreateName('');
+            }}
+            initialCollectionName={advancedCreateName}
+          />
+        </LazyLoad>
       )}
       <SidebarSection
         id="collections"

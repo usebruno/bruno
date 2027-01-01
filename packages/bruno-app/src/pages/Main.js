@@ -9,19 +9,19 @@ import ThemeProvider from 'providers/Theme/index';
 import ErrorBoundary from './ErrorBoundary';
 
 import '../styles/globals.css';
+// Global because editors render from many chunks, and SingleLineEditor, MultiLineEditor and QueryEditor
+// don't import utils/codemirror/setup (which also loads codemirror.css). CodeEditor and QueryEditor
+// both render inside .graphiql-container, so graphiql's styles apply to every editor too.
 import 'codemirror/lib/codemirror.css';
 import 'graphiql/graphiql.min.css';
 import 'react-tooltip/dist/react-tooltip.css';
 import '@usebruno/graphql-docs/dist/esm/index.css';
-import '@fontsource/inter/100.css';
-import '@fontsource/inter/200.css';
 import '@fontsource/inter/300.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
 import '@fontsource/inter/800.css';
-import '@fontsource/inter/900.css';
 import { setupPolyfills } from 'utils/common/setupPolyfills';
 setupPolyfills();
 

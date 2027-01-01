@@ -1,11 +1,12 @@
 import React from 'react';
 import Spinner from 'ui/Spinner';
 
-const RequestTabPanelLoading = ({ name }) => {
+// `name` is a request or tab name and is shown quoted; `label` is plain UI wording (e.g. "console").
+const RequestTabPanelLoading = ({ name, label }) => {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-3 text-muted" data-testid="request-tab-panel-loading">
       <Spinner size="lg" />
-      <span>Loading {name ? `"${name}"` : 'request'}...</span>
+      <span>Loading {label ?? (name ? `"${name}"` : 'request')}...</span>
     </div>
   );
 };

@@ -74,7 +74,8 @@ rm -rf "$ELECTRON_DIR/out" "$ELECTRON_DIR/web"
 mkdir "$ELECTRON_DIR/web"
 cp -r packages/bruno-app/dist/* "$ELECTRON_DIR/web"
 sed -i'' -e 's@/static/@static/@g' "$ELECTRON_DIR"/web/**.html
-sed -i'' -e 's@/static/font@../../static/font@g' "$ELECTRON_DIR"/web/static/css/**.**.css
+# Only absolute font URLs need rewriting; keep in sync with scripts/build-electron.sh and build-electron.js.
+sed -i'' -e 's@url(\(["'\'']\{0,1\}\)/static/font@url(\1../../static/font@g' "$ELECTRON_DIR"/web/static/css/**.**.css
 find "$ELECTRON_DIR/web" -name '*.map' -type f -delete
 
 # Wrap the real config so the base override never touches the tracked file

@@ -1,21 +1,19 @@
-import React, { useMemo, useState, useRef } from 'react';
+import React, { lazy, useMemo, useRef } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import CodeEditor from 'components/CodeEditor/index';
 import { get } from 'lodash';
 import { useDispatch, useSelector } from 'react-redux';
 import { sendRequest, saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import { usePersistedState } from 'hooks/usePersistedState';
-import { Document, Page } from 'react-pdf';
-import 'pdfjs-dist/build/pdf.worker';
-import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
-import 'react-pdf/dist/esm/Page/TextLayer.css';
-import { GlobalWorkerOptions } from 'pdfjs-dist/build/pdf';
-GlobalWorkerOptions.workerSrc = 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 import XmlPreview from './XmlPreview/index';
 import TextPreview from './TextPreview';
 import HtmlPreview from './HtmlPreview';
 import VideoPreview from './VideoPreview';
-import JsonPreview from './JsonPreview';
 import { resolveLinkClickHandler } from 'utils/codemirror/linkClickHandler';
+import RequestTabPanelLoading from 'components/RequestTabPanel/RequestTabPanelLoading';
+
+const PdfPreview = lazy(() => import('./PdfPreview'));
+const JsonPreview = lazy(() => import('./JsonPreview'));
 
 const QueryResultPreview = ({
   selectedTab,
@@ -35,11 +33,6 @@ const QueryResultPreview = ({
   const dispatch = useDispatch();
   const editorRef = useRef(null);
   const [responseScroll, setResponseScroll] = usePersistedState({ key: `response-body-scroll-${item.uid}`, default: 0 });
-
-  const [numPages, setNumPages] = useState(null);
-  function onDocumentLoadSuccess({ numPages }) {
-    setNumPages(numPages);
-  }
 
   const onRun = () => {
     if (disableRunEventListener) {
@@ -88,13 +81,9 @@ const QueryResultPreview = ({
     }
     case 'preview-pdf': {
       return (
-        <div className="preview-pdf" style={{ height: '100%', overflow: 'auto', maxHeight: 'calc(100vh - 220px)' }}>
-          <Document file={`data:application/pdf;base64,${dataBuffer}`} onLoadSuccess={onDocumentLoadSuccess}>
-            {Array.from(new Array(numPages), (el, index) => (
-              <Page key={`page_${index + 1}`} pageNumber={index + 1} renderAnnotationLayer={false} />
-            ))}
-          </Document>
-        </div>
+        <LazyLoad fallback={<RequestTabPanelLoading label="preview" />}>
+          <PdfPreview dataBuffer={dataBuffer} />
+        </LazyLoad>
       );
     }
     case 'preview-audio': {
@@ -106,7 +95,11 @@ const QueryResultPreview = ({
       return <VideoPreview contentType={contentType} dataBuffer={dataBuffer} />;
     }
     case 'preview-json': {
-      return <JsonPreview data={data} displayedTheme={displayedTheme} onLinkClick={handleResponseLinkClick} />;
+      return (
+        <LazyLoad fallback={<RequestTabPanelLoading label="preview" />}>
+          <JsonPreview data={data} displayedTheme={displayedTheme} onLinkClick={handleResponseLinkClick} />
+        </LazyLoad>
+      );
     }
 
     case 'preview-text': {

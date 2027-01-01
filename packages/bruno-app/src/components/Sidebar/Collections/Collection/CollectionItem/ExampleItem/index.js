@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import { useDispatch, useSelector } from 'react-redux';
 import { useDrag } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
@@ -16,13 +17,14 @@ import range from 'lodash/range';
 import classnames from 'classnames';
 import MenuDropdown from 'ui/MenuDropdown';
 import Modal from 'ui/Modal';
-import DeleteResponseExampleModal from './DeleteResponseExampleModal';
-import GenerateCodeItem from '../GenerateCodeItem';
 import toast from 'react-hot-toast';
 import StyledWrapper from './StyledWrapper';
 import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import useSidebarSelectionClick from 'hooks/useSidebarSelectionClick';
 import { startBlockedDragTracking } from 'utils/dragBlockedCursor';
+
+const DeleteResponseExampleModal = lazy(() => import('./DeleteResponseExampleModal'));
+const GenerateCodeItem = lazy(() => import('../GenerateCodeItem'));
 
 const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMenu, isItemMultiDragDisabled, multiDragCollections, multiDragItems }) => {
   const { dropdownContainerRef } = useSidebarAccordion();
@@ -300,22 +302,26 @@ const ExampleItem = ({ example, item, collection, depth, searchText, openBulkMen
       )}
 
       {showDeleteModal && (
-        <DeleteResponseExampleModal
-          onClose={() => setShowDeleteModal(false)}
-          example={example}
-          item={item}
-          collection={collection}
-        />
+        <LazyLoad>
+          <DeleteResponseExampleModal
+            onClose={() => setShowDeleteModal(false)}
+            example={example}
+            item={item}
+            collection={collection}
+          />
+        </LazyLoad>
       )}
 
       {generateCodeItemModalOpen && (
-        <GenerateCodeItem
-          collectionUid={collection.uid}
-          item={item}
-          onClose={() => setGenerateCodeItemModalOpen(false)}
-          isExample={true}
-          exampleUid={example.uid}
-        />
+        <LazyLoad>
+          <GenerateCodeItem
+            collectionUid={collection.uid}
+            item={item}
+            onClose={() => setGenerateCodeItemModalOpen(false)}
+            isExample={true}
+            exampleUid={example.uid}
+          />
+        </LazyLoad>
       )}
     </StyledWrapper>
   );

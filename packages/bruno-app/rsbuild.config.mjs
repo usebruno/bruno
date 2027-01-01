@@ -69,15 +69,31 @@ export default defineConfig({
   html: {
     title: 'Bruno'
   },
+  dev: {
+    // Rsbuild compiles dynamic imports on first request in dev by default, which stalls the
+    // lazily-loaded panels and modals the first time they open. Build them up front instead.
+    lazyCompilation: false
+  },
+  output: {
+    // Resolve chunk, CSS and font URLs relative to the file that references them, so
+    // lazily-loaded chunks work under file:// in packaged Electron builds.
+    assetPrefix: 'auto'
+  },
   tools: {
     rspack: {
       module: {
-        parser: {
-          javascript: {
-            // This loads the JavaScript contents from a library along with the main JavaScript bundle.
-            dynamicImportMode: "eager",
-          },
-        }
+        rules: [
+          // react-player lazy-loads its player implementations (YouTube, Vimeo, HLS, ...)
+          // with dynamic import(). Those split chunks fail to load under Electron's
+          // file:// protocol, so they stay inlined while the rest of the app is split.
+          {
+            test: /[\\/]node_modules[\\/]react-player[\\/]/,
+            // Rule-level parser options are not keyed by module type (unlike module.parser).
+            parser: {
+              dynamicImportMode: 'eager'
+            }
+          }
+        ]
       },
       ignoreWarnings: [
         (warning) => warning.message.includes('Critical dependency: the request of a dependency is an expression') && warning?.moduleDescriptor?.name?.includes('flow-parser')

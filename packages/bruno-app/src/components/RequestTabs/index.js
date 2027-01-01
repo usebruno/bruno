@@ -1,10 +1,10 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo, lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import classnames from 'classnames';
 import { IconChevronRight, IconChevronLeft } from '@tabler/icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { focusTab, reorderTabs } from 'providers/ReduxStore/slices/tabs';
 import { revealTabInSidebar } from 'providers/ReduxStore/slices/collections/actions';
-import NewRequest from 'components/Sidebar/NewRequest';
 import CollectionHeader from './CollectionHeader';
 import RequestTab from './RequestTab';
 import StyledWrapper from './StyledWrapper';
@@ -13,6 +13,8 @@ import CreateTransientRequest from 'components/CreateTransientRequest';
 import ActionIcon from 'ui/ActionIcon/index';
 import { selectCollectionByUid } from 'src/selectors/collections';
 import { selectActiveTab, selectActiveTabUid, makeSelectTabsForCollection } from 'src/selectors/tab';
+
+const NewRequest = lazy(() => import('components/Sidebar/NewRequest'));
 
 const RequestTabs = () => {
   const dispatch = useDispatch();
@@ -120,7 +122,9 @@ const RequestTabs = () => {
   return (
     <StyledWrapper>
       {newRequestModalOpen && (
-        <NewRequest collectionUid={activeCollection?.uid} onClose={() => setNewRequestModalOpen(false)} />
+        <LazyLoad>
+          <NewRequest collectionUid={activeCollection?.uid} onClose={() => setNewRequestModalOpen(false)} />
+        </LazyLoad>
       )}
       {activeCollection && collectionRequestTabs.length ? (
         <>

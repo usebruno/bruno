@@ -1,4 +1,5 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import classnames from 'classnames';
 import { uuid } from 'utils/common';
 import { useDrop, useDrag } from 'react-dnd';
@@ -30,11 +31,6 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import { addTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
 import { setFocusedSidebarPath } from 'providers/ReduxStore/slices/app';
 import toast from 'react-hot-toast';
-import NewRequest from 'components/Sidebar/NewRequest';
-import NewFolder from 'components/Sidebar/NewFolder';
-import NewApp from 'components/Sidebar/NewApp';
-import RemoveCollections from '../RemoveCollections';
-import MoveToWorkspace from '../MoveToWorkspace';
 import { isPathExternalToBasePath } from 'utils/common/path';
 import { doesCollectionHaveItemsMatchingSearchText } from 'utils/collections/search';
 import { getSortedDraggedItems } from 'utils/collections';
@@ -42,12 +38,8 @@ import { isTabForItemActive } from 'src/selectors/tab';
 import { makeSelectInvalidItemCountForCollection, selectMountingTooltip, selectCollectionByUid } from 'src/selectors/collections';
 import { SIDEBAR_MOUNTING_TOOLTIP_ID } from 'utils/common/constants';
 
-import RenameCollection from '../RenameCollection';
 import StyledWrapper from './StyledWrapper';
-import CloneCollection from '../CloneCollection';
 import InvalidFilesBadge from '../InvalidFilesBadge';
-import ShareCollection from 'components/ShareCollection/index';
-import GenerateDocumentation from '../GenerateDocumentation';
 import { getRevealInFolderLabel } from 'utils/common/platform';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import ActionIcon from 'ui/ActionIcon';
@@ -57,9 +49,19 @@ import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext'
 import useKeybinding from 'hooks/useKeybinding';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
-import CreateMockServerModal from 'components/MockServer/CreateMockServerModal';
 import useSidebarSelectionClick from 'hooks/useSidebarSelectionClick';
 import { startBlockedDragTracking } from 'utils/dragBlockedCursor';
+
+const NewRequest = lazy(() => import('components/Sidebar/NewRequest'));
+const NewFolder = lazy(() => import('components/Sidebar/NewFolder'));
+const NewApp = lazy(() => import('components/Sidebar/NewApp'));
+const RemoveCollections = lazy(() => import('../RemoveCollections'));
+const MoveToWorkspace = lazy(() => import('../MoveToWorkspace'));
+const RenameCollection = lazy(() => import('../RenameCollection'));
+const CloneCollection = lazy(() => import('../CloneCollection'));
+const ShareCollection = lazy(() => import('components/ShareCollection/index'));
+const GenerateDocumentation = lazy(() => import('../GenerateDocumentation'));
+const CreateMockServerModal = lazy(() => import('components/MockServer/CreateMockServerModal'));
 
 const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearchCollection, openBulkMenu, children, isCollectionMultiDragDisabled, multiDragCollections }) => {
   const isMockServerEnabled = useIsMockServerEnabled();
@@ -601,32 +603,58 @@ const CollectionRow = ({ collection, searchText, isSearchCollapsed, toggleSearch
 
   return (
     <StyledWrapper className="flex flex-col">
-      {showNewRequestModal && <NewRequest collectionUid={collection.uid} onClose={() => setShowNewRequestModal(false)} />}
-      {showNewFolderModal && <NewFolder collectionUid={collection.uid} onClose={() => setShowNewFolderModal(false)} />}
-      {showNewAppModal && <NewApp collectionUid={collection.uid} onClose={() => setShowNewAppModal(false)} />}
+      {showNewRequestModal && (
+        <LazyLoad>
+          <NewRequest collectionUid={collection.uid} onClose={() => setShowNewRequestModal(false)} />
+        </LazyLoad>
+      )}
+      {showNewFolderModal && (
+        <LazyLoad>
+          <NewFolder collectionUid={collection.uid} onClose={() => setShowNewFolderModal(false)} />
+        </LazyLoad>
+      )}
+      {showNewAppModal && (
+        <LazyLoad>
+          <NewApp collectionUid={collection.uid} onClose={() => setShowNewAppModal(false)} />
+        </LazyLoad>
+      )}
       {showRenameCollectionModal && (
-        <RenameCollection collectionUid={collection.uid} onClose={() => setShowRenameCollectionModal(false)} />
+        <LazyLoad>
+          <RenameCollection collectionUid={collection.uid} onClose={() => setShowRenameCollectionModal(false)} />
+        </LazyLoad>
       )}
       {showRemoveCollectionModal && (
-        <RemoveCollections collectionUid={collection.uid} onClose={() => setShowRemoveCollectionModal(false)} />
+        <LazyLoad>
+          <RemoveCollections collectionUid={collection.uid} onClose={() => setShowRemoveCollectionModal(false)} />
+        </LazyLoad>
       )}
       {showMoveToWorkspaceModal && (
-        <MoveToWorkspace collectionUid={collection.uid} onClose={() => setShowMoveToWorkspaceModal(false)} />
+        <LazyLoad>
+          <MoveToWorkspace collectionUid={collection.uid} onClose={() => setShowMoveToWorkspaceModal(false)} />
+        </LazyLoad>
       )}
       {showShareCollectionModal && (
-        <ShareCollection collectionUid={collection.uid} onClose={() => setShowShareCollectionModal(false)} />
+        <LazyLoad>
+          <ShareCollection collectionUid={collection.uid} onClose={() => setShowShareCollectionModal(false)} />
+        </LazyLoad>
       )}
       {showGenerateDocumentationModal && (
-        <GenerateDocumentation collectionUid={collection.uid} onClose={() => setShowGenerateDocumentationModal(false)} />
+        <LazyLoad>
+          <GenerateDocumentation collectionUid={collection.uid} onClose={() => setShowGenerateDocumentationModal(false)} />
+        </LazyLoad>
       )}
       {showCloneCollectionModalOpen && (
-        <CloneCollection collectionUid={collection.uid} onClose={() => setShowCloneCollectionModalOpen(false)} />
+        <LazyLoad>
+          <CloneCollection collectionUid={collection.uid} onClose={() => setShowCloneCollectionModalOpen(false)} />
+        </LazyLoad>
       )}
       {showCreateMockServerModal && (
-        <CreateMockServerModal
-          defaultCollectionUid={collection.uid}
-          onClose={() => setShowCreateMockServerModal(false)}
-        />
+        <LazyLoad>
+          <CreateMockServerModal
+            defaultCollectionUid={collection.uid}
+            onClose={() => setShowCreateMockServerModal(false)}
+          />
+        </LazyLoad>
       )}
       <div
         className={collectionRowClassName}

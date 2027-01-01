@@ -1,4 +1,4 @@
-import { formatResponse } from './index';
+import { formatResponse } from './format-response';
 
 describe('formatResponse', () => {
   const createBase64Buffer = (content) => Buffer.from(content).toString('base64');

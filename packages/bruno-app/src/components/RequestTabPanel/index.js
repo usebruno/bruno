@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, lazy } from 'react';
+import LazyLoad from 'components/LazyLoad';
 import get from 'lodash/get';
 import toast from 'react-hot-toast';
 import { useSelector, useDispatch } from 'react-redux';
@@ -41,16 +42,17 @@ import WorkspaceOverview from 'components/WorkspaceHome/WorkspaceOverview';
 import Preferences from 'components/Preferences';
 import EnvironmentSettings from 'components/Environments/EnvironmentSettings';
 import GlobalEnvironmentSettings from 'components/Environments/GlobalEnvironmentSettings';
-import OpenAPISyncTab from 'components/OpenAPISyncTab';
-import OpenAPISpecTab from 'components/OpenAPISpecTab';
 import ApiSpecTab from 'components/ApiSpecTab';
 import MockServerDashboard from 'components/MockServer/MockServerDashboard';
 import MockResponse from 'components/MockServer/MockResponse';
-import ChangelogTab from 'components/ChangelogTab';
 import { resolveMockServerInstance } from 'utils/mock-server/mock-server-instances';
 import CollapsedPanelIndicator from './CollapsedPanelIndicator';
 import { clampRequestHeightForResponse } from './paneSize';
 import Spinner from 'ui/Spinner';
+
+const OpenAPISyncTab = lazy(() => import('components/OpenAPISyncTab'));
+const OpenAPISpecTab = lazy(() => import('components/OpenAPISpecTab'));
+const ChangelogTab = lazy(() => import('components/ChangelogTab'));
 
 const MIN_LEFT_PANE_WIDTH = 350;
 const MIN_RIGHT_PANE_WIDTH = 490;
@@ -429,7 +431,11 @@ const RequestTabPanel = () => {
   }
 
   if (focusedTab.type === 'changelog') {
-    return <ChangelogTab collectionUid={focusedTab.collectionUid} />;
+    return (
+      <LazyLoad fallback={<RequestTabPanelLoading label="changelog" />}>
+        <ChangelogTab collectionUid={focusedTab.collectionUid} />
+      </LazyLoad>
+    );
   }
 
   if (focusedTab.type === 'workspaceOverview') {
@@ -563,11 +569,19 @@ const RequestTabPanel = () => {
   }
 
   if (focusedTab.type === 'openapi-sync') {
-    return <OpenAPISyncTab collection={collection} />;
+    return (
+      <LazyLoad fallback={<RequestTabPanelLoading label="OpenAPI Sync" />}>
+        <OpenAPISyncTab collection={collection} />
+      </LazyLoad>
+    );
   }
 
   if (focusedTab.type === 'openapi-spec') {
-    return <OpenAPISpecTab collection={collection} tabUid={focusedTab.uid} />;
+    return (
+      <LazyLoad fallback={<RequestTabPanelLoading label="OpenAPI Spec" />}>
+        <OpenAPISpecTab collection={collection} tabUid={focusedTab.uid} />
+      </LazyLoad>
+    );
   }
 
   if (focusedTab.type === 'api-spec') {
