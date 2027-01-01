@@ -1,4 +1,4 @@
-const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory } = require('./filesystem.js');
+const { sanitizeName, nextSuffixedName, isWSLPath, normalizeWSLPath, normalizeAndResolvePath, isLargeFile, moveCollectionDirectory, writeFile, safeWriteFileSync } = require('./filesystem.js');
 const fs = require('fs-extra');
 const os = require('os');
 const path = require('path');
@@ -189,5 +189,96 @@ describe('moveCollectionDirectory', () => {
 
     // source must remain untouched so the caller can safely retry / roll back
     expect(fs.existsSync(path.join(source, 'bruno.json'))).toBe(true);
+  });
+});
+
+describe('safe file writes', () => {
+  let workDir;
+  let target;
+
+  beforeEach(async () => {
+    workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bruno-write-test-'));
+    target = path.join(workDir, 'request.bru');
+    await fs.writeFile(target, 'previous content');
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await fs.remove(workDir);
+  });
+
+  it('replaces text and binary content through writeFile', async () => {
+    await writeFile(target, 'updated content');
+    expect(fs.readFileSync(target, 'utf8')).toBe('updated content');
+
+    const binary = Buffer.from([0, 1, 255, 42]);
+    await writeFile(target, binary, true);
+    expect(fs.readFileSync(target)).toEqual(binary);
+    expect(fs.readdirSync(workDir)).toEqual(['request.bru']);
+  });
+
+  it('creates missing parent directories for a new file', async () => {
+    const nested = path.join(workDir, 'nested', 'dir', 'new.bru');
+
+    await writeFile(nested, 'fresh content');
+
+    expect(fs.readFileSync(nested, 'utf8')).toBe('fresh content');
+  });
+
+  it('preserves the existing file mode', async () => {
+    if (process.platform === 'win32') return;
+    fs.chmodSync(target, 0o600);
+
+    await writeFile(target, 'mode content');
+
+    expect(fs.statSync(target).mode & 0o777).toBe(0o600);
+  });
+
+  it('keeps the previous file and removes the temp file when the write fails with ENOSPC', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const originalOutputFileSync = fs.outputFileSync.bind(fs);
+    jest.spyOn(fs, 'outputFileSync').mockImplementationOnce((filePath, data, options) => {
+      originalOutputFileSync(filePath, 'partial', options);
+      const error = new Error('no space left on device');
+      error.code = 'ENOSPC';
+      throw error;
+    });
+
+    await expect(writeFile(target, 'replacement content')).rejects.toMatchObject({ code: 'ENOSPC' });
+
+    expect(fs.readFileSync(target, 'utf8')).toBe('previous content');
+    expect(fs.readdirSync(workDir)).toEqual(['request.bru']);
+  });
+
+  it('keeps the previous file and removes the temp file when rename fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+      const error = new Error('rename failed');
+      error.code = 'EIO';
+      throw error;
+    });
+
+    await expect(writeFile(target, 'replacement content')).rejects.toMatchObject({ code: 'EIO' });
+
+    expect(fs.readFileSync(target, 'utf8')).toBe('previous content');
+    expect(fs.readdirSync(workDir)).toEqual(['request.bru']);
+  });
+
+  it('keeps the previous file when safeWriteFileSync fails', () => {
+    safeWriteFileSync(target, 'sync content');
+    expect(fs.readFileSync(target, 'utf8')).toBe('sync content');
+
+    const originalOutputFileSync = fs.outputFileSync.bind(fs);
+    jest.spyOn(fs, 'outputFileSync').mockImplementationOnce((filePath, data, options) => {
+      originalOutputFileSync(filePath, 'partial', options);
+      const error = new Error('no space left on device');
+      error.code = 'ENOSPC';
+      throw error;
+    });
+
+    expect(() => safeWriteFileSync(target, 'sync replacement')).toThrow('no space left on device');
+
+    expect(fs.readFileSync(target, 'utf8')).toBe('sync content');
+    expect(fs.readdirSync(workDir)).toEqual(['request.bru']);
   });
 });

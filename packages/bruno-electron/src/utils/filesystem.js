@@ -1,4 +1,5 @@
 const path = require('path');
+const crypto = require('crypto');
 const fs = require('fs-extra');
 const fsPromises = require('fs/promises');
 const { dialog } = require('electron');
@@ -566,12 +567,45 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
+const writeFileAtomicallySync = (filePath, data, options) => {
+  let targetPath = filePath;
+  let existingMode;
+  try {
+    const stat = fs.lstatSync(targetPath);
+    if (stat.isSymbolicLink()) {
+      targetPath = fs.realpathSync(targetPath);
+    }
+    existingMode = fs.statSync(targetPath).mode & 0o777;
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+
+  const tempPath = path.join(
+    path.dirname(targetPath),
+    `.bruno-write-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`
+  );
+  const writeOptions = existingMode === undefined ? options : { ...options, mode: existingMode };
+
+  try {
+    // Write to a sibling temp file first so a failed write (e.g. ENOSPC) leaves the
+    // existing file intact, then swap it into place atomically.
+    fs.outputFileSync(tempPath, data, writeOptions);
+    fs.renameSync(tempPath, targetPath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tempPath);
+    } catch (_) {
+      // temp file was never created or was already renamed
+    }
+    throw err;
+  }
+};
+
 async function safeWriteFile(filePath, data, options) {
   const safePath = getSafePathToWrite(filePath);
 
   try {
-    const fsExtra = require('fs-extra');
-    fsExtra.outputFileSync(safePath, data, options);
+    writeFileAtomicallySync(safePath, data, options);
   } catch (err) {
     console.error(`Error writing file at ${safePath}:`, err);
     return Promise.reject(err);
@@ -580,7 +614,7 @@ async function safeWriteFile(filePath, data, options) {
 
 function safeWriteFileSync(filePath, data) {
   const safePath = getSafePathToWrite(filePath);
-  fs.writeFileSync(safePath, data);
+  writeFileAtomicallySync(safePath, data);
 }
 
 // Recursively removes a source <file/directory>.
