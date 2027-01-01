@@ -567,6 +567,53 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
+// Resolves a path the way the OS does: components are walked left to right so a
+// symlinked directory followed by `..` goes up from the link target, unlike
+// path.resolve/realpath which collapse `..` lexically first. Missing components
+// are kept as-is so a dangling target still resolves its existing prefix.
+const resolvePathThroughFs = (targetPath) => {
+  const parsed = path.parse(targetPath);
+  const pending = targetPath.slice(parsed.root.length).split(path.sep);
+  let resolved = parsed.root;
+  let links = 0;
+  while (pending.length > 0) {
+    const part = pending.shift();
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      resolved = path.dirname(resolved);
+      continue;
+    }
+    const next = path.join(resolved, part);
+    let stat;
+    try {
+      stat = fs.lstatSync(next);
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+      resolved = next;
+      continue;
+    }
+    if (!stat.isSymbolicLink()) {
+      resolved = next;
+      continue;
+    }
+    links += 1;
+    if (links > 40) {
+      const error = new Error(`Too many symbolic links: ${targetPath}`);
+      error.code = 'ELOOP';
+      throw error;
+    }
+    const link = fs.readlinkSync(next);
+    if (path.isAbsolute(link)) {
+      const linkRoot = path.parse(link).root;
+      resolved = linkRoot;
+      pending.unshift(...link.slice(linkRoot.length).split(path.sep));
+    } else {
+      pending.unshift(...link.split(path.sep));
+    }
+  }
+  return resolved;
+};
+
 const resolveWriteTarget = (filePath) => {
   let current = filePath;
   for (let depth = 0; depth < 40; depth += 1) {
@@ -578,7 +625,12 @@ const resolveWriteTarget = (filePath) => {
       throw err;
     }
     if (!stat.isSymbolicLink()) return current;
-    current = path.resolve(path.dirname(current), fs.readlinkSync(current));
+    const link = fs.readlinkSync(current);
+    const dir = path.dirname(current);
+    const target = path.isAbsolute(link)
+      ? link
+      : (dir.endsWith(path.sep) ? `${dir}${link}` : `${dir}${path.sep}${link}`);
+    current = resolvePathThroughFs(target);
   }
   const error = new Error(`Too many symbolic links: ${filePath}`);
   error.code = 'ELOOP';

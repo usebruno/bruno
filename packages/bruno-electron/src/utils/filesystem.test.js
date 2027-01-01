@@ -273,6 +273,41 @@ describe('safe file writes', () => {
     expect(fs.readFileSync(missingTarget, 'utf8')).toBe('created through link');
   });
 
+  it('resolves a symlinked directory before collapsing .. in a symlink target', async () => {
+    if (process.platform === 'win32') return;
+    const local = path.join(workDir, 'local');
+    const actual = path.join(workDir, 'actual');
+    await fs.mkdirp(path.join(actual, 'deep'));
+    await fs.mkdirp(local);
+    await fs.writeFile(path.join(local, 'target.bru'), 'local content');
+    await fs.writeFile(path.join(actual, 'target.bru'), 'actual content');
+    await fs.symlinkSync('../actual/deep', path.join(local, 'via'));
+    const linkPath = path.join(local, 'request.bru');
+    await fs.symlinkSync('via/../target.bru', linkPath);
+
+    await writeFile(linkPath, 'updated through link');
+
+    expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(path.join(actual, 'target.bru'), 'utf8')).toBe('updated through link');
+    expect(fs.readFileSync(path.join(local, 'target.bru'), 'utf8')).toBe('local content');
+  });
+
+  it('creates a dangling target behind a symlinked directory and ..', async () => {
+    if (process.platform === 'win32') return;
+    const local = path.join(workDir, 'local');
+    const actual = path.join(workDir, 'actual');
+    await fs.mkdirp(path.join(actual, 'deep'));
+    await fs.mkdirp(local);
+    await fs.symlinkSync('../actual/deep', path.join(local, 'via'));
+    const linkPath = path.join(local, 'dangling.bru');
+    await fs.symlinkSync('via/../missing/target.bru', linkPath);
+
+    await writeFile(linkPath, 'created through link');
+
+    expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(path.join(actual, 'missing', 'target.bru'), 'utf8')).toBe('created through link');
+  });
+
   it('keeps the previous file and removes the temp file when the write fails with ENOSPC', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const originalOutputFileSync = fs.outputFileSync.bind(fs);
