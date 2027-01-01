@@ -209,8 +209,17 @@ const interpolateRequest = (request: BrunoRequest, variables: Record<string, unk
         if (typeof parsed === 'object') parsed = JSON.stringify(parsed);
         parsed = interpolate(parsed, variables, { escapeJSONStrings: true });
         try {
-          const jsonObj = JSON.parse(parsed);
-          body.json = JSON.stringify(jsonObj, null, 2);
+          // Use each number's original token so pretty-printing cannot round IDs or strip trailing zeros.
+          const { rawJSON } = JSON as JSON & { rawJSON?: (source: string) => unknown };
+          let keepOriginal = false;
+          const jsonObj = JSON.parse(parsed, (_key, value, context?: { source: string }) => {
+            if (typeof value !== 'number') return value;
+            if (rawJSON && context?.source) return rawJSON(context.source);
+            // Older runtimes lack lossless JSON support.
+            keepOriginal = true;
+            return value;
+          });
+          body.json = keepOriginal ? parsed : JSON.stringify(jsonObj, null, 2);
         } catch {
           body.json = parsed;
         }

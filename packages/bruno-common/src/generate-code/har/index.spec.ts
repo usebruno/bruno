@@ -740,6 +740,42 @@ describe('buildHar — interpolation', () => {
     expect(har.postData.text).toContain('"user": "alice"');
   });
 
+  it('preserves JSON number literals when interpolating the body', async () => {
+    const json = '{"id":9007199254740993,"values":[10.00,1e3,-0],"name":"{{name}}"}';
+    const { har } = await buildHar({
+      request: baseRequest({ method: 'POST', body: { mode: 'json', json } }),
+      variables: { name: 'alice' },
+      shouldInterpolate: true
+    });
+    expect(har.postData.text.replace(/\s/g, '')).toBe(json.replace('{{name}}', 'alice'));
+  });
+
+  it('keeps interpolated text when the runtime lacks JSON.rawJSON', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(JSON, 'rawJSON');
+    const json = '{"id":9007199254740993,"name":"{{name}}"}';
+    try {
+      Reflect.deleteProperty(JSON, 'rawJSON');
+      const { har } = await buildHar({
+        request: baseRequest({ method: 'POST', body: { mode: 'json', json } }),
+        variables: { name: 'alice' },
+        shouldInterpolate: true
+      });
+      expect(har.postData.text).toBe(json.replace('{{name}}', 'alice'));
+    } finally {
+      if (descriptor) Object.defineProperty(JSON, 'rawJSON', descriptor);
+    }
+  });
+
+  it('leaves invalid JSON intact after interpolation', async () => {
+    const json = '{"name":"{{name}}","value":}';
+    const { har } = await buildHar({
+      request: baseRequest({ method: 'POST', body: { mode: 'json', json } }),
+      variables: { name: 'alice' },
+      shouldInterpolate: true
+    });
+    expect(har.postData.text).toBe(json.replace('{{name}}', 'alice'));
+  });
+
   it('shouldInterpolate=false hashes {{var}} so the URL survives parsing, exposes unhash()', async () => {
     const { har, unhash } = await buildHar({
       request: baseRequest({ url: 'https://{{host}}/api?key={{secret}}', params: [{ name: 'key', value: '{{secret}}', type: 'query', enabled: true }] }),
