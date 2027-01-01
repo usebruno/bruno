@@ -457,6 +457,7 @@ const QueryUrl = ({ item, collection, handleRun }) => {
         onSend={handleRun}
         onCancel={handleCancelRequest}
         testId="send-arrow-icon"
+        requestUid={item.requestUid}
       />
       {generateCodeItemModalOpen && (
         <GenerateCodeItem

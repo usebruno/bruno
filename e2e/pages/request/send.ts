@@ -13,6 +13,17 @@ const buildLocators = (page: Page) => ({
   response: buildResponseLocators(page)
 });
 
+const clickSend = async (page: Page, timeout: number = 15000): Promise<string> => {
+  const { request } = buildLocators(page);
+  const getRequestUid = () => request.sendButton().getAttribute('data-request-uid');
+  const previousRequestUid = await getRequestUid();
+
+  await request.sendButton().click();
+  await expect.poll(getRequestUid, { timeout }).not.toBe(previousRequestUid);
+
+  return (await getRequestUid())!;
+};
+
 /**
  * Send the current request and wait for response
  * @param page - The page object
@@ -26,11 +37,13 @@ export const sendRequest = async (
   timeout: number = 30000
 ) => {
   await test.step('Send request', async () => {
-    await page.getByTestId('send-arrow-icon').click();
-    await page.getByTestId('response-status-code').waitFor({ state: 'visible', timeout });
+    const { response } = buildLocators(page);
+
+    const requestUid = await clickSend(page, timeout);
+    await expect(response.status()).toHaveAttribute('data-request-uid', requestUid, { timeout });
 
     if (expectedStatusCode !== undefined) {
-      await expect(page.getByTestId('response-status-code')).toContainText(
+      await expect(response.statusCode()).toContainText(
         String(expectedStatusCode),
         { timeout }
       );
@@ -52,8 +65,11 @@ export const sendRequestAndWaitForResponse = async (page: Page,
     useInnerText?: boolean;
   } = { timeout: 15000 }) => {
   await test.step(`Send request and wait for status code ${expectedStatusCode}`, async () => {
-    await page.getByTestId('send-arrow-icon').click();
-    await expect(page.getByTestId('response-status-code')).toContainText(String(expectedStatusCode), options);
+    const { response } = buildLocators(page);
+
+    const requestUid = await clickSend(page, options.timeout);
+    await expect(response.status()).toHaveAttribute('data-request-uid', requestUid, { timeout: options.timeout });
+    await expect(response.statusCode()).toContainText(String(expectedStatusCode), options);
   });
 };
 
@@ -63,9 +79,11 @@ export const sendRequestAndWaitForResponse = async (page: Page,
  */
 export const sendAndWaitForErrorCard = async (page: Page) => {
   await test.step('Send request and wait for error card', async () => {
-    const { request } = buildLocators(page);
+    const { response } = buildLocators(page);
     const responseErrorsLocators = buildResponseErrorsLocators(page);
-    await request.sendButton().click();
+
+    const requestUid = await clickSend(page);
+    await expect(response.status()).toHaveAttribute('data-request-uid', requestUid, { timeout: 15000 });
     await responseErrorsLocators.card().waitFor({ state: 'visible', timeout: 15000 });
   });
 };
@@ -77,8 +95,9 @@ export const sendAndWaitForErrorCard = async (page: Page) => {
  */
 export const sendAndWaitForResponse = async (page: Page) => {
   await test.step('Send request and wait for response', async () => {
-    const { request, response } = buildLocators(page);
-    await request.sendButton().click();
-    await response.statusCode().waitFor({ state: 'visible', timeout: 15000 });
+    const { response } = buildLocators(page);
+
+    const requestUid = await clickSend(page);
+    await expect(response.status()).toHaveAttribute('data-request-uid', requestUid, { timeout: 15000 });
   });
 };

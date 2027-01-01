@@ -771,6 +771,7 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
           // Ensure any timestamps in the response are converted to numbers
           const serializedResponse = {
             ...responseData,
+            requestUid,
             timeline: responseData.timeline?.map((entry) => ({
               ...entry,
               timestamp: entry.timestamp instanceof Date ? entry.timestamp.getTime() : entry.timestamp
@@ -803,7 +804,8 @@ export const sendRequest = (item, collectionUid) => (dispatch, getState) => {
             isError: true,
             error: err.message ?? 'Something went wrong',
             size: 0,
-            duration: 0
+            duration: 0,
+            requestUid
           };
 
           dispatch(
