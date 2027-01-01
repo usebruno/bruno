@@ -185,6 +185,7 @@ export const test = baseTest.extend<
     page: Page;
     newPage: Page;
     pageWithUserData: Page;
+    relaunch: boolean;
     collectionFixturePath: string | null;
     workspaceFixturePath: string | null;
     installFakeClipboard: (page: Page) => Promise<FakeClipboard>;
@@ -198,6 +199,11 @@ export const test = baseTest.extend<
     reuseOrLaunchElectronApp: (options?: { initUserDataPath?: string; testFile?: string; userDataPath?: string; dotEnv?: Record<string, string>; templateVars?: Record<string, string>; closePrevious?: boolean }) => Promise<ElectronApplication>;
   }
 >({
+  // pageWithUserData reuses one app for every test in a spec file on a worker. A spec whose tests
+  // each need the app exactly as init-user-data describes it sets `test.use({ relaunch: true })`,
+  // so every test relaunches it instead of inheriting what the previous test left behind.
+  relaunch: [false, { option: true }],
+
   createTmpDir: [
     async ({ }, use) => {
       const dirs: string[] = [];
@@ -508,7 +514,7 @@ export const test = baseTest.extend<
     });
   },
 
-  pageWithUserData: async ({ reuseOrLaunchElectronApp, createTmpDir, collectionFixturePath, workspaceFixturePath }, use, testInfo) => {
+  pageWithUserData: async ({ reuseOrLaunchElectronApp, createTmpDir, collectionFixturePath, workspaceFixturePath, relaunch }, use, testInfo) => {
     const testDir = path.dirname(testInfo.file);
     const initUserDataPath = path.join(testDir, 'init-user-data');
 
@@ -530,7 +536,12 @@ export const test = baseTest.extend<
       templateVars.workspacePath = workspaceFixturePath.split(path.sep).join('/');
     }
 
-    const app = await reuseOrLaunchElectronApp({ initUserDataPath: tmpAppDataDir, testFile: testInfo.file, templateVars });
+    const app = await reuseOrLaunchElectronApp({
+      initUserDataPath: tmpAppDataDir,
+      testFile: testInfo.file,
+      templateVars,
+      closePrevious: relaunch
+    });
 
     const context = await app.context();
     const page = await waitForReadyPage(app);
