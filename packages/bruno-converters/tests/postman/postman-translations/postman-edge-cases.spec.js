@@ -1,3 +1,4 @@
+import { postmanVariableGetter } from '../../../src/utils/postman-to-bruno-translator';
 import postmanTranslation from '../../../src/postman/postman-translations';
 
 describe('postmanTranslations - edge cases', () => {
@@ -26,7 +27,7 @@ describe('postmanTranslations - edge cases', () => {
       const sampleObjects = [
         {
           key: bru.getEnvVar('key'),
-          value: bru.getVar('value')
+          value: ${postmanVariableGetter}('value')
         },
         {
           key: bru.getCollectionVar('key'),
@@ -39,7 +40,7 @@ describe('postmanTranslations - edge cases', () => {
         return acc; // Return the accumulator
       }, {});
       Object.values(dataTesting).forEach((data) => {
-        bru.setEnvVar(data.key, bru.getVar(data.value));
+        bru.setEnvVar(data.key, ${postmanVariableGetter}(data.value));
       });
     `;
     expect(postmanTranslation(inputScript)).toBe(expectedOutput);

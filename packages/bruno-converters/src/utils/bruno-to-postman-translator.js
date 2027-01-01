@@ -1,9 +1,15 @@
+import { postmanVariableGetter, postmanVariableHas } from './postman-variable-lookup';
 import {
   getMemberExpressionString,
   buildMemberExpressionFromString
 } from './ast-utils';
 import brunoSendRequestTransformer from './bruno-send-request-transformer';
 const j = require('jscodeshift');
+
+const variableLookups = [
+  ['pm.variables.get', postmanVariableGetter],
+  ['pm.variables.has', postmanVariableHas]
+].map(([method, source]) => ({ method, expression: j(source).nodes()[0].program.body[0].expression }));
 
 // =============================================================================
 // SIMPLE TRANSLATIONS
@@ -620,6 +626,17 @@ function translateBruToPostman(code) {
 
   try {
     const ast = j(code);
+
+    // Restore both calls and function references before translating their inner bru.* calls.
+    ast.find(j.ArrowFunctionExpression).forEach((path) => {
+      const lookup = variableLookups.find(({ expression }) => j.types.astNodesAreEquivalent(path.node, expression));
+      if (lookup) {
+        // Reprint the parent so recast does not retain another pair of parentheses on each round trip.
+        const member = buildMemberExpressionFromString(lookup.method);
+        member.original = null;
+        j(path).replaceWith(member);
+      }
+    });
 
     processAllTransformations(ast);
     transformCookieJarMethods(ast);

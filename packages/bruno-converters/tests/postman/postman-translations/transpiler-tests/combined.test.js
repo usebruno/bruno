@@ -1,4 +1,4 @@
-import translateCode from '../../../../src/utils/postman-to-bruno-translator';
+import translateCode, { postmanVariableGetter } from '../../../../src/utils/postman-to-bruno-translator';
 
 describe('Combined API Features Translation', () => {
   // Basic translation test
@@ -110,13 +110,13 @@ describe('Combined API Features Translation', () => {
   it('should handle nested Postman API calls', () => {
     const code = 'pm.environment.set("computed", pm.variables.get("base") + "-suffix");';
     const translatedCode = translateCode(code);
-    expect(translatedCode).toBe('bru.setEnvVar("computed", bru.getVar("base") + "-suffix");');
+    expect(translatedCode).toBe(`bru.setEnvVar("computed", ${postmanVariableGetter}("base") + "-suffix");`);
   });
 
   it('should handle more complex nested expressions', () => {
     const code = 'pm.collectionVariables.set("fullPath", pm.environment.get("baseUrl") + pm.variables.get("endpoint"));';
     const translatedCode = translateCode(code);
-    expect(translatedCode).toBe('bru.setCollectionVar("fullPath", bru.getEnvVar("baseUrl") + bru.getVar("endpoint"));');
+    expect(translatedCode).toBe(`bru.setCollectionVar("fullPath", bru.getEnvVar("baseUrl") + ${postmanVariableGetter}("endpoint"));`);
   });
 
   // Unrelated code
@@ -152,7 +152,7 @@ describe('Combined API Features Translation', () => {
 
     expect(translatedCode).toBe(`
         bru.setEnvVar("token", "abc123");
-        bru.getVar("userId");
+        ${postmanVariableGetter}("userId");
         `);
   });
 
@@ -391,7 +391,7 @@ describe('Combined API Features Translation', () => {
     const translatedCode = translateCode(code);
 
     expect(translatedCode).toContain('const baseUrl = bru.getEnvVar("baseUrl");');
-    expect(translatedCode).toContain('const endpoint = bru.getVar("endpoint");');
+    expect(translatedCode).toContain(`const endpoint = ${postmanVariableGetter}("endpoint");`);
     expect(translatedCode).toContain('const url = `${baseUrl}/api/${endpoint}`;');
     expect(translatedCode).toContain('console.log(`Response status: ${res.getStatus()}`);');
   });
@@ -458,7 +458,7 @@ describe('Combined API Features Translation', () => {
     const expectedOutput = `
         const expectedResponse = {
             id: bru.getEnvVar("userId"),
-            token: bru.getVar("authToken"),
+            token: ${postmanVariableGetter}("authToken"),
             timestamp: new Date().getTime()
         };
         
