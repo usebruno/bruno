@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
+  DEFAULT_GITIGNORE,
   withFileLock,
   removeGitMetadata
 } = require('../../src/utils/filesystem');
@@ -245,5 +246,18 @@ describe('removeGitMetadata', () => {
     } finally {
       fs.rmSync(outside, { recursive: true, force: true });
     }
+  });
+});
+
+describe('DEFAULT_GITIGNORE', () => {
+  test('ignores .env* files while unignoring .env.example immediately after', () => {
+    const lines = DEFAULT_GITIGNORE.split('\n');
+    const envIgnoreIndex = lines.indexOf('.env*');
+
+    expect(envIgnoreIndex).toBeGreaterThanOrEqual(0);
+    expect(lines[envIgnoreIndex + 1]).toBe('!.env.example');
+    expect(lines).toContain('node_modules');
+    expect(lines).toContain('.DS_Store');
+    expect(lines).toContain('Thumbs.db');
   });
 });
