@@ -85,7 +85,8 @@ class VarsRuntime {
     if (errors.size > 0) {
       // Format all errors as a single string to be displayed in a toast
       const errorMessage = [...errors.entries()].map(([name, err]) => `${name}: ${err.message ?? err}`).join('\n');
-      error = `${errors.size} error${errors.size === 1 ? '' : 's'} in post response variables: \n${errorMessage}`;
+      const status = response?.status ? ` (HTTP ${response.status})` : '';
+      error = `${errors.size} error${errors.size === 1 ? '' : 's'} in post response variables${status}:\n${errorMessage}`;
     }
 
     return {
