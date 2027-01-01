@@ -1539,7 +1539,8 @@ export const newHttpRequest = (options) => (dispatch, getState) => {
     settings,
     requestPaneTab,
     isTransient = false,
-    autoSend = false
+    autoSend = false,
+    hasUnsavedContent = false
   } = options;
 
   return new Promise((resolve, reject) => {
@@ -1614,6 +1615,7 @@ export const newHttpRequest = (options) => (dispatch, getState) => {
               itemPathname: result?.pathname || fullName,
               preview: false,
               ...(autoSend ? { autoSend: true } : {}),
+              ...(hasUnsavedContent ? { hasUnsavedContent: true } : {}),
               ...(requestPaneTab ? { requestPaneTab } : {})
             })
           );
@@ -1892,6 +1894,8 @@ export const newWsRequest = (params) => (dispatch, getState) => {
 /**
  * "Try" a saved response example: opens a transient request built from the example's
  * request (method, url, params, headers, body) in a focused tab and sends it immediately.
+ * The tab opens marked as unsaved, so it can be saved without a prior edit. Only HTTP and
+ * GraphQL requests support that marker.
  */
 export const tryResponseExample = ({ itemUid, collectionUid, exampleUid }) => (dispatch, getState) => {
   const state = getState();
@@ -1932,6 +1936,7 @@ export const tryResponseExample = ({ itemUid, collectionUid, exampleUid }) => (d
       itemUid: null,
       isTransient: true,
       autoSend: true,
+      hasUnsavedContent: true,
       headers: exampleRequest.headers || [],
       params: exampleRequest.params || [],
       ...(exampleRequest.body ? { body: exampleRequest.body } : {})

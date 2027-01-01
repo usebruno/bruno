@@ -1184,6 +1184,11 @@ export const areItemsTheSameExceptSeqUpdate = (_item1, _item2) => {
  * but excludes examples from the comparison to determine if the save dot should be shown
  */
 export const hasRequestChanges = (item) => {
+  // a request opened with content that was never saved (e.g. "Try" on a response example)
+  if (item?.hasUnsavedContent) {
+    return true;
+  }
+
   if (!item || !item.draft) {
     return false;
   }
@@ -2609,7 +2614,7 @@ export const hasUnsavedRequestChanges = (item) => hasRequestChanges(item) || has
 const unsavedItemChangesCache = new WeakMap();
 
 const hasUnsavedItemChanges = (item) => {
-  if (!item.draft || !(isItemARequest(item) || item.type === 'app')) {
+  if (!(item.draft || item.hasUnsavedContent) || !(isItemARequest(item) || item.type === 'app')) {
     return false;
   }
 

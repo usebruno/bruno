@@ -455,7 +455,8 @@ describe('collection actions', () => {
           type: 'OPEN_REQUEST',
           collectionUid: 'collection-uid',
           preview: false,
-          autoSend: true
+          autoSend: true,
+          hasUnsavedContent: true
         })
       );
     });

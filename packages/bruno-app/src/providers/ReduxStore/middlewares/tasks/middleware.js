@@ -5,7 +5,7 @@ import { createListenerMiddleware } from '@reduxjs/toolkit';
 import { removeTaskFromQueue } from 'providers/ReduxStore/slices/app';
 import { addTab } from 'providers/ReduxStore/slices/tabs';
 import { sendRequest } from 'providers/ReduxStore/slices/collections/actions';
-import { collectionAddFileEvent, collectionChangeFileEvent, collectionLoadedFromTree } from 'providers/ReduxStore/slices/collections';
+import { collectionAddFileEvent, collectionChangeFileEvent, collectionLoadedFromTree, markRequestAsUnsaved } from 'providers/ReduxStore/slices/collections';
 import { findCollectionByUid, findItemInCollectionByPathname, getDefaultRequestPaneTab, findItemInCollectionByItemUid } from 'utils/collections/index';
 import { taskTypes } from './utils';
 
@@ -42,6 +42,9 @@ taskMiddleware.startListening({
           ...(item.isTransient ? { isTransient: true } : {})
         })
       );
+      if (task.hasUnsavedContent) {
+        listenerApi.dispatch(markRequestAsUnsaved({ collectionUid: collection.uid, itemUid: item.uid }));
+      }
       if (task.autoSend) {
         listenerApi.dispatch(sendRequest(item, collection.uid)).catch(() => {});
       }
@@ -75,6 +78,9 @@ taskMiddleware.startListening({
           ...(item.isTransient ? { isTransient: true } : {})
         })
       );
+      if (task.hasUnsavedContent) {
+        listenerApi.dispatch(markRequestAsUnsaved({ collectionUid: collection.uid, itemUid: item.uid }));
+      }
       if (task.autoSend) {
         listenerApi.dispatch(sendRequest(item, collection.uid)).catch(() => {});
       }

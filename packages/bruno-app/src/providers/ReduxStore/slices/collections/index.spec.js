@@ -18,7 +18,8 @@ const {
   setLastClickedSidebarUid,
   collapseItem,
   expandItem,
-  requestUrlChanged
+  requestUrlChanged,
+  markRequestAsUnsaved
 } = collectionsSlice.actions;
 const reducer = collectionsSlice.reducer;
 
@@ -412,5 +413,24 @@ describe('requestUrlChanged — keeps query param descriptions', () => {
 
     expect(params.find((p) => p.name === 'page')).toMatchObject({ uid: 'q1', description: 'page number' });
     expect(params.find((p) => p.name === 'limit').description).toBeUndefined();
+  });
+});
+
+describe('markRequestAsUnsaved', () => {
+  const markItem = (item) => reducer(
+    makeStateWith(item),
+    markRequestAsUnsaved({ collectionUid: 'col1', itemUid: 'item1' })
+  ).collections[0].items[0];
+
+  it('flags a request as holding unsaved content', () => {
+    const item = markItem({ uid: 'item1', type: 'http-request', request: { method: 'GET', url: 'https://example.com' } });
+
+    expect(item.hasUnsavedContent).toBe(true);
+  });
+
+  it('ignores an item that is not a request', () => {
+    const item = markItem({ uid: 'item1', type: 'folder', name: 'Folder', items: [] });
+
+    expect(item).not.toHaveProperty('hasUnsavedContent');
   });
 });
