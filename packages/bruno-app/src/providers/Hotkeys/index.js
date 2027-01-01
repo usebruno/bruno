@@ -8,7 +8,7 @@ import filter from 'lodash/filter';
 import each from 'lodash/each';
 import { findCollectionByUid, findItemInCollection, flattenItems, isItemARequest, hasRequestChanges, findEnvironmentInCollection } from 'utils/collections';
 import { addTab, focusTab, reorderTabs } from 'providers/ReduxStore/slices/tabs';
-import { saveMultipleRequests, saveMultipleCollections, saveMultipleFolders, saveEnvironment, reopenClosedTab, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
+import { saveRequest, saveMultipleRequests, saveMultipleCollections, saveMultipleFolders, saveEnvironment, reopenClosedTab, saveAllWorkspaceDrafts } from 'providers/ReduxStore/slices/collections/actions';
 import { toggleSidebarCollapse, savePreferences } from 'providers/ReduxStore/slices/app';
 import { setLocalStorageValue, SIDEBAR_COLLAPSED_KEY } from 'utils/common/localStorage';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
@@ -223,7 +223,11 @@ export const HotkeysProvider = (props) => {
       const items = flattenItems(collection.items);
       const requests = filter(items, (item) => isItemARequest(item) && hasRequestChanges(item));
       each(requests, (draft) => {
-        requestDrafts.push({ ...draft, collectionUid });
+        if (draft.isTransient) {
+          dispatch(saveRequest(draft.uid, collectionUid, true)).catch(() => null);
+        } else {
+          requestDrafts.push({ ...draft, collectionUid });
+        }
       });
 
       const folders = filter(items, (item) => item.type === 'folder' && item.draft);
