@@ -567,14 +567,28 @@ const getSafePathToWrite = (filePath) => {
   return safePath;
 };
 
+const resolveWriteTarget = (filePath) => {
+  let current = filePath;
+  for (let depth = 0; depth < 40; depth += 1) {
+    let stat;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (err) {
+      if (err.code === 'ENOENT') return current;
+      throw err;
+    }
+    if (!stat.isSymbolicLink()) return current;
+    current = path.resolve(path.dirname(current), fs.readlinkSync(current));
+  }
+  const error = new Error(`Too many symbolic links: ${filePath}`);
+  error.code = 'ELOOP';
+  throw error;
+};
+
 const writeFileAtomicallySync = (filePath, data, options) => {
-  let targetPath = filePath;
+  const targetPath = resolveWriteTarget(filePath);
   let existingMode;
   try {
-    const stat = fs.lstatSync(targetPath);
-    if (stat.isSymbolicLink()) {
-      targetPath = fs.realpathSync(targetPath);
-    }
     existingMode = fs.statSync(targetPath).mode & 0o777;
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
@@ -590,6 +604,9 @@ const writeFileAtomicallySync = (filePath, data, options) => {
     // Write to a sibling temp file first so a failed write (e.g. ENOSPC) leaves the
     // existing file intact, then swap it into place atomically.
     fs.outputFileSync(tempPath, data, writeOptions);
+    if (existingMode !== undefined) {
+      fs.chmodSync(tempPath, existingMode);
+    }
     fs.renameSync(tempPath, targetPath);
   } catch (err) {
     try {

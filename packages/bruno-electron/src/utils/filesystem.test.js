@@ -234,6 +234,45 @@ describe('safe file writes', () => {
     expect(fs.statSync(target).mode & 0o777).toBe(0o600);
   });
 
+  it('preserves the existing file mode independently of the process umask', async () => {
+    if (process.platform === 'win32') return;
+    const previousUmask = process.umask(0o022);
+    try {
+      fs.chmodSync(target, 0o664);
+
+      await writeFile(target, 'umask content');
+
+      expect(fs.statSync(target).mode & 0o777).toBe(0o664);
+    } finally {
+      process.umask(previousUmask);
+    }
+  });
+
+  it('preserves a symlink and writes through to an existing target', async () => {
+    if (process.platform === 'win32') return;
+    const realTarget = path.join(workDir, 'real-target.bru');
+    const linkPath = path.join(workDir, 'link.bru');
+    await fs.writeFile(realTarget, 'real content');
+    await fs.symlinkSync('real-target.bru', linkPath);
+
+    await writeFile(linkPath, 'updated through link');
+
+    expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(realTarget, 'utf8')).toBe('updated through link');
+  });
+
+  it('preserves a dangling symlink and creates its missing target', async () => {
+    if (process.platform === 'win32') return;
+    const missingTarget = path.join(workDir, 'missing-target.bru');
+    const linkPath = path.join(workDir, 'dangling.bru');
+    await fs.symlinkSync('missing-target.bru', linkPath);
+
+    await writeFile(linkPath, 'created through link');
+
+    expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(missingTarget, 'utf8')).toBe('created through link');
+  });
+
   it('keeps the previous file and removes the temp file when the write fails with ENOSPC', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const originalOutputFileSync = fs.outputFileSync.bind(fs);
