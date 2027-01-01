@@ -186,7 +186,7 @@ const cleanJson = (data) => {
       if (isBinary) {
         return {
           __cleanJSONType: isBinary.name,
-          __cleanJSONValue: Buffer.from(value.buffer).toJSON()
+          __cleanJSONValue: Buffer.from(value.buffer, value.byteOffset, value.byteLength).toJSON()
         };
       }
     }
@@ -202,7 +202,9 @@ const cleanJson = (data) => {
       if (!matchedName) return value;
       const binConstructor = typedArrays.find((d) => d.name === matchedName);
 
-      return binConstructor.from(Buffer.from(value.__cleanJSONValue));
+      const bytes = Buffer.from(value.__cleanJSONValue);
+      const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      return new binConstructor(arrayBuffer);
     }
     return value;
   };
