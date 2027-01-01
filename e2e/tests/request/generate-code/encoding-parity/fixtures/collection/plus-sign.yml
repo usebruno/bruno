@@ -1,0 +1,15 @@
+info:
+  name: plus-sign
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "http://localhost:8081/api/echo/path/search?q=hello+world"
+  params:
+    - name: q
+      value: "hello+world"
+      type: query
+
+settings:
+  encodeUrl: true
