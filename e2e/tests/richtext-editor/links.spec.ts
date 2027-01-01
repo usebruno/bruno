@@ -1,7 +1,6 @@
 import { test, expect, Locator } from '../../playwright';
 import { closeAllCollections } from '../../pages';
-import { modifier } from '../shortcuts/helpers';
-import { setupRequestDocs, clickDocsToolbarBtn } from './actions';
+import { setupRequestDocs, clickDocsToolbarBtn, waitForEditorSelection } from './actions';
 
 test.describe('Rich Text Editor Edge Cases - Links', () => {
   test.afterEach(async ({ page }) => {
@@ -28,6 +27,7 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
         await page.keyboard.press('ArrowLeft');
       }
       await page.keyboard.up('Shift');
+      await waitForEditorSelection(page);
 
       // Click the Link button
       await clickDocsToolbarBtn(locators, 'Link');
@@ -94,6 +94,7 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
       await page.keyboard.down('Shift');
       for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowLeft');
       await page.keyboard.up('Shift');
+      await waitForEditorSelection(page);
 
       // Create LinkOne
       await clickDocsToolbarBtn(locators, 'Link');
@@ -109,6 +110,7 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
       await page.keyboard.down('Shift');
       for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowLeft');
       await page.keyboard.up('Shift');
+      await waitForEditorSelection(page);
 
       // Create LinkTwo
       await clickDocsToolbarBtn(locators, 'Link');
@@ -166,6 +168,7 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
         await page.keyboard.press('ArrowLeft');
       }
       await page.keyboard.up('Shift');
+      await waitForEditorSelection(page);
 
       // Create a link
       await clickDocsToolbarBtn(locators, 'Link');
@@ -233,10 +236,9 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
       // Create a link at the very bottom
       await prosemirror.click();
 
-      // Go to the end of the document
-      await page.keyboard.down(modifier);
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.up(modifier);
+      // Go to the end of the document. On Windows and Linux, Ctrl+ArrowDown only moves to the next paragraph.
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+      await waitForEditorSelection(page);
 
       await page.keyboard.press('Enter');
       await page.keyboard.type('Bottom Link');
@@ -247,6 +249,7 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
         await page.keyboard.press('ArrowLeft');
       }
       await page.keyboard.up('Shift');
+      await waitForEditorSelection(page);
 
       // Create link
       await clickDocsToolbarBtn(locators, 'Link');
@@ -275,6 +278,7 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
       await page.keyboard.down('Shift');
       for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
       await page.keyboard.up('Shift');
+      await waitForEditorSelection(page);
 
       await clickDocsToolbarBtn(locators, 'Link');
       await locators.docs.linkEditUrlInput().fill('#preferences/ai');
@@ -305,6 +309,7 @@ test.describe('Rich Text Editor Edge Cases - Links', () => {
       await page.keyboard.down('Shift');
       for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
       await page.keyboard.up('Shift');
+      await waitForEditorSelection(page);
 
       await clickDocsToolbarBtn(locators, 'Link');
       await locators.docs.linkEditUrlInput().fill('https://example.org');

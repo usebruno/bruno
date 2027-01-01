@@ -111,6 +111,22 @@ export const editorSelectedText = (page: Page) =>
     return el.editor.state.doc.textBetween(from, to);
   });
 
+// Arrow keys, End and clicks move the browser's caret at once, but ProseMirror only adopts it on the
+// `selectionchange` event that follows. Its own keys (Enter, Backspace, Tab) and toolbar commands act
+// on ProseMirror's selection, so wait for the two to match before using them after moving the caret.
+export const waitForEditorSelection = (page: Page) =>
+  expect
+    .poll(() =>
+      buildCommonLocators(page).docs.proseMirror().evaluate((el: any) => {
+        const { view } = el.editor;
+        const dom = document.getSelection();
+        if (!dom?.anchorNode || !dom.focusNode) return false;
+        const { anchor, head } = view.state.selection;
+        return view.posAtDOM(dom.anchorNode, dom.anchorOffset) === anchor && view.posAtDOM(dom.focusNode, dom.focusOffset) === head;
+      })
+    )
+    .toBe(true);
+
 export const selectWordInLine = async (page: Page, lineText: string, word: string) => {
   const offset = lineText.indexOf(word);
   expect(offset, `selectWordInLine: "${word}" not found in "${lineText}"`).toBeGreaterThanOrEqual(0);

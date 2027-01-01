@@ -1,6 +1,6 @@
 import { test, expect } from '../../playwright';
 import { closeAllCollections } from '../../pages';
-import { setupRequestDocs, clickDocsToolbarBtn } from './actions';
+import { setupRequestDocs, clickDocsToolbarBtn, waitForEditorSelection } from './actions';
 
 test.describe('Rich Text Editor Edge Cases - Toolbar Overflow', () => {
   test.afterEach(async ({ page }) => {
@@ -18,6 +18,7 @@ test.describe('Rich Text Editor Edge Cases - Toolbar Overflow', () => {
     await page.keyboard.down('Shift');
     await page.keyboard.press('End');
     await page.keyboard.up('Shift');
+    await waitForEditorSelection(page);
     await clickDocsToolbarBtn(locators, 'Bold');
     await expect(prosemirror.locator('strong')).toHaveText('Hello');
 
