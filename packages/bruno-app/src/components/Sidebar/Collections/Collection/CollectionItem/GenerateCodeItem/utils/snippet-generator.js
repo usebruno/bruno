@@ -51,6 +51,89 @@ const addCurlAuthFlags = (curlCommand, auth) => {
   return curlCommand;
 };
 
+// httpsnippet wraps python requests multipart file calls in quotes (e.g. "open('a.png', 'rb')").
+// Unwrap only entries inside the `files = ...` block that match an actual file param from HAR
+// postData, and escape backslashes/single quotes in the resulting Python literal.
+const unwrapPythonOpenCalls = (snippet, postData) => {
+  if (!snippet || postData?.mimeType !== 'multipart/form-data' || !Array.isArray(postData.params)) {
+    return snippet;
+  }
+
+  const quoteEscapedFiles = new Map();
+  const rawFiles = new Map();
+  for (const param of postData.params) {
+    if (!param?.fileName) {
+      continue;
+    }
+    const original = param.fileName;
+    const quoteEscaped = original.replace(/"/g, '\\"');
+    if (!quoteEscapedFiles.has(quoteEscaped)) {
+      quoteEscapedFiles.set(quoteEscaped, original);
+    }
+    if (!rawFiles.has(original)) {
+      rawFiles.set(original, original);
+    }
+  }
+
+  if (quoteEscapedFiles.size === 0) {
+    return snippet;
+  }
+
+  const toPythonOpenCall = (match, filePath) => {
+    const fileName = quoteEscapedFiles.get(filePath) ?? rawFiles.get(filePath);
+    if (fileName === undefined) {
+      return match;
+    }
+    const pythonLiteral = fileName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'');
+    return `open('${pythonLiteral}', 'rb')`;
+  };
+
+  const lines = snippet.split('\n');
+  let inFilesBlock = false;
+  let bracketDepth = 0;
+
+  return lines.map((line) => {
+    if (!inFilesBlock && /^\s*files\s*=\s*[\[{]/.test(line)) {
+      inFilesBlock = true;
+    }
+
+    if (!inFilesBlock) {
+      return line;
+    }
+
+    const updated = line.replace(/"open\('(.+?)', 'rb'\)"/gs, toPythonOpenCall);
+
+    // Scan after unwrapping so matched paths are properly escaped single-quoted Python literals
+    // before counting `{`/`[` depth (httpsnippet escapes only `"` and leaves `\` unchanged).
+    let quote = null;
+    for (let i = 0; i < updated.length; i += 1) {
+      const ch = updated[i];
+      if (quote) {
+        if (ch === '\\') {
+          i += 1;
+        } else if (ch === quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === '\'') {
+        quote = ch;
+      } else if (ch === '{' || ch === '[') {
+        bracketDepth += 1;
+      } else if (ch === '}' || ch === ']') {
+        bracketDepth -= 1;
+      }
+    }
+
+    if (bracketDepth <= 0) {
+      inFilesBlock = false;
+      bracketDepth = 0;
+    }
+
+    return updated;
+  }).join('\n');
+};
+
 const generateSnippet = async ({ language, item, collection, shouldInterpolate = false }) => {
   try {
     // Get HTTPSnippet dynamically so mocks can be applied in tests
@@ -107,6 +190,10 @@ const generateSnippet = async ({ language, item, collection, shouldInterpolate =
     // curl --digest / --ntlm flags. Snippet-text manipulation, not HAR.
     if (isCurl) {
       result = addCurlAuthFlags(result, effectiveAuth);
+    }
+
+    if (language.target === 'python' && language.client === 'requests') {
+      result = unwrapPythonOpenCalls(result, har.postData);
     }
     /**
      *

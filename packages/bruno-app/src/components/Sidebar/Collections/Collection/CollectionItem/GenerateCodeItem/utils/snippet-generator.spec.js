@@ -2056,3 +2056,204 @@ describe('generateSnippet – URL with a query but no path (real httpsnippet tar
     expect(result).toContain('GET /api?x=1&y=2 HTTP/1.1');
   });
 });
+
+describe('Python requests multipart file snippet', () => {
+  const pythonRequests = { target: 'python', client: 'requests' };
+  const baseCollection = {
+    root: { request: { auth: { mode: 'none' }, headers: [] } },
+    globalEnvironmentVariables: {},
+    runtimeVariables: {},
+    processEnvVariables: {}
+  };
+
+  const makeItem = (multipartForm) => ({
+    uid: 'req-upload',
+    name: 'upload_file',
+    type: 'http-request',
+    request: {
+      method: 'POST',
+      url: 'http://0.0.0.0:1490/upload_file',
+      headers: [],
+      params: [],
+      auth: { mode: 'none' },
+      body: { mode: 'multipartForm', multipartForm }
+    }
+  });
+
+  it('unwraps quoted open() calls for file attachments', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => 'files = { "file": "open(\'tasks_service/upload_file/invalid.svg\', \'rb\')" }')
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'file', value: 'tasks_service/upload_file/invalid.svg', type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe('files = { "file": open(\'tasks_service/upload_file/invalid.svg\', \'rb\') }');
+  });
+
+  it('leaves quoted open() text alone when there is no matching file field', async () => {
+    const rawSnippet = 'payload = { "note": "open(\'not_a_file.txt\', \'rb\')" }';
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => rawSnippet)
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'note', value: 'open(\'not_a_file.txt\', \'rb\')', type: 'text', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe(rawSnippet);
+  });
+
+  it('only unwraps entries in files and leaves matching text in payload quoted', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'payload = { "note": "open(\'a.png\', \'rb\')" }',
+        'files = { "file": "open(\'a.png\', \'rb\')" }'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'note', value: "open('a.png', 'rb')", type: 'text', enabled: true },
+        { name: 'file', value: 'a.png', type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'payload = { "note": "open(\'a.png\', \'rb\')" }',
+      'files = { "file": open(\'a.png\', \'rb\') }'
+    ].join('\n'));
+  });
+
+  it('escapes backslashes and single quotes in the Python open() literal', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'files = {',
+        '    "win": "open(\'C:\\temp\\new.txt\', \'rb\')",',
+        '    "quote": "open(\'o\'brien.txt\', \'rb\')"',
+        '}'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'win', value: 'C:\\temp\\new.txt', type: 'file', enabled: true },
+        { name: 'quote', value: "o'brien.txt", type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'files = {',
+      '    "win": open(\'C:\\\\temp\\\\new.txt\', \'rb\'),',
+      '    "quote": open(\'o\\\'brien.txt\', \'rb\')',
+      '}'
+    ].join('\n'));
+  });
+
+  it('handles double quotes and Unicode line separators in filenames', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'files = {',
+        '    "dq": "open(\'a\\"b.png\', \'rb\')",',
+        '    "ls": "open(\'a\u2028b.png\', \'rb\')",',
+        '    "ps": "open(\'a\u2029b.png\', \'rb\')"',
+        '}'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'dq', value: 'a"b.png', type: 'file', enabled: true },
+        { name: 'ls', value: 'a\u2028b.png', type: 'file', enabled: true },
+        { name: 'ps', value: 'a\u2029b.png', type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'files = {',
+      '    "dq": open(\'a"b.png\', \'rb\'),',
+      '    "ls": open(\'a\u2028b.png\', \'rb\'),',
+      '    "ps": open(\'a\u2029b.png\', \'rb\')',
+      '}'
+    ].join('\n'));
+  });
+
+  it('preserves literal backslashes before double quotes when matching filenames', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'files = {',
+        '    "two": "open(\'a\\\\\\"b.png\', \'rb\')",',
+        '    "one": "open(\'a\\\\"b.png\', \'rb\')"',
+        '}'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'two', value: 'a\\\\"b.png', type: 'file', enabled: true },
+        { name: 'one', value: 'a\\"b.png', type: 'file', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'files = {',
+      '    "two": open(\'a\\\\\\\\"b.png\', \'rb\'),',
+      '    "one": open(\'a\\\\"b.png\', \'rb\')',
+      '}'
+    ].join('\n'));
+  });
+
+  it('closes the files block cleanly when a filename has backslash, quote, and brace', async () => {
+    require('httpsnippet').HTTPSnippet = jest.fn().mockImplementation(() => ({
+      convert: jest.fn(() => [
+        'files = {',
+        '    "weird": "open(\'a\\\\"{.png\', \'rb\')",',
+        '    "other": "open(\'b.png\', \'rb\')"',
+        '}',
+        'payload = { "note": "open(\'b.png\', \'rb\')" }'
+      ].join('\n'))
+    }));
+
+    const result = await generateSnippet({
+      language: pythonRequests,
+      item: makeItem([
+        { name: 'weird', value: 'a\\"{.png', type: 'file', enabled: true },
+        { name: 'other', value: 'b.png', type: 'file', enabled: true },
+        { name: 'note', value: "open('b.png', 'rb')", type: 'text', enabled: true }
+      ]),
+      collection: baseCollection,
+      shouldInterpolate: false
+    });
+
+    expect(result).toBe([
+      'files = {',
+      '    "weird": open(\'a\\\\"{.png\', \'rb\'),',
+      '    "other": open(\'b.png\', \'rb\')',
+      '}',
+      'payload = { "note": "open(\'b.png\', \'rb\')" }'
+    ].join('\n'));
+  });
+});
