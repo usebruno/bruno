@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { IconPlus, IconFolder, IconDownload, IconFileCode } from '@tabler/icons';
 import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
@@ -10,6 +11,12 @@ import Button from 'ui/Button';
 import CollectionsList from './CollectionsList';
 import WorkspaceDocs from '../WorkspaceDocs';
 import StyledWrapper from './StyledWrapper';
+import { useDragResize } from 'hooks/useDragResize';
+import { usePersistedState } from 'hooks/usePersistedState';
+
+const MIN_MAIN_PANE_WIDTH = 320;
+const MIN_DOCS_PANE_WIDTH = 320;
+const DIVIDER_WIDTH = 1;
 
 const WorkspaceOverview = ({ workspace }) => {
   const dispatch = useDispatch();
@@ -34,10 +41,23 @@ const WorkspaceOverview = ({ workspace }) => {
     dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
   };
 
+  const containerRef = useRef(null);
+  const [mainPaneWidth, setMainPaneWidth] = usePersistedState({ key: 'workspace-overview-main-pane-width', default: null });
+  const { dragging, dragWidth, dragbarProps } = useDragResize({
+    containerRef,
+    width: mainPaneWidth,
+    onWidthChange: setMainPaneWidth,
+    minLeft: MIN_MAIN_PANE_WIDTH,
+    minRight: MIN_DOCS_PANE_WIDTH + DIVIDER_WIDTH
+  });
+
+  const effectiveWidth = dragging ? dragWidth : mainPaneWidth;
+  const mainPaneStyle = effectiveWidth != null ? { width: `${effectiveWidth}px`, flex: 'none' } : undefined;
+
   return (
     <StyledWrapper>
-      <div className="overview-layout">
-        <div className="overview-main">
+      <div ref={containerRef} className={`overview-layout ${dragging ? 'dragging' : ''}`}>
+        <div className="overview-main" style={mainPaneStyle}>
           <div className="stats-row">
             <div className="stat-item">
               <span className="stat-value">{workspaceCollectionsCount}</span>
@@ -108,6 +128,10 @@ const WorkspaceOverview = ({ workspace }) => {
             <div className="section-title">Collections</div>
             <CollectionsList workspace={workspace} />
           </div>
+        </div>
+
+        <div className="dragbar-wrapper" data-testid="workspace-overview-dragbar" {...dragbarProps}>
+          <div className="dragbar-handle" />
         </div>
 
         <div className="overview-docs">

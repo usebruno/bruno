@@ -14,7 +14,8 @@ export const buildCollectionSettingsOverviewLocators = (page: Page) => ({
   shareLabel: () => page.getByTestId('info-share-label'),
   shareCollection: () => page.getByTestId('info-share-collection'),
   documentationLabel: () => page.getByTestId('info-documentation-label'),
-  generateDocs: () => page.getByTestId('info-generate-docs')
+  generateDocs: () => page.getByTestId('info-generate-docs'),
+  docsDragbar: () => page.getByTestId('collection-overview-dragbar')
 });
 
 /**

@@ -7,18 +7,44 @@ const StyledWrapper = styled.div`
   .overview-layout {
     display: flex;
     height: 100%;
+
+    &.dragging {
+      cursor: col-resize;
+      user-select: none;
+    }
   }
 
   .overview-main {
     flex: 3;
+    min-width: 0;
     padding: 20px 16px 16px;
     overflow-y: auto;
-    border-right: 1px solid ${(props) => props.theme.workspace.border};
+  }
+
+  .dragbar-wrapper {
+    display: flex;
+    justify-content: center;
+    width: 9px;
+    margin: 0 -4px;
+    cursor: col-resize;
+    flex-shrink: 0;
+    z-index: 1;
+
+    .dragbar-handle {
+      height: 100%;
+      width: 1px;
+      background: ${(props) => props.theme.workspace.border};
+    }
+
+    &:hover .dragbar-handle {
+      background: ${(props) => props.theme.requestTabPanel.dragbar.activeBorder};
+    }
   }
 
   .overview-docs {
     display: flex;
     flex: 2;
+    min-width: 0;
     flex-direction: column;
     overflow: hidden;
   }

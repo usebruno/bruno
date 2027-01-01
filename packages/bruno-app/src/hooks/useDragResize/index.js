@@ -57,14 +57,12 @@ export function useDragResize({ containerRef, width, onWidthChange, minLeft, min
   const onMouseDown = useCallback(
     (e) => {
       e.preventDefault();
-      const rect = containerRef.current?.getBoundingClientRect();
-      const seed = width != null ? width : rect ? rect.width / 2 : null;
-      const seedClamped = seed != null ? clamp(seed) : null;
+      const seedClamped = width != null ? clamp(width) : null;
       dragWidthRef.current = seedClamped;
       setDragWidth(seedClamped);
       setDragging(true);
     },
-    [containerRef, width, clamp]
+    [width, clamp]
   );
 
   const onDoubleClick = useCallback(

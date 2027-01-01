@@ -83,14 +83,19 @@ describe('useDragResize', () => {
     expect(result.current.dragWidth).toBe(500);
   });
 
-  it('onMouseDown seeds dragWidth to half the container when width is null', () => {
-    const { result } = renderDragResize({ width: null });
+  it('a click without moving the mouse keeps the default layout when width is null', () => {
+    const { result, onWidthChange } = renderDragResize({ width: null });
 
     act(() => {
       result.current.dragbarProps.onMouseDown({ preventDefault: jest.fn() });
     });
 
-    expect(result.current.dragWidth).toBe(CONTAINER_WIDTH / 2);
+    expect(result.current.dragWidth).toBe(null);
+
+    fireMouse('mouseup', 400);
+
+    expect(onWidthChange).not.toHaveBeenCalled();
+    expect(result.current.dragging).toBe(false);
   });
 
   it('onMouseDown clamps an out-of-bounds width seed; immediate mouseup commits the clamped value', () => {
