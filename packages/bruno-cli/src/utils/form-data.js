@@ -30,11 +30,10 @@ const createFormData = (data, collectionPath, boundary) => {
       const filePaths = value || [];
       filePaths.forEach((filePath) => {
         let trimmedFilePath = filePath.trim();
-        // Normalize Windows separators when running on POSIX, without breaking UNC paths on Windows
+        // Collections saved on Windows may contain "\", which POSIX doesn't treat as a separator
         if (path.sep === '/') {
           trimmedFilePath = trimmedFilePath.replace(/\\/g, '/');
         }
-        trimmedFilePath = path.normalize(trimmedFilePath);
         if (!path.isAbsolute(trimmedFilePath)) {
           trimmedFilePath = path.join(collectionPath, trimmedFilePath);
         }

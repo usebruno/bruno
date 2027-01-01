@@ -469,6 +469,10 @@ const prepareRequest = async (item, collection = {}, abortController) => {
 
       axiosRequest.headers['content-type'] = contentType;
       if (filePath) {
+        // Collections saved on Windows may contain "\", which POSIX doesn't treat as a separator
+        if (path.sep === '/') {
+          filePath = filePath.replace(/\\/g, '/');
+        }
         if (!path.isAbsolute(filePath)) {
           filePath = path.join(collectionPath, filePath);
         }

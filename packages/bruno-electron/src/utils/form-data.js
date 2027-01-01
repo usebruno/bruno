@@ -85,6 +85,10 @@ const createFormData = (data, collectionPath, boundary) => {
       const filePaths = value || [];
       filePaths.forEach((filePath) => {
         let trimmedFilePath = filePath.trim();
+        // Collections saved on Windows may contain "\", which POSIX doesn't treat as a separator
+        if (path.sep === '/') {
+          trimmedFilePath = trimmedFilePath.replace(/\\/g, '/');
+        }
         if (!path.isAbsolute(trimmedFilePath)) {
           trimmedFilePath = path.join(collectionPath, trimmedFilePath);
         }

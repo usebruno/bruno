@@ -79,7 +79,7 @@ const MultipartFormParams = ({ item, collection }) => {
         const existingValue = existingParam && existingParam.type === 'file' && Array.isArray(existingParam.value)
           ? existingParam.value
           : [];
-        const seen = new Set(existingValue);
+        const seen = new Set(existingValue.map(normalizePath));
         const merged = [...existingValue];
         const skipped = [];
         for (const p of processedPaths) {

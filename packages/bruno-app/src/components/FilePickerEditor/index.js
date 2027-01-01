@@ -1,5 +1,5 @@
 import React from 'react';
-import { getRelativePathWithinBasePath, getBasename } from 'utils/common/path';
+import { getRelativePathWithinBasePath, getBasename, normalizePath } from 'utils/common/path';
 import { useDispatch } from 'react-redux';
 import { browseFiles } from 'providers/ReduxStore/slices/collections/actions';
 import { IconX, IconUpload, IconFile } from '@tabler/icons';
@@ -38,7 +38,7 @@ const FilePickerEditor = ({
   const { theme } = useTheme();
 
   const filePaths = (isSingleFilePicker ? [value] : value || []).filter((v) => v != null && v != '');
-  const filenames = filePaths.map((v) => getBasename(collection.pathname, v));
+  const filenames = filePaths.map((v) => getBasename(collection.pathname, normalizePath(v)));
   const { status, missingPaths } = useMissingFileCheck(filePaths, collection?.pathname);
   const hasMissingFiles = status === 'ready' && missingPaths.length > 0;
 
@@ -55,7 +55,7 @@ const FilePickerEditor = ({
         // If file is in the collection's directory, then we use relative path
         // Otherwise, we use the absolute path
         filePaths = filePaths.map((filePath) => {
-          return getRelativePathWithinBasePath(collection.pathname, filePath);
+          return getRelativePathWithinBasePath(collection.pathname, filePath, true);
         });
 
         onChange(isSingleFilePicker ? filePaths[0] : filePaths);

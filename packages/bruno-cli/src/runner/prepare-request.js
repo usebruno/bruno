@@ -399,11 +399,10 @@ const prepareRequest = async (item = {}, collection = {}) => {
       axiosRequest.headers['content-type'] = contentType;
 
       if (filePath) {
-        // Normalize Windows separators when running on POSIX, without breaking UNC paths on Windows
+        // Collections saved on Windows may contain "\", which POSIX doesn't treat as a separator
         if (path.sep === '/') {
           filePath = filePath.replace(/\\/g, '/');
         }
-        filePath = path.normalize(filePath);
         if (!path.isAbsolute(filePath)) {
           filePath = path.join(collectionPath, filePath);
         }

@@ -24,10 +24,13 @@ type UploadedPart = { name: string; filename: string };
 
 test.describe('Multipart Form - file keys in the response, generated code and file mode', () => {
   let filePaths: string[];
+  let storedPaths: string[];
 
   test.beforeAll(async ({ createTmpDir }) => {
     const filesDir = await createTmpDir('multipart-file-keys');
     filePaths = [path.join(filesDir, 'first.txt'), path.join(filesDir, 'second.txt')];
+    // Bruno stores file paths with forward slashes on every platform
+    storedPaths = filePaths.map((filePath) => filePath.replaceAll('\\', '/'));
     await fs.promises.writeFile(filePaths[0], 'first file\n');
     await fs.promises.writeFile(filePaths[1], 'second file\n');
   });
@@ -81,14 +84,14 @@ test.describe('Multipart Form - file keys in the response, generated code and fi
       expect(snippet).toContain('curl --request POST');
       expect(snippet).toContain(`--url ${URL}`);
       expect(snippet).toContain(`--header 'Content-Type: multipart/form-data'`);
-      expect(snippet).toContain(`--form '${field}=@${filePaths.join(',')}'`);
+      expect(snippet).toContain(`--form '${field}=@${storedPaths.join(',')}'`);
       await closeGenerateCodeDialog(page);
     });
 
     await test.step('File mode stores both paths on the one key', async () => {
       await expectFileModeToContain(
         page,
-        `body:multipart-form {\n  ${field}: @file(${filePaths.join('|')}) @contentType(multipart/mixed)\n}`
+        `body:multipart-form {\n  ${field}: @file(${storedPaths.join('|')}) @contentType(multipart/mixed)\n}`
       );
     });
   });
@@ -115,14 +118,14 @@ test.describe('Multipart Form - file keys in the response, generated code and fi
       // curl only quotes a form entry when its path needs shell escaping, so strip the quotes before comparing.
       const formEntries = snippet.replaceAll(`'`, '');
       for (const [index, field] of fields.entries()) {
-        expect(formEntries).toContain(`--form ${field}=@${filePaths[index]}`);
+        expect(formEntries).toContain(`--form ${field}=@${storedPaths[index]}`);
       }
       await closeGenerateCodeDialog(page);
     });
 
     await test.step('File mode stores one file entry per key', async () => {
       const entries = fields.map(
-        (field, index) => `  ${field}: @file(${filePaths[index]}) @contentType(text/plain; charset=utf-8)`
+        (field, index) => `  ${field}: @file(${storedPaths[index]}) @contentType(text/plain; charset=utf-8)`
       );
       await expectFileModeToContain(page, `body:multipart-form {\n${entries.join('\n')}\n}`);
     });

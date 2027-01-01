@@ -58,7 +58,7 @@ const ResponseExampleMultipartFormParams = ({ item, collection, exampleUid, edit
         if (!Array.isArray(filePaths) || filePaths.length === 0) return;
 
         const processedPaths = filePaths.map((filePath) => {
-          return getRelativePathWithinBasePath(collection.pathname, filePath);
+          return getRelativePathWithinBasePath(collection.pathname, filePath, true);
         });
 
         const currentParams = params || [];
@@ -66,7 +66,7 @@ const ResponseExampleMultipartFormParams = ({ item, collection, exampleUid, edit
         const existingValue = existingParam && existingParam.type === 'file' && Array.isArray(existingParam.value)
           ? existingParam.value
           : [];
-        const seen = new Set(existingValue);
+        const seen = new Set(existingValue.map(normalizePath));
         const merged = [...existingValue];
         const skipped = [];
         for (const p of processedPaths) {

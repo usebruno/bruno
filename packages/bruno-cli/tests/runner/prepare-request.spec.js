@@ -1,7 +1,9 @@
-const { describe, it, expect, beforeEach } = require('@jest/globals');
+const { describe, it, expect, beforeEach, afterEach } = require('@jest/globals');
 jest.mock('../../src/utils/filesystem', () => ({
   isLargeFile: jest.fn()
 }));
+const fs = require('node:fs');
+const path = require('node:path');
 const filesystemUtils = require('../../src/utils/filesystem');
 const prepareRequest = require('../../src/runner/prepare-request');
 
@@ -555,7 +557,6 @@ describe('prepare-request: prepareRequest', () => {
   });
 
   describe('Request file body mode', () => {
-    const fs = require('node:fs');
     let readFileSyncSpy;
     let createReadStreamSpy;
 
@@ -628,6 +629,55 @@ describe('prepare-request: prepareRequest', () => {
       expect(result.data).toBe(mockStream);
       expect(createReadStreamSpy).toHaveBeenCalled();
       expect(readFileSyncSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('File body paths', () => {
+    const usePathFlavour = ({ sep, join, isAbsolute, basename }) => {
+      jest.replaceProperty(path, 'sep', sep);
+      jest.spyOn(path, 'join').mockImplementation(join);
+      jest.spyOn(path, 'isAbsolute').mockImplementation(isAbsolute);
+      jest.spyOn(path, 'basename').mockImplementation(basename);
+    };
+
+    const fileBodyItem = (filePath) => ({
+      request: {
+        method: 'POST',
+        url: 'https://example.com/upload',
+        headers: [],
+        params: [],
+        body: { mode: 'file', file: [{ filePath, contentType: 'text/plain', selected: true }] }
+      }
+    });
+
+    beforeEach(() => {
+      jest.spyOn(fs, 'readFileSync').mockReturnValue(Buffer.from('content'));
+      jest.spyOn(fs, 'createReadStream').mockReturnValue({ pipe: jest.fn() });
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it.each([
+      ['small', false, 'readFileSync'],
+      ['large', true, 'createReadStream']
+    ])('resolves a Windows-style relative path on POSIX for a %s file', async (_size, isLarge, readMethod) => {
+      filesystemUtils.isLargeFile.mockReturnValue(isLarge);
+      usePathFlavour(path.posix);
+
+      await prepareRequest(fileBodyItem('files\\nested\\a.txt'), { pathname: '/collection' });
+
+      expect(fs[readMethod]).toHaveBeenCalledWith('/collection/files/nested/a.txt');
+    });
+
+    it('leaves a network share path unchanged on Windows', async () => {
+      filesystemUtils.isLargeFile.mockReturnValue(false);
+      usePathFlavour(path.win32);
+
+      await prepareRequest(fileBodyItem('\\\\server\\share\\a.txt'), { pathname: 'C:\\collection' });
+
+      expect(fs.readFileSync).toHaveBeenCalledWith('\\\\server\\share\\a.txt');
     });
   });
 
