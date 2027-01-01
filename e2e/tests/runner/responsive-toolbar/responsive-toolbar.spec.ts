@@ -1,4 +1,5 @@
-import { test, expect } from '../../../playwright';
+import * as path from 'path';
+import { test, expect, closeElectronApp, type ElectronApplication, type Page } from '../../../playwright';
 import {
   buildRunnerLocators,
   dragSidebarToWidth,
@@ -6,17 +7,50 @@ import {
   MIN_SIDEBAR_WIDTH,
   runCollection
 } from '../../../pages';
-import { setWindowContentSize } from '../../../utils';
+import { startLocalServer } from '../../../servers';
+import { setWindowContentSize, waitForReadyPage } from '../../../utils';
 
 const collectionName = 'Runner Responsive Toolbar';
 const wideWindowSize = { width: 1150, height: 800 };
 const narrowWindowSize = { width: 900, height: 800 };
 
 test.describe('Runner toolbar collapse', () => {
-  test('folds the filter buttons into a dropdown that still shows the counts', async ({ pageWithUserData: page, reuseOrLaunchElectronApp }, testInfo) => {
+  let server: Awaited<ReturnType<typeof startLocalServer>>;
+  let app: ElectronApplication;
+  let page: Page;
+  let responseGate: Promise<void>;
+
+  const holdResponses = () => {
+    let release = () => {};
+    responseGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return release;
+  };
+
+  test.beforeEach(async ({ launchElectronApp, collectionFixturePath }) => {
+    responseGate = Promise.resolve();
+    server = await startLocalServer(async (_request, response) => {
+      await responseGate;
+      response.end('pong');
+    });
+    app = await launchElectronApp({
+      initUserDataPath: path.join(__dirname, 'init-user-data'),
+      templateVars: { collectionPath: collectionFixturePath! },
+      dotEnv: { PING_URL: server.url }
+    });
+    page = await waitForReadyPage(app);
+  });
+
+  test.afterEach(async () => {
+    server?.close();
+    if (app) await closeElectronApp(app);
+  });
+
+  test('folds the filter buttons into a dropdown that still shows the counts', async () => {
     const locators = buildRunnerLocators(page);
 
-    await setWindowContentSize(await reuseOrLaunchElectronApp({ testFile: testInfo.file }), page, wideWindowSize);
+    await setWindowContentSize(app, page, wideWindowSize);
 
     await runCollection(page, collectionName);
 
@@ -42,15 +76,16 @@ test.describe('Runner toolbar collapse', () => {
       await expect(locators.filterOption('Passed')).toContainText('1');
       await expect(locators.filterOption('Failed')).toContainText('0');
       await expect(locators.filterOption('Skipped')).toContainText('0');
+      await expect(locators.filterOption('All')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(locators.filterOption('All')).toBeHidden();
     });
   });
 
-  test('drops the action labels when the collapsed filter still does not fit', async ({ pageWithUserData: page, reuseOrLaunchElectronApp }, testInfo) => {
+  test('drops the action labels when the collapsed filter still does not fit', async () => {
     const locators = buildRunnerLocators(page);
 
-    await setWindowContentSize(await reuseOrLaunchElectronApp({ testFile: testInfo.file }), page, narrowWindowSize);
+    await setWindowContentSize(app, page, narrowWindowSize);
 
     await runCollection(page, collectionName);
     await findToolbarCollapseSidebarWidth(page, 'tiny');
@@ -69,13 +104,15 @@ test.describe('Runner toolbar collapse', () => {
     });
   });
 
-  test('collapses at a width set by the actions on show, not a fixed breakpoint', async ({ pageWithUserData: page, reuseOrLaunchElectronApp }, testInfo) => {
+  test('collapses at a width set by the actions on show, not a fixed breakpoint', async () => {
     const locators = buildRunnerLocators(page);
 
-    await setWindowContentSize(await reuseOrLaunchElectronApp({ testFile: testInfo.file }), page, narrowWindowSize);
+    await setWindowContentSize(app, page, narrowWindowSize);
 
     await runCollection(page, collectionName);
     const endedCollapseWidth = await findToolbarCollapseSidebarWidth(page, 'tiny');
+
+    const releaseResponses = holdResponses();
 
     await test.step('At that width, the lone Cancel action mid-run still fits its label', async () => {
       await locators.runAgainButton().click();
@@ -93,7 +130,8 @@ test.describe('Runner toolbar collapse', () => {
     await test.step('When the run ends at the Run Again + Reset width, the toolbar collapses on its own', async () => {
       await dragSidebarToWidth(page, endedCollapseWidth);
       await expect(locators.cancelExecutionButton().getByText('Cancel Execution')).toBeVisible();
-      await expect(locators.runAgainButton()).toBeVisible({ timeout: 15000 });
+      releaseResponses();
+      await expect(locators.runAgainButton()).toBeVisible();
       await expect(locators.toolbar()).toHaveClass(/\btiny\b/);
     });
   });

@@ -1,0 +1,8 @@
+info:
+  name: ping
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{process.env.PING_URL}}"
