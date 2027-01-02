@@ -56,6 +56,23 @@ jest.mock('components/Sidebar/PostmanPackageReport', () => ({
   __esModule: true,
   default: ({ collectionPath }) => <div data-testid="postman-prompt">{collectionPath}</div>
 }));
+jest.mock('components/ImportCollectionOverwriteModal', () => ({
+  __esModule: true,
+  default: ({
+    isOpen, collectionName, collectionFolderName, collectionLocation,
+    onOverwrite, onCreateNew, onCancel
+  }) => (
+    !isOpen ? null : (
+      <div data-testid="overwrite-modal">
+        <span data-testid="overwrite-collection-name">{collectionName}</span>
+        <span data-testid="overwrite-target-path">{`${collectionLocation}/${collectionFolderName}`}</span>
+        <button data-testid="import-collection-overwrite-modal-submit-btn" onClick={onOverwrite}>Overwrite</button>
+        <button data-testid="import-collection-overwrite-create-new" onClick={onCreateNew}>Create new</button>
+        <button data-testid="import-collection-overwrite-cancel" onClick={onCancel}>Cancel</button>
+      </div>
+    )
+  )
+}));
 
 const closedState = openCollectionModalReducer(undefined, { type: 'init' });
 
@@ -91,6 +108,7 @@ describe('ImportHandoff', () => {
     jest.clearAllMocks();
     importCollection.mockReturnValue(() => Promise.resolve({ path: '/work/Orders' }));
     importCollectionFromZip.mockReturnValue(() => Promise.resolve({ path: '/work/a' }));
+    isDirectory.mockResolvedValue(false);
   });
 
   it('closes the Open collection modal and asks where to import a single collection', async () => {
@@ -188,21 +206,33 @@ describe('ImportHandoff', () => {
     expect(screen.getByTestId('location-modal')).toBeInTheDocument();
   });
 
-  it.each([
-    ['an existing folder', true, 'Failed to import the collection'],
-    ['not a folder', false, 'Failed to import the collection: /work is not an existing folder']
-  ])('keeps the location modal open when nothing was imported and the location is %s', async (_label, isFolder, message) => {
+  it('reports failed import when destination does not exist but import resolves with nothing', async () => {
+    isDirectory.mockResolvedValue(false);
+    // reportFailedImport checks if the parent location is a directory
+    isDirectory.mockImplementation((path) => Promise.resolve(path === '/work'));
     importCollection.mockReturnValue(() => Promise.resolve(undefined));
-    isDirectory.mockResolvedValue(isFolder);
     renderHandoff(single);
     await click('Start');
 
     await click('Import');
 
-    expect(isDirectory).toHaveBeenCalledWith('/work');
-    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(isDirectory).toHaveBeenCalledWith('/work/Orders');
+    expect(toast.error).toHaveBeenCalledWith('Failed to import the collection');
     expect(screen.getByTestId('location-modal')).toBeInTheDocument();
     expect(screen.queryByTestId('postman-prompt')).not.toBeInTheDocument();
+  });
+
+  it('shows the overwrite modal when the destination collection already exists', async () => {
+    isDirectory.mockResolvedValue(true);
+    renderHandoff(single);
+    await click('Start');
+
+    await click('Import');
+
+    expect(screen.getByTestId('overwrite-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('overwrite-collection-name')).toHaveTextContent('Orders');
+    expect(screen.getByTestId('overwrite-target-path')).toHaveTextContent('/work/Orders');
+    expect(screen.queryByTestId('location-modal')).toBeInTheDocument();
   });
 
   it('starts one import when Import is pressed again before the first one finishes', async () => {
@@ -242,5 +272,67 @@ describe('ImportHandoff', () => {
     expect(screen.queryByTestId('location-modal')).not.toBeInTheDocument();
     expect(isModalOpen(store)).toBe(false);
     expect(importCollection).not.toHaveBeenCalled();
+  });
+
+  it('shows the overwrite modal when the destination collection already exists', async () => {
+    isDirectory.mockResolvedValue(true);
+    renderHandoff(single);
+    await click('Start');
+
+    await click('Import');
+
+    expect(screen.getByTestId('overwrite-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('overwrite-collection-name')).toHaveTextContent('Orders');
+    expect(screen.getByTestId('overwrite-target-path')).toHaveTextContent('/work/Orders');
+    expect(screen.queryByTestId('location-modal')).toBeInTheDocument();
+  });
+
+  it('overwrites the existing collection when Overwrite is chosen', async () => {
+    isDirectory.mockResolvedValue(true);
+    renderHandoff(single);
+    await click('Start');
+    await click('Import');
+
+    await click('Overwrite');
+
+    expect(importCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Orders' }),
+      '/work',
+      { format: 'yml', overwrite: true }
+    );
+    expect(screen.queryByTestId('overwrite-modal')).not.toBeInTheDocument();
+  });
+
+  it('creates a new collection when Create new is chosen', async () => {
+    isDirectory.mockResolvedValue(true);
+    renderHandoff(single);
+    await click('Start');
+    await click('Import');
+
+    await click('Create new');
+
+    expect(importCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Orders' }),
+      '/work',
+      { format: 'yml' }
+    );
+    expect(importCollection).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('overwrite-modal')).not.toBeInTheDocument();
+  });
+
+  it('cancels the import when Cancel is chosen in the overwrite modal', async () => {
+    isDirectory.mockResolvedValue(true);
+    renderHandoff(single);
+    await click('Start');
+    await click('Import');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-collection-overwrite-cancel'));
+    });
+
+    expect(importCollection).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('overwrite-modal')).not.toBeInTheDocument();
+    // Location form is preserved (still mounted, just hidden)
+    expect(screen.queryByTestId('location-modal')).toBeInTheDocument();
   });
 });

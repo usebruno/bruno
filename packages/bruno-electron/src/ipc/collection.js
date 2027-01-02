@@ -2,6 +2,7 @@ const _ = require('lodash');
 const fs = require('fs');
 const fsExtra = require('fs-extra');
 const os = require('os');
+const crypto = require('crypto');
 const path = require('path');
 const archiver = require('archiver');
 const extractZip = require('extract-zip');
@@ -1457,13 +1458,45 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         let collectionName = sanitizeName(coll.name);
         let collectionPath = path.join(collectionLocation, collectionName);
 
-        // Auto-rename if collection already exists
-        if (fs.existsSync(collectionPath)) {
-          const uniqueName = await findUniqueFolderName(coll.name, collectionLocation);
-          collectionName = sanitizeName(uniqueName);
-          collectionPath = path.join(collectionLocation, collectionName);
-          coll.name = uniqueName;
+        // Guard against an empty sanitized name that would resolve to collectionLocation itself.
+        if (!collectionName || collectionName === '.' || collectionName === '..') {
+          throw new Error(`Invalid collection name "${coll.name}": cannot derive a safe folder name`);
         }
+
+        const resolvedCollectionPath = path.resolve(collectionPath);
+        const resolvedCollectionLocation = path.resolve(collectionLocation);
+        const relativeDest = path.relative(resolvedCollectionLocation, resolvedCollectionPath);
+
+        // Require the destination to be a strict child of the collection location so an
+        // overwrite can never delete the location directory itself or escape it.
+        if (
+          relativeDest === ''
+          || relativeDest === '..'
+          || relativeDest.startsWith(`..${path.sep}`)
+          || path.isAbsolute(relativeDest)
+        ) {
+          throw new Error(`Invalid collection destination: "${collectionPath}" is not inside "${collectionLocation}"`);
+        }
+
+        const isExistingCollection = () => {
+          return (
+            fs.existsSync(path.join(collectionPath, 'bruno.json'))
+            || fs.existsSync(path.join(collectionPath, 'opencollection.yml'))
+          );
+        };
+
+        const getBrunoJsonConfig = (collection) => {
+          const brunoConfig = collection.brunoConfig || {
+            type: 'collection',
+            ignore: ['node_modules', '.git']
+          };
+          // collection.name reflects the auto-rename on a folder collision; a supplied brunoConfig.name does not
+          brunoConfig.name = collection.name;
+          if (brunoConfig.proxy) {
+            brunoConfig.proxy = transformProxyConfig(brunoConfig.proxy);
+          }
+          return brunoConfig;
+        };
 
         const claimUniqueFilename = (filename, claimedFilenames) => {
           const { name, ext } = path.parse(filename);
@@ -1513,8 +1546,8 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           }));
         };
 
-        const parseEnvironments = async (environments = [], collectionPath) => {
-          const envDirPath = path.join(collectionPath, 'environments');
+        const parseEnvironments = async (environments = [], currentPath) => {
+          const envDirPath = path.join(currentPath, 'environments');
           if (!fs.existsSync(envDirPath)) {
             fs.mkdirSync(envDirPath);
           }
@@ -1527,70 +1560,374 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           }));
         };
 
-        const getBrunoJsonConfig = (collection) => {
-          const brunoConfig = collection.brunoConfig || {
-            type: 'collection',
-            ignore: ['node_modules', '.git']
-          };
-          // collection.name reflects the auto-rename on a folder collision; a supplied brunoConfig.name does not
-          brunoConfig.name = collection.name;
-          if (brunoConfig.proxy) {
-            brunoConfig.proxy = transformProxyConfig(brunoConfig.proxy);
+        let skipWrites = false;
+
+        // Preserve format-specific config from the existing collection so it
+        // survives the overwrite swap (e.g. opencollection marker for YAML imports).
+        const existingFormatConfig = {};
+
+        // Variables to store original collection config for overwrite recovery/preservation
+        let originalBrunoConfig = null;
+        let originalTransientDir = null;
+
+        if (fs.existsSync(collectionPath)) {
+          if (options.overwrite) {
+            // Only permit overwrite when the destination is an existing Bruno collection.
+            if (!isExistingCollection()) {
+              throw new Error(`"${collectionName}" exists but is not a Bruno collection; refusing to overwrite`);
+            }
+
+            // Build the replacement in a temp sibling directory and atomically swap it in
+            // only after every file write succeeds, so the original is never lost on failure.
+            const tempDir = fs.mkdtempSync(path.join(collectionLocation, '.bruno-import-temp-'));
+
+            let overwriteSucceeded = false;
+            try {
+              // Capture the existing format marker before the swap.
+              try {
+                const existingConfigPath = path.join(collectionPath, format === 'yml' ? 'opencollection.yml' : 'bruno.json');
+                fs.readFileSync(existingConfigPath, 'utf8');
+                if (format === 'yml') {
+                  existingFormatConfig.opencollection = '1.0.0';
+                }
+              } catch (_) {
+                // No existing config file; marker will be absent.
+              }
+
+              const claimUniqueFilename = (filename, claimedFilenames) => {
+                const { name, ext } = path.parse(filename);
+                let uniqueFilename = filename;
+                let counter = 1;
+                while (claimedFilenames.has(uniqueFilename.toLowerCase())) {
+                  uniqueFilename = `${name} (${counter})${ext}`;
+                  counter++;
+                }
+                claimedFilenames.add(uniqueFilename.toLowerCase());
+                return uniqueFilename;
+              };
+
+              // Recursive function to parse the collection items and create files/folders
+              const parseCollectionItems = async (items = [], currentPath) => {
+                const requestFilenames = new Set();
+                await Promise.all(items.map(async (item) => {
+                  if (['http-request', 'graphql-request', 'grpc-request', 'ws-request'].includes(item.type)) {
+                    const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), requestFilenames);
+                    const content = await stringifyRequestViaWorker(item, { format });
+                    const filePath = path.join(currentPath, sanitizedFilename);
+                    safeWriteFileSync(filePath, content);
+                  }
+                  if (item.type === 'folder') {
+                    const sanitizedFolderName = sanitizeName(item?.filename || item?.name);
+                    const folderPath = path.join(currentPath, sanitizedFolderName);
+                    fs.mkdirSync(folderPath, { recursive: true });
+
+                    if (item?.root?.meta?.name) {
+                      const folderFilePath = path.join(folderPath, `folder.${format}`);
+                      item.root.meta.seq = item.seq;
+                      const folderContent = await stringifyFolder(item.root, { format });
+                      safeWriteFileSync(folderFilePath, folderContent);
+                    }
+
+                    if (item.items && item.items.length) {
+                      await parseCollectionItems(item.items, folderPath);
+                    }
+                  }
+                  // Handle items of type 'js'
+                  if (item.type === 'js') {
+                    const sanitizedFilename = sanitizeName(item?.filename || `${item.name}.js`);
+                    const filePath = path.join(currentPath, sanitizedFilename);
+                    safeWriteFileSync(filePath, item.fileContent);
+                  }
+                }));
+              };
+
+              const parseEnvironments = async (environments = [], currentPath) => {
+                const envDirPath = path.join(currentPath, 'environments');
+                fs.mkdirSync(envDirPath, { recursive: true });
+
+                await Promise.all(environments.map(async (env) => {
+                  const content = await stringifyEnvironment(env, { format });
+                  const sanitizedEnvFilename = sanitizeName(`${env.name}.${format}`);
+                  const filePath = path.join(envDirPath, sanitizedEnvFilename);
+                  safeWriteFileSync(filePath, content);
+                }));
+              };
+
+              const brunoConfig = {
+                ...getBrunoJsonConfig(coll),
+                name: coll.name // preserve original display name, not sanitized folder name
+              };
+
+              // Convert absolute local file paths to collection-relative (git-shareable)
+              if (Array.isArray(brunoConfig.openapi)) {
+                for (const entry of brunoConfig.openapi) {
+                  if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
+                    entry.sourceUrl = path.relative(tempDir, entry.sourceUrl);
+                  }
+                }
+              }
+
+              if (format === 'yml') {
+                brunoConfig.opencollection = '1.0.0';
+                const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
+                fs.writeFileSync(path.join(tempDir, 'opencollection.yml'), collectionContent);
+              } else if (format === 'bru') {
+                const bruJsonConfig = { ...brunoConfig, version: '1' };
+                if (brunoConfig.version) {
+                  bruJsonConfig.collectionVersion = brunoConfig.version;
+                }
+                const stringifiedBrunoConfig = await stringifyJson(bruJsonConfig);
+                fs.writeFileSync(path.join(tempDir, 'bruno.json'), stringifiedBrunoConfig);
+
+                const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
+                fs.writeFileSync(path.join(tempDir, 'collection.bru'), collectionContent);
+              } else {
+                throw new Error(`Invalid format: ${format}`);
+              }
+
+              await parseCollectionItems(coll.items, tempDir);
+              await parseEnvironments(coll.environments, tempDir);
+
+              const { size, filesCount } = await getCollectionStats(tempDir);
+              brunoConfig.size = size;
+              brunoConfig.filesCount = filesCount;
+
+              // Atomic swap: keep the original until the replacement is fully in place.
+              // Rename the original to a backup location first, then move the staged
+              // copy into its place. If the move fails, restore the backup so nothing
+              // is lost.
+              const backupDir = path.join(collectionLocation, `.bruno-import-backup-${crypto.randomUUID()}`);
+
+              // Helper to read brunoConfig from an existing collection on disk
+              const readExistingCollectionConfig = (collPath, fmt) => {
+                try {
+                  const configPath = path.join(collPath, fmt === 'yml' ? 'opencollection.yml' : 'bruno.json');
+                  const content = fs.readFileSync(configPath, 'utf8');
+                  if (fmt === 'yml') {
+                    const yaml = require('js-yaml');
+                    return yaml.load(content);
+                  }
+                  return JSON.parse(content);
+                } catch (_) {
+                  return null;
+                }
+              };
+
+              // Capture the original collection's brunoConfig (proxy, ignore, scripting, etc.)
+              // and transient directory path BEFORE the swap, so we can restore them on failure.
+              // Prefer the mounted config from the mount manager (has runtime state), fallback to disk.
+              const oldUid = generateUidBasedOnHash(collectionPath);
+              let mountedEntry = null;
+              if (watcher && mainWindow) {
+                mountedEntry = require('./mount').getMountedCollection(oldUid);
+                if (mountedEntry) {
+                  originalBrunoConfig = mountedEntry.brunoConfig;
+                  originalTransientDir = mountedEntry.tempDirectoryPath;
+                } else {
+                  // Read the existing collection's config from disk
+                  originalBrunoConfig = readExistingCollectionConfig(collectionPath, format);
+                  // Fallback to imported collection's config if reading fails
+                  if (!originalBrunoConfig) {
+                    originalBrunoConfig = getBrunoJsonConfig(coll);
+                  }
+                  // Get transient directory path if it exists
+                  originalTransientDir = watcher.tempDirectoryMap?.[collectionPath] || null;
+                }
+              }
+
+              // Enumerate user-owned dotfiles from the existing collection BEFORE the
+              // original is renamed away, so enumeration failure leaves the original at
+              // its path. Copy dotfiles into the staging dir before the rename, so a copy
+              // failure cannot leave the original overwritten without its dotfiles.
+              const dotFileEntries = [];
+              for (const entry of fs.readdirSync(collectionPath)) {
+                if (entry.startsWith('.')) {
+                  dotFileEntries.push(entry);
+                }
+              }
+
+              for (const entry of dotFileEntries) {
+                const src = path.join(collectionPath, entry);
+                const dest = path.join(tempDir, entry);
+                if (fs.lstatSync(src).isDirectory()) {
+                  fs.cpSync(src, dest, { recursive: true, verbatimSymlinks: true });
+                } else {
+                  fs.cpSync(src, dest, { verbatimSymlinks: true });
+                }
+              }
+
+              // Release watcher/mount before renaming the collection root. On Windows,
+              // an active watcher on a descendant can block renaming its ancestor.
+              if (watcher && mainWindow) {
+                await watcher.removeWatcher(collectionPath, mainWindow, oldUid);
+                await require('./mount').unmount(oldUid).catch(() => {});
+              }
+
+              let swapSucceeded = false;
+              try {
+                fs.renameSync(collectionPath, backupDir);
+                try {
+                  fs.renameSync(tempDir, collectionPath);
+                  swapSucceeded = true;
+                  overwriteSucceeded = true;
+                  skipWrites = true;
+
+                  // On successful swap: start watching the replacement.
+                  // Use the ORIGINAL collection's brunoConfig (proxy, ignore, scripting, etc.)
+                  // so that the collection's settings are preserved, while the content is updated.
+                  if (watcher && mainWindow) {
+                    const configToUse = originalBrunoConfig || brunoConfig;
+                    watcher.addWatcher(mainWindow, collectionPath, oldUid, configToUse, false);
+                    // Restore transient directory watcher if it existed
+                    if (originalTransientDir) {
+                      watcher.addTempDirectoryWatcher(mainWindow, collectionPath, originalTransientDir, oldUid, configToUse);
+                    }
+                  }
+                } finally {
+                  if (!swapSucceeded) {
+                    // Restore the original collection if the move failed.
+                    try { fs.renameSync(backupDir, collectionPath); } catch (_) {}
+                  } else {
+                    // Remove the backup now that the swap is complete.
+                    try { fs.rmSync(backupDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {}
+                  }
+                }
+              } finally {
+                // If the swap failed, restore watcher/mount/transient on the original path so
+                // the still-open collection remains usable with its original config.
+                if (!swapSucceeded && watcher && mainWindow && fs.existsSync(collectionPath)) {
+                  try {
+                    const configToUse = originalBrunoConfig || brunoConfig;
+                    watcher.addWatcher(mainWindow, collectionPath, oldUid, configToUse, false);
+                    // Restore transient directory watcher if it existed
+                    if (originalTransientDir) {
+                      watcher.addTempDirectoryWatcher(mainWindow, collectionPath, originalTransientDir, oldUid, configToUse);
+                    }
+                    // Re-mount the collection with original config
+                    await openCollection(mainWindow, watcher, collectionPath).catch(() => {});
+                  } catch (_) {}
+                }
+              }
+            } finally {
+              if (!overwriteSucceeded) {
+                try { fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {}
+              }
+            }
+          } else {
+            // Auto-rename to a unique folder name (default behaviour).
+            const uniqueName = await findUniqueFolderName(coll.name, collectionLocation);
+            collectionName = sanitizeName(uniqueName);
+            collectionPath = path.join(collectionLocation, collectionName);
+            coll.name = uniqueName;
           }
-          return brunoConfig;
-        };
+        }
 
-        await createDirectory(collectionPath);
+        let uid = null;
+        let brunoConfig = null;
 
-        const uid = generateUidBasedOnHash(collectionPath);
-        const brunoConfig = getBrunoJsonConfig(coll);
+        if (skipWrites) {
+          // Overwrite swap was completed above. All files were written to the temp
+          // directory and atomically swapped into place. Rebuild config/uid for the
+          // final path and complete sync steps against collectionPath.
+          uid = generateUidBasedOnHash(collectionPath);
+          // Use the ORIGINAL collection's brunoConfig (proxy, ignore, scripting, etc.)
+          // so that the collection's settings are preserved, while the content is updated.
+          brunoConfig = originalBrunoConfig || getBrunoJsonConfig(coll);
 
-        // Convert absolute local file paths to collection-relative (git-shareable)
-        if (Array.isArray(brunoConfig.openapi)) {
-          for (const entry of brunoConfig.openapi) {
-            if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
-              entry.sourceUrl = path.relative(collectionPath, entry.sourceUrl);
+          // Restore format-specific markers from the existing collection (e.g. opencollection
+          // for YAML imports) that getBrunoJsonConfig does not set.
+          Object.assign(brunoConfig, existingFormatConfig);
+
+          // Rebase openapi sourceUrl values from tempDir-relative to collectionPath-relative.
+          if (Array.isArray(brunoConfig.openapi)) {
+            for (const entry of brunoConfig.openapi) {
+              if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
+                entry.sourceUrl = path.relative(collectionPath, entry.sourceUrl);
+              }
             }
           }
-        }
 
-        if (format === 'yml') {
-          brunoConfig.opencollection = '1.0.0';
-          const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
-          await writeFile(path.join(collectionPath, 'opencollection.yml'), collectionContent);
-        } else if (format === 'bru') {
-          const bruJsonConfig = { ...brunoConfig, version: '1' };
-          if (brunoConfig.version) {
-            bruJsonConfig.collectionVersion = brunoConfig.version;
+          // Clean up any sync records staged under tempDir (no longer exists after rename),
+          // then record against the final collection path.
+          const rawOpenAPISpec = options.rawOpenAPISpecs?.[coll.uid];
+          if (rawOpenAPISpec && brunoConfig.openapi?.length) {
+            const specContent = typeof rawOpenAPISpec === 'string'
+              ? rawOpenAPISpec
+              : JSON.stringify(rawOpenAPISpec, null, 2);
+            const syncMetadata = await saveSpecAndUpdateMetadata({ collectionPath, specContent });
+            brunoConfig.openapi[0] = { ...brunoConfig.openapi[0], ...syncMetadata };
+            approveOpenApiSyncSource({ collectionPath });
           }
-          const stringifiedBrunoConfig = await stringifyJson(bruJsonConfig);
-          await writeFile(path.join(collectionPath, 'bruno.json'), stringifiedBrunoConfig);
 
-          const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
-          await writeFile(path.join(collectionPath, 'collection.bru'), collectionContent);
+          const { size, filesCount } = await getCollectionStats(collectionPath);
+          brunoConfig.size = size;
+          brunoConfig.filesCount = filesCount;
         } else {
-          throw new Error(`Invalid format: ${format}`);
+          // createDirectory throws if the directory already exists; when overwriting we
+          // write into the existing collection folder, so only create it when missing.
+          if (!fs.existsSync(collectionPath)) {
+            await createDirectory(collectionPath);
+          }
+
+          uid = generateUidBasedOnHash(collectionPath);
+          brunoConfig = getBrunoJsonConfig(coll);
+
+          // Convert absolute local file paths to collection-relative (git-shareable)
+          if (Array.isArray(brunoConfig.openapi)) {
+            for (const entry of brunoConfig.openapi) {
+              if (entry.sourceUrl && path.isAbsolute(entry.sourceUrl)) {
+                entry.sourceUrl = path.relative(collectionPath, entry.sourceUrl);
+              }
+            }
+          }
+
+          if (format === 'yml') {
+            brunoConfig.opencollection = '1.0.0';
+            const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
+            await writeFile(path.join(collectionPath, 'opencollection.yml'), collectionContent);
+          } else if (format === 'bru') {
+            const bruJsonConfig = { ...brunoConfig, version: '1' };
+            if (brunoConfig.version) {
+              bruJsonConfig.collectionVersion = brunoConfig.version;
+            }
+            const stringifiedBrunoConfig = await stringifyJson(bruJsonConfig);
+            await writeFile(path.join(collectionPath, 'bruno.json'), stringifiedBrunoConfig);
+
+            const collectionContent = await stringifyCollection(coll.root, brunoConfig, { format });
+            await writeFile(path.join(collectionPath, 'collection.bru'), collectionContent);
+          } else {
+            throw new Error(`Invalid format: ${format}`);
+          }
+
+          // create folder and files based on collection
+          await parseCollectionItems(coll.items, collectionPath);
+          await parseEnvironments(coll.environments, collectionPath);
+
+          // Save OpenAPI spec file for sync support
+          const rawOpenAPISpec = options.rawOpenAPISpecs?.[coll.uid];
+          if (rawOpenAPISpec && brunoConfig.openapi?.length) {
+            const specContent = typeof rawOpenAPISpec === 'string'
+              ? rawOpenAPISpec
+              : JSON.stringify(rawOpenAPISpec, null, 2);
+            const syncMetadata = await saveSpecAndUpdateMetadata({ collectionPath, specContent });
+            brunoConfig.openapi[0] = { ...brunoConfig.openapi[0], ...syncMetadata };
+            // Importing from a spec is the user choosing this source.
+            approveOpenApiSyncSource({ collectionPath });
+          }
+
+          const { size, filesCount } = await getCollectionStats(collectionPath);
+          brunoConfig.size = size;
+          brunoConfig.filesCount = filesCount;
         }
 
-        // create folder and files based on collection
-        await parseCollectionItems(coll.items, collectionPath);
-        await parseEnvironments(coll.environments, collectionPath);
-
-        // Save OpenAPI spec file for sync support
-        const rawOpenAPISpec = options.rawOpenAPISpecs?.[coll.uid];
-        if (rawOpenAPISpec && brunoConfig.openapi?.length) {
-          const specContent = typeof rawOpenAPISpec === 'string'
-            ? rawOpenAPISpec
-            : JSON.stringify(rawOpenAPISpec, null, 2);
-          const syncMetadata = await saveSpecAndUpdateMetadata({ collectionPath, specContent });
-          brunoConfig.openapi[0] = { ...brunoConfig.openapi[0], ...syncMetadata };
-          // Importing from a spec is the user choosing this source.
-          approveOpenApiSyncSource({ collectionPath });
+        // Notify the renderer to remove this collection from the Redux store so that
+        // main:collection-opened can re-mount it with the new content (fixes stale
+        // sidebar entries when switching formats, e.g. BRU → YAML). Only sent when
+        // an existing collection was overwritten (skipWrites === true).
+        if (skipWrites) {
+          mainWindow.webContents.send('main:remove-collection-from-store', uid);
+          ipcMain.emit('main:remove-collection-from-store', mainWindow, uid);
         }
-
-        const { size, filesCount } = await getCollectionStats(collectionPath);
-        brunoConfig.size = size;
-        brunoConfig.filesCount = filesCount;
 
         mainWindow.webContents.send('main:collection-opened', collectionPath, uid, brunoConfig);
         ipcMain.emit('main:collection-opened', mainWindow, collectionPath, uid, brunoConfig);

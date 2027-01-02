@@ -32,7 +32,8 @@ import {
   scriptEnvironmentUpdateEvent,
   runtimeVariablesUpdateEvent,
   streamDataReceived,
-  setDotEnvVariables
+  setDotEnvVariables,
+  removeCollection as _removeCollection
 } from 'providers/ReduxStore/slices/collections';
 import { collectionAddEnvFileEvent, openCollectionEvent, hydrateCollectionWithUiStateSnapshot, persistActiveEnvironment, collectionVariablesUpdateEvent } from 'providers/ReduxStore/slices/collections/actions';
 import {
@@ -151,6 +152,10 @@ const useIpcEvents = () => {
       } finally {
         dispatch(hydrateSnapshotForOpenedCollection(pathname));
       }
+    });
+
+    const removeCollectionFromStoreListener = ipcRenderer.on('main:remove-collection-from-store', (collectionUid) => {
+      dispatch(_removeCollection({ collectionUid }));
     });
 
     const removeOpenWorkspaceListener = ipcRenderer.on('main:workspace-opened', (workspacePath, workspaceUid, workspaceConfig) => {
@@ -455,6 +460,7 @@ const useIpcEvents = () => {
       removeCollectionTreeUpdateListener();
       removeApiSpecTreeUpdateListener();
       removeOpenCollectionListener();
+      removeCollectionFromStoreListener();
       removeCollectionMigrationProgressListener();
       removeOpenWorkspaceListener();
       removeOpenCollectionModalListener();
