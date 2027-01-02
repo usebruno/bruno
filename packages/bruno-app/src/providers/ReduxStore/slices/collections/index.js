@@ -4644,4 +4644,6 @@ export const {
   clearAllSaveTransientRequestModals
 } = collectionsSlice.actions;
 
+export { removeCollection } from './actions';
+
 export default collectionsSlice.reducer;

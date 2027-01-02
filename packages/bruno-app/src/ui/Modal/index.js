@@ -122,8 +122,16 @@ const Modal = ({
       }
       case ENTER_KEY_CODE: {
         const isSubmitButton = event.target?.type === 'submit';
-        if (!shiftKey && !ctrlKey && !altKey && !metaKey && handleConfirm && !isSubmitButton && !confirmDisabled) {
+        // Only trigger confirm on Enter when focused on the submit button
+        // or when not focused on a footer button (Cancel, Create new, etc.)
+        const isFooterButton = event.target?.closest('.bruno-modal-footer button');
+        if (!shiftKey && !ctrlKey && !altKey && !metaKey && handleConfirm && isSubmitButton && !confirmDisabled) {
           return handleConfirm();
+        }
+        // If focused on a footer button that's not the submit button, don't trigger confirm
+        // and let the button's own onClick handle it (or do nothing for Cancel)
+        if (isFooterButton && !isSubmitButton) {
+          return;
         }
       }
     }

@@ -86,7 +86,8 @@ const ImportCollectionOverwriteModal = ({
         <ul className="list-disc pl-5 mt-2 space-y-1">
           <li>
             <strong>Overwrite:</strong> replaces the existing collection with this one, updating
-            the old collection in place.
+            the old collection in place. Dotfiles (e.g., <code>.git</code>, <code>.env</code>)
+            are preserved.
           </li>
           <li>
             <strong>Create new:</strong> imports the collection into a new, uniquely-named folder

@@ -1565,6 +1565,10 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         // survives the overwrite swap (e.g. opencollection marker for YAML imports).
         const existingFormatConfig = {};
 
+        // Variables to store original collection config for overwrite recovery/preservation
+        let originalBrunoConfig = null;
+        let originalTransientDir = null;
+
         if (fs.existsSync(collectionPath)) {
           if (options.overwrite) {
             // Only permit overwrite when the destination is an existing Bruno collection.
@@ -1693,6 +1697,34 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
               // is lost.
               const backupDir = path.join(collectionLocation, `.bruno-import-backup-${crypto.randomUUID()}`);
 
+              // Helper to read brunoConfig from an existing collection on disk
+              const readExistingCollectionConfig = (collPath, fmt) => {
+                try {
+                  const configPath = path.join(collPath, fmt === 'yml' ? 'opencollection.yml' : 'bruno.json');
+                  const content = fs.readFileSync(configPath, 'utf8');
+                  if (fmt === 'yml') {
+                    const yaml = require('js-yaml');
+                    return yaml.load(content);
+                  }
+                  return JSON.parse(content);
+                } catch (_) {
+                  return null;
+                }
+              };
+
+              // Capture the original collection's brunoConfig (proxy, ignore, scripting, etc.)
+              // and transient directory path BEFORE the swap, so we can restore them on failure.
+              if (watcher && mainWindow) {
+                // Read the existing collection's config from disk
+                originalBrunoConfig = readExistingCollectionConfig(collectionPath, format);
+                // Fallback to imported collection's config if reading fails
+                if (!originalBrunoConfig) {
+                  originalBrunoConfig = getBrunoJsonConfig(coll);
+                }
+                // Get transient directory path if it exists
+                originalTransientDir = watcher.tempDirectoryMap?.[collectionPath] || null;
+              }
+
               // Enumerate user-owned dotfiles from the existing collection BEFORE the
               // original is renamed away, so enumeration failure leaves the original at
               // its path. Copy dotfiles into the staging dir before the rename, so a copy
@@ -1731,9 +1763,16 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                   overwriteSucceeded = true;
                   skipWrites = true;
 
-                  // Start watching the replacement after a successful swap.
+                  // On successful swap: start watching the replacement.
+                  // Use the ORIGINAL collection's brunoConfig (proxy, ignore, scripting, etc.)
+                  // so that the collection's settings are preserved, while the content is updated.
                   if (watcher && mainWindow) {
-                    watcher.addWatcher(mainWindow, collectionPath, oldUid, brunoConfig, false);
+                    const configToUse = originalBrunoConfig || brunoConfig;
+                    watcher.addWatcher(mainWindow, collectionPath, oldUid, configToUse, false);
+                    // Restore transient directory watcher if it existed
+                    if (originalTransientDir) {
+                      watcher.addTempDirectoryWatcher(mainWindow, collectionPath, originalTransientDir, oldUid, configToUse);
+                    }
                   }
                 } finally {
                   if (!swapSucceeded) {
@@ -1745,11 +1784,18 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                   }
                 }
               } finally {
-                // If the swap failed, restore watcher/mount on the original path so
-                // the still-open collection remains usable.
+                // If the swap failed, restore watcher/mount/transient on the original path so
+                // the still-open collection remains usable with its original config.
                 if (!swapSucceeded && watcher && mainWindow && fs.existsSync(collectionPath)) {
                   try {
-                    watcher.addWatcher(mainWindow, collectionPath, oldUid, brunoConfig, false);
+                    const configToUse = originalBrunoConfig || brunoConfig;
+                    watcher.addWatcher(mainWindow, collectionPath, oldUid, configToUse, false);
+                    // Restore transient directory watcher if it existed
+                    if (originalTransientDir) {
+                      watcher.addTempDirectoryWatcher(mainWindow, collectionPath, originalTransientDir, oldUid, configToUse);
+                    }
+                    // Re-mount the collection with original config
+                    await openCollection(mainWindow, watcher, collectionPath).catch(() => {});
                   } catch (_) {}
                 }
               }
@@ -1775,7 +1821,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           // directory and atomically swapped into place. Rebuild config/uid for the
           // final path and complete sync steps against collectionPath.
           uid = generateUidBasedOnHash(collectionPath);
-          brunoConfig = getBrunoJsonConfig(coll);
+          // Use the ORIGINAL collection's brunoConfig (proxy, ignore, scripting, etc.)
+          // so that the collection's settings are preserved, while the content is updated.
+          brunoConfig = originalBrunoConfig || getBrunoJsonConfig(coll);
 
           // Restore format-specific markers from the existing collection (e.g. opencollection
           // for YAML imports) that getBrunoJsonConfig does not set.
