@@ -1,5 +1,8 @@
 import path from 'path';
 import fs from 'fs';
+import type { ElectronApplication } from '../../../playwright';
+import { clearSearchIndex } from '../../../pages';
+import { waitForReadyPage } from '../../../utils';
 import { initBruCollection, writeBruFolder, writeBruRequest } from '../../../utils/data/bru-collection';
 import { version } from '../../../../packages/bruno-app/package.json';
 
@@ -33,12 +36,43 @@ export const writePreferences = (
   }));
 };
 
+type LaunchFixtures = {
+  launchElectronApp: (options: { userDataPath: string }) => Promise<ElectronApplication>;
+  createTmpDir: (tag?: string) => Promise<string>;
+};
+
+export const launchWithUnmountedCollections = async (
+  { launchElectronApp, createTmpDir }: LaunchFixtures,
+  tag: string,
+  cacheMode: (typeof CACHE_MODES)[number],
+  collections: string[]
+) => {
+  const userDataPath = await createTmpDir(`${tag}-userdata-${cacheMode.tag}`);
+  writePreferences(userDataPath, collections, cacheMode.enabled);
+  const app = await launchElectronApp({ userDataPath });
+  const page = await waitForReadyPage(app);
+  await clearSearchIndex(page);
+  return { app, page };
+};
+
 const REQUESTS_PER_FOLDER = 25;
 
 export const parseMatchCount = (text: string | null) => {
   const digits = text?.match(/\d+/);
   return digits ? Number(digits[0]) : 0;
 };
+
+export const mountingTooltip = (collectionName: string) => `"${collectionName}" is loading. Actions will be available once it's ready.`;
+
+export const countRequestFiles = (dir: string) => fs.readdirSync(dir).filter((file) => file.endsWith('.bru')).length;
+
+export const buildCollections = (root: string, names: string[], writeItems: (dir: string, name: string) => void) =>
+  Object.fromEntries(names.map((name) => {
+    const dir = path.join(root, name);
+    initBruCollection(dir, name);
+    writeItems(dir, name);
+    return [name, dir];
+  }));
 
 export const writeYmlRequest = (dir: string, name: string, options: { seq: number; url?: string }) => {
   const { seq, url = 'https://echo.usebruno.com' } = options;

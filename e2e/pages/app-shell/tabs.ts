@@ -24,7 +24,8 @@ export const buildRequestTabsLocators = (page: Page) => ({
   leftChevron: () => page.getByLabel('Left Chevron'),
   scrollContainer: () => page.locator('.tabs-scroll-container'),
   activeRequestTabLabel: () => page.locator('.request-tab.active').getByTestId('request-tab-label'),
-  // The request tab's right-click menu; `key` is the menu item id (e.g. 'clone-request').
+  // The request tab's right-click menu.
+  requestTabMenu: () => page.locator('.dropdown').filter({ has: page.getByTestId('menu-dropdown-dropdown') }),
   requestTabMenuItem: (key: string) => page.getByTestId(`menu-dropdown-${key}`),
   activeRequestTabMethod: () => page.locator('.request-tab.active .tab-method'),
   closeTab: (requestName: string) => page.locator('.request-tab').filter({ hasText: requestName }).getByTestId('request-tab-close-icon'),
@@ -84,6 +85,22 @@ const clickTabContextMenuItem = async (page: Page, tabLabel: Locator, itemId: st
   const dropdown = page.locator('.tippy-box.dropdown');
   await dropdown.waitFor({ state: 'visible', timeout: 5000 });
   await dropdown.locator(`[role="menuitem"][data-item-id="${itemId}"]`).click();
+};
+
+/**
+ * Close an open request or folder tab by its label, using the Close Tab shortcut.
+ * @param page - The page object
+ * @param name - The label shown on the tab
+ */
+export const closeTab = async (page: Page, name: string) => {
+  await test.step(`Close tab "${name}"`, async () => {
+    const { tabs } = buildLocators(page);
+    const tab = tabs.tabByName(name);
+    await tab.click();
+    // A plain click on the tab's close icon is intercepted by the tab label, so use the shortcut.
+    await page.keyboard.press('ControlOrMeta+w');
+    await tab.waitFor({ state: 'detached' });
+  });
 };
 
 /**

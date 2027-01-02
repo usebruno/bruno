@@ -5,7 +5,7 @@ import { addEnvironment } from 'providers/ReduxStore/slices/collections/actions'
 import * as Yup from 'yup';
 import { useDispatch } from 'react-redux';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { validateName, validateNameError } from 'utils/common/regex';
 
 const CreateEnvironment = ({ collection, onClose, onEnvironmentCreated }) => {

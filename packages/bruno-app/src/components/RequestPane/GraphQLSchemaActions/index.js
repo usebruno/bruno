@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, forwardRef } from 'react';
 import useGraphqlSchema from './useGraphqlSchema';
-import { IconBook, IconDownload, IconLoader2, IconRefresh } from '@tabler/icons';
+import { IconBook, IconDownload, IconRefresh } from '@tabler/icons';
 import get from 'lodash/get';
 import { resolveEnvironmentInheritance } from '@usebruno/common/utils';
 import { findEnvironmentInCollection } from 'utils/collections';
-import Dropdown from '../../Dropdown';
+import Popover from 'ui/Popover';
+import Spinner from 'ui/Spinner';
 
 const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) => {
   const url = item.draft ? get(item, 'draft.request.url', '') : get(item, 'request.url', '');
@@ -39,7 +40,7 @@ const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) =>
   const MenuIcon = forwardRef((props, ref) => {
     return (
       <div ref={ref} className="dropdown-icon cursor-pointer flex hover:underline ml-2">
-        {isSchemaLoading && <IconLoader2 className="animate-spin" size={18} strokeWidth={1.5} />}
+        {isSchemaLoading && <Spinner />}
         {!isSchemaLoading && schema && <IconRefresh size={18} strokeWidth={1.5} />}
         {!isSchemaLoading && !schema && <IconDownload size={18} strokeWidth={1.5} />}
         <span className="ml-1">Schema</span>
@@ -53,7 +54,7 @@ const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) =>
         <IconBook size={18} strokeWidth={1.5} />
         <span className="ml-1">Docs</span>
       </div>
-      <Dropdown onCreate={onSchemaDropdownCreate} icon={<MenuIcon />} placement="bottom-start">
+      <Popover onCreate={onSchemaDropdownCreate} icon={<MenuIcon />} placement="bottom-start">
         <div
           className="dropdown-item"
           onClick={(e) => {
@@ -72,7 +73,7 @@ const GraphQLSchemaActions = ({ item, collection, onSchemaLoad, toggleDocs }) =>
         >
           Load from File
         </div>
-      </Dropdown>
+      </Popover>
     </div>
   );
 };

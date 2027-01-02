@@ -107,13 +107,13 @@ You can also use the Bruno CLI to import WSDL files:
 
 ```bash
 # Import WSDL file to a directory
-bruno import wsdl --source service.wsdl --output ~/Desktop/soap-collection --collection-name "SOAP Service"
+bru import wsdl --source service.wsdl --output ~/Desktop/soap-collection --collection-name "SOAP Service"
 
 # Import WSDL from URL
-bruno import wsdl --source https://example.com/service.wsdl --output ~/Desktop --collection-name "Remote SOAP Service"
+bru import wsdl --source https://example.com/service.wsdl --output ~/Desktop --collection-name "Remote SOAP Service"
 
 # Import WSDL and save as JSON file
-bruno import wsdl --source service.wsdl --output-file ~/Desktop/soap-collection.json --collection-name "SOAP Service"
+bru import wsdl --source service.wsdl --output-file ~/Desktop/soap-collection.json --collection-name "SOAP Service"
 ```
 
 ## Supported Formats

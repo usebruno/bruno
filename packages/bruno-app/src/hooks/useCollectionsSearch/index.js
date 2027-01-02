@@ -24,7 +24,7 @@ const mergeItems = (existing = [], incoming = []) => {
 const getEntryPath = (entry) => (entry.kind === 'ghost' ? entry.entry?.path : entry.collection?.pathname);
 
 // Same readiness gate as the sidebar overlay: keep loading search trees until mount has items.
-const needsSearchOverlay = (collection) => collection?.mountStatus !== 'mounted' || collection?.isLoading;
+const needsSearchOverlay = (collection) => collection?.mountStatus !== 'mounted' || collection?.isLoading !== false;
 
 // Electron always merges these into brunoConfig.ignore on load; ignore them in the signature
 // so a mount does not restart search and blank the overlay mid-click.
@@ -192,11 +192,14 @@ export const createSearchStore = () => {
     onRangeChanged: (range) => {
       context.range = range;
       loadVisible();
-    }
+    },
+    getRows: () => context.rows
   };
 };
 
 const store = createSearchStore();
+
+export const getRenderedSidebarRows = () => store.getRows();
 
 const useCollectionsSearch = ({ sidebarEntries }) => {
   const roots = [];

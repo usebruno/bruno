@@ -38,6 +38,14 @@ const StyledWrapper = styled.span`
       color: ${(props) => props.theme.colors.text.muted};
     }
   }
+
+  .rescan-icon {
+    transform: scaleY(-1);
+
+    &.scanning {
+      animation: rotateCounterClockwise 1s linear infinite;
+    }
+  }
 `;
 
 export default StyledWrapper;

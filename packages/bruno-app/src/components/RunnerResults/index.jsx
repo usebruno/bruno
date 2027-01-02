@@ -15,6 +15,8 @@ import RunnerTags from './RunnerTags/index';
 import RunnerFilter from './RunnerFilter';
 import RunConfigurationPanel from './RunConfigurationPanel';
 import Button from 'ui/Button/index';
+import Input from 'ui/Input';
+import Spinner from 'ui/Spinner';
 
 const TOOLBAR_LEVELS = ['compact', 'tiny'];
 
@@ -275,16 +277,18 @@ export default function RunnerResults({ collection }) {
             <div className="runner-section-title mt-6">Timings</div>
             <div className="runner-section mt-2">
               <label>Delay between requests (ms)</label>
-              <input
+              <Input
                 type="number"
-                className="block textbox w-full mt-2"
+                size="md"
+                fullWidth
+                className="mt-2"
                 placeholder="e.g. 5"
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
                 spellCheck="false"
                 data-testid="runner-delay-input"
-                value={delay}
+                value={delay ?? ''}
                 onChange={(e) => setDelay(e.target.value)}
               />
             </div>
@@ -432,7 +436,7 @@ export default function RunnerResults({ collection }) {
                         {item.displayName}
                       </span>
                       {item.status !== 'error' && item.status !== 'skipped' && item.status !== 'completed' ? (
-                        <IconRefresh className="animate-spin ml-1" size={18} strokeWidth={1.5} />
+                        <Spinner className="ml-1" />
                       ) : item.responseReceived?.status ? (
                         <span className="text-xs link cursor-pointer" data-testid="runner-result-status" onClick={() => setSelectedItem(item)}>
                           <span className="mr-1">{item.responseReceived?.status}</span>

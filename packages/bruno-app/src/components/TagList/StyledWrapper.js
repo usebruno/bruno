@@ -9,34 +9,6 @@ const StyledWrapper = styled.div`
     padding: 8px 0;
   }
 
-  .tag-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 7px;
-    background-color: ${(props) => props.theme.sidebar.bg};
-    border: 1px solid ${(props) => props.theme.requestTabs.bottomBorder};
-    border-radius: 3px;
-    font-size: ${(props) => props.theme.font.size.sm};
-    font-weight: 500;
-    color: ${(props) => props.theme.text};
-    max-width: 200px;
-    transition: all 0.2s ease;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-    cursor: default;
-
-    &:has(.tag-remove:hover) {
-      background-color: ${(props) => props.theme.background.surface2};
-      border-color: ${(props) => props.theme.requestTabs.bottomBorder};
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-      transform: translateY(-1px);
-    }
-
-    .tag-remove {
-      cursor: pointer;
-    }
-  }
-
   .inherited-tags {
     display: flex;
     flex-direction: column;
@@ -67,12 +39,22 @@ const StyledWrapper = styled.div`
     }
   }
 
-  /* Tags cascaded down from a parent folder: not removable here, so they read as muted */
+  /* Tags cascaded down from a parent folder: not removable here, so they read as muted.
+     Same size as a Chip. */
   .tag-item.inherited {
-    border-style: dashed;
-    background-color: transparent;
-    box-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 26px;
+    max-width: 200px;
+    padding: 0 8px;
+    gap: 6px;
+    border: 1px dashed ${(props) => props.theme.border.border2};
+    border-radius: ${(props) => props.theme.border.radius.sm};
+    font-size: ${(props) => props.theme.font.size.sm};
+    font-weight: 500;
     color: ${(props) => props.theme.colors.text.subtext2};
+    cursor: default;
   }
 
   .tag-icon {
@@ -87,31 +69,6 @@ const StyledWrapper = styled.div`
     text-overflow: ellipsis;
     white-space: nowrap;
     min-width: 0;
-  }
-
-  .tag-remove {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 2px;
-    border-radius: 3px;
-    color: ${(props) => props.theme.colors.text.muted};
-    transition: all 0.2s ease;
-    flex-shrink: 0;
-    opacity: 0.7;
-
-    &:hover {
-      color: ${(props) => props.theme.text};
-      opacity: 1;
-    }
-
-    &:focus-visible {
-      outline: 2px solid ${(props) => props.theme.text};
-      outline-offset: 1px;
-    }
   }
 
   .empty-state {
@@ -155,11 +112,6 @@ const StyledWrapper = styled.div`
   @media (max-width: 480px) {
     .tags-container {
       gap: 6px;
-    }
-    
-    .tag-item {
-      padding: 4px 8px;
-      font-size: ${(props) => props.theme.font.size.xs};
     }
     
     .empty-state {

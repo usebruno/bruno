@@ -31,7 +31,7 @@ import { hasEffectiveAuth } from 'utils/auth';
 import HeightBoundContainer from 'ui/HeightBoundContainer';
 import ResponsiveTabs from 'ui/ResponsiveTabs';
 import TabBarAiAssist from '../TabBarAiAssist';
-import StatusDot from 'components/StatusDot';
+import StatusDot from 'ui/StatusDot';
 import useKeybinding from 'hooks/useKeybinding';
 import { REQUEST_BODY_EDITOR_CLASS } from 'utils/common/constants';
 

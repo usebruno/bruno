@@ -24,7 +24,7 @@ jest.mock('react-hot-toast', () => ({
 
 jest.mock('components/Portal', () => ({ children }) => <div>{children}</div>);
 
-jest.mock('components/Modal', () => ({ children, handleConfirm, confirmText }) => (
+jest.mock('ui/Modal', () => ({ children, handleConfirm, confirmText }) => (
   <div>
     {children}
     <button type="button" onClick={handleConfirm}>{confirmText}</button>

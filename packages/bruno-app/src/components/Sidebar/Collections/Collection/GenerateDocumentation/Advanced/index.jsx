@@ -1,8 +1,8 @@
 import React, { useId, useState } from 'react';
 import { IconChevronRight, IconListCheck, IconGitBranch, IconInfoCircle } from '@tabler/icons';
-import { Tooltip } from 'react-tooltip';
+import Tooltip from 'ui/Tooltip';
 import ToggleSwitch from 'components/ToggleSwitch';
-import RadioButton from 'components/RadioButton';
+import Radio from 'ui/Radio';
 import IncludeExcludeTags from 'components/IncludeExcludeTags';
 import StyledWrapper from './StyledWrapper';
 
@@ -48,7 +48,7 @@ const Advanced = ({
 
               <div className="adv-radio-group" role="radiogroup" aria-labelledby={requestsLabelId}>
                 <div className="adv-radio">
-                  <RadioButton
+                  <Radio
                     id={allRequestsId}
                     name={requestsModeName}
                     checked={!filterByTags}
@@ -60,7 +60,7 @@ const Advanced = ({
                   </label>
                 </div>
                 <div className="adv-radio">
-                  <RadioButton
+                  <Radio
                     id={filterByTagsId}
                     name={requestsModeName}
                     checked={filterByTags}
@@ -80,7 +80,7 @@ const Advanced = ({
                 </div>
               </div>
 
-              <Tooltip id="docs-tags-hint" className="adv-hint-tooltip" />
+              <Tooltip id="docs-tags-hint" maxWidth="16rem" />
 
               {filterByTags && (
                 <IncludeExcludeTags

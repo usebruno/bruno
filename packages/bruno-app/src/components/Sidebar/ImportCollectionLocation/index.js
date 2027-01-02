@@ -15,7 +15,7 @@ import { convertWsdlToBruno } from 'utils/importers/wsdl-collection';
 import { toastError } from 'utils/common/error';
 import { addLog } from 'providers/ReduxStore/slices/logs';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Help from 'components/Help';
 import ToggleSwitch from 'components/ToggleSwitch';
 import ImportSettingRow from 'components/Sidebar/ImportSettings/ImportSettingRow';

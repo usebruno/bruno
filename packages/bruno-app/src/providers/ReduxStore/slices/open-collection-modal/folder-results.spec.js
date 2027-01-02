@@ -151,7 +151,62 @@ describe('getFolderSearchOutcome with one folder', () => {
       collections: [billing, api],
       folders: ['/work'],
       preselect: [],
-      note: { tone: 'info', text: 'Show this folder in My computer every time?' }
+      note: { tone: 'info', text: 'Show this folder in My computer tab every time?' }
+    });
+  });
+
+  describe('a picked folder that My computer already searches', () => {
+    const searchedFolder = (path, status, collectionPaths) => ({ ...folder(path, status, collectionPaths), isInSearchLocations: true });
+
+    it('lists the collections inside it without asking to show the folder in My computer', () => {
+      const outcome = getFolderSearchOutcome(
+        searchResult({ folders: [searchedFolder('/work', 'folder', [billing.path, api.path])], collections: [billing, api] }),
+        nothingOpen
+      );
+
+      expect(outcome).toEqual({ type: 'list', collections: [billing, api], folders: [], preselect: [], note: null });
+    });
+
+    it('still warns about the collections and folders inside it that cannot be read', () => {
+      const outcome = getFolderSearchOutcome(
+        searchResult({
+          folders: [searchedFolder('/work', 'folder', [billing.path])],
+          collections: [billing],
+          brokenCollectionPaths: [api.path],
+          unreadableFolderCount: 1
+        }),
+        nothingOpen
+      );
+
+      expect(outcome.folders).toEqual([]);
+      expect(outcome.note).toEqual({
+        tone: 'warning',
+        text: '1 collection was skipped because its config can’t be read. Bruno couldn’t read 1 folder inside it.'
+      });
+    });
+
+    it('says files dropped with it were left out', () => {
+      const outcome = getFolderSearchOutcome(
+        searchResult({ folders: [searchedFolder('/work', 'folder', [api.path])], collections: [api] }),
+        nothingOpen,
+        1
+      );
+
+      expect(outcome.note).toEqual({ tone: 'info', text: '1 dropped file wasn’t opened. Use Import file or URL to import it.' });
+    });
+
+    it('still offers to open a picked workspace as a workspace', () => {
+      const petstoreOrders = { path: '/work/petstore/orders', name: 'Orders' };
+      const outcome = getFolderSearchOutcome(
+        searchResult({ folders: [searchedFolder('/work/petstore', 'workspace', [petstoreOrders.path])], collections: [petstoreOrders] }),
+        nothingOpen
+      );
+
+      expect(outcome.note).toEqual({
+        tone: 'info',
+        text: 'These collections are part of the petstore workspace.',
+        workspacePath: '/work/petstore'
+      });
     });
   });
 
@@ -170,7 +225,7 @@ describe('getFolderSearchOutcome with one folder', () => {
       new Set([api.path, billing.path])
     );
 
-    expect(outcome.note.text).toBe('Show this folder in My computer every time?');
+    expect(outcome.note.text).toBe('Show this folder in My computer tab every time?');
   });
 
   it('explains a folder without collections', () => {
@@ -295,7 +350,7 @@ describe('getFolderSearchOutcome with one folder', () => {
     expect(outcome.collections).toEqual([billing]);
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show this folder in My computer every time? 1 collection was skipped because its config can’t be read.'
+      text: 'Show this folder in My computer tab every time? 1 collection was skipped because its config can’t be read.'
     });
   });
 
@@ -308,7 +363,7 @@ describe('getFolderSearchOutcome with one folder', () => {
     expect(outcome.collections).toEqual([api]);
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show this folder in My computer every time? Bruno couldn’t read 1 folder inside it.'
+      text: 'Show this folder in My computer tab every time? Bruno couldn’t read 1 folder inside it.'
     });
   });
 
@@ -332,7 +387,7 @@ describe('getFolderSearchOutcome with one folder', () => {
 
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show this folder in My computer every time? Bruno couldn’t read 2 folders inside it.'
+      text: 'Show this folder in My computer tab every time? Bruno couldn’t read 2 folders inside it.'
     });
   });
 });
@@ -346,8 +401,22 @@ describe('getFolderSearchOutcome with files dropped along with folders', () => {
     );
 
     expect(outcome.note.text).toBe(
-      'Show this folder in My computer every time? 2 dropped files weren’t opened. Use Import file or URL to import them.'
+      'Show this folder in My computer tab every time? 2 dropped files weren’t opened. Use Import file or URL to import them.'
     );
+  });
+
+  it('adds them to the note that asks to show several folders, keeping the folders it asks about', () => {
+    const outcome = getFolderSearchOutcome(
+      searchResult({ folders: [folder('/work', 'folder', [api.path]), folder('/shop', 'folder', [orders.path])], collections: [api, orders] }),
+      nothingOpen,
+      1
+    );
+
+    expect(outcome.note).toEqual({
+      tone: 'info',
+      text: '1 dropped file wasn’t opened. Use Import file or URL to import it.',
+      foldersToShow: ['/work', '/shop']
+    });
   });
 
   it('adds them to the note of a message', () => {
@@ -469,8 +538,68 @@ describe('getFolderSearchOutcome with several folders', () => {
       preselect: [orders.path],
       note: {
         tone: 'info',
-        text: 'Show these folders in My computer every time? docs isn’t a collection, so it was skipped.'
+        text: 'docs isn’t a collection, so it was skipped.',
+        foldersToShow: ['/work', orders.path]
       }
+    });
+  });
+
+  describe('when My computer already searches some of the picked folders', () => {
+    const searched = (pickedFolder) => ({ ...pickedFolder, isInSearchLocations: true });
+
+    it('asks to show only the folders it does not search yet', () => {
+      const outcome = getFolderSearchOutcome(
+        searchResult({
+          folders: [searched(folder('/work', 'folder', [api.path, billing.path])), folder('/shop', 'folder', [orders.path])],
+          collections: [api, billing, orders]
+        }),
+        nothingOpen
+      );
+
+      expect(outcome.folders).toEqual(['/shop']);
+      expect(outcome.note).toEqual({ tone: 'info', text: '', foldersToShow: ['/shop'] });
+    });
+
+    it('does not offer a picked collection that it already searches', () => {
+      const outcome = getFolderSearchOutcome(
+        searchResult({
+          folders: [searched(folder(orders.path, 'collection', [orders.path])), folder('/work', 'folder', [api.path, billing.path])],
+          collections: [orders, api, billing]
+        }),
+        nothingOpen
+      );
+
+      expect(outcome.folders).toEqual(['/work']);
+      expect(outcome.note.foldersToShow).toEqual(['/work']);
+    });
+
+    it('asks nothing when it searches every folder, and still says which picked folders were skipped', () => {
+      const outcome = getFolderSearchOutcome(
+        searchResult({
+          folders: [
+            searched(folder(orders.path, 'collection', [orders.path])),
+            searched(folder('/work', 'folder', [api.path, billing.path])),
+            folder('/work/docs', 'folder')
+          ],
+          collections: [orders, api, billing]
+        }),
+        nothingOpen
+      );
+
+      expect(outcome.folders).toEqual([]);
+      expect(outcome.note).toEqual({ tone: 'info', text: 'docs isn’t a collection, so it was skipped.' });
+    });
+
+    it('shows no note when it searches every folder and nothing was skipped', () => {
+      const outcome = getFolderSearchOutcome(
+        searchResult({
+          folders: [searched(folder('/work', 'folder', [api.path])), searched(folder('/shop', 'folder', [orders.path]))],
+          collections: [api, orders]
+        }),
+        nothingOpen
+      );
+
+      expect(outcome).toEqual({ type: 'list', collections: [api, orders], folders: [], preselect: [], note: null });
     });
   });
 
@@ -486,7 +615,8 @@ describe('getFolderSearchOutcome with several folders', () => {
 
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show these folders in My computer every time? Bruno couldn’t read 1 folder inside them.'
+      text: 'Bruno couldn’t read 1 folder inside them.',
+      foldersToShow: ['/work', orders.path]
     });
   });
 
@@ -524,7 +654,7 @@ describe('getFolderSearchOutcome with several folders', () => {
       new Set([api.path, billing.path, orders.path])
     );
 
-    expect(outcome.note.text).toBe('Show these folders in My computer every time?');
+    expect(outcome.note.foldersToShow).toEqual(['/work', '/shop']);
   });
 
   it('lists a collection once when it was found through two picked folders', () => {
@@ -534,7 +664,7 @@ describe('getFolderSearchOutcome with several folders', () => {
     );
 
     expect(outcome.collections).toEqual([api]);
-    expect(outcome.note.text).toBe('Show these folders in My computer every time?');
+    expect(outcome.note.foldersToShow).toEqual(['/work', '/work/sub']);
   });
 
   it('lists the collections inside a picked workspace with the picked collections, and preselects none of them', () => {
@@ -552,7 +682,7 @@ describe('getFolderSearchOutcome with several folders', () => {
       collections: [api, petstoreOrders],
       folders: ['/work/petstore', api.path],
       preselect: [],
-      note: { tone: 'info', text: 'Show these folders in My computer every time?' }
+      note: { tone: 'info', text: '', foldersToShow: ['/work/petstore', api.path] }
     });
   });
 
@@ -645,7 +775,8 @@ describe('getFolderSearchOutcome with several folders', () => {
 
     expect(outcome.note).toEqual({
       tone: 'warning',
-      text: 'Show these folders in My computer every time? Bruno couldn’t read 2 folders inside them.'
+      text: 'Bruno couldn’t read 2 folders inside them.',
+      foldersToShow: ['/work', api.path]
     });
   });
 

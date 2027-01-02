@@ -1,55 +1,32 @@
-import React, { useState } from 'react';
-import Portal from 'components/Portal/index';
-import Modal from 'components/Modal/index';
+import React from 'react';
 import toast from 'react-hot-toast';
 import { useDispatch } from 'react-redux';
-import { IconFolder } from '@tabler/icons';
+import TypeToConfirmDeleteModal from 'components/TypeToConfirmDeleteModal';
 import { closeWorkspaceAction } from 'providers/ReduxStore/slices/workspaces/actions';
 
-const DeleteWorkspace = ({ onClose, workspace }) => {
+const DeleteWorkspace = ({ workspace, onClose }) => {
   const dispatch = useDispatch();
-  const [isDeleting, setIsDeleting] = useState(false);
 
   const onConfirm = async () => {
-    if (isDeleting) return;
-
     try {
-      setIsDeleting(true);
-      await dispatch(closeWorkspaceAction(workspace.uid));
+      const result = await dispatch(closeWorkspaceAction(workspace.uid, { deleteFiles: true }));
+      if (!result?.filesLeftOnDisk) {
+        toast.success(`Moved "${workspace.name}" workspace to the trash`);
+      }
       onClose();
-    } catch (error) {
-      toast.error(error?.message || 'An error occurred while removing the workspace');
-      setIsDeleting(false);
-    }
+    } catch {}
   };
 
   return (
-    <Portal>
-      <Modal
-        size="sm"
-        title="Remove Workspace"
-        confirmText={isDeleting ? 'Removing...' : 'Remove'}
-        handleConfirm={onConfirm}
-        handleCancel={onClose}
-        confirmDisabled={isDeleting}
-        confirmButtonColor="danger"
-        dataTestId="remove-workspace-modal"
-      >
-        <div className="flex items-center">
-          <IconFolder size={18} strokeWidth={1.5} />
-          <span className="ml-2 mr-4 font-semibold">{workspace?.name}</span>
-        </div>
-        {workspace?.pathname && (
-          <div className="break-words text-xs mt-1">{workspace.pathname}</div>
-        )}
-        <div className="mt-4">
-          Are you sure you want to remove workspace <span className="font-semibold">{workspace?.name}</span>?
-        </div>
-        <div className="mt-4">
-          The workspace will still be available in the file system and can be re-opened later.
-        </div>
-      </Modal>
-    </Portal>
+    <TypeToConfirmDeleteModal
+      title="Delete Workspace"
+      name={workspace.name}
+      pathname={workspace.pathname}
+      warning="The whole workspace folder will be moved to the trash, including every file in it and any collections stored inside it. Collections stored outside the folder are not affected."
+      onConfirm={onConfirm}
+      onClose={onClose}
+      dataTestId="delete-workspace-modal"
+    />
   );
 };
 

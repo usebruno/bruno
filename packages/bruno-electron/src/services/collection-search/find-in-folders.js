@@ -38,6 +38,10 @@ const mapInBatches = async (items, mapItem, signal) => {
   return results;
 };
 
+const toRealPathKeys = (folderPaths) => Promise.all(
+  folderPaths.map(async (folderPath) => toPathKey(await getRealPath(folderPath).catch(() => folderPath)))
+);
+
 const isFoundInside = (folderKey, collection) =>
   isSameOrInside(folderKey, collection.key) || Boolean(collection.linkKey && isSameOrInside(folderKey, collection.linkKey));
 
@@ -51,9 +55,9 @@ const getFolderStatus = (folder, ownCollection) => {
   return ownCollection.isBroken ? 'broken-collection' : 'collection';
 };
 
-const summarizeFolder = async (folder, collections, isOnlyFolder) => {
+const summarizeFolder = async (folder, collections, isOnlyFolder, searchLocationKeys) => {
   if (folder.status !== 'readable') {
-    return { path: folder.path, status: folder.status, collectionPaths: [], importableFiles: [] };
+    return { path: folder.path, status: folder.status, collectionPaths: [], importableFiles: [], isInSearchLocations: false };
   }
   const ownCollections = collections.filter((collection) => collection.key === folder.key);
   const found = ownCollections.length > 0
@@ -63,17 +67,16 @@ const summarizeFolder = async (folder, collections, isOnlyFolder) => {
     path: folder.path,
     status: getFolderStatus(folder, ownCollections[0]),
     collectionPaths: found.filter((collection) => !collection.isBroken).map((collection) => collection.path),
-    importableFiles: isOnlyFolder && !folder.isWorkspace && found.length === 0 ? await findImportableFiles(folder.path) : []
+    importableFiles: isOnlyFolder && !folder.isWorkspace && found.length === 0 ? await findImportableFiles(folder.path) : [],
+    isInSearchLocations: searchLocationKeys.some((locationKey) => isSameOrInside(locationKey, folder.key))
   };
 };
 
 const findCollectionsInFolders = async (
   folderPaths,
-  { signal, maxFolders = MAX_FOLDERS, excludedFolders = [], wholeRepository = false } = {}
+  { signal, maxFolders = MAX_FOLDERS, excludedFolders = [], wholeRepository = false, searchLocationPaths = [] } = {}
 ) => {
-  const excludedKeys = await Promise.all(
-    excludedFolders.map(async (folderPath) => toPathKey(await getRealPath(folderPath).catch(() => folderPath)))
-  );
+  const [excludedKeys, searchLocationKeys] = await Promise.all([toRealPathKeys(excludedFolders), toRealPathKeys(searchLocationPaths)]);
   const walker = new CollectionWalker({
     signal,
     maxFolders,
@@ -99,7 +102,7 @@ const findCollectionsInFolders = async (
   );
 
   return {
-    folders: await mapInBatches(folders, (folder) => summarizeFolder(folder, collections, folders.length === 1), signal),
+    folders: await mapInBatches(folders, (folder) => summarizeFolder(folder, collections, folders.length === 1, searchLocationKeys), signal),
     collections: collections.filter((collection) => !collection.isBroken).map(({ path, name }) => ({ path, name })),
     brokenCollectionPaths: collections.filter((collection) => collection.isBroken).map((collection) => collection.path),
     unreadableFolderCount: walker.unreadableFolderCount,

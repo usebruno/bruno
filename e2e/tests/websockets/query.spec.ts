@@ -15,6 +15,6 @@ test.describe.serial('query params', () => {
     await locators.runner().click();
 
     // Check if the message has the query params
-    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText(/\"(testParam)\"\:\s+\"testValue\"/);
+    await expect(locators.websocket.messages().nth(2).locator('.text-ellipsis')).toHaveText(/"testParam":"testValue"/);
   });
 });

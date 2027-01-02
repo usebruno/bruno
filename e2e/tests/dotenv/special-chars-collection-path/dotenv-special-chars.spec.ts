@@ -40,7 +40,7 @@ test.describe('DotEnv file in collection with special characters in path', () =>
     });
 
     await test.step('Verify .env file is detected by watcher and shown in UI', async () => {
-      const dotEnvBadge = page.locator('.section-header').filter({ hasText: '.env Files' }).locator('.section-badge');
+      const dotEnvBadge = page.locator('.section-header').filter({ hasText: '.env Files' }).getByTestId('section-badge');
       await expect(dotEnvBadge).toHaveText('1');
     });
   });

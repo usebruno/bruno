@@ -97,14 +97,6 @@ const StyledWrapper = styled.div`
     color: ${(props) => props.theme.text};
   }
 
-  .default-badge {
-    padding: 1px 6px;
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    background: ${(props) => props.theme.background.surface1};
-    color: ${(props) => props.theme.text};
-    font-size: ${(props) => props.theme.font.size.xs};
-  }
-
   .workspace-path {
     font-size: ${(props) => props.theme.font.size.xs};
     color: ${(props) => props.theme.text.muted};

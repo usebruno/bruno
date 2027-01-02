@@ -11,7 +11,7 @@ import {
   openMultipleCollections
 } from 'providers/ReduxStore/slices/collections/actions';
 import { removeGitOperationProgress } from 'providers/ReduxStore/slices/app';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import SelectionFooter from 'components/SelectionFooter';
 import path, { getRelativePath } from 'utils/common/path';
 import Portal from 'components/Portal';
@@ -19,18 +19,20 @@ import InlineLayout from './InlineLayout';
 import GitRepoHeader from 'components/GitRepoHeader';
 import { tildify } from 'utils/common/home-path';
 import useBranchListing from './useBranchListing';
-import { IconRefresh, IconAlertCircle, IconBrandGit, IconChevronDown } from '@tabler/icons';
+import { IconAlertCircle, IconBrandGit, IconChevronDown } from '@tabler/icons';
 import { uuid } from 'utils/common/index';
 import StyledWrapper from './StyledWrapper';
 import SelectionList from 'components/SelectionList';
 import Button from 'ui/Button';
 import Select from 'ui/Select';
+import Spinner from 'ui/Spinner';
 import {
   getMissingHttpsCredentialsReason,
   getRepoNameFromUrl,
   hasUrlCredentials,
   isGitRepositoryUrl,
   isPasteIntoUrlHost,
+  toHttpsRepositoryUrl,
   toSshRepositoryUrl
 } from 'utils/git';
 import { isWindowsOS } from 'utils/common/platform';
@@ -181,6 +183,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
   const canListBranches = (url) =>
     Boolean(collectionRepositoryUrl) || (url !== hostPasteUrl && isGitRepositoryUrl(url) && !hasUrlCredentials(url));
   const activeBranchListing = useBranchListing(formik.values.repositoryUrl.trim(), { canList: canListBranches });
+  const httpsRepositoryUrl = activeBranchListing.sshAccessMissing ? toHttpsRepositoryUrl(formik.values.repositoryUrl) : null;
 
   const handleRepositoryUrlChange = (e) => {
     formik.handleChange(e);
@@ -428,7 +431,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                             name="repositoryUrl"
                             ref={inputRef}
                             className={classnames({ 'block textbox w-full': !isInline })}
-                            placeholder="https://github.com/org/repo"
+                            placeholder="https://github.com/owner/repo"
                             autoComplete="off"
                             autoCorrect="off"
                             autoCapitalize="off"
@@ -487,7 +490,15 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   nothingFoundMessage="No branches match your search"
                   data-testid="clone-git-repository-branch-select"
                 />
-                {activeBranchListing.failed && (
+                {activeBranchListing.sshAccessMissing ? (
+                  <div className="text-red-500" data-testid="clone-git-repository-ssh-access-hint">
+                    This SSH link needs SSH access set up on this computer, so branches can&apos;t be listed and the clone will fail.
+                    {' '}
+                    {httpsRepositoryUrl
+                      ? `Use the HTTPS link instead: ${httpsRepositoryUrl}`
+                      : 'Use the repository\'s HTTPS link instead.'}
+                  </div>
+                ) : activeBranchListing.failed && (
                   <div className="text-muted text-xs mt-1">
                     Branches could not be listed for this repository. Cloning will use the default branch.
                   </div>
@@ -519,7 +530,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                           {step.error ? (
                             <IconAlertCircle className="clone-step-error-icon" size={18} strokeWidth={1.5} />
                           ) : (
-                            <IconRefresh className="clone-step-progress-icon animate-spin" size={18} strokeWidth={1.5} />
+                            <Spinner className="clone-step-progress-icon mx-px" />
                           )}
                           <span className="ml-2">{step.title}</span>
                         </div>

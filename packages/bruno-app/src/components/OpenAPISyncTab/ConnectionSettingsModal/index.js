@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
 import Button from 'ui/Button';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { isHttpUrl } from 'utils/url/index';
 import { getAbsoluteFilePath } from 'utils/common/path';
 import { findApiSpecByPathname } from 'utils/api-specs';

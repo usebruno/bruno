@@ -1,14 +1,14 @@
 <br />
 <img src="../../assets/images/logo-transparent.png" width="80"/>
 
-### Bruno - 探索和測試 API 的開源 IDE 工具
+### Bruno - 用於探索與測試 API 的開源 IDE。
 
 [![GitHub version](https://badge.fury.io/gh/usebruno%2Fbruno.svg)](https://badge.fury.io/gh/usebruno%2Fbruno)
 [![CI](https://github.com/usebruno/bruno/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/usebruno/bruno/actions/workflows/tests.yml)
 [![Commit Activity](https://img.shields.io/github/commit-activity/m/usebruno/bruno)](https://github.com/usebruno/bruno/pulse)
 [![X](https://img.shields.io/twitter/follow/use_bruno?style=social&logo=x)](https://twitter.com/use_bruno)
-[![网站](https://img.shields.io/badge/Website-Visit-blue)](https://www.usebruno.com)
-[![下载](https://img.shields.io/badge/Download-Latest-brightgreen)](https://www.usebruno.com/downloads)
+[![網站](https://img.shields.io/badge/Website-Visit-blue)](https://www.usebruno.com)
+[![下載](https://img.shields.io/badge/Download-Latest-brightgreen)](https://www.usebruno.com/downloads)
 
 [English](../../readme.md)
 | [Українська](./readme_ua.md)
@@ -28,41 +28,81 @@
 | [العربية](./readme_ar.md)
 | [日本語](./readme_ja.md)
 | [ქართული](./readme_ka.md)
+| [Nederlands](./readme_nl.md)
+| [فارسی](./readme_fa.md)
 | [हिन्दी](./readme_hi.md)
 
-Bruno 是一個全新且有創新性的 API 用戶端，目的在徹底改變以 Postman 和其他類似工具的現況。
+Bruno 是一款全新且具創新性的 API 用戶端，旨在徹底改變 Postman 及市面上其他類似工具所代表的現況。
 
-Bruno 將您的 API 集合直接儲存在檔案系統上的資料夾中。我們以純文本標記語言- Bru，來儲存和 API 有關的資訊。
+Bruno 會將您的集合（collections）直接儲存在檔案系統上的一個資料夾中。我們使用 [OpenCollection YAML](https://www.opencollection.com/) 來儲存 API 請求的相關資訊。
 
-您可以使用 Git 或您選擇的任何版本管理軟體，來管理及協作 API 集合。
+您可以使用 Git 或任何您選擇的版本控制系統，來協作處理您的 API 集合。
 
-Bruno 僅能夠離線使用，永遠不會計劃為 Bruno 增加雲端同步的功能。我們重視您的資料隱私，並相信它應該保留在您的裝置上。瞭解我們的長期願景 [連結](https://github.com/usebruno/bruno/discussions/269)
+Bruno 僅供離線使用。我們永遠沒有為 Bruno 加入雲端同步功能的計畫。我們重視您的資料隱私，並相信資料應該留在您的裝置上。請[在此](https://github.com/usebruno/bruno/discussions/269)閱讀我們的長期願景。
 
-📢 觀看我們最近在 India FOSS 3.0 研討會上的演講 [連結](https://www.youtube.com/watch?v=7bSMFpbcPiY)
+[下載 Bruno](https://www.usebruno.com/downloads)
 
-![bruno](../../assets/images/landing-2.png) <br /><br />
+📢 觀看我們最近在 India FOSS 3.0 研討會上的演講，請點[這裡](https://www.youtube.com/watch?v=7bSMFpbcPiY)
 
-### 安装
+![bruno](../../assets/images/landing-2-dark.png#gh-light-mode-only)
+![bruno](../../assets/images/landing-2-light.png#gh-dark-mode-only) <br /><br />
 
-可以在我們的 [網站上下載](https://www.usebruno.com/downloads) 跨平臺（Mac、Windows 和 Linux）的 Bruno 程式檔。
+## 商業版本 ✨
 
-您也可以透過套件管理程式來安裝 Bruno，如：Homebrew、Chocolatey、Scoop、Snap 和 Apt。
+我們的大部分功能都是免費且開源的。
+我們致力於在[開源原則與永續發展](https://github.com/usebruno/bruno/discussions/269)之間取得和諧的平衡。
 
-```shell
-# 在 Mac 上使用 Homebrew 安裝
+您可以查看我們的[付費版本](https://www.usebruno.com/pricing)，看看是否有其他對您或您的團隊有用的功能！ <br/>
+
+## 目錄
+
+- [安裝](#安裝)
+- [Bruno CLI](#bruno-cli)
+- [使用 Docker 執行](#使用-docker-執行)
+- [功能](#功能)
+  - [跨多個平台執行 🖥️](#跨多個平台執行-️)
+  - [透過 Git 協作 👩‍💻🧑‍💻](#透過-git-協作-)
+- [Bruno for Backstage](#bruno-for-backstage)
+- [重要連結 📌](#重要連結-)
+- [展示 🎥](#展示-)
+- [分享使用感想 📣](#分享使用感想-)
+- [發佈到新的套件管理器](#發佈到新的套件管理器)
+- [保持聯繫 🌐](#保持聯繫-)
+- [商標](#商標)
+- [參與貢獻 👩‍💻🧑‍💻](#參與貢獻-)
+- [作者](#作者)
+- [授權條款 📄](#授權條款-)
+
+## 安裝
+
+Bruno 提供 Mac、Windows 和 Linux 版本的二進位檔案，可在[我們的網站](https://www.usebruno.com/downloads)下載。
+
+您也可以透過 Homebrew、Chocolatey、Scoop、Snap、Flatpak 和 Apt 等套件管理器來安裝 Bruno。
+
+```sh
+# 在 Mac 上透過 Homebrew 安裝
 brew install bruno
 
-# 在 Windows 上使用 Chocolatey 安裝
+# 在 Windows 上透過 Chocolatey 安裝
 choco install bruno
 
-# 在 Windows 上使用 Scoop 安裝
+# 在 Windows 上透過 Scoop 安裝
 scoop bucket add extras
 scoop install bruno
 
-# 在 Linux 上使用 Snap 安裝
+# 在 Windows 上透過 winget 安裝
+winget install Bruno.Bruno
+
+# 在 Linux 上透過 Snap 安裝
 snap install bruno
 
-# 在 Linux 上使用 Apt 安裝
+# 在 Linux 上透過 Flatpak 安裝
+flatpak install com.usebruno.Bruno
+
+# 在 Arch Linux 上透過 AUR 安裝
+yay -S bruno
+
+# 在 Linux 上透過 Apt 安裝
 sudo mkdir -p /etc/apt/keyrings
 sudo apt update && sudo apt install gpg curl
 curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x9FA6017ECABE0266" \
@@ -74,53 +114,96 @@ echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/bruno.gpg] http://debian.usebr
 sudo apt update && sudo apt install bruno
 ```
 
-### 跨多個平台運行 🖥️
+## Bruno CLI
+
+**Bruno CLI** 讓您能從命令列執行您的 API 集合，非常適合自動化測試與 CI/CD 流水線。請使用您選擇的套件管理器從 npm 安裝：
+
+```sh
+npm install -g @usebruno/cli
+```
+
+切換到包含您集合的目錄並執行：
+
+```sh
+# 執行集合中的每一個請求
+bru run
+
+# 執行單一請求
+bru run request.yml
+
+# 針對特定環境執行一個資料夾
+bru run folder --env Local
+```
+
+完整的命令參考，請參閱 [Bruno CLI 說明文件](https://docs.usebruno.com/bru-cli/overview)。
+
+## 使用 Docker 執行
+
+官方的 **Bruno CLI** Docker 映像檔讓您能在 CI/CD 流水線中以及本機執行 API 集合，無需在主機上安裝 Node.js 或 npm。每次 CLI 發佈時，映像檔都會同時發佈到 [Docker Hub](https://hub.docker.com/r/usebruno/cli) 和 [GitHub Container Registry](https://ghcr.io/usebruno/cli)，並提供適用於 `linux/amd64` 與 `linux/arm64` 的 `alpine` 和 `debian` 兩種版本。
+
+```sh
+# 從 Docker Hub 拉取
+docker pull usebruno/cli:latest
+
+# 或從 GitHub Container Registry 拉取
+docker pull ghcr.io/usebruno/cli:latest
+
+# 透過掛載目前目錄來執行一個集合
+docker run -v $(pwd):/bruno usebruno/cli run
+```
+
+關於版本變體、標籤對照表、環境檔案，以及 CI 範例（GitHub Actions、GitLab CI、Jenkins），請參閱完整的 [Bruno CLI Docker 說明文件](https://docs.usebruno.com/bru-cli/docker)。
+
+## 功能
+
+### 跨多個平台執行 🖥️
 
 ![bruno](../../assets/images/run-anywhere.png) <br /><br />
 
-### 透過 Git 進行協作 👩‍💻🧑‍💻
+### 透過 Git 協作 👩‍💻🧑‍💻
 
-您選擇的任何版本管理軟體
+或任何您選擇的版本控制系統
 
 ![bruno](../../assets/images/version-control.png) <br /><br />
 
-### 重要連結 📌
+## Bruno for Backstage
+
+官方的 [Backstage](https://backstage.io) 外掛程式可將您的 Bruno 集合帶入您的開發者入口網站，並與它們所測試的 API 相連結。您可以搜尋集合、查看擁有者、預覽集合，並一鍵在 Bruno 中開啟。
+
+[線上示範](https://backstage.usebruno.com) · [說明文件](https://docs.usebruno.com/integrations/backstage/overview) · [儲存庫](https://github.com/usebruno/bruno-backstage-plugin)
+
+## 重要連結 📌
 
 - [我們的長期願景](https://github.com/usebruno/bruno/discussions/269)
-- [藍圖](https://github.com/usebruno/bruno/discussions/384)
+- [發展藍圖](https://www.usebruno.com/roadmap)
 - [說明文件](https://docs.usebruno.com)
 - [Stack Overflow](https://stackoverflow.com/questions/tagged/bruno)
 - [網站](https://www.usebruno.com)
 - [定價](https://www.usebruno.com/pricing)
 - [下載](https://www.usebruno.com/downloads)
-- [GitHub 贊助](https://github.com/sponsors/helloanoop).
 
-### 展示 🎥
+## 展示 🎥
 
-- [Testimonials](https://github.com/usebruno/bruno/discussions/343)
-- [Knowledge Hub](https://github.com/usebruno/bruno/discussions/386)
+- [使用感想](https://github.com/usebruno/bruno/discussions/343)
+- [知識庫](https://github.com/usebruno/bruno/discussions/386)
 - [Scriptmania](https://github.com/usebruno/bruno/discussions/385)
 
-### 贊助支持 ❤️
+## 分享使用感想 📣
 
-如果您喜歡 Bruno 和希望支持我們在開源上的工作，請考慮使用 [GitHub Sponsors](https://github.com/sponsors/helloanoop) 來贊助我們。
+如果 Bruno 在工作上對您和您的團隊有所幫助，請別忘了在我們的 [GitHub 討論區](https://github.com/usebruno/bruno/discussions/343)分享您的使用感想。
 
-### 分享感想 📣
+## 發佈到新的套件管理器
 
-如果 Bruno 在工作和您的團隊中為您提供了幫助，請不要忘記在我們的 [GitHub 討論區](https://github.com/usebruno/bruno/discussions/343) 中分享您的感想。
+詳情請見[這裡](../publishing/publishing_zhtw.md)。
 
-### 發佈到新的套件管理器
-
-更多資訊，請參考這個 [連結](../publishing/publishing_zhtw.md) 。
-
-### 持續關注 🌐
+## 保持聯繫 🌐
 
 [𝕏 (Twitter)](https://twitter.com/use_bruno) <br />
-[Website](https://www.usebruno.com) <br />
+[網站](https://www.usebruno.com) <br />
 [Discord](https://discord.com/invite/KgcZUncpjq) <br />
 [LinkedIn](https://www.linkedin.com/company/usebruno)
 
-### 商標
+## 商標
 
 **名稱**
 
@@ -128,15 +211,15 @@ sudo apt update && sudo apt install bruno
 
 **Logo**
 
-Logo 源自於 [OpenMoji](https://openmoji.org/library/emoji-1F436/)。授權: CC [BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+Logo 來源為 [OpenMoji](https://openmoji.org/library/emoji-1F436/)。授權條款：CC [BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
-### 提供貢獻 👩‍💻🧑‍💻
+## 參與貢獻 👩‍💻🧑‍💻
 
-我很高興您希望一同改善 Bruno。請參考 [貢獻指南](../contributing/contributing_zhtw.md)。
+我很高興您有意改善 Bruno。請查看[貢獻指南](../contributing/contributing_zhtw.md)。
 
-即使您無法透過程式碼做出貢獻，我們仍然歡迎您提出 Bug 及新的實作需求。
+即使您無法透過程式碼做出貢獻，也請不要猶豫，歡迎提出錯誤回報，以及為解決您的使用情境而需要實作的功能需求。
 
-### 作者們
+## 作者
 
 <div align="center">
     <a href="https://github.com/usebruno/bruno/graphs/contributors">
@@ -144,6 +227,6 @@ Logo 源自於 [OpenMoji](https://openmoji.org/library/emoji-1F436/)。授權: C
     </a>
 </div>
 
-### 授權許可 📄
+## 授權條款 📄
 
 [MIT](../../license.md)

@@ -46,8 +46,8 @@ jest.mock('react-hot-toast', () => ({
 }));
 
 let mockUseRealModal = false;
-jest.mock('components/Modal', () => {
-  const ActualModal = jest.requireActual('components/Modal').default;
+jest.mock('ui/Modal', () => {
+  const ActualModal = jest.requireActual('ui/Modal').default;
   return (props) => (mockUseRealModal ? <ActualModal {...props} /> : (
     <div>
       <h1>{props.title}</h1>

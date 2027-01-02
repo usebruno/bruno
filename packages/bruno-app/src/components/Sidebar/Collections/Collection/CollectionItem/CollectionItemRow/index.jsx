@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons';
 import { useSelector, useDispatch, useStore } from 'react-redux';
 import { addTab, focusTab, makeTabPermanent } from 'providers/ReduxStore/slices/tabs';
-import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName } from 'providers/ReduxStore/slices/collections/actions';
+import { handleMultipleCollectionItemsDrop, sendRequest, showInFolder, pasteItem, saveRequest, cloneItem, mountCollection, revealItemInSidebar, reserveCopyName, runWithMountedCollections, dropItemsWithMountedCollections, dropPendingMountAction } from 'providers/ReduxStore/slices/collections/actions';
 import { sanitizeName } from 'utils/common/regex';
 import { formatIpcError } from 'utils/common/error';
 import { toggleCollectionItem, expandItem, collapseItem, addResponseExample } from 'providers/ReduxStore/slices/collections';
@@ -56,7 +56,8 @@ import {
   getTabUidForItem as getTabUidForItemSelector,
   isTabForItemActive as isTabForItemActiveSelector
 } from 'src/selectors/tab';
-import { makeSelectInvalidItemCountForFolder, selectCollectionByUid } from 'src/selectors/collections';
+import { makeSelectInvalidItemCountForFolder, selectCollectionByUid, selectMountingTooltip } from 'src/selectors/collections';
+import { SIDEBAR_MOUNTING_TOOLTIP_ID } from 'utils/common/constants';
 import {
   canCollectionItemBeDropped,
   determineCollectionItemDrop,
@@ -69,6 +70,7 @@ import { getRevealInFolderLabel } from 'utils/common/platform';
 import CreateExampleModal from 'components/ResponseExample/CreateExampleModal';
 import { openDevtoolsAndSwitchToTerminal } from 'utils/terminal';
 import ActionIcon from 'ui/ActionIcon';
+import ContextMenu from 'ui/ContextMenu';
 import MenuDropdown from 'ui/MenuDropdown';
 import { useSidebarAccordion } from 'components/Sidebar/SidebarAccordionContext';
 import useKeybinding from 'hooks/useKeybinding';
@@ -83,6 +85,8 @@ const CollectionItemRow = ({
   collectionUid,
   collectionPathname,
   searchText,
+  isSearchCollapsed,
+  toggleSearchFolder,
   openBulkMenu,
   children,
   isItemMultiDragDisabled,
@@ -104,6 +108,7 @@ const CollectionItemRow = ({
   const store = useStore();
   const { hasCopiedItems } = useSelector((state) => state.app.clipboard);
   const selectedSidebarUids = useSelector((state) => state.collections.selectedSidebarUids);
+  const mountingTooltip = useSelector((state) => selectMountingTooltip(state, collectionUid));
   const isSelected = selectedSidebarUids.includes(item.uid);
   const isMultiSelected = isSelected && selectedSidebarUids.length > 1;
   const handleSelectionClick = useSidebarSelectionClick({ uid: item.uid, searchText });
@@ -119,7 +124,7 @@ const CollectionItemRow = ({
 
   // We use a single ref for drag and drop.
   const ref = useRef(null);
-  const menuDropdownRef = useRef(null);
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
 
   const [renameItemModalOpen, setRenameItemModalOpen] = useState(false);
   const [deleteItemModalOpen, setDeleteItemModalOpen] = useState(false);
@@ -134,7 +139,7 @@ const CollectionItemRow = ({
   const examplesExpanded = !isCollectionItemCollapsed(item);
   const [isKeyboardFocused, setIsKeyboardFocused] = useState(false);
   const hasSearchText = searchText && searchText?.trim()?.length;
-  const itemIsCollapsed = hasSearchText ? false : isCollectionItemCollapsed(item);
+  const itemIsCollapsed = hasSearchText ? isSearchCollapsed : isCollectionItemCollapsed(item);
   const isFolder = isItemAFolder(item);
   const selectFolderInvalidItemCount = useMemo(makeSelectInvalidItemCountForFolder, []);
   const invalidItemCount = useSelector((state) =>
@@ -150,28 +155,28 @@ const CollectionItemRow = ({
 
   // Sidebar shortcuts — only active when this sidebar item has keyboard focus
   useKeybinding('cloneItem', () => {
-    handleCloneItem();
+    runItemAction(handleCloneItem);
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('copyItem', () => {
-    handleCopyItem();
+    runItemAction(handleCopyItem);
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('pasteItem', () => {
-    handlePasteItem();
+    runItemAction(handlePasteItem);
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('renameItem', () => {
-    setRenameItemModalOpen(true);
+    runItemAction(() => setRenameItemModalOpen(true));
     return false;
   }, { enabled: isKeyboardFocused, deps: [isKeyboardFocused] });
 
   useKeybinding('newRequest', () => {
     if (!isFolder) return false;
-    setNewRequestModalOpen(true);
+    runItemAction(() => setNewRequestModalOpen(true));
     return false;
   }, { enabled: isKeyboardFocused && isFolder, deps: [isKeyboardFocused, isFolder] });
 
@@ -257,6 +262,21 @@ const CollectionItemRow = ({
         searchText
       });
 
+      if (hasSearchText) {
+        dispatch(dropItemsWithMountedCollections({
+          collectionUid,
+          targetPathname: item.pathname,
+          draggedItems,
+          dropType,
+          canDrop: (dragged, targetItem) => canItemBeDropped({ draggedItem: dragged, targetItem, dropType })
+        }));
+        if (draggedItem.wasSelected) {
+          dispatch(clearSidebarSelection());
+        }
+        setDropType(null);
+        return;
+      }
+
       // Filter out items that can't be dropped on this target
       const validDraggedItems = draggedItems.filter((dragged) => {
         if (dragged.uid === targetItemUid) return false;
@@ -320,8 +340,8 @@ const CollectionItemRow = ({
     'drag-disabled': isDragDisabled
   });
 
-  const handleRun = async () => {
-    dispatch(sendRequest(item, collectionUid)).catch((err) =>
+  const handleRun = async (targetItem = item) => {
+    dispatch(sendRequest(targetItem, collectionUid)).catch((err) =>
       toast.custom((t) => <NetworkError onClose={() => toast.dismiss(t.id)} />, {
         duration: 5000
       })
@@ -392,13 +412,21 @@ const CollectionItemRow = ({
         prioritizedPathname: item.pathname
       }))
         .then(revealMountedItem)
-        .catch(() => {});
+        .catch((error) => {
+          console.error('Failed to mount collection', error);
+          toast.error('Failed to mount collection');
+        });
     }
   };
 
   const handleFolderCollapse = (e) => {
     e.stopPropagation();
     e.preventDefault();
+    if (hasSearchText) {
+      dropPendingMountAction();
+      toggleSearchFolder(item.uid);
+      return;
+    }
     dispatch(
       toggleCollectionItem({
         itemUid: item.uid,
@@ -427,18 +455,37 @@ const CollectionItemRow = ({
 
   // Handle right-click context menu
   const handleContextMenu = (e) => {
+    // The menu itself is rendered outside the row. A right-click on one of its items must not open the menu again.
+    if (!e.currentTarget.contains(e.target)) {
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
+
+    if (mountingTooltip) return;
 
     if (isMultiSelected) {
       openBulkMenu(e);
       return;
     }
 
-    menuDropdownRef.current?.show();
+    setContextMenuPosition({ x: e.clientX, y: e.clientY });
   };
 
   const indents = range(depth);
+
+  const runItemAction = (action, requiresMount = true) => {
+    if (!hasSearchText || !requiresMount) {
+      dropPendingMountAction();
+      action();
+      return;
+    }
+    dispatch(runWithMountedCollections([collectionUid], ([collection]) => {
+      const mountedItem = findItemInCollectionByPathname(collection, item.pathname);
+      if (mountedItem) action(mountedItem);
+    }, { skipTabRestore: true }));
+  };
 
   // Build menu items for MenuDropdown
   const buildMenuItems = () => {
@@ -516,9 +563,7 @@ const CollectionItemRow = ({
         id: 'run',
         leftSection: IconPlayerPlay,
         label: 'Run',
-        onClick: () => {
-          handleRun();
-        }
+        onClick: handleRun
       });
     }
 
@@ -596,7 +641,14 @@ const CollectionItemRow = ({
       onClick: () => setDeleteItemModalOpen(true)
     });
 
-    return items;
+    const menuItemIdsWithoutMount = ['show-in-folder', 'info'];
+    return items.map((menuItem) => {
+      if (!menuItem.onClick) return menuItem;
+      return {
+        ...menuItem,
+        onClick: () => runItemAction(menuItem.onClick, !menuItemIdsWithoutMount.includes(menuItem.id))
+      };
+    });
   };
 
   const className = classnames('flex flex-col w-full', {
@@ -659,10 +711,10 @@ const CollectionItemRow = ({
     setCreateExampleModalOpen(false);
   };
 
-  const handleGenerateCode = () => {
+  const handleGenerateCode = (targetItem = item) => {
     if (
-      (item?.request?.url !== '')
-      || (item?.draft?.request?.url !== undefined && item?.draft?.request?.url !== '')
+      (targetItem?.request?.url !== '')
+      || (targetItem?.draft?.request?.url !== undefined && targetItem?.draft?.request?.url !== '')
     ) {
       setGenerateCodeItemModalOpen(true);
     } else {
@@ -687,9 +739,9 @@ const CollectionItemRow = ({
     }
   };
 
-  const handleCopyItem = () => {
-    dispatch(copyRequest(item));
-    toast.success(`${getItemTypeLabel(item)} copied`);
+  const handleCopyItem = (targetItem = item) => {
+    dispatch(copyRequest(targetItem));
+    toast.success(`${getItemTypeLabel(targetItem)} copied`);
   };
 
   // One-click clone: display name takes the next free copy slot among siblings; the filesystem
@@ -851,7 +903,7 @@ const CollectionItemRow = ({
             <div className="ml-1 flex w-full h-full items-center overflow-hidden">
               <CollectionItemIcon item={item} />
               <span className="item-name" title={item.name}>
-                {highlightSearchMatch(item.name, searchText)}
+                {isFolder ? item.name : highlightSearchMatch(item.name, searchText)}
               </span>
               <InvalidFilesBadge count={invalidItemCount} collectionUid={collectionUid} rowUid={item.uid} />
             </div>
@@ -859,20 +911,37 @@ const CollectionItemRow = ({
           {!isDragging && !isMultiSelected && (
             <div className="pr-2 collection-actions">
               <MenuDropdown
-                ref={menuDropdownRef}
                 items={buildMenuItems()}
                 placement="bottom-start"
                 data-testid="collection-item-menu"
-                popperOptions={{ strategy: 'fixed' }}
+                popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
                 appendTo={dropdownContainerRef?.current || document.body}
+                disabled={Boolean(mountingTooltip)}
               >
-                <ActionIcon className="menu-icon">
+                <ActionIcon
+                  className="menu-icon"
+                  data-tooltip-id={mountingTooltip ? SIDEBAR_MOUNTING_TOOLTIP_ID : undefined}
+                  data-tooltip-content={mountingTooltip || undefined}
+                >
                   <IconDots size={18} className="collection-item-menu-icon" />
                 </ActionIcon>
               </MenuDropdown>
             </div>
           )}
         </div>
+        {contextMenuPosition && (
+          <ContextMenu
+            visible
+            position={contextMenuPosition}
+            items={buildMenuItems()}
+            onClose={() => setContextMenuPosition(null)}
+            placement="bottom-start"
+            offset={[0, 0]}
+            appendTo={dropdownContainerRef?.current || document.body}
+            popperOptions={{ strategy: 'fixed', modifiers: [{ name: 'preventOverflow', options: { altAxis: true } }] }}
+            data-testid="collection-item-menu"
+          />
+        )}
       </div>
 
       {children}

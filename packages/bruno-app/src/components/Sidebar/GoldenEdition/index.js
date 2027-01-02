@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import { PostHog } from 'posthog-node';
 import { uuid } from 'utils/common';
 import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';

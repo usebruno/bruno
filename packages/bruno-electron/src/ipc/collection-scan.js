@@ -7,6 +7,7 @@ const recentCollections = require('../services/recent-collections');
 const { transientManager } = require('../services/transient');
 const { CollectionScanner } = require('../services/collection-scan');
 const { buildScanLocations } = require('../services/collection-scan/locations');
+const { isWholeComputerLocation } = require('../services/collection-scan/scan');
 const { getHomePath } = require('../utils/home-path');
 
 const MAX_SCAN_ID_LENGTH = 100;
@@ -31,6 +32,10 @@ const readScanLocations = () => buildScanLocations({
   systemRoot: readSystemRoot(),
   isFolder
 });
+
+const readSearchLocationPaths = async () => (await readScanLocations())
+  .filter((location) => !isWholeComputerLocation(location))
+  .map((location) => location.path);
 
 const readRecents = () => {
   try {
@@ -83,5 +88,6 @@ module.exports = {
   startCollectionScan,
   cancelCollectionScan,
   stopCollectionScan,
+  readSearchLocationPaths,
   registerCollectionScanIpc
 };

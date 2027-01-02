@@ -1,0 +1,13 @@
+info:
+  name: ws-url
+  type: websocket
+  seq: 4
+
+websocket:
+  url: ws://localhost:8081/ws
+  message:
+    - title: message 1
+      message:
+        type: text
+        data: hello
+  auth: inherit

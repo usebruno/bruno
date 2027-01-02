@@ -5,7 +5,7 @@ import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import path from 'utils/common/path';
 import { uuid } from 'utils/common';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { useDispatch, useSelector } from 'react-redux';
 import { newEphemeralHttpRequest } from 'providers/ReduxStore/slices/collections';
 import { newHttpRequest, newGrpcRequest, newWsRequest } from 'providers/ReduxStore/slices/collections/actions';
@@ -15,7 +15,7 @@ import { getDefaultRequestPaneTab } from 'utils/collections';
 import { getRequestFromCurlCommand } from 'utils/curl';
 import { IconArrowBackUp, IconCaretDown, IconEdit } from '@tabler/icons';
 import { sanitizeName, validateName, validateNameError } from 'utils/common/regex';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import PathDisplay from 'components/PathDisplay';
 import Portal from 'components/Portal';
 import Help from 'components/Help';
@@ -542,7 +542,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                   <label htmlFor="request-url" className="block font-medium">
                     cURL Command
                   </label>
-                  <Dropdown className="dropdown" onCreate={onDropdownCreate} icon={<Icon />} placement="bottom-end">
+                  <Popover className="dropdown" onCreate={onDropdownCreate} icon={<Icon />} placement="bottom-end">
                     <div
                       className="dropdown-item"
                       onClick={() => {
@@ -561,7 +561,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                     >
                       GraphQL
                     </div>
-                  </Dropdown>
+                  </Popover>
                 </div>
                 <textarea
                   name="curlCommand"
@@ -579,7 +579,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
             )}
             <div className="flex justify-between items-center mt-8 bruno-modal-footer">
               <div className="flex advanced-options">
-                <Dropdown onCreate={onAdvancedDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+                <Popover onCreate={onAdvancedDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                   <div
                     className="dropdown-item"
                     key="show-filesystem-name"
@@ -590,7 +590,7 @@ const NewRequest = ({ collectionUid, item, isEphemeral, onClose }) => {
                   >
                     {showFilesystemName ? 'Hide Filesystem Name' : 'Show Filesystem Name'}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
               <div className="flex justify-end">
                 <Button type="button" color="secondary" variant="ghost" onClick={onClose} className="mr-2">

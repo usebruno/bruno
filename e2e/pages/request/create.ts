@@ -206,6 +206,8 @@ export const createRequest = async (
     if (url) {
       await page.locator('#new-request-url .CodeMirror').click();
       await page.keyboard.type(url);
+      // Move the pointer away so the popup of a typed {{variable}} does not cover Create.
+      await page.mouse.move(0, 0);
     }
 
     await locators.modal.button('Create').click();

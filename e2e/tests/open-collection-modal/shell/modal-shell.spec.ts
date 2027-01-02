@@ -23,19 +23,19 @@ const MENU_PAGES: MenuPage[] = [
     id: 'recents',
     label: 'Recents',
     title: 'Recents',
-    description: 'Collections you recently added to or removed from a workspace'
+    description: 'Collections you added or removed recently'
   },
   {
     id: 'choose-folder',
     label: 'Choose folder',
     title: 'Choose folder',
-    description: 'Collections from any folder you pick or drop here'
+    description: 'Select Bruno collection folders on your computer'
   },
   {
     id: 'import',
     label: 'Import file or URL',
     title: 'Import',
-    description: 'Collections from export files and URLs'
+    description: 'Convert a spec or collection file into a Bruno collection'
   },
   {
     id: 'my-computer',

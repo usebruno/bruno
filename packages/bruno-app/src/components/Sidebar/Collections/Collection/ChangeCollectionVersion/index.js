@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IconArrowRight, IconAlertTriangle } from '@tabler/icons';
 
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Portal from 'components/Portal';
 import { findCollectionByUid, getCollectionVersion, isOpenCollectionFormat } from 'utils/collections/index';
 import { saveCollectionVersion } from 'providers/ReduxStore/slices/collections/actions';

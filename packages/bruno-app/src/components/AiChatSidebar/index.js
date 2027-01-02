@@ -19,6 +19,7 @@ import get from 'lodash/get';
 import find from 'lodash/find';
 import MenuDropdown from 'ui/MenuDropdown';
 import Button from 'ui/Button';
+import Chip from 'ui/Chip';
 import { focusTab } from 'providers/ReduxStore/slices/tabs';
 import {
   closeAiSidebar,
@@ -861,9 +862,9 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
           <p className="suggestions-title">Try asking:</p>
           <div className="suggestion-chips">
             {suggestions.map((s, i) => (
-              <button key={i} className="suggestion-chip" onClick={() => handleSuggestionClick(s.prompt)}>
+              <Chip key={i} size="sm" onClick={() => handleSuggestionClick(s.prompt)}>
                 {s.label}
-              </button>
+              </Chip>
             ))}
           </div>
         </div>

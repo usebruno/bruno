@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { IconChevronRight } from '@tabler/icons';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Button from 'ui/Button';
 import MethodBadge from 'ui/MethodBadge';
 

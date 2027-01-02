@@ -54,16 +54,6 @@ const StyledWrapper = styled.div`
     color: ${(props) => props.theme.colors.text.subtext1};
   }
 
-  .latest-badge {
-    margin-left: 8px;
-    padding: 2px 6px;
-    font-size: ${(props) => props.theme.font.size.xs};
-    font-weight: 500;
-    color: ${(props) => props.theme.colors.text.green};
-    background-color: color-mix(in srgb, ${(props) => props.theme.colors.text.green} 10%, transparent);
-    border-radius: ${(props) => props.theme.border.radius.sm};
-  }
-
   .toggle-btn {
     display: flex;
     align-items: center;

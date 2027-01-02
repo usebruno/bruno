@@ -1,0 +1,19 @@
+meta {
+  name: query-plus
+  type: http
+  seq: 59
+}
+
+get {
+  url: http://localhost:8081/api/echo/anything/search?search=hello+world
+  body: none
+  auth: none
+}
+
+params:query {
+  search: hello+world
+}
+
+settings {
+  encodeUrl: false
+}

@@ -1,0 +1,9 @@
+info:
+  name: api
+  type: folder
+  seq: 2
+
+request:
+  headers:
+    - name: X-Scope
+      value: foldervalue

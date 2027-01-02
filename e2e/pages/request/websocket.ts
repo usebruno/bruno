@@ -1,5 +1,10 @@
 import { test, expect, Page } from '../../playwright';
 
+export type StreamMessageFormat = 'json' | 'html' | 'xml' | 'raw' | 'hex' | 'base64';
+
+const streamMessageRow = (page: Page, pattern: RegExp | string) =>
+  page.getByTestId('ws-message').filter({ has: page.getByTestId('ws-message-content').filter({ hasText: pattern }) }).first();
+
 export const buildWebsocketCommonLocators = (page: Page) => ({
   connectionControls: {
     connect: () => page.getByTestId('ws-connect-button'),
@@ -29,6 +34,20 @@ export const buildWebsocketCommonLocators = (page: Page) => ({
       .filter({ hasText: pattern })
       .first(),
   errorMessage: () => page.getByTestId('ws-message-error'),
+  /**
+   * A received or sent message in the response pane, found by its row text. Works for SSE
+   * events too, which render in the same list.
+   */
+  streamMessage: {
+    row: (pattern: RegExp | string) => streamMessageRow(page, pattern),
+    content: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('ws-message-content'),
+    eventBadge: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('sse-event-badge'),
+    formatButton: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('format-response-tab'),
+    copyButton: (pattern: RegExp | string) => streamMessageRow(page, pattern).getByTestId('response-copy-btn'),
+    editor: (pattern: RegExp | string) => streamMessageRow(page, pattern).locator('.CodeMirror'),
+    editorLines: (pattern: RegExp | string) => streamMessageRow(page, pattern).locator('.CodeMirror-line'),
+    jsonPreview: (pattern: RegExp | string) => streamMessageRow(page, pattern).locator('.react-json-view')
+  },
   message: {
     container: () => page.getByTestId('ws-messages-container'),
     addButton: () => page.getByTestId('ws-add-message'),
@@ -105,5 +124,29 @@ export const renameWsMessage = async (page: Page, index: number, name: string) =
     await nameInput.selectText();
     await page.keyboard.type(name);
     await nameInput.press('Enter');
+  });
+};
+
+export const expandStreamMessage = async (page: Page, pattern: RegExp | string) => {
+  await test.step(`Expand stream message matching ${pattern}`, async () => {
+    const { websocket } = buildLocators(page);
+    await websocket.streamMessage.content(pattern).click();
+    await websocket.streamMessage.editor(pattern).waitFor({ state: 'visible' });
+  });
+};
+
+export const switchStreamMessageFormat = async (page: Page, pattern: RegExp | string, format: StreamMessageFormat) => {
+  await test.step(`Show stream message matching ${pattern} as ${format}`, async () => {
+    const { websocket } = buildLocators(page);
+    await websocket.streamMessage.formatButton(pattern).click();
+    await page.getByTestId(`format-response-tab-${format}`).click();
+  });
+};
+
+export const toggleStreamMessagePreview = async (page: Page, pattern: RegExp | string) => {
+  await test.step(`Toggle preview of stream message matching ${pattern}`, async () => {
+    const { websocket } = buildLocators(page);
+    await websocket.streamMessage.formatButton(pattern).click();
+    await page.getByTestId('format-response-tab-dropdown').getByTestId('preview-response-tab').click();
   });
 };
