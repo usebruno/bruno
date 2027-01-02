@@ -113,245 +113,35 @@ export const LayerDemo = ({ layers }) => {
 };
 
 // Story Render Functions
-export const IntroductionRender = () => {
-  const theme = useTheme();
-  const isDark = theme.mode === 'dark';
-  const palette = isDark ? darkPalette : lightPalette;
-
-  const hueColors = [
-    palette.hues.RED,
-    palette.hues.ORANGE,
-    palette.hues.YELLOW,
-    palette.hues.GREEN,
-    palette.hues.TEAL,
-    palette.hues.BLUE,
-    palette.hues.INDIGO,
-    palette.hues.PURPLE,
-    palette.hues.PINK
-  ];
-
-  return (
-    <div style={{
-      padding: '48px 32px',
-      backgroundColor: theme.bg,
-      color: theme.text,
-      minHeight: '100vh'
-    }}
-    >
-      {/* Hero Section */}
-      <div style={{ marginBottom: '64px' }}>
-        <div style={{
-          display: 'flex',
-          gap: '3px',
-          marginBottom: '24px'
-        }}
-        >
-          {hueColors.map((color, i) => (
-            <div
-              key={i}
-              style={{
-                width: '32px',
-                height: '6px',
-                backgroundColor: color,
-                borderRadius: i === 0 ? '3px 0 0 3px' : i === hueColors.length - 1 ? '0 3px 3px 0' : '0'
-              }}
-            />
-          ))}
-        </div>
-
-        <h1 style={{
-          fontSize: '40px',
-          fontWeight: 700,
-          marginBottom: '16px',
-          letterSpacing: '-0.5px'
-        }}
-        >
-          Bruno Design System
-        </h1>
-
-        <p style={{
-          fontSize: '18px',
-          opacity: 0.7,
-          marginBottom: '32px',
-          maxWidth: '640px',
-          lineHeight: 1.7
-        }}
-        >
-          A unified visual language for building consistent, accessible, and beautiful interfaces across Bruno's ecosystem.
-        </p>
-
-        {/* Theme indicator */}
-        <div style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          padding: '8px 16px',
-          backgroundColor: theme.background.surface0,
-          borderRadius: '20px',
-          fontSize: '13px',
-          border: `1px solid ${theme.border.border0}`
-        }}
-        >
-          <div style={{
-            width: '8px',
-            height: '8px',
-            borderRadius: '50%',
-            backgroundColor: theme.brand
-          }}
-          />
-          Currently viewing: <strong>{isDark ? 'Dark' : 'Light'} Theme</strong>
-        </div>
-      </div>
-
-      {/* Principles Grid */}
-      <Section title="Core Principles">
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: '20px',
-          marginTop: '24px'
-        }}
-        >
-          {[
-            {
-              icon: '◐',
-              title: 'Semantic',
-              desc: 'Every color carries meaning. Primary draws attention, muted recedes, semantic colors (green, red, yellow) communicate status instantly.'
-            },
-            {
-              icon: '◉',
-              title: 'Layered',
-              desc: 'Backgrounds stack like geological strata—crust, mantle, base—creating natural depth and visual hierarchy.'
-            },
-            {
-              icon: '◧',
-              title: 'Accessible',
-              desc: 'All color combinations meet WCAG contrast requirements. Text remains readable across both light and dark themes.'
-            },
-            {
-              icon: '◈',
-              title: 'Consistent',
-              desc: 'Uniform spacing, predictable colors, and harmonious typography. Every element follows the same rhythm and visual rules.'
-            }
-          ].map(({ icon, title, desc }) => (
-            <div
-              key={title}
-              style={{
-                padding: '24px',
-                borderRadius: '12px',
-                backgroundColor: theme.background.surface0,
-                border: `1px solid ${theme.border.border0}`,
-                transition: 'border-color 0.2s'
-              }}
-            >
-              <div style={{
-                fontSize: '24px',
-                marginBottom: '12px',
-                opacity: 0.8
-              }}
-              >{icon}
-              </div>
-              <div style={{
-                fontWeight: 600,
-                fontSize: '15px',
-                marginBottom: '8px'
-              }}
-              >{title}
-              </div>
-              <div style={{
-                fontSize: '13px',
-                opacity: 0.7,
-                lineHeight: 1.6
-              }}
-              >{desc}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      {/* What's Inside */}
-      <Section title="What's Inside">
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '12px',
-          marginTop: '24px'
-        }}
-        >
-          {[
-            { name: 'Primary Colors', desc: '4 variants for brand identity', color: palette.primary.SOLID },
-            { name: 'Backgrounds', desc: '6 layered surface colors', color: theme.background.mantle },
-            { name: 'Text', desc: '8 semantic text colors', color: theme.text },
-            { name: 'Borders', desc: '3 hierarchy levels', color: theme.border.border2 },
-            { name: 'Overlays', desc: '3 depth levels', color: theme.overlay.overlay1 },
-            { name: 'Hues', desc: '14 hue-spread colors', color: palette.hues.BLUE }
-          ].map(({ name, desc, color }) => (
-            <div
-              key={name}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '16px',
-                borderRadius: '8px',
-                backgroundColor: theme.dropdown.hoverBg,
-                border: `1px solid ${theme.border.border0}`
-              }}
-            >
-              <div style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '8px',
-                backgroundColor: color,
-                flexShrink: 0,
-                border: `1px solid ${theme.border.border1}`
-              }}
-              />
-              <div>
-                <div style={{ fontWeight: 600, fontSize: '13px' }}>{name}</div>
-                <div style={{ fontSize: '12px', opacity: 0.6 }}>{desc}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-    </div>
-  );
-};
-
 export const PrimaryColorsRender = () => {
   const theme = useTheme();
-  const isDark = theme.mode === 'dark';
-  const palette = isDark ? darkPalette : lightPalette;
 
   const primaryVariants = [
     {
       name: 'solid',
       token: 'primary.solid',
-      color: palette.primary.SOLID,
+      color: theme.primary.solid,
       purpose: 'Buttons, toggles, active pills',
       desc: 'The foundation of interactive elements'
     },
     {
       name: 'text',
       token: 'primary.text',
-      color: palette.primary.TEXT,
+      color: theme.primary.text,
       purpose: 'Links, emphasized text',
       desc: 'Optimized for readable colored text'
     },
     {
       name: 'strong',
       token: 'primary.strong',
-      color: palette.primary.STRONG,
+      color: theme.primary.strong,
       purpose: 'Thick borders, tab underlines',
       desc: 'High-visibility accents and indicators'
     },
     {
       name: 'subtle',
       token: 'primary.subtle',
-      color: palette.primary.SUBTLE,
+      color: theme.primary.subtle,
       purpose: 'Focus rings, subtle outlines',
       desc: 'Gentle emphasis without distraction'
     }
@@ -377,7 +167,7 @@ export const PrimaryColorsRender = () => {
           lineHeight: 1.7
         }}
         >
-          Four carefully calibrated variants of Bruno's brand color, each designed for a specific role in the interface.
+          Four variants of the theme's primary color, each with its own role. Some themes use the same color for all four.
         </p>
       </div>
 
@@ -468,8 +258,8 @@ export const PrimaryColorsRender = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
             <div style={{ width: '100px', fontSize: '12px', opacity: 0.5, fontFamily: 'monospace' }}>solid</div>
             <button style={{
-              backgroundColor: palette.primary.SOLID,
-              color: isDark ? '#1a1a1a' : '#ffffff',
+              backgroundColor: theme.primary.solid,
+              color: theme.button2.color.primary.text,
               border: 'none',
               padding: '10px 20px',
               borderRadius: '6px',
@@ -487,8 +277,8 @@ export const PrimaryColorsRender = () => {
             >
               <div style={{
                 padding: '6px 12px',
-                backgroundColor: palette.primary.SOLID,
-                color: isDark ? '#1a1a1a' : '#ffffff',
+                backgroundColor: theme.primary.solid,
+                color: theme.button2.color.primary.text,
                 borderRadius: '16px',
                 fontSize: '12px',
                 fontWeight: 500
@@ -510,11 +300,11 @@ export const PrimaryColorsRender = () => {
           {/* Text example */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
             <div style={{ width: '100px', fontSize: '12px', opacity: 0.5, fontFamily: 'monospace' }}>text</div>
-            <span style={{ color: palette.primary.TEXT, fontSize: '14px' }}>
+            <span style={{ color: theme.primary.text, fontSize: '14px' }}>
               View documentation →
             </span>
             <span style={{ fontSize: '14px' }}>
-              Click <span style={{ color: palette.primary.TEXT, fontWeight: 500 }}>here</span> to learn more
+              Click <span style={{ color: theme.primary.text, fontWeight: 500 }}>here</span> to learn more
             </span>
           </div>
 
@@ -524,7 +314,7 @@ export const PrimaryColorsRender = () => {
             <div style={{ display: 'flex', gap: '24px' }}>
               <div style={{
                 padding: '8px 0',
-                borderBottom: `3px solid ${palette.primary.STRONG}`,
+                borderBottom: `3px solid ${theme.primary.strong}`,
                 fontSize: '14px',
                 fontWeight: 500
               }}
@@ -550,7 +340,7 @@ export const PrimaryColorsRender = () => {
               <div style={{
                 width: '70%',
                 height: '100%',
-                backgroundColor: palette.primary.STRONG,
+                backgroundColor: theme.primary.strong,
                 borderRadius: '3px'
               }}
               />
@@ -566,7 +356,7 @@ export const PrimaryColorsRender = () => {
               readOnly
               style={{
                 padding: '8px 12px',
-                border: `1px solid ${palette.primary.SUBTLE}`,
+                border: `1px solid ${theme.primary.subtle}`,
                 borderRadius: '6px',
                 fontSize: '14px',
                 backgroundColor: theme.input?.bg || 'transparent',
@@ -1174,6 +964,83 @@ export const TextColorsRender = () => {
   );
 };
 
+export const StatusColorsRender = () => {
+  const theme = useTheme();
+
+  const statuses = [
+    { name: 'info', desc: 'Tips and helpful details' },
+    { name: 'success', desc: 'Something worked' },
+    { name: 'warning', desc: 'Something to be careful about' },
+    { name: 'danger', desc: 'Errors and destructive actions' }
+  ];
+  const tokens = ['background', 'text', 'border'];
+
+  return (
+    <div style={{
+      padding: '48px 32px',
+      backgroundColor: theme.bg,
+      color: theme.text,
+      minHeight: '100vh'
+    }}
+    >
+      <div style={{ marginBottom: '48px' }}>
+        <h1 style={{ fontSize: '32px', fontWeight: 700, marginBottom: '12px' }}>
+          Status Colors
+        </h1>
+        <p style={{
+          fontSize: '16px',
+          opacity: 0.7,
+          maxWidth: '540px',
+          lineHeight: 1.7
+        }}
+        >
+          Each status has a background, a text and a border color. Use them together for badges and messages.
+        </p>
+      </div>
+
+      {statuses.map(({ name, desc }) => {
+        const status = theme.status[name];
+
+        return (
+          <Section key={name} title={name} description={desc}>
+            <div style={{
+              display: 'inline-block',
+              padding: '10px 12px',
+              marginBottom: '16px',
+              fontSize: '12px',
+              color: status.text,
+              backgroundColor: status.background,
+              border: `1px solid ${status.border}`,
+              borderRadius: theme.border.radius.base
+            }}
+            >
+              All three colors together
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '32px' }}>
+              {tokens.map((token) => (
+                <div key={token} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '8px',
+                    backgroundColor: status[token],
+                    flexShrink: 0
+                  }}
+                  />
+                  <div>
+                    <code style={{ fontSize: '12px', fontFamily: 'monospace' }}>{`status.${name}.${token}`}</code>
+                    <div style={{ fontSize: '11px', fontFamily: 'monospace', opacity: 0.6 }}>{status[token]}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Section>
+        );
+      })}
+    </div>
+  );
+};
+
 export const BordersAndOverlaysRender = () => {
   const theme = useTheme();
 
@@ -1246,6 +1113,16 @@ export const BordersAndOverlaysRender = () => {
             <div style={{ fontSize: '13px', fontWeight: 600 }}>border2 (Prominent)</div>
             <div style={{ fontSize: '12px', opacity: 0.6 }}>Focus states, selected items</div>
           </div>
+
+          <div style={{
+            padding: '16px',
+            border: `1px solid ${theme.border.border3}`,
+            borderRadius: '8px'
+          }}
+          >
+            <div style={{ fontSize: '13px', fontWeight: 600 }}>border3 (Strong)</div>
+            <div style={{ fontSize: '12px', opacity: 0.6 }}>Checkbox outlines</div>
+          </div>
         </div>
       </Section>
 
@@ -1306,7 +1183,8 @@ export const BordersAndOverlaysRender = () => {
           {[
             { name: 'border0', color: theme.border.border0, desc: 'Subtle separations, card outlines' },
             { name: 'border1', color: theme.border.border1, desc: 'Standard dividers, input borders' },
-            { name: 'border2', color: theme.border.border2, desc: 'Focus states, selected items' }
+            { name: 'border2', color: theme.border.border2, desc: 'Focus states, selected items' },
+            { name: 'border3', color: theme.border.border3, desc: 'Checkbox outlines' }
           ].map(({ name, color, desc }) => (
             <div
               key={name}

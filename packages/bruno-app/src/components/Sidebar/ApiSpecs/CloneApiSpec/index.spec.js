@@ -26,7 +26,7 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
 
 jest.mock('hooks/useDefaultApiSpecLocation', () => jest.fn());
 
-jest.mock('components/Modal', () => ({ children, title, handleConfirm, confirmDisabled }) => (
+jest.mock('ui/Modal', () => ({ children, title, handleConfirm, confirmDisabled }) => (
   <div>
     <h1>{title}</h1>
     {children}

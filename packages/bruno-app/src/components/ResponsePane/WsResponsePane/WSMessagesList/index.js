@@ -6,42 +6,36 @@ import CodeEditor from 'components/CodeEditor/index';
 import { useTheme } from 'providers/Theme';
 import { useSelector } from 'react-redux';
 import { Virtuoso } from 'react-virtuoso';
+import { formatHexView, formatResponse } from 'utils/common';
+import { detectContentTypeFromBase64, PREVIEW_FORMAT_OPTIONS, getPreviewMode } from 'utils/response';
+import { isJSON } from 'utils/codemirror/lang-detect';
+import QueryResultPreview from 'components/ResponsePane/QueryResult/QueryResultPreview';
+import QueryResultTypeSelector from 'components/ResponsePane/QueryResult/QueryResultTypeSelector';
+import ResponseCopy from 'components/ResponsePane/ResponseCopy';
+import StatusBadge from 'ui/StatusBadge';
+import get from 'lodash/get';
 
-const getContentMeta = (content) => {
-  if (typeof content === 'object') {
-    return {
-      isJSON: true,
-      content: JSON.stringify(content, null, 0)
-    };
+const MESSAGE_FORMAT_OPTIONS = PREVIEW_FORMAT_OPTIONS.filter((option) => option.id !== 'javascript');
+
+const getMessageKey = (message) => `${message.timestamp}-${message.seq}`;
+
+const formatMessage = (message, format) => {
+  if (format === 'hex') {
+    return formatHexView(Buffer.from(message.dataBuffer, 'base64'));
   }
-  try {
-    return {
-      isJSON: true,
-      content: JSON.stringify(JSON.parse(content), null, 0)
-    };
-  } catch {
-    return {
-      isJSON: false,
-      content: content
-    };
-  }
+  return formatResponse(message.message, message.dataBuffer, format);
 };
 
-const parseContent = (content) => {
-  let contentMeta = getContentMeta(content);
-  return {
-    type: contentMeta.isJSON ? 'application/json' : 'text/plain',
-    content: contentMeta.isJSON ? JSON.stringify(JSON.parse(contentMeta.content), null, 2) : contentMeta.content
-  };
+const EVENT_BADGE_STATUSES = ['success', 'info', 'warning'];
+
+const getEventBadgeStatus = (event) => {
+  const normalizedEvent = event.toLowerCase();
+  if (normalizedEvent.includes('error') || normalizedEvent.includes('fail')) return 'danger';
+  const charCodeSum = [...event].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return EVENT_BADGE_STATUSES[charCodeSum % EVENT_BADGE_STATUSES.length];
 };
 
-const getDataTypeText = (type) => {
-  const textMap = {
-    'text/plain': 'RAW',
-    'application/json': 'JSON'
-  };
-  return textMap[type] ?? 'RAW';
-};
+const getMessageText = (message) => (typeof message === 'string' ? message : JSON.stringify(message));
 
 /**
  *
@@ -59,8 +53,7 @@ const TypeIcon = ({ type }) => {
   }[type];
 };
 
-const WSMessageItem = memo(({ message, isOpen, onToggle, item, collection }) => {
-  const [showHex, setShowHex] = useState(false);
+const WSMessageItem = memo(({ message, isOpen, onToggle, selectedFormat, onFormatChange, isPreview, onPreviewToggle, item, collection }) => {
   const preferences = useSelector((state) => state.app.preferences);
   const { displayedTheme } = useTheme();
   const [isNew, setIsNew] = useState(false);
@@ -70,9 +63,12 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, item, collection }) => 
   const isInfo = message.type === 'info';
   const isError = message.type === 'error';
   const isOutgoing = message.type === 'outgoing';
-  let contentHexdump = message.messageHexdump;
-  let parsedContent = parseContent(message.message);
-  const dataType = getDataTypeText(parsedContent.type);
+  const messageKey = getMessageKey(message);
+  const format = selectedFormat ?? (isJSON(message.message) ? 'json' : 'raw');
+  const codeMirrorMode = MESSAGE_FORMAT_OPTIONS.find((option) => option.id === format).codeMirrorMode;
+  const selectedTab = isPreview ? 'preview' : 'editor';
+  const contentType = detectContentTypeFromBase64(message.dataBuffer);
+  const editorText = isOpen && !isPreview ? formatMessage(message, format) : '';
 
   useEffect(() => {
     if (notified.current === true) return;
@@ -91,13 +87,13 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, item, collection }) => 
 
   const handleToggle = () => {
     if (!canOpenMessage) return;
-    onToggle?.(message.timestamp);
+    onToggle?.(messageKey);
   };
 
   return (
     <div
       data-testid={isError ? 'ws-message-error' : 'ws-message'}
-      className={classnames('ws-message flex flex-col p-2', {
+      className={classnames('ws-message flex flex-col', {
         'ws-incoming': isIncoming,
         'ws-outgoing': isOutgoing,
         'ws-info': isInfo,
@@ -107,19 +103,42 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, item, collection }) => 
       })}
     >
       <div
-        className={classnames('flex items-center justify-between', {
+        className={classnames('ws-message-header flex items-center justify-between p-2', {
           'cursor-pointer': canOpenMessage,
           'cursor-not-allowed': !canOpenMessage
         })}
         onClick={handleToggle}
       >
-        <div className="flex min-w-0 shrink">
+        <div className="flex min-w-0 shrink items-center">
           <span className="message-type-icon">
             <TypeIcon type={message.type} />
           </span>
-          <span data-testid="ws-message-content" className="ml-3 text-ellipsis max-w-full overflow-hidden text-nowrap message-content">{parsedContent.content}</span>
+          {message.event && (
+            <StatusBadge
+              status={getEventBadgeStatus(message.event)}
+              size="md"
+              className="event-badge ml-3 shrink-0 max-w-48"
+              data-testid="sse-event-badge"
+            >
+              <span className="truncate" title={message.event}>{message.event}</span>
+            </StatusBadge>
+          )}
+          <span data-testid="ws-message-content" className="ml-3 text-ellipsis max-w-full overflow-hidden text-nowrap message-content">{getMessageText(message.message)}</span>
         </div>
         <div className="flex shrink-0 gap-2 items-center">
+          {isOpen && (
+            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <QueryResultTypeSelector
+                formatOptions={MESSAGE_FORMAT_OPTIONS}
+                formatValue={format}
+                onFormatChange={(newFormat) => onFormatChange(messageKey, newFormat)}
+                onPreviewTabSelect={() => onPreviewToggle(messageKey)}
+                selectedTab={selectedTab}
+                isActiveTab
+              />
+              <ResponseCopy data={isPreview ? message.message : editorText} />
+            </div>
+          )}
           {message.timestamp && (
             <span className="message-timestamp">{new Date(message.timestamp).toISOString()}</span>
           )}
@@ -137,64 +156,65 @@ const WSMessageItem = memo(({ message, isOpen, onToggle, item, collection }) => 
         </div>
       </div>
       {isOpen && (
-        <>
-          <div className="mt-2 flex justify-end gap-2 text-xs ws-message-toolbar" role="tablist">
-            <div
-              className={classnames('select-none capitalize', {
-                'active': showHex,
-                'cursor-pointer': !showHex
-              })}
-              role="tab"
-              onClick={() => setShowHex(true)}
-            >
-              hexdump
-            </div>
-            <div
-              className={classnames('select-none capitalize', {
-                'active': !showHex,
-                'cursor-pointer': showHex
-              })}
-              role="tab"
-              onClick={() => setShowHex(false)}
-            >
-              {dataType.toLowerCase()}
-            </div>
-          </div>
-          <div className="mt-1 h-[300px] w-full">
+        <div className="ws-message-body px-2 h-[300px] w-full">
+          {isPreview ? (
+            <QueryResultPreview
+              selectedTab="preview"
+              data={message.message}
+              dataBuffer={message.dataBuffer}
+              item={item}
+              contentType={contentType}
+              collection={collection}
+              previewMode={getPreviewMode(format, contentType)}
+              displayedTheme={displayedTheme}
+            />
+          ) : (
             <CodeEditor
-              mode={showHex ? 'text/plain' : parsedContent.type}
+              mode={codeMirrorMode}
               theme={displayedTheme}
-              enableLineWrapping={showHex ? false : true}
+              enableLineWrapping={format !== 'hex'}
               font={preferences.codeFont || 'default'}
-              value={showHex ? contentHexdump : parsedContent.content}
+              fontSize={get(preferences, 'font.codeFontSize')}
+              value={editorText}
               item={item}
               collection={collection}
               readOnly
             />
-          </div>
-        </>
+          )}
+        </div>
       )}
     </div>
   );
 });
 
+const toggleSetItem = (set, key) => {
+  const next = new Set(set);
+  if (next.has(key)) {
+    next.delete(key);
+  } else {
+    next.add(key);
+  }
+  return next;
+};
+
 const WSMessagesList = ({ messages = [], item, collection }) => {
   const virtuosoRef = useRef(null);
   const [scrollerElement, setScrollerElement] = useState(null);
   const [openMessages, setOpenMessages] = useState(new Set());
+  const [messageFormats, setMessageFormats] = useState(new Map());
+  const [previewMessages, setPreviewMessages] = useState(new Set());
   const userScrolledAwayRef = useRef(false);
 
-  // Toggle message open/closed state by timestamp
-  const handleMessageToggle = useCallback((timestamp) => {
-    setOpenMessages((prev) => {
-      const next = new Set(prev);
-      if (next.has(timestamp)) {
-        next.delete(timestamp);
-      } else {
-        next.add(timestamp);
-      }
-      return next;
-    });
+  const handleMessageToggle = useCallback((messageKey) => {
+    setOpenMessages((prev) => toggleSetItem(prev, messageKey));
+  }, []);
+
+  const handleFormatChange = useCallback((messageKey, format) => {
+    setMessageFormats((prev) => new Map(prev).set(messageKey, format));
+  }, []);
+
+  const handlePreviewToggle = useCallback((messageKey) => {
+    setPreviewMessages((prev) => toggleSetItem(prev, messageKey));
   }, []);
 
   useEffect(() => {
@@ -233,13 +253,23 @@ const WSMessagesList = ({ messages = [], item, collection }) => {
   }, [openMessages.size]);
 
   const renderItem = useCallback((_, msg) => {
-    const isOpen = openMessages.has(msg.timestamp);
-    return <WSMessageItem message={msg} isOpen={isOpen} onToggle={handleMessageToggle} item={item} collection={collection} />;
-  }, [openMessages, handleMessageToggle, item, collection]);
+    const messageKey = getMessageKey(msg);
+    return (
+      <WSMessageItem
+        message={msg}
+        isOpen={openMessages.has(messageKey)}
+        onToggle={handleMessageToggle}
+        selectedFormat={messageFormats.get(messageKey)}
+        onFormatChange={handleFormatChange}
+        isPreview={previewMessages.has(messageKey)}
+        onPreviewToggle={handlePreviewToggle}
+        item={item}
+        collection={collection}
+      />
+    );
+  }, [openMessages, handleMessageToggle, messageFormats, handleFormatChange, previewMessages, handlePreviewToggle, item, collection]);
 
-  const computeItemKey = useCallback((_, msg) => {
-    return msg.seq ?? msg.timestamp;
-  }, []);
+  const computeItemKey = useCallback((_, msg) => getMessageKey(msg), []);
 
   if (!messages.length) {
     return <StyledWrapper><div className="empty-state">No messages yet.</div></StyledWrapper>;

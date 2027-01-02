@@ -455,9 +455,10 @@ const darkMonochromeTheme = {
     transition: 'all 0.1s ease'
   },
   infoTip: {
-    bg: '#1f1f1f',
-    border: '#333333',
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)'
+    bg: colors.GRAY_2,
+    border: palette.border.BORDER1,
+    subtext: colors.GRAY_5,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {

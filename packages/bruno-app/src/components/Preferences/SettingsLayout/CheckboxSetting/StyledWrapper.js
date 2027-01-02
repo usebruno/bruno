@@ -35,6 +35,30 @@ const StyledWrapper = styled.div`
     margin: 0.3rem 0 0 1.5rem;
   }
 
+  @keyframes setting-focus-flash {
+    0%, 60% {
+      background-color: ${(props) => props.theme.status.warning.background};
+      box-shadow: 0 0 0 4px ${(props) => props.theme.status.warning.background};
+    }
+    100% {
+      background-color: transparent;
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+
+  &.setting-focus-flash {
+    border-radius: 2px;
+    animation: setting-focus-flash 2.5s ease-in-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &.setting-focus-flash {
+      animation: none;
+      background-color: ${(props) => props.theme.status.warning.background};
+      box-shadow: 0 0 0 4px ${(props) => props.theme.status.warning.background};
+    }
+  }
+
   &.is-disabled {
     .setting-checkbox-label {
       color: ${(props) => props.theme.colors.text.muted};

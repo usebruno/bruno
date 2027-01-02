@@ -9,7 +9,7 @@ export const fieldEditor = (page: Page, labelText: string) =>
   page
     .locator('label')
     .filter({ hasText: new RegExp(`^${escapeRegExp(labelText)}$`) })
-    .locator('xpath=following-sibling::*[contains(@class,"single-line-editor-wrapper")][1]')
+    .locator('xpath=following-sibling::*[1]')
     .locator('.CodeMirror');
 
 /**

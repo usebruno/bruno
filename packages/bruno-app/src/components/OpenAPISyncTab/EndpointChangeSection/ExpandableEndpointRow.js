@@ -4,13 +4,13 @@ import {
   IconChevronRight,
   IconChevronDown,
   IconCheck,
-  IconX,
-  IconLoader2
+  IconX
 } from '@tabler/icons';
 import { toggleRowExpanded } from 'providers/ReduxStore/slices/openapi-sync';
 import MethodBadge from 'ui/MethodBadge';
 import { formatIpcError } from 'utils/common/error';
 import StatusBadge from 'ui/StatusBadge';
+import Spinner from 'ui/Spinner';
 import Help from 'components/Help';
 import EndpointVisualDiff from './EndpointVisualDiff';
 
@@ -167,7 +167,7 @@ const ExpandableEndpointRow = ({ endpoint, decision, onDecisionChange, collectio
               never blanks/flickers. */}
           {isLoading && !diffData && !error && (
             <div className="diff-loading">
-              <IconLoader2 size={16} className="spinning" />
+              <Spinner />
               <span>Loading diff...</span>
             </div>
           )}

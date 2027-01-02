@@ -24,7 +24,7 @@ jest.mock('react-hot-toast', () => ({
 }));
 
 // Mock Modal to prevent theme errors and expose the confirm action
-jest.mock('components/Modal', () => ({ children, title, handleConfirm }) => (
+jest.mock('ui/Modal', () => ({ children, title, handleConfirm }) => (
   <div>
     <div data-testid="modal-title">{title}</div>
     <div data-testid="modal-description">{children}</div>

@@ -1,6 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { IconRefresh } from '@tabler/icons';
 import ActionIcon from 'ui/ActionIcon';
+import Tooltip from 'ui/Tooltip';
 import { openCollectionModal, scanMyComputer } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
 import { OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
@@ -38,18 +39,19 @@ const MyComputerSubtitle = () => {
       >
         Manage
       </button>
-      <ActionIcon
-        type="button"
-        size="xs"
-        className="subtitle-rescan"
-        aria-label="Rescan locations"
-        title="Rescan locations"
-        aria-disabled={isScanning}
-        onClick={isScanning ? undefined : () => dispatch(scanMyComputer())}
-        data-testid="my-computer-rescan"
-      >
-        <IconRefresh size={12} strokeWidth={2} className={isScanning ? 'animate-spin' : undefined} />
-      </ActionIcon>
+      <Tooltip content="Rescan locations" place="bottom" className="flex">
+        <ActionIcon
+          type="button"
+          size="xs"
+          className="subtitle-rescan"
+          aria-label="Rescan locations"
+          aria-disabled={isScanning}
+          onClick={isScanning ? undefined : () => dispatch(scanMyComputer())}
+          data-testid="my-computer-rescan"
+        >
+          <IconRefresh size={12} strokeWidth={2} className={isScanning ? 'rescan-icon scanning' : 'rescan-icon'} />
+        </ActionIcon>
+      </Tooltip>
     </StyledWrapper>
   );
 };

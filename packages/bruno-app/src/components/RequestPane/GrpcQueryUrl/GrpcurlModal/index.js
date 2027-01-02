@@ -4,7 +4,7 @@ import { useTheme } from 'providers/Theme';
 import { IconCheck, IconCopy } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import CodeEditor from 'components/CodeEditor';
 import Button from 'ui/Button';
 

@@ -1,6 +1,6 @@
 import React, { useRef, forwardRef } from 'react';
 import { IconDots } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import StyledWrapper from './StyledWrapper';
 import ResponseClear from 'src/components/ResponsePane/ResponseClear';
 import ResponseDownload from 'src/components/ResponsePane/ResponseDownload';
@@ -24,10 +24,10 @@ const ResponseActions = ({ collection, item }) => {
 
   return (
     <StyledWrapper className="ml-2 flex items-center">
-      <Dropdown onCreate={onMenuDropdownCreate} icon={<MenuIcon />} placement="bottom-end">
+      <Popover onCreate={onMenuDropdownCreate} icon={<MenuIcon />} placement="bottom-end">
         <ResponseClear item={item} collection={collection} asDropdownItem onClose={handleClose} />
         <ResponseDownload item={item} asDropdownItem onClose={handleClose} />
-      </Dropdown>
+      </Popover>
     </StyledWrapper>
   );
 };

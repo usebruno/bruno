@@ -1450,7 +1450,7 @@ describe('open collection modal actions', () => {
       expect(callIpc).toHaveBeenCalledWith(SAVE_SEARCH_FOLDERS, ['/work', '/shop/clients']);
       expect(modalState(store).chooseFolder.result).toEqual({
         ...foundInFolders,
-        note: { tone: 'info', text: 'Bruno now also searches work, clients. Its collections show up in My computer too.' },
+        note: { tone: 'info', text: 'Bruno now also searches work, clients. Its collections show up in My computer tab too.' },
         addedToSearch: true
       });
     });

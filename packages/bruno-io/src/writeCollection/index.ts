@@ -49,10 +49,23 @@ const normalizeRequestItem = (item: BrunoItem): BrunoItem => {
   } as BrunoItem;
 };
 
+// Case-insensitive so siblings stay apart on case-insensitive filesystems (macOS, Windows)
+const claimUniqueName = (name: string, claimedNames: Set<string>): string => {
+  let uniqueName = name;
+  for (let counter = 1; claimedNames.has(uniqueName.toLowerCase()); counter++) {
+    uniqueName = `${name} (${counter})`;
+  }
+  claimedNames.add(uniqueName.toLowerCase());
+  return uniqueName;
+};
+
 const writeItems = (items: BrunoItem[], dirPath: string, format: CollectionFormat): void => {
+  const claimedFolderNames = new Set<string>();
   for (const item of items) {
     if (item.type === 'folder') {
-      const folderPath = path.join(dirPath, sanitizeName(item.filename || item.name));
+      // A name like `...` sanitizes to '', which would join to dirPath and merge the folder into its parent
+      const folderName = claimUniqueName(sanitizeName(item.filename || item.name) || 'Untitled Folder', claimedFolderNames);
+      const folderPath = path.join(dirPath, folderName);
       fs.mkdirSync(folderPath, { recursive: true });
 
       if (item.root?.meta?.name) {

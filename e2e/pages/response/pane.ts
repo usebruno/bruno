@@ -28,7 +28,7 @@ export const buildResponseLocators = (page: Page) => ({
   formatTabDropdown: () => page.getByTestId('format-response-tab-dropdown'),
   previewContainer: () => page.getByTestId('response-preview-container'),
   previewContainerCodeMirror: () => page.getByTestId('response-preview-container').locator('.CodeMirror').first(),
-  codeLine: () => page.locator('.response-pane .editor-container .CodeMirror-line'),
+  codeLine: (hasText?: string) => page.locator('.response-pane .editor-container .CodeMirror-line').filter({ hasText }),
   jsonTreeLine: () => page.locator('.response-pane .object-content'),
   xmlTree: () => page.getByTestId('xml-tree'),
   // Only the XML tree's expand/collapse buttons carry aria-expanded, so this matches

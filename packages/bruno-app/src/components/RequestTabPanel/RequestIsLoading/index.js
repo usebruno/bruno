@@ -1,5 +1,6 @@
-import { IconLoader2, IconFile } from '@tabler/icons';
+import { IconFile } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
+import Spinner from 'ui/Spinner';
 
 const RequestIsLoading = ({ item }) => {
   return (
@@ -36,7 +37,7 @@ const RequestIsLoading = ({ item }) => {
 
             <div className="hr" />
             <div className="flex items-center gap-2 mt-4">
-              <IconLoader2 className="animate-spin" size={16} strokeWidth={2} />
+              <Spinner />
               <span>Loading...</span>
             </div>
           </div>

@@ -9,8 +9,8 @@ jest.mock('../Common/Body/index', () => jest.fn(() => null));
 jest.mock('../Common/Headers/index', () => () => null);
 
 const theme = {
-  colors: { text: { muted: '#888888', warning: '#f59e0b' } },
-  requestTabPanel: { responseOk: '#22c55e', responseError: '#ef4444' }
+  colors: { text: { muted: '#888888' } },
+  status: { success: { text: '#22c55e' }, warning: { text: '#f59e0b' }, danger: { text: '#ef4444' } }
 };
 
 const renderResponse = (props) => render(

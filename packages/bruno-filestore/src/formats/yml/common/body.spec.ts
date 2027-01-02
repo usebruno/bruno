@@ -118,3 +118,54 @@ describe('multipart form contentType', () => {
     }
   });
 });
+
+describe('multipart form file value', () => {
+  it('toBrunoBody: wraps a single file path string in an array', () => {
+    const out = toBrunoBody({
+      type: 'multipart-form',
+      data: [
+        { name: 'file', type: 'file', value: './ok-asset.json' }
+      ]
+    } as any);
+
+    expect(out?.multipartForm?.[0].value).toEqual(['./ok-asset.json']);
+  });
+
+  it('toBrunoBody: keeps a list of file paths as an array', () => {
+    const out = toBrunoBody({
+      type: 'multipart-form',
+      data: [
+        { name: 'files', type: 'file', value: ['./a.json', './b.json'] }
+      ]
+    } as any);
+
+    expect(out?.multipartForm?.[0].value).toEqual(['./a.json', './b.json']);
+  });
+
+  it('toBrunoBody: uses an empty array when the file value is empty or missing', () => {
+    const out = toBrunoBody({
+      type: 'multipart-form',
+      data: [
+        { name: 'empty', type: 'file', value: '' },
+        { name: 'null', type: 'file', value: null },
+        { name: 'missing', type: 'file' },
+        { name: 'list', type: 'file', value: [] },
+        { name: 'blank entry', type: 'file', value: [''] }
+      ]
+    } as any);
+
+    expect(out?.multipartForm?.map((entry) => entry.value)).toEqual([[], [], [], [], []]);
+  });
+
+  it('toBrunoBody: keeps text values as strings', () => {
+    const out = toBrunoBody({
+      type: 'multipart-form',
+      data: [
+        { name: 'text', type: 'text', value: 'hello' },
+        { name: 'empty', type: 'text', value: '' }
+      ]
+    } as any);
+
+    expect(out?.multipartForm?.map((entry) => entry.value)).toEqual(['hello', '']);
+  });
+});

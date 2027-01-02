@@ -20,7 +20,7 @@ jest.mock('hooks/useCreateWorkspace', () => () => ({
   closeCreateWorkspaceModal: jest.fn()
 }));
 jest.mock('hooks/useCreateCollectionInWorkspace', () => () => ({ createCollection: jest.fn() }));
-jest.mock('components/ToolHint', () => ({ children }) => children);
+jest.mock('ui/Tooltip', () => ({ children }) => children);
 jest.mock('components/CreateTransientRequest', () => () => null);
 jest.mock('components/WorkspaceSidebar/CreateWorkspace', () => () => null);
 jest.mock('components/WorkspaceHome/WorkspaceEnvironments/CreateEnvironment', () => () => null);

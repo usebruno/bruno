@@ -1,5 +1,6 @@
 import React from 'react';
 import classnames from 'classnames';
+import usePreferencesFocusSetting from 'hooks/usePreferencesFocusSetting';
 import StyledWrapper from './StyledWrapper';
 
 const CheckboxSetting = ({
@@ -15,9 +16,10 @@ const CheckboxSetting = ({
   ...rest
 }) => {
   const descriptionId = description ? `${id}-description` : undefined;
+  const focusRef = usePreferencesFocusSetting(id);
 
   return (
-    <StyledWrapper className={classnames('setting-checkbox', className, { 'is-disabled': disabled })}>
+    <StyledWrapper ref={focusRef} className={classnames('setting-checkbox', className, { 'is-disabled': disabled })}>
       <div className="setting-checkbox-control">
         <input
           id={id}

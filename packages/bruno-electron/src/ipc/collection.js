@@ -905,7 +905,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
       validatePathIsInsideCollection(collectionPathname);
 
       const dotEnvPath = path.join(collectionPathname, filename);
-      const content = utils.jsonToDotenv(variables);
+      const content = fs.existsSync(dotEnvPath)
+        ? utils.patchDotenv(fs.readFileSync(dotEnvPath, 'utf8'), variables)
+        : utils.jsonToDotenv(variables);
       await writeFile(dotEnvPath, content);
 
       return { success: true };
@@ -1477,16 +1479,17 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         // Recursive function to parse the collection items and create files/folders
         const parseCollectionItems = async (items = [], currentPath) => {
-          const requestFilenames = new Set();
+          const claimedNames = new Set();
           await Promise.all(items.map(async (item) => {
             if (['http-request', 'graphql-request', 'grpc-request', 'ws-request'].includes(item.type)) {
-              const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), requestFilenames);
+              const sanitizedFilename = claimUniqueFilename(sanitizeName(getFilenameWithFormat(item, format)), claimedNames);
               const content = await stringifyRequestViaWorker(item, { format });
               const filePath = path.join(currentPath, sanitizedFilename);
               safeWriteFileSync(filePath, content);
             }
             if (item.type === 'folder') {
-              const sanitizedFolderName = sanitizeName(item?.filename || item?.name);
+              // A name like `...` sanitizes to '', which would join to currentPath and merge the folder into its parent
+              const sanitizedFolderName = claimUniqueFilename(sanitizeName(item?.filename || item?.name) || 'Untitled Folder', claimedNames);
               const folderPath = path.join(currentPath, sanitizedFolderName);
               fs.mkdirSync(folderPath, { recursive: true });
 
@@ -2421,24 +2424,25 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
         collectionPath: collectionPathname
       };
       fs.writeFileSync(path.join(tempDirectoryPath, 'metadata.json'), JSON.stringify(metadata));
+      const {
+        size,
+        filesCount,
+        maxFileSize
+      } = await getCollectionStats(collectionPathname);
+
+      const shouldLoadCollectionAsync
+        = (size > MAX_COLLECTION_SIZE_IN_MB)
+          || (filesCount > MAX_COLLECTION_FILES_COUNT)
+          || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
+
+      watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
+
+      // Add watcher for transient directory
+      watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
     } catch (error) {
+      mainWindow.webContents.send('main:collection-mounted', { collectionUid, error: error?.message || 'Failed to mount collection' });
       throw error;
     }
-    const {
-      size,
-      filesCount,
-      maxFileSize
-    } = await getCollectionStats(collectionPathname);
-
-    const shouldLoadCollectionAsync
-      = (size > MAX_COLLECTION_SIZE_IN_MB)
-        || (filesCount > MAX_COLLECTION_FILES_COUNT)
-        || (maxFileSize > MAX_SINGLE_FILE_SIZE_IN_COLLECTION_IN_MB);
-
-    watcher.addWatcher(mainWindow, collectionPathname, collectionUid, brunoConfig, false, shouldLoadCollectionAsync, { workspacePathname: workspacePathname || null, prioritizedPathname: prioritizedPathname || null });
-
-    // Add watcher for transient directory
-    watcher.addTempDirectoryWatcher(mainWindow, tempDirectoryPath, collectionUid, collectionPathname);
 
     return tempDirectoryPath;
   });

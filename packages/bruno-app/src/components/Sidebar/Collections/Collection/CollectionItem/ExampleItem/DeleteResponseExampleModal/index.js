@@ -1,5 +1,5 @@
 import React from 'react';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import Portal from 'components/Portal';
 import { useDispatch } from 'react-redux';
 import { deleteResponseExample } from 'providers/ReduxStore/slices/collections';

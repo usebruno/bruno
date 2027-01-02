@@ -3,14 +3,14 @@ import { useFormik } from 'formik';
 import toast from 'react-hot-toast';
 import * as Yup from 'yup';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { useDispatch } from 'react-redux';
 import { newFolder } from 'providers/ReduxStore/slices/collections/actions';
 import { IconArrowBackUp, IconEdit } from '@tabler/icons';
 import { sanitizeName, validateName, validateNameError } from 'utils/common/regex';
 import PathDisplay from 'components/PathDisplay/index';
 import Help from 'components/Help';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import { IconCaretDown } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
 import Button from 'ui/Button';
@@ -169,7 +169,7 @@ const NewFolder = ({ collectionUid, item, onClose }) => {
             )}
             <div className="flex justify-between items-center mt-8 bruno-modal-footer">
               <div className="flex advanced-options">
-                <Dropdown onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
+                <Popover onCreate={onDropdownCreate} icon={<AdvancedOptions />} placement="bottom-start">
                   <div
                     className="dropdown-item"
                     key="show-filesystem-name"
@@ -180,7 +180,7 @@ const NewFolder = ({ collectionUid, item, onClose }) => {
                   >
                     {showFilesystemName ? 'Hide Filesystem Name' : 'Show Filesystem Name'}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
               <div className="flex justify-end">
                 <Button type="button" color="secondary" variant="ghost" onClick={onClose} className="mr-2">

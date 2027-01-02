@@ -5,6 +5,7 @@ import Tippy from '@tippyjs/react';
 import { IconX, IconArrowBackUp, IconPlayerStop } from '@tabler/icons';
 import IconSparkles from 'components/Icons/IconSparkles';
 import Button from 'ui/Button';
+import Chip from 'ui/Chip';
 import { aiGenerateScript, stopAiGeneration } from 'utils/ai';
 import StyledWrapper, { PopupWrapper } from './StyledWrapper';
 
@@ -218,15 +219,9 @@ const AIAssist = ({ scriptType, currentScript, requestContext, docsContext, vari
                   {!isLoading && !prompt && suggestions.length > 0 && (
                     <div className="popup-suggestions">
                       {suggestions.map((s) => (
-                        <button
-                          key={s.label}
-                          className="suggestion-chip"
-                          type="button"
-                          onClick={() => handleGenerate(s.prompt)}
-                          disabled={isLoading}
-                        >
+                        <Chip key={s.label} size="sm" onClick={() => handleGenerate(s.prompt)} disabled={isLoading}>
                           {s.label}
-                        </button>
+                        </Chip>
                       ))}
                     </div>
                   )}

@@ -25,7 +25,8 @@ export const buildTableLocator = (page: Page) => (testId: string) => {
     rowDeleteButton: (rowIndex: number) => getBodyRow(rowIndex).getByTestId('column-delete'),
     allRows: () => container().locator('tbody tr'),
     rowNameInput: (row: Locator) => row.locator('input[type="text"]').first(),
-    rowValueEditor: (row: Locator) => row.getByTestId('column-value').locator('.CodeMirror').first()
+    rowValueEditor: (row: Locator) => row.getByTestId('column-value').locator('.CodeMirror').first(),
+    rowValueLine: (row: Locator) => row.getByTestId('column-value').locator('.CodeMirror-line').first()
   };
 };
 

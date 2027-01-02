@@ -54,6 +54,7 @@ export const buildRequestLocators = (page: Page) => ({
     return row.locator('.CodeMirror').nth(1).locator(selector).filter({ hasText: name }).first();
   },
   pane: () => page.getByTestId('request-pane'),
+  varsCount: () => page.getByTestId('request-pane').getByTestId('responsive-tab-vars').getByTestId('request-vars-count'),
   headers: {
     table: () => page.getByTestId('request-headers-table'),
     inheritedSectionToggle: () => page.getByTestId('inherited-headers-section-toggle'),
@@ -82,7 +83,7 @@ export const buildRequestLocators = (page: Page) => ({
     toggleInherited: () => page.getByTestId('toggle-inherited-headers'),
     paneScroller: () => page.getByTestId('request-pane').getByTestId('flex-boundary'),
     defaultInfo: (name: string) => page.getByTestId(`default-header-info-${name.toLowerCase()}`),
-    defaultInfoTooltip: (name: string) => page.getByTestId(`default-header-info-tooltip-${name.toLowerCase()}`)
+    defaultInfoTooltip: (name: string) => page.getByTestId(`default-header-info-${name.toLowerCase()}-tooltip`)
   },
   queryParams: buildQueryParamsLocators(page)
 });

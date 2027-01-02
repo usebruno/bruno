@@ -22,7 +22,7 @@ import RenameCollection from 'components/Sidebar/Collections/Collection/RenameCo
 import RemoveCollections from 'components/Sidebar/Collections/Collection/RemoveCollections';
 import DeleteCollection from 'components/Sidebar/Collections/Collection/DeleteCollection';
 import ShareCollection from 'components/ShareCollection';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import StatusBadge from 'ui/StatusBadge';
 import ConnectGitRemote from './ConnectGitRemote';
 import RemoveGitRemote from './RemoveGitRemote';
@@ -378,7 +378,7 @@ const CollectionsList = ({ workspace }) => {
                 )}
               </div>
               <div className="collection-menu">
-                <Dropdown
+                <Popover
                   style="new"
                   placement="bottom-end"
                   onCreate={(ref) => (dropdownRefs.current[collection.uid] = ref)}
@@ -486,7 +486,7 @@ const CollectionsList = ({ workspace }) => {
                       </div>
                     )}
                   </div>
-                </Dropdown>
+                </Popover>
               </div>
             </div>
           ))

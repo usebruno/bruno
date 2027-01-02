@@ -1,7 +1,7 @@
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { disconnectCollectionFromGit } from 'providers/ReduxStore/slices/workspaces/actions';
 
 const RemoveGitRemote = ({ collectionPath, collectionName, remoteUrl, onClose }) => {

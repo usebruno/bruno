@@ -1,36 +1,66 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { IconUpload, IconX, IconFile, IconChevronDown } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
-import ToolHint from 'components/ToolHint';
+import Chip from 'ui/Chip';
+import Popover from 'ui/Popover';
+import Tooltip from 'ui/Tooltip';
 import path, { normalizePath } from 'utils/common/path';
 import Wrapper, { OverflowList } from './StyledWrapper';
 
 const basename = (filePath) => (filePath ? path.basename(normalizePath(String(filePath))) : '');
 
-const FileEntry = ({ filePath, toolhintId, editMode, onRemove, variant }) => {
+const FileChip = ({ filePath, editMode, onRemove }) => {
   const [overRemove, setOverRemove] = useState(false);
-  const isChip = variant === 'chip';
 
   return (
-    <ToolHint
-      text={overRemove ? 'Remove file' : filePath}
-      toolhintId={toolhintId}
+    <Tooltip
+      content={overRemove ? 'Remove file' : filePath}
       place={overRemove ? 'bottom-end' : 'bottom-start'}
-      positionStrategy="fixed"
-      tooltipStyle={{ maxWidth: '320px', whiteSpace: 'normal', wordBreak: 'break-all' }}
+      maxWidth="320px"
       delayShow={overRemove ? 200 : 1000}
-      className={isChip ? 'file-chip' : 'overflow-row'}
-      dataTestId={isChip ? 'multipart-file-chip' : 'multipart-file-overflow-row'}
+      className="file-chip"
     >
-      <IconFile size={14} stroke={1.5} className={isChip ? 'file-chip-icon' : 'overflow-row-icon'} />
-      <span className={isChip ? 'file-chip-name' : 'overflow-row-name'}>
+      <Chip
+        size="sm"
+        className="flex-1"
+        title=""
+        leftSection={<IconFile size={12} stroke={1.5} />}
+        onRemove={editMode
+          ? (e) => {
+              e.stopPropagation();
+              onRemove(filePath);
+            }
+          : undefined}
+        removeButtonProps={{
+          onMouseEnter: () => setOverRemove(true),
+          onMouseLeave: () => setOverRemove(false)
+        }}
+        data-testid="multipart-file-chip"
+      >
         {basename(filePath)}
-      </span>
+      </Chip>
+    </Tooltip>
+  );
+};
+
+const OverflowRow = ({ filePath, editMode, onRemove }) => {
+  const [overRemove, setOverRemove] = useState(false);
+
+  return (
+    <Tooltip
+      content={overRemove ? 'Remove file' : filePath}
+      place={overRemove ? 'bottom-end' : 'bottom-start'}
+      maxWidth="320px"
+      delayShow={overRemove ? 200 : 1000}
+      className="overflow-row"
+      data-testid="multipart-file-overflow-row"
+    >
+      <IconFile size={14} stroke={1.5} className="overflow-row-icon" />
+      <span className="overflow-row-name">{basename(filePath)}</span>
       {editMode && (
         <button
           type="button"
-          data-testid={isChip ? 'multipart-file-chip-remove' : 'multipart-file-overflow-remove'}
-          className={isChip ? 'file-chip-remove' : 'overflow-row-remove'}
+          data-testid="multipart-file-overflow-remove"
+          className="overflow-row-remove"
           onMouseEnter={() => setOverRemove(true)}
           onMouseLeave={() => setOverRemove(false)}
           onClick={(e) => {
@@ -41,7 +71,7 @@ const FileEntry = ({ filePath, toolhintId, editMode, onRemove, variant }) => {
           <IconX size={13} stroke={1.5} />
         </button>
       )}
-    </ToolHint>
+    </Tooltip>
   );
 };
 
@@ -51,11 +81,10 @@ const FileEntry = ({ filePath, toolhintId, editMode, onRemove, variant }) => {
 const MIN_CHIP_W = 75;
 const CHIP_GAP = 4;
 const UPLOAD_RESERVE = 28;
-const MORE_CHIP_RESERVE = 56;
+const MORE_CHIP_RESERVE = 60;
 
 const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => {
   const containerRef = useRef(null);
-  const tooltipPrefix = useRef(`mp-tip-${Math.random().toString(36).slice(2, 10)}`).current;
   const [visibleCount, setVisibleCount] = useState(files.length);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -99,11 +128,9 @@ const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => 
   const collapsed = visibleCount === 0 && files.length > 0;
 
   const renderChip = (filePath, idx) => (
-    <FileEntry
+    <FileChip
       key={`${filePath}-${idx}`}
-      variant="chip"
       filePath={filePath}
-      toolhintId={`${tooltipPrefix}-chip-${idx}`}
       editMode={editMode}
       onRemove={onRemove}
     />
@@ -112,11 +139,9 @@ const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => 
   const renderOverflowList = (list) => (
     <OverflowList>
       {list.map((p, i) => (
-        <FileEntry
+        <OverflowRow
           key={`o-${p}-${i}`}
-          variant="overflow"
           filePath={p}
-          toolhintId={`${tooltipPrefix}-overflow-${i}`}
           editMode={editMode}
           onRemove={onRemove}
         />
@@ -128,27 +153,25 @@ const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => 
     <Wrapper className="file-value-cell" ref={containerRef}>
       {collapsed ? (
         <>
-          <Dropdown
+          <Popover
             placement="bottom-start"
             appendTo={() => document.body}
             onMount={() => setSummaryOpen(true)}
             onHidden={() => setSummaryOpen(false)}
             icon={(
-              <button
-                type="button"
-                data-testid="multipart-file-summary"
-                className="file-summary-chip"
+              <Chip
+                size="sm"
+                leftSection={<IconFile size={12} stroke={1.5} />}
+                rightSection={<IconChevronDown size={12} stroke={1.5} />}
                 onClick={(e) => e.stopPropagation()}
-                title={`${files.length} file${files.length > 1 ? 's' : ''}`}
+                data-testid="multipart-file-summary"
               >
-                <IconFile size={14} stroke={1.5} className="file-chip-icon" />
-                <span>{files.length} file{files.length > 1 ? 's' : ''}</span>
-                <IconChevronDown size={14} stroke={1.5} />
-              </button>
+                {`${files.length} file${files.length > 1 ? 's' : ''}`}
+              </Chip>
             )}
           >
             {summaryOpen ? renderOverflowList(files) : null}
-          </Dropdown>
+          </Popover>
 
         </>
       ) : (
@@ -157,25 +180,26 @@ const MultipartFileChipsCell = ({ files, onRemove, onAdd, editMode = true }) => 
             {visible.map((p, i) => renderChip(p, i))}
           </div>
           {overflow.length > 0 && (
-            <Dropdown
+            <Popover
               placement="bottom-end"
               appendTo={() => document.body}
               onMount={() => setMoreOpen(true)}
               onHidden={() => setMoreOpen(false)}
               icon={(
-                <button
-                  type="button"
-                  data-testid="multipart-file-more"
-                  className="file-more-chip"
-                  onClick={(e) => e.stopPropagation()}
+                <Chip
+                  variant="ghost"
+                  size="sm"
+                  className="flex-shrink-0"
                   title={`${overflow.length} more file${overflow.length > 1 ? 's' : ''}`}
+                  onClick={(e) => e.stopPropagation()}
+                  data-testid="multipart-file-more"
                 >
-                  +{overflow.length} more
-                </button>
+                  {`+${overflow.length} more`}
+                </Chip>
               )}
             >
               {moreOpen ? renderOverflowList(overflow) : null}
-            </Dropdown>
+            </Popover>
           )}
         </>
       )}

@@ -17,107 +17,12 @@ const Wrapper = styled.div`
     overflow: hidden;
   }
 
+  /* Sizes the Chip inside; see MIN_CHIP_W in index.js */
   .file-chip {
     display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 6px;
-    border-radius: 6px;
-    background: transparent;
-    border: 1px solid ${(props) => props.theme.input.border};
-    font-size: 12px;
-    line-height: 1;
-    color: ${(props) => props.theme.text};
-    max-width: 140px;
+    flex: 0 1 auto;
     min-width: 75px;
-    flex: 0 1 auto;
-    white-space: nowrap;
-  }
-
-  .file-chip-icon {
-    flex: 0 0 auto;
-    color: ${(props) => props.theme.colors.text.muted};
-  }
-
-  .file-chip-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .file-chip-remove {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1px;
-    color: ${(props) => props.theme.colors.text.muted};
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    border-radius: 3px;
-    flex: 0 0 auto;
-
-    &:hover {
-      color: ${(props) => props.theme.colors.text.danger};
-    }
-  }
-
-  .file-more-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 4px;
-    background: transparent;
-    border: none;
-    font-size: 12px;
-    line-height: 1;
-    color: ${(props) => props.theme.primary.text};
-    cursor: pointer;
-    flex: 0 0 auto;
-    white-space: nowrap;
-
-    &:hover {
-      color: ${(props) => props.theme.primary.text};
-      opacity: 0.8;
-    }
-  }
-
-  .file-summary-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 6px;
-    border-radius: 6px;
-    background: transparent;
-    border: 1px solid ${(props) => props.theme.input.border};
-    font-size: 12px;
-    line-height: 1;
-    color: ${(props) => props.theme.text};
-    cursor: pointer;
-    flex: 0 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-
-    > span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: ${(props) => props.theme.text};
-    }
-
-    > svg {
-      color: ${(props) => props.theme.colors.text.muted};
-    }
-
-    &:hover,
-    &:hover > span {
-      color: ${(props) => props.theme.text};
-    }
-
-    &:hover {
-      border-color: ${(props) => props.theme.colors.text.muted};
-      background: ${(props) => props.theme.requestTabs.icon.hoverBg};
-    }
+    max-width: 140px;
   }
 
   .upload-btn {

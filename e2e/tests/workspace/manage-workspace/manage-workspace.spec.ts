@@ -2,8 +2,13 @@ import path from 'path';
 import { test, expect } from '../../../playwright';
 import { createWorkspace, buildCommonLocators } from '../../../pages';
 import { goToManageWorkspace, openWorkspaceActionsMenu } from '../../../pages/workspace/manage-workspace';
+import { closeDevToolsConsole } from '../../../pages/app-shell/devtools';
 
 test.describe('Manage Workspace', () => {
+  test.afterEach(async ({ page }) => {
+    await closeDevToolsConsole(page);
+  });
+
   test('TC-3109: should open terminal from the workspace actions menu', { tag: '@sanity' }, async ({ page }) => {
     const { manageWorkspace, devtools } = buildCommonLocators(page);
 

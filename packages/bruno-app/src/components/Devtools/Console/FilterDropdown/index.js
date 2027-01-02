@@ -1,6 +1,6 @@
 import React from 'react';
 import { IconFilter, IconChevronDown } from '@tabler/icons';
-import Dropdown from 'components/Dropdown';
+import Popover from 'ui/Popover';
 import StyledWrapper, { FilterMenu } from './StyledWrapper';
 
 export const DevToolsFilterDropdown = ({
@@ -18,7 +18,7 @@ export const DevToolsFilterDropdown = ({
 
   return (
     <StyledWrapper className="filter-dropdown">
-      <Dropdown
+      <Popover
         placement="bottom-end"
         appendTo={() => document.body}
         noPadding
@@ -60,7 +60,7 @@ export const DevToolsFilterDropdown = ({
             ))}
           </div>
         </FilterMenu>
-      </Dropdown>
+      </Popover>
     </StyledWrapper>
   );
 };

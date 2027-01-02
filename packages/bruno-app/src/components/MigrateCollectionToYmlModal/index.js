@@ -7,7 +7,7 @@ import {
 } from 'providers/ReduxStore/slices/collections/actions';
 import { hideMigrateToYmlModal } from 'providers/ReduxStore/slices/collection-migration';
 import { findCollectionByUid } from 'utils/collections';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import MigrationDraftsStep from 'components/MigrationDraftsStep';
 import { collectCollectionDrafts } from 'utils/collections/drafts';
 import Button from 'ui/Button';

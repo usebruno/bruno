@@ -1,3 +1,17 @@
+<!--
+BEFORE YOU SUBMIT
+
+We welcome genuine contributions, including AI-assisted ones.
+However, we expect every contributor to understand the problem,
+understand their code, and personally test their changes.
+
+Please don't submit a PR simply because AI generated a solution.
+Every PR consumes maintainer time.
+
+Low-effort, untested, or poorly understood contributions
+will be closed without review.
+-->
+
 ### Description
 
 <!-- Explain here the changes your PR introduces and text to help us understand the context of this change. -->
@@ -18,19 +32,26 @@
 | --- | --- |
 |  |  |
 
-#### Contribution Checklist:
+#### Your experience with Bruno
+- [ ] **I use Bruno as an API client in my day-to-day workflow.**
+- [ ] **I do not use Bruno as an API client in my day-to-day workflow.**
 
-- [ ] **I've used AI significantly to create this pull request**
-- [ ] **The pull request only addresses one issue or adds one feature.**
-- [ ] **The pull request does not introduce any breaking changes**
-- [ ] **I have tested these changes locally and confirmed they work as expected.**
+
+#### Contribution Checklist:
+- [ ] **I understand the problem and genuinely care about solving it.**
+- [ ] **I have personally run Bruno with the changes in this PR on my own machine and verified that they work as expected.** Testing solely in an AI agent's VM (e.g., Claude Code on the web) does not count.
+- [ ] **I understand and can explain every line of code in this PR.**
 - [ ] **I have added screenshots or gifs to help explain the change if applicable.**
 - [ ] **I have read the [contribution guidelines](https://github.com/usebruno/bruno/blob/main/contributing.md).**
-- [ ] **Create an issue and link to the pull request.**
-- [ ] **I've run the claude code review skill locally.**
+- [ ] **I have linked the issue to a PR (create one if needed)**
+
+#### Claude Review
+Applicable to contributors with access to Claude Code.
+- [ ] **I have run the claude review skill locally**
+- [ ] **I have reviewed the feedback and addressed the suggestions I agreed with**
+
+#### AI Disclosure
+- [ ] **I have significantly used AI to create this PR.**
 
 Note: Keeping the PR small and focused helps make it easier to review and merge. If you have multiple changes you want to make, please consider submitting them as separate pull requests.
 
-#### Publishing to New Package Managers
-
-Please see [here](../publishing.md) for more information.

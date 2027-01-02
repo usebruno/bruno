@@ -21,7 +21,7 @@ test.describe('ntlm against an endpoint with a self signed certificate', () => {
     if (app) await closeElectronApp(app);
   });
 
-  test('authenticates when certificate verification is off', async ({ launchElectronApp, collectionFixturePath }) => {
+  test('TC-6275: Verify NTLM request over HTTPS with SSL verification disabled', { tag: '@sanity' }, async ({ launchElectronApp, collectionFixturePath }) => {
     endpoint = await startNtlmServer({ password: PASSWORD, tls: true });
 
     app = await launchElectronApp({
@@ -42,7 +42,7 @@ test.describe('ntlm against an endpoint with a self signed certificate', () => {
     });
   });
 
-  test('authenticates when the certificate is trusted as a custom ca', async ({ launchElectronApp, collectionFixturePath }) => {
+  test('TC-6276: Verify NTLM request over HTTPS with Custom CA Certificate', { tag: '@sanity' }, async ({ launchElectronApp, collectionFixturePath }) => {
     endpoint = await startNtlmServer({ password: PASSWORD, tls: true });
 
     app = await launchElectronApp({
@@ -85,7 +85,7 @@ test.describe('ntlm against an endpoint with a self signed certificate', () => {
     });
   });
 
-  test('presents the client certificate on every request when the endpoint demands one', async ({
+  test('TC-6277: Verify NTLM request over HTTPS with Client Certificate / Key', { tag: '@sanity' }, async ({
     launchElectronApp,
     collectionFixturePath
   }) => {

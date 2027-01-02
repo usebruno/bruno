@@ -2,8 +2,18 @@ import { useDispatch, useSelector } from 'react-redux';
 import { toggleSidebarSelection, setLastClickedSidebarUid, clearSidebarSelection } from 'providers/ReduxStore/slices/collections';
 import { selectSidebarRange } from 'providers/ReduxStore/slices/collections/actions';
 import { isMacOS } from 'utils/common/platform';
+import { getRenderedSidebarRows } from 'hooks/useCollectionsSearch';
 
 const isSelectionModifierPressed = (event) => (isMacOS() ? event.metaKey : event.ctrlKey);
+
+const getRowUid = (row) => {
+  if (row.kind === 'collection') return row.collectionUid;
+  if (row.kind === 'example') return row.exampleUid;
+  if (['folder', 'app', 'request'].includes(row.kind)) return row.itemUid;
+  return null;
+};
+
+const getRenderedSidebarUids = () => getRenderedSidebarRows().map(getRowUid).filter(Boolean);
 
 const useSidebarSelectionClick = ({ uid, searchText }) => {
   const dispatch = useDispatch();
@@ -22,7 +32,8 @@ const useSidebarSelectionClick = ({ uid, searchText }) => {
     if (event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
-      dispatch(selectSidebarRange({ uid, searchText }));
+      const renderedUids = searchText?.trim() ? getRenderedSidebarUids() : undefined;
+      dispatch(selectSidebarRange({ uid, searchText, renderedUids }));
       return true;
     }
 

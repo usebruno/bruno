@@ -12,17 +12,18 @@ const StyledWrapper = styled.div`
 
   .ws-message {
     background: ${(props) => props.theme.bg};
+    border-bottom: 1px solid ${({ theme }) => theme.border.border0};
 
     &.new {
       background-color: ${({ theme }) => theme.table.striped};
     }
 
-    &:not(:last-child) {
-      border-bottom: 1px solid ${({ theme }) => theme.border.border1};
+    &.open .ws-message-header {
+      background: ${({ theme }) => theme.background.surface0};
     }
 
-    &:not(:last-child).open {
-      border-bottom-width: 0px;
+    .event-badge {
+      cursor: inherit;
     }
 
     .message-content {
@@ -59,15 +60,23 @@ const StyledWrapper = styled.div`
     border-radius: 0.25rem;
   }
 
-  .CodeMirror-foldgutter, .CodeMirror-linenumbers, .CodeMirror-lint-markers {
-    background: ${({ theme }) => theme.bg};
-  }
+  .ws-message-body {
+    background: ${({ theme }) => theme.table.striped};
 
-  div[role='tablist'] {
-    color: ${(props) => props.theme.colors.text.muted};
+    .editor-shell {
+      border-color: transparent;
+    }
 
-    .active {
-      color: ${(props) => props.theme.colors.text.yellow};
+    .CodeMirror-gutters {
+      background: transparent !important;
+      border-right: none;
+    }
+
+    div.CodeMirror,
+    .CodeMirror-foldgutter,
+    .CodeMirror-linenumbers,
+    .CodeMirror-lint-markers {
+      background: transparent;
     }
   }
 `;

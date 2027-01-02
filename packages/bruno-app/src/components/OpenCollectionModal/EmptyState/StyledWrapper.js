@@ -40,7 +40,7 @@ const StyledWrapper = styled.div`
   }
 
   .empty-state-text {
-    max-width: 25rem;
+    max-width: 25.25rem;
     margin: 0;
     font-size: ${(props) => props.theme.font.size.base};
     line-height: 1.55;

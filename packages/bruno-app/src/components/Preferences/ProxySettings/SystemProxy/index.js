@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { IconLoader2, IconRefresh } from '@tabler/icons';
+import { IconRefresh } from '@tabler/icons';
 import { getSystemProxyVariables, refreshSystemProxy } from 'providers/ReduxStore/slices/app';
 import StyledWrapper from '../StyledWrapper';
 import { formatProxyTimestamp } from 'utils/common';
+import Spinner from 'ui/Spinner';
 
 const SystemProxy = () => {
   const dispatch = useDispatch();
@@ -40,7 +41,7 @@ const SystemProxy = () => {
           <div className="flex flex-row items-center gap-2">
             <div>
               <h2 className="text-xs system-proxy-title flex flex-row">
-                System Proxy {isFetching ? <IconLoader2 className="animate-spin ml-1" size={16} strokeWidth={1.5} /> : null}
+                System Proxy {isFetching ? <Spinner className="ml-1" /> : null}
               </h2>
               <small className="system-proxy-description">
                 Below values are sourced from your system proxy settings.

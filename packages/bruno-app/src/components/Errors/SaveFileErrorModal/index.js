@@ -1,6 +1,6 @@
 import React from 'react';
 import Portal from 'components/Portal';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { useState } from 'react';
 import StyledWrapper from './StyledWrapper';
 

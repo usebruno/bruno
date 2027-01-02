@@ -19,19 +19,6 @@ const GlobalStyle = createGlobalStyle`
     color: ${(props) => props.theme.colors.text.muted};
   }
 
-  .tooltip-mod {
-    background-color: ${(props) => props.theme.infoTip.bg} !important;
-    color: ${(props) => props.theme.text} !important;
-    border: 1px solid ${(props) => props.theme.infoTip.border} !important;
-    box-shadow: ${(props) => props.theme.infoTip.boxShadow} !important;
-    font-size: ${(props) => props.theme.font.size.xs} !important;
-    padding: 4px 8px !important;
-    border-radius: 4px !important;
-    opacity: 1 !important;
-    z-index: 9999 !important;
-    max-width: 100%;
-  }
-
   .btn {
     text-align: center;
     white-space: nowrap;
@@ -1007,7 +994,7 @@ const GlobalStyle = createGlobalStyle`
   }
 
   /* Currently selected scope in the "Add to" list — matches the selected-item treatment used by
-     the app's other dropdowns (see components/Dropdown, StatusBar/ThemeDropdown). */
+     the app's other dropdowns (see ui/Popover, StatusBar/ThemeDropdown). */
   .var-add-to-option-active {
     background: ${(props) => rgba(props.theme.dropdown.selectedColor, 0.07)};
   }

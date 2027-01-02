@@ -1,5 +1,5 @@
 import styled from 'styled-components';
-import { textboxStyles, choiceInputStyles } from 'components/FormControlStyles';
+import { textboxStyles, choiceInputStyles } from 'ui/FormControlStyles';
 
 const StyledWrapper = styled.div`
   ${textboxStyles}

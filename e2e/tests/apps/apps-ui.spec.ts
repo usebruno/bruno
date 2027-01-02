@@ -140,7 +140,7 @@ test.describe('Apps - request-level UI', () => {
     });
   });
 
-  test('TC-4197 Enable App setting is present only for HTTP requests', async ({ page, createTmpDir }) => {
+  test('TC-4197: Verify enable app option is present only for http request', { tag: '@sanity' }, async ({ page, createTmpDir }) => {
     const collectionPath = await createTmpDir('apps-ui-http-only');
     const collectionName = 'apps-http-only';
     await createCollection(page, collectionName, collectionPath);

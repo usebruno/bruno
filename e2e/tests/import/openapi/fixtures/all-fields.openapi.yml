@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: All Fields API
+  version: 1.0.0
+servers:
+  - url: https://api.example.com
+paths:
+  /users:
+    get:
+      summary: List users
+      operationId: listUsers
+      description: Returns every user.
+      responses:
+        '200':
+          description: OK
+    post:
+      summary: Create user
+      operationId: createUser
+      description: Creates a user.
+      responses:
+        '201':
+          description: Created
+  /users/{id}:
+    get:
+      summary: Get user
+      operationId: getUser
+      description: Returns one user.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK

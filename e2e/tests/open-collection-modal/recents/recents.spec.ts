@@ -68,38 +68,8 @@ test.describe('Recents', () => {
       await showOpenCollectionModal(page, 'recents');
 
       await test.step('Verify the empty state', async () => {
-        await expect(recents.emptyStateTitle()).toHaveText('No Recent collections here..');
-        await expect(recents.emptyState()).toContainText('Start with a sample collection');
-        await expect(recents.openFolderButton()).toHaveText('Choose folder');
-      });
-    });
-
-    test('Choose folder leads to the Choose folder page', async () => {
-      const openCollectionModal = buildOpenCollectionModalLocators(page);
-      const recents = buildRecentsLocators(page);
-      const chooseFolder = buildChooseFolderLocators(page);
-
-      await showOpenCollectionModal(page, 'recents');
-
-      await test.step('Stub the folder picker so opening it would be recorded', async () => {
-        await mockBrowseFiles(app, []);
-      });
-
-      await test.step('Click "Choose folder"', async () => {
-        await recents.openFolderButton().click();
-      });
-
-      await test.step('Verify the Choose folder page is shown', async () => {
-        await expect(openCollectionModal.pageView('choose-folder')).toBeVisible();
-      });
-
-      await test.step('Verify the folder picker did not open', async () => {
-        expect(await wasBrowseFilesMockUsed(app)).toBe(false);
-      });
-
-      await test.step('Verify choose folders on the Choose folder page opens the picker', async () => {
-        await chooseFolder.chooseLink().click();
-        await expect.poll(() => wasBrowseFilesMockUsed(app)).toBe(true);
+        await expect(recents.emptyStateTitle()).toHaveText('No recent collections');
+        await expect(recents.emptyState()).toContainText('Collections added to or removed from workspaces show up here.');
       });
     });
   });

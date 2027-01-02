@@ -223,7 +223,7 @@ test.describe('Git page', () => {
       const gitPage = buildGitPageLocators(page);
       await openGitPage(page);
 
-      await expect(gitPage.urlInput()).toHaveAttribute('placeholder', 'https://github.com/org/repo');
+      await expect(gitPage.urlInput()).toHaveAttribute('placeholder', 'https://github.com/owner/repo');
       await expect(gitPage.urlHint()).toHaveText('Any git host: GitHub, GitLab, Bitbucket or self-hosted.');
       await expect(gitPage.locationInput()).toBeVisible();
 

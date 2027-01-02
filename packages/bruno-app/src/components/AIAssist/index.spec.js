@@ -5,35 +5,13 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'styled-components';
 import { aiGenerateScript, stopAiGeneration } from 'utils/ai';
+import themes from 'themes/index';
 import AIAssist from './index';
 
 jest.mock('utils/ai', () => ({
   aiGenerateScript: jest.fn(),
   stopAiGeneration: jest.fn()
 }));
-
-const theme = {
-  bg: '#1e1e1e',
-  text: '#ffffff',
-  border: { radius: { sm: '4px', base: '5px', md: '6px', lg: '8px' } },
-  colors: {
-    accent: '#6366f1',
-    text: { muted: '#9ca3af', danger: '#ef4444' },
-    bg: { danger: '#ef4444' }
-  },
-  button2: {
-    color: {
-      primary: { bg: '#6366f1', text: '#ffffff', border: '#6366f1' },
-      danger: { bg: '#ef4444', text: '#ffffff', border: '#ef4444' }
-    }
-  },
-  input: {
-    border: '#374151',
-    bg: '#111827',
-    focusBorder: '#6366f1'
-  },
-  font: { monospace: 'monospace', size: { xs: '11px', sm: '12px', base: '13px' } }
-};
 
 const createStore = (aiEnabled = true) => configureStore({
   reducer: {
@@ -54,7 +32,7 @@ const renderAIAssist = ({
   const mergedProps = { ...defaultProps, ...props };
   return render(
     <Provider store={createStore(aiEnabled)}>
-      <ThemeProvider theme={theme}>
+      <ThemeProvider theme={themes.dark}>
         <AIAssist {...mergedProps} />
       </ThemeProvider>
     </Provider>

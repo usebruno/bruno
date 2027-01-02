@@ -6,7 +6,7 @@ import RequestHeaders from 'components/RequestPane/RequestHeaders';
 import GrpcBody from 'components/RequestPane/GrpcBody';
 import GrpcScript from 'components/RequestPane/GrpcScript';
 import GrpcAuth from './GrpcAuth/index';
-import StatusDot from 'components/StatusDot/index';
+import StatusDot from 'ui/StatusDot';
 import HeightBoundContainer from 'ui/HeightBoundContainer';
 import find from 'lodash/find';
 import Documentation from 'components/Documentation/index';

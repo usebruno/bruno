@@ -27,7 +27,9 @@ export const setApiKeyValue = async (page: Page, value: string) => {
 export const buildAuthLocators = (page: Page) => ({
   apiKey: {
     placementSelector: () => page.getByTestId('auth-placement-selector'),
-    placementLabel: () => page.getByTestId('auth-placement-label')
+    placementLabel: () => page.getByTestId('auth-placement-label'),
+    placementOption: (placement: string | RegExp) =>
+      page.getByTestId('auth-placement-selector').locator('.dropdown-item').filter({ hasText: placement })
   },
   oauth1: {
     signatureMethodDropdown: () => page.getByTestId('oauth1-signature-method-dropdown'),
@@ -40,6 +42,7 @@ export const buildAuthLocators = (page: Page) => ({
   oauth2: {
     grantTypeDropdown: () => page.getByTestId('grant-type-dropdown'),
     tokenHeaderPrefixField: () => page.getByTestId('token-header-prefix'),
+    tokenPlacementLabel: () => page.getByTestId('oauth2-token-placement-label'),
     tokenQueryParamKeyField: () => page.getByTestId('token-query-param-key'),
     grantTypeMenu: () => page.getByTestId('grant-type-dropdown-dropdown'),
     grantTypeOption: (grantType: string) => page.getByTestId(`grant-type-dropdown-${grantType}`),

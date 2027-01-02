@@ -178,7 +178,13 @@ const RequestTabs = () => {
             </div>
 
             {activeCollection && (
-              <CreateTransientRequest collectionUid={activeCollection.uid} />
+              <CreateTransientRequest
+                collectionUid={activeCollection.uid}
+                iconButtonProps={{
+                  size: 'lg',
+                  style: { marginBottom: '3px' }
+                }}
+              />
             )}
 
             <div className={classnames('scroll-chevrons', { hidden: !showChevrons })}>

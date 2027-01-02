@@ -460,8 +460,9 @@ const cyberdreamDarkTheme = {
 
   infoTip: {
     bg: colors.BG_ALT,
-    border: colors.BORDER2,
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)'
+    border: colors.BORDER1,
+    subtext: colors.SUBTEXT2,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)'
   },
 
   statusBar: {
