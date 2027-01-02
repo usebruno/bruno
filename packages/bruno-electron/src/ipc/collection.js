@@ -77,7 +77,7 @@ const snapshotManager = require('../services/snapshot');
 const { transientManager } = require('../services/transient');
 const interpolateVars = require('./network/interpolate-vars');
 const { interpolateString } = require('./network/interpolate-string');
-const { getEnvVars, getTreePathFromCollectionToItem, mergeVars, parseBruFileMeta, hydrateRequestWithUuid, transformRequestToSaveToFilesystem } = require('../utils/collection');
+const { getEnvVars, getTreePathFromCollectionToItem, mergeVars, parseBruFileMeta, hydrateRequestWithUuid } = require('../utils/collection');
 const { getProcessEnvVars } = require('../store/process-env');
 const { setBrunoConfig } = require('../store/bruno-config');
 const { getOAuth2TokenUsingAuthorizationCode, getOAuth2TokenUsingClientCredentials, getOAuth2TokenUsingPasswordCredentials, getOAuth2TokenUsingImplicitGrant, refreshOauth2Token } = require('../utils/oauth2');
@@ -1751,8 +1751,13 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
           await writeFile(folderRootPath, content);
         } else if (REQUEST_TYPES.includes(item?.type)) {
           if (fs.existsSync(item.pathname)) {
-            const itemToSave = transformRequestToSaveToFilesystem(item);
-            const content = await stringifyRequestViaWorker(itemToSave, { format });
+            const existingContent = await fs.promises.readFile(item.pathname, 'utf8');
+            const requestJson = await parseRequestViaWorker(existingContent, { format });
+            if (!requestJson || requestJson.seq === item.seq) {
+              continue;
+            }
+            requestJson.seq = item.seq;
+            const content = await stringifyRequestViaWorker(requestJson, { format });
             await writeFile(item.pathname, content);
           }
         } else if (item?.type === 'app') {
