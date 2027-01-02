@@ -1714,15 +1714,24 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
               // Capture the original collection's brunoConfig (proxy, ignore, scripting, etc.)
               // and transient directory path BEFORE the swap, so we can restore them on failure.
+              // Prefer the mounted config from the mount manager (has runtime state), fallback to disk.
+              const oldUid = generateUidBasedOnHash(collectionPath);
+              let mountedEntry = null;
               if (watcher && mainWindow) {
-                // Read the existing collection's config from disk
-                originalBrunoConfig = readExistingCollectionConfig(collectionPath, format);
-                // Fallback to imported collection's config if reading fails
-                if (!originalBrunoConfig) {
-                  originalBrunoConfig = getBrunoJsonConfig(coll);
+                mountedEntry = require('./mount').getMountedCollection(oldUid);
+                if (mountedEntry) {
+                  originalBrunoConfig = mountedEntry.brunoConfig;
+                  originalTransientDir = mountedEntry.tempDirectoryPath;
+                } else {
+                  // Read the existing collection's config from disk
+                  originalBrunoConfig = readExistingCollectionConfig(collectionPath, format);
+                  // Fallback to imported collection's config if reading fails
+                  if (!originalBrunoConfig) {
+                    originalBrunoConfig = getBrunoJsonConfig(coll);
+                  }
+                  // Get transient directory path if it exists
+                  originalTransientDir = watcher.tempDirectoryMap?.[collectionPath] || null;
                 }
-                // Get transient directory path if it exists
-                originalTransientDir = watcher.tempDirectoryMap?.[collectionPath] || null;
               }
 
               // Enumerate user-owned dotfiles from the existing collection BEFORE the
@@ -1748,7 +1757,6 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
               // Release watcher/mount before renaming the collection root. On Windows,
               // an active watcher on a descendant can block renaming its ancestor.
-              const oldUid = generateUidBasedOnHash(collectionPath);
               if (watcher && mainWindow) {
                 await watcher.removeWatcher(collectionPath, mainWindow, oldUid);
                 await require('./mount').unmount(oldUid).catch(() => {});

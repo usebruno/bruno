@@ -42,6 +42,8 @@ const clearCollectionIndex = (collectionPath) => manager.clearCollectionIndex(co
 const moveCollectionIndex = (fromPath, toPath) => manager.moveCollectionIndex(fromPath, toPath);
 const pruneMissingCollectionIndexes = () => manager.pruneMissingCollectionIndexes();
 
+const getMountedCollection = (collectionUid) => manager.getMountedEntry(collectionUid);
+
 module.exports = {
   registerMountIpc,
   unmount,
@@ -49,5 +51,6 @@ module.exports = {
   shutdown,
   clearCollectionIndex,
   moveCollectionIndex,
-  pruneMissingCollectionIndexes
+  pruneMissingCollectionIndexes,
+  getMountedCollection
 };

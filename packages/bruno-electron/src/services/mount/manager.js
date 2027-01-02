@@ -159,6 +159,10 @@ class MountManager {
     await destroyPool({ force }).catch(() => {});
   }
 
+  getMountedEntry(collectionUid) {
+    return this.#mounts.get(collectionUid);
+  }
+
   clearCollectionIndex(collectionPath) {
     this.#getIndex().clearCollection(path.resolve(collectionPath));
   }
