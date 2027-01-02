@@ -60,6 +60,7 @@ jest.mock('../app/collection-watcher', () => {
 
 jest.mock('@usebruno/filestore', () => ({
   parseRequest: jest.fn(() => ({})),
+  parseRequestViaWorker: jest.fn(async () => ({})),
   stringifyRequest: jest.fn(() => 'mock-content-stringified'),
   stringifyRequestViaWorker: jest.fn(async () => 'mock-request-stringified'),
   stringifyCollection: jest.fn(async () => 'mock-collection-stringified'),
@@ -95,6 +96,8 @@ jest.spyOn(fsPromises, 'readFile').mockImplementation(async () => 'mock-content'
 // Load collection.js to register IPC handlers
 const registerCollectionsIpc = require('./collection');
 
+const { parseRequestViaWorker, stringifyRequestViaWorker } = require('@usebruno/filestore');
+const collectionWatcher = require('../app/collection-watcher');
 const { copyPathTo, posixifyPath } = require('../utils/filesystem');
 const { generateUidBasedOnHash } = require('../utils/common');
 const { moveRequestUid } = require('../cache/requestUids');
@@ -231,6 +234,115 @@ describe('IPC collection handlers', () => {
       });
 
       expect(callOrder).toEqual(['moveRequestUid', 'writeFile']);
+    });
+  });
+
+  describe('renderer:resequence-items', () => {
+    let collectionPath;
+    let requestPath;
+    let initialContent;
+
+    beforeEach(() => {
+      collectionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-resequence-'));
+      requestPath = path.join(collectionPath, 'example.bru');
+      initialContent = 'meta {\n  name: Example\n  type: http\n  seq: 1\n}\n';
+      fs.writeFileSync(path.join(collectionPath, 'bruno.json'), '{}');
+      fs.writeFileSync(requestPath, initialContent);
+      collectionWatcher.getAllWatcherPaths.mockReturnValue([collectionPath]);
+    });
+
+    afterEach(() => {
+      collectionWatcher.getAllWatcherPaths.mockReturnValue([
+        path.join(os.tmpdir(), 'fake', 'source'),
+        path.join(os.tmpdir(), 'fake', 'target')
+      ]);
+      fs.rmSync(collectionPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    });
+
+    it('updates only seq from disk and ignores renderer fields and unsaved drafts', async () => {
+      const diskRequest = {
+        type: 'http-request',
+        name: 'Example',
+        description: 'Persisted description',
+        seq: 1,
+        tags: ['smoke'],
+        app: { enabled: true, code: '<div>app</div>' },
+        request: { method: 'GET', url: 'https://disk.example.com' }
+      };
+      fsPromises.readFile.mockResolvedValueOnce('on-disk-request-content');
+      parseRequestViaWorker.mockResolvedValueOnce(diskRequest);
+      stringifyRequestViaWorker.mockResolvedValueOnce('updated-request-content');
+
+      const resequenceHandler = ipcMain._getHandler('renderer:resequence-items');
+      const result = await resequenceHandler({}, [
+        {
+          type: 'http-request',
+          pathname: requestPath,
+          seq: 3,
+          tags: [],
+          request: { method: 'POST', url: 'https://stale-redux.example.com' },
+          draft: {
+            seq: 1,
+            request: { method: 'DELETE', url: 'https://unsaved-draft.example.com' }
+          }
+        }
+      ], collectionPath);
+
+      expect(result).toBe(true);
+      expect(fsPromises.readFile).toHaveBeenCalledWith(requestPath, 'utf8');
+      expect(parseRequestViaWorker).toHaveBeenCalledWith('on-disk-request-content', { format: 'bru' });
+      expect(stringifyRequestViaWorker).toHaveBeenCalledWith(
+        {
+          ...diskRequest,
+          seq: 3
+        },
+        { format: 'bru' }
+      );
+      expect(fs.readFileSync(requestPath, 'utf8')).toBe('updated-request-content');
+    });
+
+    it('skips rewriting when the on-disk seq already matches', async () => {
+      fsPromises.readFile.mockResolvedValueOnce('on-disk-request-content');
+      parseRequestViaWorker.mockResolvedValueOnce({
+        type: 'http-request',
+        name: 'Example',
+        seq: 2
+      });
+
+      const resequenceHandler = ipcMain._getHandler('renderer:resequence-items');
+      await resequenceHandler({}, [
+        { type: 'http-request', pathname: requestPath, seq: 2 }
+      ], collectionPath);
+
+      expect(stringifyRequestViaWorker).not.toHaveBeenCalled();
+      expect(fs.readFileSync(requestPath, 'utf8')).toBe(initialContent);
+    });
+
+    it('skips rewriting when parsing returns no request object', async () => {
+      fsPromises.readFile.mockResolvedValueOnce('unparsed-content');
+      parseRequestViaWorker.mockResolvedValueOnce(null);
+
+      const resequenceHandler = ipcMain._getHandler('renderer:resequence-items');
+      await resequenceHandler({}, [
+        { type: 'http-request', pathname: requestPath, seq: 2 }
+      ], collectionPath);
+
+      expect(stringifyRequestViaWorker).not.toHaveBeenCalled();
+      expect(fs.readFileSync(requestPath, 'utf8')).toBe(initialContent);
+    });
+
+    it('skips items whose file does not exist on disk', async () => {
+      const missingPath = path.join(collectionPath, 'missing.bru');
+
+      const resequenceHandler = ipcMain._getHandler('renderer:resequence-items');
+      await resequenceHandler({}, [
+        { type: 'http-request', pathname: missingPath, seq: 2 }
+      ], collectionPath);
+
+      expect(fsPromises.readFile).not.toHaveBeenCalled();
+      expect(parseRequestViaWorker).not.toHaveBeenCalled();
+      expect(stringifyRequestViaWorker).not.toHaveBeenCalled();
+      expect(fs.existsSync(missingPath)).toBe(false);
     });
   });
 
