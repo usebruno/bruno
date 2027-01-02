@@ -9,6 +9,7 @@ export {
   safeDecodeURIComponent,
   extractMockRoutePath,
   getMockResponseRouteKey,
+  getSingleLetterPrefixedPathParamName,
   isSameOrigin
 } from './url';
 
