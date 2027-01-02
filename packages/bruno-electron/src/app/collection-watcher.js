@@ -986,10 +986,12 @@ class CollectionWatcher {
     return Object.keys(this.watchers).filter((watchPath) => this.watchers[watchPath]);
   }
 
-  removeWatcher(watchPath, win, collectionUid) {
+  async removeWatcher(watchPath, win, collectionUid) {
     const existingWatcher = this.watchers[watchPath];
+    const closePromises = [];
+
     if (existingWatcher) {
-      existingWatcher.close();
+      closePromises.push(existingWatcher.close());
     }
     this.watchers[watchPath] = null;
 
@@ -999,7 +1001,7 @@ class CollectionWatcher {
 
     const tempDirectoryPath = this.tempDirectoryMap[watchPath];
     if (tempDirectoryPath && this.watchers[tempDirectoryPath]) {
-      this.watchers[tempDirectoryPath].close();
+      closePromises.push(this.watchers[tempDirectoryPath].close());
       delete this.watchers[tempDirectoryPath];
       delete this.tempDirectoryMap[watchPath];
     }
@@ -1007,6 +1009,8 @@ class CollectionWatcher {
     if (collectionUid) {
       this.cleanupLoadingState(collectionUid);
     }
+
+    await Promise.all(closePromises);
   }
 
   getWatcherByItemPath(itemPath) {

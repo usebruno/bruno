@@ -1714,30 +1714,43 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
                 }
               }
 
-              fs.renameSync(collectionPath, backupDir);
+              // Release watcher/mount before renaming the collection root. On Windows,
+              // an active watcher on a descendant can block renaming its ancestor.
+              const oldUid = generateUidBasedOnHash(collectionPath);
+              if (watcher && mainWindow) {
+                await watcher.removeWatcher(collectionPath, mainWindow, oldUid);
+                await require('./mount').unmount(oldUid).catch(() => {});
+              }
 
               let swapSucceeded = false;
               try {
-                fs.renameSync(tempDir, collectionPath);
-                swapSucceeded = true;
-                overwriteSucceeded = true;
-                skipWrites = true;
+                fs.renameSync(collectionPath, backupDir);
+                try {
+                  fs.renameSync(tempDir, collectionPath);
+                  swapSucceeded = true;
+                  overwriteSucceeded = true;
+                  skipWrites = true;
 
-                // Tear down the watcher on the renamed-aside directory and add one
-                // for the replacement so file changes are detected after overwrite.
-                if (watcher && mainWindow) {
-                  const oldUid = generateUidBasedOnHash(collectionPath);
-                  watcher.removeWatcher(collectionPath, mainWindow, oldUid);
-                  await require('./mount').unmount(oldUid);
-                  watcher.addWatcher(mainWindow, collectionPath, oldUid, brunoConfig, false);
+                  // Start watching the replacement after a successful swap.
+                  if (watcher && mainWindow) {
+                    watcher.addWatcher(mainWindow, collectionPath, oldUid, brunoConfig, false);
+                  }
+                } finally {
+                  if (!swapSucceeded) {
+                    // Restore the original collection if the move failed.
+                    try { fs.renameSync(backupDir, collectionPath); } catch (_) {}
+                  } else {
+                    // Remove the backup now that the swap is complete.
+                    try { fs.rmSync(backupDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {}
+                  }
                 }
               } finally {
-                if (!swapSucceeded) {
-                  // Restore the original collection if the move failed.
-                  try { fs.renameSync(backupDir, collectionPath); } catch (_) {}
-                } else {
-                  // Remove the backup now that the swap is complete.
-                  try { fs.rmSync(backupDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {}
+                // If the swap failed, restore watcher/mount on the original path so
+                // the still-open collection remains usable.
+                if (!swapSucceeded && watcher && mainWindow && fs.existsSync(collectionPath)) {
+                  try {
+                    watcher.addWatcher(mainWindow, collectionPath, oldUid, brunoConfig, false);
+                  } catch (_) {}
                 }
               }
             } finally {
@@ -1852,9 +1865,12 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
 
         // Notify the renderer to remove this collection from the Redux store so that
         // main:collection-opened can re-mount it with the new content (fixes stale
-        // sidebar entries when switching formats, e.g. BRU → YAML).
-        mainWindow.webContents.send('main:remove-collection-from-store', uid);
-        ipcMain.emit('main:remove-collection-from-store', mainWindow, uid);
+        // sidebar entries when switching formats, e.g. BRU → YAML). Only sent when
+        // an existing collection was overwritten (skipWrites === true).
+        if (skipWrites) {
+          mainWindow.webContents.send('main:remove-collection-from-store', uid);
+          ipcMain.emit('main:remove-collection-from-store', mainWindow, uid);
+        }
 
         mainWindow.webContents.send('main:collection-opened', collectionPath, uid, brunoConfig);
         ipcMain.emit('main:collection-opened', mainWindow, collectionPath, uid, brunoConfig);
