@@ -4,7 +4,7 @@ import Input from 'ui/Input';
 import Modal from './index';
 
 export default {
-  title: 'Components/Modal',
+  title: 'Overlays/Modal',
   component: Modal,
   parameters: {
     layout: 'padded',

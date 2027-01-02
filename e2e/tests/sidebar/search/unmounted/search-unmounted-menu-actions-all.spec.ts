@@ -25,6 +25,8 @@ import {
 import { writeBruFolder, writeBruRequest } from '../../../../utils/data/bru-collection';
 import { buildCollections, CACHE_MODES, countRequestFiles, launchWithUnmountedCollections } from '../helpers';
 
+const toPosix = (value: string) => value.split(path.sep).join('/');
+
 for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
   test(`[${cacheMode.label}] request menu actions on search results of unmounted collections`, async ({ launchElectronApp, createTmpDir }) => {
     test.setTimeout(150_000);
@@ -273,7 +275,7 @@ for (const cacheMode of CACHE_MODES.filter((mode) => mode.enabled)) {
 
         await openCollectionActionsMenu(page, 'NoMountCol');
         await sidebar.rowMenu('NoMountCol', 'collection').item('show-in-folder').click();
-        await expect.poll(() => shownInFolderPaths(app)).toEqual([collections.NoMountCol]);
+        await expect.poll(async () => (await shownInFolderPaths(app)).map(toPosix)).toEqual([toPosix(collections.NoMountCol)]);
 
         await openCollectionActionsMenu(page, 'NoMountCol');
         await dropdown.item('Collapse').click();

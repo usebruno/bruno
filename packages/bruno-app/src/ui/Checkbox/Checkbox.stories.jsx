@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Checkbox from './index';
 
 export default {
-  title: 'Components/Checkbox',
+  title: 'Forms/Checkbox',
   component: Checkbox,
   parameters: {
     layout: 'centered',

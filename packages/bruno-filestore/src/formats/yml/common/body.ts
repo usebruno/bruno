@@ -12,6 +12,7 @@ import type {
 import type { FileEntry as BrunoFileEntry } from '@usebruno/schema-types/common/file';
 
 import type { KeyValue as BrunoKeyValue } from '@usebruno/schema-types/common/key-value';
+import { toFilePaths } from '@usebruno/common/utils';
 import { uuid, ensureString } from '../../../utils';
 
 export const toOpenCollectionBody = (body: BrunoHttpRequestBody | null | undefined): HttpRequestBody | undefined => {
@@ -211,7 +212,7 @@ export const toBrunoBody = (body: HttpRequestBody | null | undefined): BrunoHttp
           uid: uuid(),
           type: entry.type,
           name: ensureString(entry.name),
-          value: entry.type === 'file' ? (entry.value || []) : ensureString(entry.value),
+          value: entry.type === 'file' ? toFilePaths(entry.value) : ensureString(entry.value),
           contentType: entry.contentType || null,
           enabled: entry.disabled !== true
         };

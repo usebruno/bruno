@@ -25,7 +25,7 @@ test.describe('Multipart Form - Chip Tooltip Swap', () => {
       nameTarget = row.locator('.overflow-row-name');
       removeBtn = row.getByTestId('multipart-file-overflow-remove');
     } else {
-      nameTarget = inlineChip.locator('.file-chip-name');
+      nameTarget = inlineChip.getByText('alpha.txt');
       removeBtn = inlineChip.getByTestId('multipart-file-chip-remove');
     }
 

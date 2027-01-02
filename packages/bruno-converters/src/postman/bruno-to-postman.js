@@ -62,11 +62,9 @@ export const transformUrl = (url, params) => {
   }
 
   const urlRegexPatterns = {
-    protocolAndRestSeparator: /:\/\//,
     hostAndPathSeparator: /\/(.+)/,
     domainSegmentSeparator: /\./,
-    pathSegmentSeparator: /\//,
-    queryStringSeparator: /\?/
+    pathSegmentSeparator: /\//
   };
 
   const postmanUrl = { raw: url };
@@ -78,15 +76,16 @@ export const transformUrl = (url, params) => {
    * @returns {Object} An object containing the protocol and the raw host/path string.
    */
   const splitUrl = (url) => {
-    const urlParts = url.split(urlRegexPatterns.protocolAndRestSeparator);
-    if (urlParts.length === 1) {
-      return { protocol: '', rawHostAndPath: urlParts[0] };
-    } else if (urlParts.length === 2) {
-      const [hostAndPath, _] = urlParts[1].split(urlRegexPatterns.queryStringSeparator);
-      return { protocol: urlParts[0], rawHostAndPath: hostAndPath };
-    } else {
-      throw new Error(`Invalid URL format: ${url}`);
-    }
+    // Masking {{...}} so the `?` of a prompt variable ({{?Name}}) isn't read as the query separator
+    const maskedUrl = url.replace(/\{\{[^{}]*\}\}/g, (placeholder) => '_'.repeat(placeholder.length));
+    const queryStart = maskedUrl.indexOf('?');
+    const urlWithoutQuery = queryStart === -1 ? url : url.slice(0, queryStart);
+    const [scheme = ''] = maskedUrl.match(/^[^/?#]*?:\/\//) || [];
+
+    return {
+      protocol: scheme ? url.slice(0, scheme.length - 3) : '',
+      rawHostAndPath: urlWithoutQuery.slice(scheme.length)
+    };
   };
 
   /**

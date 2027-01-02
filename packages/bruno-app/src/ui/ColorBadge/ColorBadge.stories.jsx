@@ -1,7 +1,7 @@
 import ColorBadge from './index';
 
 export default {
-  title: 'Components/ColorBadge',
+  title: 'Indicators/ColorBadge',
   component: ColorBadge,
   parameters: {
     layout: 'centered',

@@ -1,0 +1,8 @@
+opencollection: "1.0.0"
+info:
+  name: Set as variable scopes
+
+request:
+  headers:
+    - name: X-Scope
+      value: collectionvalue

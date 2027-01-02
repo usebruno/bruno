@@ -4,83 +4,102 @@ import { Meta } from '@storybook/addon-docs/blocks';
 
 # Bruno UI
 
-The design-system primitives for `bruno-app`, in `src/ui`. Build them in isolation here,
-see every state at once, and check them against all 13 Bruno themes using the **Theme**
-picker in the toolbar.
+The shared building blocks for `bruno-app`, in `src/ui`. Check here before you build something
+new, as it may already exist.
 
-```bash
-cd packages/bruno-app && npm run storybook   # http://localhost:6006
-```
+Use the **Theme** picker in the toolbar to see a component in every Bruno theme. Each
+component's **Docs** page lists all its props.
 
-## What's here
+## Which component to use
 
-- `Button` — filled / outline / ghost, five sizes
-- `Input` — single-line text control, with a built-in label and helper line
-- `SegmentedControl` — segmented selector built on radios
+These groups match the sections in the sidebar.
 
-Other primitives live in `src/ui` without a story yet — read their source until
-they get one.
+**Actions**
+
+- `Button`: a main action, such as Save or Cancel
+- `ActionIcon`: a button with only an icon
+- `MenuDropdown`: a list of actions
+- `Chip`: a small item you can click, select or remove, such as a tag or a filter
+
+**Forms**
+
+- `Input`: one line of text, with an optional label and error
+- `MaskedInput`: a password, token or other secret
+- `Checkbox`: one or more options
+- `Toggle`: a setting that is on or off
+- `Radio`: one choice, with all options visible
+- `SegmentedControl`: one choice from a few short options, joined together
+- `Select`: one choice from a longer list
+- `FormField` and `FieldList`: layout for a form that brings its own controls
+
+**Indicators**
+
+- `StatusBadge`: a word you only read, such as Beta or Default
+- `CountBadge`: a number
+- `MethodBadge`: a request method, such as GET
+- `StatusDot`: a dot that marks a tab with content or an error
+- `ColorBadge`: a dot in any color, such as an environment color
+- `Spinner`: something is loading
+- `Alert`: a message that stays on the page, such as a warning or an error
+- `EmptyState`: shown when a list or page has nothing in it
+
+**Overlays**
+
+- `Modal`: a task or decision that blocks the page
+- `Popover`: custom content in a panel that opens on click
+- `Tooltip`: a short hint on hover
+
+**Layout**
+
+- `Accordion`: sections that open and close
+- `ResponsiveTabs`: tabs that move into a menu when space runs out
+
+Some of these don't have a story yet. Read their source in `src/ui` until they do.
 
 ## Using a component
+
+Import each component from its own folder:
 
 ```jsx
 import Input from 'ui/Input';
 
 <Input
   label="Collection name"
-  error={touched.name && errors.name}
   value={name}
+  error={error}
   onChange={(e) => setName(e.target.value)}
 />
 ```
 
-Import each component from its own folder (`ui/Input`, `ui/Button`) and don't reach into
-a component's internals.
-
-## Conventions
-
-- **Controlled.** Components own no copy of their value. Wrappers around a native
-  element forward the DOM event (`onChange(event)`); composite controls that have no
-  single native element pass the value first (`onChange(value, event)`).
-- **Refs are forwarded** to the element a caller would expect to focus or measure.
-- **Extra props pass through** via `...rest`, so any native attribute keeps working
-  without a component change.
-- **`data-testid`** is a named prop. Pass it where Playwright needs to find the element;
-  components don't set a default.
-- **Styling** lives in a sibling `StyledWrapper.js`, driven by `$`-prefixed transient
-  props. Colours come from the theme; Tailwind classes are for layout only, never colour.
-- **Accessible names** are required where they can't be derived — `SegmentedControl`
-  warns in development if it has neither `ariaLabel` nor `ariaLabelledBy`.
+- **You control the value.** Pass the value and update it in `onChange`.
+- **Pass `data-testid`** when a test needs to find the element. A few older components call it
+  `dataTestId`.
+- **Use Tailwind classes for layout only**, such as spacing. Colors come from the theme.
 
 ## Theming
 
-Every colour, radius, spacing and font size comes from `props.theme`. There are 13
-themes (5 light, 8 dark) and a primitive has to hold up in all of them, so check the
-toolbar picker before calling a component done.
+- **Never hardcode a color.** Use `props.theme`. In the monochrome themes even the error color is
+  grey, so a hardcoded red looks wrong.
+- **Reuse an existing theme value** when you can. A new one has to be added to
+  `themes/schema/oss.js` and to every theme.
+- **Check light, dark and a monochrome theme** before you finish.
 
-Two things worth knowing before you reach for a literal:
+## Adding a component
 
-- **Never hardcode a colour.** The two monochrome themes have no red at all —
-  `status.danger` is a grey there, deliberately. A hardcoded red breaks their premise.
-- **Adding a token is expensive.** `themes/schema/oss.js` sets
-  `additionalProperties: false`, so a new key must be declared there *and* supplied in
-  every theme that needs it. A theme that fails validation is silently swapped for the
-  default, so prefer an existing token, or branch on `theme.mode`.
+It belongs in `src/ui` only if another app could use it as is: it gets everything through props
+and knows nothing about collections, requests or Redux. Otherwise, put it in `src/components`.
 
-## Adding a primitive
+1. Create `src/ui/<Name>/` with `index.js` and `StyledWrapper.js`.
+2. Add `<Name>.stories.jsx`, with two to six stories named `Default`, `Variants`, `Sizes` and `States`
+   where they apply.
+3. Add `<Name>.spec.jsx`. Wrap the component in `ThemeProvider` with a real theme from `themes/index`.
+4. Export it from `src/ui/index.js`.
 
-1. Build it under `src/ui/<Name>/` as `index.js` plus `StyledWrapper.js`.
-2. Add `<Name>.stories.jsx` — title `Components/<Name>`, `autodocs`, `argTypes`, an
-   explicit `docs.description.component`, and a story per meaningful state. The global
-   decorator already supplies the theme, so don't add a `ThemeProvider`.
-3. Add `<Name>.spec.jsx` with React Testing Library, then export from `src/ui/index.js`.
+`Chip` and `Input` are good examples to copy. The full guide is in
+`packages/bruno-app/storybook/README.md`.
 
-`SegmentedControl` and `Input` are the closest things to a reference implementation.
-Full detail lives in `packages/bruno-app/storybook/README.md`.
+## Running Storybook
 
-**Testing gotcha:** there is no shared `renderWithTheme`, so a spec builds its own
-minimal theme object. Any token a `StyledWrapper` hands to a `polished` function must be
-a real colour string in that stub, or the test throws rather than rendering oddly.
-
-See the **Design System** section for the theme's colours, typography, radii and
-shadows, and each component's **Docs** tab for its full API.
+```bash
+npm run storybook   # from the repo root, then open http://localhost:6006
+```

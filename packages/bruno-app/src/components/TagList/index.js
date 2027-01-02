@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import kebabCase from 'lodash/kebabCase';
-import { IconX, IconTag, IconChevronRight, IconChevronDown } from '@tabler/icons';
+import { IconTag, IconChevronRight, IconChevronDown } from '@tabler/icons';
 import StyledWrapper from './StyledWrapper';
 import SingleLineEditor from 'components/SingleLineEditor/index';
+import Chip from 'ui/Chip';
 import Tooltip from 'ui/Tooltip';
 import { useTheme } from 'providers/Theme/index';
 import { AUTOCOMPLETE_TRIGGER } from 'utils/common/constants';
@@ -72,20 +73,15 @@ const TagList = ({ tagsHintList = [], handleAddTag, tags, handleRemoveTag, onSav
       <ul className="flex flex-wrap gap-1">
         {tags && tags.length
           ? tags.map((_tag) => (
-              <li key={_tag}>
-                <button
+              <li key={_tag} className="flex">
+                <Chip
                   className="tag-item"
-                  type="button"
+                  leftSection={<IconTag size={14} aria-hidden="true" />}
+                  onRemove={() => handleRemoveTag(_tag)}
                   data-testid={`tag-${kebabCase(_tag)}`}
                 >
-                  <IconTag size={12} className="tag-icon" aria-hidden="true" />
-                  <span className="tag-text" title={_tag}>
-                    {_tag}
-                  </span>
-                  <span className="tag-remove" title="Remove tag" onClick={() => handleRemoveTag(_tag)}>
-                    <IconX size={12} strokeWidth={2} aria-hidden="true" />
-                  </span>
-                </button>
+                  {_tag}
+                </Chip>
               </li>
             ))
           : null}
@@ -111,13 +107,13 @@ const TagList = ({ tagsHintList = [], handleAddTag, tags, handleRemoveTag, onSav
           {showInheritedTags && (
             <ul className="flex flex-wrap gap-1" data-testid="inherited-tag-list">
               {inheritedTags.map(({ tag, folder }, index) => (
-                <li key={`inherited-${tag}`}>
+                <li key={`inherited-${tag}`} className="flex">
                   <Tooltip
                     content={`Inherited from folder "${folder.name}"`}
                     className="tag-item inherited"
                     data-testid="inherited-tag"
                   >
-                    <IconTag size={12} className="tag-icon" aria-hidden="true" />
+                    <IconTag size={14} className="tag-icon" aria-hidden="true" />
                     <span className="tag-text">{tag}</span>
                   </Tooltip>
                 </li>

@@ -42,12 +42,16 @@ jest.mock('../utils/delete-workspace', () => ({
 jest.mock('../services/request-logs', () => ({
   requestLogs: { removeWorkspace: jest.fn(async () => {}) }
 }));
+jest.mock('../services/collection-runs', () => ({
+  collectionRuns: { removeWorkspace: jest.fn(async () => {}) }
+}));
 jest.mock('./sqlite', () => ({ notifyRequestLogsChanged: jest.fn() }));
 
 const registerWorkspaceIpc = require('./workspace');
 const { removeRecentCollections } = require('../app/recent-collections');
 const { deleteWorkspaceFolder } = require('../utils/delete-workspace');
 const { requestLogs } = require('../services/request-logs');
+const { collectionRuns } = require('../services/collection-runs');
 const { notifyRequestLogsChanged } = require('./sqlite');
 const { getWorkspaceUid } = require('../utils/workspace-config');
 
@@ -68,6 +72,7 @@ describe('IPC workspace handlers', () => {
       deleteWorkspaceFolder.mockResolvedValue({ success: true, detachedPaths: [] });
 
       await expect(deleteWorkspace()).resolves.toEqual({ success: true, detachedPaths: [] });
+      expect(collectionRuns.removeWorkspace).toHaveBeenCalledWith(getWorkspaceUid(workspacePath));
       expect(requestLogs.removeWorkspace).toHaveBeenCalledWith(getWorkspaceUid(workspacePath));
       expect(notifyRequestLogsChanged).toHaveBeenCalledWith(mainWindow);
     });
@@ -77,6 +82,7 @@ describe('IPC workspace handlers', () => {
 
       await deleteWorkspace();
 
+      expect(collectionRuns.removeWorkspace).not.toHaveBeenCalled();
       expect(requestLogs.removeWorkspace).not.toHaveBeenCalled();
     });
 
@@ -87,6 +93,17 @@ describe('IPC workspace handlers', () => {
 
       await expect(deleteWorkspace()).resolves.toEqual({ success: true, detachedPaths: [] });
       expect(notifyRequestLogsChanged).not.toHaveBeenCalled();
+      console.error.mockRestore();
+    });
+
+    it('still removes the stored requests when removing the runs fails', async () => {
+      deleteWorkspaceFolder.mockResolvedValue({ success: true, detachedPaths: [] });
+      collectionRuns.removeWorkspace.mockRejectedValueOnce(new Error('disk full'));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(deleteWorkspace()).resolves.toEqual({ success: true, detachedPaths: [] });
+      expect(requestLogs.removeWorkspace).toHaveBeenCalledWith(getWorkspaceUid(workspacePath));
+      expect(notifyRequestLogsChanged).toHaveBeenCalledWith(mainWindow);
       console.error.mockRestore();
     });
   });

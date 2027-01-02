@@ -9,6 +9,10 @@ import { convertOpenapiToBruno } from 'utils/importers/openapi-collection';
 import { DEFAULT_COLLECTION_FORMAT } from 'utils/common/constants';
 import BulkImportCollectionLocation, { normalizeName, generateUniqueName } from './index';
 
+// Several tests open MenuDropdown (Tippy) menus inside the full modal, ~0.5s each in jsdom, which
+// leaves them too close to Jest's 5s default on loaded CI runners.
+jest.setTimeout(10000);
+
 jest.mock('ui/Modal', () => ({
   __esModule: true,
   default: ({ children, confirmText, handleConfirm, footerLeft }) => (
@@ -118,10 +122,12 @@ const renderBulkImport = (filesData, { collections = [] } = {}) => {
   );
 };
 
-const specUpdatesCheckbox = () => screen.getByRole('checkbox', { name: /Check for Spec Updates/ });
+// Scoped to the toggle's own wrapper: a name-matched getByRole over the whole modal costs ~100ms per call.
+const toggleCheckbox = (testId) => within(screen.getByTestId(testId)).getByRole('checkbox');
+const specUpdatesCheckbox = () => toggleCheckbox('bulk-import-check-for-spec-updates');
 const configurationToggle = () => screen.queryByRole('button', { name: 'OpenAPI Import configuration' });
 const openConfiguration = () => fireEvent.click(configurationToggle());
-const authPlacementCheckbox = () => screen.getByRole('checkbox', { name: /Inherit authentication from collection folder/ });
+const authPlacementCheckbox = () => toggleCheckbox('auth-placement-toggle');
 const groupingDropdown = () => screen.getByTestId('grouping-dropdown');
 const namingDropdown = () => screen.getByTestId('request-name-source-dropdown');
 const chooseGrouping = async (value) => {
@@ -499,14 +505,18 @@ describe('BulkImportCollectionLocation OpenAPI Import configuration', () => {
 
   const expectSettingsAtDefaults = ({ disabled }) => {
     const state = disabled ? 'toBeDisabled' : 'toBeEnabled';
-    expect(groupingDropdown())[state]();
-    expect(groupingDropdown()).toHaveTextContent('Tags');
-    expect(specUpdatesCheckbox())[state]();
-    expect(specUpdatesCheckbox()).not.toBeChecked();
-    expect(namingDropdown())[state]();
-    expect(namingDropdown()).toHaveTextContent('Summary');
-    expect(authPlacementCheckbox())[state]();
-    expect(authPlacementCheckbox()).not.toBeChecked();
+    const grouping = groupingDropdown();
+    const specUpdates = specUpdatesCheckbox();
+    const naming = namingDropdown();
+    const authPlacement = authPlacementCheckbox();
+    expect(grouping)[state]();
+    expect(grouping).toHaveTextContent('Tags');
+    expect(specUpdates)[state]();
+    expect(specUpdates).not.toBeChecked();
+    expect(naming)[state]();
+    expect(naming).toHaveTextContent('Summary');
+    expect(authPlacement)[state]();
+    expect(authPlacement).not.toBeChecked();
   };
 
   it('is collapsed by default and holds the four settings in order', () => {

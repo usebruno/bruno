@@ -60,6 +60,86 @@ describe('transformUrl', () => {
       variable: []
     });
   });
+
+  it('should handle URL with another URL in the query string', () => {
+    const url = 'https://api.example.com/login?redirect=https://app.example.com/home';
+    const params = [
+      { name: 'redirect', value: 'https://app.example.com/home', type: 'query', enabled: true }
+    ];
+
+    const result = transformUrl(url, params);
+
+    expect(result).toEqual({
+      raw: url,
+      protocol: 'https',
+      host: ['api', 'example', 'com'],
+      path: ['login'],
+      query: [{ key: 'redirect', value: 'https://app.example.com/home' }],
+      variable: []
+    });
+  });
+
+  it('should handle URL with prompt variables', () => {
+    const url = 'https://api.example.com/{{?Name}}/details?filter={{?Filter}}';
+    const params = [
+      { name: 'filter', value: '{{?Filter}}', type: 'query', enabled: true }
+    ];
+
+    const result = transformUrl(url, params);
+
+    expect(result).toEqual({
+      raw: url,
+      protocol: 'https',
+      host: ['api', 'example', 'com'],
+      path: ['{{?Name}}', 'details'],
+      query: [{ key: 'filter', value: '{{?Filter}}' }],
+      variable: []
+    });
+  });
+
+  it('should handle URL with a prompt variable and no protocol', () => {
+    const url = '{{?Host}}/users';
+
+    const result = transformUrl(url, []);
+
+    expect(result).toEqual({
+      raw: url,
+      protocol: '',
+      host: ['{{?Host}}'],
+      path: ['users'],
+      query: [],
+      variable: []
+    });
+  });
+
+  it('should handle URL with another URL in the path', () => {
+    const url = 'https://api.example.com/redirect/https://app.example.com/home';
+    const result = transformUrl(url, []);
+
+    expect(result).toEqual({
+      raw: url,
+      protocol: 'https',
+      host: ['api', 'example', 'com'],
+      path: ['redirect', 'https:', '', 'app.example.com', 'home'],
+      query: [],
+      variable: []
+    });
+  });
+
+  it('should handle URL with another URL in the fragment', () => {
+    const url = 'https://api.example.com/page#redirect=https://app.example.com/home';
+
+    const result = transformUrl(url, []);
+
+    expect(result).toEqual({
+      raw: url,
+      protocol: 'https',
+      host: ['api', 'example', 'com'],
+      path: ['page#redirect=https:', '', 'app.example.com', 'home'],
+      query: [],
+      variable: []
+    });
+  });
 });
 
 describe('sanitizeUrl', () => {

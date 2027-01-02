@@ -2,7 +2,7 @@ import React from 'react';
 import Tooltip from './index';
 
 export default {
-  title: 'Components/Tooltip',
+  title: 'Overlays/Tooltip',
   component: Tooltip,
   parameters: {
     layout: 'centered',

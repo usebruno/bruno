@@ -110,7 +110,7 @@ describe('OpenCollectionModal', () => {
     renderModal(OPEN_COLLECTION_PAGE.RECENTS);
 
     expect(screen.getByTestId('open-collection-page-title')).toHaveTextContent('Recents');
-    expect(screen.getByText('Collections you recently added to or removed from a workspace')).toBeInTheDocument();
+    expect(screen.getByText('Collections you added or removed recently')).toBeInTheDocument();
     expect(screen.getByTestId('open-collection-page-recents')).toBeInTheDocument();
   });
 
@@ -545,7 +545,7 @@ describe('OpenCollectionModal', () => {
   });
 
   it('shows the Choose folder note between the header and the page', () => {
-    const note = { tone: 'info', text: 'Show this folder in My computer every time?' };
+    const note = { tone: 'info', text: 'Show this folder in My computer tab every time?' };
     const store = createStore({
       isOpen: true,
       page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER,

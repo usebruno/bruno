@@ -14,6 +14,7 @@ export const buildMockServerLocators = (page: Page) => ({
   collectionHeaderMockServer: () => page.getByTestId('more-actions-mock-server'),
 
   dashboard: () => page.getByTestId('mock-server-dashboard'),
+  dashboardNameInput: () => page.getByTestId('mock-server-title-input'),
   statusText: () => page.getByTestId('mock-server-status-text'),
   statusDot: () => page.getByTestId('mock-server-status-dot'),
   startBtn: () => page.getByTestId('mock-server-start-btn'),
@@ -29,6 +30,7 @@ export const buildMockServerLocators = (page: Page) => ({
   tabLog: () => page.getByTestId('mock-server-tab-log'),
 
   responseOpenBtn: (name: string) => page.locator('[data-testid^="mock-response-open-"]').filter({ hasText: name }),
+  responseOpenBtns: () => page.locator('[data-testid^="mock-response-open-"]'),
   responseUnsupportedRow: (name: string) => page.locator('[data-testid^="mock-response-unsupported-"]').filter({ hasText: name }),
   responseTitle: () => page.getByTestId('mock-response-title'),
   responseNameInput: () => page.getByTestId('mock-response-name-input'),
@@ -46,20 +48,35 @@ export const buildMockServerLocators = (page: Page) => ({
   demoRequestTab: () => page.getByTestId('tab-demo-request'),
   tryStartServerBtn: () => page.getByTestId('mock-response-start-server-btn'),
   tryOptionsBtn: () => page.getByTestId('mock-response-try-options-btn'),
+  sourceLabel: () => page.getByTestId('mock-server-source-label'),
   sourcePath: () => page.getByTestId('mock-server-source-path'),
 
   syncExamplesBtn: () => page.getByTestId('mock-response-sync-examples-btn'),
+  createResponseBtn: () => page.getByTestId('mock-response-create-btn'),
+  responsesEmptyTitle: () => page.getByTestId('mock-server-dashboard').getByText('No mock responses yet'),
+  responsesEmptyText: () =>
+    page.getByTestId('mock-server-dashboard').getByText('Create one to define the routes and responses this mock server serves.'),
   syncExamplesModal: () => page.getByTestId('sync-mock-examples-modal'),
   syncExamplesSubmit: () => page.getByTestId('sync-mock-examples-modal-submit-btn'),
   syncSuccessToast: () => page.getByText('Mock responses synced with collection examples'),
 
   createModal: () => page.locator('.bruno-modal-card'),
+  modalTitle: () => page.locator('.bruno-modal-card').getByTestId('modal-title'),
+  modalClose: () => page.locator('.bruno-modal-card').getByTestId('modal-close-button'),
   nameInput: () => page.getByTestId('mock-server-name-input'),
   advancedSettingsToggle: () => page.getByTestId('mock-server-advanced-settings-toggle'),
   portInput: () => page.getByTestId('mock-server-port-input'),
+  settingsDelayInput: () => page.getByTestId('mock-server-settings-delay-input'),
   nameRequiredError: () => page.getByText('Name is required'),
+  duplicateNameError: () => page.locator('.bruno-modal-card').getByText('A mock server with this name already exists'),
+  nameMaxLengthError: () => page.getByText('Must be 255 characters or less'),
   collectionRequiredError: () => page.getByText('Collection is required'),
+  specRequiredError: () => page.getByText('Select an API spec or browse for one'),
+  portRequiredError: () => page.getByText('Port is required'),
+  portMaxError: () => page.getByText('Port must be 65535 or less'),
   collectionSelect: () => page.getByTestId('mock-server-collection-select'),
+  collectionSelectedOption: () =>
+    page.getByTestId('mock-server-collection-select').getByRole('option', { selected: true }),
   modalSubmit: () => page.getByTestId('modal-submit-btn'),
   modalCancel: () => page.locator('.bruno-modal-card').getByRole('button', { name: 'Cancel' }),
   sidebarCreateBtn: () => page.getByTestId('mock-servers-create-btn'),
@@ -76,16 +93,25 @@ export const buildMockServerLocators = (page: Page) => ({
   syncSpecMissingFileError: (specPath: string) =>
     page.getByText(`File does not exist at "${specPath}". Please check the selected file and retry.`),
   settingsBtn: () => page.getByTestId('mock-server-settings-btn'),
+  sidebarItems: () => page.locator('.mock-server-item'),
   sidebarItem: (name: string) => page.locator('.mock-server-item').filter({ hasText: name }),
   sidebarItemActions: (name: string) =>
     page.locator('.mock-server-item').filter({ hasText: name }).getByRole('button', { name: 'Mock server actions' }),
   sidebarMenuItem: (label: string) => page.getByRole('menuitem', { name: label, exact: true }),
+  sidebarMenuItems: () => page.getByRole('menu').getByRole('menuitem'),
   deleteModalConfirm: () => page.getByTestId('delete-mock-server-modal-submit-btn'),
   sidebarSection: () => page.locator('.sidebar-section').filter({ hasText: 'Mock Servers' }),
 
   routeSearch: () => page.getByTestId('mock-server-route-search'),
   methodFilter: () => page.getByTestId('mock-server-method-filter'),
   routeRows: () => page.getByTestId('mock-server-routes-table').locator('tbody tr'),
+  routeRow: (method: string, path: string) =>
+    page.getByTestId('mock-server-routes-table')
+      .locator('tbody tr')
+      .filter({ has: page.locator('.method-badge', { hasText: new RegExp(`^${method}$`) }) })
+      .filter({ has: page.locator('.route-path', { hasText: new RegExp(`^${path}$`) }) }),
+  routesEmptyState: () =>
+    page.getByTestId('mock-server-dashboard').getByText('No routes registered yet. Create mock responses to define routes for this server.'),
 
   matchFilter: () => page.getByTestId('mock-server-match-filter'),
   statusFilter: () => page.getByTestId('mock-server-status-filter'),
@@ -93,6 +119,12 @@ export const buildMockServerLocators = (page: Page) => ({
   logClear: () => page.getByTestId('mock-server-log-clear'),
   logEmptyState: () => page.getByText('No requests logged yet'),
   logRows: () => page.getByTestId('mock-server-log-table').locator('tr[data-testid^="mock-server-log-row-"]'),
+  logEntry: (method: string, path: string, statusCode: string) =>
+    page.getByTestId('mock-server-log-table')
+      .locator('tr[data-testid^="mock-server-log-row-"]')
+      .filter({ has: page.locator('.method-badge', { hasText: new RegExp(`^${method}$`) }) })
+      .filter({ has: page.locator('.log-path', { hasText: new RegExp(`^${path}$`) }) })
+      .filter({ has: page.locator('.status-code', { hasText: new RegExp(`^${statusCode}$`) }) }),
   logRowStatusCode: (row: Locator) => row.locator('.status-code'),
   logRowNoMatchLabel: (row: Locator) => row.locator('.no-match-label'),
   logMethodBadges: () => page.getByTestId('mock-server-log-table').locator('.method-badge'),
@@ -187,6 +219,28 @@ export const createMockServerFromCollection = async (page: Page, collectionName:
   });
 };
 
+// Open the Create Mock Server modal from the sidebar and create a collection-linked mock server.
+export const createMockServerFromCollectionThroughModal = async (
+  page: Page,
+  collectionName: string,
+  serverName: string,
+  options?: { syncOnCreate?: boolean }
+) => {
+  await test.step(`Create mock server "${serverName}" for "${collectionName}" through modal`, async () => {
+    const ms = buildMockServerLocators(page);
+    await ms.collectionRow(collectionName).waitFor({ state: 'visible' });
+    await openCreateMockServerModal(page);
+    await ms.nameInput().fill(serverName);
+    await ms.sourceCollectionRadio().click();
+    await ms.collectionSelect().selectOption({ label: collectionName });
+    if (options?.syncOnCreate === false) {
+      await ms.syncOnCreateCheckbox().uncheck();
+    }
+    await ms.modalSubmit().click();
+    await ms.dashboard().waitFor({ state: 'visible', timeout: 10000 });
+  });
+};
+
 // Open an existing mock server's Settings modal via its sidebar row and the dashboard.
 export const openMockServerFromSidebar = async (page: Page, serverName: string) => {
   await test.step(`Open mock server "${serverName}" from the sidebar`, async () => {
@@ -234,6 +288,7 @@ export const createMockServerFromSpecFile = async (
 export const deleteMockServerFromSidebar = async (page: Page, serverName: string) => {
   await test.step(`Delete mock server "${serverName}" from the sidebar`, async () => {
     const ms = buildMockServerLocators(page);
+    await ms.sidebarItem(serverName).scrollIntoViewIfNeeded();
     await ms.sidebarItem(serverName).hover();
     await ms.sidebarItemActions(serverName).click();
     await ms.sidebarMenuItem('Delete').click();

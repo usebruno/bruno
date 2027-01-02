@@ -9,6 +9,7 @@ import {
 import { useImportHandoff } from '../ImportHandoff';
 import Note from '../Note';
 import { focusNextTabbable } from '../utils/focus';
+import ShowFoldersQuestion from './ShowFoldersQuestion';
 
 const ChooseFolderNote = () => {
   const dispatch = useDispatch();
@@ -22,7 +23,7 @@ const ChooseFolderNote = () => {
   }
 
   const isNoteOverList = result.type === 'list' && result.collections.length > 0;
-  const foldersToAdd = result.addedToSearch ? undefined : result.folders;
+  const canAddFoldersToSearch = !result.addedToSearch && result.folders?.length > 0;
 
   const addFoldersToSearch = (event) => {
     focusNextTabbable(event.currentTarget);
@@ -45,7 +46,7 @@ const ChooseFolderNote = () => {
         onClick: () => dispatch(openWorkspaceFromModal(note.workspacePath))
       };
     }
-    if (foldersToAdd) {
+    if (canAddFoldersToSearch) {
       return { label: 'Add to search locations', onClick: addFoldersToSearch };
     }
     return null;
@@ -53,7 +54,9 @@ const ChooseFolderNote = () => {
 
   return (
     <Note tone={note.tone} action={getNoteAction()} onDismiss={() => dispatch(folderNoteDismissed())}>
-      {note.text}
+      {note.foldersToShow ? (
+        <ShowFoldersQuestion folders={note.foldersToShow} suffix={note.text} />
+      ) : note.text}
     </Note>
   );
 };

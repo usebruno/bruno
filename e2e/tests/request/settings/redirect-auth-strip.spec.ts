@@ -1,6 +1,9 @@
+import fs from 'fs';
+import path from 'path';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../../../playwright';
-import { selectResponsePaneTab, sendRequest, buildCommonLocators } from '../../../pages';
+import { selectResponsePaneTab, sendRequest, buildCommonLocators, createRequest, openRequest, openTimelineEntryNetworkLogs, selectRequestPaneTab } from '../../../pages';
+import { cliOutput, runCLIAsync } from '../../../utils';
 
 const STRIP_MESSAGE
   = 'Cross-origin redirect: stripping Authorization and Proxy-Authorization headers (proxy credentials from proxy settings are still sent).';
@@ -123,6 +126,61 @@ test.describe('Redirect Authorization Stripping E2E Tests', () => {
 
     await test.step('Cleanup - Close tab', async () => {
       await locators.tabs.closeTab('same-origin-redirect-auth').click({ force: true });
+    });
+  });
+
+  test('TC-6449: Verify Timeline reports that auth headers were stripped on a cross-origin redirect', { tag: '@sanity' }, async ({
+    pageWithUserData: page
+  }) => {
+    await openRequest(page, 'settings-test', 'cross-origin-redirect-auth-strip');
+
+    await sendRequest(page);
+
+    const { timeline } = locators;
+    const entry = timeline.items().first();
+    const networkLogs = timeline.networkLogs(entry);
+
+    await test.step('Verify timeline lists the 302 code and the redirect that followed it', async () => {
+      await selectResponsePaneTab(page, 'Timeline');
+      await openTimelineEntryNetworkLogs(page, entry);
+      await expect(networkLogs).toContainText(/HTTP\/1\.1 302 Found[\s\S]*GET http:\/\/localhost:8081\/api\/redirect\/anything/);
+    });
+
+    await test.step('Verify timeline logs the relevant strip message for cross-origin redirects', async () => {
+      await expect(networkLogs).toContainText(STRIP_MESSAGE);
+    });
+  });
+
+  test('TC-6446: Verify a newly created HTTP request has Forward Authorization on Redirect off', { tag: '@sanity' }, async ({
+    pageWithUserData: page
+  }) => {
+    await createRequest(page, 'forward-auth-default', 'settings-test');
+    await selectRequestPaneTab(page, 'Settings');
+
+    await test.step('Verify Forward Authorization on Redirect is off', async () => {
+      await expect(locators.requestSettings.forwardAuthToggle()).toHaveAttribute('aria-checked', 'false');
+    });
+  });
+});
+
+test.describe('CLI Redirect Authorization Stripping E2E Tests', () => {
+  test('TC-6453: Verify CLI does not forward Authorization on a cross-origin redirect when the request setting is off', { tag: '@sanity' }, async ({
+    collectionFixturePath
+  }) => {
+    const collectionPath = path.join(collectionFixturePath!, 'requests-settings-bru');
+    const outputPath = path.join(collectionPath, 'out.json');
+
+    await test.step('Run the request with the CLI JSON reporter', async () => {
+      const run = await runCLIAsync(collectionPath, `run cross-origin-redirect-auth-strip.bru --reporter-json "${outputPath}"`);
+      expect(run.code, cliOutput(run)).toBe(0);
+    });
+
+    await test.step('Verify headers are stripped', async () => {
+      const report = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
+      const { headers } = report.results[0].response.data;
+      expect(headers.host).toBe('localhost:8081');
+      expect(headers).not.toHaveProperty('authorization');
+      expect(headers).not.toHaveProperty('proxy-authorization');
     });
   });
 });

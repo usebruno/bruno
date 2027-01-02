@@ -65,7 +65,7 @@ export const addCustomRedactedHeader = async (page: Page, name: string) => {
  */
 export const getCustomHeaderChipTextOverflow = async (page: Page, name: string) => {
   const chip = buildAiPreferencesLocators(page).security.customHeader(name);
-  const text = chip.locator('.security-chip-text');
+  const text = chip.locator('.chip-label');
   return text.evaluate((el: HTMLElement) => ({
     scrollWidth: el.scrollWidth,
     clientWidth: el.clientWidth,

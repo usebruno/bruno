@@ -4,7 +4,7 @@ import Button from 'ui/Button';
 import MenuDropdown from './index';
 
 export default {
-  title: 'Components/MenuDropdown',
+  title: 'Actions/MenuDropdown',
   component: MenuDropdown,
   parameters: {
     layout: 'padded',

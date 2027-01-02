@@ -84,7 +84,7 @@ class NetworkEntries extends Entries {
 
 class RunnerEntries extends Entries {
   constructor(remove) {
-    super(remove, { insert: 'insert_runner_entry', deleteForWorkspace: 'delete_workspace_runner_entries', deleteAll: 'delete_all_runner_entries' });
+    super(remove, { insert: 'insert_runner_entry', deleteForWorkspace: 'delete_workspace_runner_entries', deleteAll: 'delete_unsaved_runner_entries' });
   }
 
   add({ iterationIndex = 0, ...entry }) {

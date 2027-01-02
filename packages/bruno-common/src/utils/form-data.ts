@@ -68,3 +68,13 @@ export const extractBoundaryFromContentType = (contentType: unknown): string | n
   const match = contentType.match(/boundary="([^"]+)"|boundary=([^;\s]+)/i);
   return match ? (match[1] || match[2]) : null;
 };
+
+/**
+ * Normalizes a multipart file value, a single path or a list, to the list Bruno uses in memory.
+ * @param value - A file path, a list of file paths, or an empty value
+ * @returns The file paths as strings, without null, undefined and empty entries
+ */
+export const toFilePaths = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : [value])
+    .filter((path) => path !== null && path !== undefined && path !== '')
+    .map(String);

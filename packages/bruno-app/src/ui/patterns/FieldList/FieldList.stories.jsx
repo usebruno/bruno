@@ -8,7 +8,7 @@ import SegmentedControl from '../../SegmentedControl';
 import MenuDropdown from '../../MenuDropdown';
 
 export default {
-  title: 'Patterns/FieldList',
+  title: 'Forms/FieldList',
   component: FieldList,
   parameters: {
     docs: { description: { component: 'Stacks form fields with even spacing. Use it around a group of FormField rows, and nest one to group related fields.' } }

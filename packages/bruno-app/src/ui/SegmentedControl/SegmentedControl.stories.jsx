@@ -3,7 +3,7 @@ import { IconWorld, IconBolt, IconCirclesRelation, IconWifi } from '@tabler/icon
 import SegmentedControl from './index';
 
 export default {
-  title: 'Components/SegmentedControl',
+  title: 'Forms/SegmentedControl',
   component: SegmentedControl,
   parameters: {
     layout: 'padded',

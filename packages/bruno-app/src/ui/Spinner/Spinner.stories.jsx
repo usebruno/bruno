@@ -2,7 +2,7 @@ import React from 'react';
 import Spinner from './index';
 
 export default {
-  title: 'Components/Spinner',
+  title: 'Indicators/Spinner',
   component: Spinner,
   parameters: {
     layout: 'centered',

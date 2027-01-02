@@ -5,7 +5,7 @@ import StatusBadge from './index';
 const STATUSES = ['muted', 'info', 'success', 'warning', 'danger'];
 
 export default {
-  title: 'Components/StatusBadge',
+  title: 'Indicators/StatusBadge',
   component: StatusBadge,
   parameters: {
     layout: 'centered',
