@@ -20,6 +20,10 @@ export const getNetworkEntry = ({ methods }, requestUid) => {
   return window.ipcRenderer.invoke('datastore:network_entries:get_network_entry', { methods, request_uid: requestUid });
 };
 
+export const countNetworkEntriesByMethod = () => {
+  return window.ipcRenderer.invoke('datastore:network_entries:count_network_entries_by_method');
+};
+
 export const clearNetworkEntries = () => {
   return window.ipcRenderer.invoke('datastore:network_entries:delete_all_network_entries');
 };

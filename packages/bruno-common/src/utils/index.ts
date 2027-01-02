@@ -16,7 +16,8 @@ export {
   buildFormUrlEncodedPayload,
   isFormData,
   getMediaType,
-  extractBoundaryFromContentType
+  extractBoundaryFromContentType,
+  toFilePaths
 } from './form-data';
 
 export {
@@ -34,6 +35,11 @@ export {
   jsonToDotenv,
   DotenvVariable
 } from './jsonToDotenv';
+
+export {
+  parseDotenv,
+  patchDotenv
+} from './patchDotenv';
 
 export {
   parseValueByDataType,

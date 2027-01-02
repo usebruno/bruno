@@ -793,9 +793,10 @@ export const ossSchema = {
       properties: {
         bg: { type: 'string' },
         border: { type: 'string' },
+        subtext: { type: 'string' },
         boxShadow: { type: 'string' }
       },
-      required: ['bg', 'border', 'boxShadow'],
+      required: ['bg', 'border', 'subtext', 'boxShadow'],
       additionalProperties: false
     },
 

@@ -269,16 +269,6 @@ const StyledWrapper = styled.div`
     }
   }
 
-  .model-tag {
-    font-size: ${(props) => props.theme.font.size.xs};
-    line-height: 1;
-    padding: 2px 5px;
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    border: 1px solid ${(props) => props.theme.input.border};
-    color: ${(props) => props.theme.colors.text.muted};
-    white-space: nowrap;
-  }
-
   .keyless-hint {
     color: ${(props) => props.theme.colors.text.muted};
   }
@@ -545,47 +535,7 @@ const StyledWrapper = styled.div`
   }
 
   .security-chip {
-    padding: 3px 4px 3px 8px;
-    font-size: 11px;
     font-family: ${(props) => props.theme.font.monospace || 'monospace'};
-    border: 1px solid ${(props) => props.theme.input.border};
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    background: ${(props) => props.theme.bg};
-    color: ${(props) => props.theme.text};
-  }
-
-  .security-chip-text {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-  }
-
-  .security-chip-remove {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2px;
-    border: none;
-    background: transparent;
-    color: ${(props) => props.theme.colors.text.muted};
-    cursor: pointer;
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    transition: color 0.15s ease, background-color 0.15s ease;
-
-    &:hover {
-      color: ${(props) => props.theme.colors.text.danger};
-      background: ${(props) => props.theme.colors.bg.danger}15;
-    }
-  }
-
-  .security-builtin-chip {
-    padding: 2px 7px;
-    font-size: 10.5px;
-    font-family: ${(props) => props.theme.font.monospace || 'monospace'};
-    color: ${(props) => props.theme.colors.text.muted};
-    border: 1px dashed ${(props) => props.theme.input.border};
-    border-radius: ${(props) => props.theme.border.radius.sm};
   }
 
   .security-builtin-more {
@@ -596,15 +546,6 @@ const StyledWrapper = styled.div`
       font-family: ${(props) => props.theme.font.monospace || 'monospace'};
       color: ${(props) => props.theme.text};
     }
-  }
-
-  @keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-  }
-
-  .spin {
-    animation: spin 1s linear infinite;
   }
 `;
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Chip from 'ui/Chip';
 import StyledWrapper from './StyledWrapper';
 import { findItemInCollection, findParentItemInCollection } from 'utils/collections/index';
 import { get } from 'lodash';
@@ -97,16 +98,16 @@ const Timeline = ({ collection, item, storedRows = NO_ROWS, hasMoreStoredRows = 
       {showFilterBar && (
         <div className="timeline-filter-bar" data-testid="timeline-filter-bar">
           {visibleChips.map((chip) => (
-            <button
+            <Chip
               key={chip.id}
-              type="button"
-              className={`timeline-chip ${activeFilter === chip.id ? 'is-active' : ''}`}
+              variant="ghost"
+              selected={activeFilter === chip.id}
+              rightSection={<span data-testid="timeline-chip-count">{counts[chip.id] ?? 0}</span>}
               onClick={() => setActiveFilter(chip.id)}
               data-testid={`timeline-chip-${chip.id}`}
             >
               {chip.label}
-              <span className="timeline-chip-count" data-testid="timeline-chip-count">{counts[chip.id] ?? 0}</span>
-            </button>
+            </Chip>
           ))}
         </div>
       )}

@@ -23,6 +23,8 @@ export const buildOpenCollectionModalLocators = (page: Page) => {
     note: () => page.getByTestId('open-collection-note'),
     noteActionButton: () => page.getByTestId('open-collection-note-action'),
     noteDismissButton: () => page.getByTestId('open-collection-note-dismiss'),
+    noteFolders: () => page.getByTestId('choose-folder-note-folders'),
+    noteFolderNames: () => page.getByTestId('choose-folder-note-folder-names-tooltip'),
     dropOverlay: () => page.getByTestId('open-collection-drop-overlay')
   };
 };

@@ -94,14 +94,6 @@ const StyledWrapper = styled.div`
     }
   }
 
-  .recommended-badge {
-    padding: 0.125rem 0.5rem;
-    font-size: ${(props) => props.theme.font.size.xs};
-    background-color: ${(props) => rgba(props.theme.colors.text.green, 0.1)};
-    color: ${(props) => props.theme.colors.text.green};
-    border-radius: ${(props) => props.theme.border.radius.sm};
-  }
-
   .sandbox-option-title {
     display: flex;
     align-items: center;

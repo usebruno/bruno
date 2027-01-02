@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import classnames from 'classnames';
 import { useDragResize } from 'hooks/useDragResize';
 import { usePersistedState } from 'hooks/usePersistedState';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import Portal from 'components/Portal';
 import StyledWrapper from './StyledWrapper';
 import NotificationTabs from './NotificationTabs';

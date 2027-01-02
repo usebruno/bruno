@@ -1,0 +1,16 @@
+info:
+  name: Validate Input
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: http://localhost:8081/ping
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.runner.stopExecution();
+        throw new Error("Invalid input");

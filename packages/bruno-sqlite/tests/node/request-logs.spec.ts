@@ -151,6 +151,25 @@ describe('request logs', () => {
     expect(list([])).toEqual([]);
   });
 
+  it('counts the network requests of every method, counting a missing method as GET', () => {
+    openLog('get-1');
+    openLog('post-1', 'http', { request_method: 'post' });
+    openLog('post-2', 'http', { request_method: 'POST' });
+    openLog('blank-1', 'http', { request_method: '' });
+    openLog('none-1', 'http', { request_method: null });
+    openLog('timeline-only');
+    ['get-1', 'post-1', 'post-2', 'blank-1', 'none-1'].forEach((requestUid, index) => addEntry('network', requestUid, index + 1));
+    addEntry('timeline', 'timeline-only');
+
+    const counts = execute('count_network_entries_by_method').map((row: any) => [row.method, Number(row.count)]);
+
+    expect(Object.fromEntries(counts)).toEqual({ GET: 3, POST: 2 });
+  });
+
+  it('counts no network requests when there are none', () => {
+    expect(execute('count_network_entries_by_method')).toEqual([]);
+  });
+
   it('reads one timeline entry of the item, and nothing for another item', () => {
     openLog('req-1');
     addEntry('timeline', 'req-1', 5);

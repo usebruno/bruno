@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import { modifyCookie, addCookie, getParsedCookie, createCookieString } from 'providers/ReduxStore/slices/app';
 import { useDispatch } from 'react-redux';
 import toast from 'react-hot-toast';
@@ -9,7 +9,7 @@ import ToggleSwitch from 'components/ToggleSwitch/index';
 import { IconInfoCircle } from '@tabler/icons';
 import moment from 'moment';
 import 'moment-timezone';
-import { Tooltip } from 'react-tooltip';
+import Tooltip from 'ui/Tooltip';
 import { isEmpty } from 'lodash';
 import StyledWrapper from './StyledWrapper';
 
@@ -236,8 +236,7 @@ const ModifyCookieModal = ({ onClose, domain, cookie }) => {
                 <IconInfoCircle id="cookie-raw-info" size={16} strokeWidth={1.5} className="info-icon" />
                 <Tooltip
                   anchorId="cookie-raw-info"
-                  className="tooltip-mod"
-                  html="Key, Path, and Domain are immutable properties and cannot be modified for existing cookies"
+                  content="Key, Path, and Domain are immutable properties and cannot be modified for existing cookies"
                 />
               </div>
               <textarea

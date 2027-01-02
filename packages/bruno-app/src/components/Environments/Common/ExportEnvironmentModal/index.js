@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Portal from 'components/Portal/index';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { exportBrunoEnvironment } from 'utils/exporters/bruno-environment';
 import { browseDirectory } from 'providers/ReduxStore/slices/collections/actions';
 import { useDispatch } from 'react-redux';

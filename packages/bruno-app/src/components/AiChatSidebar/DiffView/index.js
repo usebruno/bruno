@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { diffLines } from 'diff';
 import { IconCheck, IconX, IconCode, IconChevronDown, IconChevronUp } from '@tabler/icons';
+import StatusBadge from 'ui/StatusBadge';
 import StyledWrapper from './StyledWrapper';
 
 const CONTEXT_LINES = 2;
@@ -100,16 +101,16 @@ const DiffView = ({ originalCode, newCode, onAccept, onReject, status, contentTy
   const renderActions = () => {
     if (status === 'accepted') {
       return (
-        <span className="status-badge accepted">
-          <IconCheck size={12} /> Applied
-        </span>
+        <StatusBadge status="success" size="md" leftSection={<IconCheck size={12} />}>
+          Applied
+        </StatusBadge>
       );
     }
     if (status === 'rejected') {
       return (
-        <span className="status-badge rejected">
-          <IconX size={12} /> Dismissed
-        </span>
+        <StatusBadge status="danger" size="md" leftSection={<IconX size={12} />}>
+          Dismissed
+        </StatusBadge>
       );
     }
     return (

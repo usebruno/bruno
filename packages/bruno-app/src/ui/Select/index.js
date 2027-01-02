@@ -1,7 +1,8 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo, useId } from 'react';
-import Dropdown from 'components/Dropdown';
-import { IconCaretDown, IconX, IconLoader2 } from '@tabler/icons';
+import Popover from 'ui/Popover';
+import { IconCaretDown, IconX } from '@tabler/icons';
 import InputWrapper from 'ui/InputWrapper';
+import Spinner from 'ui/Spinner';
 import StyledWrapper from './StyledWrapper';
 import { createFitToSpaceModifiers } from './fitToSpace';
 
@@ -260,7 +261,7 @@ const Select = ({
     if (loading) {
       return (
         <span className="select-section select-right-section">
-          <IconLoader2 className="select-spinner" size={14} strokeWidth={2} />
+          <Spinner size="sm" />
         </span>
       );
     }
@@ -382,7 +383,7 @@ const Select = ({
   return (
     <InputWrapper label={label} description={description} error={error} required={required} size={size} className={className} labelId={labelId} descriptionId={descriptionId} errorId={errorId}>
       <StyledWrapper $size={size}>
-        <Dropdown
+        <Popover
           onCreate={onDropdownCreate}
           icon={trigger}
           placement="bottom-start"
@@ -403,7 +404,7 @@ const Select = ({
           >
             {renderOptions()}
           </div>
-        </Dropdown>
+        </Popover>
       </StyledWrapper>
     </InputWrapper>
   );

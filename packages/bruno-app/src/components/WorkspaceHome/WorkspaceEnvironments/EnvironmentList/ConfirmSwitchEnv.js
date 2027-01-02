@@ -1,6 +1,6 @@
 import React from 'react';
 import { IconAlertTriangle } from '@tabler/icons';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import { createPortal } from 'react-dom';
 import Button from 'ui/Button';
 import { useTheme } from 'providers/Theme';

@@ -6,6 +6,7 @@ import { useTheme } from 'providers/Theme/index';
 import StyledWrapper from './StyledWrapper';
 import GrpcError from '../GrpcError';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons';
+import StatusBadge from 'ui/StatusBadge';
 
 const GrpcQueryResult = ({ item, collection }) => {
   const { displayedTheme } = useTheme();
@@ -81,7 +82,7 @@ const GrpcQueryResult = ({ item, collection }) => {
                     >
                       <span className="message-label">
                         Response {originalIndex + 1}
-                        {index === 0 && <span className="latest-badge">Latest</span>}
+                        {index === 0 && <StatusBadge status="success" size="md" className="ml-2">Latest</StatusBadge>}
                       </span>
                       <button className="toggle-btn">
                         {isExpanded ? (

@@ -1,5 +1,5 @@
 import { IconInfoCircle } from '@tabler/icons';
-import ToolHint from 'components/ToolHint';
+import Tooltip from 'ui/Tooltip';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
 import StyledWrapper from './StyledWrapper';
 
@@ -11,16 +11,14 @@ const ChooseFolderHint = ({ id }) => {
 
   return (
     <StyledWrapper>
-      <ToolHint
-        toolhintId={id}
-        dataTestId={id}
-        text={text}
+      <Tooltip
+        content={text}
+        data-testid={id}
         place="bottom-end"
         offset={6}
-        positionStrategy="fixed"
       >
         <IconInfoCircle size={13} strokeWidth={1.75} className="choose-folder-hint-icon" aria-hidden="true" />
-      </ToolHint>
+      </Tooltip>
       <span id={`${id}-text`} hidden>{text}</span>
     </StyledWrapper>
   );

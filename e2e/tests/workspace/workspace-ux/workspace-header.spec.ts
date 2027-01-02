@@ -34,7 +34,9 @@ test.describe('Workspace header', () => {
 
         await expect(collectionHeader.workspaceActionsItem('overview')).toBeVisible();
         await expect(collectionHeader.workspaceActionsItem('terminal')).toBeVisible();
-        await expect(collectionHeader.workspaceActionsItem('delete')).toHaveClass(/delete-item/);
+        // Remove and Delete live in Manage Workspace, not in the header menu
+        await expect(collectionHeader.workspaceActionsItem('remove')).toHaveCount(0);
+        await expect(collectionHeader.workspaceActionsItem('delete')).toHaveCount(0);
 
         await page.keyboard.press('Escape');
       });

@@ -6,13 +6,14 @@ import {
   IconChevronDown,
   IconEye,
   IconEyeOff,
-  IconLoader2,
   IconPencil,
   IconTrash,
   IconX
 } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import { clearAiApiKey, getAiApiKey, setAiApiKey, testAiProvider } from 'utils/ai';
+import Spinner from 'ui/Spinner';
+import StatusBadge from 'ui/StatusBadge';
 
 const OpenAiLogo = (props) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
@@ -210,7 +211,7 @@ const ProviderCard = ({
                         title="Test connection"
                         aria-label="Test connection"
                       >
-                        {testing ? <IconLoader2 size={15} className="spin" /> : <IconBolt size={15} />}
+                        {testing ? <Spinner size="sm" /> : <IconBolt size={15} />}
                       </button>
                       <button
                         type="button"
@@ -268,7 +269,7 @@ const ProviderCard = ({
                       onClick={handleSave}
                       data-testid={`ai-provider-${provider.id}-save`}
                     >
-                      {saving ? <IconLoader2 size={13} className="spin" /> : <IconCheck size={13} />}
+                      {saving ? <Spinner size="sm" /> : <IconCheck size={13} />}
                       Save
                     </button>
                     {provider.configured && (
@@ -326,7 +327,7 @@ const ProviderCard = ({
                           onChange={() => onToggleModel(model.id, !enabled)}
                         />
                         <span className="text-xs">{model.label}</span>
-                        {model.tag && <span className="model-tag ml-auto">{model.tag}</span>}
+                        {model.tag && <StatusBadge variant="outline" size="md" className="ml-auto">{model.tag}</StatusBadge>}
                       </label>
                     );
                   })}

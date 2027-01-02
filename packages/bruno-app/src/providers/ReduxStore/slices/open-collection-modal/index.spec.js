@@ -174,7 +174,7 @@ describe('openCollectionModal slice', () => {
       folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),
       folderSearchFinished({ searchId: 'search-1', result: listResult })
     ];
-    const addedText = 'Bruno now also searches work. Its collections show up in My computer too.';
+    const addedText = 'Bruno now also searches work. Its collections show up in My computer tab too.';
 
     it('swaps the note of that result and marks its folders as added', () => {
       const added = applyActions([...found, folderResultAddedToSearch({ resultId: 'search-1', text: addedText })]);

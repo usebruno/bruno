@@ -1,7 +1,8 @@
 import React, { useMemo, useCallback, memo } from 'react';
 import { useSelector } from 'react-redux';
-import { IconBox, IconLoader2 } from '@tabler/icons';
+import { IconBox } from '@tabler/icons';
 import { areItemsLoading } from 'utils/collections';
+import Spinner from 'ui/Spinner';
 
 const CollectionListItem = memo(({ collectionUid, collectionPath, collectionName, isSelected, onSelect }) => {
   const collection = useSelector((state) =>
@@ -30,7 +31,7 @@ const CollectionListItem = memo(({ collectionUid, collectionPath, collectionName
         <span className="collection-item-name">{collectionName}</span>
       </div>
       {isLoading && (
-        <IconLoader2 size={16} strokeWidth={1.5} className="animate-spin" />
+        <Spinner />
       )}
     </li>
   );

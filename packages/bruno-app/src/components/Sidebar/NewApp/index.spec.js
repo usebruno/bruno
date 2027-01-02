@@ -25,7 +25,7 @@ jest.mock('components/Portal', () => ({
   default: ({ children }) => <div data-testid="portal-root">{children}</div>
 }));
 
-jest.mock('components/Modal', () => ({
+jest.mock('ui/Modal', () => ({
   __esModule: true,
   default: (props) => (
     <div data-testid="mock-modal">

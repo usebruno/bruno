@@ -58,7 +58,7 @@ export const OPEN_COLLECTION_PAGES = [
     id: OPEN_COLLECTION_PAGE.RECENTS,
     label: 'Recents',
     title: 'Recents',
-    description: 'Collections you recently added to or removed from a workspace',
+    description: 'Collections you added or removed recently',
     icon: IconClock,
     component: Recents
   },
@@ -66,7 +66,7 @@ export const OPEN_COLLECTION_PAGES = [
     id: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER,
     label: 'Choose folder',
     title: 'Choose folder',
-    description: 'Collections from any folder you pick or drop here',
+    description: 'Select Bruno collection folders on your computer',
     icon: IconFolder,
     component: ChooseFolder
   },
@@ -74,7 +74,7 @@ export const OPEN_COLLECTION_PAGES = [
     id: OPEN_COLLECTION_PAGE.IMPORT,
     label: 'Import file or URL',
     title: 'Import',
-    description: 'Collections from export files and URLs',
+    description: 'Convert a spec or collection file into a Bruno collection',
     icon: IconDownload,
     component: Import
   },

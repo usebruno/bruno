@@ -5,7 +5,7 @@ import * as Yup from 'yup';
 import StyledWrapper from './StyledWrapper';
 import SettingsHeader from '../SettingsHeader';
 import { useRef, useState } from 'react';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import path from 'utils/common/path';
 import SensitiveFieldWarning from 'components/SensitiveFieldWarning/index';
 import SingleLineEditor from 'components/SingleLineEditor/index';

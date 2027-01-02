@@ -26,6 +26,14 @@ export const buildPreferencesLocators = (page: Page) => ({
     /** Validation message under the "Max Preview Size (in MB)" field */
     maxPreviewSizeError: () => page.getByTestId('maxPreviewSizeMB-error')
   },
+  /** Locators on the Cache tab */
+  cache: {
+    /** The switch that turns the file cache on or off; its checkbox is hidden */
+    fileEnabledToggle: () => page.getByTestId('cache.file.enabled'),
+    fileEnabledCheckbox: () => page.getByTestId('cache.file.enabled').getByRole('checkbox'),
+    fileSize: () => page.getByTestId('cache.file.size'),
+    fileClearButton: () => page.getByTestId('cache.file.clear')
+  },
   /** Locators on the Keybindings tab, each takes the action id (e.g. `triggerAutocomplete`) */
   keybindings: {
     /** The switch that turns all keybindings on or off; its checkbox is hidden, the label is clickable */

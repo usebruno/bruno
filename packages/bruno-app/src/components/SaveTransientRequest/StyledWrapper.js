@@ -105,6 +105,17 @@ const StyledWrapper = styled.div`
     }
   }
 
+  .breadcrumb-collapsed-dropdown {
+    max-width: 250px;
+  }
+
+  .dropdown-item.breadcrumb-collapsed-item {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .breadcrumb-dropdown {
     min-width: 120px;
     max-width: 250px;
@@ -248,19 +259,6 @@ const StyledWrapper = styled.div`
     font-size: 14px;
     color: ${(props) => props.theme.colors.text.muted};
     line-height: 1.5;
-  }
-
-  .animate-spin {
-    animation: spin 1s linear infinite;
-  }
-
-  @keyframes spin {
-    from {
-      transform: rotate(0deg);
-    }
-    to {
-      transform: rotate(360deg);
-    }
   }
 
   .icon-success {

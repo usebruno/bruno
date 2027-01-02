@@ -156,6 +156,18 @@ describe('interpolate - template edge cases', () => {
 
     expect(result).toBe(inputString);
   });
+
+  it('should return strings without placeholders unchanged', () => {
+    const inputString = 'application/json; charset=utf-8 { } }} $randomInt';
+    const inputObject = {
+      user: 'Bruno',
+      other: '{{user}}'
+    };
+
+    const result = interpolate(inputString, inputObject);
+
+    expect(result).toBe(inputString);
+  });
 });
 
 describe('interpolate - value edge cases', () => {

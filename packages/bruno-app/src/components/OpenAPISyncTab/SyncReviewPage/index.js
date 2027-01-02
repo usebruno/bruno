@@ -10,6 +10,7 @@ import {
 } from '@tabler/icons';
 import Button from 'ui/Button';
 import StatusBadge from 'ui/StatusBadge';
+import Spinner from 'ui/Spinner';
 import EndpointChangeSection from '../EndpointChangeSection';
 import ExpandableEndpointRow from '../EndpointChangeSection/ExpandableEndpointRow';
 import ConfirmSyncModal from '../ConfirmSyncModal';
@@ -198,7 +199,7 @@ const SyncReviewPage = ({
                     disabled={isOpeningSpecDiff || showSpecDiffModal}
                   >
                     {isOpeningSpecDiff ? (
-                      <IconLoader2 size={12} className="animate-spin" />
+                      <Spinner size="sm" />
                     ) : (
                       <IconArrowsDiff size={12} />
                     )}{' '}

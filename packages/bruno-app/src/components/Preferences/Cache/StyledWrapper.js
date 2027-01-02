@@ -39,18 +39,6 @@ const StyledWrapper = styled.div`
     font-weight: 600;
   }
 
-  .beta-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 6px;
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    font-size: ${(props) => props.theme.font.size.xs};
-    font-weight: 500;
-    line-height: 1.5;
-    background: ${(props) => props.theme.status.info.background};
-    color: ${(props) => props.theme.status.info.text};
-  }
-
   .cache-item-body {
     display: flex;
     align-items: flex-end;

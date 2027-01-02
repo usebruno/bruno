@@ -4,7 +4,7 @@ const StyledWrapper = styled.div`
   color: ${(props) => props.theme.text};
 
   .start-page-bar {
-    border-bottom: 1px solid ${(props) => props.theme.requestTabs.bottomBorder};
+    border-bottom: 1px solid ${(props) => props.theme.sidebar.collection.item.hoverBg};
   }
 
   .brand-tagline {

@@ -3,7 +3,7 @@ import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
 import { useDispatch } from 'react-redux';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import SpecLocationField from 'components/Sidebar/ApiSpecs/SpecLocationField';
 import ApiSpecWarnings from 'components/Sidebar/ApiSpecs/ApiSpecWarnings';
 import { cloneApiSpec } from 'providers/ReduxStore/slices/apiSpec';

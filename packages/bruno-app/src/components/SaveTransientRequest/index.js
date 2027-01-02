@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import Modal from 'components/Modal';
+import Modal from 'ui/Modal';
 import SearchInput from 'components/SearchInput';
 import Button from 'ui/Button';
 import { IconFolder, IconChevronRight, IconCheck, IconX, IconEye, IconEyeOff, IconEdit, IconArrowBackUp } from '@tabler/icons';

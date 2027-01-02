@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { IconAlertTriangle } from '@tabler/icons';
 import Portal from 'components/Portal/index';
-import Modal from 'components/Modal/index';
+import Modal from 'ui/Modal';
 import { pluralizeWord } from 'utils/common';
 import StyledWrapper from './StyledWrapper';
 

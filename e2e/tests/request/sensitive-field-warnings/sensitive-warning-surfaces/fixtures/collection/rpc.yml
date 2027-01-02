@@ -1,0 +1,9 @@
+info:
+  name: rpc
+  type: grpc
+  seq: 3
+
+grpc:
+  url: ""
+  method: /hello.HelloService/SayHello
+  methodType: unary
