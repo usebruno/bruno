@@ -209,7 +209,7 @@ const getOAuth2TokenUsingAuthorizationCode = async ({ request, collectionUid, fo
           // Try to refresh token
           try {
             const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId, debugInfo: refreshedCredentialsData.debugInfo };
           } catch (error) {
             // Refresh failed
             clearOauth2Credentials({ collectionUid, url, credentialsId });
@@ -423,7 +423,7 @@ const getOAuth2TokenUsingClientCredentials = async ({ request, collectionUid, fo
           // Try to refresh token
           try {
             const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId, debugInfo: refreshedCredentialsData.debugInfo };
           } catch (error) {
             clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (autoFetchToken) {
@@ -566,7 +566,7 @@ const getOAuth2TokenUsingPasswordCredentials = async ({ request, collectionUid, 
           // Try to refresh token
           try {
             const refreshedCredentialsData = await refreshOauth2Token({ requestCopy, collectionUid, certsAndProxyConfig: certsAndProxyConfigForRefreshUrl });
-            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId };
+            return { collectionUid, url, credentials: refreshedCredentialsData.credentials, credentialsId, debugInfo: refreshedCredentialsData.debugInfo };
           } catch (error) {
             clearOauth2Credentials({ collectionUid, url, credentialsId });
             if (autoFetchToken) {

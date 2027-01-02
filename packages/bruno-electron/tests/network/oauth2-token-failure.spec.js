@@ -39,7 +39,12 @@ const collectionPathname = fs.mkdtempSync(path.join(os.tmpdir(), 'oauth2-token-f
 let server;
 let baseUrl;
 
-// The token endpoint rejects every client except `valid-client`; everything else is the API being called
+const tokenResponses = {
+  'valid-client': { access_token: 'a-token' },
+  'expired-client': { access_token: 'expired-token', refresh_token: 'a-refresh-token', expires_in: -1 }
+};
+
+// The token endpoint rejects clients without a token response; everything else is the API being called
 beforeAll(async () => {
   // bru.runRequest() reads the collection format from disk
   fs.writeFileSync(path.join(collectionPathname, 'bruno.json'), '{}');
@@ -47,11 +52,10 @@ beforeAll(async () => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
     req.on('end', () => {
-      const isTokenCall = req.url === '/token';
-      const isValidClient = Buffer.concat(chunks).toString().includes('client_id=valid-client');
-      res.writeHead(isTokenCall && !isValidClient ? 401 : 200, { 'content-type': 'application/json' });
-      if (!isTokenCall) return res.end('{"ok":true}');
-      res.end(isValidClient ? '{"access_token":"a-token"}' : '{"error":"invalid_client"}');
+      const clientId = new URLSearchParams(Buffer.concat(chunks).toString()).get('client_id');
+      const body = req.url === '/token' ? tokenResponses[clientId] : { ok: true };
+      res.writeHead(body ? 200 : 401, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body || { error: 'invalid_client' }));
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -59,12 +63,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  fs.rmSync(collectionPathname, { recursive: true, force: true });
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
+  fs.rmSync(collectionPathname, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-const oauth2 = (clientId) => ({
+const oauth2 = (clientId, overrides = {}) => ({
   mode: 'oauth2',
   oauth2: {
     grantType: 'client_credentials',
@@ -80,7 +84,8 @@ const oauth2 = (clientId) => ({
     tokenQueryKey: 'access_token',
     tokenSource: 'access_token',
     autoFetchToken: true,
-    autoRefreshToken: false
+    autoRefreshToken: false,
+    ...overrides
   }
 });
 
@@ -123,20 +128,28 @@ const sendRequest = async (item, collection) => {
   return { response, sentOn };
 };
 
+// Leaves the collection with an expired token that can be refreshed
+const storeExpiredToken = async (collectionUid) => {
+  const item = makeRequest(oauth2('expired-client'));
+  await sendRequest(item, makeCollection(collectionUid, [item]));
+};
+
 const runCollection = async (collection, tags) => {
   const sentOn = registerWithWindow();
   await mockHandlers['renderer:run-collection-folder']({}, null, collection, { name: 'Test', variables: [] }, {}, false, 0, tags, undefined, 'workspace-uid');
   return { sentOn };
 };
 
-const rejectedTokenCall = () => ({
+const tokenCall = (status, request = {}) => ({
   data: [
     expect.objectContaining({
-      request: expect.objectContaining({ url: `${baseUrl}/token` }),
-      response: expect.objectContaining({ status: 401 })
+      request: expect.objectContaining({ url: `${baseUrl}/token`, ...request }),
+      response: expect.objectContaining({ status })
     })
   ]
 });
+const rejectedTokenCall = () => tokenCall(401);
+const refreshCall = (status) => tokenCall(status, { data: expect.stringContaining('grant_type=refresh_token') });
 
 describe('OAuth2 token calls that fail', () => {
   it('are sent to the timeline of the request that made them', async () => {
@@ -192,6 +205,22 @@ describe('OAuth2 token calls that fail', () => {
     ]);
     expect(sentOn('main:oauth2-authorization-failed')).toEqual([]);
   });
+
+  it.each([
+    ['client_credentials', {}],
+    ['password', { username: 'user', password: 'pass' }],
+    ['authorization_code', { authorizationUrl: 'http://127.0.0.1/authorize', callbackUrl: 'http://127.0.0.1/callback' }]
+  ])('are sent to the timeline when refreshing an expired %s token', async (grantType, settings) => {
+    const collectionUid = `refresh-${grantType}`;
+    await storeExpiredToken(collectionUid);
+
+    const item = makeRequest(oauth2('wrong-client', { grantType, autoRefreshToken: true, ...settings }));
+    const { sentOn } = await sendRequest(item, makeCollection(collectionUid, [item]));
+
+    expect(sentOn('main:oauth2-authorization-failed')).toEqual([
+      expect.objectContaining({ itemUid: 'req-1', debugInfo: refreshCall(401) })
+    ]);
+  });
 });
 
 describe('OAuth2 token calls that succeed', () => {
@@ -201,6 +230,18 @@ describe('OAuth2 token calls that succeed', () => {
 
     expect(sentOn('main:credentials-update')).toEqual([
       expect.objectContaining({ itemUid: 'req-1', credentials: { access_token: 'a-token' } })
+    ]);
+    expect(sentOn('main:oauth2-authorization-failed')).toEqual([]);
+  });
+
+  it('are sent with the credentials when refreshing an expired token', async () => {
+    await storeExpiredToken('refreshed');
+
+    const item = makeRequest(oauth2('valid-client', { autoRefreshToken: true }));
+    const { sentOn } = await sendRequest(item, makeCollection('refreshed', [item]));
+
+    expect(sentOn('main:credentials-update')).toEqual([
+      expect.objectContaining({ credentials: { access_token: 'a-token' }, debugInfo: refreshCall(200) })
     ]);
     expect(sentOn('main:oauth2-authorization-failed')).toEqual([]);
   });
