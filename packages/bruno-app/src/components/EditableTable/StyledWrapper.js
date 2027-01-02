@@ -157,10 +157,16 @@ const StyledWrapper = styled.div`
             max-width: 100%;
           }
 
+          /*
+           * white-space: pre, not nowrap. nowrap still collapses whitespace, so a
+           * trailing space typed into a header/param value painted nothing and left
+           * the caret in place until the next character arrived. pre keeps the space,
+           * never wraps, and still clips with an ellipsis.
+           */
           .CodeMirror-line {
             overflow: hidden;
             text-overflow: ellipsis;
-            white-space: nowrap;
+            white-space: pre;
           }
         }
 
