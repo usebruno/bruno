@@ -1,0 +1,25 @@
+info:
+  name: oauth2-token-failed
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: http://localhost:8081/ping
+  auth:
+    type: oauth2
+    flow: client_credentials
+    accessTokenUrl: http://localhost:8081/api/auth/oauth2/client_credentials/token
+    credentials:
+      clientId: wrong_client_id
+      clientSecret: client_secret_1
+      placement: body
+    scope: admin
+    tokenConfig:
+      id: credentials
+      placement:
+        header: Bearer
+      source: access_token
+    settings:
+      autoFetchToken: true
+      autoRefreshToken: false

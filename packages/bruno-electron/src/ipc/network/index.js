@@ -975,6 +975,28 @@ const registerNetworkIpc = (mainWindow) => {
 
     const abortController = new AbortController();
     let request;
+
+    // Failed OAuth2 calls have no credentials for `main:credentials-update`, but they explain the failure,
+    // so they still reach the timeline.
+    const sendFailedOauth2Calls = (debugInfo) => {
+      if (parentRunnerEventData) {
+        mainWindow.webContents.send('main:run-folder-event', {
+          type: 'oauth2-debug',
+          ...parentRunnerEventData,
+          debugInfo
+        });
+        return;
+      }
+      mainWindow.webContents.send('main:oauth2-authorization-failed', {
+        collectionUid,
+        folderUid: request.oauth2Credentials?.folderUid,
+        itemUid: item.uid,
+        requestUid: requestLogUid,
+        timestamp: Date.now(),
+        debugInfo
+      });
+    };
+
     try {
       request = await prepareRequest(item, collection, abortController);
     } catch (error) {
@@ -1161,6 +1183,8 @@ const registerNetworkIpc = (mainWindow) => {
         Object.entries(credentials).forEach(([key, value]) => {
           request.oauth2CredentialVariables[`$oauth2.${credentialsId}.${key}`] = value;
         });
+      } else if (request.oauth2Credentials?.debugInfo) {
+        sendFailedOauth2Calls(request.oauth2Credentials.debugInfo);
       }
 
       let response, responseTime, axiosDataStream;
@@ -1443,24 +1467,8 @@ const registerNetworkIpc = (mainWindow) => {
       return result;
     } catch (error) {
       deleteCancelToken(cancelTokenUid);
-      // A failed authorization has no credentials for `main:credentials-update`, but the hops it made
-      // before failing explain the failure, so they still reach the timeline.
       if (request.oauth2 && error?.debugInfo) {
-        if (parentRunnerEventData) {
-          mainWindow.webContents.send('main:run-folder-event', {
-            type: 'oauth2-debug',
-            ...parentRunnerEventData,
-            debugInfo: error.debugInfo
-          });
-        } else {
-          mainWindow.webContents.send('main:oauth2-authorization-failed', {
-            collectionUid,
-            folderUid: request.oauth2Credentials?.folderUid,
-            itemUid: item.uid,
-            timestamp: Date.now(),
-            debugInfo: error.debugInfo
-          });
-        }
+        sendFailedOauth2Calls(error.debugInfo);
       }
 
       // we are not rejecting the promise here and instead returning a response object with `error` which is handled in the `send-http-request` invocation
@@ -2105,6 +2113,13 @@ const registerNetworkIpc = (mainWindow) => {
                 collectionUid,
                 collectionOauth2Credentials: collection.oauth2Credentials,
                 requestOauth2Credentials: request.oauth2Credentials
+              });
+            } else if (request.oauth2Credentials?.debugInfo) {
+              // A failed token call has no credentials to store, but it still belongs on the runner item's timeline.
+              mainWindow.webContents.send('main:run-folder-event', {
+                type: 'oauth2-debug',
+                ...eventData,
+                debugInfo: request.oauth2Credentials.debugInfo
               });
             }
 

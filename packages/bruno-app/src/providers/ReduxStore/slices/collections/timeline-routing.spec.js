@@ -2,7 +2,8 @@ import reducer, {
   initRunRequestEvent,
   runRequestEvent,
   runFolderEvent,
-  collectionAddOauth2CredentialsByUrl
+  collectionAddOauth2CredentialsByUrl,
+  collectionAddOauth2TimelineEntry
 } from 'providers/ReduxStore/slices/collections';
 
 const COLLECTION_UID = 'col-1';
@@ -287,6 +288,26 @@ describe('collectionAddOauth2CredentialsByUrl — executionMode gating', () => {
     );
     // Runner oauth lives on the runner item via 'oauth2-debug' instead.
     expect(collection.timeline || []).toHaveLength(0);
+  });
+});
+
+describe('collectionAddOauth2TimelineEntry', () => {
+  test('adds failed OAuth2 calls to the timeline without touching the cached credentials', () => {
+    const debugInfo = { data: [{ request: { url: 'token-url' }, response: { status: 401 } }] };
+
+    const state = reducer(makeInitialState(), collectionAddOauth2TimelineEntry({
+      collectionUid: COLLECTION_UID,
+      itemUid: ITEM_UID,
+      requestUid: REQUEST_UID,
+      timestamp: 1000,
+      debugInfo
+    }));
+
+    const collection = state.collections[0];
+    expect(collection.timeline).toEqual([
+      expect.objectContaining({ type: 'oauth2', itemUid: ITEM_UID, requestUid: REQUEST_UID, data: { debugInfo: debugInfo.data } })
+    ]);
+    expect(collection.oauth2Credentials || []).toHaveLength(0);
   });
 });
 
